@@ -1630,10 +1630,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   **The whole book is "All my music"** (#concert-book; Grant, 2026-12-19: a
   "Part book" button told nobody it held every piece). `bookWords()` in
   `member/playerPage.ts` is the one set of words (a conductor's is "All my
-  scores"), used by the Next call card,
-  the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
-  draws it: `BookButton` (the stage card's button, the same everywhere). No
-  page count: no part records one.
+  scores"), used by My parts and the reader's title. `member/ConcertBooks.tsx` draws it: `BookButton` (the same
+  everywhere). No page count: no part records one.
   **The reader's Setlist** (#reader-setlist; Grant, 2026-12-19: "a setlist view that will
   show the entire setlist in the order of the program"). A top-bar button (icon and word)
   whenever more than one piece is reachable, never in concert mode or while marking. In a
@@ -1660,12 +1658,30 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   (`pieceRowId`) is on its first row only, and `showRow` opens it. Kept
   copies no coming call lists fold at the foot ("Older parts kept on this
   phone"). Never bring back a second list of the same pieces ("One piece at a
-  time", a Program card, "Your part is up" chips). The Next call and stage
-  cards draw the same list for their call (Grant, 2026-12-19: "Fold the Next
-  call card's parts into one list too"): the book button, then the call's
-  pieces as the same `pieceRow()` rows, a principal's `SectionChairs`
-  included. No `OnePieceFold`, no `BookPreview`. Pinned in
+  time", a Program card, "Your part is up" chips). No `OnePieceFold`, no
+  `BookPreview`. Parts open ONLY from My parts (and a part request's row):
+  the Next rehearsal names its music as words and opens nothing. Pinned in
   `playerPage.selfcheck.ts`.
+  **The top of the page is the Next rehearsal** (#next-rehearsal; Grant,
+  2026-12-19: "The next call card button or area is way too confusing. It
+  confuses it with the parts area. Just get rid of it altogether." And: "We
+  don't really call it a next call. We just call it a rehearsal... don't make
+  any of that link to viewing the parts. Make that only in the parts
+  section."). A plain section, `m-next`, headed "Next rehearsal": the first
+  live call that is not a concert (`callPlan()` in `member/playerPage.ts`,
+  `rehearsal`), its day, call and start times with the zone, the place with
+  Open in Maps, dress, and its music as a numbered list of words
+  (`rehearsalPieces()`: its own program in rehearsal order, else the program
+  of the first live concert on or after its day). Then Ask for time off, its
+  notes (two lines, then More), the day-of phone line, and Details. A
+  cancelled call before it is shown above it, struck through. No book
+  button, no Open my part, no piece rows, no "On this device" tick, no
+  download, and nothing that opens the reader: `playerPage.selfcheck.ts`
+  fails the section if any of them comes back. There is no Next call card,
+  no concert-night stage card and no stage check any more; Coming up lists
+  every other coming call, concerts included (five, then Full calendar), so
+  a concert before the rehearsal is never lost. The words "Next call" reach
+  no player.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
   `/announcements#ann-<id>` (#326). Every change in the shared
@@ -2013,9 +2029,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `partFetches/{personnelId}`. Proven by `scripts/layers.emulator-check.mjs`
   (rules-checks.yml); pure code in `member/layers.ts`
   (`layers.selfcheck.ts`).
-  Around it (2026-12-13, spec "Around the reader"): the Next call card's
-  **Open my part** button (#open-my-part) opens that call's parts in program
-  order; parts are **fetched ahead** (#parts-ahead) into IndexedDB only, one
+  Around it (2026-12-13, spec "Around the reader"): parts are **fetched ahead** (#parts-ahead) into IndexedDB only, one
   at a time with the count on the page, never in the Musician view or with
   data saving on; a part's chip reads "On this device" ONLY after its stored
   bytes hash to its sha256 (`listCheckedParts`; every tick on the page
@@ -2025,10 +2039,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   for a second press the SAME way only; never delay the other way); a lock
   in plain sight, then Unlock (no hidden hold); neither Escape nor Back
   closes the part while it is on. Do not add a banner, prompt or button to
-  the reader that shows in concert mode. **Stage check** (#stage-check):
-  no screen; the concert-day card says whether the page's own screen lock
-  is held right now (asked again on every return to the front) and says
-  ONCE what a web app cannot check (Do Not Disturb, Auto-Lock, battery).
+  the reader that shows in concert mode. The stage check (#stage-check) went
+  with the concert-night card (2026-12-19): the page holds no wake lock of
+  its own; the reader keeps the screen awake while a part is open.
   **Back where you were** (#reader-resume): the open part or book and its
   page are noted in `localStorage` while the reader is open
   (`rememberOpen`), dropped on close and at sign-out, and opened again by
@@ -2129,8 +2142,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   new card needs no class; never style one inline, which is how they lost
   their edges to the glass. `--dir-border` is the app's one line (on AISO the
   gold rule), the same as the office's (#clear-lines), and panels take
-  `--glass-hero-fx` (AISO's panelBlur is 0). Next call is a
-  `.dir-today-card`, the look's hero pane. The Musician view hides `#root`
+  `--glass-hero-fx` (AISO's panelBlur is 0). The Next rehearsal is a panel
+  like the rest (#next-rehearsal). The Musician view hides `#root`
   instead of laying an opaque sheet over it, which hid the colour field.
   Text boxes on the player page and the player sign-in are 16px or larger
   (an iPhone zooms the page on a smaller one); the staff `.dir-input` is
@@ -2139,23 +2152,17 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   memberHome answers or fails (`menuReady` in MemberApp). Never gate it on a
   Firestore listener: one that never answers would hide the menu. memberHome
   with no endpoint or no account reports an error rather than waiting. The
-  Next call card links to `/event/<id>` through the router ("Details",
+  Next rehearsal links to `/event/<id>` through the router ("Details",
   #next-details). The player page offers no calendar download: a blob
   download does not come back in a Home Screen app on iPhone (WebKit 290847).
   Pinned in `playerPage.selfcheck.ts`.
-- **Concert night is a stage card, the rehearsal day is not** (Grant,
-  2026-12-11, with AISO's wine field and a 900 ms dissolve, picked from a
-  tappable sample; the sample's other moves were not picked). A concert today
-  turns the Next call card alone to AISO's Spotlight (`dir-member-stage`,
-  member.css), never the page. Its facts come from `readyFacts()` in
-  `member/playerPage.ts` and show only when true ("signed by both", never
-  "countersigned"; "All N parts on this phone" only when every played piece
-  has parts posted and all are saved). The stage's pairs are measured from
-  `hub2.spotlight` in `playerPage.selfcheck.ts`; a new colour there needs its
-  pair. AISO's field is org config (`hub2.field`, light and dark), painted by
-  `personnelLook.css` on one layer. The parts reader melts with the page
-  (`.dir-part-reader` in `OVERLAY`); keep its box a class, since a melted
-  copy's inline style is replaced by its position.
+- **No concert-night card** (Grant, 2026-12-19, #next-rehearsal): the stage
+  card of 2026-12-11 is gone with the Next call card, and so are
+  `readyFacts()`, `stageTimes()` and its Spotlight pairs. AISO's field is org
+  config (`hub2.field`, light and dark), painted by `personnelLook.css` on one
+  layer. The parts reader melts with the page (`.dir-part-reader` in
+  `OVERLAY`); keep its box a class, since a melted copy's inline style is
+  replaced by its position.
 - **Functions per org**: the school builds `functions/src/index.ts` with
   `npm run build`, exactly as before. A personnel org builds
   `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
@@ -2269,8 +2276,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     (`displayName`). Pinned by `contractSheet.selfcheck.tsx` and
     `playerPage.selfcheck.ts`.
   - **Who to phone on the day** is `ORG.dayOfPhone` (AISO: Cuong Tran, the
-    number in section 4 of the agreement), a tap-to-call line on the Next
-    call card. Org config, so it is public in the site code; an org without
+    number in section 4 of the agreement), a tap-to-call line in the Next
+    rehearsal. Org config, so it is public in the site code; an org without
     it shows nothing.
   - **Sign out asks first** (`signOutQuestion` in `member/playerPage.ts`); the
     player page deletes no parts itself, AuthGate's auth listener does when the
@@ -2686,7 +2693,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `bowing`. `pieceParts()` carries it, so My parts, the part guard
   (`memberPart`) and the staff card agree. A part change never takes a
   bowing book away. Bowing books are listed with "For bowing" but stay out of
-  the concert's part book, Open my part, tonight's parts and the stage facts:
+  the concert's part book, a rehearsal's own order and the parts kept ahead:
   the player still performs from their own chair. The key is in
   `MEMBER_PERSON_KEYS`. The sheet never names it (pinned). Pinned in
   `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,

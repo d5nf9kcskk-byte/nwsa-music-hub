@@ -19,9 +19,9 @@ export interface TourStep { title: string; text: string; target: string }
 
 export const TOUR_STEPS: readonly TourStep[] = [
   {
-    title: 'Your next call',
+    title: 'Your next rehearsal',
     target: '#m-next',
-    text: 'At the top of the page: when and where you play next, the call time, what to wear, and who to phone if you are running late.',
+    text: 'At the top of the page: when and where you rehearse next, the call time, what to wear, the music you will rehearse, and who to phone if you are running late. Your concerts are under Coming up.',
   },
   {
     title: 'Your music',

@@ -44,7 +44,7 @@ import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
-  readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  rehearsalPieces, setCoachDismissed, signOutQuestion, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
 } from './playerPage';
 import { pieceRowId, requestRowId, timeOffRequestId, type RequestOpens } from './playerPage';
@@ -68,7 +68,7 @@ import { Link } from 'react-router';
 import { useSystemDark } from '../../public/theme';
 
 /**
- * A player's own home (#member-sign-in, personnel orgs only): the next call,
+ * A player's own home (#member-sign-in, personnel orgs only): the next rehearsal,
  * my part(s), my contract and whether I have been paid. READ-ONLY.
  *
  * Where each thing comes from, and why:
@@ -116,9 +116,6 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
   );
 }
 
-/** Set once the player has read the stage card's one-time guide. */
-const STAGE_GUIDE_KEY = 'hub.stage.guide';
-
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
@@ -131,7 +128,7 @@ const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Err
 const LIBRARY_SHOWN = false;
 
 /** What I play, never the books I only bow (#concertmaster): the concert's
- *  part book, Open my part, today's parts and the stage facts. */
+ *  part book and the parts kept ahead. */
 const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bowing);
 
 /** `opener`: the part's button, which takes focus back when the reader closes.
@@ -141,8 +138,8 @@ type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: stri
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and the part of theirs it opens. */
 type SetPiece = { title: string; by?: string; mark?: string; part?: { path: string; label: string; sha256?: string }; paths: string[] };
 type OnSet = { rows: SetPiece[]; at: Where };
-/** Where a part was opened from: the Next call card, My parts, a part request, or the Program. */
-type Where = 'top' | 'list' | 'requests';
+/** Where a part was opened from: My parts, or a part request. Parts open only from those (Grant, 2026-12-19). */
+type Where = 'list' | 'requests';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
 type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
@@ -295,7 +292,7 @@ function CallMarks({ e }: { e: CalendarEvent }) {
   const off = isCancelled(e);
   if (!off && !isChanged(e)) return null;
   const was = off ? '' : wasLine(e);
-  // The body face, not the title's: these lines sit inside the hero title too.
+  // The body face, not the title's: these lines sit inside the Next rehearsal's title too.
   const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 'var(--m-15)', fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
   const tag = off ? 'Cancelled' : 'Changed';
   return (
@@ -357,7 +354,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const [opening, setOpening] = useState('');
   // The share of the part downloaded so far, while it comes in (readPart).
   const [progress, setProgress] = useState<number | undefined>();
-  // Shown where the player tapped: the Next call card ('top') or My parts.
+  // Shown where the player tapped: My parts, or a part request.
   const [partError, setPartError] = useState<{ text: string; at: Where } | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
@@ -406,9 +403,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // The calls I conduct: their books are score books.
   const conducted = useMemo(() => new Set(allCalls.filter(c => c.podium).map(c => c.id)), [allCalls]);
   // The clock as of this render (above): a call that ended earlier today drops off.
-  const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
-  // Concert-day screen: a call today leads with what a player needs in the hall.
-  const tonight = next?.date === today ? next : undefined;
+  const { live: calls, rehearsal, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
 
   // My parts: pieces on my coming calls, the ones for my chair, through
   // pieceParts, the memberPart guard's own answer (#parts-guard), concert by
@@ -485,19 +480,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
-  // "Open my part" (#open-my-part): the next concert's own parts in program
-  // order, one tap from the card. A rehearsal opens the next concert's whole
-  // book, never a book in rehearsal order (Grant, 2026-12-19: "Don't put that
-  // up for the rehearsals"): the order is on the calendar and from the podium.
-  const openNext = useMemo(() => {
-    if (!next) return null;
-    if (next.type === 'Concert') {
-      // The same parts the card lists under it (My parts' own, across my coming calls).
-      const parts = partBookEntries(concertPieces(pieces, next), new Map(myParts.map(x => [x.piece.id, playing(x.parts)])));
-      if (parts.length) return { call: next, parts };
-    }
-    return books[0] ? { call: books[0].concert, parts: books[0].parts } : null;
-  }, [next, pieces, myParts, books]);
+  // The Next rehearsal's music, as words (rehearsalPieces): never a door to a part.
+  const rehearsalMusic = useMemo(() => (partsReady && rehearsal ? rehearsalPieces(rehearsal, calls, pieces) : null), [partsReady, rehearsal, calls, pieces]);
 
   // My parts is ONE list (Grant, 2026-12-19: "Just put it all under the concert
   // order"): each coming concert in date order, its pieces in concert order,
@@ -533,7 +517,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const openGen = useRef(0);
   const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(preview && r.marks ? { ...r, note: r.note ?? PREVIEW_MARKS } : r); };
 
-  /** `kind`: a concert's own book, or the Next call card's. `back`: where the player was, and whose marks (#reader-resume).
+  /** `kind`: a concert's own book ('next' only from a note an older version left on the device). `back`: where the player was, and whose marks (#reader-resume).
    *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. */
   async function openBook(c: { id: string; title?: string; type?: string }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
     const gen = ++openGen.current;
@@ -691,8 +675,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     if (!was) return;
     forgetOpen();
     const back = { page: was.page, owner: was.owner };
-    if (was.what.kind === 'part') void openPart({ path: was.what.path, label: was.what.label }, was.what.pieceTitle, 'top', undefined, back);
-    else void openBook(was.what.call, was.what.entries, 'top', undefined, was.what.kind, back);
+    if (was.what.kind === 'part') void openPart({ path: was.what.path, label: was.what.label }, was.what.pieceTitle, 'list', undefined, back);
+    else void openBook(was.what.call, was.what.entries, 'list', undefined, was.what.kind, back);
   });
   useEffect(() => {
     // Off (#reader-addon), a part is a file to save: nothing to reopen at launch.
@@ -873,43 +857,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   }
   const [homeFirst] = useState(homeScreenFirst);
 
-  // Concert night (Grant, 2026-12-11): the Next call card turns to the stage,
-  // with tonight's part book and two quiet facts, each shown only when true.
-  const stage = tonight?.type === 'Concert' ? tonight : undefined;
-  const stageBook = stage ? books.find(b => b.concert.id === stage.id) : undefined;
-  // Stage check, cut to what the Hub can know (#stage-check): the parts fact
-  // below stands on checked bytes, and on concert day this page itself keeps
-  // the screen awake and says whether it is. Asked again each time the Hub
-  // comes back to the front: the system drops the lock when it leaves.
-  const staged = !!stage && !preview;
-  const [awake, setAwake] = useState(false);
-  useEffect(() => {
-    if (!staged || !('wakeLock' in navigator)) return;
-    let gone = false;
-    let lock: WakeLockSentinel | undefined;
-    const take = () => {
-      if (document.visibilityState !== 'visible') return;
-      navigator.wakeLock.request('screen').then(l => {
-        if (gone) { void l.release(); return; }
-        lock = l;
-        setAwake(true);
-        l.addEventListener('release', () => { if (!gone && lock === l) setAwake(false); });
-      }).catch(() => { if (!gone) setAwake(false); });
-    };
-    take();
-    document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => {}); };
-  }, [staged]);
-  // What the Hub cannot check (Do Not Disturb, Auto-Lock, the battery) is said once.
-  const [guided, setGuided] = useState(() => { try { return localStorage.getItem(STAGE_GUIDE_KEY) === '1'; } catch { return false; } });
-  const stageFacts = stage ? readyFacts(
-    contracts.filter(c => calledIds([c], stage, events).has(personnelId)),
-    concertPieces(pieces, stage).map(p => ({
-      tacet: p.tacet,
-      posted: !!p.memberParts?.some(m => m.role === 'part'),
-      saved: playing(partsOn(p, [stage])).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
-    })),
-  ) : [];
   const chip: React.CSSProperties = { fontSize: 'var(--m-13)', fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
   const quietChip: React.CSSProperties = { ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' };
   const muted: React.CSSProperties = { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
@@ -1033,7 +980,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const zone = zoneName(ORG.timezone);
   // A contract waiting for "I accept" is the last section: the top says so.
   const toSign = contracts.some(c => c.status === 'Sent' && !!c.termsText?.trim());
-  // The Home Screen steps sit under the Next call card; once hidden, the
+  // The Home Screen steps sit under the Next rehearsal; once hidden, the
   // footer brings them back.
   const [coachHidden, setCoachHidden] = useState(coachDismissed);
   function showCoach() {
@@ -1114,7 +1061,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   };
   /** One piece in My parts: its name, and what is mine on it (pieceState's answer, never "tacet"), folded until tapped.
    *  Open: my part(s), the score to study, a book I bow or mark, and its notes for players. */
-  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string, at: Where = 'list') => {
+  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string) => {
     // A part change on this piece: the player's other part is the usual one.
     const changed = parts.some(x => x.assigned);
     // Books they only bow are not a part of theirs (#concertmaster).
@@ -1150,7 +1097,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 <Fragment key={part.path}>
                   {part.also && part.also !== parts[i - 1]?.also && <li className="dir-line-head">Also on {part.also}</li>}
                   <li>
-                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, at, e.currentTarget, undefined, setOf(concertId, at)); }} disabled={opening === part.path}>
+                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget, undefined, setOf(concertId, 'list')); }} disabled={opening === part.path}>
                       <FileMusic aria-hidden />
                       <span className="dir-line-text">
                         <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : part.label}</span>
@@ -1164,7 +1111,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
               {scores.map(score => (
                 <li key={score.path}>
-                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, at, e.currentTarget); }} disabled={opening === score.path}>
+                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
                     <BookOpen aria-hidden />
                     <span className="dir-line-text">
                       <span className="dir-line-name">{opening === score.path ? openingLabel(progress) : score.label}</span>
@@ -1184,20 +1131,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       </li>
     );
   };
-  // The Next call card's music (Grant, 2026-12-19: "Fold the Next call card's parts into one list too"): under its
-  // book button, the call's pieces in its order, drawn by My parts' own rows. The call is tonight's concert on the
-  // stage card, else the call the card's button opens (a rehearsal with no program opens the next concert's).
-  const cardCall = stage ?? openNext?.call ?? next;
-  const cardList = cardCall ? concertPieces(pieces, cardCall).filter(p => !p.tacet) : [];
-  const cardPieces = partsReady && cardCall && cardList.length > 0 ? (
-    <ol className="dir-member-pieces dir-member-card-pieces" role="list" aria-label={`${cardCall.title || 'This call'}, in ${cardCall.type === 'Concert' ? 'concert' : 'rehearsal'} order`}>
-      {cardList.map(p => {
-        // A concert's own parts (a part change governs its concert); a rehearsal shows what its book holds, My parts' answer across the calls (openNext).
-        const row = cardCall.type === 'Concert' ? null : myParts.find(x => x.piece.id === p.id);
-        return pieceRow(p, row ? row.parts : cardCall.type === 'Concert' ? partsOn(p, [cardCall]) : [], row ? row.scores : cardCall.type === 'Concert' ? studyScores(p, [cardCall]) : [], undefined, cardCall.type === 'Concert' ? cardCall.id : undefined, 'top');
-      })}
-    </ol>
-  ) : null;
   // The parts a setlist in My library may hold: the player's own, fetched the guarded way (memberPart).
   const setlistParts = useMemo(() => myParts.flatMap(x => x.parts.map(p => ({ path: p.path, label: p.label, piece: x.piece.title, sha256: p.sha256, rights: rightsByPath.get(p.path) }))), [myParts, rightsByPath]);
   const fetchSetlistPart = (p: { path: string; label: string; piece: string }) => download(p.path, p.label, p.piece, false, () => {});
@@ -1212,9 +1145,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // first details land. memberHome is the one gate: a listener that never
   // answers must not hide the menu.
   // `group` is the page's group the section sits in (#player-groups): none for
-  // the call at the top, then Music, Office, Contract and pay, This phone.
+  // the rehearsal at the top, then Music, Office, Contract and pay, This phone.
   const sections = [
-    { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true, group: '' },
+    { id: 'm-next', label: 'Next rehearsal', Icon: CalendarClock, on: true, group: '' },
     { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
     { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' },
@@ -1359,134 +1292,75 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               </div>
             )}
 
-            {/* ── Next call: a .dir-today-card, so it is the look's hero pane
-                 (its frost and its slow shine, hub2Glass.css §4) ── */}
-            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}${stage ? ' dir-member-stage' : ''}`} aria-labelledby="m-next">
-              <div>
-                <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
-                {/* Until the calls are known, the card holds their place. */}
-                {!callsReady && !error && (
-                  <div className="dir-member-skel" role="status" aria-label="Loading your details">
-                    <div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} /><div style={{ width: '40%' }} />
+            {/* ── Next rehearsal (Grant, 2026-12-19: "We don't really call it a next call. We just call it a
+                 rehearsal."): when and where, and the music to rehearse as plain words. Nothing in it opens a
+                 part, a book or the reader: parts open only from My parts. ── */}
+            <section className="dir-member-rehearsal" aria-labelledby="m-next">
+              <h2 id="m-next"><CalendarClock size={16} aria-hidden /> Next rehearsal</h2>
+              {/* Until the calls are known, the section holds their place. */}
+              {!callsReady && !error && (
+                <div className="dir-member-skel" role="status" aria-label="Loading your details">
+                  <div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} /><div style={{ width: '40%' }} />
+                </div>
+              )}
+              {/* A cancelled call before the rehearsal leads it, struck through. */}
+              {callsReady && ahead.map(e => (
+                <div key={e.id} className="dir-member-row" role="note">
+                  <div>
+                    <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
+                    <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${keepTimes(callTimes(e))}` : ''}</div>
                   </div>
-                )}
-                {/* A cancelled call before the next one (tonight's, most often) leads the card. */}
-                {callsReady && ahead.map(e => (
-                  <div key={e.id} className="dir-member-row" role="note">
-                    <div>
-                      <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
-                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${keepTimes(callTimes(e))}` : ''}</div>
+                </div>
+              ))}
+              {!callsReady ? null : !rehearsal ? (
+                <p style={muted}>No rehearsals coming up for you.{after.length ? ' Your other calls are under Coming up.' : ''} To reach the office, use Messages below.</p>
+              ) : (
+                <>
+                  <p className="dir-member-rehearsal-title">{rehearsal.title || rehearsal.type}<CallMarks e={rehearsal} /></p>
+                  {/* The day, then each time whole: a line breaks between them, never inside "7:30 PM". */}
+                  <p className="dir-member-rehearsal-when">
+                    {/* "December 19" stays together: at Largest the day wrapped to "19 ·" alone. */}
+                    <span>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
+                    {callTimes(rehearsal).split(' · ').filter(Boolean).map((t, i, all) => (
+                      <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                    ))}
+                  </p>
+                  {(rehearsal.location || rehearsal.venueAddress?.trim() || rehearsal.dress) && (
+                    <div className="dir-member-rehearsal-facts">
+                      {(rehearsal.location || rehearsal.venueAddress?.trim()) && (
+                        <span><MapPin size={14} aria-hidden /> {[rehearsal.location, rehearsal.venueAddress?.trim()].filter(Boolean).join(', ')}</span>
+                      )}
+                      {rehearsal.venueAddress?.trim() && (
+                        <a href={`https://maps.google.com/?q=${encodeURIComponent(rehearsal.venueAddress.trim())}`} target="_blank" rel="noreferrer">Open in Maps</a>
+                      )}
+                      {rehearsal.dress && <span>Dress: {rehearsal.dress}</span>}
                     </div>
-                  </div>
-                ))}
-                {!callsReady ? null : !next ? (
-                  <p style={muted}>{ahead.length ? 'No other calls coming up for you.' : 'No calls coming up for you.'} To reach the office, use Messages below.</p>
-                ) : (
-                  <>
-                    <p className="dir-member-hero-title">{next.title || next.type}<CallMarks e={next} /></p>
-                    {stage && stageTimes(stage).length ? (
-                      <div className="dir-member-stage-times">
-                        {stageTimes(stage).map(t => (
-                          <p key={t.label} className={t.label === 'Call' ? 'dir-member-stage-call' : undefined}>
-                            <small>{t.label}</small>
-                            <span>{t.time}{t.ampm && <small> {t.ampm}</small>}</span>
-                          </p>
-                        ))}
-                      </div>
-                    ) : (
-                      // The day, then each time whole: a line breaks between them, never inside "7:30 PM".
-                      <p className="dir-member-hero-when">
-                        {/* "December 19" stays together: at Largest the day wrapped to "19 ·" alone. */}
-                        <span>{dayLabel(next.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
-                        {callTimes(next).split(' · ').filter(Boolean).map((t, i, all) => (
-                          <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
-                        ))}
+                  )}
+                  {/* The music to rehearse, as words only (rehearsalPieces): its own order, else the concert's program. */}
+                  {rehearsalMusic && (
+                    <div className="dir-member-rehearsal-music">
+                      <p>{rehearsalMusic.from ? `To rehearse, from the ${rehearsalMusic.from.title || 'concert'} program:` : 'To rehearse, in rehearsal order:'}</p>
+                      <ol aria-label="Music to rehearse">
+                        {rehearsalMusic.list.map(p => <li key={p.id}>{p.title}{p.composer && <span>, {p.composer}</span>}</li>)}
+                      </ol>
+                    </div>
+                  )}
+                  <div className="dir-member-rehearsal-extra">
+                    <p className="dir-member-rehearsal-timeoff">{timeOffBit(rehearsal)}</p>
+                    {rehearsal.notes && <div className="dir-member-rehearsal-notes"><ClampedText lines={2} moreLabel="More" lessLabel="Less"><NotesText text={rehearsal.notes} /></ClampedText></div>}
+                    {ORG.dayOfPhone && (
+                      <p className="dir-member-rehearsal-call">
+                        <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
+                        <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
                       </p>
                     )}
-                    {(next.location || next.venueAddress?.trim() || next.dress) && (
-                      <div className="dir-member-hero-facts">
-                        {(next.location || next.venueAddress?.trim()) && (
-                          <span><MapPin size={14} aria-hidden /> {[next.location, next.venueAddress?.trim()].filter(Boolean).join(', ')}</span>
-                        )}
-                        {next.venueAddress?.trim() && (
-                          <a href={`https://maps.google.com/?q=${encodeURIComponent(next.venueAddress.trim())}`} target="_blank" rel="noreferrer">Open in Maps</a>
-                        )}
-                        {next.dress && <span>Dress: {next.dress}</span>}
-                      </div>
-                    )}
-                    {/* The music next (#player-groups): the one thing this card is for after
-                        when and where. The extra (time off, notes, the phone line, Details) follows it. */}
-                    {stage && (stageBook || stageFacts.length > 0 || staged) && (
-                      <div className="dir-member-stage-ready">
-                        {/* Tonight's whole book: the same button and words as My parts and any other day's card (#concert-book),
-                            then tonight's pieces in concert order, the same rows as My parts. */}
-                        {stageBook && (
-                          <BookButton words={bookWords({ scores: conducted.has(stage.id) })} rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
-                              onOpen={el => { void openBook(stageBook.concert, stageBook.parts, 'top', el); }} />
-                        )}
-                        {cardPieces}
-                        {(stageFacts.length > 0 || staged) && (
-                          <ul aria-label="Ready for tonight">
-                            {stageFacts.map(f => <li key={f}><Check size={14} aria-hidden /> {f}</li>)}
-                            {staged && (awake
-                              ? <li><Check size={14} aria-hidden /> Screen kept awake</li>
-                              : <li>The screen may dim or lock here: set Auto-Lock to Never</li>)}
-                          </ul>
-                        )}
-                        {stageBook && concertDownload(stageBook.concert, stageBook.parts, false)}
-                        {staged && !guided && (
-                          <p className="dir-member-stage-guide">
-                            Before you go on: turn on Do Not Disturb, set Auto-Lock to Never, and have the battery above half. The Hub cannot check these for you.{' '}
-                            <button type="button" className="dir-tool-btn" onClick={() => { setGuided(true); try { localStorage.setItem(STAGE_GUIDE_KEY, '1'); } catch { /* private mode: it shows again */ } }}>Got it</button>
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {/* One tap to the music (#open-my-part). The stage card above has its own. One part alone opens
-                        as itself; more is the whole book, with My parts' and the stage card's words (#concert-book). */}
-                    {!stage && openNext && (() => {
-                      const only = openNext.parts.length === 1 && 'part' in openNext.parts[0] ? openNext.parts[0] : null;
-                      const busy = opening === (only ? only.part.path : `book:${openNext.call.id}`);
-                      const other = openNext.call.id !== next.id ? openNext.call.title || 'the concert' : '';
-                      if (!only) {
-                        const rows = rowsOf(openNext.parts);
-                        return (
-                          <>
-                            <BookButton className="dir-member-open-next" words={bookWords({ scores: conducted.has(openNext.call.id) })}
-                              rows={rows} busy={busy} forWhat={other} onOpen={el => { void openBook(openNext.call, openNext.parts, 'top', el, 'next'); }} />
-                          </>
-                        );
-                      }
-                      return (
-                        <button className="dir-member-stage-book dir-member-open-next" disabled={busy}
-                          onClick={e => { void openPart(only.part, only.pieceTitle, 'top', e.currentTarget); }}>
-                          <FileMusic size={20} aria-hidden />
-                          <span>{busy ? openingLabel(progress) : 'Open my part'}</span>
-                          <small>{`${only.pieceTitle}: ${only.part.label}`}{other ? `, ${other}` : ''}</small>
-                        </button>
-                      );
-                    })()}
-                    {!stage && cardPieces}
-                    {!stage && openNext && concertDownload(openNext.call, openNext.parts, false)}
-                    {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
-                    {errorLine('top')}
-                    <div className="dir-member-hero-extra">
-                      <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
-                      {next.notes && <div className="dir-member-hero-notes"><ClampedText lines={3} moreLabel="More" lessLabel="Less"><NotesText text={next.notes} /></ClampedText></div>}
-                      {ORG.dayOfPhone && (
-                        <p className="dir-member-hero-call">
-                          <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
-                          <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
-                        </p>
-                      )}
-                      {/* The call's own page, in the app (#next-details). */}
-                      {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || 'Call'} /></p>}
-                      {/* With nothing after it, the calendar link stays on this card (Coming up holds it otherwise). */}
-                      {!preview && after.length === 0 && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
-                    </div>
-                  </>
-                )}
-              </div>
+                    {/* The rehearsal's own page, in the app (#next-details). */}
+                    {!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || 'Rehearsal'} /></p>}
+                    {/* With nothing under Coming up, the calendar link stays here (Coming up holds it otherwise). */}
+                    {!preview && after.length === 0 && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+                  </div>
+                </>
+              )}
             </section>
 
             {/* ── To do (#player-todo): what needs the player, one button each ── */}
@@ -1494,10 +1368,10 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               personnelId={!preview && view ? personnelId : ''} jump={jump} day={shortDay}
               formHref={id => `${base.replace(/\/$/, '')}${formPath(id)}`} />
 
-            {/* Under the Next call card, so the call is the first thing a phone shows. */}
+            {/* Under the Next rehearsal, so it is the first thing a phone shows. */}
             {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
 
-            {/* ── Coming up: every call after the next, out of the Next call card so that card is one call ── */}
+            {/* ── Coming up: every other coming call, concerts included (callPlan), so nothing the Next rehearsal leaves out goes missing ── */}
             {after.length > 0 && (
               <section className="dir-member-calls" aria-labelledby="m-calls">
                 <h2 id="m-calls"><CalendarDays size={16} aria-hidden /> Coming up</h2>
@@ -1583,6 +1457,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                   })}
                 </details>
               )}
+              {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
               {errorLine('list')}
             </section>
 
@@ -1719,7 +1594,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     {hasCalls && (
                       <details className="dir-member-agreement" open={callsOpen} onToggle={e => setFold(c.id, { calls: e.currentTarget.open })}>
                         <summary>{[covers.length === 1 ? 'The call on this contract.' : `The ${covers.length} calls on this contract.`, coversNote].filter(Boolean).join(' ')}</summary>
-                        {/* Each call opens its own page (as Next call's Details); a cancelled one, and the staff Player view, stay text. */}
+                        {/* Each call opens its own page (as the Next rehearsal's Details); a cancelled one, and the staff Player view, stay text. */}
                         <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{preview || isCancelled(e) ? callLine(e) : <Link to={`/event/${e.id}`}>{callLine(e)}</Link>}</li>)}</ul>
                       </details>
                     )}

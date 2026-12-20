@@ -288,7 +288,7 @@ export const INVITE_STEPS: Para[] = [
   [
     '1. Tap or click the link below.',
     '2. Choose a password you will remember. A short phrase works well.',
-    '3. Sign in with your email and that password. Your own page opens, with your next call at the top.',
+    '3. Sign in with your email and that password. Your own page opens, with your next rehearsal at the top.',
   ],
 ];
 

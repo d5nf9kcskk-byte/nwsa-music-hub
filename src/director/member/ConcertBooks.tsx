@@ -7,8 +7,7 @@ import './concertBooks.css';
  * its order, as one book (MemberApp's openBook). Grant, 2026-12-19: "If I
  * didn't know what it was I wouldn't know to use that to see every piece."
  * So it is named for what is in it ("All my music"), it shows its contents
- * before it opens, and it is the same button wherever it is: the Next call
- * card, the stage card on concert night, and the top of each concert in My
+ * before it opens, and it is the same button wherever it is: the top of each concert in My
  * parts (Grant, 2026-12-19: "Put that button at the top of that list").
  */
 type Words = ReturnType<typeof bookWords>;

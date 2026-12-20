@@ -1,8 +1,8 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, isFlatFee, paidCents, payState } from '../personnel/contractMoney';
 import { seatLabel } from '../personnel/personnelOrder';
-import { contractCalls, type BookEntry } from '../personnel/concertRoster';
-import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
+import { concertPieces, contractCalls, type BookEntry } from '../personnel/concertRoster';
+import type { CalendarEvent, Contract, Payment, Personnel, RepertoirePiece } from '../types';
 import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
 import { signupIsOpen } from '../../shared/signupEligibility';
 import type { SignupForm } from '../types';
@@ -14,9 +14,12 @@ import { detectPlatform } from '../../public/platform';
  *
  * Calls (the player's coming services): a cancelled call STAYS on the page,
  * struck through, with the office's note, because a call that just vanishes
- * reads as "the page is broken" or, worse, "I was dropped". "Next call" is the
- * first call that is still on; any cancelled call before it (tonight's, most
- * often) is shown above it. Parts and Requests read `live` only. A call that
+ * reads as "the page is broken" or, worse, "I was dropped". The page's top
+ * is the Next rehearsal (Grant, 2026-12-19: "We don't really call it a next
+ * call. We just call it a rehearsal."): the first call still on that is not a
+ * concert; any cancelled call before it is shown above it. Coming up holds
+ * every other call, concerts included, so nothing goes missing. Parts and
+ * Requests read `live` only. A call that
  * is over (isOver, on the org's clock) drops off, as the memberPart guard
  * drops it.
  */
@@ -24,13 +27,27 @@ export const isCancelled = (e: Pick<CalendarEvent, 'status'>) => e.status === 'C
 
 
 export function callPlan(all: CalendarEvent[], today = '', now = ''): {
-  live: CalendarEvent[]; next?: CalendarEvent; ahead: CalendarEvent[]; after: CalendarEvent[];
+  live: CalendarEvent[]; rehearsal?: CalendarEvent; ahead: CalendarEvent[]; after: CalendarEvent[];
 } {
   const calls = all.filter(e => !isOver(e, today, now));
   const live = calls.filter(e => !isCancelled(e));
-  const next = live[0];
-  const at = next ? calls.indexOf(next) : calls.length;
-  return { live, next, ahead: calls.slice(0, at), after: calls.slice(at + 1, at + 6) };
+  const rehearsal = live.find(e => e.type !== 'Concert');
+  const ahead = rehearsal ? calls.slice(0, calls.indexOf(rehearsal)).filter(isCancelled) : [];
+  return { live, rehearsal, ahead, after: calls.filter(e => e !== rehearsal && !ahead.includes(e)).slice(0, 5) };
+}
+
+/** What the Next rehearsal rehearses, as words: its own program in rehearsal
+ *  order, else the program of the concert it leads up to (the first live
+ *  concert on or after its day, `from`). A tacet placeholder is not
+ *  repertoire. null: nothing to name. */
+export function rehearsalPieces<P extends Pick<RepertoirePiece, 'id' | 'eventIds' | 'tacet'>>(
+  rehearsal: CalendarEvent, calls: CalendarEvent[], pieces: P[],
+): { list: P[]; from?: CalendarEvent } | null {
+  const own = concertPieces(pieces, rehearsal).filter(p => !p.tacet);
+  if (own.length) return { list: own };
+  const from = calls.find(c => c.type === 'Concert' && !isCancelled(c) && c.date >= rehearsal.date);
+  const list = from ? concertPieces(pieces, from).filter(p => !p.tacet) : [];
+  return list.length ? { list, from } : null;
 }
 
 /** "Call 6:30 PM · Starts 7:30 PM" when there is a call time, so a player never
@@ -115,37 +132,6 @@ export function playerEnsembleIds(
     ...contracts.filter(c => c.status !== 'Void').flatMap(c => c.ensembleIds ?? []),
     ...calls.flatMap(e => e.ensembleIds ?? []),
   ])];
-}
-
-/** Concert night's two times for the stage card, Call then Downbeat, each as
- *  "6:30" and "PM" so the number can be set large. Only the ones the call has;
- *  the Call drops its "PM" when the Downbeat beside it says the same. */
-export function stageTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime'>): { label: string; time: string; ampm: string }[] {
-  const out = ([['Call', e.callTime], ['Downbeat', e.startTime]] as const)
-    .filter(([, t]) => !!t)
-    .map(([label, t]) => { const [time, ampm = ''] = formatTime(t).split(' '); return { label, time, ampm }; });
-  if (out.length === 2 && out[0].ampm === out[1].ampm) out[0].ampm = '';
-  return out;
-}
-
-/** The stage card's quiet facts, each only when it is true. `contracts`: the
- *  ones calling the player tonight. `program`: tonight's pieces, each with
- *  `posted` (any part is posted for it) and `saved` (one per part of the
- *  player's on it, true when this device holds its current copy). The parts
- *  fact needs every piece the orchestra plays to have its parts posted: a
- *  piece with none could be one the player plays, so "All" would be untrue. A
- *  tacet piece asks nothing. "Signed by both" is the contract pill's own word:
- *  the office's "countersigned" is not shown to a player. */
-export function readyFacts(
-  contracts: Pick<Contract, 'status'>[],
-  program: { tacet?: boolean; posted: boolean; saved: boolean[] }[],
-): string[] {
-  const facts: string[] = [];
-  if (contracts.length && contracts.every(c => c.status === 'Countersigned')) facts.push('Contract signed by both');
-  const played = program.filter(p => !p.tacet);
-  const saved = played.flatMap(p => p.saved);
-  if (saved.length && played.every(p => p.posted) && saved.every(Boolean)) facts.push(saved.length === 1 ? 'Your part is on this phone' : `All ${saved.length} parts on this phone`);
-  return facts;
 }
 
 /** What a changed call used to be, only the parts that differ now: "Was Thu,
@@ -356,7 +342,7 @@ export function chairOnFile(label: string, seat: PlayerSeat | undefined, changes
   return (seat && chairs.find(ch => !changes.some(x => x.label === ch) && partIsMine({ label: ch }, seat))) || '';
 }
 
-/** "ET": the org's time zone, said once on the Next call. The generic name
+/** "ET": the org's time zone, said once on the Next rehearsal. The generic name
  *  only when it is an abbreviation ("ET", "MST"); a long one ("France Time")
  *  falls back to the short name ("GMT+1"). '' if the browser cannot name it. */
 export function zoneName(timeZone: string, at = new Date()): string {
@@ -372,8 +358,7 @@ export function zoneName(timeZone: string, at = new Date()): string {
 /**
  * The concert book (#concert-book; Grant, 2026-12-19: "If I didn't know what
  * it was I wouldn't know to use that to see every piece"). ONE set of words
- * for it wherever it opens: the Next call card, the stage card on concert
- * night, My parts, and the reader's title. "Part book" told a player nothing;
+ * for it wherever it opens: My parts and the reader's title. "Part book" told a player nothing;
  * "All my music" says what is in it. A conductor's book is their scores.
  */
 export function bookWords(o: { scores?: boolean }): { name: string; open: string; busy: string; line: string; order: string } {
