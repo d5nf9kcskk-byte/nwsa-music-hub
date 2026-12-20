@@ -1565,6 +1565,12 @@ check(/return view && personnelId && libraryOwner === personnelId && piece && se
 // The reader's own gestures: a pinch must zoom the part, not the screen.
 check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
+// Sepia (#reader-sepia): a steady tint, never a filter on a canvas that a turn swaps. Cream paper, black ink, navy surround.
+check(/\.dir-part-reader-page\[data-sepia\] \{ background: #F4EBD9; \}/.test(css) && /\.dir-part-reader-page\[data-sepia\] > canvas:first-child \{ mix-blend-mode: multiply; \}/.test(css)
+  && !/data-sepia[^{]*\{ filter:/.test(css) && !/canvas:first-child \{ filter: sepia/.test(css),
+  'sepia is a cream wrapper with the page canvas multiplied over it, no sepia filter on any canvas (steady across turns and zoom)');
+check(/\.dir-part-reader-area \{[^}]*background: var\(--hub2-plum, #0e1b33\);/.test(css),
+  'the page surround is the AISO navy, so a cream page stands out in landscape');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
 // Stage check (#stage-check) went with the concert-night card (Grant, 2026-12-19): no wake lock, no guide, nothing on

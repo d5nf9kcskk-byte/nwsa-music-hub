@@ -976,7 +976,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-arrow:hover, .dir-part-reader-arrow:focus-visible { opacity: 1; }
 .dir-part-reader-arrow[aria-disabled="true"] { opacity: 0.3; cursor: default; }
 @media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
-.dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; }
+/* The surround of the page is the AISO navy (the header's colour; #reader-surround), so a sepia or cream page stands out. */
+.dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; background: var(--hub2-plum, #0e1b33); }
 /* Smaller than the area, the page sits in the middle; larger, it starts at
    the top left and scrolls (margin: auto, never centring the flex box,
    which would cut off the page's left side). */
@@ -1419,8 +1420,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-find > input { flex: 1; min-height: 36px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--m-16); outline: none; }
 .dir-part-reader-addbm { margin: 14px auto 8px; }
 .dir-part-reader-menu > .dir-part-reader-list, .dir-part-reader-menu > .dir-part-reader-opts { padding: 0 8px; }
-.dir-part-reader-page[data-sepia] > canvas:first-child { filter: sepia(0.45); }
-.dir-part-reader-page[data-sepia][data-boost] > canvas:first-child { filter: brightness(0.72) contrast(2.4) sepia(0.45); }
+/* Sepia (#reader-sepia): printed-music cream paper, not a filter. The wrapper is the paper; the page canvas multiplies
+   over it, so white paper turns cream and black ink stays black. No filter on any canvas, so a turn, a half turn, a
+   two-page view or a zoom cannot drop it (the old filter sat on canvas:first-child and went with the swapped canvas). */
+.dir-part-reader-page[data-sepia] { background: #F4EBD9; }
+.dir-part-reader-page[data-sepia] > canvas:first-child { mix-blend-mode: multiply; }
 .dir-part-reader-changes-at:has(> .dir-part-reader-menu) { z-index: 4; }
 .dir-part-reader-head:not([data-writing]):not([data-concert]) > .dir-part-reader-title { text-align: center; }
 /* A piece's first page has a heavier left edge; a bookmarked page wears a small bookmark (#reader-scrubber). */
