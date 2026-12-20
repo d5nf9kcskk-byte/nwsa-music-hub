@@ -5,9 +5,9 @@ import { memberUnread } from '../office/officeCore';
 
 /**
  * "To do" (#player-todo, Dec 2026): what the player has to act on, in one
- * card under the Next call card. Grant, 2026-12-19: the musician should know
+ * card under the Next rehearsal. Grant, 2026-12-19: the musician should know
  * "what is most important and what is extra info". Before this, a contract to
- * sign was a line at the foot of the Next call card, a form waited near the
+ * sign was a line at the foot of the old Next call card, a form waited near the
  * bottom of the page, a new message showed only on its own section, and an
  * urgent post sat with the rest of the news.
  *

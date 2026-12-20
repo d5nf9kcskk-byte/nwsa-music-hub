@@ -1,7 +1,6 @@
 /* My parts, one list per concert (#concert-book, Grant 2026-12-19: "Just put
    it all under the concert order"): each concert is its own card, its whole
-   book (.dir-member-stage-book, member.css, the same button as the Next call
-   and stage cards) at the TOP, then every piece in concert order, numbered,
+   book (.dir-member-stage-book, member.css) at the TOP, then every piece in concert order, numbered,
    each folded until tapped. Screen only: nothing prints. */
 @media screen {
   .dir-member-concert {
@@ -67,9 +66,6 @@
   @media (prefers-reduced-motion: reduce) { .dir-member-piece-go { transition: none; } }
   .dir-member-piece-body { padding: 0 0 12px 36px; }
   .dir-member-piece-body > .dir-line-list { margin-top: 0; }
-
-  /* The same rows on the Next call and stage cards, under the book button. */
-  .dir-member-card-pieces { margin-top: 10px; }
 
   /* Copies kept of parts no coming call lists: folded at the foot. */
   .dir-member-older { margin-top: 8px; }

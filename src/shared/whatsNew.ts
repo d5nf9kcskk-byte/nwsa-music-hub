@@ -50,6 +50,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Previous and Next at the top of the list step one piece at a time. Bookmarks now holds only the pages you bookmarked yourself.',
     ],
   }] : []),
+  // The Next rehearsal (Grant, 2026-12-19: "We just call it a rehearsal"). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-next-rehearsal',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Your next rehearsal, at the top',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'The top of your page is now your next rehearsal: the day, the times, the place, what to wear, and the music you will rehearse.',
+      'Your music opens only from My parts. Concerts are listed under Coming up.',
+    ],
+  }] : []),
   // Clearer lines, boxes and top bar (#header-bleed, #clear-lines, #tick-lists, #fm-solid,
   // #order-badge, the staff header's long page names). Both builds.
   {
@@ -89,7 +102,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'My parts now shows each concert once: Open all my music at the top, then every piece in concert order. Tap a piece to see your part for it.',
       'A rehearsal with its own running order has its own button just under the concert\'s.',
-      'The Next call card, and the card on concert night, list that call\'s pieces the same way under Open all my music.',
       'An open piece shows only what you play from: your parts and the score.',
       'The separate Program list is gone: everything it said is on the pieces in My parts.',
     ],
@@ -202,8 +214,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
-      'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
-      'Tap any piece in the list, or under the button on the Next call card, to open the book at that piece.',
+      'It lists the pieces before you open it, and ticks the ones already on this device.',
+      'Tap any piece in the list to open the book at that piece.',
       'In Program, tap the name of a piece whose part is up to open your music at that piece, or tap "No part for your chair" to ask the office in Messages.',
     ],
   }] : []),
@@ -230,7 +242,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'My parts: each piece on a concert you are called to now has its full score, to read in the Hub until that concert is over. It cannot be saved, printed or shared.',
-      'Open your part any way you like (the book, the piece list, the Next call card) and tap Score: the score shows beside your part, each turning pages on its own, and Mark still works on your part.',
+      'Open your part any way you like (the book or the piece list) and tap Score: the score shows beside your part, each turning pages on its own, and Mark still works on your part.',
     ],
   }] : []),
   // Share any page (#share). Both builds.
@@ -599,11 +611,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     id: '2026-12-11-next-call-details',
     personnel: true,
     date: '2026-12-11',
-    title: 'Your next call, in full',
+    title: 'Your calls, in full',
     audience: 'public' as const,
     expires: '2027-01-10',
     bullets: [
-      'The Next call card on your page has a Details link to the call’s own page: the times, the venue and the program.',
+      'Each call on your page has a Details link to its own page: the times, the venue and the program.',
       'The menu on your page waits for your details, then shows in one go.',
     ],
   }] : []),

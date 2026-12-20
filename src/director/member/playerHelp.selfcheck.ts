@@ -38,7 +38,7 @@ for (const s of TOUR_STEPS) {
     : s.target === '.dir-member-aa' && /className="dir-header-icon-btn dir-member-aa"/.test(size) && /<TextSizeButton \/>/.test(app);
   check(found, `the tour step "${s.title}" points at something the page draws (${s.target})`);
 }
-check(TOUR_STEPS.map(s => s.target).join() === '#m-next,#m-parts,#m-pay,#m-office,.dir-member-aa', 'the tour goes call, music, contract, Messages, then bigger words');
+check(TOUR_STEPS.map(s => s.target).join() === '#m-next,#m-parts,#m-pay,#m-office,.dir-member-aa', 'the tour goes rehearsal, music, contract, Messages, then bigger words');
 // A step outlines the whole panel its heading names. #m-pay is a group heading
 // that sits BEFORE its section, so closest('section') alone lit only the heading.
 for (const s of TOUR_STEPS.filter(t => t.target.startsWith('#'))) {
@@ -79,7 +79,7 @@ check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.t
   check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
     'in the rail a long label wraps and its icon keeps its size');
   check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\);/.test(app) && (app.match(/keepTimes\(callTimes\(e\)\)/g) ?? []).length === 2
-    && /dayLabel\(next\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
+    && /dayLabel\(rehearsal\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
     '"6:00 PM" and "December 19" never break inside');
 }
 // A size chosen in Help (the foot of the page) moved Help ~2,000px out of sight, so the tap looked dead (Grant, 2026-12-19).

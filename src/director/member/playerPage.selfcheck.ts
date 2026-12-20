@@ -2,8 +2,9 @@
  * The player page's call list and contract words (playerPage.ts). Run:
  *   npx tsx --import ./scripts/vite-defines-shim.mjs src/director/member/playerPage.selfcheck.ts
  *
- * Pins: a cancelled call stays on the page and never becomes "Next call"; a
- * cancellation before the next call (tonight's) is shown above it; a call that
+ * Pins: a cancelled call stays on the page and never becomes the Next
+ * rehearsal, which is never a concert; a cancellation before it is shown
+ * above it; Coming up holds every other call, concerts included; a call that
  * ended earlier today drops off; parts and requests get live calls only; a
  * moved call says what it was, and only what changed (a time or room that was
  * blank says so); a time is labelled when there is a call time; and a contract
@@ -19,8 +20,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
-  pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
+  pageContractCalls, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
@@ -35,31 +36,49 @@ const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`
 const ev = (id: string, date: string, more: Partial<CalendarEvent> = {}): CalendarEvent =>
   ({ id, type: 'Rehearsal', ensembleIds: ['orchestra'], date, startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall', status: 'Scheduled', ...more }) as CalendarEvent;
 
-// ── Calls: cancelled ones stay, "Next call" skips them ──
+// ── Calls: cancelled ones stay, the Next rehearsal skips them and skips concerts ──
 const tonightOff = ev('a', '2026-12-10', { status: 'Cancelled', changeNote: 'The hall flooded.' });
 const fri = ev('b', '2026-12-11');
 const satOff = ev('c', '2026-12-12', { status: 'Cancelled' });
 const sun = ev('d', '2026-12-13', { type: 'Concert', callTime: '18:30', startTime: '19:30' });
 const plan = callPlan([tonightOff, fri, satOff, sun]);
-check(plan.next?.id === 'b', 'next call skips a cancelled one');
-check(plan.ahead.map(e => e.id).join() === 'a', 'tonight\'s cancellation is shown above the next call');
-check(plan.after.map(e => e.id).join() === 'c,d', 'a later cancellation stays in the list, in date order');
+check(plan.rehearsal?.id === 'b', 'the next rehearsal skips a cancelled one');
+check(plan.ahead.map(e => e.id).join() === 'a', 'a cancellation before it is shown above it');
+check(plan.after.map(e => e.id).join() === 'c,d', 'a later cancellation and the concert stay in Coming up, in date order');
 check(plan.live.map(e => e.id).join() === 'b,d', 'parts and requests get live calls only');
 const allOff = callPlan([tonightOff, satOff]);
-check(!allOff.next && allOff.ahead.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show');
-check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next call');
-check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls after the next one, as before');
+check(!allOff.rehearsal && allOff.ahead.length === 0 && allOff.after.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show, under Coming up');
+check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next rehearsal');
+check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls after the next rehearsal, as before');
+// Concerts (Grant, 2026-12-19: "We just call it a rehearsal"): never the Next rehearsal, never lost from Coming up.
+const concertFirst = ev('k1', '2026-12-10', { type: 'Concert' });
+const dress = ev('k2', '2026-12-11', { type: 'Sectional' });
+const cp = callPlan([concertFirst, tonightOff, dress, sun]);
+check(cp.rehearsal?.id === 'k2', 'a sectional is a rehearsal; a concert before it is not the Next rehearsal');
+check(cp.ahead.map(e => e.id).join() === 'a' && cp.after.map(e => e.id).join() === 'k1,d', 'the concert before it goes to Coming up, the cancellation above the rehearsal');
+check([...cp.ahead, ...cp.after, cp.rehearsal].length === 4, 'every coming call shows once');
+const onlyConcerts = callPlan([concertFirst, sun]);
+check(!onlyConcerts.rehearsal && onlyConcerts.after.map(e => e.id).join() === 'k1,d', 'only concerts coming: no rehearsal, and both under Coming up');
 // Today, after the call is over: it drops, cancelled or not.
 const early = ev('t1', '2026-12-10', { startTime: '10:00', endTime: '12:00' });
 const earlyOff = ev('t0', '2026-12-10', { startTime: '09:00', endTime: '09:30', status: 'Cancelled' });
 const evening = ev('t2', '2026-12-10', { startTime: '19:00', endTime: '21:30' });
 const at13 = callPlan([earlyOff, early, evening, fri], '2026-12-10', '13:00');
-check(at13.next?.id === 't2' && at13.ahead.length === 0, 'at 1 PM, the call that ended at noon and the cancelled morning one are gone');
-check(callPlan([early, evening], '2026-12-10', '11:00').next?.id === 't1', 'a call under way is still next');
-check(callPlan([evening, fri], '2026-12-10', '21:30').next?.id === 'b', 'at its end time, a call is over');
+check(at13.rehearsal?.id === 't2' && at13.ahead.length === 0, 'at 1 PM, the call that ended at noon and the cancelled morning one are gone');
+check(callPlan([early, evening], '2026-12-10', '11:00').rehearsal?.id === 't1', 'a rehearsal under way is still next');
+check(callPlan([evening, fri], '2026-12-10', '21:30').rehearsal?.id === 'b', 'at its end time, a call is over');
 check(callPlan([ev('s', '2026-12-10', { startTime: '08:00', endTime: undefined })], '2026-12-10', '09:00').live.length === 0, 'with no end, the start decides');
-check(callPlan([ev('u', '2026-12-10', { startTime: undefined, endTime: undefined })], '2026-12-10', '23:00').next?.id === 'u', 'a call with no time stays all day');
-check(callPlan([early], '2026-12-09', '13:00').next?.id === 't1', 'only today is checked against the clock');
+check(callPlan([ev('u', '2026-12-10', { startTime: undefined, endTime: undefined })], '2026-12-10', '23:00').rehearsal?.id === 'u', 'a call with no time stays all day');
+check(callPlan([early], '2026-12-09', '13:00').rehearsal?.id === 't1', 'only today is checked against the clock');
+// What it rehearses: its own order, else the program of the concert it leads up to; never a tacet placeholder.
+{
+  const pc = (id: string, eventIds: string[] = [], tacet = false) => ({ id, eventIds, tacet });
+  const own = ev('o', '2026-12-11', { pieceIds: ['p2', 'p1'] });
+  check(rehearsalPieces(own, [own, sun], [pc('p1'), pc('p2'), pc('p3', ['d'])])?.list.map(p => p.id).join() === 'p2,p1', 'a rehearsal with its own program lists it in rehearsal order');
+  const r = rehearsalPieces(fri, [fri, satOff, sun], [pc('p1', ['d']), pc('t', ['d'], true), pc('p2')]);
+  check(r?.from?.id === 'd' && r.list.map(p => p.id).join() === 'p1', 'otherwise the program of the concert it leads up to, tacet left out');
+  check(rehearsalPieces(fri, [fri], [pc('p1')]) === null, 'no program and no concert after it: nothing named');
+}
 
 // ── Times: labelled when there is a call time ──
 check(callTimes(sun) === 'Call 6:30 PM · Starts 7:30 PM', `concert times are labelled (${callTimes(sun)})`);
@@ -243,25 +262,25 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
     && !/export function BookCard|dir-member-book-row/.test(books),
-    'one button opens a whole book everywhere (the stage card\'s look); the old book card with its own contents list is gone (My parts lists the pieces itself)');
+    'one button opens a whole book everywhere; the old book card with its own contents list is gone (My parts lists the pieces itself)');
   check(/starts\.push\(book\.getPageCount\(\) \+ 1\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8'))
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
     'a book opened at a piece starts at that piece\'s first page (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
-  // The Next call and stage cards (Grant, 2026-12-19: "Fold the Next call card's parts into one list too"): under the
-  // book button, the call's pieces in concert order, drawn by My parts' own pieceRow. No name strip, no second list.
-  check(!/BookPreview|bookPreview|OnePieceFold|One piece at a time|dir-member-tonight-parts|tonightParts/.test(page + books)
-    && /const cardCall = stage \?\? openNext\?\.call \?\? next;/.test(page)
-    && /const row = cardCall\.type === 'Concert' \? null : myParts\.find\(x => x\.piece\.id === p\.id\);/.test(page)
-    && /return pieceRow\(p, row \? row\.parts : cardCall\.type === 'Concert' \? partsOn\(p, \[cardCall\]\) : \[\], row \? row\.scores : cardCall\.type === 'Concert' \? studyScores\(p, \[cardCall\]\) : \[\], undefined, cardCall\.type === 'Concert' \? cardCall\.id : undefined, 'top'\);/.test(page)
-    && /onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*\)\}\s*\{cardPieces\}/.test(page)
-    && /\{!stage && cardPieces\}\s*\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(page)
-    && page.indexOf('{!stage && cardPieces}') > page.indexOf("{busy ? openingLabel(progress) : 'Open my part'}"),
-    'the Next call and stage cards list the call\'s pieces under the book button with My parts\' own rows; the name strip and "One piece at a time" are gone');
-  // The stage card's "Ready for tonight" facts are a row of its own list only: their style must not reach the pieces' rows.
-  check(/\.dir-member-stage-ready > ul > li \{ display: inline-flex;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
-    && !/\.dir-member-stage-ready li \{/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
-    'the stage card\'s facts style only its own list, never the piece rows under the book');
+  // The Next rehearsal (Grant, 2026-12-19: "don't make any of that link to viewing the parts. Make that only in the
+  // parts section"): no button or link into a part, a book or the reader, and no "On this device" tick. Its music is words.
+  {
+    const nr = page.slice(page.indexOf('aria-labelledby="m-next"'), page.indexOf('<PlayerTodo '));
+    check(nr.length > 0 && !/openPart|openBook|openScore|BookButton|concertDownload|pieceRow|partChips|PartReader|On this device|Open my part|<button/.test(nr)
+      && !/BookPreview|bookPreview|OnePieceFold|One piece at a time|cardPieces|openNext|dir-member-stage-(?!book)|dir-member-stage'|dir-member-tonight|readyFacts|stageTimes/.test(page + books)
+      && /\{rehearsalMusic\.list\.map\(p => <li key=\{p\.id\}>\{p\.title\}/.test(nr),
+      'the Next rehearsal opens no part, book or reader, ticks nothing, and lists its music as plain words; the Next call and stage cards are gone');
+    check(/<h2 id="m-next"><CalendarClock size=\{16\} aria-hidden \/> Next rehearsal<\/h2>/.test(nr) && /\{ id: 'm-next', label: 'Next rehearsal',/.test(page)
+      && !/'Next call'|>Next call<|Concert today/.test(page),
+      'the section and its menu row say "Next rehearsal", never "Next call"');
+    check(/const rehearsalMusic = useMemo\(\(\) => \(partsReady && rehearsal \? rehearsalPieces\(rehearsal, calls, pieces\) : null\)/.test(page),
+      'its music is rehearsalPieces over the calls the page already has');
+  }
   // My parts is ONE list per concert (Grant, 2026-12-19: "Just put it all under the concert order... Put that button at the top of that list").
   const parts = page.slice(page.search(/<h[23] id="m-parts">/), page.search(/<h[23] id="m-library">/)); // h3 inside the Music group (#player-groups)
   const at = (x: string) => parts.indexOf(x);
@@ -308,9 +327,9 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(p
 // #concertmaster: the books a concertmaster only bows are listed, never played from.
 check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
     && /bowing: !!bowing,/.test(app)
-    && /new Map\(myParts\.map\(x => \[x\.piece\.id, playing\(x\.parts\)\]\)\)/.test(app)
+    && /playing\(partsOn\(p, \[c\]\)\)/.test(app)
     && /\{part\.bowing && <span className="dir-line-tag">\{isStringBook\(part\) \? 'For bowing' : 'For your section'\}<\/span>\}/.test(app),
-  'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book and Open my part');
+  'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book');
 
 // ── Every program piece has a row in My parts, and says why it has no part
 // (the review: "not posted yet", "I sit this one out" and "wrong chair" all
@@ -618,9 +637,9 @@ check(/if \(err instanceof PartRefused\) setPartError\(\{ text: err\.message, at
 check(/setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL, at \}\)/.test(app), 'the part book shows the Hub\'s words too');
 check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
 check(/\} else setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL, at \}\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
-// Shown where the player tapped: under today's buttons, or under My parts.
-check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, at, e\.currentTarget, undefined, setOf\(concertId, at\)\)/.test(app) && /id\?: string, concertId\?: string, at: Where = 'list'\) =>/.test(app) && /undefined, cardCall\.type === 'Concert' \? cardCall\.id : undefined, 'top'\);/.test(app),
-  'a part that fails says so beside the button that was tapped');
+// Shown where the player tapped: under My parts, or under a part request. Parts open from nowhere else (Grant, 2026-12-19).
+check(!/errorLine\('top'\)/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /type Where = 'list' \| 'requests';/.test(app) && /openPart\(part, piece\.title, 'list', e\.currentTarget, undefined, setOf\(concertId, 'list'\)\)/.test(app),
+  'a part that fails says so under My parts, where it was tapped');
 // A kept copy to fall back on: stalled wifi gives up after 8 seconds.
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
 // A part the device could not keep says it will need internet next time.
@@ -630,10 +649,10 @@ check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
 check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
-check(/\{!callsReady \? null : !next \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next call card says nothing until the calls are known');
+check(/\{!callsReady \? null : !rehearsal \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next rehearsal says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
 check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
-  'the skeleton holds the Next call card\'s place until the calls are known');
+  'the skeleton holds the Next rehearsal\'s place until the calls are known');
 
 // ── The page's order (#player-groups, Grant 2026-12-19): the call, what needs
 // the player, the Home Screen steps, the calls after it; then the groups
@@ -641,7 +660,7 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 {
   const at = (s: string) => app.indexOf(s);
   const order = ['aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', 'aria-labelledby="m-news"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
   check(menu === 'm-next,m-calls,m-parts,m-library,m-news,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
   check(/\{ id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after\.length > 0, group: '' \}/.test(app) && /\{after\.length > 0 && \(\s*<section className="dir-member-calls" aria-labelledby="m-calls">/.test(app),
@@ -666,23 +685,20 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
   check(/const menuGroups = sections\.reduce/.test(app) && /\{name && items\.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">\{name\}<\/span>\}/.test(app),
     'the menu is in the page\'s groups, each named when it holds more than one entry');
   // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
-  check(/\.dir-member-main section \{\s*scroll-margin-top: 76px;/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section:not\(\.dir-today-card\) \{/.test(sheetG)
+  check(/\.dir-member-main section \{\s*scroll-margin-top: 76px;/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.
   check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > section \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
-  // The concert-night card keeps its own heading over the look's panel heading.
-  check(/body \.dir-member-main \.dir-member-stage h2 \{/.test(sheetG) && sheetG.indexOf('body .dir-member-main .dir-member-stage h2 {') > sheetG.indexOf('body .dir-member-main :is(h2, h3)[id^="m-"] {'),
-    'the stage heading rule is as specific as the panel heading rule, and after it');
-  // The Next call card is one call: the calls after it, the contract reminder and the calendar link live elsewhere.
+  // The Next rehearsal is one call: the calls after it, the contract reminder and the calendar link live elsewhere.
   const hero = app.slice(app.indexOf('aria-labelledby="m-next"'), app.indexOf('<PlayerTodo '));
-  check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-hero-sign') && hero.indexOf('dir-member-open-next') < hero.indexOf('className="dir-member-hero-extra"'),
-    'the Next call card holds one call, its music before its extra details');
+  check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-rehearsal-sign') && hero.indexOf('className="dir-member-rehearsal-music"') < hero.indexOf('className="dir-member-rehearsal-extra"'),
+    'the Next rehearsal holds one call, its music before its extra details');
 }
 // A failed load offers Try again, and tries again when the signal returns.
 check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventListener\('online', reload\)/.test(app), 'a failed load has Try again, and reloads when back online');
 check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are tokens with a dark value (member.css)');
-check(/<NotesText text=\{next\.notes\} \/>/.test(app), 'the call\'s notes are written through NotesText (links, lists)');
+check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
 check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
 check(app.split('{!view ? null').length === 2 && /\{!view \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone');
@@ -714,64 +730,14 @@ for (const theme of ['light', 'dark']) for (const st of ['Sent', 'none', 'Signed
 for (const [sel, bg, fg] of pairs) check(ratio(bg, fg) >= 4.5, `${sel} reads at ${ratio(bg, fg).toFixed(2)}:1 (needs 4.5)`);
 console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${bg} ${ratio(bg, fg).toFixed(2)}:1`))].join('; ')}`);
 
-// ── Concert night's stage card (Grant, 2026-12-11) ──
+// The Next rehearsal's links (Open in Maps, the day-of phone number) read in the text colour, light and dark.
 {
-  const t = stageTimes({ callTime: '18:30', startTime: '19:30' });
-  check(t.map(x => `${x.label} ${x.time}${x.ampm ? ` ${x.ampm}` : ''}`).join() === 'Call 6:30,Downbeat 7:30 PM', `Call beside Downbeat drops the shared PM (${JSON.stringify(t)})`);
-  check(stageTimes({ callTime: '11:30', startTime: '12:30' })[0].ampm === 'AM', 'a Call before noon keeps its AM beside a PM Downbeat');
-  check(stageTimes({ startTime: '19:30' }).map(x => x.label).join() === 'Downbeat', 'no call time: the Downbeat alone');
-  check(stageTimes({}).length === 0, 'no times: nothing (the card keeps its usual line)');
-  const signed = { status: 'Countersigned' as const };
-  const piece = (...saved: boolean[]) => ({ posted: true, saved });
-  check(readyFacts([signed], [piece(true, true), piece(true)]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
-  check(readyFacts([signed, { status: 'Signed' }], [piece(true)]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
-  check(readyFacts([], [piece(true, false)]).length === 0, 'no contract calling tonight and a part not saved: nothing');
-  check(readyFacts([signed], []).join() === 'Contract signed by both', 'no parts on the card: no parts fact');
-  check(!readyFacts([signed], [piece(true)]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
-  // Review of #300: "All" only when it is all. A piece with no parts posted
-  // could be one the player plays, so it holds the fact back; a piece posted
-  // with nothing for this player (a strings-only number) does not; a tacet
-  // piece asks nothing, posted or not.
-  check(readyFacts([], [piece(true, true), { posted: false, saved: [] }]).length === 0, 'a program piece with no parts posted: no parts fact');
-  check(readyFacts([], [piece(true), piece()]).join() === 'Your part is on this phone', 'a posted piece with no part for this player does not hold the fact back');
-  check(readyFacts([], [piece(true, true), { tacet: true, posted: false, saved: [] }]).join() === 'All 2 parts on this phone', 'a tacet piece asks nothing');
-  check(readyFacts([], [piece(true), { tacet: true, posted: true, saved: [false] }]).join() === 'Your part is on this phone', 'a tacet piece is never counted, even with a part posted');
-  check(readyFacts([], [piece(), piece()]).length === 0, 'no part of the player\'s on the program: no parts fact');
-  check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
-  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
-    'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>/.test(app),
-    'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
-
-  // Readability on the stage, from AISO's own Spotlight tokens: each text
-  // colour on the navy and over each glow at its strongest.
-  const sp = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2.spotlight as Record<string, string>;
-  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  const hex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-  const over = (rgba: string, base: string) => {
-    const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? '').split(',').map(Number);
-    return hex([r, g, b].map((v, i) => a * v + (1 - a) * rgb(base)[i]));
-  };
-  const mix = (a: string, b: string, p: number) => hex(rgb(a).map((v, i) => p * v + (1 - p) * rgb(b)[i]));
-  const grounds = { navy: sp.bg, 'plum glow': over(sp.plumGlow, sp.bg), 'gold glow': over(sp.tealGlow, sp.bg) };
-  const texts = { gold: sp.gold, ink: sp.ink, muted: sp.muted };
-  for (const [tn, tc] of Object.entries(texts)) for (const [gn, gc] of Object.entries(grounds)) {
-    check(!!tc && ratio(tc, gc) >= 4.5, `stage ${tn} on ${gn} reads at ${ratio(tc, gc).toFixed(2)}:1 (needs 4.5)`);
-  }
-  check(ratio(sp.bg, sp.gold) >= 4.5, `the part book button's navy on gold reads at ${ratio(sp.bg, sp.gold).toFixed(2)}:1`);
-  check(ratio(mix(sp.bg, sp.gold, 0.82), sp.gold) >= 4.5, `its "N parts" line reads at ${ratio(mix(sp.bg, sp.gold, 0.82), sp.gold).toFixed(2)}:1`);
-  check(/color: color-mix\(in srgb, var\(--hub2-spot-bg\) 82%, var\(--hub2-spot-gold\)\);/.test(css) && /--dir-text-muted: var\(--hub2-spot-muted,/.test(css),
-    'member.css paints the pairs measured here');
-  // The Next call card's links (Open in Maps, the day-of phone number) read
-  // in the text colour on any other day, light and dark; on the stage, gold.
   const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
-  check(/\.dir-member-hero-facts > a,\s*\.dir-member-hero-call a \{ color: var\(--dir-text\);/.test(css), 'the phone number on the card takes the page\'s link colour, as Open in Maps does');
-  check(/:root\[data-hub2="on"\] body \.dir-member-stage a \{ color: var\(--hub2-spot-gold\); \}/.test(css), 'on the stage, the card\'s links stay gold');
+  check(/\.dir-member-rehearsal-facts > a,\s*\.dir-member-rehearsal-call a \{ color: var\(--dir-text\);/.test(css), 'the phone number takes the page\'s link colour, as Open in Maps does');
   for (const th of ['light', 'dark'] as const) for (const ground of ['surface', 'bg'] as const) {
     const [fg, bg] = [look[th].ink, look[th][ground]];
-    check(ratio(fg, bg) >= 4.5, `card link (${th}) on ${ground} reads at ${ratio(fg, bg).toFixed(2)}:1 (needs 4.5)`);
+    check(ratio(fg, bg) >= 4.5, `link (${th}) on ${ground} reads at ${ratio(fg, bg).toFixed(2)}:1 (needs 4.5)`);
   }
-  console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
 }
 
 // The parts reader opens hidden under its melt, where its own focus() cannot
@@ -1203,7 +1169,7 @@ check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEff
   && /<PartReader key=\{reading\.place\.kind === 'part' \? reading\.place\.path : `\$\{reading\.place\.kind\}:\$\{reading\.place\.call\.id\}`\}/.test(app),
   'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
 check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
-  && /if \(was\.what\.kind === 'part'\) void openPart\(\{ path: was\.what\.path, label: was\.what\.label \}, was\.what\.pieceTitle, 'top', undefined, back\);\s*else void openBook\(was\.what\.call, was\.what\.entries, 'top', undefined, was\.what\.kind, back\);/.test(app)
+  && /if \(was\.what\.kind === 'part'\) void openPart\(\{ path: was\.what\.path, label: was\.what\.label \}, was\.what\.pieceTitle, 'list', undefined, back\);\s*else void openBook\(was\.what\.call, was\.what\.entries, 'list', undefined, was\.what\.kind, back\);/.test(app)
   && /if \(!READS \|\| !uid \|\| preview \|\| resumed\.current\) return;\s*resumed\.current = true;\s*resume\(\);\s*\}, \[uid, preview\]\);/.test(app)
   && app.split('openPlace(').length === 2,
   'a launch that finds the note opens the same part or book at the same page, once, at once: it waits for nothing from the Hub (no internet in the hall; a call past its listed end), and a part that will not open is not tried again');
@@ -1228,10 +1194,8 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   && /\{c\.type === 'Concert' \? 'Download for this concert' : 'Download these parts'\}/.test(app)
   && /\{note && <p role="alert" className="dir-member-error"/.test(app)
   && /\{missing > 0 && !run && homeFirst && \(/.test(app) && /put the Hub on your Home Screen first and download there/.test(app)
-  && /\{stageBook && concertDownload\(stageBook\.concert, stageBook\.parts, false\)\}/.test(app)
-  && /\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(app)
   && /\{book && concertDownload\(concert, book\.parts, true\)\}/.test(app),
-  'the button sits on the Next call card, the stage card and each concert in My parts, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
+  'the button sits on each concert in My parts (never on the Next rehearsal), counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
 {
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
@@ -1324,15 +1288,10 @@ check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.tes
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
   && app.indexOf('if (blockedParts.has(part.path)) throw') < app.indexOf('const kept = uid ? await getPart(uid, part.path)'),
   'a hire part with no permission in date is not opened (before any kept copy is read, and a kept copy remembers its rights for a relaunch with no signal), not fetched ahead, and a kept copy is deleted');
-// "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
-check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /<span>\{busy \? openingLabel\(progress\) : 'Open my part'\}<\/span>/.test(app)
-  && /onClick=\{e => \{ void openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\); \}\}/.test(app)
-  && /<BookButton className="dir-member-open-next" words=\{bookWords\(\{ scores: conducted\.has\(openNext\.call\.id\) \}\)\}\s*rows=\{rows\} busy=\{busy\} forWhat=\{other\} onOpen=\{el => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next'\); \}\} \/>/.test(app)
-  && /if \(next\.type === 'Concert'\) \{/.test(app) && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
-  'the Next call card opens a concert\'s parts in one tap: one part alone, several as a book; a rehearsal opens the next concert\'s whole book, never one in rehearsal order');
+// Parts fetched ahead (#parts-ahead), their count in My parts.
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
   && /say\(\{ done: i, total: wanted\.length \}\);/.test(app) && /if \(on\(\)\) \{ say\(null\); refreshSaved\(\); \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine \|\| asked\.current\) return;/.test(app)
-  && /\{storing && !fetching && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}/.test(app)
+  && /\{storing && !fetching && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}\s*\{errorLine\('list'\)\}/.test(app)
   && /listCheckedParts\(uid\)\.then\(p => \{ setSaved\(p\); setListed\(true\); \}\)/.test(app)
   && /if \(kept\?\.bytes && await sha256Hex\(kept\.bytes\) === p\.sha256\) out\.push\(p\);/.test(readFileSync(new URL('./partStore.ts', import.meta.url), 'utf8'))
   && /if \(!uid \|\| preview \|\| !listed \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app) && /return \(\) => \{ on = false; setStoring\(null\); \};/.test(app)
@@ -1559,23 +1518,14 @@ check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-p
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
-// Stage check (#stage-check), cut to what the Hub can know: no screen of its
-// own. The concert-day card says whether the screen is being kept awake
-// (asked again whenever the Hub comes back to the front), and says once what
-// it cannot check.
-check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
-  && /if \(document\.visibilityState !== 'visible'\) return;\s*navigator\.wakeLock\.request\('screen'\)\.then\(l => \{/.test(app)
-  && /l\.addEventListener\('release', \(\) => \{ if \(!gone && lock === l\) setAwake\(false\); \}\);/.test(app)
-  && /document\.addEventListener\('visibilitychange', take\);/.test(app)
-  && /<li><Check size=\{14\} aria-hidden \/> Screen kept awake<\/li>/.test(app) && /set Auto-Lock to Never<\/li>/.test(app)
-  && /\{staged && !guided && \(/.test(app) && /turn on Do Not Disturb, set Auto-Lock to Never, and have the battery above half\. The Hub cannot check these for you\./.test(app)
-  && /localStorage\.setItem\(STAGE_GUIDE_KEY, '1'\)/.test(app),
-  'the concert-day card says whether the screen is kept awake right now, asks again when the Hub returns to the front, and says once what it cannot check');
+// Stage check (#stage-check) went with the concert-night card (Grant, 2026-12-19): no wake lock, no guide, nothing on
+// the page about Do Not Disturb. The reader keeps its own wake lock while a part is open.
+check(!/wakeLock|STAGE_GUIDE_KEY|Do Not Disturb|Screen kept awake/.test(app), 'the player page holds no stage check of its own');
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 4 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 3 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
@@ -1932,8 +1882,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(offersTimeOff(ev('t', '2026-12-12'), '2026-12-11') && !offersTimeOff(ev('t', '2026-12-11'), '2026-12-11'), 'the button is on coming calls, not on the day (the phone line is)');
   check(!offersTimeOff(satOff, '2026-12-01'), 'not on a cancelled call');
   check(/const state = timeOffOn\(e\.id, mine\.requests, view\?\.excused\);/.test(app)
-    && /<p className="dir-member-hero-timeoff">\{timeOffBit\(next\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
-    'the Next call and each call after it show their time off, from the requests and the roll');
+    && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
+    'the Next rehearsal and each call after it show their time off, from the requests and the roll');
   check(/!preview && offersTimeOff\(e, today\)/.test(app) && /onClick=\{\(\) => setAskFor\(\{ eventId: e\.id, at: Date\.now\(\) \}\)\}>Ask for time off</.test(app)
     && /<MemberRequests mine=\{mine\} ask=\{askFor\} /.test(app), 'Ask for time off opens the request form on that call (never in Musician view)');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
@@ -2031,8 +1981,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const block = form.slice(form.indexOf("{__ORG_PERSONNEL__ && form.type === 'Rehearsal' ? ("), form.indexOf(") : form.type === 'Concert' && ("));
   check(block.length > 0 && /set\('callTime', e\.target\.value\)/.test(block) && /set\('dress', e\.target\.value\)/.test(block),
     'a rehearsal\'s form has Call time and Dress, as a ternary on the concert block');
-  check(/\(next\.location \|\| next\.venueAddress\?\.trim\(\) \|\| next\.dress\)/.test(app) && /\{callTimes\(next\)\.split/.test(app),
-    'the call card shows call time and dress for any call, rehearsals too');
+  check(/\(rehearsal\.location \|\| rehearsal\.venueAddress\?\.trim\(\) \|\| rehearsal\.dress\)/.test(app) && /\{callTimes\(rehearsal\)\.split/.test(app),
+    'the Next rehearsal shows its call time and dress');
 }
 
 // ── Search finds what a player types the night before (#player-search):
@@ -2053,8 +2003,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'each post carries the id the search lands on, on a personnel org only');
 }
 
-// ── The menu waits for memberHome, never for a listener; the Next call card
-// links to the call's own page in the app; the staff Player view's bar leaves
+// ── The menu waits for memberHome, never for a listener; the Next rehearsal
+// links to its own page in the app; the staff Player view's bar leaves
 // the tab order under the reader ──
 {
   const sheet = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
@@ -2074,14 +2024,14 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
     && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
     'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
-  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || \'Call\'} /></p>}');
+  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || \'Rehearsal\'} /></p>}');
   check(/import \{ Link \} from 'react-router';/.test(app)
-    && details > app.indexOf('<p className="dir-member-hero-title">')
+    && details > app.indexOf('<p className="dir-member-rehearsal-title">')
     && details < app.indexOf('aria-label="After that"')
     // No calendar download on the player page: a blob download is what a
     // Home Screen app on iPhone cannot hand back (#parts-reader).
     && !/AddToCalendar/.test(app) && !/pub-atc/.test(sheet),
-    'the Next call card links to the call\'s own page through the router, and the player page offers no calendar download');
+    'the Next rehearsal links to its own page through the router, and the player page offers no calendar download');
   const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
   check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
     'the Player view\'s bar leaves the tab order while a part is open');
@@ -2188,7 +2138,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 {
   const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   const chatsSrc = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
-  check(/<ol className="dir-member-pieces dir-member-card-pieces"/.test(app)
+  check(/<ol className="dir-member-pieces" role="list"/.test(app)
     && !/className="dir-tool-btn"[^>]*onClick=\{e => \{ void open(Part|Score|SideBySide)\(/.test(app)
     && /<ul className="dir-line-list">\s*\{p\.parts\.map\(x => \(\s*<li key=\{x\.path\}>\s*<button type="button" className="dir-line-item"/.test(lib)
     && !/className="dir-tool-btn"[^>]*openHub\(/.test(lib)
@@ -2196,7 +2146,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-line-list > li \{ border-bottom: 1px solid var\(--dir-border\); \}/.test(css)
     && /\.dir-line-title \{ font-size: var\(--m-18\);/.test(css) && /\.dir-line-name \{ font-weight: 600;/.test(css)
     && /\.dir-line-meta \{[^}]*font-size: var\(--m-13\);/.test(css),
-    'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
+    'parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
 }
 
 // The staff header, every shell (Grant, 2026-12-19): ONE Display menu holds

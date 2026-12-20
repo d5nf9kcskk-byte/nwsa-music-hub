@@ -17,16 +17,14 @@
      page scrolls UNDER the strip, which is where the frost shows.
    - No CSS motion of its own (#hub2-motion); the tap squish and the panels
      landing when the details load are liquidTap.ts. The scroll to a section is the
-     browser's, and instant for reduced motion; the Next call card takes the
-     look's ambient shine by being a .dir-today-card.
+     browser's, and instant for reduced motion.
 ═══════════════════════════════════════════════════════════════ */
 
 /* ═══ One type scale, in the phone's own text size (Dec 2026) ═══
    The root gate and the --m-* sizes live in memberScale.css, shared with the
    sign-in screen. Every size on this page is one of them, and none is a fixed
    pixel count. One set of corners too: 12px for a box inside a panel, a pill
-   for a button or a chip, and the look's own radius for panels. The
-   concert-night card keeps its own sizes (Grant's pick), in the same unit.
+   for a button or a chip, and the look's own radius for panels.
    playerPage.selfcheck.ts pins that no other font size or corner comes back. */
 
 /* Shared pieces this page shows, on the same scale. */
@@ -153,7 +151,7 @@
      3. a SUB-AREA heading inside a panel (Saved on this device, a concert
         on the Program);
      4. a row: its title, then its details in the muted ink.
-   The call at the top (Next call, To do, Coming up) sits above every group.
+   The top (Next rehearsal, To do, Coming up) sits above every group.
    Inside a group the panels are close (12px); between groups, far (44px). */
 .dir-member-main section {
   scroll-margin-top: 76px;
@@ -306,11 +304,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-accept p { margin: 0 0 10px; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-accept .dir-btn { flex: 0 0 auto; min-height: 44px; }
 
-/* ── Next call: the one thing a player opens this page for ── */
-.dir-member-hero > div { flex: 1; min-width: 0; }
-.dir-member-hero-title { margin: 0; font-size: var(--m-32); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
-.dir-member-hero-when { margin: 6px 0 0; font-size: var(--m-18); font-weight: 600; font-variant-numeric: tabular-nums; }
-.dir-member-hero-facts {
+/* ── Next rehearsal (Grant, 2026-12-19): when, where and what is rehearsed,
+   in plain words. Nothing in it opens a part: parts open only from My parts. ── */
+.dir-member-rehearsal-title { margin: 0; font-size: var(--m-32); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+.dir-member-rehearsal-when { margin: 6px 0 0; font-size: var(--m-18); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dir-member-rehearsal-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -319,20 +317,24 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   font-size: var(--m-15);
   color: var(--dir-text-muted);
 }
-.dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-rehearsal-facts > span { display: inline-flex; align-items: center; gap: 5px; }
 /* "Open in Maps" and the day-of phone number: real links, underlined, in the
    text colour. The phone number had none of its own and took the browser's
-   blue, unreadable on the dark card (2026-12-11). The stage card's gold
-   (below) still wins on concert night. */
-.dir-member-hero-facts > a,
-.dir-member-hero-call a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
-.dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
-.dir-member-hero-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
-.dir-member-hero-call svg { vertical-align: -2px; }
-.dir-member-hero-call a { white-space: nowrap; }
-/* What follows the music on the card is the extra: a hairline over it, so
-   the call and its music read first (#player-groups). */
-.dir-member-hero-extra { margin-top: 16px; border-top: 1px solid var(--dir-border); }
+   blue, unreadable on a dark panel (2026-12-11). */
+.dir-member-rehearsal-facts > a,
+.dir-member-rehearsal-call a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.dir-member-rehearsal-notes { margin: 12px 0 0; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+.dir-member-rehearsal-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
+.dir-member-rehearsal-call svg { vertical-align: -2px; }
+.dir-member-rehearsal-call a { white-space: nowrap; }
+/* What follows the music is the extra: a hairline over it, so the
+   rehearsal and its music read first (#player-groups). */
+.dir-member-rehearsal-extra { margin-top: 16px; border-top: 1px solid var(--dir-border); }
+/* The music to rehearse: plain words, numbered, never a button. */
+.dir-member-rehearsal-music { margin-top: 14px; }
+.dir-member-rehearsal-music > p { margin: 0; font-size: var(--m-15); color: var(--dir-text-muted); }
+.dir-member-rehearsal-music > ol { margin: 6px 0 0; padding-left: 1.5em; font-size: var(--m-16); line-height: 1.45; }
+.dir-member-rehearsal-music > ol > li > span { color: var(--dir-text-muted); }
 
 /* ── To do (#player-todo, PlayerTodo.tsx): the one panel in the orchestra's
    colour, so what needs the player stands apart from what informs them. ── */
@@ -363,8 +365,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 
 /* Time off on a call (#time-off-mark): the answer, or the button that asks.
    Empty on the day, when the phone line above is the way. */
-.dir-member-hero-timeoff { margin: 12px 0 0; }
-.dir-member-hero-timeoff:empty { display: none; }
+.dir-member-rehearsal-timeoff { margin: 12px 0 0; }
+.dir-member-rehearsal-timeoff:empty { display: none; }
 .dir-member-timeoff-btn { flex: 0 0 auto; }
 /* A request's title (#request-rows): a link to its call or a button to its
    part, underlined with a chevron, the status pill beside it. */
@@ -589,7 +591,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   :root[data-hub2="on"] body .dir-app .dir-library-sheet-bar .dir-tool-btn { background: transparent; }
 }
 .dir-library-sheet-body > .dir-library { max-width: 760px; margin: 0 auto; }
-/* The rows under Next call: each one opens that call's page. */
+/* The rows under Coming up: each one opens that call's page. */
 .dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
 .dir-member-more { margin: 10px 0 0; font-size: var(--m-15); }
@@ -652,15 +654,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   :root[data-hub2="on"] body .dir-app.dir-member:not([data-dir-theme="dark"]) {
     --dir-surface: color-mix(in srgb, var(--glass-panel), white 30%);
   }
-  :root[data-hub2="on"] body .dir-member-main section:not(.dir-today-card) {
+  :root[data-hub2="on"] body .dir-member-main section {
     box-shadow: var(--glass-inner), var(--glass-bloom);
     background-image: linear-gradient(var(--glass-shine), transparent var(--glass-veil-stop));
     -webkit-backdrop-filter: var(--glass-panel-fx);
     backdrop-filter: var(--glass-panel-fx);
-  }
-  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-hero {
-    --glass-pane: var(--dir-surface);
-    box-shadow: var(--glass-inner), var(--glass-bloom);
   }
 
   :root[data-hub2="on"] body .dir-member-nav {
@@ -702,9 +700,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   :root[data-hub2="on"] body .dir-app .dir-line-title { font-family: var(--hub2-font-title); font-weight: 600; letter-spacing: -.005em; }
   /* Each row of a list starts with its thing's icon in gold. */
   :root[data-hub2="on"] body .dir-app { --line-mark: var(--aiso-mark); }
-  :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
-  /* Before the stage rules below, which keep their own 30px. */
-  :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
+  :root[data-hub2="on"] body .dir-member-rehearsal-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
 
   /* The strip on a phone is near solid, in the page's own colour: at the
      chrome's 34% (9% in dark) the card text scrolled under it showed through
@@ -720,14 +716,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   }
 }
 
-/* ── W3c (Dec 2026): skeleton, concert-day card, 44px targets. Static: no
+/* ── W3c (Dec 2026): skeleton, 44px targets. Static: no
    shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
 .dir-member-skel > div { height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
-/* While the calls load, the card holds their place (no jump when they land). */
-.dir-member-hero .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
-.dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
-.dir-member-tonight .dir-member-hero-when { font-size: var(--m-22); }
+/* While the calls load, the Next rehearsal holds their place (no jump when they land). */
+.dir-member-rehearsal .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
 /* No grey iOS press box: it covered a third of the music in the parts reader
    and blotted the menu pills. Inherited, so this one line reaches every tap
    on the player page, the reader included (it renders inside .dir-member).
@@ -746,41 +740,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* No tab bar on the player page: an update notice sits at the foot. */
 :root:has(.dir-member), :root[data-hub2="on"]:has(.dir-member) { --nwsa-bottom-chrome: 12px; }
 
-/* ── Concert night: the Next call card is the stage (Grant, 2026-12-11:
-   "concert card yes"). That card only, never the page, and the same in
-   light and dark. Call and Downbeat side by side, tonight's part book in
-   gold, and two facts each shown only when true (readyFacts in
-   playerPage.ts). Its one motion is the pane's own shine (hub2Glass.css);
-   nothing here animates (#hub2-motion). A rehearsal day keeps the card
-   above. The layout is here; the stage's colours are under the look below,
-   where its tokens live, and playerPage.selfcheck.ts measures them. ── */
-.dir-member-stage-times {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 4px 18px;
-  margin: 10px 0 0;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.dir-member-stage-times > p { display: flex; flex-direction: column; margin: 0; }
-.dir-member-stage-times > p > small {
-  margin-bottom: 2px;
-  font-size: var(--m-11);
-  font-weight: 700;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--dir-text-muted);
-}
-.dir-member-stage-times > p > span { font-size: calc(var(--m-rem) * 30 / 16); font-weight: 600; line-height: 1; }
-.dir-member-stage-times span > small { font-size: var(--m-13); font-weight: 700; letter-spacing: .06em; }
-.dir-member-stage-call > span { font-size: calc(var(--m-rem) * 60 / 16); line-height: .95; letter-spacing: -.02em; color: var(--dir-primary); }
-.dir-member-stage-ready::before {
-  content: '';
-  display: block;
-  height: 1px;
-  margin: 16px 0 12px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--dir-primary) 70%, transparent), transparent);
-}
+/* The book button (BookButton, ConcertBooks.tsx), in My parts. */
 .dir-member-stage-book {
   display: flex;
   flex-wrap: wrap;
@@ -801,85 +761,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   cursor: pointer;
 }
 .dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
-/* Stage check (#stage-check): the one-time guide under the stage card's facts. */
-.dir-member-stage-guide { margin: 10px 0 0; font-size: var(--m-15); line-height: 1.4; color: var(--dir-text-muted); }
-.dir-member-stage-guide > button { min-height: 44px; padding: 0 12px; font-weight: 700; }
-/* "Open my part" on the Next call card: the stage card's button, with room above. */
-.dir-member-open-next { margin-top: 12px; }
 .dir-member-stage-book:disabled { cursor: progress; }
 .dir-member-stage-book:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
-.dir-member-stage-ready > ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--m-13);
-  color: var(--dir-text-muted);
-}
-.dir-member-stage-ready > ul > li { display: inline-flex; align-items: center; gap: 5px; }
-.dir-member-stage-ready > ul > li > svg { flex: none; color: var(--dir-primary); }
-
-/* The stage, in AISO's Spotlight tokens (hub2.spotlight in the org config).
-   It sets the card's own tokens, so everything inside that reads --dir-*
-   follows, the way the staff Spotlight does (hub2Staff.css). The pane
-   (::before, hub2Glass.css §4) turns solid navy with the two glows and no
-   feathered edge; the shine (::after) turns gold. */
-@media screen {
-  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage {
-    --dir-bg: var(--hub2-spot-bg);
-    --dir-surface: var(--hub2-spot-surface);
-    --dir-text: var(--hub2-spot-ink);
-    --dir-text-muted: var(--hub2-spot-muted, color-mix(in srgb, var(--hub2-spot-ink) 72%, var(--hub2-spot-bg)));
-    /* The app's one line and field edge (hub2Glass.css section 2), in the
-       stage's own ink. */
-    --glass-line: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
-    --glass-edge: color-mix(in srgb, var(--hub2-spot-ink) 58%, transparent);
-    --dir-border: var(--glass-line);
-    --dir-primary: var(--hub2-spot-gold);
-    --dir-blue: var(--hub2-spot-gold);
-    --dir-blue-text: var(--hub2-spot-gold);
-    --glass-pane: var(--hub2-spot-bg);
-    --glass-pane-fx: none;
-    --glass-shine: color-mix(in srgb, var(--hub2-spot-gold) 10%, transparent);
-    color: var(--dir-text);
-    border-color: color-mix(in srgb, var(--hub2-spot-gold) 35%, transparent);
-    box-shadow:
-      0 1px 2px color-mix(in srgb, black 25%, transparent),
-      0 26px 64px -18px color-mix(in srgb, black 45%, transparent);
-  }
-  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage::before {
-    background-image:
-      radial-gradient(70% 45% at 85% 0%, var(--hub2-spot-plum-glow), transparent 70%),
-      radial-gradient(60% 40% at 0% 100%, var(--hub2-spot-teal-glow), transparent 70%);
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  /* .dir-member-main: as specific as the panel heading's rule above, and later, so the stage keeps its own. */
-  :root[data-hub2="on"] body .dir-member-main .dir-member-stage h2 {
-    font-family: var(--hub2-font-spot-body);
-    font-size: calc(var(--m-rem) * 12 / 16);
-    font-weight: 700;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    color: var(--hub2-spot-gold);
-  }
-  :root[data-hub2="on"] body .dir-member-main .dir-member-stage h2 > svg { padding: 0; background: none; color: inherit; }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-hero-title { font-family: var(--hub2-font-spot-display); font-size: calc(var(--m-rem) * 30 / 16); line-height: 1.1; }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times { font-family: var(--hub2-font-spot-display); }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times small { font-family: var(--hub2-font-spot-body); }
-  :root[data-hub2="on"] body .dir-member-stage a { color: var(--hub2-spot-gold); }
-  /* The rows under it are text that opens a page, not gold links. */
-  :root[data-hub2="on"] body .dir-member-stage a.dir-member-after { color: var(--dir-text); }
-  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage { --member-error: #fca5a5; }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-book {
-    box-shadow: 0 1px 2px color-mix(in srgb, black 30%, transparent), 0 8px 18px -8px color-mix(in srgb, black 60%, transparent);
-  }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-book > small {
-    color: color-mix(in srgb, var(--hub2-spot-bg) 82%, var(--hub2-spot-gold));
-  }
-}
 
 /* The reader also opens outside the player page (Repertoire, the office's My library), in a box
    put on <body>, where memberScale.css's sizes do not reach. There every size on the scale is its
