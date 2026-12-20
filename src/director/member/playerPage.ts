@@ -429,11 +429,6 @@ export function bookCount(rows: readonly BookRow[], order: string): string {
   return `${n === 1 ? '1 piece' : `${n} pieces`}, in ${order}`;
 }
 
-/** The pieces in a book, named in a row under its button where there is no room for the list.
- *  `from`: the book entry each starts at, so a tapped name opens the book there (as My parts' list does). */
-export const bookPreview = (rows: readonly BookRow[]): { key: string; from: number; name: string }[] =>
-  bookPieces(rows).map(p => ({ key: p.key, from: p.from, name: p.tacet ? `${p.pieceTitle} (tacet)` : p.pieceTitle }));
-
 /** A TACET page's line in the contents: the page the book shows there. */
 export const TACET_ROW = 'Tacet: the orchestra does not play it';
 
