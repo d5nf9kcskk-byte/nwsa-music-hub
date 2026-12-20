@@ -2798,6 +2798,9 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `PartReader` with marks, layers, the setlist or book pieces, and the Score button (`scoreFor`: the office's comes from
   `LibrarySheet`, every posted score). Only these differ, by the rules: Principal (a concert's principal), Assign
   (`assignsParts()`), and view-only study scores for a player. A new door passes the same props.
+  Repertoire's posted part gets both from `repertoire/postedPartsReader.ts` (personnel only, called behind
+  `__ORG_PERSONNEL__`): the Setlist is the next coming concert's program with this piece (else the last), a tap opens
+  the same part name on that piece, else its score; Score is the piece's posted score.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office
