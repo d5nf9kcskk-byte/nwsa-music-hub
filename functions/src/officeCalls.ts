@@ -12,7 +12,7 @@
  * by the app itself (`savePartHolder`), under the rules.
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
+import { byAgreement, calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 
 /** The keys of one player in the answer, pinned by passwordSetup.selfcheck.ts. */
@@ -43,8 +43,8 @@ export async function officeCalls(db: Firestore, eventId: unknown): Promise<{ st
   const contracts = (await db.collection('contracts').get()).docs.map(d => ({ id: d.id, ...d.data() }) as Contract);
   const ids = [...calledIds(contracts, concert)].filter(okId);
   const rows = ids.length ? await db.getAll(...ids.map(id => db.doc(`personnel/${id}`))) : [];
-  // The newest contract that calls them, as the Personnel screen reads it (contractFor).
+  // The contract that calls them, as the Personnel screen reads it (contractFor: byAgreement).
   const newest = (pid: string) => contracts.filter(c => c.personnelId === pid && calledIds([c], concert).has(pid))
-    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
+    .sort(byAgreement)[0];
   return { status: 200, players: rows.filter(r => r.exists).map(r => callRow(r.id, r.data() ?? {}, newest(r.id))) };
 }

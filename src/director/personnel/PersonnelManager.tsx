@@ -1,7 +1,7 @@
 import './personnel.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
-import { UserPlus, Users, FileText, ClipboardList, Upload, Download, Check, DollarSign, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
+import { UserPlus, Users, FileText, ClipboardList, Upload, Download, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
 import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -24,7 +24,7 @@ import { formatDate, todayStr } from '../utils';
 import { displayName, lastFirst } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
-import { PlayerCard } from './PlayerCard';
+import { PlayerCard, type CardTab } from './PlayerCard';
 import { ContractSheet } from './ContractSheet';
 import { ContractForm, type ContractDraftData } from './ContractForm';
 import { ContractTemplatesView } from './ContractTemplatesView';
@@ -41,7 +41,7 @@ import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, type RowStatus, type SectionCard, type SeatRow } from './concertRoster';
 import { paperCalls } from './paperCalls';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
@@ -153,6 +153,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   useEffect(() => (seesFetches && partsOn ? watchFetches(setFetches) : undefined), [seesFetches, partsOn]);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The card's tab a row's status opened it on (#row-status). */
+  const [openTab, setOpenTab] = useState<CardTab>('info');
   const [consumedPersonId, setConsumedPersonId] = useState<string | null>(null);
   if (initialPersonId && consumedPersonId !== initialPersonId && personnel.length > 0) {
     setConsumedPersonId(initialPersonId);
@@ -539,16 +541,22 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <button className="pm-skip" onClick={() => document.getElementById('pers-bar')?.focus()}>Skip to what to do with the {selected.size} selected</button>
       )}
 
+      {concert && !partsOn && shownCards.length > 0 && (
+        <p className="pm-key">
+          Under each player: <b>Contract</b> (Not sent, Sent, Signed, Countersigned), <b>Paid</b> (Not due until signed, then Unpaid, Part paid, Paid) and <b>Said yes</b>.
+          Tap one to open that player on Pay or History. <AtSign size={12} aria-hidden /> in red: no email we can use; in amber: a new email from the sheet to confirm.
+        </p>
+      )}
       {!(concert && partsOn) && shownCards.length > 0 && (
         <div className="pm-grid">
           {shownCards.map(({ card, rows }) => (
             <SectionCardView
               key={card.name || '(none)'} card={card} rows={rows} concert={concert}
-              saidYes={saidYes} contacts={contacts} owed={owed} rollTag={rollTag} selected={selected} openId={openId}
+              contacts={contacts} rollTag={rollTag} selected={selected} openId={openId}
               usualFeeCents={usualFee}
-              statusOf={id => concertContract(id)?.status}
+              statusFor={id => { const c = concertContract(id); return rowStatus(c, c ? paymentsByContract[c.id] ?? [] : [], saidYes.has(id)); }}
               names={addNames(card.name)}
-              onOpen={setOpenId}
+              onOpen={(id, tab = 'info') => { setOpenTab(tab); setOpenId(id); }}
               onToggle={id => setSelected(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; })}
               onNeeded={n => saveNeeded(card, n)}
               onAdd={(name, email, cents) => addPlayer(card, name, email, cents)}
@@ -621,7 +629,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {open && (
         <PlayerCard
-          key={open.id}
+          key={`${open.id}#${openTab}`}
+          initialTab={openTab}
           person={open}
           contact={contacts[open.id] ?? null}
           paperCalls={paperCalls(open.id, contracts, events, todayStr())}
@@ -819,15 +828,15 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag, selected, openId, usualFeeCents, statusOf, names, onOpen, onToggle, onNeeded, onAdd }: {
-  card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null; saidYes: Set<string>;
-  contacts: Record<string, PersonnelContact>; owed: (id: string) => number | null; rollTag: (id: string) => string | null; selected: Set<string>; openId: string | null;
+function SectionCardView({ card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, names, onOpen, onToggle, onNeeded, onAdd }: {
+  card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null;
+  contacts: Record<string, PersonnelContact>; rollTag: (id: string) => string | null; selected: Set<string>; openId: string | null;
   usualFeeCents?: number;
-  /** This concert's contract status for a player, to mark the ones not signed yet. */
-  statusOf: (id: string) => Contract['status'] | undefined;
+  /** A player's Contract, Paid and Said yes on this concert (rowStatus, #row-status). */
+  statusFor: (id: string) => RowStatus;
   /** Roster names the add row suggests. */
   names: string[];
-  onOpen: (id: string) => void; onToggle: (id: string) => void;
+  onOpen: (id: string, tab?: CardTab) => void; onToggle: (id: string) => void;
   onNeeded: (n: number | undefined) => Promise<void>;
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>;
 }) {
@@ -857,7 +866,9 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
       <ol className="pm-rows tick-lines">
         {rows.map(p => {
           const email = contacts[p.id]?.email;
-          const status = concert && !p.extraSeat ? statusOf(p.id) : undefined;
+          // A doubling row is the same contract: its status is on the player's own row.
+          const st = concert && !p.extraSeat ? statusFor(p.id) : undefined;
+          const who = displayName(p.name);
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
               <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} /></label>
@@ -865,15 +876,19 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
                 <span className="pm-seat">{p.seat ?? '–'}</span>
                 <span className="pm-name">{lastFirst(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
                 <span className="pm-tags">
-                  {(status === 'Draft' || status === 'Sent') && <span className={`dir-contract-pill ${status}`} title={`Contract ${status === 'Draft' ? 'not sent yet' : 'sent, not signed yet'}`}>{status}</span>}
                   {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
-                  {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
-                  {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}
                   {emailToConfirm(contacts[p.id])
                     ? <span className="pm-tag confirm" title="Email from the sheet to confirm"><AtSign size={12} aria-label="Email from the sheet to confirm" /></span>
                     : !usableEmail(email) && <span className="pm-tag warn" title="No email we can use"><AtSign size={12} aria-label="No email we can use" /></span>}
                 </span>
               </button>
+              {st && (
+                <span className="pm-status" role="group" aria-label={`${who} on this concert`}>
+                  <button className={`pm-st ${CONTRACT_TONE[st.contract] ?? ''}`} onClick={() => onOpen(p.id, 'history')} aria-label={`Contract: ${st.contract.replace('\u00AD', '')}. Open ${who}'s history.`}><small>Contract</small>{st.contract}</button>
+                  <button className={`pm-st ${PAID_TONE[st.paid] ?? ''}`} onClick={() => onOpen(p.id, 'pay')} aria-label={`Paid: ${st.paid}. Open ${who}'s pay.`}><small>Paid</small>{st.paid}</button>
+                  <button className={`pm-st ${st.yes === 'Yes' ? 'ok' : ''}`} onClick={() => onOpen(p.id, 'info')} aria-label={`Said yes: ${st.yes}. Open ${who}'s card.`}><small>Said yes</small>{st.yes}</button>
+                </span>
+              )}
             </li>
           );
         })}
@@ -884,6 +899,10 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
     </article>
   );
 }
+
+/** A row status word's colour (#row-status): done, waiting, refused; no class is plain. */
+const CONTRACT_TONE: Record<string, string> = { 'Not sent': 'wait', None: 'wait', Sent: 'wait', Signed: 'ok', 'Counter\u00ADsigned': 'ok', Void: 'bad' };
+const PAID_TONE: Record<string, string> = { Paid: 'ok', 'Part paid': 'wait', Unpaid: 'wait', 'No total': 'wait' };
 
 /** Name, Tab, Email, Tab, Fee, Enter. Saves and stays open for the next one. */
 function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {

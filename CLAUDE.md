@@ -2562,6 +2562,18 @@ link itself is steps 3 and 4 below; step 5 is not built.
   status, through `payState()`, the one total test. Pinned by
   `contractSheet.selfcheck.tsx`, `playerPage.selfcheck.ts`,
   `sheetPlan.selfcheck.ts` §7b and the sheet-push emulator proof 6b.
+- **A concert row says its status in words** (#row-status; Grant,
+  2026-12-20: the Sent pill, check and dollar had no key, and signed players
+  showed nothing). Under each name, three labelled columns from
+  `rowStatus()` in `concertRoster.ts`: Contract (None, Not sent, Sent,
+  Signed, Countersigned, Void), Paid (Not due until `takesPayment`, then
+  `payState`: Unpaid, Part paid, Paid, or No total) and Said yes, with a key
+  above the cards. Contract opens the card on History, Paid on Pay, Said yes
+  on Info. This concert's contract is `contractFor`, sorted by `byAgreement`
+  (`personnelOrder.ts`): most agreed first, then newest, so a newer Draft
+  never hides a signed contract (`officeCalls` sorts the same way). Never
+  bring back an unlabelled icon on a row. Pinned in
+  `concertRoster.selfcheck.ts` 4a.
 - **A contract moves one way** (#contract-steps, Dec 2026). `contractStepOk()`,
   declared inside `match /contracts`, is the one answer, in two parts:
   `contractStampsOk()` (Draft to Sent carries `sentAt` number and `sentBy`

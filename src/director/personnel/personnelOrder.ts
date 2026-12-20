@@ -37,6 +37,15 @@ export function seatLabel(p: Pick<Personnel, 'section' | 'instrument' | 'seat'>)
 
 type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;
 
+const AGREED: Record<string, number> = { Countersigned: 3, Signed: 2, Sent: 1 };
+/** Which of a player's contracts on one concert the office reads
+ *  (#row-status): the most agreed first (Countersigned, Signed, Sent, Draft),
+ *  then the newest. A newer Draft never hides a signed contract, which is how
+ *  a signed player's row showed no mark. Personnel's `contractFor` and the
+ *  Assign panel's `officeCalls` both sort with it. */
+export const byAgreement = (a: Pick<Contract, 'status' | 'createdAt'>, b: Pick<Contract, 'status' | 'createdAt'>): number =>
+  (AGREED[b.status] ?? 0) - (AGREED[a.status] ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0);
+
 /** Who a service calls, by contract: a contract that names services
  *  (`eventIds`) calls its person to exactly those; one that names none is a
  *  season contract and calls them to every service of its ensembles inside
