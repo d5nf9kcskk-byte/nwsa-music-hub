@@ -22,7 +22,7 @@ export function DraftsList({ items, onOpen, onDelete, label = 'Drafts' }: {
       <div className="dir-label">{label} ({items.length}) · kept on this device</div>
       {items.map(d => (
         <div key={d.id} className="dir-ens-row" onClick={() => onOpen(d.id)}>
-          <FileText size={18} aria-hidden="true" style={{ flex: '0 0 auto', color: 'var(--dir-muted)' }} />
+          <FileText size={18} aria-hidden="true" style={{ flex: '0 0 auto', color: 'var(--dir-text-muted)' }} />
           <div className="dir-ens-info">
             <div className="dir-ens-name"><button type="button" className="dir-open-title">{d.title}</button></div>
             <div className="dir-ens-sub">{d.sub}</div>

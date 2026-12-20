@@ -110,10 +110,10 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const \[objects\] = await bucket\.getFiles\(\{ prefix: libraryPath\(owner, ''\) \}\);[\s\S]{0,200}const known = new Set\(/.test(server), 'bytes with no record are swept, the objects listed before the records are read');
   check(/const libraries = await sweepAll\(getFirestore\(\), getStorage\(\)\.bucket\(\), Date\.now\(\) - GRACE_MS\);/.test(read('../../scripts/aiso-library-sweep.mjs'))
     && /projectMismatch\(sa, PROJECT_ID\)/.test(read('../../scripts/aiso-library-sweep.mjs'))
-    && /- cron: '20 \* \* \* \*'[\s\S]*run: node scripts\/aiso-library-sweep\.mjs/.test(read('../../.github/workflows/aiso-library-sweep.yml'))
+    && /- cron: '20 [^']*'[\s\S]*run: node scripts\/aiso-library-sweep\.mjs/.test(read('../../.github/workflows/aiso-library-sweep.yml'))
     && !/librarySweep|pubsub\.schedule/.test(read('../../functions/src/personnelIndex.ts'))
     && /export async function sweepAll\([\s\S]{0,400}listDocuments\(\)[\s\S]{0,600}for \(const owner of owners\) await sweep\(db, bucket, owner, now\)\.catch\(err => \{ failed \?\?= err; \}\);\s*if \(failed\) throw failed;/.test(server),
-    'every library is swept each hour, its owner back or not: owners with a record, and owners with only bytes; one that fails does not stop the rest');
+    'every library is swept on the clock (hourly; weekly during the Dec 2026 break, which pins only minute 20), its owner back or not: owners with a record, and owners with only bytes; one that fails does not stop the rest');
   check(/const \[cur, still\] = await Promise\.all\(\[tx\.get\(dstRef\), tx\.get\(offerRef\)\]\);\s*if \(!still\.exists \|\| !cur\.exists \|\| cur\.get\('state'\) !== 'copying'\) return false;[\s\S]{0,300}if \(!done\) \{ await gone\(db, bucket, caller\.owner, got\.fileId\); return no\(410, GONE\); \}/.test(server),
     'an accepted piece is finished in a transaction: deleted while it arrived, or the offer already taken, the copy goes too');
   check(/file\.download\(\{ decompress: false \}\)/.test(server) && /&& \(request\.resource\.contentDisposition == null \|\| request\.resource\.contentDisposition == "inline; filename\*=utf-8''" \+ file\)\s*&& \(request\.resource\.contentEncoding == null \|\| request\.resource\.contentEncoding == 'identity'\)/.test(gate)
