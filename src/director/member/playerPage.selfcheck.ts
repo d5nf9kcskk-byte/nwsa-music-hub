@@ -1749,7 +1749,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
-    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Go to a page`\}/.test(reader),
+    check(/aria-label=\{`\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
     check(/\{!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
@@ -2362,3 +2362,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
+
+// #piece-pages (Grant, 2026-12-20): the page number and Go to page are the current piece's, not the whole book's.
+check(/const pCount = pc >= 0 \? \(pieces\[pc \+ 1\]\?\.at \?\? pages \+ 1\) - pFirst : pages;/.test(reader)
+  && /turnTo\(pFirst \+ Math\.min\(n, pCount\) - 1\)/.test(reader) && /\{page - pFirst \+ 1\}/.test(reader) && /\/ \{pCount\}/.test(reader) && !/\/ \{pages\}<\/span>/.test(reader),
+  'the page number and Go to page count within the current piece, clamped to its pages');

@@ -2762,9 +2762,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (name !== undefined && had.length >= MAX_BOOKMARKS) { setInkNote(`This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`); return; }
     savePrefs(here.path, { bm: withBookmark(had, here.page, name) });
   };
+  // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
+  const pc = piecesOn ? fromPiece : -1;
+  const pFirst = pc >= 0 ? pieces[pc].at : 1;
+  const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const goTo = () => {
-    const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
-    if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
+    const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
+    if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
   };
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
   const flipBars = () => {
@@ -2908,8 +2912,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page number: a tap asks for a page to go to (Newzik's Jump). The pictures of the pages are the miniatures bar (#reader-newzik). */
   const pill = (
     <button type="button" className="dir-part-reader-pageno" onClick={goTo}
-      aria-label={`${page}${lastOn > page ? `–${lastOn}` : ''}${halfOn ? '½' : ''} / ${pages}. Go to a page`} title="Go to a page">
-      {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
+      aria-label={`${page - pFirst + 1}${lastOn > page ? `–${lastOn - pFirst + 1}` : ''}${halfOn ? '½' : ''} / ${pCount}. Go to a page`} title="Go to a page">
+      {page - pFirst + 1}{lastOn > page ? `–${lastOn - pFirst + 1}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pCount}</span>
     </button>
   );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
