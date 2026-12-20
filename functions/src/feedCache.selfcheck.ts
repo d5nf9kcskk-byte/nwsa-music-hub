@@ -106,13 +106,13 @@ await serveFeed(staff, 's@nwsa.edu', stored, readExpected, build, T0 + STAFF_FEE
 assert(buildReads === m, 'staffFeed serves its cached body for the whole hour');
 await serveFeed(staff, 's@nwsa.edu', stored, readExpected, build, T0 + STAFF_FEED_TTL_MS, STAFF_FEED_TTL_MS);
 assert(buildReads > m, 'and rebuilds after it');
-assert(STAFF_FEED_TTL_MS === 60 * 60 * 1000, 'staffFeed caches for 60 minutes');
+assert(STAFF_FEED_TTL_MS === 24 * 60 * 60 * 1000, 'staffFeed caches for a day (break; was 60 minutes)');
 const indexSrc = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
 const staffHandler = indexSrc.slice(indexSrc.indexOf('export const staffFeed = '));
 assert(staffHandler.slice(0, staffHandler.indexOf('\n});')).includes('STAFF_FEED_TTL_MS'), 'the staffFeed handler uses the hour');
 
 // ── The TTL and the header are what was asked for.
-assert(FEED_TTL_MS === 20 * 60 * 1000, 'the cache lives 20 minutes');
+assert(FEED_TTL_MS === 24 * 60 * 60 * 1000, 'the cache lives a day (break; was 20 minutes)');
 assert(FEED_CACHE_CONTROL === 'private, max-age=900', 'success responses: private, max-age=900');
 
 // ── The three handlers go through it, and refusals stay no-store.

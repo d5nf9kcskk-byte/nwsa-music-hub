@@ -14,11 +14,7 @@ name: Deploy AS demo
 
 on:
   workflow_dispatch:
-  schedule:
-    # Refresh demo ICS feeds hourly, offset from the NWSA (:00) and ASYO
-    # (:15) crons. Hourly because the subscribe sheet tells every org
-    # "usually within the hour" when a custom filter mix has no feed file yet.
-    - cron: '30 12 * * 0' # BREAK-SLOWDOWN (was '30 * * * *'); restore Jan 3 2027
+  # COLD-STORAGE (Dec 19 2026, Grant): AS demo schedule removed until work resumes. Was hourly cron.
 
 permissions:
   contents: read
