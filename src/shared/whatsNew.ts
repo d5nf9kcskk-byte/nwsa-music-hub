@@ -66,6 +66,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On the staff screens, a long page name in the top bar ends in "..." instead of running under the buttons, and the place numbers in a concert\'s Program order are easy to read in dark mode.',
     ],
   },
+  // Page arrows in the part reader (#reader-arrows; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-arrows',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Page arrows in the part reader',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Every part now shows an arrow at each side of the page. Tap or click one to go to the previous or next page. Swiping and tapping the sides of the page still work too.',
+    ],
+  }] : []),
   // My parts is one list per concert (#concert-book; Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-parts-one-list',

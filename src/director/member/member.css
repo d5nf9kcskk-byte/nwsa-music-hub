@@ -1065,6 +1065,14 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    its own gestures (touch-action: none), so a pinch zooms the part, never
    the screen. */
 .dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; -webkit-user-select: none; user-select: none; }
+/* The page arrows (#reader-arrows): small, see-through, at the middle of each side, over the page's margin as far as
+   they can be. A disabled-looking arrow at the first or last page. */
+.dir-part-reader-arrow { position: absolute; top: 50%; z-index: 2; width: 44px; height: 64px; margin-top: -32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: color-mix(in srgb, var(--dir-bg) 62%, transparent); color: var(--dir-text); opacity: 0.8; cursor: pointer; touch-action: manipulation; }
+.dir-part-reader-arrow[data-to="back"] { left: 4px; }
+.dir-part-reader-arrow[data-to="on"] { right: 4px; }
+.dir-part-reader-arrow:hover, .dir-part-reader-arrow:focus-visible { opacity: 1; }
+.dir-part-reader-arrow[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+@media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
 .dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; }
 /* Smaller than the area, the page sits in the middle; larger, it starts at
    the top left and scrolls (margin: auto, never centring the flex box,

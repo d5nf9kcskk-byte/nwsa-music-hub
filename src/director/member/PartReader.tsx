@@ -911,6 +911,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [concert, setConcert] = useState(false);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
   const [barsOff, setBarsOff] = useState(false);
+  /** Whether the page on screen scrolls further up or down: a page arrow is faded only when it has nowhere to go (#reader-arrows). */
+  const [edge, setEdge] = useState({ up: false, down: false });
+  const edges = () => {
+    const a = areaRef.current;
+    if (!a) return;
+    const up = a.scrollTop > 1, down = a.scrollHeight - a.clientHeight - a.scrollTop > 1;
+    setEdge(e => (e.up === up && e.down === down ? e : { up, down }));
+  };
+  const edgesNow = useEffectEvent(edges);
   const barsTimer = useRef(0);
   const [unlocking, setUnlocking] = useState(false);
   const unlockTimer = useRef(0);
@@ -1618,6 +1627,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const at = landAt.current;
         landAt.current = null;
         if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
+        edgesNow();
       } finally { p.cleanup(); q2?.cleanup(); }
     }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; if (beside) beside.width = beside.height = 0; });
     return () => { dead = true; for (const t of tasks) t.cancel(); };
@@ -2584,6 +2594,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The side buttons, pressed by a key or a screen reader. A click that
   // follows a finger or the mouse lifting is that tap, which `end` has read.
   const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
+  /** The visible page arrows (#reader-arrows): one step, unless there is nowhere to go. */
+  const hold = (e: ReactPointerEvent) => e.stopPropagation();
+  const arrow = (by: 1 | -1) => {
+    const a = areaRef.current;
+    const room = !!a && (by < 0 ? a.scrollTop > 1 : a.scrollHeight - a.clientHeight - a.scrollTop > 1);
+    if (room || (by < 0 ? page > 1 || halfOn : lastOn < pages)) step(by);
+  };
 
   // Bookmarks (#reader-bookmarks): each open part's own, at their pages of what is open (a concert book runs its parts on).
   const here = marks ? pageRef(marks.parts, page) : null;
@@ -3060,7 +3077,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
       {/* The pen, said until it has been found (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
           here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
       {!concert && !draw && WRITES && marks && ready && markTip && (
@@ -3081,7 +3098,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
       <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
-        <div ref={areaRef} className="dir-part-reader-area">
+        <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
           {failed ? (
             <div className="dir-part-reader-failed">
               <p>
@@ -3133,6 +3150,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {/* The middle: for a keyboard or a screen reader, what a tap on the middle of the page does (#reader-bars). */}
           <button data-side style={{ ...side, left: '33.33%' }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
+        </>}
+        {/* The page arrows (#reader-arrows; Grant, 2026-12-19: "It's not obvious at all how to turn the page"): one visible
+            arrow at each side, in every view but concert mode (there the whole page turns, and no button shows). Each is a
+            plain button: its pointer never reaches the stage, so a tap is one turn, never a side tap, a stroke or a bars toggle,
+            and a Pencil taps it as it taps any button. They stay when the bars hide, so a mouse always finds them. */}
+        {doc && !concert && <>
+          <button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page" aria-disabled={(page <= 1 && !halfOn && !edge.up) || undefined}
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(-1)}>
+            <ChevronLeft size={26} aria-hidden />
+          </button>
+          <button type="button" className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page" aria-disabled={(lastOn >= pages && !edge.down) || undefined}
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(1)}>
+            <ChevronRight size={26} aria-hidden />
+          </button>
         </>}
       </div>
       </div>

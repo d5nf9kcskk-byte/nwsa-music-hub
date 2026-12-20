@@ -842,6 +842,13 @@ check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader
   && /<Opt Icon=\{ZoomOut\} word="Out" tip="Zoom out"/.test(reader) && /<Opt Icon=\{ZoomIn\} word="In" tip="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in under View');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+// Visible page arrows (#reader-arrows; Grant, 2026-12-19): in every view but concert mode, their pointer kept off the stage.
+check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page"/.test(reader)
+  && /className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page"/.test(reader)
+  && /onPointerDown=\{hold\} onPointerMove=\{hold\} onPointerUp=\{hold\} onPointerCancel=\{hold\}/.test(reader) && /onPointerCancel=\{hold\} onClick=\{\(\) => arrow\(1\)\}/.test(reader) && /if \(room \|\| \(by < 0 \? page > 1 \|\| halfOn : lastOn < pages\)\) step\(by\);/.test(reader) && /className="dir-part-reader-area" onScroll=\{edges\}/.test(reader)
+  && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
+  && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+  'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
 check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
