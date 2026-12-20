@@ -573,7 +573,12 @@ const AUTO_FRAME_MS = 100;
 /** No pieces: a single part, which has one start and needs no list of them. */
 const NO_PIECES: readonly BookPiece[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor }: {
+/** One piece of a single part's concert program (#reader-setlist): `open` opens its part in this same reader; none (no part
+ *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open. */
+export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
+const NO_SETLIST: readonly SetlistRow[] = [];
+
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -586,8 +591,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** `handed`: asked once when a part's shared layers are refused (a copy this device kept from before the Hub
    *  noted who it hands a part to). The Hub checks the part is this player's and notes it; true: listen again. */
   marks?: ReaderMarks & { handed?: (path: string) => Promise<boolean> };
-  /** The pieces of a book and the page each begins on (#book-pieces): the Bookmarks panel lists them first, on every page, TACET included. Never stored. */
+  /** The pieces of a book and the page each begins on (#book-pieces): the Setlist panel lists them, TACET included. Never stored. */
   pieces?: readonly BookPiece[];
+  /** A single part's concert program, in order (#reader-setlist): the Setlist panel, where a tap opens another piece's part. Never stored. */
+  setlist?: readonly SetlistRow[];
   /** The page to open on, and a word each time the page shown changes (#reader-resume). */
   startPage?: number;
   onTurned?: (page: number) => void;
@@ -2593,6 +2600,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const piecesOn = pieces.length > 1;
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
+  // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
+  // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
+  const setRows: { title: string; by?: string; mark?: string; page?: number; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, page: p.at, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: s.open })) : [];
+  const setlistOn = setRows.length > 1;
+  const hereRow = setRows.findIndex(r => r.here);
+  /** The piece before or after the one on the page that has something to open. */
+  const stepRow = (by: -1 | 1) => { for (let i = hereRow + by; i >= 0 && i < setRows.length; i += by) if (setRows[i].go) return setRows[i]; return undefined; };
+  const prevRow = stepRow(-1), nextRow = stepRow(1);
   const bookmarkHere = () => {
     if (!here) return;
     const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page}`) ?? '';
@@ -2694,7 +2711,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const style = styles[inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || picked === 'pages' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || piecesOn) && (picked !== 'pieces' || piecesOn)) ? picked : null;
+  const sheet = picked === 'file' || picked === 'pages' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
   // The strip of pages closes on any turn (turnTo), and the button that had the focus goes with it: the focus goes back to the page number (#reader-pages).
   const stripWas = useRef(false);
   useEffect(() => {
@@ -2743,15 +2760,26 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
   const nowLine = onPart ? partName || 'This part' : 'Tacet: nothing to play here';
-  /** The book's pieces as a list, the one on the page marked (#book-pieces): in Bookmarks, and under the title. */
-  const piecesList = (
-    <div className="dir-part-reader-list">
-      {pieces.map((p, i) => (
-        <button key={p.at} type="button" aria-current={(i >= fromPiece && i <= toPiece) || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
-          <ListMusic size={18} aria-hidden /><span>{p.title}</span><small>p. {p.at}</small>
-        </button>
-      ))}
-    </div>
+  /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
+  const go = (row?: { go?: () => void }) => { closeSheet(); row?.go?.(); };
+  const setlistPanel = (
+    <>
+      {(prevRow || nextRow) && <div className="dir-part-reader-opts">
+        <Opt Icon={ChevronLeft} word="Previous" tip={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} off={!prevRow} onClick={() => go(prevRow)} />
+        <Opt Icon={ChevronRight} word="Next" tip={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} off={!nextRow} onClick={() => go(nextRow)} />
+      </div>}
+      <ol className="dir-part-reader-list dir-part-reader-setlist">
+        {setRows.map((r, i) => (
+          <li key={i}>
+            <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
+              <b className="dir-part-reader-setno" aria-hidden>{i + 1}</b>
+              <span>{r.title}{r.by && <small>{r.by}</small>}</span>
+              <small>{r.mark ?? (r.page ? `p. ${r.page}` : '')}</small>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */
   const layerSwitches = onPart ? shownLayers.map(k => (
@@ -2856,8 +2884,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
           <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
         </button>}
-        {/* Bookmarks (and, in a book, its pieces): in the top bar as Newzik's is, a panel under it. */}
-        {!concert && !draw && (piecesOn || (onPart && (WRITES || bookmarks.length > 0))) && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
+        {/* The Setlist (#reader-setlist): every piece of the book or the concert, in program order, one tap to any. */}
+        {!concert && !draw && setlistOn && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)}
+          aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist: every piece in program order, tap one to go to it">
+          <ListMusic size={18} aria-hidden /> <span className="dir-part-reader-word">Setlist</span>
+        </button>}
+        {/* Bookmarks: the player's own, in the top bar as Newzik's is, a panel under it. */}
+        {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
           aria-label={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} title={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`}>
           <Bookmark size={18} aria-hidden /> <span className="dir-part-reader-word">Bookmarks</span>
         </button>}
@@ -2915,18 +2948,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {!concert && !draw && sheet === 'bookmarks' && (onPart || piecesOn) && (
+      {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" role="group" aria-label="Bookmarks">
             {WRITES && onPart && <div className="dir-part-reader-opts">
               <Opt Icon={marked ? BookmarkMinus : BookmarkPlus} word={marked ? 'Remove' : 'Add'} tip={marked ? 'Remove this bookmark' : 'Add a bookmark: name this page, to jump back to it later'} onClick={bookmarkHere} />
             </div>}
-            {piecesOn && <>
-              <h3>Pieces</h3>
-              {piecesList}
-            </>}
             {bookmarks.length > 0 && <>
-              {piecesOn && <h3>Your bookmarks</h3>}
               <div className="dir-part-reader-list">
                 {bookmarks.map(b => (
                   <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
@@ -2938,11 +2966,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {/* The book's pieces, from the title (#reader-pieces): one tap to any of them. */}
-      {!concert && !draw && sheet === 'pieces' && piecesOn && (
+      {/* The Setlist, from its button or the title (#reader-setlist): one tap to any piece. */}
+      {!concert && !draw && sheet === 'pieces' && setlistOn && (
         <div className="dir-part-reader-changes-at">
-          <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Pieces in this book">
-            {piecesList}
+          <div className="dir-part-reader-sheet" role="group" aria-label="Setlist">
+            {setlistPanel}
           </div>
         </div>
       )}

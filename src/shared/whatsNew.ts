@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-setlist',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Setlist: every piece, one tap away',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'When your music is open, the Setlist button at the top lists the whole program in concert order. Tap a piece to go straight to it.',
+      'It works in Open all my music, in your own setlists, and when you open one part from a concert: the next piece\'s part opens in its place, no need to close first.',
+      'Previous and Next at the top of the list step one piece at a time. Bookmarks now holds only the pages you bookmarked yourself.',
+    ],
+  }] : []),
   // Clearer lines, boxes and top bar (#header-bleed, #clear-lines, #tick-lists, #fm-solid,
   // #order-badge, the staff header's long page names). Both builds.
   {
