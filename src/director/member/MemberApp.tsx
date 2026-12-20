@@ -125,6 +125,10 @@ const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
 const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
+/** My library on the player page (#reader-library): hidden from every player since 2026-12-19. Grant: "For now, hide
+ *  my library from everyone's view. That's just confusing it all the more." Off, no menu row, no section, and the
+ *  Library chunk never loads; nothing is deleted. Turning it back on is this one word. */
+const LIBRARY_SHOWN = false;
 
 /** What I play, never the books I only bow (#concertmaster): the concert's
  *  part book, Open my part, today's parts and the stage facts. */
@@ -1192,7 +1196,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true, group: '' },
     { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
-    { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: !!libraryOwner, group: 'Music' },
+    { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' },
     { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0, group: 'Office' },
     // As their sections: Messages shows in Musician view too (a note there).
     { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId), group: 'Office' },
@@ -1566,7 +1570,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             </section>
 
             {/* ── My library: the player's own PDFs, theirs alone (#reader-library) ── */}
-            {libraryOwner && (
+            {LIBRARY_SHOWN && libraryOwner && (
               <section aria-labelledby="m-library">
                 <h3 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h3>
                 <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} layerFor={sectionLayer} handed={libraryOwner === personnelId ? handedPart : undefined} /></Suspense>

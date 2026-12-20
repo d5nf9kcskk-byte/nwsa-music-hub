@@ -1890,6 +1890,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the player page. Proof: `scripts/library.emulator-check.mjs`;
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
+  **Hidden from players since 2026-12-19** (Grant: "For now, hide my
+  library from everyone's view. That's just confusing it all the more."):
+  `LIBRARY_SHOWN = false` in `MemberApp.tsx` takes away the `m-library`
+  menu row and the section, so the player page never loads the Library
+  chunk. Nothing is deleted, and the office's Music Library button is
+  unchanged. Showing it again is that one word, pinned in
+  `library.selfcheck.ts`.
   **The reader's Tools** (#reader-longtail, Dec 2026; spec
   `docs/reader-longtail.md`, personnel orgs only): the reader's groups open a
   metronome and a tuner (Practice), automatic page turns (Turns) and the
