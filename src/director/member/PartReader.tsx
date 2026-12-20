@@ -54,7 +54,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  *
  * The bars (#reader-top-bar, docs/reader-newzik-workflow.md): the top bar is the way out, the piece and part, then Mark,
  * Bookmarks, Save, Print (or Share) and More; while marking it is the writing bar (the layer, the page arrows, Undo, Redo, Done). A tap on the
- * middle of the page hides the top bar and the foot, and the page number opens a strip of pages.
+ * middle of the page hides the top bar and the foot, and the page number asks for a page; the one strip of pages is the miniatures bar (PageScrubber).
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  *
  * Marks (#reader-markings, docs/reader-markings.md): given `marks`, the
