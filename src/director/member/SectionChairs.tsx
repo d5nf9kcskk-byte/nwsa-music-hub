@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Users } from 'lucide-react';
+import { ChevronDown, Users } from 'lucide-react';
 import { chairHolders, sectionChairs, type MemberSection } from '../../shared/sectionLead';
 import type { RepertoirePiece } from '../types';
 
 /**
  * Who plays which chair of my section (#principal-assign): under a piece's
- * parts, for a principal, one fold per concert they lead it on. Each chair
+ * parts, for a principal, one fold per concert they lead it on, opened by a
+ * real button (Grant, 2026-12-19: the old text heading "is not at all obvious.
+ * It's just text."). Each chair
  * shows who plays it and, on Change, the section's players on that concert as
  * ticks. Save asks the Hub (memberPart `{ assign }`), which checks it all
  * again and saves that one chair. Never in the staff Player view (MemberApp
@@ -25,7 +27,12 @@ export function SectionChairs({ piece, desks, when, onSave }: {
         if (!chairs.length) return null;
         return (
           <details key={`${desk.eventId}|${desk.section}`} className="dir-member-section-chairs">
-            <summary><Users size={16} aria-hidden /> {desk.section} chairs, {when(desk.eventId)}</summary>
+            <summary className="dir-member-chairs-btn">
+              <Users size={20} aria-hidden />
+              <span>Choose who plays each {desk.section.toLowerCase()} part</span>
+              <small>{when(desk.eventId)}</small>
+              <ChevronDown size={20} className="dir-member-chairs-go" aria-hidden />
+            </summary>
             <p className="dir-member-section-note">You lead the {desk.section.toLowerCase()} section on this concert, so you choose who plays each part. The office sees every change.</p>
             <ul className="dir-line-list">
               {chairs.map(c => <ChairRow key={c.chair} desk={desk} pieceId={piece.id} file={c.file} chair={c.chair} onSave={onSave} />)}
@@ -66,7 +73,7 @@ function ChairRow({ desk, pieceId, file, chair, onSave }: {
           <span className="dir-line-name">{chair}</span>
           <span className="dir-line-meta">{who.length ? who.join(', ') : 'Nobody yet'}{now.changed ? ' · Changed for this concert' : ''}</span>
         </span>
-        {!editing && <button type="button" className="dir-btn dir-btn-secondary" onClick={() => { setPicked(now.ids); setEditing(true); setMsg(''); }}>Change</button>}
+        {!editing && <button type="button" className="dir-btn dir-btn-ghost" onClick={() => { setPicked(now.ids); setEditing(true); setMsg(''); }}>Change</button>}
       </div>
       {editing && (
         <fieldset className="dir-member-chair-edit" disabled={busy}>
@@ -81,8 +88,8 @@ function ChairRow({ desk, pieceId, file, chair, onSave }: {
           {now.others > 0 && <p className="dir-member-section-note">Saving takes the player from another section off this part.</p>}
           <div className="dir-member-chair-actions">
             <button type="button" className="dir-btn dir-btn-primary" onClick={() => { void save(picked); }}>{busy ? 'Saving…' : 'Save'}</button>
-            {now.changed && <button type="button" className="dir-btn dir-btn-secondary" onClick={() => { void save(null); }}>Back to the usual</button>}
-            <button type="button" className="dir-btn dir-btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            {now.changed && <button type="button" className="dir-btn dir-btn-ghost" onClick={() => { void save(null); }}>Back to the usual</button>}
+            <button type="button" className="dir-btn dir-btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
           </div>
         </fieldset>
       )}
