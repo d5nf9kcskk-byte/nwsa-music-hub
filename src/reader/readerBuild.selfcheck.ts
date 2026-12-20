@@ -85,8 +85,8 @@ check(!/const \w+ = __ORG_STANDALONE__;/.test(lib), 'Library.tsx reads __ORG_STA
 //    no Turn together, and no listener on shared layers the reader's project
 //    has no rule for. What the reader says is read in the built site
 //    (scripts/csp.selfcheck.mjs: no "the Hub" words). ──
-check(/\{__ORG_STANDALONE__ \? null : marks && <Opt Icon=\{Users\} word="Together"/.test(read('src/director/member/PartReader.tsx')),
-  'PartReader.tsx shows no "Together" tile in a standalone build: Turn together needs others with the same part');
+check(!/word="Together"|openTool\('turns'\)/.test(read('src/director/member/PartReader.tsx')),
+  'PartReader.tsx offers no way to start Turn together (#reader-newzik took it out of every build), so a standalone build has none');
 check(/export function watchLayers\([^)]*\)[^{]*\{\s*(?:\/\/[^\n]*\n\s*)*return __ORG_STANDALONE__ \? \(\) => \{\} : watch\(layerPagesPath\(key\)/.test(read('src/director/member/markStore.ts')),
   'markStore.ts watchLayers listens to nothing in a standalone build: one person has no shared layers');
 
