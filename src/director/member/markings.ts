@@ -772,11 +772,16 @@ export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
 
 // ── Score view (#reader-score-view): two pages side by side ──
 /** The reader pages on screen at page `n` of `pages`: n alone, or with `two`, n and the next beside it (a last odd page alone, on the left). */
-export const spreadPages = (n: number, pages: number, two: boolean): number[] => (two && n < pages ? [n, n + 1] : [n]);
-/** Where a turn `by` lands from page `n`: a page, or with two showing two pages. Never before page 1; forward from the last spread stays. */
-export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean): number => {
-  const to = n + by * (two ? 2 : 1);
-  return by > 0 ? (to <= pages ? to : n) : Math.max(1, to);
+export const spreadPages = (n: number, pages: number, two: boolean, starts: readonly number[] = []): number[] => (two && n < pages && !starts.includes(n + 1) ? [n, n + 1] : [n]);
+/** Where a turn `by` lands from page `n`: a page, or with two showing two pages. Never before page 1; forward from the last spread stays.
+ *  `starts` are the pages pieces begin on: a spread never crosses one (the last page of a piece shows alone), and a turn back lands on the
+ *  piece's own spread start (pairs count from the piece's first page). */
+export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean, starts: readonly number[] = []): number => {
+  if (by > 0) { const to = (spreadPages(n, pages, two, starts).at(-1) ?? n) + 1; return to <= pages ? to : n; }
+  if (n <= 1) return 1;
+  if (!two) return n - 1;
+  const p = n - 1, s = starts.reduce((c, x) => (x <= p && x > c ? x : c), 1);
+  return s + Math.floor((p - s) / 2) * 2;
 };
 /** A share of the page canvas: columns `x0`..`x1` (all of it when absent) and rows `y0`..`y1`, as 0..1 of its width and height. */
 export interface Share { x0?: number; x1?: number; y0: number; y1: number }
