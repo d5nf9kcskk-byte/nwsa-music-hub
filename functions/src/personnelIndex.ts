@@ -54,6 +54,7 @@
 import { https, firestore, runWith } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
 import { tallyConcerts } from './equipmentTally.ts';
+import { followName } from './contractNames.ts';
 import { PASS_TIMEOUT_S, doorbell, runKick } from './sheetDoorbell.ts';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -190,6 +191,9 @@ export const sheetPushEvents = rosterWrite('events/{id}');
 // equipmentTally.ts): the count the public page shows is written here.
 export const equipmentTallyContracts = firestore.document('contracts/{id}').onWrite(() => tallyConcerts(getFirestore()));
 export const equipmentTallyPersonnel = firestore.document('personnel/{id}').onWrite(() => tallyConcerts(getFirestore()));
+// A roster rename reaches the person's unsigned contracts (#contract-name, contractNames.ts).
+export const contractNameFollows = firestore.document('personnel/{id}').onUpdate((change, ctx) =>
+  followName(getFirestore(), ctx.params.id, change.before.data(), change.after.data()));
 export const equipmentTallyEvents = firestore.document('events/{id}').onWrite((change, ctx) =>
   change.after.exists ? tallyConcerts(getFirestore(), ctx.params.id) : null);
 export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((change, ctx) =>
