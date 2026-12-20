@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, X, CalendarDays, Users, FileText, ClipboardCheck, ClipboardSignature,
-  Music, Filter, Link2, Globe, ScanLine, ChevronLeft, Plus, Armchair,
+  Music, Filter, Link2, Globe, ScanLine, ChevronLeft, Plus, Armchair, UserRound,
 } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -17,6 +17,7 @@ import { seatingChartPath } from '../seating/seatingLink';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { rankMatches } from '../../shared/fuzzy';
 import { safeHref } from '../../shared/richTextParse';
+import { PLAYER_LINKS, playerLink } from '../../shared/playerLinks';
 import { formatDate, todayStr, groupKindLabel, isClassGroup, checkinCandidateEvents } from '../utils';
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import type { CalendarEvent, Ensemble } from '../types';
@@ -183,6 +184,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
       });
     }
     for (const p of pieces) {
+      // On a personnel build a player who opens /piece/<id> lands on that piece's row in My parts (MembersGate, #player-links).
       out.push({ key: `pc-${p.id}`, group: 'Repertoire', label: p.title, sub: p.composer, url: `/piece/${p.id}` });
     }
     for (const c of seatingCharts) {
@@ -194,6 +196,11 @@ export function LinkPicker({ onPick, onClose }: Props) {
           .filter(Boolean).join(' \u00b7 '),
         url: seatingChartPath(c.id),
       });
+    }
+    // A player's own page (#player-links): each section at a stable address,
+    // so a post can send players to their parts, contract or next rehearsal.
+    if (__ORG_PERSONNEL__) for (const l of PLAYER_LINKS) {
+      out.push({ key: `pl-${l.id}`, group: 'Player page', label: l.label, sub: l.sub, url: playerLink(l.id) });
     }
     for (const p of PAGES) {
       if (__ORG_PERSONNEL__ && ['/assignments', '/classes', '/college', '/start'].includes(p.url)) continue;
@@ -212,7 +219,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
       // out loses to six nearer rehearsals for the "upcoming" slots and the
       // row is invisible on an empty query, which was the actual bug.
       const upcoming = options.filter(o => o.date && o.date >= today).slice(0, 6);
-      return [...options.filter(o => o.group === 'Pages' || o.group === 'Concert check-in'), ...upcoming];
+      return [...options.filter(o => (__ORG_PERSONNEL__ && o.group === 'Player page') || o.group === 'Pages' || o.group === 'Concert check-in'), ...upcoming];
     }
     // Among equal scores an upcoming event beats one already past, and the
     // sooner of two upcoming ones wins.
@@ -341,7 +348,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
           <>
             <div className="dir-linkpick-list">
               {grouped.map(([group, items]) => {
-                const Icon = GROUP_ICON[group] ?? Link2;
+                const Icon = GROUP_ICON[group] ?? (__ORG_PERSONNEL__ ? UserRound : Link2);
                 return (
                   <div key={group}>
                     <div className="dir-linkpick-group"><Icon size={12} /> {group}</div>

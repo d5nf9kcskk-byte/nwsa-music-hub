@@ -64,7 +64,8 @@ import { applyPartChange } from '../personnel/partAssignment';
 import { PlayerHelp } from './PlayerHelp';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
 
 /**
@@ -1181,6 +1182,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const aiming = useRef<(() => void) | null>(null); // stops the jump's re-aim (below)
   function jump(e: React.MouseEvent, id: string) {
     e.preventDefault(); // no #hash: Back stays Back on a Home Screen app
+    goTo(id);
+  }
+  function goTo(id: string) {
     const heading = document.getElementById(id);
     if (!heading) return;
     pinned.current = true;
@@ -1206,6 +1210,30 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     heading.focus({ preventScroll: true });
   }
   const byHand = () => { pinned.current = false; aiming.current?.(); };
+
+  // A link to a place on this page (#player-links, src/shared/playerLinks.ts):
+  // an office post's "/director#m-parts", or a piece's row. Once the place is
+  // drawn, go there, then drop the hash so Back stays Back. Tried for a few
+  // seconds while the page fills in; a place this player has none of is dropped.
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+  const arrive = useEffectEvent((id: string) => {
+    if (!document.getElementById(id)) return false;
+    if (id.startsWith('m-piece-')) showRow(id); else goTo(id);
+    return true;
+  });
+  useEffect(() => {
+    const id = playerHashTarget(hash);
+    if (!id || !menuReady) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      if (arrive(id) || ++tries >= 20) {
+        window.clearInterval(timer);
+        navigate({ search, hash: '' }, { replace: true });
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [hash, search, menuReady, navigate]);
 
   // On a phone the menu is a strip wider than the screen: keep the lit entry in it.
   const navRef = useRef<HTMLElement>(null);

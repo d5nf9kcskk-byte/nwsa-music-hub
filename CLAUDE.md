@@ -1682,6 +1682,17 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   every other coming call, concerts included (five, then Full calendar), so
   a concert before the rehearsal is never lost. The words "Next call" reach
   no player.
+  **Links to the player page** (#player-links; Grant, 2026-12-20). An
+  office post links a player to a section of their own page at
+  `/director#<menu id>` (`src/shared/playerLinks.ts`, zero imports): the
+  LinkPicker's "Player page" group (personnel only, `if (__ORG_PERSONNEL__)`).
+  MemberApp goes there once its menu is ready (a piece row `m-piece-<id>`
+  opens through `showRow`), then drops the hash with `replace`, so Back stays
+  Back. MembersGate sends a player whose entry is exactly `['member']`, and a
+  signed-out visitor, on `/repertoire` or `/piece/<id>` to My parts and that
+  piece's row (`playerLinkFor`), so links posted before work too; staff stay
+  on the public page. A menu id that changes must change `PLAYER_LINKS` too.
+  Pinned in `playerPage.selfcheck.ts`.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
   `/announcements#ann-<id>` (#326). Every change in the shared

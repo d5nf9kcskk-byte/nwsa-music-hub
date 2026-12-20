@@ -25,6 +25,7 @@ import {
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, } from './playerPage';
+import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -2059,7 +2060,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
     'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || \'Rehearsal\'} /></p>}');
-  check(/import \{ Link \} from 'react-router';/.test(app)
+  check(/import \{ Link(, [A-Za-z]+)* \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-rehearsal-title">')
     && details < app.indexOf('aria-label="After that"')
     // No calendar download on the player page: a blob download is what a
@@ -2287,6 +2288,27 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const hook = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
   check(hook.includes('async function savePartHolder(eventId: string, change: PartChange, fresh = false) {') && hook.includes('}, fresh || navigator.onLine !== false);'),
     'a Librarian\'s part change is the same transaction and is never queued (no list on screen to queue from)');
+}
+
+// Links to the player page (#player-links; Grant, 2026-12-20): a post's link lands a player on their own section.
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  for (const l of PLAYER_LINKS) check(app.includes(`{ id: '${l.id}', label:`), `the player-page link "${l.label}" names a section MemberApp's menu has (${l.id})`);
+  check(playerLink('m-parts') === '/director#m-parts', 'a player-page link is /director#<section>');
+  check(playerHashTarget('#m-parts') === 'm-parts' && playerHashTarget(`#${pieceRowId('p1')}`) === 'm-piece-p1'
+    && playerHashTarget('#main') === null && playerHashTarget('#m-<x>') === null, 'only an m- section id is read from the hash');
+  check(playerLinkFor('/repertoire') === '/director#m-parts' && playerLinkFor('/piece/abc') === `/director#${pieceRowId('abc')}`
+    && playerLinkFor('/calendar') === null && playerLinkFor('/piece/a/b') === null, 'Repertoire and a piece send a player to My parts and that piece\'s row');
+  check(app.includes('const id = playerHashTarget(hash);\n    if (!id || !menuReady) return;') && app.includes("navigate({ search, hash: '' }, { replace: true });")
+    && app.includes("if (id.startsWith('m-piece-')) showRow(id); else goTo(id);"),
+    'the player page goes to a linked section once drawn (a piece row opens), then drops the hash');
+  const gate = readFileSync(new URL('../../public/MembersGate.tsx', import.meta.url), 'utf8');
+  check(gate.includes("if (mine && (!user || playerUid === user.uid)) return <Navigate to={mine} replace />;")
+    && gate.includes(`else if (JSON.stringify(snap.get('roles')) === '["member"]') setPlayerUid(user.uid);`),
+    'MembersGate sends a player (and a signed-out visitor) on Repertoire or a piece to My parts; staff stay');
+  const picker = readFileSync(new URL('../components/LinkPicker.tsx', import.meta.url), 'utf8');
+  check(picker.includes("if (__ORG_PERSONNEL__) for (const l of PLAYER_LINKS) {") && picker.includes("group: 'Player page'")
+    && picker.includes("(__ORG_PERSONNEL__ && o.group === 'Player page')"), 'the link picker offers the player page\'s sections on personnel builds only');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
