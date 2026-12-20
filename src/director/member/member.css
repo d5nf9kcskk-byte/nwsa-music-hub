@@ -370,11 +370,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-calls .dir-member-list { margin-top: 0; border-top: 0; }
 .dir-member-calls .dir-member-list > .dir-member-row:first-child { padding-top: 0; }
 
-/* Time off on a call (#time-off-mark): the answer, or the button that asks.
-   Empty on the day, when the phone line above is the way. */
+/* Excused on a call (the roll's mark). Empty when not excused. */
 .dir-member-rehearsal-timeoff { margin: 12px 0 0; }
 .dir-member-rehearsal-timeoff:empty { display: none; }
-.dir-member-timeoff-btn { flex: 0 0 auto; }
 /* A request's title (#request-rows): a link to its call or a button to its
    part, underlined with a chevron, the status pill beside it. */
 .dir-member-req-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -386,12 +384,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .dir-member-req-open:disabled { cursor: progress; }
 .dir-member-req-go { flex: 0 0 auto; color: var(--dir-primary); }
-/* A call's time-off chip takes the player to that request: the pill and a chevron. */
-.dir-member-timeoff-open {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; min-height: 44px;
-  padding: 0; border: 0; background: none; color: var(--dir-primary); font: inherit; cursor: pointer;
-}
-/* Where a chip or a part request lands: outlined while it has focus. */
+/* Where a part request lands: outlined while it has focus. */
 .dir-member-req-row:focus, .dir-member-row[id^="m-piece-"]:focus { outline: 2px solid var(--dir-primary); outline-offset: 4px; border-radius: var(--m-box); }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }

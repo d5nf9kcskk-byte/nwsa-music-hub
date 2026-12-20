@@ -43,11 +43,11 @@ import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
-  contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
-  rehearsalPieces, setCoachDismissed, signOutQuestion, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
+  rehearsalPieces, setCoachDismissed, signOutQuestion, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
 } from './playerPage';
-import { pieceRowId, requestRowId, timeOffRequestId, type RequestOpens } from './playerPage';
+import { pieceRowId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -928,29 +928,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       },
     };
   };
-  // The player's requests (#member-requests): the Requests section lists them,
-  // and each call shows its own time off (#time-off-mark).
+  // The player's requests (#member-requests): the Requests section lists them.
   const mine = useMyRequests(personnelId, person?.name ?? name);
-  const [askFor, setAskFor] = useState<{ eventId: string; at: number } | null>(null);
-  /** On a call: "Time off approved" (the office approved the player's own
-   *  request), "Excused" (the roll's mark alone), "Asked for time off", or the
-   *  button that opens the request on it. The first and last take the player
-   *  to their request under Requests (#request-rows); "Excused" has none. */
-  const timeOffBit = (e: CalendarEvent) => {
-    const state = timeOffOn(e.id, mine.requests, view?.excused);
-    if (state) {
-      const pill = <span className={`dir-contract-pill ${state === 'asked' ? 'Sent' : 'Signed'}`}>{TIME_OFF_WORDS[state]}</span>;
-      const req = timeOffRequestId(e.id, mine.requests, view?.excused);
-      return req ? (
-        <button type="button" className="dir-member-timeoff-open" onClick={() => showRow(requestRowId(req))}>
-          {pill}<span className="dir-sr"> See your request</span><ChevronRight size={18} aria-hidden />
-        </button>
-      ) : pill;
-    }
-    return !preview && offersTimeOff(e, today)
-      ? <button type="button" className="dir-tool-btn dir-member-timeoff-btn" onClick={() => setAskFor({ eventId: e.id, at: Date.now() })}>Ask for time off</button>
-      : null;
-  };
+  /** On a call: "Excused" when the roll marks them Excused from it (memberHome's
+   *  `excused`). Time off is not asked from the page any more (Grant, 2026-12-19). */
+  const timeOffBit = (e: CalendarEvent) =>
+    view?.excused?.includes(e.id) ? <span className="dir-contract-pill Signed">Excused</span> : null;
   /** A part request (#request-rows): its one part opens; a piece with several, or none, shows its row in My parts. */
   function openRequest(to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) {
     const row = myParts.find(x => x.piece.id === to.pieceId);
@@ -1527,9 +1510,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               <MemberMessages personnelId={personnelId} sections={playerSections(person, view, calls.map(e => e.id))} mutedStyle={muted} />
             )}
 
-            {/* ── Time off and part requests (#member-requests) ── */}
+            {/* ── Sheet music and app-issue requests (#member-requests) ── */}
             {view && personnelId && (
-              <MemberRequests mine={mine} ask={askFor} calls={calls} pieces={pieces} preview={!!preview} mutedStyle={muted}
+              <MemberRequests mine={mine} calls={calls} pieces={pieces} preview={!!preview} mutedStyle={muted}
                 rows={myParts} onOpen={openRequest} opening={opening} openingWord={openingLabel(progress)} partError={errorLine('requests')} />
             )}
 

@@ -2248,15 +2248,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     `visibleAnnouncements()` over `playerEnsembleIds()` (roster row, live
     contracts, calls), two then "Show N more". `announcements` is a world
     read; never add a member rule for it.
-  - **Time off from the call** (#time-off-ask, #time-off-mark). Each coming
-    call offers "Ask for time off", which opens `MemberRequests` on that call
-    (`ask` prop; MemberApp owns `useMyRequests`). `timeOffOn()` is the one
-    answer: "Time off approved" ONLY when the player's own request for that
-    call was approved; an Excused mark alone from `memberHome`
-    (`MemberView.excused`, event ids of the player's OWN Excused
-    `serviceAttendance` marks and nothing else) reads "Excused"; a pending
-    request "Asked for time off" (`TIME_OFF_WORDS`). Not offered on the day,
-    on a cancelled call, or in the Player view. Widen `excused` only with the
+  - **No time off from the call** (Grant, 2026-12-19, #app-issue). A call
+    shows only "Excused" when memberHome's `excused` (event ids of the
+    player's OWN Excused `serviceAttendance` marks and nothing else) names
+    it. There is no "Ask for time off" button, no `ask` prop, and no
+    `timeOffOn()` / `TIME_OFF_WORDS`. Widen `excused` only with the
     allowlist pinned in `memberView.selfcheck.ts`.
   - **A rehearsal has its own call time and dress on personnel builds**
     (#rehearsal-call): a ternary on the concert's day-sheet block in
@@ -2589,6 +2585,22 @@ link itself is steps 3 and 4 below; step 5 is not built.
   limit (the ASYO demo project refused it once), and the emulator does not
   check that limit. `contractMoney.selfcheck.ts` keeps the contract and
   payment helpers inside their blocks.
+- **Requests are sheet music and app issues; no time off** (#app-issue; Grant,
+  2026-12-19: "time off is not relevant here"). The form offers "Sheet music"
+  (stored kind `part`, live docs carry it) and "Issues with the app"
+  (`appIssue`): a page from `ISSUE_PAGES`, a required description, an
+  optional screenshot (PNG, JPEG or WebP under 10 MB), and the device facts
+  the page adds itself (`deviceFacts()`: build id, user agent, screen size,
+  Home Screen app or not). `memberRequestOk()` takes one shape per kind and
+  refuses a new `timeOff`; older `timeOff` docs still show, answer (the
+  Excused mark path stays) and withdraw. An app issue names the sender's
+  `uid`, and the screenshot at `memberRequestShots/<id>/shot` (storage.rules)
+  is created only by that account, only for a waiting app issue with `shot:
+  true`, written after the report, create-only; staff read it with getBlob.
+  The cleanup deletes an answered report's screenshot before the report. A
+  call shows only the roll's "Excused" (memberHome `excused`); no "Ask for
+  time off". Pinned in `playerPage.selfcheck.ts`, `officeCore.selfcheck.ts`,
+  `messages-rules.emulator-check.mjs` and `members-gate.emulator-check.mjs`.
 - **A player may withdraw their own request while it waits** (#member-requests,
   Dec 2026). `memberRequests` delete: `resource.data.status == 'pending' &&
   (isStaff() || isMemberOf(resource.data.personnelId))`; an answered request

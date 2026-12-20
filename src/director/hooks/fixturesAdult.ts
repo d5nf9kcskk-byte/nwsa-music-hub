@@ -408,7 +408,7 @@ export const FIXTURE_SERVICE_ATTENDANCE: ServiceAttendance[] = __ORG_PERSONNEL__
   mark('fx-rehearsal-1', 'fx-p18', 'Excused'),
   mark('fx-rehearsal-2', 'fx-p09', 'Excused'),
   // The second flute's time off tonight, approved (fx-r4): the player page
-  // shows "Time off approved" on the Next call.
+  // shows "Excused" on the Next rehearsal.
   mark('fx-rehearsal-1', 'fx-p02', 'Excused'),
 ] : [];
 
@@ -497,12 +497,10 @@ export const FIXTURE_SECTION_LINKS: { section: string; url: string }[] = __ORG_P
 /**
  * Players' requests to the office (#member-requests). Shape is
  * `MemberRequest` in useMemberRequests.ts, inlined here for the same reason as
- * the threads above. The second flute (`?role=member`) has one waiting and one
- * answered, so both states show on their page.
+ * the threads above. The second flute (`?role=member`) has answered ones (one
+ * an older time-off request, from before time off left Requests).
  */
 export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
-  { id: 'fx-r1', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'timeOff' as const, eventId: 'fx-rehearsal-2',
-    label: `Rehearsal · ${formatDate(day(1), { weekday: 'short', month: 'short', day: 'numeric' })}`, note: 'My other orchestra has a dress that night. I can cover the Fledermaus at the dress.', submittedAt: Date.now() - 5 * 3_600_000, status: 'pending' as const },
   { id: 'fx-r2', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'part' as const, pieceId: 'fx-voices-of-spring',
     label: 'Voices of Spring', note: 'A bowed concertmaster copy, if the librarian has one.', submittedAt: Date.now() - 2 * 3_600_000, status: 'pending' as const },
   { id: 'fx-r3', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'part' as const, pieceId: 'fx-fledermaus',
@@ -511,4 +509,8 @@ export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE
   { id: 'fx-r4', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'timeOff' as const, eventId: 'fx-rehearsal-1',
     label: `Rehearsal · ${formatDate(day(0), { weekday: 'short', month: 'short', day: 'numeric' })}`, note: 'A family wedding out of town.', submittedAt: ago(3), status: 'approved' as const,
     decidedAt: ago(2), decidedBy: 'Camille', decisionNote: 'Fine. The second flute part is covered tonight.' },
+  { id: 'fx-r5', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'appIssue' as const, label: 'My parts',
+    note: 'I tapped Voices of Spring and the page stayed white. Closing and opening it again did not help.', submittedAt: Date.now() - 1 * 3_600_000, status: 'pending' as const,
+    uid: 'fx-uid', appVersion: 'fixtures', agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+    screen: '390x844, window 390x664', homeScreen: true, shot: false },
 ] : [];

@@ -146,8 +146,8 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   const page = src('../member/MemberRequests.tsx');
   assert(/\{r\.status === 'pending' && !preview && \(\s*<button [^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(page)
     && /if \(!window\.confirm\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
-  assert(/if \(askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\(kind === 'timeOff' \? 'dupCall' : 'dupPiece'\); return; \}/.test(page),
-    'a second request for what already waits is refused before it is sent');
+  assert(/if \(!issue && askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\('dupPiece'\); return; \}/.test(page),
+    'a second sheet music request for a piece that already waits is refused before it is sent');
 }
 {
   const asks = [

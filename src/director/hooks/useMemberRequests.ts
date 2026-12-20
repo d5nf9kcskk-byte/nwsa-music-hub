@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { ref as storageRef, uploadBytes } from 'firebase/storage';
 import { db } from '../firebase';
-import { auth } from '../firebaseAuth';
+import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_MEMBER_REQUESTS, FIXTURE_SERVICE_ATTENDANCE, FIXTURE_THREAD_MESSAGES } from './fixturesAdult';
 import { usePersonnelGate } from './personnelGate';
 import { serviceAttendanceDocId } from './useServiceAttendance';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import { trackWrite } from '../writeStatus';
+import { BUILD_ID } from '../../pwa';
 import { formatDate, formatTime } from '../utils';
 import { sendOutcome } from '../office/useOffice';
 import type { SendResult } from '../office/officeCore';
@@ -15,15 +17,19 @@ import type { CalendarEvent } from '../types';
 
 /**
  * A player's request to the office (#member-requests, personnel orgs only):
- * time off from one service they are called to, or a part for a piece on
- * their concerts. A player writes one as themself (firestore.rules
+ * sheet music for a piece on their concerts (kind `part`), or a problem with
+ * the app (`appIssue`, #app-issue: the page they were on, what they saw, an
+ * optional screenshot at `memberRequestShots/<id>/shot`, and the device facts
+ * the page adds itself). Time off is no longer asked here (Grant, 2026-12-19);
+ * older `timeOff` requests still show, can be withdrawn while they wait, and
+ * the office can still answer them. A player writes one as themself (firestore.rules
  * `memberRequests`) and reads only their own; Owner/Director read and answer
  * every one. An answer goes to the player as an office message in their
  * thread (`threads/{personnelId}`), never email. Approving time off writes the
  * Excused mark on that service's roll (`serviceAttendance`, the same doc the
  * Attendance sheet writes, id `eventId__personnelId`).
  */
-export type MemberRequestKind = 'timeOff' | 'part';
+export type MemberRequestKind = 'timeOff' | 'part' | 'appIssue';
 export type MemberRequestStatus = 'pending' | 'approved' | 'declined';
 export interface MemberRequest {
   id: string;
@@ -43,8 +49,40 @@ export interface MemberRequest {
   decidedAt?: number;
   decidedBy?: string;
   decisionNote?: string;
+  /** appIssue: the sender's sign-in account (the screenshot's upload is checked against it). */
+  uid?: string;
+  /** appIssue: what the page adds itself, never typed (#app-issue). */
+  appVersion?: string;
+  agent?: string;
+  screen?: string;
+  homeScreen?: boolean;
+  /** appIssue: a screenshot was chosen; it is at shotPath(id) once its upload finished. */
+  shot?: boolean;
 }
-export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'eventId' | 'pieceId' | 'label' | 'note'>;
+export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note'>;
+
+/** The words for each kind, on the player's page and the office's. */
+export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue' };
+/** The pages a player can name in an app-issue report (#app-issue): the player page's sections, in its menu's order. */
+export const ISSUE_PAGES = [
+  'Signing in', 'Next rehearsal', 'Coming up', 'My parts', 'Reading a part (the music reader)', 'From the office',
+  'Messages', 'Requests', 'Forms', 'Contract and pay', 'Alerts', 'Help', 'Calendar or an event page', 'Other',
+] as const;
+/** Where an app-issue report's screenshot lives (storage.rules `memberRequestShots`). Staff read it with getBlob only. */
+export const shotPath = (requestId: string) => `memberRequestShots/${requestId}/shot`;
+/** Screenshot limits, the same as storage.rules. */
+export const SHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const SHOT_MAX = 10 * 1024 * 1024;
+/** The device facts an app-issue report carries, read here, never typed. */
+export function deviceFacts(): Pick<MemberRequest, 'appVersion' | 'agent' | 'screen' | 'homeScreen'> {
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  return {
+    appVersion: BUILD_ID.slice(0, 80),
+    agent: navigator.userAgent.slice(0, 500),
+    screen: `${window.screen.width}x${window.screen.height}, window ${window.innerWidth}x${window.innerHeight}`.slice(0, 40),
+    homeScreen: !!standalone,
+  };
+}
 
 const fixtures = !db && FIXTURES_ON;
 
@@ -87,8 +125,8 @@ export function useMemberRequests() {
     const decidedAt = Date.now();
     const decidedBy = (currentDirectorName() ?? 'The office').slice(0, 120); // the rules' ceiling
     const decisionNote = note.trim();
-    const what = r.kind === 'timeOff' ? `time off from ${about}` : `the part request for ${about}`;
-    const text = `${status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
+    const what = r.kind === 'timeOff' ? `time off from ${about}` : r.kind === 'part' ? `the sheet music request for ${about}` : `your report about ${about}`;
+    const text = `${r.kind === 'appIssue' ? 'Answered' : status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
     const excuse = status === 'approved' && r.kind === 'timeOff' && r.eventId;
     if (fixtures) {
       if (excuse) {
@@ -140,15 +178,24 @@ export function useMyRequests(personnelId: string, personnelName: string) {
   }, [personnelId]);
   const requests = useMemo(() => (fixtures ? fx.filter(r => r.personnelId === personnelId) : [...live]).sort(newestFirst), [fx, live, personnelId]);
 
-  async function send(req: NewMemberRequest, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
+  /** `shot`: an app-issue report's screenshot. It uploads only after the
+   *  report itself reached the Hub (the Storage rule reads the report), so
+   *  `shotSent` is false when the report waited on this device or the upload
+   *  failed; the report still stands. */
+  async function send(req: NewMemberRequest, onLate?: (r: 'refused' | 'failed') => void, shot?: File | null): Promise<{ result: SendResult; shotSent: boolean }> {
+    const issue = req.kind === 'appIssue';
     const row = {
       personnelId, personnelName: personnelName.slice(0, 120), kind: req.kind, label: req.label.slice(0, 200), note: req.note.trim().slice(0, 1000),
       submittedAt: Date.now(), status: 'pending' as const,
-      ...(req.kind === 'timeOff' ? { eventId: req.eventId } : { pieceId: req.pieceId }),
+      ...(issue ? { uid: auth?.currentUser?.uid ?? '', ...deviceFacts(), shot: !!shot } : { pieceId: req.pieceId }),
     };
-    if (fixtures) { fxSet(list => [{ id: `fx-r${row.submittedAt}`, ...row }, ...list]); return 'sent'; }
-    if (!db) return 'failed';
-    return sendOutcome(addDoc(collection(db, 'memberRequests'), row), 'Request', onLate);
+    if (fixtures) { fxSet(list => [{ id: `fx-r${row.submittedAt}`, ...row }, ...list]); return { result: 'sent', shotSent: !!shot }; }
+    if (!db) return { result: 'failed', shotSent: false };
+    const ref = doc(collection(db, 'memberRequests'));
+    const result = await sendOutcome(setDoc(ref, row), 'Request', onLate);
+    if (!shot || result !== 'sent' || !storage) return { result, shotSent: false };
+    const shotSent = await uploadBytes(storageRef(storage, shotPath(ref.id)), shot, { contentType: shot.type }).then(() => true, () => false);
+    return { result, shotSent };
   }
 
   /** Withdraw my own request while nobody has answered it. An answered one

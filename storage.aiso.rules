@@ -320,6 +320,27 @@ service firebase.storage {
       allow update, delete: if isStaff();
     }
 
+    // A player's screenshot with an app-issue report (#app-issue, personnel
+    // orgs; the school has no player requests, so nothing is ever here). The
+    // report is written FIRST and names the sender's account (`uid`, pinned by
+    // firestore.rules memberRequestOk), so the anchor is that one document:
+    // only the account that sent it, only an app issue that said it carries a
+    // screenshot and still waits. One file, create-only, pictures only, under
+    // 10 MB. Office reads it with getBlob, never a download URL.
+    match /memberRequestShots/{requestId}/{file} {
+      allow read: if isStaff();
+      allow create: if request.auth != null
+        && file == 'shot'
+        && resource == null
+        && isBoundAccount(firestore.get(/databases/(default)/documents/memberRequests/$(requestId)).data.get('uid', ''))
+        && firestore.get(/databases/(default)/documents/memberRequests/$(requestId)).data.get('kind', '') == 'appIssue'
+        && firestore.get(/databases/(default)/documents/memberRequests/$(requestId)).data.get('shot', false) == true
+        && firestore.get(/databases/(default)/documents/memberRequests/$(requestId)).data.get('status', '') == 'pending'
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow update, delete: if false;
+    }
+
     // A family's filled-in, signed copy of a sign-up's official PDF
     // (#sign-pdf) — a field-trip permission form, carrying the parent's
     // signature, phone numbers, insurance policy and the child's medical

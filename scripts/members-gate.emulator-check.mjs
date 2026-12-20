@@ -143,6 +143,29 @@ for (const who of ['nobody', 'stranger', 'player', 'owner']) {
   await expect(`${who} uploads a piece of an exam video`, 'deny', stPost(who, `submissions-parts/a1/s1/${who}/0`, 'application/octet-stream'));
 }
 
+// An app-issue report's screenshot (#app-issue): only the account that sent
+// the report, only an app issue that says it carries one, a picture, once;
+// only the office reads it.
+await adminDb.doc('memberRequests/shot1').set({ personnelId: 'p1', kind: 'appIssue', uid: player.uid, shot: true, status: 'pending' });
+await adminDb.doc('memberRequests/shot2').set({ personnelId: 'p1', kind: 'appIssue', uid: player.uid, shot: false, status: 'pending' });
+await adminDb.doc('memberRequests/shot3').set({ personnelId: 'p1', kind: 'part', uid: player.uid, shot: true, status: 'pending' });
+await adminDb.doc('memberRequests/shot4').set({ personnelId: 'p1', kind: 'appIssue', uid: player.uid, shot: true, status: 'approved' });
+for (const who of ['nobody', 'stranger', 'owner']) {
+  await expect(`${who} uploads a player's screenshot`, 'deny', stPost(who, 'memberRequestShots/shot1/shot', 'image/png'));
+}
+await expect('the player uploads a screenshot that is not a picture', 'deny', stPost('player', 'memberRequestShots/shot1/shot', 'text/html'));
+await expect('the player uploads under another name', 'deny', stPost('player', 'memberRequestShots/shot1/other', 'image/png'));
+await expect('the player uploads to a report that said no screenshot', 'deny', stPost('player', 'memberRequestShots/shot2/shot', 'image/png'));
+await expect('the player uploads to a sheet music request', 'deny', stPost('player', 'memberRequestShots/shot3/shot', 'image/png'));
+await expect('the player uploads to an answered report', 'deny', stPost('player', 'memberRequestShots/shot4/shot', 'image/png'));
+await expect('the player uploads to a report that does not exist', 'deny', stPost('player', 'memberRequestShots/ghost/shot', 'image/png'));
+await expect('the player uploads their screenshot', 'allow', stPost('player', 'memberRequestShots/shot1/shot', 'image/png'));
+await expect('the player cannot replace it', 'deny', stPost('player', 'memberRequestShots/shot1/shot', 'image/jpeg'));
+const shotGet = who => fetch(`http://${ST_HOST}/v0/b/${BUCKET}/o/${encodeURIComponent('memberRequestShots/shot1/shot')}?alt=media`, { headers: hdr(who) }).then(r => r.status);
+for (const [who, want] of [['nobody', 'deny'], ['stranger', 'deny'], ['player', 'deny'], ['owner', 'allow']]) {
+  await expect(`${who} opens the screenshot`, want, shotGet(who));
+}
+
 // The Owner's logs. The player's entry is the app's own (recordActivity).
 const log = (who, c, data) => fsCreate(who, c, { email: `${who}@orchestra.test`, role: who === 'player' ? 'member' : 'owner', at: 1, ...data });
 await expect('player records opening their page', 'allow', log('player', 'activityLog', { action: 'member.open' }));

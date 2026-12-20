@@ -2412,8 +2412,8 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
-    // Players' requests to the office (#member-requests, personnel orgs): time
-    // off from one service, or a part. A player creates one only as themself
+    // Players' requests to the office (#member-requests, personnel orgs):
+    // sheet music, or an app issue (older docs: time off). A player creates one only as themself
     // (personnelId from their own entry, isMemberOf), only waiting, and reads
     // only their own (their query names their personnelId). Owner/Director
     // read all and answer once: pending to approved/declined, the decision
@@ -2435,18 +2435,29 @@ service cloud.firestore {
       // withdraw their own while it waits; the office may remove any.
       allow delete: if resource.data.status == 'pending' && (isStaff() || isMemberOf(resource.data.personnelId));
     }
+    // Sheet music (kind `part`) or an app issue (#app-issue). Time off is no
+    // longer asked (Grant, 2026-12-19): older `timeOff` docs stay readable,
+    // answerable and withdrawable, but none is created. An app issue carries
+    // the sender's account (`uid`, which the screenshot's Storage rule reads)
+    // and the device facts the page adds itself.
     function memberRequestOk(d) {
-      return d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
-        && d.status == 'pending'
+      return d.status == 'pending'
         && d.personnelName is string && d.personnelName.size() <= 120
         && d.label is string && d.label.size() >= 1 && d.label.size() <= 200
-        && d.note is string && d.note.size() <= 1000
+        && d.note is string && d.note.size() >= 1 && d.note.size() <= 1000
         && d.submittedAt is int
         && d.submittedAt <= request.time.toMillis() + 600000
         && d.submittedAt >= request.time.toMillis() - 86400000
-        && ((d.kind == 'timeOff' && !('pieceId' in d) && d.eventId is string && d.eventId.size() <= 128
-              && exists(/databases/$(database)/documents/events/$(d.eventId)))
-          || (d.kind == 'part' && !('eventId' in d) && d.pieceId is string && d.pieceId.size() <= 128 && d.note.size() >= 1));
+        && ((d.kind == 'part'
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
+              && d.pieceId is string && d.pieceId.size() <= 128)
+          || (d.kind == 'appIssue'
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'uid', 'appVersion', 'agent', 'screen', 'homeScreen', 'shot'])
+              && isBoundAccount(d.uid)
+              && d.appVersion is string && d.appVersion.size() <= 80
+              && d.agent is string && d.agent.size() <= 500
+              && d.screen is string && d.screen.size() <= 40
+              && d.homeScreen is bool && d.shot is bool));
     }
 
     // The shape of one message. `at` may not be forged far from now (it sorts
