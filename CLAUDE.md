@@ -1630,9 +1630,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `member/playerPage.ts` is the one set of words (a conductor's is "All my
   scores"; a rehearsal's is in rehearsal order), used by the Next call card,
   the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
-  draws it: `BookButton` (the stage card's button, the same everywhere) and
-  `BookPreview` (the pieces by name under a card's button). No page count:
-  no part records one.
+  draws it: `BookButton` (the stage card's button, the same everywhere). No
+  page count: no part records one.
   **My parts is ONE list per concert** (Grant, 2026-12-19: "This is way too
   confusing. All of this should be within one source"). `music` in
   `MemberApp.tsx`: each coming concert in date order, its book button at the
@@ -1649,7 +1648,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   copies no coming call lists fold at the foot ("Older parts kept on this
   phone"). Never bring back a second list of the same pieces ("One piece at a
   time", a Program card, "Your part is up" chips). The Next call and stage
-  cards are unchanged. Pinned in `playerPage.selfcheck.ts`.
+  cards draw the same list for their call (Grant, 2026-12-19: "Fold the Next
+  call card's parts into one list too"): the book button, then the call's
+  pieces as the same `pieceRow()` rows, a principal's `SectionChairs`
+  included. No `OnePieceFold`, no `BookPreview`. Pinned in
+  `playerPage.selfcheck.ts`.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
   `/announcements#ann-<id>` (#326). Every change in the shared
