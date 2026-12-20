@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { applyPartChange, bySeat, partChangesFor, pieceParts, savePartChange, sheetMatches, sheetSeat, withPartHolders, confirmedSave, PART_NOT_SAVED, PART_SAVE_MS, SAVE_UNCONFIRMED } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
+import { chairHolders, sectionChange, type MemberSection } from '../../shared/sectionLead.ts';
 import type { PartHolder, Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -222,6 +223,32 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   assert(/const hidden = list\.filter\(p => ticked\.has\(p\.id\) && !shown\.includes\(p\)\)\.length;/.test(view)
     && /<span className="dir-drawer-title">\{title\}<small className="pm-parts-count">\{ticked\.size\} selected\{hidden \? `, \$\{hidden\} hidden by the search` : ''\}<\/small><\/span>/.test(view),
   'the sheet header says how many are selected, and how many of them the search hides');
+}
+
+// #principal-assign: a principal's chair change and the office's Parts view agree. The principal's
+// "usual" for a chair is the office's usual (so a change that names the usual players again is never
+// stored, from either door), and a change saved from the player page shows on the office's sheet as
+// that chair's holders, every other chair untouched.
+{
+  const fl3 = [p('fa', 'Flute', 1), p('fb', 'Flute', 2), p('fc', 'Flute', 3), p('oa', 'Oboe', 1)];
+  const flPiece = { id: 'haydn', memberParts: [part('Flute 1-2'), part('Flute 3'), part('Oboe 1'), part('Score', 'score')] };
+  const desk: MemberSection = { eventId: 'e1', section: 'Flute', players: fl3.filter(x => x.section === 'Flute').map(x => ({ id: x.id, name: x.name, seat: x.seat })), holders: [] };
+  const office = pieceParts(flPiece, fl3, []);
+  for (const chair of ['Flute 1', 'Flute 2', 'Flute 3']) {
+    const file = chair === 'Flute 3' ? 'Flute 3' : 'Flute 1-2';
+    const r = sectionChange(desk, { ...flPiece, eventIds: ['e1'] }, { id: 'e1' }, chair, ['fc']);
+    assert('change' in r && r.change.usualIds.join() === ids(office.rows.find(x => x.chair === chair)!.usual), `${chair}: the principal's usual is the office's usual`);
+    assert(chairHolders(desk, 'haydn', file, chair).ids.join() === ids(office.rows.find(x => x.chair === chair)!.holders), `${chair}: the principal sees the office's holders`);
+  }
+  const r = sectionChange(desk, { ...flPiece, eventIds: ['e1'] }, { id: 'e1' }, 'Flute 2', ['fc']);
+  assert('change' in r, 'Flute 2 to the third flute is a change the principal may make');
+  const saved = applyPartChange([{ pieceId: 'haydn', label: 'Oboe 1', personnelIds: ['oa'] }], r.change);
+  const after = pieceParts(flPiece, fl3, [], saved);
+  assert(ids(after.rows.find(x => x.chair === 'Flute 2')!.holders) === 'fc' && after.rows.find(x => x.chair === 'Flute 2')!.changed
+    && ids(after.rows.find(x => x.chair === 'Flute 1')!.holders) === 'fa' && saved.some(h => h.label === 'Oboe 1'),
+    'saved through the office\'s one-chair save, the office sheet shows it on that chair alone');
+  const same = sectionChange(desk, { ...flPiece, eventIds: ['e1'] }, { id: 'e1' }, 'Flute 2', ['fb']);
+  assert('change' in same && applyPartChange([], same.change).length === 0, 'naming the usual player stores nothing');
 }
 
 console.log('partAssignment self-check: all pass');

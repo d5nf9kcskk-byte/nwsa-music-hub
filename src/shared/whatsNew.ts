@@ -66,6 +66,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The separate Program list is gone: everything it said is on the pieces in My parts.',
     ],
   }] : []),
+  // A principal chooses who plays their section's parts (#principal-assign). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-principal-assign',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Principals choose who plays each part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'If you lead your section on a concert, My parts lists every part of your section, marked "For your section".',
+      'Tap a piece, then open your section\'s chairs to see who plays each part, and tap Change to pick who plays it on that concert. The office sees every change on Personnel, under the concert\'s Parts.',
+    ],
+  }] : []),
   // The reader's bars and page strip, as Newzik has them (#reader-top-bar). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-top-bar-v2',

@@ -32,7 +32,7 @@ import {
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
-import { servePart, MAX_PART_BYTES } from './memberPart.ts';
+import { servePart, MAX_PART_BYTES, assignChair, principalDesks } from './memberPart.ts';
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
 import type { EntryLock } from './entryLock.ts';
@@ -1185,6 +1185,92 @@ for (const [label, existing] of [
     'Add a part is off unless the reader add-on is on, and writes nothing unless the caller is an Owner, Admin or Librarian');
   check(handler.indexOf("const adding = req.get('X-Part-Add');") > handler.indexOf('staffFromToken(') && handler.indexOf("const adding") > handler.indexOf("req.get('content-length')"),
     'and only after the staff sign-in and the 9 MB header check');
+}
+
+// ── A principal assigns their own section's chairs (#principal-assign) ──
+// The real principalDesks and assignChair over a stand-in store: b leads the
+// flutes on e1. They may set who plays Flute 1 or Flute 2 there, only to
+// flutists called to e1, and the save changes that ONE chair on the list as
+// stored. Nobody else may, and nothing outside the section moves.
+{
+  const part = (label: string) => ({ label, role: 'part', path: `members/parts/pa/${label}.pdf` });
+  const store: Record<string, Record<string, unknown>> = {
+    'personnel/a': { name: 'Khoury, Rania', section: 'Flute', instrument: 'Flute', seat: 1 },
+    'personnel/b': { name: 'Kowalczyk, Dominik', section: 'Flute', instrument: 'Flute', seat: 2 },
+    'personnel/c': { name: 'Lee, Ana', section: 'Flute', instrument: 'Flute', seat: 3 },
+    'personnel/o': { name: 'Teixeira, Ines', section: 'Oboe', instrument: 'Oboe', seat: 1 },
+    'personnel/x': { name: 'Gone, Old', section: 'Flute', instrument: 'Flute', seat: 4, status: 'Inactive' },
+    'repertoire/pa': { eventIds: ['e1'], memberParts: [part('Score'), part('Flute 1'), part('Flute 2'), part('Oboe 1')] },
+    'repertoire/elsewhere': { eventIds: ['e9'], memberParts: [part('Flute 1')] },
+    'concertPersonnel/e1': { principals: [{ section: 'Flute', personnelId: 'b' }], partHolders: [{ pieceId: 'pa', label: 'Oboe 1', personnelIds: ['o'] }] },
+    'events/e1': { type: 'Concert', date: '2027-01-20', ensembleIds: ['orch'], pieceIds: ['pa'] },
+    'contracts/ka': { personnelId: 'a', status: 'Signed', eventIds: ['e1'] },
+    'contracts/kb': { personnelId: 'b', status: 'Sent', eventIds: ['e1'] },
+    'contracts/kc': { personnelId: 'c', status: 'Draft', eventIds: ['e1'] },
+    'contracts/ko': { personnelId: 'o', status: 'Signed', eventIds: ['e1'] },
+    'contracts/kx': { personnelId: 'x', status: 'Signed', eventIds: ['e1'] },
+  };
+  const snap = (path: string) => {
+    const data = store[path];
+    return { id: path.split('/').pop() ?? '', exists: !!data, data: () => data, get: (k: string) => data?.[k] };
+  };
+  type Pred = (d: Record<string, unknown>) => boolean;
+  const ops: Record<string, (a: unknown, b: unknown) => boolean> = {
+    '==': (a, b) => a === b, '>=': (a, b) => String(a) >= String(b), '<=': (a, b) => String(a) <= String(b),
+    in: (a, b) => Array.isArray(b) && b.includes(a),
+  };
+  const query = (name: string, preds: Pred[] = []): unknown => ({
+    get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(`${name}/`) && preds.every(p => p(store[k]))).map(snap) }),
+    where: (f: string, op: string, v: unknown) => query(name, [...preds, d => !!ops[op] && ops[op](d[f], v)]),
+  });
+  let txSets = 0;
+  const db = {
+    doc: (path: string) => ({ path, get: async () => snap(path) }),
+    collection: (name: string) => query(name),
+    getAll: async (...refs: { path: string }[]) => refs.map(r => snap(r.path)),
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
+      get: async (ref: { path: string }) => snap(ref.path),
+      set: (ref: { path: string }, d: Record<string, unknown>, o: { merge?: boolean }) => { txSets++; check(o?.merge === true, 'the chair is saved with merge, never over the concert\'s record'); store[ref.path] = { ...store[ref.path], ...d }; },
+    }),
+  } as unknown as Firestore;
+  const clock = { today: '2027-01-10', now: '09:00' };
+  const desks = async (who: string) => principalDesks(db, who, [snap('concertPersonnel/e1')], clock);
+  const [desk] = await desks('b');
+  check(desk?.section === 'Flute' && desk.players.map(p => `${p.id}:${p.name}:${p.seat}`).join() === 'b:Dominik Kowalczyk:1,a:Rania Khoury:2',
+    `the principal's desk: the flutists e1 calls, principal in chair 1, first name first; no Draft, no archived player, no oboist (${JSON.stringify(desk?.players)})`);
+  check(desk?.holders.length === 0, 'and only the changes on the section\'s own books (not the oboe\'s)');
+  check((await desks('a')).length === 0 && (await desks('o')).length === 0, 'a player who leads nothing gets no desk');
+  const ask = (who: string, a: Record<string, unknown>) => assignChair(db, who, { eventId: 'e1', pieceId: 'pa', ...a }, clock);
+  check((await ask('b', { label: 'Flute 2', ids: ['b'] })).status === 200
+    && JSON.stringify((store['concertPersonnel/e1'].partHolders as unknown[])) === JSON.stringify([{ pieceId: 'pa', label: 'Oboe 1', personnelIds: ['o'] }, { pieceId: 'pa', label: 'Flute 2', personnelIds: ['b'] }]),
+    'the principal gives Flute 2 to themself: that one chair is added, the oboe\'s change is kept');
+  check((await ask('b', { label: 'Flute 2', ids: null })).status === 200
+    && JSON.stringify(store['concertPersonnel/e1'].partHolders) === JSON.stringify([{ pieceId: 'pa', label: 'Oboe 1', personnelIds: ['o'] }]),
+    'back to the usual takes that chair\'s change away and nothing else');
+  check((await ask('b', { label: 'Flute 1', ids: ['b'] })).status === 200
+    && (store['concertPersonnel/e1'].partHolders as unknown[]).length === 1, 'naming the usual players again stores no change (applyPartChange)');
+  txSets = 0;
+  const refusedWith = async (who: string, a: Record<string, unknown>) => { const r = await ask(who, a); return r.status !== 200; };
+  check(await refusedWith('a', { label: 'Flute 2', ids: ['a'] }), 'a player who is not the principal is refused');
+  check(await refusedWith('b', { label: 'Oboe 1', ids: ['b'] }), 'the principal is refused another section\'s chair');
+  check(await refusedWith('b', { label: 'Flute 2', ids: ['o'] }) && await refusedWith('b', { label: 'Flute 2', ids: ['c'] }) && await refusedWith('b', { label: 'Flute 2', ids: ['x'] }),
+    'and refused a player from another section, one with only a Draft, or an archived one');
+  check(await refusedWith('b', { label: 'Score', ids: ['b'] }) && await refusedWith('b', { label: 'Flute 9', ids: ['b'] }), 'and a score or a chair the piece does not post');
+  check(await refusedWith('b', { pieceId: 'elsewhere', label: 'Flute 1', ids: ['b'] }), 'and a piece not on that concert');
+  check(await refusedWith('b', { eventId: '../x', label: 'Flute 1', ids: ['b'] }) && await refusedWith('b', { label: 'Flute 1', ids: 'b' }), 'and a malformed request');
+  store['events/e1'] = { ...store['events/e1'], status: 'Cancelled' };
+  check(await refusedWith('b', { label: 'Flute 2', ids: ['b'] }), 'and a cancelled concert');
+  store['events/e1'] = { ...store['events/e1'], status: undefined };
+  check(!(await refusedWith('b', { label: 'Flute 2', ids: ['b'] })) && (await assignChair(db, 'b', { eventId: 'e1', pieceId: 'pa', label: 'Flute 2', ids: ['b'] }, { today: '2027-01-21', now: '09:00' })).status === 403,
+    'and a concert already over by the org\'s clock');
+  check(txSets === 1, `a refusal writes nothing (${txSets} writes: only the one save on the open concert)`);
+  const idx = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const mp = idx.slice(idx.indexOf('export const memberPart'));
+  check(mp.indexOf('req.body?.assign !== undefined') > mp.indexOf('await ended(personnelId)') && mp.indexOf('assignChair(getFirestore(), personnelId, req.body.assign') > 0,
+    'memberPart takes { assign } only after the member sign-in and the archived-player refusal, as the entry\'s own personnelId');
+  const home = idx.slice(idx.indexOf('export const memberHome'), idx.indexOf('export const memberPart'));
+  check(/const sections = await principalDesks\(db, personnelId, concerts\.docs, orgClock\(ORG\.timezone\)\);/.test(home) && /view: sections\.length \? \{ \.\.\.view, sections \} : view/.test(home),
+    'memberHome adds the section desk to a principal\'s view only');
 }
 
 check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);

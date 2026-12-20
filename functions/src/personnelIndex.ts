@@ -16,6 +16,9 @@
  *                   (src/shared/memberView.ts).
  *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
  *                   Storage members/parts/** is staff-only (#parts-guard).
+ *                   Also a principal's change to one chair of their own
+ *                   section on a concert they lead ({ assign },
+ *                   #principal-assign).
  *   memberLibrary   a member's own PDFs (#reader-library, memberLibrary.ts):
  *                   the quota, the check of what was uploaded, delete, and
  *                   a piece sent to a colleague.
@@ -69,7 +72,7 @@ import { callerAddress, completeSetup, requestSetup, staffSendLink, type Request
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { markRow, rowId } from './memberRows.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { MAX_PART_BYTES, grantSectionWriter, noteHanded, principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, assignChair, grantSectionWriter, noteHanded, principalDesks, principalRows, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   audioBegin, audioCommit, audioRemove, pictureCommit,
@@ -424,7 +427,9 @@ export const memberHome = capped.onRequest(async (req, res) => {
     // memberPart reads them (principalRows), so the page and the part agree.
     const view = memberView(personnelId, person.data(), contact.data(), docs(contracts), docs(payments), docs(concerts),
       await principalRows(db, concerts.docs, personnelId), docs(marks));
-    res.status(200).json({ ok: true, view });
+    // A principal's own section on the concerts they lead (#principal-assign): nothing for anyone else.
+    const sections = await principalDesks(db, personnelId, concerts.docs, orgClock(ORG.timezone));
+    res.status(200).json({ ok: true, view: sections.length ? { ...view, sections } : view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
@@ -461,6 +466,14 @@ export const memberPart = capped.onRequest(async (req, res) => {
       const grant = await grantSectionWriter(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
       if (grant.status !== 200) { refuse(grant.status, grant.message); return; }
       res.status(200).json({ ok: true, writer: grant.writer });
+      return;
+    }
+    // { assign: { eventId, pieceId, label, ids } }: no bytes. A principal sets who plays one chair of the
+    // section they lead on that concert (#principal-assign, assignChair), checked here on the Hub's own read.
+    if (req.body?.assign !== undefined) {
+      const done = await assignChair(getFirestore(), personnelId, req.body.assign, orgClock(ORG.timezone));
+      if (done.status !== 200) { refuse(done.status, done.message); return; }
+      res.status(200).json({ ok: true });
       return;
     }
     // { path, handed: true }: no bytes. The reader's shared layers were refused on a copy this device kept:
