@@ -1072,6 +1072,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-arrow[data-to="on"] { right: 4px; }
 .dir-part-reader-arrow:hover, .dir-part-reader-arrow:focus-visible { opacity: 1; }
 .dir-part-reader-arrow[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+@media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
 .dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; }
 /* Smaller than the area, the page sits in the middle; larger, it starts at
    the top left and scrolls (margin: auto, never centring the flex box,
