@@ -12,7 +12,7 @@
  * box grow when the text needs it, so that is the only height allowed.
  *
  * This collects the classes written on each <select>, <input> and
- * <textarea> in src/. A class that rides on the same element as a PADDED
+ * <textarea> (written <GrowTextarea>) in src/. A class that rides on the same element as a PADDED
  * class (one whose own rule sets padding, like .dir-select) may not set a
  * fixed `height` or `block-size` unless that same rule sets its own padding
  * too, which is a control that owns its whole box (.dir-assign-score).
@@ -28,7 +28,7 @@ const classes = new Set();
 const groups = []; // the class list of each control
 for (const file of walk('src', '.tsx')) {
   const src = readFileSync(file, 'utf8');
-  for (const m of src.matchAll(/<(select|input|textarea)\b([^>]*?)\/?>/gs)) {
+  for (const m of src.matchAll(/<(select|input|textarea|GrowTextarea)\b([^>]*?)\/?>/gs)) {
     const attrs = m[2];
     if (/type=["'{](checkbox|radio|range|color|file|hidden)/.test(attrs)) continue;
     const cn = attrs.match(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/s);

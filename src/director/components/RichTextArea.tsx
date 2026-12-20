@@ -5,6 +5,7 @@ import {
 import { LazyLinkPicker } from './LinkPickerLazy';
 import type { RichFont } from '../../shared/richTextParse';
 import { RichText } from '../../shared/richText';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -240,7 +241,7 @@ export function RichTextArea({ value, onChange, placeholder, rows = 3, className
             : <span className="dir-rte-preview-empty">Nothing typed yet.</span>}
         </div>
       ) : (
-        <textarea
+        <GrowTextarea
           ref={ref}
           className={className}
           rows={rows}

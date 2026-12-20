@@ -27,8 +27,8 @@
 .off-bubble small { display: block; font-size: 11px; opacity: .75; margin-top: 3px; }
 .off-compose { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 /* min-width: Firefox keeps a textarea's 20-column width otherwise and pushes Send off a phone.
-   It grows with what is typed, up to about five lines (rows does the same where field-sizing is unknown). */
-.off-compose textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 9em; field-sizing: content; resize: vertical; }
+   It grows with what is typed like every text box (GrowTextarea, #grow-boxes). */
+.off-compose textarea { flex: 1; min-width: 0; min-height: 44px; }
 .off-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--dir-blue); color: #fff; font-family: var(--hub2-font-body); font-size: 11px; font-weight: 800; text-align: center; }
 /* Read by a screen reader, not shown. */
 .off-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

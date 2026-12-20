@@ -9,6 +9,7 @@ import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, ty
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * A player's requests to the office (#member-requests): ask for sheet music
@@ -162,7 +163,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                 </>
               )}
               <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : 'What do you need?'}</label>
-              <textarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
+              <GrowTextarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
                 placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : 'For example: a clean copy, the second part, a bowed copy'} />
               {issue && (
@@ -202,7 +203,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
               {!other && (
                 <>
                   <label htmlFor="m-req-more" style={mutedStyle}>Anything else? (optional)</label>
-                  <textarea id="m-req-more" className="dir-input" rows={2} maxLength={1000} style={field} value={more}
+                  <GrowTextarea id="m-req-more" className="dir-input" rows={2} maxLength={1000} style={field} value={more}
                     onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
                 </>
               )}

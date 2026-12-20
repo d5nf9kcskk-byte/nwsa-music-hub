@@ -9,6 +9,7 @@ import { primaryStudent, rememberStudent } from '../../shared/identity';
 import { QUIZ_TEXT_MAX, allQuestions, type QuizAnswers, type QuizDefinition } from '../../shared/quiz';
 import type { Assignment, Student } from '../../director/types';
 import '../quiz.css';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * The online test on a public assignment page (#online-test).
@@ -194,7 +195,7 @@ export function QuizForm({ assignment, quiz, students }: {
                   </select>
                 )}
                 {q.kind === 'text' && (
-                  <textarea
+                  <GrowTextarea
                     className="pub-quiz-input pub-quiz-text"
                     rows={4}
                     maxLength={QUIZ_TEXT_MAX}

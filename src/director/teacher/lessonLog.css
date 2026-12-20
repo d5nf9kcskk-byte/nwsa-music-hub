@@ -78,13 +78,11 @@
 }
 
 /* Repertoire and comments are where the lesson actually gets written, and
-   there is never just one line of it. The box GROWS with what is typed
-   (`field-sizing: content`, native — no resize observer) so nothing the
-   teacher wrote is hidden behind an inner scrollbar. `min-height` is the
-   starting size and the fallback where field-sizing isn't supported yet. */
+   there is never just one line of it. The box GROWS with what is typed, as
+   every text box does (GrowTextarea, #grow-boxes), so nothing the teacher
+   wrote is hidden behind an inner scrollbar until it is 75% of the screen.
+   `min-height` is the starting size. */
 .dir-log-table td textarea.dir-input {
-  field-sizing: content;
-  resize: vertical;
   line-height: 1.4;
   overflow: hidden auto;
 }

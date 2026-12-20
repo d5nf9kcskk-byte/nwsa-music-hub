@@ -9,6 +9,7 @@ import {
   type ColMap, type MergePlan,
 } from './rosterCsv';
 import { backdropClose } from '../../shared/backdropClose';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Roster spreadsheet import (beta). Parses a CSV/TSV of students + parent
@@ -134,7 +135,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
               </div>
               <div className="dir-field">
                 <label className="dir-label">…or paste rows</label>
-                <textarea className="dir-input dir-textarea" spellCheck={false} rows={4} value={text} onChange={e => { setText(e.target.value); setPlan(null); }} placeholder="Name,Instrument,Grade,Parent Name,Parent Email,Parent Phone" />
+                <GrowTextarea className="dir-input dir-textarea" spellCheck={false} rows={4} value={text} onChange={e => { setText(e.target.value); setPlan(null); }} placeholder="Name,Instrument,Grade,Parent Name,Parent Email,Parent Phone" />
               </div>
 
               <div className="dir-field-row">

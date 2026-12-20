@@ -22,6 +22,7 @@ import './signup.css';
 import './components/plannedAbsence.css';
 import './checkin.css';
 import './absence.css';
+import { GrowTextarea } from '../shared/GrowTextarea';
 
 /**
  * Rehearsal Absence & Early Dismissal Report (#absence-report). A public,
@@ -356,7 +357,7 @@ export function PublicAbsence() {
             {category === 'full-day-absence' && (
               <div className="pub-absence-branch">
                 <label className="pub-absence-label" htmlFor="ab-reason-b">{t('abs.reason')}</label>
-                <textarea id="ab-reason-b" className="pub-absence-input pub-signup-textarea" rows={3}
+                <GrowTextarea id="ab-reason-b" className="pub-absence-input pub-signup-textarea" rows={3}
                   maxLength={300} value={reason} onChange={e => setReason(e.target.value)}
                   placeholder={t('abs.reasonPh')} />
                 <p className="pub-signup-note">
@@ -368,7 +369,7 @@ export function PublicAbsence() {
             {category === 'parent-signout' && (
               <div className="pub-absence-branch">
                 <label className="pub-absence-label" htmlFor="ab-reason-c">{t('abs.signoutReason')}</label>
-                <textarea id="ab-reason-c" className="pub-absence-input pub-signup-textarea" rows={3}
+                <GrowTextarea id="ab-reason-c" className="pub-absence-input pub-signup-textarea" rows={3}
                   maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
                 <label className="pub-absence-label" htmlFor="ab-pname">{t('abs.parentName')}</label>
                 <input id="ab-pname" className="pub-absence-input" maxLength={120}
@@ -387,7 +388,7 @@ export function PublicAbsence() {
             <label className="pub-absence-label" htmlFor="ab-notes">
               {t('abs.notes')} <span className="pub-signup-optional">{t('misc.optional')}</span>
             </label>
-            <textarea id="ab-notes" className="pub-absence-input pub-signup-textarea" rows={2}
+            <GrowTextarea id="ab-notes" className="pub-absence-input pub-signup-textarea" rows={2}
               maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} />
           </div>
 

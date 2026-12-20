@@ -54,6 +54,7 @@ import { currentTerm, termIdForDate, termsNewestFirst } from '../../shared/conce
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { useCheckinSettings } from '../../public/hooks/useCheckinSettings';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 const ASSIGNMENT_TYPES: AssignmentType[] = ['Playing Exam', 'Written Test', 'Performance', 'Other'];
 
@@ -1052,7 +1053,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
           top={(
             <label className="dir-roster-mailbar-note" style={{ display: 'block' }}>
               Message ({'{name}'} and {'{assignment}'} are filled in for each student)
-              <textarea
+              <GrowTextarea
                 className="dir-textarea"
                 rows={4}
                 value={missingText}

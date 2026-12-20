@@ -38,6 +38,7 @@ import type { Attachment, SignPdfQuestion, SignupForm, SignupQuestion, SignupSlo
 import type { PdfMark } from '../shared/pdfStamp';
 import './signup.css';
 import { linkAttrs } from '../shared/richTextParse';
+import { GrowTextarea } from '../shared/GrowTextarea';
 
 /**
  * The student side of a sign-up (#signups): "I want to do this — here's my
@@ -780,7 +781,7 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
       {label}
       {question.reference && <QuestionReference file={question.reference} />}
       {question.type === 'long' ? (
-        <textarea id={`su-q-${question.id}`} className="pub-absence-input pub-signup-textarea"
+        <GrowTextarea id={`su-q-${question.id}`} className="pub-absence-input pub-signup-textarea"
           rows={4} maxLength={ANSWER_MAX} value={value} onChange={e => onChange(e.target.value)} />
       ) : question.type === 'choice' ? (
         <select id={`su-q-${question.id}`} className="pub-absence-input"
