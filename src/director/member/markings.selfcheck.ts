@@ -124,6 +124,13 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
     'a forward turn moves two pages, and from the last spread it stays');
   check(turnLands(5, 6, -1, true) === 3 && turnLands(2, 6, -1, true) === 1 && turnLands(1, 6, -1, true) === 1, 'a back turn moves two pages, never before page 1');
   check(turnLands(1, 6, 1, false) === 2 && turnLands(6, 6, 1, false) === 6 && turnLands(1, 6, -1, false) === 1 && turnLands(4, 6, -1, false) === 3, 'one page turns one page, clamped at both ends');
+  // Pieces (#piece-spreads): a spread never crosses a piece start; a turn from a piece's lone last page opens the next piece's first two.
+  check(same(spreadPages(3, 8, true, [1, 4]), [3]) && same(spreadPages(1, 8, true, [1, 4]), [1, 2]) && same(spreadPages(4, 8, true, [1, 4]), [4, 5]),
+    'a spread stops at the last page of a piece');
+  check(turnLands(1, 8, 1, true, [1, 4]) === 3 && turnLands(3, 8, 1, true, [1, 4]) === 4 && turnLands(4, 8, 1, true, [1, 4]) === 6 && turnLands(6, 8, 1, true, [1, 4]) === 8,
+    'forward: through the piece, its lone last page, then the next piece\'s first two');
+  check(turnLands(4, 8, -1, true, [1, 4]) === 3 && turnLands(3, 8, -1, true, [1, 4]) === 1 && turnLands(6, 8, -1, true, [1, 4]) === 4,
+    'back: lands on the earlier piece\'s own spread start');
   const sides = [{ id: 'L', x0: 0, x1: 0.5, y0: 0, y1: 1 }, { id: 'R', x0: 0.5, x1: 1, y0: 0, y1: 1 }];
   check(regionAt(sides, 0.2, 0.5)?.id === 'L' && regionAt(sides, 0.8, 0.9)?.id === 'R' && regionAt(sides, 0.5, 0.5)?.id === 'L' && regionAt(sides, 1, 0.5)?.id === 'R',
     'a point is on the left page or the right one');

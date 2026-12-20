@@ -990,7 +990,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const openedAt = useRef(Infinity);
   const pages = doc?.numPages ?? 0;
   /** The last reader page on screen (the right-hand one in score view). */
-  const lastOn = spreadPages(page, pages, spread).at(-1) ?? page;
+  const starts = useMemo(() => pieces.map(p => p.at), [pieces]);
+  const lastOn = spreadPages(page, pages, spread, starts).at(-1) ?? page;
   /** A half turn is showing: never while two pages show (a turn in score view lets go of it). */
   const halfOn = half && !spread;
   // Escape and Back close and Tab stays inside. Close takes focus, once.
@@ -1085,7 +1086,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (halfOn) { if (by > 0) turnTo(page + 1); else setHalf(false); }
     else if (by > 0 && halfTurns && whole && page < pages && !spread) setHalf(true);
     else if (by > 0 && lastOn >= pages && rs.nextPiece && nextGo.current) nextGo.current();
-    else turnTo(turnLands(page, pages, by, spread), land);
+    else turnTo(turnLands(page, pages, by, spread, starts), land);
   };
   /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
   const step = (by: 1 | -1) => {
@@ -1594,7 +1595,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const render = async (n: number, h: boolean): Promise<DrawnView | null> => {
       const off = document.createElement('canvas');
       const top = h && n < pages ? document.createElement('canvas') : null;
-      const beside = spread && n < pages ? document.createElement('canvas') : null;
+      const beside = spread && n < pages && !starts.includes(n + 1) ? document.createElement('canvas') : null;
       const [p, q2] = await Promise.all([doc.getPage(n), beside ? doc.getPage(n + 1) : null]);
       try {
         if (dead) return null;

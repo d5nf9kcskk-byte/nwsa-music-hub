@@ -839,7 +839,7 @@ check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => 
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
 check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
-  && /const beside = spread && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
+  && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
@@ -876,7 +876,7 @@ check(/aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.te
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
-  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread\), land\);/.test(reader),
+  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
