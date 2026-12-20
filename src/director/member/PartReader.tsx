@@ -98,6 +98,15 @@ const WASM_URL = new URL(`${import.meta.env.BASE_URL}assets/pdfjs-wasm/`, docume
 
 /** iOS refuses canvases much past ~16M pixels; stay well under (as PdfSigner). */
 const MAX_CANVAS_EDGE = 4096;
+/** Pixels of drawn pages kept for instant turns (#reader-instant): about 160 MB, a whole part on an iPad at fit. */
+const VIEW_CACHE_PX = 40_000_000;
+/** The turn's slide: short, and it never holds the page back. */
+const TURN_MS = 140;
+const TURN_SLIDE_PX = 24;
+/** A view's region before its marks' page reference is looked up at paint time. */
+type KeptRegion = Omit<Region, 'ref'> & { pn: number };
+/** One drawn view: its bitmap, where its pages sit, its size in points and the scale it was drawn for. */
+type DrawnView = { c: HTMLCanvasElement; regions: KeptRegion[]; full: Size; scale: number; n: number };
 const SWIPE_PX = 50;
 /** A finger that moves this far is a drag or a swipe, not a tap. */
 const MOVED_PX = 10;
@@ -911,6 +920,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const shown = useRef<Region[]>([]);
   /** The reader page those regions are shown for: a stamp chosen on the next page's half follows the turn as it lands. */
   const shownAt = useRef(0);
+  /** Every view drawn at this fit (#reader-instant): a turn paints one of these at once. */
+  const viewCache = useRef<{ doc: PDFDocumentProxy | null; geo: string; views: Map<string, DrawnView> }>({ doc: null, geo: '', views: new Map() });
   // Half-page turns: the setting, and whether the top of the next page is laid over this one.
   // Concert mode: page turns and the Pencil work. No finger drawing, no zoom,
   // no menus, no prompts; a lock in the corner, and "Unlock" behind one tap.
@@ -1532,42 +1543,53 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
-  // Draw the page on screen at the current zoom, off screen first, so a turn
-  // or a zoom never flashes white. Sharp at any zoom, within what an iPhone
-  // will draw; one page only (in a half turn, the top half of the next page
-  // over it; in score view, the next page beside it). Each page lets go of what pdf.js kept for it once its drawing
-  // settles, so turning and zooming do not pile it up.
-  useEffect(() => {
+  // Draw the page on screen at the current zoom (#reader-instant). Every view
+  // (a page, with the half-turned next page over it or the next page beside it
+  // in score view) is drawn off screen ONCE into a kept bitmap at this fit, so
+  // a turn swaps in a drawn page at once. The page in view is drawn first; then
+  // its neighbours, then the rest of the piece, one at a time, until
+  // VIEW_CACHE_PX pixels are kept (the farthest goes first). A change of size,
+  // zoom or trim draws again while the old page stays up. Each page lets go of
+  // what pdf.js kept for it once its drawing settles, so nothing piles up but
+  // the bitmaps themselves.
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas || !box.w || !box.h) return;
     const tasks: RenderTask[] = [];
     let dead = false;
-    const off = document.createElement('canvas');
-    const top = halfOn && page < pages ? document.createElement('canvas') : null;
-    const beside = spread && page < pages ? document.createElement('canvas') : null;
     const refOf = (n: number) => (marks ? pageRef(marks.parts, n) : null);
-    void Promise.all([doc.getPage(page), beside ? doc.getPage(page + 1) : null]).then(async ([p, q2]) => {
+    const geo = `${box.w}x${box.h}|${zoom}|${trim}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
+    const kept = viewCache.current;
+    if (kept.doc !== doc || kept.geo !== geo) {
+      for (const d of kept.views.values()) d.c.width = d.c.height = 0;
+      viewCache.current = { doc, geo, views: new Map() };
+    }
+    const views = viewCache.current.views;
+    const keyOf = (n: number, h: boolean) => `${n}|${h}`;
+    const render = async (n: number, h: boolean): Promise<DrawnView | null> => {
+      const off = document.createElement('canvas');
+      const top = h && n < pages ? document.createElement('canvas') : null;
+      const beside = spread && n < pages ? document.createElement('canvas') : null;
+      const [p, q2] = await Promise.all([doc.getPage(n), beside ? doc.getPage(n + 1) : null]);
       try {
-        if (dead) return;
+        if (dead) return null;
         const base = p.getViewport({ scale: 1 });
         // With the margins trimmed, `size` is the printed part of the page and `cut` its corner.
-        const cutOf = async (q: PDFPageProxy, n: number, full: Size) => {
+        const cutOf = async (q: PDFPageProxy, m: number, full: Size) => {
           if (!trim) return null;
-          if (!boxes.current.has(n)) boxes.current.set(n, await contentBox(q, full, tasks));
-          return boxes.current.get(n) ?? null;
+          if (!boxes.current.has(m)) boxes.current.set(m, await contentBox(q, full, tasks));
+          return boxes.current.get(m) ?? null;
         };
-        const cut = await cutOf(p, page, base);
-        if (dead) return;
+        const cut = await cutOf(p, n, base);
+        if (dead) return null;
         const size = { width: cut?.width ?? base.width, height: cut?.height ?? base.height };
         // Score view: the next page beside this one at this page's height (a last odd page: room for one more, empty).
         // `full` is the whole spread in this page's points; one scale lays it out and zooms it.
         const whole2 = q2?.getViewport({ scale: 1 });
-        const cut2 = q2 && whole2 ? await cutOf(q2, page + 1, whole2) : null;
-        if (dead) return;
+        const cut2 = q2 && whole2 ? await cutOf(q2, n + 1, whole2) : null;
+        if (dead) return null;
         const right = whole2 ? { width: cut2?.width ?? whole2.width, height: cut2?.height ?? whole2.height } : null;
         const full = spread ? { width: size.width + (right ? (right.width * size.height) / right.height : size.width), height: size.height } : size;
-        pageSize.current = full;
-        setDrawnSize(was => (was && was.width === full.width && was.height === full.height ? was : full));
         const scale = fitScale(full, box, wide) * zoom;
         const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(full.width, full.height));
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
@@ -1577,7 +1599,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         tasks.push(drawn);
         await drawn.promise;
         const split = size.width / full.width;
-        let regions: Region[] = [{ ref: refOf(page), size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
+        let regions: KeptRegion[] = [{ pn: n, size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
         if (q2 && right && beside && !dead) {
           // Drawn on its own canvas (pdf.js paints the whole canvas it is given), then put beside this page.
           const k = (px * size.height) / right.height;
@@ -1588,14 +1610,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           tasks.push(next);
           await next.promise;
           off.getContext('2d')?.drawImage(beside, Math.floor(size.width * px), 0);
-          regions.push({ ref: refOf(page + 1), size: right, x0: split, x1: 1, y0: 0, y1: 1, ox: cut2?.x, oy: cut2?.y });
+          beside.width = beside.height = 0;
+          regions.push({ pn: n + 1, size: right, x0: split, x1: 1, y0: 0, y1: 1, ox: cut2?.x, oy: cut2?.y });
         }
         if (top && !dead) {
-          const q = await doc.getPage(page + 1);
+          const q = await doc.getPage(n + 1);
           try {
             // The next page at this page's width; its top half over this page's top half.
             const whole = q.getViewport({ scale: 1 });
-            const ncut = await cutOf(q, page + 1, whole);
+            const ncut = await cutOf(q, n + 1, whole);
             const next = { width: ncut?.width ?? whole.width, height: ncut?.height ?? whole.height };
             const nk = off.width / next.width;
             const nv = q.getViewport({ scale: nk, offsetX: -(ncut?.x ?? 0) * nk, offsetY: -(ncut?.y ?? 0) * nk });
@@ -1611,35 +1634,103 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               ctx.fillStyle = HALF_LINE;
               ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
             }
-            regions = [{ ref: refOf(page + 1), size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { ref: refOf(page), size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
+            top.width = top.height = 0;
+            regions = [{ pn: n + 1, size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
           } finally { q.cleanup(); }
         }
-        if (dead) return;
-        canvas.width = off.width;
-        canvas.height = off.height;
-        canvas.getContext('2d')?.drawImage(off, 0, 0);
-        shown.current = regions;
-        shownAt.current = page;
-        // What was sent since: always, but in concert mode only as the page turns.
-        const turned = `${page}|${halfOn}|${spread}`;
-        if (!concert || paintedFor.current !== turned) painted.current = newest.current;
-        paintedFor.current = turned;
-        onInk();
-        if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
-        canvas.style.width = `${Math.floor(full.width * scale)}px`;
-        canvas.style.height = `${Math.floor(full.height * scale)}px`;
-        live.current = zoom;
-        const a = areaRef.current;
-        const at = landAt.current;
-        landAt.current = null;
-        if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
-        edgesNow();
+        if (dead) { off.width = off.height = 0; return null; }
+        return { c: off, regions, full, scale, n };
       } finally { p.cleanup(); q2?.cleanup(); }
-    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; if (beside) beside.width = beside.height = 0; });
+    };
+    // Keep a drawn view; past the cap, let go of the one farthest from the page in view.
+    const keep = (k: string, d: DrawnView) => {
+      views.set(k, d);
+      let px = 0;
+      for (const v of views.values()) px += v.c.width * v.c.height;
+      while (px > VIEW_CACHE_PX && views.size > 1) {
+        let far = '', gap = -1;
+        for (const [vk, v] of views) { const g = Math.abs(v.n - page); if (vk !== k && g > gap) { gap = g; far = vk; } }
+        const v = views.get(far);
+        if (!v) break;
+        px -= v.c.width * v.c.height;
+        v.c.width = v.c.height = 0;
+        views.delete(far);
+      }
+      return px <= VIEW_CACHE_PX;
+    };
+    const paint = (d: DrawnView) => {
+      const from = shownAt.current;
+      pageSize.current = d.full;
+      setDrawnSize(was => (was && was.width === d.full.width && was.height === d.full.height ? was : d.full));
+      canvas.width = d.c.width;
+      canvas.height = d.c.height;
+      canvas.getContext('2d')?.drawImage(d.c, 0, 0);
+      shown.current = d.regions.map(({ pn, ...r }) => ({ ...r, ref: refOf(pn) }));
+      shownAt.current = page;
+      // What was sent since: always, but in concert mode only as the page turns.
+      const turned = `${page}|${halfOn}|${spread}`;
+      const isTurn = paintedFor.current !== '' && paintedFor.current !== turned;
+      if (!concert || paintedFor.current !== turned) painted.current = newest.current;
+      paintedFor.current = turned;
+      onInk();
+      // A turn shows itself with a short slide (none in concert mode or for reduced motion); the page is already there.
+      if (isTurn && !concert && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const dx = page > from || (page === from && halfOn) ? TURN_SLIDE_PX : -TURN_SLIDE_PX;
+        canvas.animate([{ transform: `translateX(${dx}px)`, opacity: 0.55 }, { transform: 'none', opacity: 1 }], { duration: TURN_MS, easing: 'ease-out' });
+      }
+      if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
+      canvas.style.width = `${Math.floor(d.full.width * d.scale)}px`;
+      canvas.style.height = `${Math.floor(d.full.height * d.scale)}px`;
+      live.current = zoom;
+      const a = areaRef.current;
+      const at = landAt.current;
+      landAt.current = null;
+      if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
+      edgesNow();
+    };
+    // The views a reader may turn to next, nearest first: the way `turn` goes, both ways.
+    const ahead = (): [number, boolean][] => {
+      const out: [number, boolean][] = [];
+      const by = spread ? 2 : 1;
+      if (halfOn) out.push([page + 1, false]);
+      else if (halfTurns && !spread && page < pages) out.push([page, true]);
+      for (let i = 1; i <= pages; i++) {
+        const f = page + i * by, b = page - i * by;
+        if (f <= pages) { out.push([f, false]); if (halfTurns && !spread && f < pages) out.push([f, true]); }
+        if (b >= 1) out.push([b, false]);
+      }
+      if (halfOn) out.push([page, false]);
+      return out;
+    };
+    const k0 = keyOf(page, halfOn);
+    const hit = views.get(k0);
+    void (async () => {
+      if (hit) paint(hit);
+      else {
+        const t0 = performance.now();
+        const d = await render(page, halfOn);
+        if (!d || dead) return;
+        keep(k0, d);
+        paint(d);
+        canvas.dataset.waitMs = String(Math.round(performance.now() - t0));
+      }
+      // Then the rest, quietly, one view at a time, after the page in view has shown.
+      await new Promise(r => setTimeout(r, 0));
+      for (const [n, h] of ahead()) {
+        if (dead) return;
+        const k = keyOf(n, h);
+        if (views.has(k)) continue;
+        const d = await render(n, h);
+        if (!d || dead) return;
+        if (!keep(k, d)) return;
+      }
+    })().catch(() => { /* cancelled by a newer turn or zoom */ });
+    if (hit) canvas.dataset.waitMs = '0';
     return () => { dead = true; for (const t of tasks) t.cancel(); };
-  }, [doc, page, pages, halfOn, box, zoom, marks, concert, trim, wide, spread]);
-  // Another part's pages have other boxes.
+  }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, wide, spread]);
+  // Another part's pages have other boxes, and its kept pages go with it.
   useEffect(() => { boxes.current.clear(); }, [doc]);
+  useEffect(() => () => { for (const d of viewCache.current.views.values()) d.c.width = d.c.height = 0; viewCache.current.views.clear(); }, []);
 
   /** Lay the page out at zoom `z` at once (the drawn page stretches until the
    *  sharp one lands), with the point that was under `from` at zoom `was`,

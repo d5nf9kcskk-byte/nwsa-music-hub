@@ -461,7 +461,14 @@ let ambientLoops = 0;
     };
     scan(srcRoot);
     assert.deepEqual(users, ['MemberApp.tsx'], 'liquidTap.ts: only the player page (personnel orgs) may use it');
-    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts'].sort(), 'the dissolve and the liquid tap are the only Web Animations in src/');
+    // And the reader's page-turn slide (#reader-instant; Grant, 2026-12-20: "a slight bit of animation
+    // to show the page has turned"): transform and opacity on its own canvas, TURN_MS, never in concert
+    // mode or for reduced motion, and only after the new page is already painted.
+    const reader = strip(read('../director/member/PartReader.tsx'));
+    assert.match(reader, /if \(isTurn && !concert && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) \{/, 'PartReader.tsx: the turn slide must skip concert mode and reduced motion');
+    assert.match(reader, /canvas\.animate\(\[\{ transform: `translateX\(\$\{dx\}px\)`, opacity: 0\.55 \}, \{ transform: 'none', opacity: 1 \}\], \{ duration: TURN_MS/, 'PartReader.tsx: the turn slide is transform and opacity on the page canvas only');
+    assert.equal((reader.match(/\.animate\(/g) ?? []).length, 1, 'PartReader.tsx: the turn slide is its one animation');
+    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts', 'PartReader.tsx'].sort(), 'the dissolve, the liquid tap and the reader turn are the only Web Animations in src/');
   }
   const mover = scripts.find(([n]) => n === MOVER)?.[1];
   assert.ok(mover, `${MOVER} must exist: it is the page dissolve`);

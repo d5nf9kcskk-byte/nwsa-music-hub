@@ -1741,6 +1741,24 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   side, in every view but concert mode (no button shows there), still shown
   when the bars hide; their pointer never reaches the stage, a click is one
   `step`. Never remove them. Pinned in `playerPage.selfcheck.ts`.
+  **Instant page turns** (#reader-instant; Grant, 2026-12-20: "absolutely
+  instant... no delay whatsoever, with a slight bit of animation"). Each view
+  (a page, with the half-turned next page or the page beside it in score view)
+  is drawn ONCE off screen into a kept bitmap at the current fit
+  (`viewCache`, keyed by page and half; the cache is dropped whole when size,
+  zoom, trim, width or score view change, and the old page stays up until the
+  new one is drawn). A turn paints a kept view in a layout effect, with no
+  wait; the page in view is drawn first, then its neighbours both ways, then
+  the rest of the piece, one at a time, until `VIEW_CACHE_PX` (40 million
+  pixels) is kept, letting go of the farthest page. Marks' page references
+  are looked up at paint (`KeptRegion.pn`), so marks and white-out stay with
+  the page. pdf.js still lets go of every page once drawn (`p.cleanup()`).
+  The turn shows a `TURN_MS` (140 ms) slide and fade on the page canvas,
+  after the page is already painted; none in concert mode or for reduced
+  motion; it is the one Web Animation allowed besides the dissolve and the
+  liquid tap (`hub2.selfcheck.ts`). Measured in Chrome on a 16-page score:
+  about 550 ms from tap to paint before, about 10 ms after. Pinned in
+  `playerPage.selfcheck.ts`.
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
   (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
