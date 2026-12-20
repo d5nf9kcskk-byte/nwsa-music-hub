@@ -1883,7 +1883,15 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   own panel of icon tiles with a word or two each, and says what it does
   in its tooltip. The metronome and half-page turns are in different
   groups. Every control is still an icon WITH a word: do not add an
-  icon-only control to the reader or hide `.dir-part-reader-word`.) All of it is ONE lazy chunk
+  icon-only control to the reader or hide `.dir-part-reader-word`.
+  **Save and Print are their own buttons on the top bar** (#reader-file-top;
+  Grant, 2026-12-19: "Put Print as a button at the very top, taking it out
+  of the ellipses menu. Same thing with the save button."), after Score and
+  before More, never inside More. Same handlers and rules as before: Save
+  only where `canSave()` (a touch screen with no file share sheet has no
+  Save), Print reads Share where `sharesInstead()`, neither for `viewOnly`,
+  in concert mode or while marking. More keeps "With marks" under a "Save and
+  Print" heading, your marks, sent marks and Concert mode.) All of it is ONE lazy chunk
   (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
   do not import it statically, or the school's bundle changes. Nothing in
   it shows in concert mode, and entering concert mode stops the metronome,

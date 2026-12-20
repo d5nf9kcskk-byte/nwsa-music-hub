@@ -799,7 +799,8 @@ does about it. Colours are #reader-colors (the same file).
   (Close; in a book or a setlist its name with a back arrow; a phone shows
   the X or arrow alone); the piece and part on the page in the middle (in a
   book with pieces a button, "Piece 2 of 5" under it, that lists the pieces
-  to jump to); Mark, Bookmarks and More on the right. Undo and Send appear
+  to jump to); Mark, Bookmarks, Score, Save, Print (Share on a phone) and More on the right
+  (Save and Print came out of More on 2026-12-19, #reader-file-top). Undo and Send appear
   there when they have something to do (Undo once there is a mark to undo:
   a Pencil writes without Mark). Concert mode shows the title and the lock
   and nothing else, as before.
