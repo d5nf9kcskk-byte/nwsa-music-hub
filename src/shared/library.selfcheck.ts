@@ -187,7 +187,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(got('dvorak') === 'Slavonic Dance:Violin 1', 'a composer finds the whole piece, accents aside');
     check(got('violin') === 'Festive Overture:Violin 1|Slavonic Dance:Violin 1', 'a part\'s name leaves only that part of each piece');
     check(got('festive flute') === 'Festive Overture:Flute 2' && got('tuba') === '', 'words may be split between the piece and the part; no match is nothing');
-    check(/shelf=\{shelf\} layerFor=\{layerFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
+    check(/shelf=\{shelf\} layerFor=\{layerFor\} scoreFor=\{scoreFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
     // Grant, 2026-12-19: "Music Library", the score then score order, one line per file. Tico-Tico (Morch) as posted, alphabetical.
     const posted = ['Accordion', 'Alto Saxophone 1', 'Alto Saxophone 2', 'Bass Clarinet', 'Bass Guitar', 'Bassoon', 'Cello', 'Clarinet 1', 'Clarinet 2', 'Flute 1', 'Flute 2', 'Flute 3', 'Guitar',
       'Keyboard 1', 'Keyboard 2', 'Percussion 1 (Triangle)', 'Percussion 2 (Maracas)', 'Percussion 3 (Bongos)', 'Percussion 4 (Drum Set)', 'Piccolo', 'Tenor Saxophone', 'Trombone', 'Trumpet 1', 'Trumpet 2', 'Tuba', 'Violin 1', 'Violin 2']

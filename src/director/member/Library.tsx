@@ -11,6 +11,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath } from '../../shared/libraryAudio';
 import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
+import type { ScoreDoor } from './StudyView';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -57,7 +58,7 @@ const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check your inte
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
-export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed, assign }: {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed, assign, scoreFor }: {
   owner: string; uid: string; mutedStyle?: CSSProperties;
   /** The shared layer this person may write on one of the Hub's parts, if any (#reader-layers): the office's
    *  Orchestra layer, a principal's or the concertmaster's Section layer. So the reader offers it here as it
@@ -70,6 +71,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   shelf?: readonly ShelfPiece[];
   /** The office's Assign panel in the reader (#office-assign), from LibrarySheet only: never on the player page. */
   assign?: (path: string | undefined) => React.ReactNode;
+  /** The score beside the part on the page (#one-destination), from LibrarySheet: the office reads every score. */
+  scoreFor?: (path: string) => ScoreDoor | undefined;
   /** The Hub's parts this person may open, for a setlist, and how their bytes are fetched (the host's own guarded way). */
   hubParts?: readonly HubPart[]; fetchHubPart?: (part: HubPart) => Promise<Uint8Array>; today?: string;
 }) {
@@ -388,7 +391,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} />
           </Suspense>
         </div>,
         document.body,
@@ -464,6 +467,17 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const layerFor = useMemo(() => (may ? () => ({ kind: 'o' as const, by, name }) : undefined), [may, by, name]);
   // Who plays each part (#office-assign): the paid-roster levels and the Librarian, the ones the rules let write it.
   const assign = OfficeParts && assignsParts(me) ? (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> : undefined;
+  // The Score button (#one-destination): any part of a piece with a posted score opens that score beside it, as on the player page.
+  const scoreFor = useMemo(() => {
+    const by = new Map<string, ScoreDoor>();
+    for (const p of pieces) {
+      const sc = (p.memberParts ?? []).find(m => m.role === 'score');
+      if (!sc) continue;
+      const door: ScoreDoor = { path: sc.path, label: sc.label, load: () => staffFetch({ path: sc.path, label: sc.label, piece: p.title }) };
+      for (const m of p.memberParts ?? []) if (m.path !== sc.path) by.set(m.path, door);
+    }
+    return (path: string) => by.get(path);
+  }, [pieces]);
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
@@ -472,7 +486,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} layerFor={layerFor} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} layerFor={layerFor} scoreFor={scoreFor} />
       </div>
     </div>
   );
