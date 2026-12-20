@@ -32,8 +32,6 @@
   .dir-member-concert-day { font-size: var(--m-15); font-weight: 600; color: var(--dir-text-muted); white-space: nowrap; }
   .dir-member-concert-lead { margin: -6px 0 10px; font-size: var(--m-15); font-weight: 700; }
   .dir-member-concert .dir-member-concert-dl { margin-top: 8px; }
-  /* A rehearsal's own order: the same button, quieter, under the concert's. */
-  .dir-member-order-book { margin-top: 8px; background: transparent; color: var(--dir-text); border: 1px solid var(--dir-primary); }
 
   /* The pieces, numbered as the concert runs. Tap one: its parts open under it. */
   .dir-member-pieces { counter-reset: m-piece; margin: 12px 0 0; padding: 0; list-style: none; }

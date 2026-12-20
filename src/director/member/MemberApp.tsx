@@ -485,38 +485,29 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
-  // "Open my part" (#open-my-part): the next call's own parts in program
-  // order, one tap from the card. A rehearsal with no program of its own
-  // opens the next concert's book: that is what it rehearses.
+  // "Open my part" (#open-my-part): the next concert's own parts in program
+  // order, one tap from the card. A rehearsal opens the next concert's whole
+  // book, never a book in rehearsal order (Grant, 2026-12-19: "Don't put that
+  // up for the rehearsals"): the order is on the calendar and from the podium.
   const openNext = useMemo(() => {
     if (!next) return null;
-    const program = concertPieces(pieces, next);
-    // The same parts the card lists under it (My parts' own, across my coming calls).
-    const parts = partBookEntries(program, new Map(myParts.map(x => [x.piece.id, playing(x.parts)])));
-    if (parts.length) return { call: next, parts };
+    if (next.type === 'Concert') {
+      // The same parts the card lists under it (My parts' own, across my coming calls).
+      const parts = partBookEntries(concertPieces(pieces, next), new Map(myParts.map(x => [x.piece.id, playing(x.parts)])));
+      if (parts.length) return { call: next, parts };
+    }
     return books[0] ? { call: books[0].concert, parts: books[0].parts } : null;
   }, [next, pieces, myParts, books]);
 
-  // Rehearsal order (reader plan, Phase 6): a coming rehearsal that carries
-  // its own program (events/{id}.pieceIds) is a setlist nobody has to make:
-  // my parts in that order, as one book. Nothing is stored; the call's
-  // program is the list, so a change to it is a change here. The next call's
-  // is on its card already (openNext), so this is for the ones after it, and
-  // only where there are two parts or more to put in order.
-  const orders = useMemo(() => calls.filter(c => c.type !== 'Concert' && c.id !== next?.id && Array.isArray(c.pieceIds) && c.pieceIds.length > 0)
-    .map(c => ({ call: c, parts: partBookEntries(concertPieces(pieces, c), new Map(myParts.map(x => [x.piece.id, playing(x.parts)]))) }))
-    .filter(o => o.parts.filter(e => 'part' in e).length > 1), [calls, next, pieces, myParts]);
-
   // My parts is ONE list (Grant, 2026-12-19: "Just put it all under the concert
   // order"): each coming concert in date order, its pieces in concert order,
-  // with its whole book at the top. A rehearsal's own order rides at the top
-  // of the concert it leads up to (the first one on or after its day); music
-  // on no coming concert's program comes after, under Other music. `rowIds`:
+  // with its whole book at the top. No book in a rehearsal's own order (Grant,
+  // 2026-12-19: "Putting more than one of these is very confusing"): the order
+  // is on the calendar and from the podium. Music on no coming concert's
+  // program comes after, under Other music. `rowIds`:
   // a piece's address (pieceRowId) on its FIRST row only, so a request finds it.
   const music = useMemo(() => {
-    const sections = programs.map(({ concert, list }) => ({ concert, list, book: books.find(b => b.concert.id === concert.id), before: [] as typeof orders }));
-    const looseOrders: typeof orders = [];
-    for (const o of orders) (sections.find(x => x.concert.date >= o.call.date)?.before ?? looseOrders).push(o);
+    const sections = programs.map(({ concert, list }) => ({ concert, list, book: books.find(b => b.concert.id === concert.id) }));
     const onProgram = new Set(programs.flatMap(x => x.list.map(p => p.id)));
     const other = myParts.filter(x => !onProgram.has(x.piece.id));
     const rowIds = new Map<string, string>();
@@ -524,8 +515,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     const place = (key: string, id: string) => { if (!seen.has(id)) { seen.add(id); rowIds.set(key, pieceRowId(id)); } };
     for (const s of sections) for (const p of s.list) place(`${s.concert.id}|${p.id}`, p.id);
     for (const x of other) place(`|${x.piece.id}`, x.piece.id);
-    return { sections, other, looseOrders, rowIds };
-  }, [programs, books, orders, myParts]);
+    return { sections, other, rowIds };
+  }, [programs, books, myParts]);
 
   // A player's marks are theirs alone (#reader-markings): kept under their
   // roster row's id. The Player view writes nothing of the player's: there a
@@ -1081,16 +1072,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       </div>
     );
   };
-  // A rehearsal's own order as a book (#concert-book), under the book of the concert it leads up to:
-  // named for its call, so three buttons never all say "Open all my music".
-  const orderButton = ({ call, parts }: (typeof orders)[number]) => (
-    <Fragment key={call.id}>
-      <BookButton className="dir-member-order-book" words={{ ...bookWords({ scores: conducted.has(call.id), rehearsal: true }), open: `${call.title || call.type || 'Rehearsal'}, ${shortDay(call.date)}` }}
-        rows={rowsOf(parts)} busy={opening === `book:${call.id}`}
-        onOpen={el => { void openBook(call, parts, 'list', el, 'next'); }} />
-      {concertDownload(call, parts, false)}
-    </Fragment>
-  );
   /** A concert's whole program for the reader's Setlist (#reader-setlist), so a part opened from it can go to the next
    *  piece's part without closing: each piece's first part of theirs (pieceState's answer when there is none). */
   const setOf = (concertId: string | undefined, at: Where): OnSet | undefined => {
@@ -1446,7 +1427,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                         const rows = rowsOf(openNext.parts);
                         return (
                           <>
-                            <BookButton className="dir-member-open-next" words={bookWords({ scores: conducted.has(openNext.call.id), rehearsal: openNext.call.type !== 'Concert' })}
+                            <BookButton className="dir-member-open-next" words={bookWords({ scores: conducted.has(openNext.call.id) })}
                               rows={rows} busy={busy} forWhat={other} onOpen={el => { void openBook(openNext.call, openNext.parts, 'top', el, 'next'); }} />
                           </>
                         );
@@ -1521,8 +1502,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 <p style={muted}>No parts are up for your chair yet. The office posts them here when they are ready.</p>
               ) : (
                 <>
-                  {/* Each coming concert, in date order: its whole book at the TOP, a rehearsal's own order beside it, then every piece in concert order. */}
-                  {music.sections.map(({ concert, list, book, before }) => (
+                  {/* Each coming concert, in date order: its whole book at the TOP, then every piece in concert order. */}
+                  {music.sections.map(({ concert, list, book }) => (
                     <article key={concert.id} className="dir-member-concert" aria-labelledby={`m-concert-${concert.id}`}>
                       <h4 id={`m-concert-${concert.id}`} className="dir-member-concert-title">
                         <span>{concert.title || 'Concert'}</span><span className="dir-member-concert-day">{shortDay(concert.date)}</span>
@@ -1533,23 +1514,19 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                           onOpen={el => { void openBook(concert, book.parts, 'list', el, 'book'); }} />
                       )}
                       {book && concertDownload(concert, book.parts, true)}
-                      {before.map(o => orderButton(o))}
                       <ol className="dir-member-pieces" role="list" aria-label={`${concert.title || 'Concert'}, in concert order`}>
                         {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`), concert.id))}
                       </ol>
                       {!preview && <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} />}
                     </article>
                   ))}
-                  {/* Music on no coming concert's program (a rehearsal's own pieces), and a rehearsal order with no concert after it. */}
-                  {(music.other.length > 0 || music.looseOrders.length > 0) && (
+                  {/* Music on no coming concert's program (a rehearsal's own pieces). */}
+                  {music.other.length > 0 && (
                     <article className="dir-member-concert" aria-labelledby="m-concert-other">
                       <h4 id="m-concert-other" className="dir-member-concert-title"><span>{music.sections.length ? 'Other music' : 'Your music'}</span></h4>
-                      {music.looseOrders.map(o => orderButton(o))}
-                      {music.other.length > 0 && (
-                        <ol className="dir-member-pieces" role="list" aria-label="Other music">
-                          {music.other.map(({ piece, parts, scores }) => pieceRow(piece, parts, scores, music.rowIds.get(`|${piece.id}`)))}
-                        </ol>
-                      )}
+                      <ol className="dir-member-pieces" role="list" aria-label="Other music">
+                        {music.other.map(({ piece, parts, scores }) => pieceRow(piece, parts, scores, music.rowIds.get(`|${piece.id}`)))}
+                      </ol>
                     </article>
                   )}
                 </>
