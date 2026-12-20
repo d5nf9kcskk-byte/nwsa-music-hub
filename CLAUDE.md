@@ -2671,6 +2671,10 @@ link itself is steps 3 and 4 below; step 5 is not built.
   chairs. Pinned in `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
   `partAssignment.selfcheck.ts`, `playerPage.selfcheck.ts` and
   `member-sign-in.emulator-proof.mjs`.
+  **The reader has a Principal button** (#principal-reader, Grant 2026-12-19): for that principal only, on a part or
+  book of a concert they lead (never the Player view, concert mode, marking or a view-only score), a panel that is the
+  same `SectionChairs` with the same `assignChair` save, for the piece on the page or any other on the concert
+  (`PrincipalPanel`, `principalOptions` in MemberApp). Pinned in `playerPage.selfcheck.ts`.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office

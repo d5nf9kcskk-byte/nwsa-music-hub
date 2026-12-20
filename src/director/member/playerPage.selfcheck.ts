@@ -2129,7 +2129,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const door = app.slice(app.indexOf('const scoreFor = (path: string)'), app.indexOf('\n  };\n', app.indexOf('const scoreFor = (path: string)')));
   check(!!door && /download\(s\.score\.path/.test(door) && !/putPart|getPart|rememberOpen/.test(door) && /blockedParts\.has\(s\.score\.path\)/.test(door),
     'the score beside a part is asked of the Hub each time it shows, never kept or noted for a resume, and never shown when its rights block it');
-  check(!/openSideBySide|setStudying|<StudyView/.test(app) && /viewOnly: true \} : \{ scoreFor \}/.test(app),
+  check(!/openSideBySide|setStudying|<StudyView/.test(app) && /viewOnly: true \} : \{ scoreFor[,}]/.test(app),
     'no separate side-by-side view: every reader of a part (not a score) gets the Score button, whichever door opened it');
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
@@ -2248,6 +2248,27 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts\. They can choose who plays each part\./.test(privacy),
     'the players\' privacy page says a principal sees their section\'s names and chairs and may choose who plays each part');
+}
+
+// ── A principal's own panel in the reader (#principal-reader; Grant, 2026-12-19) ──
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const chairs = readFileSync(new URL('./SectionChairs.tsx', import.meta.url), 'utf8');
+  const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+  check(reader.includes("{!concert && !draw && !viewOnly && principal && <button type=\"button\" className=\"dir-tool-btn\" style={action} aria-expanded={sheet === 'principal'}")
+    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'principal' && principal && (")
+    && /<Users size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Principal<\/span>/.test(reader),
+    'the reader\'s Principal button and panel: an icon and one word, never in concert mode, while marking or on a view-only score');
+  const opts = app.slice(app.indexOf('const principalOptions = useMemo('), app.indexOf('/** The score beside the part on the page'));
+  check(/if \(!reading \|\| reading\.viewOnly\) return \[\];/.test(opts)
+    && /\? \(piece \? desksFor\(piece\) : \[\]\)/.test(opts)
+    && /: \(preview \? \[\] : view\?\.sections \?\? \[\]\)\.filter\(d => d\.eventId === place\.call\.id\)/.test(opts)
+    && /const principalPanel = principalOptions\.length \?/.test(opts),
+    'only a principal of the open part\'s concert (or the open book\'s) gets it, from memberHome\'s own desks, never in the Player view');
+  check(app.includes('{...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}'),
+    'a view-only score is handed no Principal panel');
+  check(/onSave=\{assignChair\}/.test(opts) && /<SectionChairs key=\{on\.piece\.id\} piece=\{on\.piece\} desks=\{on\.desks\} when=\{when\} onSave=\{onSave\} open \/>/.test(chairs),
+    'the panel is the page\'s own SectionChairs with the page\'s own save (memberPart { assign }), no second path');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

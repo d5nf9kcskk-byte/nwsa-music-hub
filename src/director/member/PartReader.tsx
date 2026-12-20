@@ -514,7 +514,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages';
+type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages' | 'principal';
 function GroupBtn({ Icon, word, name, open, on, onOpen }: { Icon: typeof Pencil; word: string; name: string; open: boolean; on?: boolean; onOpen: (el: HTMLButtonElement) => void }) {
   return (
     <button type="button" className="dir-part-reader-cat" aria-expanded={open} data-on={on || undefined} aria-label={name} title={name} onClick={e => onOpen(e.currentTarget)}>
@@ -578,7 +578,7 @@ const NO_PIECES: readonly BookPiece[] = [];
 export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -605,6 +605,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
    *  by the part on the page). Absent, or undefined for a part: no Score button. */
   scoreFor?: (path: string) => ScoreDoor | undefined;
+  /** A concert's section principal (#principal-reader): their own panel, given the part on the page, to choose who plays
+   *  each chair of their section. Absent: no Principal button (anyone else, the Player view, a view-only score). */
+  principal?: (path: string | undefined) => React.ReactNode;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -2916,6 +2919,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label={scoreOn ? 'Hide the score' : `Show the score beside ${book ? 'this part' : 'the part'}`} title={scoreOn ? 'Hide the score' : 'The score beside your part, view only'}>
           <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
+        {/* A section's principal (#principal-reader): who plays each chair, from the reader. Never in concert mode. */}
+        {!concert && !draw && !viewOnly && principal && <button type="button" className="dir-tool-btn" style={action} aria-expanded={sheet === 'principal'} onClick={e => openSheet('principal', e.currentTarget)}
+          aria-label="Principal: choose who plays each part of your section" title="Principal: choose who plays each part of your section">
+          <Users size={18} aria-hidden /> <span className="dir-part-reader-word">Principal</span>
+        </button>}
         {/* Save and Print (or Share) on the top bar itself (#reader-file-top; Grant, 2026-12-19: "Put Print as a button at the very
             top, taking it out of the ellipses menu. Same thing with the save button."). Never for a view-only score, never in
             concert mode; Save only where Save can work (on a touch screen, the share sheet). */}
@@ -2980,6 +2988,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 ))}
               </div>
             </>}
+          </div>
+        </div>
+      )}
+      {!concert && !draw && !viewOnly && sheet === 'principal' && principal && (
+        <div className="dir-part-reader-changes-at">
+          <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Principal">
+            {principal(onPart)}
           </div>
         </div>
       )}

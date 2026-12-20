@@ -13,8 +13,10 @@ import type { RepertoirePiece } from '../types';
  * again and saves that one chair. Never in the staff Player view (MemberApp
  * passes no desks there).
  */
-export function SectionChairs({ piece, desks, when, onSave }: {
+export function SectionChairs({ piece, desks, when, onSave, open }: {
   piece: RepertoirePiece;
+  /** Unfolded from the start (the reader's Principal panel, where the fold is the only thing in it). */
+  open?: boolean;
   desks: MemberSection[];
   /** The concert's name and day, for the fold's heading. */
   when: (eventId: string) => string;
@@ -26,7 +28,7 @@ export function SectionChairs({ piece, desks, when, onSave }: {
         const chairs = sectionChairs(desk.section, piece.memberParts ?? []);
         if (!chairs.length) return null;
         return (
-          <details key={`${desk.eventId}|${desk.section}`} className="dir-member-section-chairs">
+          <details key={`${desk.eventId}|${desk.section}`} className="dir-member-section-chairs" open={open}>
             <summary className="dir-member-chairs-btn">
               <Users size={20} aria-hidden />
               <span>Choose who plays each {desk.section.toLowerCase()} part</span>
@@ -40,6 +42,38 @@ export function SectionChairs({ piece, desks, when, onSave }: {
           </details>
         );
       })}
+    </>
+  );
+}
+
+/**
+ * The reader's Principal panel (#principal-reader; Grant, 2026-12-19: "they should have their own principal menu in the
+ * reader, and they should be able to directly assign the part from there"): the same SectionChairs, for the piece on the
+ * page first, and a list to switch to the concert's other pieces. Same save (memberPart `{ assign }`), same words.
+ */
+export function PrincipalPanel({ options, start, when, onSave }: {
+  /** Each piece on a concert this player leads a section on, with those desks, in concert order. */
+  options: { piece: RepertoirePiece; desks: MemberSection[] }[];
+  /** The piece on the page. */
+  start?: string;
+  when: (eventId: string) => string;
+  onSave: (eventId: string, pieceId: string, label: string, ids: string[] | null) => Promise<void>;
+}) {
+  const [id, setId] = useState(() => (options.some(o => o.piece.id === start) ? start : options[0]?.piece.id));
+  const on = options.find(o => o.piece.id === id) ?? options[0];
+  if (!on) return null;
+  return (
+    <>
+      <h3>Your section</h3>
+      {options.length > 1 && (
+        <label className="dir-member-principal-piece">
+          <span>Piece</span>
+          <select className="dir-input" value={on.piece.id} onChange={e => setId(e.target.value)}>
+            {options.map(o => <option key={o.piece.id} value={o.piece.id}>{o.piece.title}</option>)}
+          </select>
+        </label>
+      )}
+      <SectionChairs key={on.piece.id} piece={on.piece} desks={on.desks} when={when} onSave={onSave} open />
     </>
   );
 }
