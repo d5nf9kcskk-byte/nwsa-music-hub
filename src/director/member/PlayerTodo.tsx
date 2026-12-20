@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ClipboardList, ClipboardSignature, ListChecks, Megaphone, MessageCircle } from 'lucide-react';
+import { ClipboardList, ClipboardSignature, ListChecks, MessageCircle } from 'lucide-react';
 import { useMyThread } from '../office/useOffice';
 import { memberUnread } from '../office/officeCore';
 
@@ -8,8 +8,8 @@ import { memberUnread } from '../office/officeCore';
  * card under the Next rehearsal. Grant, 2026-12-19: the musician should know
  * "what is most important and what is extra info". Before this, a contract to
  * sign was a line at the foot of the old Next call card, a form waited near the
- * bottom of the page, a new message showed only on its own section, and an
- * urgent post sat with the rest of the news.
+ * bottom of the page, and a new message showed only on its own section. An
+ * urgent post is not listed here: it leads the page, under Announcements.
  *
  * Each line names the thing and has ONE button that goes to it. Nothing here
  * is a second copy of a section: the line jumps to the section, or opens the
@@ -20,10 +20,9 @@ import { memberUnread } from '../office/officeCore';
  * so this card latches "new" for the visit the way Messages' own "New" does.
  * No thread in the staff Player view (`personnelId` is '' there).
  */
-export function PlayerTodo({ toSign, forms, urgent, personnelId, formHref, jump, day }: {
+export function PlayerTodo({ toSign, forms, personnelId, formHref, jump, day }: {
   toSign: boolean;
   forms: { id: string; title: string; deadline?: string }[];
-  urgent: { id: string; title: string }[];
   personnelId: string;
   formHref: (id: string) => string;
   jump: (e: React.MouseEvent, id: string) => void;
@@ -39,7 +38,6 @@ export function PlayerTodo({ toSign, forms, urgent, personnelId, formHref, jump,
   );
   if (toSign) items.push({ key: 'sign', Icon: ClipboardSignature, what: 'Read and sign your contract', act: go('m-pay', 'Open') });
   if (newMessage) items.push({ key: 'msg', Icon: MessageCircle, what: 'New message from the office', act: go('m-office', 'Read it') });
-  for (const a of urgent) items.push({ key: `post-${a.id}`, Icon: Megaphone, what: a.title, sub: 'Urgent, from the office', act: go('m-news', 'Read it') });
   for (const f of forms) {
     items.push({
       key: `form-${f.id}`, Icon: ClipboardList, what: f.title,

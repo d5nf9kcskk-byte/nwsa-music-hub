@@ -201,7 +201,9 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             <div key={a.id} className="dir-ens-row dir-announce-full" onClick={() => setPreviewingAnn(a)}>
               <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembleMap[a.ensembleId]) : '#64748b' }} />
               <div className="dir-ens-info">
-                <div className="dir-ens-name"><button type="button" className="dir-open-title">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</button></div>
+                <div className="dir-ens-name"><button type="button" className="dir-open-title">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</button>
+                  {/* Urgent reads red and Important amber, as a cancelled and a changed block do. */}
+                  {a.priority === 'urgent' ? <span className="dir-today-tag cancelled">Urgent</span> : a.priority === 'important' ? <span className="dir-today-tag changed">Important</span> : null}</div>
                 {a.body && <ClampedText className="dir-announce-body"><NotesText text={a.body} /></ClampedText>}
                 <div className="dir-ens-sub">
                   {a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide'}

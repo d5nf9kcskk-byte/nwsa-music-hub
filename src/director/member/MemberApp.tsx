@@ -14,7 +14,7 @@ import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useSignupForms } from '../hooks/useSignups';
-import { useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
+import { homeAnnouncementOrder, useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
 import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -969,12 +969,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     at.focus({ preventScroll: true });
   }
   // The office's posts (#office-posts): for everyone, or an orchestra this
-  // player is in, as the public site shows them (visibleAnnouncements).
+  // player is in, as the public site shows them (visibleAnnouncements), in
+  // Home's order (urgent, then pinned). They lead the page, as Announcements.
   // Two, then the rest one tap away. Once the calls are known, so an
   // orchestra's post does not pop in under the first two.
   const { announcements } = useAnnouncements();
   const posts = useMemo(() => (callsReady
-    ? visibleAnnouncements(announcements, today, playerEnsembleIds(person, contracts, calls), tick)
+    ? homeAnnouncementOrder(visibleAnnouncements(announcements, today, playerEnsembleIds(person, contracts, calls), tick))
     : []), [callsReady, announcements, today, person, contracts, calls, tick]);
   const [allPosts, setAllPosts] = useState(false);
   const zone = zoneName(ORG.timezone);
@@ -1145,13 +1146,15 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // first details land. memberHome is the one gate: a listener that never
   // answers must not hide the menu.
   // `group` is the page's group the section sits in (#player-groups): none for
-  // the rehearsal at the top, then Music, Office, Contract and pay, This phone.
+  // the top (Announcements, the rehearsal, Coming up), then Music, Office,
+  // Contract and pay, This phone.
   const sections = [
+    // First, as on the page (Grant, 2026-12-19: "An announcement needs everyone's attention immediately").
+    { id: 'm-news', label: 'Announcements', Icon: Megaphone, on: posts.length > 0, group: '' },
     { id: 'm-next', label: 'Next rehearsal', Icon: CalendarClock, on: true, group: '' },
     { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
     { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' },
-    { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0, group: 'Office' },
     // As their sections: Messages shows in Musician view too (a note there).
     { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId), group: 'Office' },
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' },
@@ -1174,7 +1177,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   useEffect(() => { if (landed && shell.current) liquidArrive(shell.current); }, [landed]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
-  const [here, setHere] = useState('m-next');
+  const [here, setHere] = useState(''); // '' until the player scrolls or taps: the first section is lit
+  const litId = here || sections[0].id;
 
   // The section under the menu: the last heading past the middle of the page,
   // or the last section once the page is at its end (a short one never reaches it).
@@ -1231,7 +1235,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     // From the boxes, not offsetLeft: held sideways the strip is static and offsetLeft counts from another parent.
     const left = strip.scrollLeft + lit.getBoundingClientRect().left - strip.getBoundingClientRect().left - parseFloat(getComputedStyle(strip).paddingLeft);
     strip.scrollTo({ left, behavior: still ? 'auto' : 'smooth' });
-  }, [here]);
+  }, [litId]);
 
   return (
     // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
@@ -1269,7 +1273,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               <div key={name || 'now'} className="dir-member-nav-group">
                 {name && items.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">{name}</span>}
                 {items.map(({ id, label, Icon }) => (
-                  <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
+                  <a key={id} href={`#${id}`} aria-current={litId === id ? 'location' : undefined} onClick={e => jump(e, id)}>
                     <Icon size={16} aria-hidden /> {label}
                   </a>
                 ))}
@@ -1284,6 +1288,50 @@ export default function MemberApp({ user, signOut, preview, staff }: {
           </nav>
 
           <main className="dir-member-main">
+            {/* ── Announcements (#office-posts): the office's posts lead the page (Grant, 2026-12-19: "An
+                 announcement needs everyone's attention immediately. It goes at the top, in the section called
+                 Announcements."). Urgent first; two, then "Show N more"; nothing at all when there are none. ── */}
+            {posts.length > 0 && (
+              <section className="dir-member-news" aria-labelledby="m-news">
+                <h2 id="m-news"><Megaphone size={16} aria-hidden /> Announcements</h2>
+                {(allPosts ? posts : posts.slice(0, 2)).map(a => {
+                  const files = [...announcementPictures(a), ...announcementDownloads(a)];
+                  return (
+                    <div key={a.id} className={a.priority === 'urgent' ? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'}>
+                      <div>
+                        <div className="dir-member-row-title">
+                          {a.title}
+                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
+                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
+                        </div>
+                        {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
+                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
+                        {(a.links?.length || files.length) ? (
+                          <div className="dir-member-post-links">
+                            {(a.links ?? []).map((l, i) => (
+                              <a key={`l${i}`} href={l.url.startsWith('/') ? `${base.replace(/\/$/, '')}${l.url}` : l.url}
+                                {...(l.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+                                <Link2 size={14} aria-hidden /> {l.label}
+                              </a>
+                            ))}
+                            {files.map((f, i) => (
+                              <a key={`f${i}`} href={f.url} target="_blank" rel="noopener noreferrer"><Paperclip size={14} aria-hidden /> {f.name}</a>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {posts.length > 2 && (
+                  <button type="button" className="dir-tool-btn" aria-expanded={allPosts} onClick={() => setAllPosts(v => !v)}>
+                    {allPosts ? 'Show fewer' : `Show ${posts.length - 2} more`}
+                  </button>
+                )}
+              </section>
+            )}
+
             {view && tour.intro}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
@@ -1364,7 +1412,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             </section>
 
             {/* ── To do (#player-todo): what needs the player, one button each ── */}
-            <PlayerTodo toSign={toSign} forms={forms} urgent={posts.filter(a => a.priority === 'urgent')}
+            <PlayerTodo toSign={toSign} forms={forms}
               personnelId={!preview && view ? personnelId : ''} jump={jump} day={shortDay}
               formHref={id => `${base.replace(/\/$/, '')}${formPath(id)}`} />
 
@@ -1471,51 +1519,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
 
             </div>
 
-            {/* ══ Office: the office's posts, my messages, my requests, its forms ══ */}
+            {/* ══ Office: my messages, my requests, its forms (its posts lead the page, as Announcements) ══ */}
             <div className="dir-member-group">
             <h2 className="dir-member-group-title" id="g-office">Office</h2>
-
-            {/* ── The office's posts (#office-posts): two, then "Show N more" ── */}
-            {posts.length > 0 && (
-              <section aria-labelledby="m-news">
-                <h3 id="m-news"><Megaphone size={16} aria-hidden /> From the office</h3>
-                {(allPosts ? posts : posts.slice(0, 2)).map(a => {
-                  const files = [...announcementPictures(a), ...announcementDownloads(a)];
-                  return (
-                    <div key={a.id} className="dir-member-row">
-                      <div>
-                        <div className="dir-member-row-title">
-                          {a.title}
-                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
-                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
-                        </div>
-                        {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
-                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
-                        {(a.links?.length || files.length) ? (
-                          <div className="dir-member-post-links">
-                            {(a.links ?? []).map((l, i) => (
-                              <a key={`l${i}`} href={l.url.startsWith('/') ? `${base.replace(/\/$/, '')}${l.url}` : l.url}
-                                {...(l.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
-                                <Link2 size={14} aria-hidden /> {l.label}
-                              </a>
-                            ))}
-                            {files.map((f, i) => (
-                              <a key={`f${i}`} href={f.url} target="_blank" rel="noopener noreferrer"><Paperclip size={14} aria-hidden /> {f.name}</a>
-                            ))}
-                          </div>
-                        ) : null}
-                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-                {posts.length > 2 && (
-                  <button type="button" className="dir-tool-btn" aria-expanded={allPosts} onClick={() => setAllPosts(v => !v)}>
-                    {allPosts ? 'Show fewer' : `Show ${posts.length - 2} more`}
-                  </button>
-                )}
-              </section>
-            )}
 
             {/* ── Messages from the office, and my section's chat link (#messages) ── */}
             {preview ? (

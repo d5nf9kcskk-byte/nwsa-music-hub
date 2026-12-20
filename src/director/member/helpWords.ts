@@ -21,7 +21,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Your next rehearsal',
     target: '#m-next',
-    text: 'At the top of the page: when and where you rehearse next, the call time, what to wear, the music you will rehearse, and who to phone if you are running late. Your concerts are under Coming up.',
+    text: 'Near the top of the page, under any announcements from the office: when and where you rehearse next, the call time, what to wear, the music you will rehearse, and who to phone if you are running late. Your concerts are under Coming up.',
   },
   {
     title: 'Your music',
