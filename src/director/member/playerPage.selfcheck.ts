@@ -2362,3 +2362,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
+
+// #piece-pages (Grant, 2026-12-20): the page number and Go to page are the current piece's, not the whole book's.
+check(/const pCount = pc >= 0 \? \(pieces\[pc \+ 1\]\?\.at \?\? pages \+ 1\) - pFirst : pages;/.test(reader)
+  && /turnTo\(pFirst \+ Math\.min\(n, pCount\) - 1\)/.test(reader) && /\{page - pFirst \+ 1\}/.test(reader) && /\/ \{pCount\}/.test(reader) && !/\/ \{pages\}<\/span>/.test(reader),
+  'the page number and Go to page count within the current piece, clamped to its pages');
