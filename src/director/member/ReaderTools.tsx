@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Pause, Play, Plus, X } from 'lucide-react';
-import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice';
+import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SOUNDS, SUBS, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, noteHz, noteOf, soundOf, tapTempo, writtenHz } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -21,6 +21,7 @@ const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tune
 
 const METRO_KEY = 'hub.partReader.metro';
 const A4_KEY = 'hub.partReader.a4';
+const TUNER_KEY = 'hub.partReader.tuner';
 const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -38,11 +39,14 @@ const newAudio = (type: 'playback' | 'play-and-record' = 'playback'): Ctx | null
 /** How far ahead clicks are put on the audio clock, and how often more are added. */
 const AHEAD_S = 0.2;
 const EVERY_MS = 25;
-function click(ctx: Ctx, at: number, first: boolean): OscillatorNode {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.value = first ? 1568 : 1047;
+/** One click: `level` 2 is the first beat of the bar, 1 a beat, 0 a subdivision (softer). `vol` is 1 to 10. */
+function click(ctx: Ctx, at: number, level: 0 | 1 | 2, sound: string, vol: number): OscillatorNode {
+  const sd = soundOf(sound), o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = sd.wave;
+  o.frequency.value = level === 2 ? sd.hi : sd.lo;
+  const peak = (level === 2 ? 0.9 : level === 1 ? 0.6 : 0.3) * (vol / VOL_MAX) * (sd.wave === 'square' ? 0.5 : 1);
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(first ? 0.9 : 0.6, at + 0.002);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + 0.002);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
   o.connect(g).connect(ctx.destination);
   o.start(at);
@@ -68,21 +72,26 @@ function Stepper({ label, value, min, max, step = 1, big, onChange }: { label: s
   );
 }
 
+type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean };
+const keptMetro = (): MetroKept => {
+  const k = keptNumber(METRO_KEY) as Partial<MetroKept> | null;
+  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false };
+};
+
 function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boolean) => void }) {
-  const [kept] = useState(() => keptNumber(METRO_KEY) as { bpm?: unknown; beats?: unknown } | null);
-  const [bpm, setBpm] = useState(() => clampBpm(kept?.bpm));
-  const [beats, setBeats] = useState(() => clampBeats(kept?.beats));
+  const [m, setM] = useState<MetroKept>(keptMetro);
+  const { bpm, beats, sub, sound, vol, accent } = m;
   const [on, setOn] = useState(false);
   const [beat, setBeat] = useState(0);
   const [note, setNote] = useState('');
   const audio = useRef<Ctx | null>(null);
   const taps = useRef<number[]>([]);
-  // Where the count is: the audio-clock time of the next click and which beat of the bar it is. Kept across a change
-  // of tempo, so the new tempo carries on from the next beat (no second click beside one already on its way, no jump back to beat one).
+  // Where the count is: the audio-clock time of the next click and which step (a beat is `sub` steps) it is. Kept across a change
+  // of tempo, so the new tempo carries on from the next step (no second click beside one already on its way, no jump back to beat one).
   const count = useRef({ next: 0, n: 0 });
   /** The clicks already on the audio clock, so Stop is silent at once. */
   const due = useRef<OscillatorNode[]>([]);
-  const set = (b: number, n: number) => { const v = { bpm: clampBpm(b), beats: clampBeats(n) }; setBpm(v.bpm); setBeats(v.beats); keepNumber(METRO_KEY, v); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; setM(v); keepNumber(METRO_KEY, v); };
   const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; };
   const run = (go: boolean) => {
     if (go) {
@@ -103,19 +112,19 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
     const more = () => {
       const c = count.current;
       while (c.next < ctx.currentTime + AHEAD_S) {
-        const k = c.n % beats, at = Math.max(c.next, ctx.currentTime);
-        const o = click(ctx, at, k === 0);
+        const k = Math.floor(c.n / sub) % beats, inBeat = c.n % sub, at = Math.max(c.next, ctx.currentTime);
+        const o = click(ctx, at, inBeat ? 0 : k === 0 && accent ? 2 : 1, sound, vol);
         due.current.push(o);
         o.onended = () => { due.current = due.current.filter(x => x !== o); };
-        dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (at - ctx.currentTime) * 1000)));
-        c.next = at + 60 / bpm;
+        if (!inBeat) dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (at - ctx.currentTime) * 1000)));
+        c.next = at + 60 / bpm / sub;
         c.n++;
       }
     };
     more();
     const id = window.setInterval(more, EVERY_MS);
     return () => { window.clearInterval(id); for (const d of dots) window.clearTimeout(d); };
-  }, [on, bpm, beats]);
+  }, [on, bpm, beats, sub, sound, vol, accent]);
   // In the background it stops: a metronome nobody can see must not keep clicking.
   useEffect(() => {
     const hide = () => { if (document.hidden) { hush(); setOn(false); onRunning(false); } };
@@ -127,26 +136,41 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
   const tap = () => {
     taps.current = [...taps.current.slice(-7), performance.now()];
     const t = tapTempo(taps.current);
-    if (t) set(t, beats);
+    if (t) set({ bpm: t });
   };
   return (
-    <div className="dir-reader-tool">
-      <Stepper label="Beats a minute" value={bpm} min={BPM_MIN} max={BPM_MAX} big={10} onChange={n => set(n, beats)} />
+    <div className="dir-reader-tool dir-reader-metro">
+      <Stepper label="Beats a minute" value={bpm} min={BPM_MIN} max={BPM_MAX} big={10} onChange={n => set({ bpm: n })} />
+      <input type="range" className="dir-reader-slider" min={BPM_MIN} max={BPM_MAX} value={bpm} aria-label="Beats a minute, slider" onChange={e => set({ bpm: Number(e.target.value) })} />
       <div className="dir-reader-tool-row" aria-hidden>
-        {Array.from({ length: beats }, (_, k) => <span key={k} className="dir-reader-beat" data-first={k === 0 || undefined} data-on={(on && beat === k) || undefined} />)}
-      </div>
-      <div className="dir-reader-tool-row">
-        <label>Beats in a bar{' '}
-          <select value={beats} onChange={e => set(bpm, Number(e.target.value))}>
-            {Array.from({ length: BEATS_MAX }, (_, k) => <option key={k + 1} value={k + 1}>{k + 1}</option>)}
-          </select>
-        </label>
-        <button type="button" className="dir-reader-tool-word" onClick={tap}>Tap the beat</button>
+        {Array.from({ length: beats }, (_, k) => <span key={k} className="dir-reader-beat" data-first={(k === 0 && accent) || undefined} data-on={(on && beat === k) || undefined} />)}
       </div>
       <div className="dir-reader-tool-row">
         <button type="button" className="dir-reader-tool-go" onClick={() => run(!on)} aria-pressed={on}>
           {on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />} {on ? 'Stop' : 'Start'}
         </button>
+        <button type="button" className="dir-reader-tool-word" onClick={tap}>Tap tempo</button>
+      </div>
+      <div className="dir-reader-opts">
+        <label>Beats in a bar
+          <select value={beats} onChange={e => set({ beats: Number(e.target.value) })}>
+            {Array.from({ length: BEATS_MAX }, (_, k) => <option key={k + 1} value={k + 1}>{k + 1}</option>)}
+          </select>
+        </label>
+        <label>Clicks a beat
+          <select value={sub} onChange={e => set({ sub: Number(e.target.value) })}>
+            {SUBS.map(n => <option key={n} value={n}>{n === 1 ? '1 (none)' : n === 2 ? '2 (eighths)' : n === 3 ? '3 (triplets)' : '4 (sixteenths)'}</option>)}
+          </select>
+        </label>
+        <label>Sound
+          <select value={sound} onChange={e => set({ sound: e.target.value })}>
+            {SOUNDS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <label>Volume
+          <input type="range" min={1} max={VOL_MAX} value={vol} onChange={e => set({ vol: Number(e.target.value) })} />
+        </label>
+        <label className="dir-reader-opts-check"><input type="checkbox" className="tick" checked={accent} onChange={e => set({ accent: e.target.checked })} /> Accent the first beat</label>
       </div>
       {note && <p role="alert">{note}</p>}
       {on && <p>It keeps going with this box closed. Tools, then Metronome, to stop it.</p>}
@@ -170,6 +194,9 @@ function Tuner() {
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
   const [tone, setTone] = useState(false);
+  const [kept] = useState(() => keptNumber(TUNER_KEY) as { shift?: unknown; ref?: unknown } | null);
+  const [shift, setShift] = useState(() => clampTranspose(kept?.shift));
+  const [ref, setRef] = useState(() => clampRef(kept?.ref));
   const mic = useRef<Mic | null>(null);
   const out = useRef<{ ctx: Ctx; osc: OscillatorNode } | null>(null);
   const dead = useRef(false);
@@ -224,18 +251,22 @@ function Tuner() {
     if (!ctx) return;
     void ctx.resume().catch(() => {});
     const osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.frequency.value = a4;
+    osc.frequency.value = noteHz(ref, a4);
     g.gain.value = 0.2;
     osc.connect(g).connect(ctx.destination);
     osc.start();
     out.current = { ctx, osc };
     setTone(true);
   };
-  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = v; };
-  const n = heard ? noteOf(heard.hz, a4) : null;
+  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = noteHz(ref, v); };
+  const keepTuner = (sh: number, rf: number) => keepNumber(TUNER_KEY, { shift: sh, ref: rf });
+  const pickShift = (n: number) => { const v = clampTranspose(n); setShift(v); keepTuner(v, ref); };
+  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keepTuner(shift, v); if (out.current) out.current.osc.frequency.value = noteHz(v, a4); };
+  const n = heard ? noteOf(writtenHz(heard.hz, shift), a4) : null;
+  const refName = (() => { const r = noteOf(noteHz(ref, a4), a4); return `${r.name}${r.octave}`; })();
   const ok = !!n && Math.abs(n.cents) <= IN_TUNE;
   return (
-    <div className="dir-reader-tool">
+    <div className="dir-reader-tool dir-reader-tuner">
       {/* Not a live region: it changes many times a second while someone plays. The line read out is the note's name and "in tune", which change far less often. */}
       <span className="dir-reader-sr" aria-live="polite">{n ? `${n.name}${ok ? ', in tune' : ''}` : ''}</span>
       <div className="dir-reader-tool-row">
@@ -251,7 +282,19 @@ function Tuner() {
       <p>{state === 'refused' ? MIC_REFUSED : state === 'none' ? MIC_NONE : MIC_WORDS}</p>
       <Stepper label="A, in hertz" value={a4} min={A4_MIN} max={A4_MAX} onChange={tune} />
       <div className="dir-reader-tool-row">
-        <button type="button" className="dir-reader-tool-word" onClick={sound} aria-pressed={tone}>{tone ? 'Stop the A' : `Sound the A (${a4})`}</button>
+        <button type="button" className="dir-reader-tool-word" onClick={sound} aria-pressed={tone}>{tone ? `Stop ${refName}` : `Sound ${refName}`}</button>
+      </div>
+      <div className="dir-reader-opts">
+        <label>Reference note
+          <select value={ref} onChange={e => pickRef(Number(e.target.value))}>
+            {Array.from({ length: REF_MAX - REF_MIN + 1 }, (_, k) => { const m = REF_MIN + k, r = noteOf(noteHz(m, 440), 440); return <option key={m} value={m}>{r.name}{r.octave}</option>; })}
+          </select>
+        </label>
+        <label>Instrument
+          <select value={shift} onChange={e => pickShift(Number(e.target.value))}>
+            {Array.from({ length: TRANSPOSE_MAX - TRANSPOSE_MIN + 1 }, (_, k) => { const t = TRANSPOSE_MIN + k; return <option key={t} value={t}>{t === 0 ? 'Concert pitch (C)' : t === 2 ? 'B♭ (+2)' : t === 9 ? 'E♭ alto sax (+9)' : t === 7 ? 'F horn (+7)' : t > 0 ? `+${t} semitones` : `${t} semitones`}</option>; })}
+          </select>
+        </label>
       </div>
     </div>
   );

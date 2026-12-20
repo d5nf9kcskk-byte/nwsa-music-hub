@@ -13,12 +13,38 @@ export const PACE_MIN = 5;
 export const PACE_MAX = 600;
 export const A4_MIN = 415;
 export const A4_MAX = 466;
+/** Metronome: clicks to a beat (1 none, 2 eighths, 3 triplets, 4 sixteenths) and the volume, 1 to 10. */
+export const SUBS = [1, 2, 3, 4] as const;
+export const VOL_MAX = 10;
+/** The sounds a click can have: a pitch for the first beat of the bar, one for the rest, and the wave. */
+export const SOUNDS = [
+  { id: 'click', name: 'Click', hi: 1568, lo: 1047, wave: 'sine' },
+  { id: 'wood', name: 'Wood block', hi: 1200, lo: 800, wave: 'triangle' },
+  { id: 'beep', name: 'Beep', hi: 1760, lo: 880, wave: 'square' },
+  { id: 'low', name: 'Low tick', hi: 600, lo: 400, wave: 'triangle' },
+] as const;
+export type SoundId = (typeof SOUNDS)[number]['id'];
+/** The tuner's instrument: a transposing instrument sounds this many semitones below what it reads (B♭ clarinet 2). */
+export const TRANSPOSE_MIN = -12;
+export const TRANSPOSE_MAX = 12;
+/** The reference tone's note, as a MIDI number: C2 to C7, A4 (69) to start. */
+export const REF_MIN = 36;
+export const REF_MAX = 96;
 
 const held = (n: unknown, lo: number, hi: number, or: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : or);
 export const clampBpm = (n: unknown) => held(n, BPM_MIN, BPM_MAX, 60);
 export const clampBeats = (n: unknown) => held(n, 1, BEATS_MAX, 4);
 export const clampPace = (n: unknown) => held(n, PACE_MIN, PACE_MAX, 60);
 export const clampA4 = (n: unknown) => held(n, A4_MIN, A4_MAX, 440);
+export const clampSub = (n: unknown) => (SUBS as readonly number[]).includes(n as number) ? (n as number) : 1;
+export const clampVol = (n: unknown) => held(n, 1, VOL_MAX, 7);
+export const clampTranspose = (n: unknown) => held(n, TRANSPOSE_MIN, TRANSPOSE_MAX, 0);
+export const clampRef = (n: unknown) => held(n, REF_MIN, REF_MAX, 69);
+export const soundOf = (id: unknown) => SOUNDS.find(x => x.id === id) ?? SOUNDS[0];
+/** The pitch of a MIDI note against an A of `a4` Hz. */
+export const noteHz = (midi: number, a4 = 440) => a4 * 2 ** ((midi - 69) / 12);
+/** What a transposing instrument reads for a sounding pitch: the pitch raised by `semis` semitones. */
+export const writtenHz = (hz: number, semis: number) => hz * 2 ** (semis / 12);
 
 /** A gap this long between taps starts the count again. */
 const TAP_GAP_MS = 2000;

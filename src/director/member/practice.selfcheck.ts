@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/director/member/practice.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice.ts';
+import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, noteHz, noteOf, soundOf, tapTempo, writtenHz } from './practice.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -43,6 +43,15 @@ const said = (hz: number, a4?: number) => { const n = noteOf(hz, a4); return `${
 check(said(440) === 'A4 0' && said(261.63) === 'C4 0' && said(41.2) === 'E1 0' && said(466.16) === 'B♭4 0', 'pitches are named, with their octave');
 check(said(445) === 'A4 20' && said(435) === 'A4 -20', 'sharp is plus, flat is minus');
 check(said(442, 442) === 'A4 0' && said(440, 442) === 'A4 -8', 'against the A the player set');
+
+// ── Newzik-style options ──
+check(clampSub(3) === 3 && clampSub(5) === 1 && clampSub('x') === 1, 'subdivisions are 1 to 4, junk is none');
+check(clampVol(0) === 1 && clampVol(99) === 10 && clampVol(undefined) === 7, 'volume is 1 to 10');
+check(clampTranspose(-20) === -12 && clampTranspose(2) === 2 && clampTranspose('x') === 0, 'transposition is 12 either way');
+check(clampRef(0) === 36 && clampRef(69) === 69, 'the reference note is C2 to C7');
+check(soundOf('wood').id === 'wood' && soundOf('nope').id === 'click', 'an unknown sound is the click');
+check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) < 1e-3 && Math.abs(noteHz(69, 442) - 442) < 1e-9, 'a note number is its pitch');
+{ const n = noteOf(writtenHz(466.16, 2)); check(n.name === 'C' && n.octave === 5 && Math.abs(n.cents) <= 1, 'a B♭ clarinet sounding B♭4 reads C5'); }
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──
 check(!/^\s*import\s/m.test(readFileSync(new URL('./practice.ts', import.meta.url), 'utf8')), 'practice.ts imports nothing');
