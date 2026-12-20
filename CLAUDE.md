@@ -2257,7 +2257,16 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     not "Schedule change:"), `PublicHome` alerts, `GlobalAlerts` ("Updated
     today"), `EnsembleAlerts` and the Google Calendar notes
     (`calendarText.ts`). Staff screens keep the history. Pinned in
-    `playerPage.selfcheck.ts`.
+    `playerPage.selfcheck.ts`. Phone alerts and .ics notes too (Grant,
+    2026-12-20: "make the calendar feeds and phone alerts say Updated
+    too"): `buildPushPayload` (`pushAlerts.ts`) and `icsDescription`
+    (`ics.ts`) read `typeof __ORG_PERSONNEL__ !== 'undefined' &&
+    __ORG_PERSONNEL__`, true in AISO's functions bundle (`build-org.mjs`)
+    and site, absent in the school's functions and the feed script, so the
+    school's alerts and NWSA ICS text are unchanged. An updated call's alert
+    reads "Today: Updated" and its .ics note "⚠ Updated"; a cancel keeps its
+    note. AISO publishes no feed files (#members-gate). Pinned at the end of
+    `pushAlerts.selfcheck.ts`, which loads fresh copies with the define on.
   - **A contract lists the calls it covers** (#contract-calls).
     `contractCalls()` in `personnel/concertRoster.ts` is `calledIds()` given
     the events, sorted by time, and `callLine()` in `member/playerPage.ts` is
