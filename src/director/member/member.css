@@ -1387,3 +1387,19 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member[data-dir-theme="dark"] .dir-contract-pill.Signed,
 .dir-member[data-dir-theme="dark"] .dir-contract-pill.Countersigned { background: #14532d; color: #86efac; }
 .dir-member[data-dir-theme="dark"] .dir-contract-pill.Void          { background: #450a0a; color: #fca5a5; }
+
+/* A slimmer foot (#reader-bars-auto; Grant, 2026-12-20: "too much space around it"): no room beyond the icon, its word and
+   the safe area. */
+.dir-part-reader-foot { padding: 2px 0 env(safe-area-inset-bottom); }
+.dir-part-reader-foot > .dir-part-reader-cat { min-height: 44px; gap: 0; padding: 2px 8px; }
+/* The page scrubber (#reader-scrubber): small pictures of the piece's pages just over the foot, shown with the bars. A finger
+   slides along it, a large picture of the page under it shows, and lifting goes there. Hidden with the bars. */
+.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }
+.dir-part-reader-scrub { position: relative; flex: none; border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
+.dir-part-reader-scrub-row { display: flex; gap: 4px; justify-content: safe center; overflow-x: auto; padding: 4px 8px; touch-action: none; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
+.dir-part-reader-scrub-row > button { flex: none; width: 32px; height: 42px; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: #fff; overflow: hidden; cursor: pointer; }
+.dir-part-reader-scrub-row > button[aria-current] { outline: 3px solid var(--rd-on); outline-offset: 0; }
+.dir-part-reader-scrub-row img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
+.dir-part-reader-scrub-peek { position: absolute; bottom: calc(100% + 8px); z-index: 4; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; padding: 6px; border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); pointer-events: none; }
+.dir-part-reader-scrub-peek > :is(img, span) { display: block; width: 160px; aspect-ratio: 8.5 / 11; background: #fff; object-fit: contain; }
+.dir-part-reader-scrub-peek > b { font-size: var(--m-18); font-variant-numeric: tabular-nums; }
