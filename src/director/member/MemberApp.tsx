@@ -58,8 +58,8 @@ import { MemberAlerts } from './MemberAlerts';
 import { PlayerTodo } from './PlayerTodo';
 import { TextSizeButton } from './TextSize';
 import { usePlayerTour } from './PlayerTour';
-import { SectionChairs } from './SectionChairs';
-import { sectionDesks, type MemberSection } from '../../shared/sectionLead';
+import { PrincipalPanel, SectionChairs } from './SectionChairs';
+import { sectionChairs, sectionDesks, type MemberSection } from '../../shared/sectionLead';
 import { applyPartChange } from '../personnel/partAssignment';
 import { PlayerHelp } from './PlayerHelp';
 import { liquidArrive, liquidTap } from './liquidTap';
@@ -943,6 +943,31 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       ...(preview && staff?.seat ? { layer: staff.seat } : {}),
     };
   }, [openMarks, ledPaths, personnelId, layerName, preview, staff?.seat]);
+  /** A principal's own panel in the reader (#principal-reader): the desks of the concert whose book is open, or of the
+   *  concerts the open part's piece is on, never a view-only score, never in the Player view (desksFor has none there).
+   *  Its pieces: every piece on those concerts with a chair of the section, in concert order. */
+  const principalOptions = useMemo(() => {
+    if (!reading || reading.viewOnly) return [];
+    const place = reading.place;
+    const piece = place.kind === 'part' ? pieces.find(p => p.memberParts?.some(m => m.path === place.path)) : undefined;
+    const desks = place.kind === 'part' ? (piece ? desksFor(piece) : [])
+      : (preview ? [] : view?.sections ?? []).filter(d => d.eventId === place.call.id);
+    const out: { piece: RepertoirePiece; desks: MemberSection[] }[] = [];
+    for (const d of desks) {
+      const e = events.find(x => x.id === d.eventId);
+      for (const p of e ? concertPieces(pieces, e) : []) {
+        if (!sectionChairs(d.section, p.memberParts ?? []).length) continue;
+        const had = out.find(o => o.piece.id === p.id);
+        if (had) had.desks.push(d); else out.push({ piece: p, desks: [d] });
+      }
+    }
+    return out;
+  }, [reading, pieces, desksFor, preview, view, events]);
+  const principalPanel = principalOptions.length ? (path: string | undefined) => {
+    const at = path ?? (reading?.place.kind === 'part' ? reading.place.path : undefined);
+    const start = at ? pieces.find(p => p.memberParts?.some(m => m.path === at))?.id : undefined;
+    return <PrincipalPanel key={start ?? ''} options={principalOptions} start={start} when={deskWhen} onSave={assignChair} />;
+  } : undefined;
   /** The score beside the part on the page (#one-destination): any part of a piece with a study score, from any door.
    *  Asked of the Hub each time it shows, never kept, as the score's own button (openScore). */
   const scoreFor = (path: string): ScoreDoor | undefined => {
@@ -1772,7 +1797,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
             setlist={reading.set?.rows.map(({ part, paths, ...row }) => ({ ...row, here: paths.includes(reading.place.kind === 'part' ? reading.place.path : ''),
               open: part ? () => { void openPart(part, row.title, reading.set!.at, reading.opener, undefined, reading.set); } : undefined }))}
-            {...(reading.viewOnly ? { viewOnly: true } : { scoreFor })}
+            {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
             startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>

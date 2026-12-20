@@ -1282,6 +1282,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* A panel that comes from the middle or the left of the top bar (the pieces, the layers) opens at the left. */
 .dir-part-reader-changes-at > .dir-part-reader-sheet[data-at="start"] { right: auto; left: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
+/* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
+.dir-part-reader-principal { width: min(392px, calc(100vw - 12px)); }
+.dir-member-principal-piece { display: grid; gap: 4px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
+.dir-member-principal-piece > select { min-height: 44px; font-size: var(--m-16); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
 /* A tile carries its width as well as its flex-basis (the colour tiles below too): iPhone's WebKit sizes a sheet (width: max-content) from the tiles' own width, so with flex-basis alone the sheet came out narrow and clipped the Add tile. min-width: min-content keeps a tile growing to fit its words when the text scale is large (a fixed width would cap it). */
 .dir-part-reader-opts > button { position: relative; flex: 0 0 88px; width: 88px; min-width: min-content; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
