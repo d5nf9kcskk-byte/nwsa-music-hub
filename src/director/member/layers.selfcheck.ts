@@ -5,7 +5,7 @@
  */
 import { makePicture, makeStamp, makeStroke, markKey, stampBox, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, dragCrop, scaleCrop, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -139,6 +139,14 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   const view = readPrefs({ prefs: { trim: true, wide: 'yes', zoom: 2.25, boost: true } });
   check(view.trim && !view.wide && view.zoom === 2.25 && view.boost && readPrefs({ prefs: { zoom: 9 } }).zoom === 1 && readPrefs({ prefs: { zoom: 'big' } }).zoom === 1,
     'the view settings: only a true switch is on, and a zoom outside 1 to 3 is no zoom');
+  // Crop (#reader-crop): a box of fractions of the page; read through readCrop, dragged and slid within the page.
+  const cropped = readPrefs({ prefs: { crop: { x: 0.1, y: 0.05, w: 0.8, h: 0.9 } } }).crop;
+  check(cropped?.w === 0.8 && readPrefs({ prefs: { crop: { x: 0.5, y: 0, w: 0.9, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: { x: 0, y: 0, w: 1, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: 'box' } }).crop === null, 'a crop is a box on the page; one off the page, too small or whole reads as no crop');
+  const whole = { x: 0, y: 0, w: 1, h: 1 };
+  const dr = dragCrop({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 'r', 2, 0);
+  check(Math.abs(dr.x - 0.1) < 1e-9 && dr.x + dr.w <= 1 && dragCrop(whole, 'all', 0.5, 0).x <= 1e-9 && dragCrop({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 'tl', 9, 9).w >= 0.05, 'a drag moves its edges, stays on the page and keeps a minimum size');
+  const sh = scaleCrop({ x: 0.2, y: 0.2, w: 0.6, h: 0.6 }, -10), gr = scaleCrop({ x: 0.2, y: 0.2, w: 0.6, h: 0.6 }, 20);
+  check(Math.abs(sh.x - 0.3) < 1e-9 && Math.abs(sh.w - 0.4) < 1e-9 && gr.x === 0 && gr.w === 1 && JSON.stringify(scaleCrop(whole, 0)) === JSON.stringify(whole), 'the slider takes in and lets out every side from its base, within the page');
   // Bookmarks (#reader-bookmarks): one a page, in page order, named by the player.
   const bm = withBookmark(withBookmark(withBookmark([], 7, '  Trio  '), 2, 'Letter B'), 7, 'Coda');
   check(JSON.stringify(bm) === JSON.stringify([{ p: 2, n: 'Letter B' }, { p: 7, n: 'Coda' }]), 'a bookmark is a page and a name; a page has one, and they read in page order');

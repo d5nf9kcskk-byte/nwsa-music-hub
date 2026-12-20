@@ -14,7 +14,7 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf, type BarSpot, type ScreenBox,
   placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
+import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampPace } from './practice';
@@ -24,6 +24,7 @@ import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
+import { CropMode } from './CropMode';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
@@ -260,6 +261,13 @@ type Rubbed = Map<string, { id: string; s: Stroke; spill: Spill; b: MarkBox }>;
 /** The scale at zoom 1: the whole page, or, in a short wide area (or any wide one, with `wide` on), the page's width. */
 const fitScale = (pg: Size, box: Box, wide = false) =>
   box.w > box.h && (wide || box.h < SHORT_AREA) ? box.w / pg.width : Math.min(box.w / pg.width, box.h / pg.height);
+/** The automatic margin crop of page n, as fractions of the page (what Crop mode starts from). */
+async function autoCrop(doc: PDFDocumentProxy, n: number): Promise<PartCrop | null> {
+  const p = await doc.getPage(n);
+  const base = p.getViewport({ scale: 1 });
+  const b = await contentBox(p, base, []);
+  return b && { x: b.x / base.width, y: b.y / base.height, w: b.width / base.width, h: b.height / base.height };
+}
 /** Margin trim (#reader-view): the part of a page that has anything printed on it, in PDF points, with a little air.
  *  Found on a small drawing of the page; a row or column needs two dark dots to count, so a speck of scanner dust
  *  does not hold a margin open. null: nothing to trim (a blank page, or a scan dark to its edges).
@@ -803,7 +811,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const seat = seatFor(marks, onPart);
   const pen = penOn(onPart);
   const view =(onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
-  const { trim, wide } = view;
+  const { trim, wide, crop } = view;
   /** Score view: two pages side by side, only while the page area is wider than tall. */
   const spread = view.two && box.w > box.h;
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
@@ -942,6 +950,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Concert mode: page turns and the Pencil work. No finger drawing, no zoom,
   // no menus, no prompts; a lock in the corner, and "Unlock" behind one tap.
   const [concert, setConcert] = useState(false);
+  /** Crop mode is open (#reader-crop). */
+  const [cropping, setCropping] = useState(false);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
   const [barsOff, setBarsOff] = useState(false);
   /** Whether the page on screen scrolls further up or down: a page arrow is faded only when it has nowhere to go (#reader-arrows). */
@@ -1573,7 +1583,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const tasks: RenderTask[] = [];
     let dead = false;
     const refOf = (n: number) => (marks ? pageRef(marks.parts, n) : null);
-    const geo = `${box.w}x${box.h}|${zoom}|${trim}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
+    const geo = `${box.w}x${box.h}|${zoom}|${trim}|${JSON.stringify(crop)}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
     const kept = viewCache.current;
     if (kept.doc !== doc || kept.geo !== geo) {
       for (const d of kept.views.values()) d.c.width = d.c.height = 0;
@@ -1591,6 +1601,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const base = p.getViewport({ scale: 1 });
         // With the margins trimmed, `size` is the printed part of the page and `cut` its corner.
         const cutOf = async (q: PDFPageProxy, m: number, full: Size) => {
+          if (crop) return cropPoints(crop, full);
           if (!trim) return null;
           if (!boxes.current.has(m)) boxes.current.set(m, await contentBox(q, full, tasks));
           return boxes.current.get(m) ?? null;
@@ -1742,7 +1753,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     })().catch(() => { /* cancelled by a newer turn or zoom */ });
     if (hit) canvas.dataset.waitMs = '0';
     return () => { dead = true; for (const t of tasks) t.cancel(); };
-  }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, wide, spread]);
+  }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread]);
   // Another part's pages have other boxes, and its kept pages go with it.
   useEffect(() => { boxes.current.clear(); }, [doc]);
   useEffect(() => () => { for (const d of viewCache.current.views.values()) d.c.width = d.c.height = 0; viewCache.current.views.clear(); }, []);
@@ -3071,7 +3082,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {onPart && <>
                 <Row Icon={Crop} word="Edition" open={menuOpen === 'edition'} onClick={() => setMenuOpen(menuOpen === 'edition' ? null : 'edition')} />
                 {menuOpen === 'edition' && <div className="dir-part-reader-sub">
-                  <Row word="Crop" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
+                  <Row word="Crop" onClick={() => { closeSheet(); setCropping(true); }} />
+                  <Row word="Trim margins" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
                 </div>}
               </>}
               <Row Icon={ChevronsRight} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
@@ -3370,6 +3382,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <span className="dir-sr" style={SR} role="status">{said}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
+      {cropping && doc && onPart && (
+        <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
+          onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
+      )}
       {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
         <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} />
       )}

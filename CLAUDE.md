@@ -1968,6 +1968,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   chunk. Nothing is deleted, and the office's Music Library button is
   unchanged. Showing it again is that one word, pinned in
   `library.selfcheck.ts`.
+  **Crop mode** (#reader-crop; `CropMode.tsx`): Edition > Crop opens Newzik's full-screen box, saved per part as `PartPrefs.crop` (fractions of the page) and cut from every page the way the margin trim is, so marks stay on the paper; Reset removes it, Trim margins stays a separate switch.
   **The reader is Newzik's** (#reader-newzik; Grant, 2026-12-20: "Match
   Newzik exactly, but keep Save and Print at top"). This REPLACED the groups
   of #reader-groups (View, Turns, Practice at the foot) and the rule that
