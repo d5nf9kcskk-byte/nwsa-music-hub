@@ -14,8 +14,36 @@
  * at scale 1 (the keyboard is up), and removed otherwise, so desktop, Android
  * (whose keyboard does resize the layout viewport) and a pinch-zoom see the
  * CSS fallbacks, which are exactly the old values.
+ *
+ * Stuck keyboard (#keyboard-stuck, Grant 2026-12-20): iOS can put the
+ * keyboard away while a Home Screen app is in the background and send no
+ * visualViewport event when it comes back, so the keyboard-sized values
+ * stayed and every drawer ended mid-screen over a blank band. So the keyboard
+ * counts as up only while a field that takes typing has focus (`keyboardUp`),
+ * and the box is measured again on focus changes, on return to the app
+ * (`visibilitychange`, `pageshow`) and on a window resize, not only on
+ * visualViewport events.
  */
 const FOCUSABLE = 'input, textarea, select, [contenteditable="true"]';
+// Inputs that raise nothing from the bottom of the screen. A <select> stays
+// in: an iPhone picker wheel shortens the visible box as a keyboard does.
+const NO_KEYBOARD = /^(checkbox|radio|button|submit|reset|range|color|file|hidden|image)$/;
+
+/** Is the on-screen keyboard up? Pure, for keyboardViewport.selfcheck.ts. */
+export function keyboardUp(
+  vv: { height: number; scale: number },
+  layoutHeight: number,
+  active: { tagName: string; type?: string; isContentEditable?: boolean; readOnly?: boolean } | null,
+  hidden = false,
+): boolean {
+  if (hidden || !active) return false;
+  const tag = active.tagName.toUpperCase();
+  const typing = tag === 'TEXTAREA' || tag === 'SELECT'
+    || (tag === 'INPUT' && !NO_KEYBOARD.test((active.type ?? '').toLowerCase()))
+    || !!active.isContentEditable;
+  if (!typing || active.readOnly) return false;
+  return Math.abs(vv.scale - 1) < 0.01 && vv.height < layoutHeight - 1;
+}
 
 export function initKeyboardViewport() {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
@@ -38,7 +66,8 @@ export function initKeyboardViewport() {
     // Against clientHeight (the layout viewport), never innerHeight: iOS
     // reports innerHeight as the VISIBLE height, so it shrinks with the
     // keyboard and the two never differ (measured, iOS 27 Simulator).
-    const shrunk = Math.abs(vv.scale - 1) < 0.01 && vv.height < document.documentElement.clientHeight - 1;
+    const shrunk = keyboardUp(vv, document.documentElement.clientHeight,
+      document.activeElement as HTMLInputElement | null, document.visibilityState === 'hidden');
     if (shrunk) {
       root.setProperty('--vv-top', `${vv.offsetTop}px`);
       root.setProperty('--vv-h', `${vv.height}px`);
@@ -66,4 +95,12 @@ export function initKeyboardViewport() {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(apply); };
   vv.addEventListener('resize', schedule);
   vv.addEventListener('scroll', schedule);
+  // Events that may come with no visualViewport event at all (#keyboard-stuck).
+  window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  // After focus moves the frame runs with the new field focused, so going
+  // from one field to the next does not drop the keyboard values between.
+  document.addEventListener('focusin', schedule);
+  document.addEventListener('focusout', schedule);
 }
