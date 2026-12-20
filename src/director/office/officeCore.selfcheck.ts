@@ -110,7 +110,7 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   // time (it meets the count of the day it goes out on); a time that has
   // passed, or none, keeps Schedule off; the request carries the time.
   assert(/const timeOk = !later \|\| \(sendAt !== undefined && sendAt > tick\);/.test(view) && /sendAt: at,/.test(view)
-    && /<SendWhen later=\{later\}/.test(view) && /\.\.\.\(req\.sendAt \? \{ sendAt: req\.sendAt \} : \{\}\)/.test(hook),
+    && /<SendWhen verb="Send" later=\{later\}/.test(view) && /\.\.\.\(req\.sendAt \? \{ sendAt: req\.sendAt \} : \{\}\)/.test(hook),
     'Write can send later, at a time still to come, and the request says when');
   // Only where the server's sweep is deployed: it needs Cloud Scheduler (#385),
   // so without features.sendLater there is no Later, and no draft brings one back.

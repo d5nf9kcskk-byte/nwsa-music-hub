@@ -439,19 +439,26 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 }
 .dir-schedule-check.checked { background: #fff; color: var(--dir-blue); border-color: #fff; }
 
-/* Send later + Take down (#send-later, WhenFields.tsx): one card, a row of
- * chips per question, the date and time only when asked for. The take-down
- * presets share a row and "Pick a date and time" takes the row under them,
- * so it reads the same at 320px and on a laptop. */
-.dir-when { display: grid; gap: 14px; }
-.dir-when-row { display: grid; gap: 6px; min-width: 0; }
-.dir-when-row > .dir-label { margin: 0; }
-.dir-when .dir-segment-btn { min-height: 40px; padding: 0 6px; font-size: 14px; }
-.dir-segment.dir-when-down { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.dir-when-down .dir-when-wide { grid-column: 1 / -1; }
-.dir-when-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Post later and expire (#send-later, WhenFields.tsx): ONE block (Grant,
+ * 2026-12-19). Tick rows with a line between them, a date and a time only
+ * when a row asks for them, and one sentence at the foot. A fieldset, so its
+ * legend is floated inside the card rather than drawn on its border. */
+.dir-when { margin: 0; min-width: 0; padding: 12px; display: grid; gap: 0; }
+.dir-when > legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; }
+.dir-when > legend + * { clear: both; }
+.dir-when .tick-row { padding: 8px 4px; font-size: 15px; }
+.dir-when-group + .dir-when-group { border-top: 1px solid var(--glass-line, color-mix(in srgb, currentColor 18%, transparent)); }
+.dir-when-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 0 10px; }
 .dir-when-pick .dir-input { min-width: 0; padding-inline: 10px; }
-.dir-when-summary { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; color: var(--dir-text); }
+.dir-when-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 10px; font-size: 13px; color: var(--dir-text-muted); }
+/* Under its row's box on a wide screen; full width on a phone, where the
+ * date and the time need every pixel. */
+@media (min-width: 600px) { .dir-when-pick, .dir-when-quick { padding-left: 34px; } }
+.dir-when-chip {
+  min-height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer;
+  border: 1px solid var(--glass-line, var(--dir-border)); background: transparent; color: var(--dir-text);
+}
+.dir-when-summary { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 13px; color: var(--dir-text); }
 .dir-when-summary svg { flex: none; margin-top: 2px; color: var(--dir-text-muted); }
 
 /* Lesson badge on take-roll cards (partial pull-out window) */

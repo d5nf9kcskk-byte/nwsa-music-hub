@@ -41,13 +41,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     id: '2026-12-19-send-later',
     ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
     date: '2026-12-19',
-    title: 'Send later, and take down on time',
+    title: 'Post later, and expire on time',
     audience: 'staff',
     expires: '2027-01-18',
     bullets: [
-      'An announcement can go up later: under Send, choose Later and pick the day and time.',
-      'It can also come down by itself: after 1 day, 3 days or 1 week, or at a date and time you pick under Take down.',
-      ...(__ORG_PERSONNEL__ && ORG.features.sendLater ? ['Write to players can send later too. A message waiting to go out shows as Scheduled under Sent, with a Cancel button.'] : []),
+      'An announcement has one When block. Tick Post later and pick the day and time it goes up.',
+      'Tick Expire post and pick when it comes down, or tap Up for 1 day, 3 days or 1 week.',
+      ...(__ORG_PERSONNEL__ && ORG.features.sendLater ? ['Write to players can send later too: tick Send later. A message waiting to go out shows as Scheduled under Sent, with a Cancel button.'] : []),
     ],
   },
   // Drafts (#drafts; Grant, 2026-12-19, after an announcement vanished mid-sentence). Both orgs.

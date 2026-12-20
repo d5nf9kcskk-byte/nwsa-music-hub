@@ -4534,24 +4534,29 @@ none of yours. Not Firestore: an `announcements` doc is a published post.
   value is saved there as UTF-16 whenever the page pushes a history entry.
 - `drafts.selfcheck.ts` pins the store and both screens.
 
-## Send later and take down (Dec 2026, #send-later)
+## Post later and expire (Dec 2026, #send-later)
 
 Grant, 2026-12-19: announcements and messages to players can be set to send
-later, and announcements to come down after a set time or at a date and time.
-One "When" card (`src/director/components/WhenFields.tsx`): Send Now / Later,
-and Take down Never / 1 day / 3 days / 1 week / Pick a date and time, with one
-plain sentence under it. `src/shared/whenPick.ts` is the one reading of it,
-pinned by `whenPick.selfcheck.ts`.
+later, and announcements to expire after a set time or at a date and time.
+"The post time and expire time should be in the same block." ONE block
+(`src/director/components/WhenFields.tsx`, a fieldset of tick rows): "Post
+now" (ticked) or "Post later" with a date and a time, then "Expire post",
+unticked, with a date and a time when ticked and "Up for 1 day / 3 days /
+1 week" quick fills. One plain sentence under it. Write to players uses the
+same rows ("Send now", "Send later"). Do not split it into two sections
+again. Another option (a checkbox) joins the block as one more child.
+`src/shared/whenPick.ts` is the one reading of the times, pinned with the
+block's shape by `whenPick.selfcheck.ts`.
 
 - **Typed times are the ORG's clock** (`ORG.timezone`, through `zonedEpoch`),
   never the device's; a device elsewhere sees the zone named. This changed
   "Send later" on announcements, which read the device's clock before.
-- **Take down is `Announcement.expiresAt`, an exact moment** (epoch ms). A
-  preset counts from when the post goes up, worked out at the press. The older
+- **Expire post is `Announcement.expiresAt`, an exact moment** (epoch ms). An
+  "Up for" fill counts from when the post goes up. The older
   date-only `expiresOn` is still read and still written by Change a Day's
   banners and the Hub tools. `isExpired()` is the ONE test, either field takes
   a post down, and every reader goes through it (`visibleAnnouncements`, the
-  read-aloud board, the urgent relay's stale check). A form whose take-down was
+  read-aloud board, the urgent relay's stale check). A form whose expiry was
   not touched writes neither field; one that was writes `expiresAt` and clears
   `expiresOn`. A rewritten change banner clears `expiresAt` (its day is its one
   take-down), in `announceChange` and `hub-calendar.mjs` alike.

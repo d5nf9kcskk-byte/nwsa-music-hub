@@ -12,9 +12,8 @@ import { zonedEpoch } from './concertCheckin.ts';
 
 const DAY = 86_400_000;
 
-/** How a post comes down: never, a set time after it goes up, or at a typed moment. */
-export type TakeDown = 'never' | '1d' | '3d' | '1w' | 'pick';
-export const TAKE_DOWN_PRESETS: { id: Exclude<TakeDown, 'never' | 'pick'>; label: string; ms: number }[] = [
+/** "Up for" quick fills beside Expire post: how long it stays up after it goes up. */
+export const TAKE_DOWN_PRESETS: { id: string; label: string; ms: number }[] = [
   { id: '1d', label: '1 day', ms: DAY },
   { id: '3d', label: '3 days', ms: 3 * DAY },
   { id: '1w', label: '1 week', ms: 7 * DAY },
@@ -44,14 +43,6 @@ export function momentOf(date: string, time: string, timeZone: string): number |
   if (!date || !time) return undefined;
   const ms = zonedEpoch(date, time, timeZone);
   return Number.isFinite(ms) ? ms : undefined;
-}
-
-/** When a post comes down. A preset counts from when it goes up (`upAt`). */
-export function takeDownAt(choice: TakeDown, upAt: number, date: string, time: string, timeZone: string): number | undefined {
-  if (choice === 'never') return undefined;
-  if (choice === 'pick') return momentOf(date, time, timeZone);
-  const preset = TAKE_DOWN_PRESETS.find(p => p.id === choice);
-  return preset ? upAt + preset.ms : undefined;
 }
 
 /** "Sun, Dec 20 at 8:00 AM" in the org's zone. `zone` adds "EST" for a

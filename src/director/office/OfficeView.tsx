@@ -250,7 +250,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
   const ready = subject.trim() && body.trim() && picked && reach.send > 0 && !tooMany && timeOk;
   const whenWords = !later ? 'Goes out when you press Send.'
     : sendAt === undefined ? 'Pick a date and time to send it.'
-    : sendAt <= tick ? 'That time has passed. Pick a later one, or choose Now.'
+    : sendAt <= tick ? 'That time has passed. Pick a later one, or tick Send now.'
     : `Goes out ${fmtWhen(sendAt, TZ, deviceElsewhere(TZ))}. You can cancel it under Sent until then. If the day's emails are used up at that time, nothing is sent and Sent says so.`;
 
   async function go() {
@@ -333,7 +333,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       {tooMany && <p role="alert" className="off-hint off-warn">This message needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today, so it cannot be sent today. Write to fewer players, {CAN_LATER ? 'send it later, ' : ''}or send it from your own email.</p>}
       {CAN_LATER && (
         <WhenCard summary={whenWords}>
-          <SendWhen later={later} date={sendDate} time={sendTime} onLater={setLater}
+          <SendWhen verb="Send" later={later} date={sendDate} time={sendTime} onLater={setLater}
             onDate={v => { setSendDate(v); setTouched(true); }} onTime={v => { setSendTime(v); setTouched(true); }} />
         </WhenCard>
       )}

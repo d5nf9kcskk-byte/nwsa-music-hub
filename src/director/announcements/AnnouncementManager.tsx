@@ -29,10 +29,10 @@ import { formChanged } from '../schedule/formGuards';
 import { listDrafts, getDraft, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
 import { draftAge } from '../assignments/assignmentDraft';
 import { DraftsList } from '../components/DraftsList';
-import { WhenCard, SendWhen, TakeDownWhen } from '../components/WhenFields';
+import { WhenCard, SendWhen, ExpireWhen } from '../components/WhenFields';
 import { ORG } from '../../org';
 import {
-  deviceElsewhere, endOfNextDay, fmtWhen, momentOf, takeDownAt, tomorrowMorning, wallClock, type TakeDown,
+  deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
 } from '../../shared/whenPick';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -47,12 +47,12 @@ interface AnnFields {
   images: Attachment[];
   files: Attachment[];
   priority: 'info' | 'important' | 'urgent';
-  /** Send: Now (off) or Later, on a date and time in the org's zone. */
+  /** Post now (off) or Post later, on a date and time in the org's zone. */
   scheduleOn: boolean;
   publishDate: string;
   publishTime: string;
-  /** Take down (#send-later): never, a preset after it goes up, or a picked moment. */
-  takeDown: TakeDown;
+  /** Expire post (#send-later): off, or a date and time in the org's zone. */
+  expireOn: boolean;
   downDate: string;
   downTime: string;
 }
@@ -85,17 +85,17 @@ function fieldsOf(a: Announcement | null): AnnFields {
     scheduleOn: !!up,
     publishDate: up?.date ?? '',
     publishTime: up?.time ?? '',
-    takeDown: down ? 'pick' : 'never',
+    expireOn: !!down,
     downDate: down?.date ?? '',
     downTime: down?.time ?? '',
   };
 }
 
-/** A draft kept before take-down existed held a "Hide after" date. */
+/** A draft kept before Expire post existed held a "Hide after" date. */
 function upgradeFields(f: AnnFields & { expiresOn?: string }): AnnFields {
   const { expiresOn, ...rest } = f;
-  if (rest.takeDown) return rest;
-  return { ...rest, takeDown: expiresOn ? 'pick' : 'never', downDate: expiresOn ?? '', downTime: expiresOn ? '23:59' : '' };
+  if (typeof rest.expireOn === 'boolean') return rest;
+  return { ...rest, expireOn: !!expiresOn, downDate: expiresOn ?? '', downTime: expiresOn ? '23:59' : '' };
 }
 
 interface Props {
@@ -315,7 +315,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                       <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
                     )}
                     {ensembleName(a.ensembleId)}
-                    {a.expiresAt ? ` · ${a.expiresAt > now ? 'comes down' : 'came down'} ${fmtWhen(a.expiresAt, TZ)}`
+                    {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
                       : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                     {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
@@ -429,8 +429,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [publishDate, setPublishDate] = useState(start.publishDate);
   const [publishTime, setPublishTime] = useState(start.publishTime);
   const [scheduleOn, setScheduleOn] = useState(start.scheduleOn);
-  // Take down: never, a preset after it goes up, or a picked date and time.
-  const [takeDown, setTakeDown] = useState<TakeDown>(start.takeDown);
+  // Expire post: off, or a date and time ("Up for" fills them in).
+  const [expireOn, setExpireOn] = useState(start.expireOn);
   const [downDate, setDownDate] = useState(start.downDate);
   const [downTime, setDownTime] = useState(start.downTime);
   const [saving, setSaving] = useState(false);
@@ -458,13 +458,14 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const scheduledPreview = publishAtValue();
   const nowTick = useMinuteTick();
   const isScheduling = !!scheduledPreview && scheduledPreview > nowTick;
-  // When it goes up and comes down, for the card's sentence and the save.
+  // When it goes up and expires, for the card's sentence and the save.
   const upAt = isScheduling && scheduledPreview ? scheduledPreview : nowTick;
-  const downAt = takeDownAt(takeDown, upAt, downDate, downTime, TZ);
-  const downChanged = takeDown !== base.takeDown || downDate !== base.downDate || downTime !== base.downTime;
-  function pickTakeDown(c: TakeDown) {
-    setTakeDown(c);
-    if (c === 'pick' && !downDate) {
+  const downAt = expireOn ? momentOf(downDate, downTime, TZ) : undefined;
+  const downChanged = expireOn !== base.expireOn || downDate !== base.downDate || downTime !== base.downTime;
+  /** Ticking "Expire post" starts on the end of the day after it goes up. */
+  function tickExpire(on: boolean) {
+    setExpireOn(on);
+    if (on && !downDate) {
       const d = endOfNextDay(upAt, TZ);
       setDownDate(d.date);
       setDownTime(d.time);
@@ -473,15 +474,21 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const zone = deviceElsewhere(TZ);
   // A post already showing is up: its words say so, not "when you post it".
   const isUp = !!announcement && !(announcement.publishAt && announcement.publishAt > nowTick);
-  const upWords = scheduleOn && scheduledPreview === undefined ? 'Pick a date and time to send it.'
+  const upWords = scheduleOn && scheduledPreview === undefined ? 'Pick a date and time to post it.'
     : isScheduling && scheduledPreview ? `Goes up ${fmtWhen(scheduledPreview, TZ, zone)}.`
     : isUp ? 'Up now.'
     : scheduleOn ? 'That time has passed, so it goes up when you post it.'
     : 'Goes up when you post it.';
-  const downWords = takeDown === 'never' ? 'Stays up until you archive or delete it.'
-    : downAt === undefined ? 'Pick a date and time to take it down.'
-    : downAt <= upAt ? (downChanged ? 'That is before it goes up. Pick a later time.' : 'Already down.')
-    : `Comes down ${fmtWhen(downAt, TZ, zone)}.`;
+  /** "Up for 1 day": the expire date and time that many days after it goes up. */
+  function upFor(ms: number) {
+    const d = wallClock(upAt + ms, TZ);
+    setDownDate(d.date);
+    setDownTime(d.time);
+  }
+  const downWords = !expireOn ? 'Stays up until you archive or delete it.'
+    : downAt === undefined ? 'Pick a date and time for it to expire.'
+    : downAt <= upAt ? (downChanged ? 'That is before it goes up. Pick a later time.' : 'Already expired.')
+    : `Expires ${fmtWhen(downAt, TZ, zone)}.`;
   const relayWords = !__ORG_PERSONNEL__ && isScheduling && priority === 'urgent'
     ? ' The urgent alert goes out then, the next time a director has the Hub open.' : '';
 
@@ -490,7 +497,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // list on the Announcements screen carries on from it. A form put back to
   // the post as saved keeps no draft. One draft per posted announcement
   // (`edit-<id>`), a new id for each new one.
-  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, scheduleOn, publishDate, publishTime, takeDown, downDate, downTime };
+  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, scheduleOn, publishDate, publishTime, expireOn, downDate, downTime };
   const dirty = formChanged(draftFields, base);
   const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
   const editId = announcement?.id;
@@ -504,7 +511,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // Escape, Back, ×, a tap outside and the footer's Back go through `leave`.
   // With the draft kept there is nothing to ask; without a signed-in address
   // to keep it under, every way out still asks first.
-  const fields = { title, body, ensembleId, pinned, links, images, files, priority, publishAt: scheduledPreview, takeDown, downDate, downTime };
+  const fields = { title, body, ensembleId, pinned, links, images, files, priority, publishAt: scheduledPreview, expireOn, downDate, downTime };
   const [opened] = useState(fields);
   const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
@@ -516,22 +523,22 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       return;
     }
     if (scheduleOn && scheduledPreview === undefined) {
-      setSaveError('Pick a date and time to send it, or choose Now.');
+      setSaveError('Pick a date and time to post it, or tick Post now.');
       return;
     }
-    // When it comes down is worked out from the moment it goes up, at the
-    // press, so "1 day" is a day from now (or from the send time).
+    // The expire time must come after the moment it goes up: now, or the
+    // post-later time.
     const postedAt = Date.now();
     const goesUp = scheduledPreview && scheduledPreview > postedAt ? scheduledPreview : postedAt;
-    const comesDown = takeDownAt(takeDown, goesUp, downDate, downTime, TZ);
-    if (downChanged && takeDown === 'pick' && comesDown === undefined) {
-      setSaveError('Pick a date and time to take it down, or choose Never.');
+    const comesDown = expireOn ? momentOf(downDate, downTime, TZ) : undefined;
+    if (downChanged && expireOn && comesDown === undefined) {
+      setSaveError('Pick a date and time for it to expire, or untick Expire post.');
       return;
     }
-    // A post that comes down before it goes up would never show anywhere:
+    // A post that expires before it goes up would never show anywhere:
     // catch the crossed times instead of saving a ghost.
     if (downChanged && comesDown !== undefined && comesDown <= goesUp) {
-      setSaveError('It would come down before it goes up. Pick a later take-down time.');
+      setSaveError('It would expire before it goes up. Pick a later expire time.');
       return;
     }
     setSaving(true);
@@ -548,7 +555,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
         links: links.length ? links.slice(0, MAX_ANNOUNCEMENT_LINKS) : undefined,
         images: images.length ? images.slice(0, MAX_ANNOUNCEMENT_IMAGES) : undefined,
         files: files.length ? files.slice(0, MAX_ANNOUNCEMENT_FILES) : undefined,
-        // Untouched, an older post keeps the take-down it has (an older
+        // Untouched, an older post keeps the expiry it has (an older
         // `expiresOn` stays as written). Set here, the exact moment replaces it.
         ...(downChanged ? { expiresAt: comesDown, expiresOn: undefined } : {}),
         publishAt: scheduledPreview,
@@ -743,12 +750,12 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
 
           <WhenCard summary={`${upWords} ${downWords}${relayWords}`}>
             <SendWhen
-              later={scheduleOn} date={publishDate} time={publishTime}
+              verb="Post" later={scheduleOn} date={publishDate} time={publishTime}
               onLater={setLater} onDate={setPublishDate} onTime={setPublishTime}
             />
-            <TakeDownWhen
-              choice={takeDown} date={downDate} time={downTime}
-              onChoice={pickTakeDown} onDate={setDownDate} onTime={setDownTime}
+            <ExpireWhen
+              on={expireOn} date={downDate} time={downTime}
+              onOn={tickExpire} onDate={setDownDate} onTime={setDownTime} onUpFor={upFor}
             />
           </WhenCard>
 
