@@ -15,6 +15,7 @@ import { fmtLongDate } from '../../shared/dates';
 import { todayStr, formatTimeRange, takesRoll } from '../utils';
 import { ABSENCE_CATEGORY_LABEL, type PlannedAbsence } from '../types';
 import '../messages/messages.css';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Requests (#requests): every request a student sends a director, in ONE list
@@ -114,7 +115,7 @@ export function RequestsView() {
         <label className="dir-msg-meta" htmlFor={`note-${id}`} style={{ display: 'block' }}>
           {emailTo ? `Your note is emailed to ${emailTo}.` : 'No email on this request, so the student will not see your note. It stays here as the record.'}
         </label>
-        <textarea id={`note-${id}`} className="dir-input" rows={3} maxLength={1000} value={note}
+        <GrowTextarea id={`note-${id}`} className="dir-input" rows={3} maxLength={1000} value={note}
           onChange={e => setNote(e.target.value)} placeholder="Why not, and what they should do instead"
           style={{ width: '100%', marginBottom: 8 }} autoFocus />
         <div className="dir-msg-actions">

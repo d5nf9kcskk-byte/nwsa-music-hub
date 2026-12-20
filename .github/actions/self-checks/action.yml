@@ -1107,3 +1107,10 @@ runs:
     - name: Drafts self-check
       run: node src/director/drafts.selfcheck.ts
       shell: bash
+
+    # Text boxes (#grow-boxes): every textarea is a GrowTextarea, grows with
+    # its text to 75% of the visible screen and then scrolls, fits above an
+    # on-screen keyboard (the visual viewport), and keeps its drag corner.
+    - name: Grow boxes self-check
+      run: npx tsx src/shared/growBox.selfcheck.ts
+      shell: bash

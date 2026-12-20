@@ -45,6 +45,7 @@ import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipme
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { schoolTally } from '../../shared/equipmentRoster';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -1217,7 +1218,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 <label className="dir-label">Percussion</label>
                 {form.equipment?.percussion !== undefined ? (
                   <>
-                    <textarea
+                    <GrowTextarea
                       className="dir-input"
                       rows={5}
                       value={form.equipment.percussion.join('\n')}

@@ -13,6 +13,7 @@ import type { DirNavigate } from '../types-nav';
 import { lastFirst } from '../../shared/personName';
 import { partRequestConcert } from '../personnel/concertRoster';
 import '../messages/messages.css';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Requests in a personnel org (#member-requests): what players asked the
@@ -102,7 +103,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
                   {box === 'declined' ? 'Your note is sent to the player in their Hub messages.' : 'Optional note. The answer is sent to the player in their Hub messages.'}
                   {box === 'approved' && r.kind === 'part' && ' Approving does not post a part: assign it in Personnel, under the concert’s Parts.'}
                 </label>
-                <textarea id={`note-${r.id}`} className="dir-input" rows={3} maxLength={1000} value={note}
+                <GrowTextarea id={`note-${r.id}`} className="dir-input" rows={3} maxLength={1000} value={note}
                   onChange={e => { setNote(e.target.value); setTaxId(false); }} autoFocus style={{ width: '100%', marginBottom: 8 }}
                   placeholder={box === 'declined' ? 'Why not, and what to do instead' : 'Anything they should know'} />
                 {taxId && <p role="alert" className="dir-msg-meta" style={{ color: 'var(--dir-danger)' }}>{TAX_ID_WORDS}</p>}
