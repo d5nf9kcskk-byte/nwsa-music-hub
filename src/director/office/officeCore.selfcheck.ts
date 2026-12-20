@@ -77,7 +77,7 @@ const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 // Every box whose words are kept (thread, broadcast, request, the answer to one) refuses one on submit.
 assert(/if \(hasTaxId\(text\)\)/.test(src('./ThreadPanel.tsx')), 'the message box refuses a tax number');
 assert(/if \(hasTaxId\(`\$\{subject\}\\n\$\{body\}`\)\)/.test(src('./OfficeView.tsx')), 'Write to players refuses a tax number in the subject or body');
-assert(/if \(hasTaxId\(note\)\)/.test(src('../member/MemberRequests.tsx')), 'a player\'s request note refuses a tax number');
+assert(/if \(hasTaxId\(note\) \|\| hasTaxId\(more\)\)/.test(src('../member/MemberRequests.tsx')), 'a player\'s request note and "Anything else?" refuse a tax number');
 assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx')), 'the office\'s answer note refuses a tax number');
 
 // Write says how many emails are left today, from the function's own count
@@ -146,7 +146,7 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   const page = src('../member/MemberRequests.tsx');
   assert(/\{r\.status === 'pending' && !preview && \(\s*<button [^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(page)
     && /if \(!window\.confirm\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
-  assert(/if \(!issue && askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\('dupPiece'\); return; \}/.test(page),
+  assert(/if \(kind === 'part' && askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\('dupPiece'\); return; \}/.test(page),
     'a second sheet music request for a piece that already waits is refused before it is sent');
 }
 {

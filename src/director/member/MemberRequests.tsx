@@ -5,7 +5,7 @@ import { ChevronRight, Inbox, Send } from 'lucide-react';
 import { db } from '../firebase';
 import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
-import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
+import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
@@ -13,8 +13,11 @@ import type { CalendarEvent, RepertoirePiece } from '../types';
 /**
  * A player's requests to the office (#member-requests): ask for sheet music
  * for a piece on their concerts, or tell the office about a problem with the
- * app (#app-issue: the page they were on and what they saw, both required, and
- * a screenshot if they like). Each answer also arrives as a message from the
+ * app (#app-issue: the page they were on and what they saw, both required; a
+ * screenshot, whether it stops them, when it happened (the org's clock, filled
+ * with now) and whether it happened before, all optional), or something else
+ * (`other`: its box is the request, so it is required). Sheet music and app
+ * issues end in an optional "Anything else?" box. Each answer also arrives as a message from the
  * office. Time off is not asked here any more (Grant, 2026-12-19); an older
  * time-off request still shows and can be withdrawn while it waits. `preview`
  * (staff Musician view) shows the list and no form: it writes nothing. A
@@ -54,7 +57,12 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   onOpen: (to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) => void;
   opening: string; openingWord: string; partError: ReactNode;
 }) {
-  const [kind, setKind] = useState<'part' | 'appIssue'>('part');
+  const [kind, setKind] = useState<'part' | 'appIssue' | 'other'>('part');
+  const [blocking, setBlocking] = useState<NewMemberRequest['blocking']>();
+  const [often, setOften] = useState<NewMemberRequest['often']>();
+  const nowHere = () => { const c = orgClock(ORG.timezone); return `${c.today}T${c.now}`; };
+  const [happenedAt, setHappenedAt] = useState(nowHere);
+  const [more, setMore] = useState('');
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
   const [shot, setShot] = useState<File | null>(null);
@@ -65,8 +73,10 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   const pieceIds = new Set(calls.flatMap(e => e.pieceIds ?? []));
   const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
   const issue = kind === 'appIssue';
-  const options = issue ? ISSUE_PAGES.map(p => ({ id: p, label: p })) : myPieces.map(p => ({ id: p.id, label: p.title }));
-  const chosen = options.find(o => o.id === pick);
+  const other = kind === 'other';
+  const options = issue ? ISSUE_PAGES.map(p => ({ id: p, label: p })) : other ? [] : myPieces.map(p => ({ id: p.id, label: p.title }));
+  // Something else has no choice to make: its box is the whole request.
+  const chosen = other ? { id: 'other', label: KIND_WORD.other } : options.find(o => o.id === pick);
   // Both kinds need their choice and their words.
   const ready = !!chosen && !!note.trim();
 
@@ -77,18 +87,20 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
 
   async function submit() {
     if (!chosen) return;
-    if (!issue && askedAlready(requests, kind, chosen.id)) { setSent('dupPiece'); return; }
+    if (kind === 'part' && askedAlready(requests, kind, chosen.id)) { setSent('dupPiece'); return; }
     // A request is kept until the after-concert cleanup; a tax number never goes in one.
-    if (hasTaxId(note)) { setSent('taxId'); return; }
+    if (hasTaxId(note) || hasTaxId(more)) { setSent('taxId'); return; }
     setSending(true);
-    const was = { kind, pick, note };
+    const was = { kind, pick, note, more };
     // A request that waited on this device and was refused later comes back into the form.
-    const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setSent('late'); };
-    const { result, shotSent } = await send({ kind, label: chosen.label, note, ...(issue ? {} : { pieceId: chosen.id }) }, onLate, issue ? shot : null)
+    const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setMore(was.more); setSent('late'); };
+    const req: NewMemberRequest = { kind, label: chosen.label, note, ...(other ? {} : { more }),
+      ...(issue ? { blocking, often, happenedAt } : kind === 'part' ? { pieceId: chosen.id } : {}) };
+    const { result, shotSent } = await send(req, onLate, issue ? shot : null)
       .catch(() => ({ result: 'failed' as SendResult, shotSent: false }));
     setSending(false);
     if (result === 'sent' || result === 'queued') {
-      setPick(''); setNote(''); setShot(null);
+      setPick(''); setNote(''); setShot(null); setMore(''); setBlocking(undefined); setOften(undefined); setHappenedAt(nowHere());
       if (shotInput.current) shotInput.current.value = '';
     }
     setSent(issue && shot && (result === 'sent' || result === 'queued') && !shotSent ? 'noShot' : result);
@@ -129,26 +141,54 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
       {!preview && (
         <div style={{ marginBottom: 12 }}>
           <div role="group" aria-label="What is it about" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-            {(['part', 'appIssue'] as const).map(k => (
+            {(['part', 'appIssue', 'other'] as const).map(k => (
               <button key={k} aria-pressed={kind === k} className={`dir-tool-btn${kind === k ? ' active' : ''}`} style={{ minHeight: 44 }}
-                onClick={() => { setKind(k); setPick(''); setSent(null); }}>
-                {k === 'part' ? 'Sheet music' : 'Issues with the app'}
+                onClick={() => { setKind(k); setPick(''); setSent(null); if (k === 'appIssue') setHappenedAt(nowHere()); }}>
+                {k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}
               </button>
             ))}
           </div>
-          {options.length === 0 ? (
+          {options.length === 0 && !other ? (
             <p style={mutedStyle}>No pieces on your coming calls yet.</p>
           ) : (
             <>
-              <label htmlFor="m-req-pick" style={mutedStyle}>{issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
-              <select id="m-req-pick" className="dir-input" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
-                <option value="">Choose…</option>
-                {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
-              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : 'What do you need?'}</label>
-              <textarea id="m-req-note" className="dir-input" rows={issue ? 5 : 3} maxLength={1000} style={field} value={note} required={issue}
+              {!other && (
+                <>
+                  <label htmlFor="m-req-pick" style={mutedStyle}>{issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
+                  <select id="m-req-pick" className="dir-input" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
+                    <option value="">Choose…</option>
+                    {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                </>
+              )}
+              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : 'What do you need?'}</label>
+              <textarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
-                placeholder={issue ? 'For example: I tapped my part and the page stayed white' : 'For example: a clean copy, the second part, a bowed copy'} />
+                placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : 'For example: a clean copy, the second part, a bowed copy'} />
+              {issue && (
+                <>
+                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                    <legend style={mutedStyle}>Is this stopping you from doing something? (optional)</legend>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {(['yes', 'no'] as const).map(v => (
+                        <button key={v} type="button" aria-pressed={blocking === v} className={`dir-tool-btn${blocking === v ? ' active' : ''}`} style={{ minHeight: 44 }}
+                          onClick={() => setBlocking(blocking === v ? undefined : v)}>{v === 'yes' ? 'Yes' : 'No'}</button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label htmlFor="m-req-when" style={mutedStyle}>When did this happen? (optional)</label>
+                  <input id="m-req-when" type="datetime-local" className="dir-input" style={field} value={happenedAt} onChange={e => setHappenedAt(e.target.value)} />
+                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                    <legend style={mutedStyle}>Has this happened before? (optional)</legend>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {(['once', 'always'] as const).map(v => (
+                        <button key={v} type="button" aria-pressed={often === v} className={`dir-tool-btn${often === v ? ' active' : ''}`} style={{ minHeight: 44 }}
+                          onClick={() => setOften(often === v ? undefined : v)}>{v === 'once' ? 'Once' : 'Every time'}</button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
+              )}
               {issue && (
                 <>
                   <label htmlFor="m-req-shot" style={mutedStyle}>A screenshot of the problem (optional)</label>
@@ -157,6 +197,13 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                   {shot && <p style={{ ...mutedStyle, marginTop: -4 }}>{shot.name} <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }}
                     onClick={() => { setShot(null); if (shotInput.current) shotInput.current.value = ''; }}>Remove</button></p>}
                   <p style={mutedStyle}>The report also tells the office which version of the app you have, your browser and your screen size.</p>
+                </>
+              )}
+              {!other && (
+                <>
+                  <label htmlFor="m-req-more" style={mutedStyle}>Anything else? (optional)</label>
+                  <textarea id="m-req-more" className="dir-input" rows={2} maxLength={1000} style={field} value={more}
+                    onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
                 </>
               )}
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
@@ -179,7 +226,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
       {requests.length === 0 ? (
         <p style={mutedStyle}>{preview ? 'No requests from this player.' : 'You have not asked for anything yet.'}</p>
       ) : requests.map(r => {
-        const title = `${KIND_WORD[r.kind] ?? 'Request'}: ${r.label}`;
+        const title = r.kind === 'other' ? KIND_WORD.other : `${KIND_WORD[r.kind] ?? 'Request'}: ${r.label}`;
         // What the request is about, one tap away while it is still on the player's calls (Grant, 2026-12-19: tapping did nothing).
         const to = requestOpens(r, calls, rows, preview);
         const busy = to?.to === 'part' && rows.find(x => x.piece.id === to.pieceId)?.parts[0]?.path === opening;
@@ -190,9 +237,10 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
             {!to ? <span className="dir-member-req-title">{title}</span>
               : to.to === 'call' ? <Link className="dir-member-req-title dir-member-req-open" to={`/event/${to.eventId}`}><span>{title}</span>{go}</Link>
               : <button type="button" className="dir-member-req-title dir-member-req-open" disabled={busy} onClick={e => onOpen(to, e.currentTarget)}><span>{title}</span>{go}</button>}
-            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || (r.kind === 'appIssue' && r.status !== 'pending' ? 'Answered' : STATUS[r.status])}</span>
+            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || ((r.kind === 'appIssue' || r.kind === 'other') && r.status !== 'pending' ? 'Answered' : STATUS[r.status])}</span>
           </div>
           {r.note && <div style={mutedStyle}>{r.note}</div>}
+          {r.more && <div style={mutedStyle}>Also: {r.more}</div>}
           {r.decisionNote && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{r.decidedBy ? `${r.decidedBy}: ` : ''}{r.decisionNote}</div>}
           {r.status === 'pending' && !preview && (
             <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 6 }} onClick={() => void takeBack(r)}>Withdraw</button>

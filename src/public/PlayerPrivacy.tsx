@@ -37,8 +37,8 @@ export default function PlayerPrivacy() {
               <li>Your contracts and the payments made to you.</li>
               <li>Which calls you came to.</li>
               <li>Notes the office keeps to help book you.</li>
-              <li>Your messages with the office, the requests you send us (such as sheet music, or a problem with the app), and a record of the emails we send you.</li>
-              <li>When you report a problem with the app: the page you name, what you write, and a screenshot if you add one. The app adds its own version number, your browser and its version, your screen size, and whether you opened the Hub from your Home Screen.</li>
+              <li>Your messages with the office, the requests you send us (such as sheet music, a problem with the app, or something else), and a record of the emails we send you.</li>
+              <li>When you report a problem with the app: the page you name, what you write, and, if you give them, a screenshot, whether it is stopping you, when it happened, whether it happened before, and anything else you add. The app adds its own version number, your browser and its version, your screen size, and whether you opened the Hub from your Home Screen.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
               <li>Each time you open a part: which part, when, and the kind of device and browser it was opened on (for example "iPad, Safari 18"), so we can help when a part will not open.</li>

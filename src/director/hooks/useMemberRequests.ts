@@ -29,7 +29,7 @@ import type { CalendarEvent } from '../types';
  * Excused mark on that service's roll (`serviceAttendance`, the same doc the
  * Attendance sheet writes, id `eventId__personnelId`).
  */
-export type MemberRequestKind = 'timeOff' | 'part' | 'appIssue';
+export type MemberRequestKind = 'timeOff' | 'part' | 'appIssue' | 'other';
 export type MemberRequestStatus = 'pending' | 'approved' | 'declined';
 export interface MemberRequest {
   id: string;
@@ -58,11 +58,21 @@ export interface MemberRequest {
   homeScreen?: boolean;
   /** appIssue: a screenshot was chosen; it is at shotPath(id) once its upload finished. */
   shot?: boolean;
+  /** appIssue, optional: is it stopping them from doing something. 'yes' sorts it first for the office. */
+  blocking?: 'yes' | 'no';
+  /** appIssue, optional: when it happened, the org's own clock ("2026-12-19T19:30", ORG.timezone). */
+  happenedAt?: string;
+  /** appIssue, optional: once, or every time. */
+  often?: 'once' | 'always';
+  /** part and appIssue, optional: "Anything else?". */
+  more?: string;
 }
-export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note'>;
+export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note' | 'blocking' | 'happenedAt' | 'often' | 'more'>;
 
 /** The words for each kind, on the player's page and the office's. */
-export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue' };
+export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue', other: 'Something else' };
+/** An app issue that stops the player doing something: first in the office's list, and marked. */
+export const isBlocking = (r: Pick<MemberRequest, 'kind' | 'blocking' | 'status'>) => r.kind === 'appIssue' && r.blocking === 'yes' && r.status === 'pending';
 /** The pages a player can name in an app-issue report (#app-issue): the player page's sections, in its menu's order. */
 export const ISSUE_PAGES = [
   'Signing in', 'Next rehearsal', 'Coming up', 'My parts', 'Reading a part (the music reader)', 'From the office',
@@ -73,6 +83,8 @@ export const shotPath = (requestId: string) => `memberRequestShots/${requestId}/
 /** Screenshot limits, the same as storage.rules. */
 export const SHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 export const SHOT_MAX = 10 * 1024 * 1024;
+/** A `happenedAt` as stored (and as the rules accept it): a datetime-local value. */
+export const HAPPENED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /** The device facts an app-issue report carries, read here, never typed. */
 export function deviceFacts(): Pick<MemberRequest, 'appVersion' | 'agent' | 'screen' | 'homeScreen'> {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -125,8 +137,8 @@ export function useMemberRequests() {
     const decidedAt = Date.now();
     const decidedBy = (currentDirectorName() ?? 'The office').slice(0, 120); // the rules' ceiling
     const decisionNote = note.trim();
-    const what = r.kind === 'timeOff' ? `time off from ${about}` : r.kind === 'part' ? `the sheet music request for ${about}` : `your report about ${about}`;
-    const text = `${r.kind === 'appIssue' ? 'Answered' : status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
+    const what = r.kind === 'timeOff' ? `time off from ${about}` : r.kind === 'part' ? `the sheet music request for ${about}` : r.kind === 'appIssue' ? `your report about ${about}` : 'your request';
+    const text = `${r.kind === 'appIssue' || r.kind === 'other' ? 'Answered' : status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
     const excuse = status === 'approved' && r.kind === 'timeOff' && r.eventId;
     if (fixtures) {
       if (excuse) {
@@ -184,10 +196,16 @@ export function useMyRequests(personnelId: string, personnelName: string) {
    *  failed; the report still stands. */
   async function send(req: NewMemberRequest, onLate?: (r: 'refused' | 'failed') => void, shot?: File | null): Promise<{ result: SendResult; shotSent: boolean }> {
     const issue = req.kind === 'appIssue';
+    const more = req.kind !== 'other' && req.more?.trim() ? { more: req.more.trim().slice(0, 1000) } : {};
     const row = {
       personnelId, personnelName: personnelName.slice(0, 120), kind: req.kind, label: req.label.slice(0, 200), note: req.note.trim().slice(0, 1000),
-      submittedAt: Date.now(), status: 'pending' as const,
-      ...(issue ? { uid: auth?.currentUser?.uid ?? '', ...deviceFacts(), shot: !!shot } : { pieceId: req.pieceId }),
+      submittedAt: Date.now(), status: 'pending' as const, ...more,
+      ...(issue ? {
+        uid: auth?.currentUser?.uid ?? '', ...deviceFacts(), shot: !!shot,
+        ...(req.blocking ? { blocking: req.blocking } : {}),
+        ...(req.happenedAt && HAPPENED.test(req.happenedAt) ? { happenedAt: req.happenedAt } : {}),
+        ...(req.often ? { often: req.often } : {}),
+      } : req.kind === 'part' ? { pieceId: req.pieceId } : {}),
     };
     if (fixtures) { fxSet(list => [{ id: `fx-r${row.submittedAt}`, ...row }, ...list]); return { result: 'sent', shotSent: !!shot }; }
     if (!db) return { result: 'failed', shotSent: false };

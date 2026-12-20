@@ -2587,11 +2587,16 @@ link itself is steps 3 and 4 below; step 5 is not built.
   payment helpers inside their blocks.
 - **Requests are sheet music and app issues; no time off** (#app-issue; Grant,
   2026-12-19: "time off is not relevant here"). The form offers "Sheet music"
-  (stored kind `part`, live docs carry it) and "Issues with the app"
-  (`appIssue`): a page from `ISSUE_PAGES`, a required description, an
-  optional screenshot (PNG, JPEG or WebP under 10 MB), and the device facts
-  the page adds itself (`deviceFacts()`: build id, user agent, screen size,
-  Home Screen app or not). `memberRequestOk()` takes one shape per kind and
+  (stored kind `part`, live docs carry it), "Issues with the app"
+  (`appIssue`) and "Something else" (`other`: its box is required, no other
+  key). An app issue: a page from `ISSUE_PAGES`, a required description, an
+  optional screenshot (PNG, JPEG or WebP under 10 MB), optional `blocking`
+  (yes/no; a waiting yes is first in the office's list, "Stopping them",
+  `isBlocking()`), `happenedAt` (datetime-local text on the org's clock,
+  filled with now) and `often` (once/always), and the device facts the page
+  adds itself (`deviceFacts()`: build id, user agent, screen size, Home
+  Screen app or not). Sheet music and app issues take an optional `more`
+  ("Anything else?", 1000). `memberRequestOk()` takes one shape per kind and
   refuses a new `timeOff`; older `timeOff` docs still show, answer (the
   Excused mark path stays) and withdraw. An app issue names the sender's
   `uid`, and the screenshot at `memberRequestShots/<id>/shot` (storage.rules)

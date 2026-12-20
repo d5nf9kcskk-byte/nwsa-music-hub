@@ -502,7 +502,7 @@ export const FIXTURE_SECTION_LINKS: { section: string; url: string }[] = __ORG_P
  */
 export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { id: 'fx-r2', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'part' as const, pieceId: 'fx-voices-of-spring',
-    label: 'Voices of Spring', note: 'A bowed concertmaster copy, if the librarian has one.', submittedAt: Date.now() - 2 * 3_600_000, status: 'pending' as const },
+    label: 'Voices of Spring', note: 'A bowed concertmaster copy, if the librarian has one.', more: 'A paper copy is fine too.', submittedAt: Date.now() - 2 * 3_600_000, status: 'pending' as const },
   { id: 'fx-r3', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'part' as const, pieceId: 'fx-fledermaus',
     label: 'Overture to Die Fledermaus', note: 'The piccolo part as well; I double on it.', submittedAt: ago(1), status: 'approved' as const,
     decidedAt: Date.now() - 3 * 3_600_000, decidedBy: 'Camille', decisionNote: 'It is in your Hub now, under My parts.' },
@@ -512,5 +512,8 @@ export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE
   { id: 'fx-r5', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'appIssue' as const, label: 'My parts',
     note: 'I tapped Voices of Spring and the page stayed white. Closing and opening it again did not help.', submittedAt: Date.now() - 1 * 3_600_000, status: 'pending' as const,
     uid: 'fx-uid', appVersion: 'fixtures', agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
-    screen: '390x844, window 390x664', homeScreen: true, shot: false },
+    screen: '390x844, window 390x664', homeScreen: true, shot: false, blocking: 'yes' as const, happenedAt: `${day(0)}T18:40`, often: 'always' as const,
+    more: 'Same on my iPad.' },
+  { id: 'fx-r6', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'other' as const, label: 'Something else',
+    note: 'Can I bring a page turner to the concert? My part has a fast turn in the Fledermaus.', submittedAt: Date.now() - 4 * 3_600_000, status: 'pending' as const },
 ] : [];

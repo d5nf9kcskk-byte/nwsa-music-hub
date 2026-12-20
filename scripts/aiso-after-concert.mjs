@@ -625,7 +625,8 @@ async function selfcheck() {
       { id: 'r3', submittedAt: cut - 9, status: 'pending' }, { id: 'r4', submittedAt: cut - 9, status: 'approved', eventId: 'spring' },
       { id: 'r5', submittedAt: cut - 9, status: 'declined', eventId: 'fall' },
       { id: 'r6', submittedAt: cut - 9, status: 'approved', kind: 'appIssue', shot: true },
-      { id: 'r7', submittedAt: cut - 9, status: 'pending', kind: 'appIssue', shot: true }],
+      { id: 'r7', submittedAt: cut - 9, status: 'pending', kind: 'appIssue', shot: true },
+      { id: 'r8', submittedAt: cut - 9, status: 'approved', kind: 'other' }],
     parentMessages: [{ id: 'pm1', submittedAt: cut - 1 }, { id: 'pm2', submittedAt: cut + 1 }],
     turnLeads: [{ id: 'turns/k/leads/p1', _t: { toMillis: () => NOW - 2 * DAY } }, { id: 'library/p1/turns/f', _t: { toMillis: () => NOW - 3 * DAY } },
       { id: 'turns/k/leads/p2', _t: { toMillis: () => NOW - 5 } }],
@@ -840,7 +841,7 @@ async function selfcheck() {
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
   // Answered requests up to the date go; one still waiting (r3), or about a service to come (r4), stays.
-  assert.equal(ids(p.del.memberRequests), 'r1,r5,r6');
+  assert.equal(ids(p.del.memberRequests), 'r1,r5,r6,r8');
   // An answered app-issue report's screenshot goes with it; one still waiting (r7) keeps its own.
   assert.deepEqual(p.shots, ['memberRequestShots/r6/']);
   assert.ok(db.log.indexOf('files memberRequestShots/r6/') >= 0 && db.log.indexOf('files memberRequestShots/r6/') < db.log.indexOf('delete memberRequests/r6'), 'the screenshot goes before its report');

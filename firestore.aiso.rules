@@ -2435,11 +2435,14 @@ service cloud.firestore {
       // withdraw their own while it waits; the office may remove any.
       allow delete: if resource.data.status == 'pending' && (isStaff() || isMemberOf(resource.data.personnelId));
     }
-    // Sheet music (kind `part`) or an app issue (#app-issue). Time off is no
+    // Sheet music (kind `part`), an app issue (#app-issue) or something else
+    // (`other`: the note is the whole request). Time off is no
     // longer asked (Grant, 2026-12-19): older `timeOff` docs stay readable,
     // answerable and withdrawable, but none is created. An app issue carries
     // the sender's account (`uid`, which the screenshot's Storage rule reads)
-    // and the device facts the page adds itself.
+    // and the device facts the page adds itself, and may say whether it stops
+    // them (`blocking`), when (`happenedAt`, the org's clock) and how often.
+    // `more` is the optional "Anything else?" of the first two kinds.
     function memberRequestOk(d) {
       return d.status == 'pending'
         && d.personnelName is string && d.personnelName.size() <= 120
@@ -2448,16 +2451,23 @@ service cloud.firestore {
         && d.submittedAt is int
         && d.submittedAt <= request.time.toMillis() + 600000
         && d.submittedAt >= request.time.toMillis() - 86400000
+        && (!('more' in d) || (d.more is string && d.more.size() <= 1000))
         && ((d.kind == 'part'
-              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'pieceId', 'label', 'note', 'submittedAt', 'status', 'more'])
               && d.pieceId is string && d.pieceId.size() <= 128)
+          || (d.kind == 'other'
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status']))
           || (d.kind == 'appIssue'
-              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'uid', 'appVersion', 'agent', 'screen', 'homeScreen', 'shot'])
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'uid', 'appVersion', 'agent', 'screen', 'homeScreen', 'shot',
+                'blocking', 'happenedAt', 'often', 'more'])
               && isBoundAccount(d.uid)
               && d.appVersion is string && d.appVersion.size() <= 80
               && d.agent is string && d.agent.size() <= 500
               && d.screen is string && d.screen.size() <= 40
-              && d.homeScreen is bool && d.shot is bool));
+              && d.homeScreen is bool && d.shot is bool
+              && (!('blocking' in d) || d.blocking in ['yes', 'no'])
+              && (!('often' in d) || d.often in ['once', 'always'])
+              && (!('happenedAt' in d) || (d.happenedAt is string && d.happenedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$')))));
     }
 
     // The shape of one message. `at` may not be forged far from now (it sorts

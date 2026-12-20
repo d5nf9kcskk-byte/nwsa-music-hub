@@ -1883,8 +1883,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a call shows Excused from the roll, and nothing else about time off');
   check(!/Ask for time off|setAskFor|ask=\{/.test(app), 'no call asks for time off any more');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
-  check(/\(\['part', 'appIssue'\] as const\)/.test(reqSrc) && /\{k === 'part' \? 'Sheet music' : 'Issues with the app'\}/.test(reqSrc) && !/'Time off'|kind === 'timeOff'/.test(reqSrc.slice(0, reqSrc.indexOf('// A time-off request nobody answered'))),
-    'the form offers Sheet music and Issues with the app, never time off');
+  check(/\(\['part', 'appIssue', 'other'\] as const\)/.test(reqSrc) && /\{k === 'part' \? 'Sheet music' : k === 'appIssue' \? 'Issues with the app' : 'Something else'\}/.test(reqSrc) && !/'Time off'|kind === 'timeOff'/.test(reqSrc.slice(0, reqSrc.indexOf('// A time-off request nobody answered'))),
+    'the form offers Sheet music, Issues with the app and Something else, never time off');
+  check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
+    && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
+    && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
+  check(/const nowHere = \(\) => \{ const c = orgClock\(ORG\.timezone\);/.test(reqSrc), 'when it happened starts at now, on the orchestra\'s clock');
+  const office = readFileSync(new URL('../requests/MemberRequestsView.tsx', import.meta.url), 'utf8');
+  check(/\.sort\(\(a, b\) => Number\(isBlocking\(b\)\) - Number\(isBlocking\(a\)\)/.test(office) && /\{isBlocking\(r\) \? 'Stopping them · ' : ''\}/.test(office),
+    'an app issue that stops the player is first in the office\'s list, and marked');
   check(/Which page were you on\? \(required\)/.test(reqSrc) && /What were you doing, and what do you see on the page\? \(required\)/.test(reqSrc)
     && /const ready = !!chosen && !!note\.trim\(\);/.test(reqSrc), 'an app issue needs the page and the words');
   check(/type="file" accept=\{SHOT_TYPES\.join\(','\)\}/.test(reqSrc) && /A screenshot of the problem \(optional\)/.test(reqSrc), 'the screenshot is optional, pictures only');
