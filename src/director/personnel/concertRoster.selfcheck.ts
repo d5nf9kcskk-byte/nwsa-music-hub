@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
@@ -73,6 +73,28 @@ const contracts = [
 ];
 assert(contractFor(contracts, concert, 'a')?.id === 'season', 'a season contract covers the concert; void and other concerts do not');
 assert(contractFor(contracts.slice(0, 1), concert, 'a') === undefined, 'voided = off the concert');
+
+// 4a. A concert row's status (#row-status): a newer Draft never hides a signed
+// contract, and the three labelled words come from that one contract.
+const signed = k('signed', { eventIds: ['nyc'], status: 'Signed', createdAt: 5 });
+const later = k('later', { eventIds: ['nyc'], status: 'Draft', createdAt: 9 });
+assert(contractFor([later, signed], concert, 'a')?.id === 'signed', 'a signed contract outranks a newer Draft');
+assert(contractFor([later, k('sent', { eventIds: ['nyc'], status: 'Sent', createdAt: 2 })], concert, 'a')?.id === 'sent', 'Sent outranks a newer Draft');
+assert(contractFor([later, k('d2', { eventIds: ['nyc'], createdAt: 1 })], concert, 'a')?.id === 'later', 'among Drafts, the newest');
+const words = (c: Contract | undefined, cents: number[], yes = false) => { const r = rowStatus(c, cents.map(amountCents => ({ amountCents })), yes); return [r.contract.replace('\u00AD', ''), r.paid, r.yes].join('|'); };
+assert(words(undefined, []) === 'None|Not due|Not yet', 'no contract');
+assert(words(later, []) === 'Not sent|Not due|Not yet', 'a Draft reads Not sent, and owes nothing yet');
+assert(words(k('s', { status: 'Sent' }), [], true) === 'Sent|Not due|Yes', 'Sent is not due; said yes');
+assert(words(signed, []) === 'Signed|Unpaid|Not yet', 'signed and nothing paid');
+assert(words(signed, [10000]) === 'Signed|Part paid|Not yet', 'part paid');
+assert(words(k('c', { status: 'Countersigned' }), [25000]) === 'Countersigned|Paid|Not yet', 'paid in full');
+assert(words(k('q', { status: 'Signed', baseRateBasis: 'per-service' }), []) === 'Signed|No total|Not yet', 'no total is said, never read as paid');
+{
+  const src = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(src.includes('rowStatus(') && src.includes("className=\"pm-key\""), 'the rows read rowStatus and the screen keeps its key');
+  assert(!/DollarSign|<Check\b/.test(src), 'no unlabelled check or dollar on a row');
+  assert(/onOpen\(p\.id, 'pay'\)/.test(src) && /onOpen\(p\.id, 'history'\)/.test(src), 'Paid opens Pay, Contract opens History');
+}
 assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })]) === 25000, 'usual fee');
 assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' }), k('3', { baseRateBasis: 'per-service' })]) === undefined, 'one flat fee among per-service contracts pre-fills nothing');
 assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' })]) === undefined, 'half is not most');

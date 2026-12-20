@@ -1,6 +1,7 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
 import { partsForPlayer, type PlayerSeat } from '../../shared/memberView.ts';
-import { calledIds } from './personnelOrder.ts';
+import { byAgreement, calledIds } from './personnelOrder.ts';
+import { payState, takesPayment } from './contractMoney.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
 import { displayName } from '../../shared/personName.ts';
@@ -174,12 +175,29 @@ export function rosterSeat(sectionRoster: Pick<Personnel, 'seat'>[], concertSeat
   return seatsOf(sectionRoster).includes(concertSeat) ? nextSeat(sectionRoster) : concertSeat;
 }
 
-/** This concert's contract for a person: the newest live one that calls them
- *  to it (`calledIds`, the service roll's own answer). */
+/** This concert's contract for a person: the live one that calls them to it
+ *  (`calledIds`, the service roll's own answer), most agreed first, then
+ *  newest (`byAgreement`, #row-status). */
 export function contractFor(contracts: Contract[], concert: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>, personnelId: string): Contract | undefined {
   return contracts
     .filter(c => c.personnelId === personnelId && calledIds([c], concert).has(personnelId))
-    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
+    .sort(byAgreement)[0];
+}
+
+/** What a concert row says about a player (#row-status; Grant, 2026-12-20:
+ *  the unlabelled Sent pill, check and dollar had no key, and signed players
+ *  showed nothing). Three labelled words, all from this concert's contract
+ *  (`contractFor`) and its payments: Contract, Paid (only once the contract
+ *  takes payment, `takesPayment`; the total test is `payState`), Said yes. */
+export type RowStatus = { contract: string; paid: string; yes: string };
+export const ROW_CONTRACT: Record<Contract['status'], string> = { Draft: 'Not sent', Sent: 'Sent', Signed: 'Signed', Countersigned: 'Counter\u00ADsigned', Void: 'Void' };
+export function rowStatus(c: Contract | undefined, payments: { amountCents: number }[], saidYes: boolean): RowStatus {
+  const state = c && takesPayment(c) ? payState(c, payments) : undefined;
+  return {
+    contract: c ? ROW_CONTRACT[c.status] : 'None',
+    paid: state === 'paid' ? 'Paid' : state === 'part' ? 'Part paid' : state === 'unpaid' ? 'Unpaid' : state === null ? 'No total' : 'Not due',
+    yes: saidYes ? 'Yes' : 'Not yet',
+  };
 }
 
 type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;

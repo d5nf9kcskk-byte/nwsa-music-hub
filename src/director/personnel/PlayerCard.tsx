@@ -25,7 +25,8 @@ import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from
  * manager's hooks, so the rules judge each one exactly as before.
  */
 
-type Tab = 'info' | 'pay' | 'parts' | 'history';
+export type CardTab = 'info' | 'pay' | 'parts' | 'history';
+type Tab = CardTab;
 
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
 const noTaxId = (v: string) => (refusedCell(v) ? TAX_ID : null);
@@ -66,6 +67,8 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
 }
 
 export interface PlayerCardProps {
+  /** The tab it opens on: a row's status opens Pay or History (#row-status). */
+  initialTab?: CardTab;
   person: Personnel;
   contact: PersonnelContact | null;
   /** Their calls from today on, for the paper copy (paperCalls.ts). */
@@ -155,7 +158,7 @@ const TABS = [['info', 'Info'], ['pay', 'Pay'], ['parts', 'Parts'], ['history', 
 
 export function PlayerCard(props: PlayerCardProps) {
   const { person, contact, concert, contract, saidYes, onClose } = props;
-  const [tab, setTab] = useState<Tab>('info');
+  const [tab, setTab] = useState<Tab>(props.initialTab ?? 'info');
   const panelRef = useModalA11y<HTMLDivElement>(onClose, props.active ?? true);
   const email = contact?.email ?? '';
   const total = contract ? contractTotalCents(contract) : null;
