@@ -54,6 +54,7 @@ assert.match(when, /\{on && \(/);
 const form = readFileSync(new URL('../director/announcements/AnnouncementManager.tsx', import.meta.url), 'utf8');
 assert.match(form, /<WhenCard summary=[^>]*>\s*<SendWhen\s+verb="Post"[^]*?<ExpireWhen[^]*?<\/WhenCard>/, 'the announcement form has both rows in the one block');
 assert.match(form, /expireOn: !!down,/, 'a post with no expiry opens with Expire post unticked');
+assert.match(form, /<ExpireWhen[^]*?<AnnounceEmail [^]*?<\/WhenCard>/, '"Also email everyone" is the block\'s third row (#announce-email)');
 
 // No dash in anything a person reads from the When card or Write to players.
 for (const f of ['../director/components/WhenFields.tsx', './whenPick.ts']) {

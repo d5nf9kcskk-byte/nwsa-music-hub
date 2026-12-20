@@ -458,6 +458,11 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
   min-height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer;
   border: 1px solid var(--glass-line, var(--dir-border)); background: transparent; color: var(--dir-text);
 }
+/* "Also email everyone" (#announce-email) is the block's third row: its box
+ * sits beside the first line of its words. */
+.dir-when-email .tick-row { align-items: flex-start; }
+.dir-when-email .tick { margin-top: 1px; }
+.dir-when-email p { margin: 0 0 8px 34px; }
 .dir-when-summary { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 13px; color: var(--dir-text); }
 .dir-when-summary svg { flex: none; margin-top: 2px; color: var(--dir-text-muted); }
 

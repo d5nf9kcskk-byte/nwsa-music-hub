@@ -780,6 +780,12 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
               on={expireOn} date={downDate} time={downTime}
               onOn={tickExpire} onDate={setDownDate} onTime={setDownTime} onUpFor={upFor}
             />
+            {/* "Also email everyone" (#announce-email), the block's third row, personnel builds only. */}
+            {__ORG_PERSONNEL__ && AnnounceEmail ? (
+              <Suspense fallback={null}>
+                <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
+              </Suspense>
+            ) : null}
           </WhenCard>
 
           {announcement && onRestore && (
@@ -805,14 +811,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             )
           )}
         </div>
-        {__ORG_PERSONNEL__ && AnnounceEmail ? (
-          <>
-            <Suspense fallback={null}>
-              <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
-            </Suspense>
-            {saveError && <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>}
-          </>
-        ) : saveError && (
+        {saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         {owner && dirty && (

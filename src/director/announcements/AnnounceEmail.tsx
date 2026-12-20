@@ -67,8 +67,8 @@ export default function AnnounceEmail({ handle, on, onChange, everyone, scheduli
   if (!office) return null;
   const n = (k: number) => `${k} player${k === 1 ? '' : 's'}`;
   return (
-    <div style={{ padding: '8px 16px 0' }}>
-      <label className="dir-checkbox-row">
+    <div className="dir-when-group dir-when-email">
+      <label className="tick-row">
         <input type="checkbox" className="tick" checked={offered && on} disabled={!offered}
           onChange={e => { onChange(e.target.checked); setTaxId(false); }} />
         <span>

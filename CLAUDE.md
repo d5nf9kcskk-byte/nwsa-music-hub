@@ -2909,7 +2909,8 @@ link itself is steps 3 and 4 below; step 5 is not built.
   saved and has its id, so the same queue, function, daily count and Sent
   list. Same question first (`sendQuestion()`, Write's words) and the same tax
   number refusal (which stops the Post as well). Over the day's count, Post
-  posts without the email. Offered only to `runsTheOffice()`, only for a post
+  posts without the email. It is the third row of the form's When block
+  (#send-later). Offered only to `runsTheOffice()`, only for a post
   shown to Everyone (no broadcast audience matches one group), and only for a
   post that goes up now (a scheduled post would email before players can see
   it). The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
@@ -4580,7 +4581,8 @@ now" (ticked) or "Post later" with a date and a time, then "Expire post",
 unticked, with a date and a time when ticked and "Up for 1 day / 3 days /
 1 week" quick fills. One plain sentence under it. Write to players uses the
 same rows ("Send now", "Send later"). Do not split it into two sections
-again. Another option (a checkbox) joins the block as one more child.
+again. On personnel builds "Also email everyone" (#announce-email) is the
+block's third row, a child of `WhenCard`; another option joins the same way.
 `src/shared/whenPick.ts` is the one reading of the times, pinned with the
 block's shape by `whenPick.selfcheck.ts`.
 

@@ -94,7 +94,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-18',
     bullets: [
-      'An announcement for Everyone has an "Also email everyone" box above Post. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
+      'An announcement for Everyone has an "Also email everyone" box in its When block. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
       'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
       'Offered for a post that goes up now. For a scheduled post, email it from Write to players once it is up.',
     ],
