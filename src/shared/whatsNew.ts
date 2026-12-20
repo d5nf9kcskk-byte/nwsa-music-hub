@@ -152,7 +152,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'An announcement for Everyone has an "Also email everyone" box in its When block. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
       'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
-      'Offered for a post that goes up now. For a scheduled post, email it from Write to players once it is up.',
+      'A post set to go up later emails when it goes up.',
+    ],
+  }] : []),
+  // A scheduled announcement emails at its post time (#announce-email; Grant, 2026-12-20). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-20-announce-email-later',
+    personnel: true,
+    date: '2026-12-20',
+    title: 'A scheduled announcement can email too',
+    audience: 'staff' as const,
+    expires: '2027-01-19',
+    bullets: [
+      'Tick "Also email everyone" on a post set to go up later, and the email goes out when the post goes up.',
+      'Change the post before then and the email changes with it. Untick the box, delete the post or archive it, and the email is cancelled. It also shows under Messages, Sent, where you can cancel it.',
     ],
   }] : []),
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.

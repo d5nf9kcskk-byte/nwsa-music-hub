@@ -2961,13 +2961,20 @@ link itself is steps 3 and 4 below; step 5 is not built.
   plain text through `richTextToPlain`, cut to `BODY_MAX`; a link to
   `/announcements#ann-<id>`), sent by `useBroadcasts().send` after the post
   saved and has its id, so the same queue, function, daily count and Sent
-  list. Same question first (`sendQuestion()`, Write's words) and the same tax
+  list. Same question first (`sendQuestion()`, the one wording Write uses,
+  with the time for a later one) and the same tax
   number refusal (which stops the Post as well). Over the day's count, Post
   posts without the email. It is the third row of the form's When block
-  (#send-later). Offered only to `runsTheOffice()`, only for a post
-  shown to Everyone (no broadcast audience matches one group), and only for a
-  post that goes up now (a scheduled post would email before players can see
-  it). The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
+  (#send-later). Offered only to `runsTheOffice()`, and only for a post
+  shown to Everyone (no broadcast audience matches one group). A post set to
+  go up later emails at its post time (Grant, 2026-12-20): the request
+  carries `sendAt` (the minute sweep sends it, #send-later) and the fixed id
+  `postMailId(post, time)`, so the form finds it again. Opening the post
+  ticks the box when it is still waiting; Save cancels it and writes it
+  afresh (new time or words, or nothing if unticked), and writes nothing new
+  if the cancel failed (the sweep took it); Delete and Archive cancel it.
+  Only the form does this, so a post made with the box must be changed there.
+  The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
   are build-time conditional (`__ORG_PERSONNEL__ ? useState(...) :
   undefined`), so the school's dist stays byte-identical. Pinned in
   `officeCore.selfcheck.ts` and `drafts.selfcheck.ts`.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc, collection, deleteDoc, doc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc,
+  addDoc, collection, deleteDoc, doc, getDoc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -126,12 +126,13 @@ export function useBroadcasts() {
     return onSnapshot(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)),
       snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))), () => setLive([]));
   }, [gate]);
-  /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it. */
-  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string; sendAt?: number }, reach: { send: number; noAddress: number; shared?: number }): Promise<boolean> {
+  /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it.
+   *  `id`: the request's own id, for one that must be found again (a scheduled post's email). */
+  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string; sendAt?: number }, reach: { send: number; noAddress: number; shared?: number }, id?: string): Promise<boolean> {
     const queuedAt = Date.now();
     if (fixtures) {
       setFx(b => [{
-        id: `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt,
+        id: id ?? `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt,
         ...(req.sendAt ? {} : { status: 'queued' as const, counts: { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } }),
       }, ...b]);
       return true;
@@ -147,7 +148,14 @@ export function useBroadcasts() {
       ...(req.audience === 'call' ? { eventId: req.eventId } : {}),
       ...(req.sendAt ? { sendAt: req.sendAt } : {}),
     };
-    return !!(await trackWrite('Broadcast', () => addDoc(collection(dbRef, 'memberMailQueue'), request).then(() => true)));
+    const write = id ? () => setDoc(doc(dbRef, 'memberMailQueue', id), request) : () => addDoc(collection(dbRef, 'memberMailQueue'), request);
+    return !!(await trackWrite('Broadcast', () => write().then(() => true)));
+  }
+  /** A message set to send later that has not gone yet (no status). */
+  async function waiting(id: string): Promise<boolean> {
+    if (fixtures) return fx.some(x => x.id === id && !x.status);
+    if (!db) return false;
+    try { const s = await getDoc(doc(db, 'memberMailQueue', id)); return s.exists() && s.get('status') === undefined; } catch { return false; }
   }
   /** Cancel a message waiting to send later: deletes the request. The rules
    *  refuse once the sweep has claimed it, so it is cancelled or sent, never both. */
@@ -156,7 +164,7 @@ export function useBroadcasts() {
     if (!db) return false;
     try { await deleteDoc(doc(db, 'memberMailQueue', id)); return true; } catch { return false; }
   }
-  return { broadcasts: fixtures ? fx : live, send, cancel };
+  return { broadcasts: fixtures ? fx : live, send, cancel, waiting };
 }
 
 const DAY_MS = 86_400_000;

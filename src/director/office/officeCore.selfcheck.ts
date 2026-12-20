@@ -4,10 +4,10 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
+  BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, postMailId, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
-import { MAIL_LINE, capDay, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { MAIL_LINE, capDay, isDocId, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 import { mailCapDay, mailLeft } from './officeCore.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -284,21 +284,43 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(sendQuestion({ send: 1, noAddress: 2, shared: 1 }, 'all contracted players')
     === 'Email 1 player (all contracted players)? 2 players have no email on file and will not get it. 1 player shares an address with another player and will get that one email. This cannot be unsent.',
   'the one question before an email goes');
+  assert(sendQuestion({ send: 3, noAddress: 0, shared: 0 }, 'all contracted players', 'Mon, Dec 21, 8:00 AM')
+    === 'Email 3 players (all contracted players) on Mon, Dec 21, 8:00 AM? You can cancel it under Sent until then.',
+  'a message set to send later is asked about with its time');
   const box = src('../announcements/AnnounceEmail.tsx'), form = src('../announcements/AnnouncementManager.tsx'), view = src('./OfficeView.tsx');
-  // Write to players still spells its question out (the send-later work is
-  // rewriting that line); the words must stay the same as sendQuestion's.
-  assert(view.includes("(${target})?${note} This cannot be unsent.`") && box.includes('if (!window.confirm(sendQuestion(reach, TARGET))) return false;'),
-    'Write to players and the announcement ask the same question');
-  assert(box.includes('const { send } = useBroadcasts();') && box.includes('void send(announcementMail({ id, title, body }, ORG.publicUrl), reach);')
-    && !/addDoc|setDoc|collection\(|'mail'/.test(box), 'the announcement email is one useBroadcasts request and no other write');
+  assert(view.includes('if (!window.confirm(sendQuestion(reach, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;')
+    && !view.includes('This cannot be unsent.')
+    && box.includes('!window.confirm(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))'),
+  'Write to players and the announcement ask the one question, now or later');
+  assert(box.includes('const { send, cancel, waiting } = useBroadcasts();')
+    && box.includes("const mail = { ...announcementMail({ id, title, body }, ORG.publicUrl), ...(at ? { sendAt: at } : {}) };")
+    && box.includes('void send(mail, reach, at ? postMailId(id, at) : undefined)')
+    && !/addDoc|setDoc|deleteDoc|collection\(|'mail'/.test(box), 'the announcement email is one useBroadcasts request and no other write');
   assert(box.includes("previewReach({ audience: 'all' },") && box.includes('const left = useMailLeft();')
-    && box.includes('const tooMany = left !== null && reach.send > left;') && box.includes('const mails = offered && on && reach.send > 0 && !tooMany;'),
-  'it counts who it reaches as Write does, and over the day\'s count it posts without the email');
+    && box.includes('const tooMany = !at && left !== null && reach.send > left;') && box.includes('const mails = offered && on && reach.send > 0 && !tooMany;'),
+  'it counts who it reaches as Write does; over the day\'s count a post going up now posts without the email, and a later one meets its own day\'s count');
   assert(box.includes('if (hasTaxId(`${title}\\n${body}`)) { setTaxId(true); return false; }'), 'a tax number stops the email and the post');
-  assert(box.includes('const office = runsTheOffice(me);') && box.includes('const offered = office && everyone && !scheduling;'),
-    'offered to the Owner and Admins (who may write the queue), for a post shown to Everyone that goes up now');
+  assert(box.includes('const office = runsTheOffice(me);') && box.includes('const offered = office && everyone;'),
+    'offered to the Owner and Admins (who may write the queue), for a post shown to Everyone, now or later');
   assert(form.includes("const AnnounceEmail = __ORG_PERSONNEL__ ? lazy(() => import('./AnnounceEmail')) : null;")
     && form.includes('if (__ORG_PERSONNEL__ && mail) void save.then(id => { if (id) mail(id); }, () => {});')
     && form.includes('if (__ORG_PERSONNEL__) return id;'), 'personnel builds only; the email goes once the post saved and has its id');
+  // A post set to go up later emails at its post time (Grant, 2026-12-20).
+  // One fixed id per post and time, which the function accepts, so the post's
+  // form finds the waiting email again: a save cancels it before writing it
+  // afresh (and writes nothing if the cancel failed, as the sweep took it),
+  // and Delete and Archive cancel it.
+  assert(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000) === 'ann_Ab3xYz09QrStUvWx12Cd_1766322000000'
+    && isDocId(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000)), 'a scheduled post\'s email has one id the function takes');
+  assert(box.includes('const replaced = () => (pending ? cancel(pending) : Promise.resolve(true));')
+    && box.includes('if (!mails) return pending ? () => { void replaced(); } : null;')
+    && box.includes('void replaced().then(ok => { if (ok) void send('), 'saving the post replaces its waiting email, or cancels it when unticked');
+  assert(box.includes('const id = postMailId(postId, postAt);') && box.includes('if (!fromDraft) onChange(true);'),
+    'a post with an email waiting opens with the box ticked (a draft keeps its own tick)');
+  assert(box.includes('drop() { if (pending) void cancel(pending); },')
+    && (form.match(/if \(__ORG_PERSONNEL__\) emailStep!\.current\?\.drop\(\);/g) ?? []).length === 2,
+  'Delete and Archive cancel the waiting email');
+  assert(form.includes('at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft}'),
+    'the box is told when the post goes up and which saved post it is');
 }
 console.log('officeCore self-check: all pass');

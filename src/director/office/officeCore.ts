@@ -129,15 +129,21 @@ export function previewReach(
   return { send, noAddress, shared };
 }
 
-/** The question before a broadcast goes, asked by an announcement's "Also
- *  email everyone" in Write to players' own words (officeCore.selfcheck.ts
- *  holds the two together): who, who is missed, and that an email cannot be
- *  unsent. `target` names the audience ("all contracted players"). */
-export function sendQuestion(reach: { send: number; noAddress: number; shared: number }, target: string): string {
+/** The question before a broadcast goes, the ONE wording for Write to players
+ *  and an announcement's "Also email everyone": who, who is missed, and that
+ *  an email cannot be unsent. `target` names the audience ("all contracted
+ *  players"); `when`, the time a message set to send later goes out. */
+export function sendQuestion(reach: { send: number; noAddress: number; shared: number }, target: string, when?: string): string {
   const note = (reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '')
     + (reach.shared ? ` ${reach.shared} ${reach.shared === 1 ? 'player shares an address' : 'players share an address'} with another player and will get that one email.` : '');
-  return `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`;
+  const who = `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})`;
+  return when ? `${who} on ${when}?${note} You can cancel it under Sent until then.` : `${who}?${note} This cannot be unsent.`;
 }
+
+/** The queue request of a scheduled post's email (#announce-email): one fixed
+ *  id per post and time, so editing or deleting the post can find the email
+ *  still waiting and cancel it. A Firestore id stays inside `isDocId`. */
+export const postMailId = (postId: string, at: number) => `ann_${postId}_${at}`;
 
 /** Where an emailed announcement's link points (#announce-email): the post
  *  itself, the address the form's Share button gives. */
