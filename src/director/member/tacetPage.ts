@@ -1,5 +1,5 @@
 import { StandardFonts, type PDFDocument, type PDFFont } from 'pdf-lib';
-import { drawableText, fitTextSize } from '../../shared/pdfStamp';
+import { drawableText, fitTextSize } from '../../shared/pdfStamp.ts';
 
 /**
  * A part book's placeholder page (#part-books) for a piece the orchestra does

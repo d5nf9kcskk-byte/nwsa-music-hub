@@ -54,6 +54,10 @@ export function programOrder(event, pieces) {
   return [...ordered, ...pieces.filter(p => !seen.has(p.id) && (p.eventIds ?? []).includes(event.id))];
 }
 
+/** A piece's Newzik parts: its posted parts, or for a tacet card (no parts, `tacet: true`) the one TACET page the part books carry. */
+export const partsOf = p => (p.tacet && !p.memberParts?.length ? [{ label: 'Tacet', role: 'part', tacet: true, path: `tacet/${p.id}.pdf` }] : inScoreOrder(p.memberParts ?? []));
+const playsOrTacet = p => p.memberParts?.length || p.tacet;
+
 export const setlistTitle = event => `AISO New Year's Concert ${String(event.date).slice(0, 4)}`;
 const norm = s => String(s ?? '').trim().toLowerCase();
 /** A Newzik part made by hand may be named after the file ("X - Y - Viola"). */
@@ -159,15 +163,18 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
   const linked = await h.linkedTo(eventId);
   const extra = await Promise.all((event.pieceIds ?? []).filter(id => !linked.some(d => d.id === id)).map(id => h.doc(`repertoire/${id}`)));
   const pieces = [...linked, ...extra.filter(Boolean)];
-  const program = programOrder(event, pieces).filter(p => p.memberParts?.length);
+  const program = programOrder(event, pieces).filter(playsOrTacet);
   const title = setlistTitle(event);
   log(`${title}: ${program.length} piece(s) with parts on the hub, in program order:`);
-  program.forEach((p, i) => log(`  ${i + 1}. ${p.title} (${p.memberParts.length} files)`));
+  program.forEach((p, i) => log(`  ${i + 1}. ${p.title} (${p.tacet && !p.memberParts?.length ? 'tacet page' : `${p.memberParts.length} files`})`));
   if (dryRun) { log('\nDRY RUN: Newzik not touched.'); return true; }
 
   const nz = await newzik();
   const { PDFDocument } = await import('pdf-lib');
   const shaOf = new Map();
+  // The same page the part books carry (tacetPage.ts). pdf-lib stamps a date, so its bytes differ every run: a tacet part is never compared by sha256, only present or not.
+  const { addTacetPage } = await import('../src/director/member/tacetPage.ts');
+  const tacetBytes = async p => { const d = await PDFDocument.create(); await addTacetPage(d, p.title, p.composer); return Buffer.from(await d.save()); };
 
   const all = await nz('GET', '/setlists');
   let setlist = Object.values(all.entities?.setlists ?? {}).find(s => s.title === title);
@@ -179,7 +186,7 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
   let inSetlist = await nz('GET', `/setlists/${setlist.uuid}/pieces`);
   const nzOrder = [];
   for (const p of program) {
-    const parts = inScoreOrder(p.memberParts);
+    const parts = partsOf(p);
     let song = inSetlist.find(s => norm(s.title) === norm(p.title));
     let versions = song ? (await nz('GET', `/ws3/song/full/full-subentities/${song.uuid}`)).versions : [];
     const missing = parts.filter(part => !versions.some(v => isPart(v.name, part.label)));
@@ -195,7 +202,7 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
       const now = new Date().toISOString();
       const files = [], newVersions = [], versionFiles = [];
       for (const { part, v } of [...missing.map(part => ({ part })), ...changed]) {
-        const bytes = await h.bytes(part.path);
+        const bytes = part.tacet ? await tacetBytes(p) : await h.bytes(part.path);
         const pages = (await PDFDocument.load(bytes, { ignoreEncryption: true })).getPageCount();
         const form = new FormData();
         form.append('data', new File([bytes], part.path.split('/').pop(), { type: 'application/pdf' }));
@@ -243,14 +250,14 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
   for (const [i, p] of program.entries()) {
     const s = back.find(x => x.uuid === nzOrder[i]);
     const vs = s ? [...(await nz('GET', `/ws3/song/full/full-subentities/${s.uuid}`)).versions].sort((a, b) => a.sortOrder - b.sortOrder) : [];
-    const want = inScoreOrder(p.memberParts).map(x => x.label);
+    const want = partsOf(p).map(x => x.label);
     const have = vs.filter(v => want.some(l => isPart(v.name, l)));
     const present = want.every(l => have.some(v => isPart(v.name, l)));
     const inOrder = present && want.every((l, k) => isPart(have[k].name, l));
     // Each Newzik file is downloaded and must be the Hub's bytes (a part with no sha256 on the card: downloadable is enough).
     let same = 0;
     for (const v of have) {
-      const part = p.memberParts.find(x => isPart(v.name, x.label));
+      const part = partsOf(p).find(x => isPart(v.name, x.label));
       try { const sha = await nzSha(nz, v.displayFile, shaOf); if (!part?.sha256 || sha === part.sha256) same++; } catch { /* counted */ }
     }
     const good = !!s && present && inOrder && same === want.length;
@@ -273,6 +280,7 @@ function selfcheck() {
   const ev = { id: 'c', pieceIds: ['b', 'gone', 'a'] };
   const order = programOrder(ev, [{ id: 'a' }, { id: 'b' }, { id: 'x', eventIds: ['c'] }, { id: 'y', eventIds: ['other'] }]).map(p => p.id);
   assert(JSON.stringify(order) === '["b","a","x"]', `program order: ${order}`);
+  assert(partsOf({ id: 'q', tacet: true }).length === 1 && partsOf({ id: 'q', tacet: true })[0].label === 'Tacet' && !partsOf({ id: 'q', tacet: true, memberParts: [{ label: 'Viola' }] }).some(x => x.tacet), 'tacet card gets one Tacet part, a card with parts does not');
   assert(setlistTitle({ date: '2027-01-03' }) === "AISO New Year's Concert 2027", 'setlist title from the concert year');
   assert(JSON.stringify(plain({ mapValue: { fields: { a: { arrayValue: { values: [{ stringValue: 'x' }, { integerValue: '2' }] } } } } })) === '{"a":["x",2]}', 'firestore decode');
   assert(isPart('Viola', 'viola') && isPart('Monti - Czardas - Viola', 'Viola') && !isPart('Violin 1', 'Violin'), 'part matching');
