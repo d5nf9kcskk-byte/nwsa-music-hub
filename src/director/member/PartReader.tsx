@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMe
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Search, Settings as SettingsIcon, Info,
+  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Mic, AudioLines, Timer, Search, Settings as SettingsIcon, Info,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -17,9 +17,9 @@ import {
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
-import { clampPace } from './practice';
+import { clampBpm, clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
-import type { ReaderTool } from './ReaderTools';
+import type { Cue, ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
@@ -919,7 +919,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [erased, setErased] = useState<ErasedMark[]>([]);
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
   const [sync, setSync] = useState<TurnSync>(null);
-  const [, setMetroOn] = useState(false);
+  const [metroOn, setMetroOn] = useState(false);
+  /** The foot's metronome readout (the kept tempo) and the press the practice chunk is asked to act on. */
+  const [bpm, setBpm] = useState(() => { try { return clampBpm((JSON.parse(localStorage.getItem('hub.partReader.metro') ?? 'null') as { bpm?: unknown } | null)?.bpm); } catch { return clampBpm(undefined); } });
+  const [cue, setCue] = useState<Cue | null>(null);
+  // Loaded while reading, so the switch's first press can sound inside the tap (a phone keeps a sound begun later silent).
+  useEffect(() => { void import('./ReaderTools').catch(() => {}); }, []);
+  const ask = (c: { what: 'metro'; go: boolean } | { what: 'tone' }) => { setToolsUsed(true); setCue(p => ({ ...c, n: (p?.n ?? 0) + 1 })); };
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
   const [auto, setAuto] = useState(false);
@@ -3275,7 +3281,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
       {toolsUsed && (!concert || sync) && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} erased={erased} onBring={bringBack} concert={concert}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
@@ -3650,6 +3656,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
           {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div>}
+          {/* Newzik's bottom right (#reader-foot-right): the tuner, the tuning fork (sounds the reference note) and the metronome
+              with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch and the fork act at once. */}
+          <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
+            <button type="button" className="dir-part-reader-icon" onClick={() => openTool('tuner')} aria-label="Tuner" title="Tuner"><Mic size={22} aria-hidden /></button>
+            <button type="button" className="dir-part-reader-icon" onClick={() => { openTool('tuner'); ask({ what: 'tone' }); }} aria-label="Tuning fork: sound the reference note" title="Tuning fork"><AudioLines size={22} aria-hidden /></button>
+            <button type="button" className="dir-part-reader-metro" onClick={() => openTool('metro')} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
+            <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
+          </span>
           {pill}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}

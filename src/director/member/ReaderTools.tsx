@@ -16,6 +16,8 @@ import './readerTools.css';
  * The metronome keeps going with its box shut (the player reads while it
  * clicks); the tuner holds the microphone only while its box is open.
  */
+/** A press on the foot's strip: the metronome switch (go) or the tuning fork, counted so a repeat still lands. */
+export type Cue = { n: number; what: 'metro'; go: boolean } | { n: number; what: 'tone' };
 export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns' | 'audio';
 const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together', audio: 'Recording' };
 
@@ -78,7 +80,7 @@ const keptMetro = (): MetroKept => {
   return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false };
 };
 
-function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boolean) => void }) {
+function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; cue: Cue | null }) {
   const [m, setM] = useState<MetroKept>(keptMetro);
   const { bpm, beats, sub, sound, vol, accent } = m;
   const [on, setOn] = useState(false);
@@ -91,7 +93,7 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
   const count = useRef({ next: 0, n: 0 });
   /** The clicks already on the audio clock, so Stop is silent at once. */
   const due = useRef<OscillatorNode[]>([]);
-  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; setM(v); keepNumber(METRO_KEY, v); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); onBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; setM(v); keepNumber(METRO_KEY, v); };
   const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; };
   const run = (go: boolean) => {
     if (go) {
@@ -105,6 +107,9 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
     setOn(go);
     onRunning(go);
   };
+  // The foot's switch (a cue from the reader): start or stop, as asked.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cue?.what === 'metro') run(cue.go); }, [cue?.n]);
   useEffect(() => {
     const ctx = audio.current;
     if (!on || !ctx) return;
@@ -189,7 +194,7 @@ const MIC_REFUSED = __ORG_STANDALONE__
   : 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.';
 const MIC_NONE = __ORG_STANDALONE__ ? 'This device gives this app no microphone. The A below still sounds.' : 'This device gives the Hub no microphone. The A below still sounds.';
 
-function Tuner() {
+function Tuner({ cue }: { cue: Cue | null }) {
   const [a4, setA4] = useState(() => clampA4(keptNumber(A4_KEY)));
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
@@ -258,6 +263,9 @@ function Tuner() {
     out.current = { ctx, osc };
     setTone(true);
   };
+  // The foot's tuning fork: sound the reference note (a second press stops it).
+  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
+  useEffect(() => { if (cue?.what === 'tone') sound(); }, [cue?.n]);
   const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = noteHz(ref, v); };
   const keepTuner = (sh: number, rf: number) => keepNumber(TUNER_KEY, { shift: sh, ref: rf });
   const pickShift = (n: number) => { const v = clampTranspose(n); setShift(v); keepTuner(v, ref); };
@@ -317,7 +325,7 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, audio, onRunning, onClose }: {
+export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, audio, onRunning, onBpm, cue, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
@@ -332,6 +340,9 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
   audio?: AudioWith;
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
+  /** The metronome's tempo changed (the foot shows it). */
+  onBpm: (n: number) => void;
+  cue: Cue | null;
   onClose: () => void;
 }) {
   // A box that opens takes the focus (the button that opened it has just gone); the reader gives it back to Tools on close.
@@ -345,8 +356,8 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
           <b>{tool ? TOOL_NAME[tool] : ''}</b>
           <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
         </div>}
-        {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} />}
-        {tool === 'tuner' && <Tuner />}
+        {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} cue={cue} />}
+        {tool === 'tuner' && <Tuner cue={cue} />}
         {tool === 'auto' && <Auto auto={auto} />}
         {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
         {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
