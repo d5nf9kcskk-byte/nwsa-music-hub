@@ -555,7 +555,7 @@ never covers a score).
 | Principal flag | `concertPersonnel/{eventId}.principals` (per concert, #section-principal); `personnel.concertmaster` (standing, #concertmaster, PR 350, already serves every string book "for bowing") | Section writers come from both (a principal for every part of their section since 2026-12-14). `personnel.sectionLeader` is not used: nothing shows it to a player. |
 | Paper-player flag | none | No paper list. Any player prints their own marked part. Batch printing waits, as planned. |
 | How subs sign in | as every player (status `SubList`) | No guest link needed. Subs get the layers like anyone. |
-| Rehearsal order | `events/{id}.pieceIds`, in order | "Open my part" already opens a rehearsal's parts in that order (Phase 1). Nothing to build. |
+| Rehearsal order | `events/{id}.pieceIds`, in order | Not offered as a book (Grant, 2026-12-19): the order is on the calendar and from the podium; players open the concert's whole book or one piece. |
 | Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` records each fetch itself: `partFetches/{personnelId}` = `{ parts: { [partKey]: { path, at, sha256? } } }` (Admin SDK; no client writes it, and only the Owner reads it). No player write is widened. |
 | Work and part identity | `repertoire/{pieceId}.memberParts[]` `{ label, role, path, sha256 }`; marks carry `path` | Enough. Layers key on the path. |
 | Rights flag | `repertoire/{pieceId}.partsLicence.status`; the ingest refuses rental and non-commercial sets | No hire part is ever posted, so there is nothing to block yet. |

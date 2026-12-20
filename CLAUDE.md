@@ -1630,7 +1630,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   **The whole book is "All my music"** (#concert-book; Grant, 2026-12-19: a
   "Part book" button told nobody it held every piece). `bookWords()` in
   `member/playerPage.ts` is the one set of words (a conductor's is "All my
-  scores"; a rehearsal's is in rehearsal order), used by the Next call card,
+  scores"), used by the Next call card,
   the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
   draws it: `BookButton` (the stage card's button, the same everywhere). No
   page count: no part records one.
@@ -1651,10 +1651,12 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   piece's mark from `pieceState()` and, when every part of theirs is a
   checked current copy from `listCheckedParts`, "On this device"; open, the
   player's parts for THAT concert, a study score, a "For bowing" or section
-  book, the notes for players). A rehearsal's own order (`orders`) is a
-  second, quieter button named for the rehearsal under the book of the first
-  concert on or after its day; one with no concert after it, and music on no
-  coming concert's program, go under "Other music". A piece's address
+  book, the notes for players). There is no book in a rehearsal's order,
+  anywhere (Grant, 2026-12-19: "Putting more than one of these is very
+  confusing"; the order is on the calendar and from the podium): one book per
+  concert, and pieces one by one. The Next call card of a rehearsal opens the
+  next concert's whole book (`openNext`). Music on no coming concert's program goes
+  under "Other music". A piece's address
   (`pieceRowId`) is on its first row only, and `showRow` opens it. Kept
   copies no coming call lists fold at the foot ("Older parts kept on this
   phone"). Never bring back a second list of the same pieces ("One piece at a
@@ -1860,9 +1862,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `scripts/newzik-sync.mjs` is retired (do not retire it before that
   test is signed off by Grant). One bound sign-in a roster row
   (`passwordSetupStore.ts` `bind`, in a transaction, with a
-  `loginEvents` receipt): do not loosen it. A coming rehearsal with its
-  own program is offered as a book in its order (`orders` in
-  `MemberApp.tsx`); it is not a stored setlist.
+  `loginEvents` receipt): do not loosen it. No book is offered in a
+  rehearsal's order (#concert-book).
   **My library** (#reader-library, Dec 2026; spec `docs/reader-library.md`,
   AISO's generated rules only): each player, and each Owner, Admin,
   Personnel Manager or Librarian, has their own PDFs at Storage

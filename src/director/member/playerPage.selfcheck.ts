@@ -223,8 +223,8 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const w = bookWords({});
   check(w.name === 'All my music' && w.open === 'Open all my music' && w.order === 'concert order' && /^Every piece you play on this concert, in concert order, as one book/.test(w.line),
     'a player\'s whole book is "All my music", opened by "Open all my music", every piece in concert order');
-  check(bookWords({ scores: true }).open === 'Open all my scores' && bookWords({ rehearsal: true }).order === 'rehearsal order' && /^Every piece on this rehearsal/.test(bookWords({ rehearsal: true }).line),
-    'a conductor\'s book is their scores, and a rehearsal\'s book is in rehearsal order');
+  check(bookWords({ scores: true }).open === 'Open all my scores' && !/rehearsal/.test(String(bookWords)),
+    'a conductor\'s book is their scores, and there is no book in rehearsal order (Grant, 2026-12-19: "Don\'t put that up for the rehearsals")');
   const entries = [
     { part: { path: 'a/1', label: 'Flute 2' }, pieceTitle: 'Candide' },
     { tacet: true as const, pieceTitle: 'Adagio' },
@@ -238,7 +238,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
   check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
     'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
-  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order', 'one piece is "1 piece"');
+  check(bookCount(rows.slice(0, 1), 'concert order') === '1 piece, in concert order', 'one piece is "1 piece"');
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
@@ -265,23 +265,21 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   // My parts is ONE list per concert (Grant, 2026-12-19: "Just put it all under the concert order... Put that button at the top of that list").
   const parts = page.slice(page.search(/<h[23] id="m-parts">/), page.search(/<h[23] id="m-library">/)); // h3 inside the Music group (#player-groups)
   const at = (x: string) => parts.indexOf(x);
-  check(at('{music.sections.map(({ concert, list, book, before }) => (') > 0
+  check(at('{music.sections.map(({ concert, list, book }) => (') > 0
     && at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)}') > at('{music.sections.map(')
     && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
-    && at('{before.map(o => orderButton(o))}') > at('{book && concertDownload(concert, book.parts, true)}')
-    && at('<ol className="dir-member-pieces"') > at('{before.map(o => orderButton(o))}')
+    && at('<ol className="dir-member-pieces"') > at('{book && concertDownload(concert, book.parts, true)}')
     && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)\)\}/.test(parts)
     && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
     && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
-    && /words=\{\{ \.\.\.bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\), open: `\$\{call\.title \|\| call\.type \|\| 'Rehearsal'\}, \$\{shortDay\(call\.date\)\}` \}\}/.test(page)
+    && !/orderButton|looseOrders|dir-member-order-book|rehearsal: true/.test(page + readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8'))
     && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
-    'My parts is one list per concert: its whole book at the top, a rehearsal\'s order (named for the rehearsal) under it, then every program piece in concert order; no second list, no Program card');
-  // Where a rehearsal's order goes, and which row carries a piece's address (a request finds the first).
-  check(/for \(const o of orders\) \(sections\.find\(x => x\.concert\.date >= o\.call\.date\)\?\.before \?\? looseOrders\)\.push\(o\);/.test(page)
-    && /const other = myParts\.filter\(x => !onProgram\.has\(x\.piece\.id\)\);/.test(page)
+    'My parts is one list per concert: its whole book at the top, then every program piece in concert order; no book in a rehearsal\'s own order (Grant, 2026-12-19: "Putting more than one of these is very confusing"), no second list, no Program card');
+  // Music on no concert comes after, and which row carries a piece's address (a request finds the first).
+  check(/const other = myParts\.filter\(x => !onProgram\.has\(x\.piece\.id\)\);/.test(page)
     && /const place = \(key: string, id: string\) => \{ if \(!seen\.has\(id\)\) \{ seen\.add\(id\); rowIds\.set\(key, pieceRowId\(id\)\); \} \};/.test(page)
     && /at\.querySelector\('details'\)\?\.setAttribute\('open', ''\);/.test(page),
-    'a rehearsal\'s order sits at the top of the first concert on or after it (else under Other music), music on no concert comes after, and a piece\'s first row is the one a request opens');
+    'music on no concert comes after, under Other music, and a piece\'s first row is the one a request opens');
   // The Program's pieces open the same book at the piece (Grant, 2026-12-19), matched by piece id, never by title.
   const program = [
     { id: 'cd', title: 'Candide', composer: 'Bernstein' },
@@ -1225,8 +1223,8 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   && /\{missing > 0 && !run && homeFirst && \(/.test(app) && /put the Hub on your Home Screen first and download there/.test(app)
   && /\{stageBook && concertDownload\(stageBook\.concert, stageBook\.parts, false\)\}/.test(app)
   && /\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(app)
-  && /\{book && concertDownload\(concert, book\.parts, true\)\}/.test(app) && /\{concertDownload\(call, parts, false\)\}/.test(app),
-  'the button sits on the Next call card, the stage card, each concert in My parts and a rehearsal order under it, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
+  && /\{book && concertDownload\(concert, book\.parts, true\)\}/.test(app),
+  'the button sits on the Next call card, the stage card and each concert in My parts, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
 {
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
@@ -1322,9 +1320,9 @@ check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.tes
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /<span>\{busy \? openingLabel\(progress\) : 'Open my part'\}<\/span>/.test(app)
   && /onClick=\{e => \{ void openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\); \}\}/.test(app)
-  && /<BookButton className="dir-member-open-next" words=\{bookWords\(\{ scores: conducted\.has\(openNext\.call\.id\), rehearsal: openNext\.call\.type !== 'Concert' \}\)\}\s*rows=\{rows\} busy=\{busy\} forWhat=\{other\} onOpen=\{el => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next'\); \}\} \/>/.test(app)
-  && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
-  'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
+  && /<BookButton className="dir-member-open-next" words=\{bookWords\(\{ scores: conducted\.has\(openNext\.call\.id\) \}\)\}\s*rows=\{rows\} busy=\{busy\} forWhat=\{other\} onOpen=\{el => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next'\); \}\} \/>/.test(app)
+  && /if \(next\.type === 'Concert'\) \{/.test(app) && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
+  'the Next call card opens a concert\'s parts in one tap: one part alone, several as a book; a rehearsal opens the next concert\'s whole book, never one in rehearsal order');
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
   && /say\(\{ done: i, total: wanted\.length \}\);/.test(app) && /if \(on\(\)\) \{ say\(null\); refreshSaved\(\); \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine \|\| asked\.current\) return;/.test(app)
   && /\{storing && !fetching && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}/.test(app)

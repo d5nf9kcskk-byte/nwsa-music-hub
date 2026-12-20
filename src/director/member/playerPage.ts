@@ -376,16 +376,14 @@ export function zoneName(timeZone: string, at = new Date()): string {
  * night, My parts, and the reader's title. "Part book" told a player nothing;
  * "All my music" says what is in it. A conductor's book is their scores.
  */
-export function bookWords(o: { scores?: boolean; rehearsal?: boolean }): { name: string; open: string; busy: string; line: string; order: string } {
+export function bookWords(o: { scores?: boolean }): { name: string; open: string; busy: string; line: string; order: string } {
   const what = o.scores ? 'scores' : 'music';
-  const order = o.rehearsal ? 'rehearsal order' : 'concert order';
+  const order = 'concert order';
   return {
     name: `All my ${what}`,
     open: `Open all my ${what}`,
     busy: `Getting your ${what} ready…`,
-    line: o.rehearsal
-      ? 'Every piece on this rehearsal, in the order you rehearse them, as one book: turn the page to reach the next piece.'
-      : `Every piece you play on this concert, in ${order}, as one book: turn the page to reach the next piece.`,
+    line: `Every piece you play on this concert, in ${order}, as one book: turn the page to reach the next piece.`,
     order,
   };
 }
