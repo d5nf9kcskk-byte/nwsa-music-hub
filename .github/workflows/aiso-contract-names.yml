@@ -1,0 +1,38 @@
+name: AISO contract names
+
+# Brings unsigned contracts' names in step with the roster row they point at
+# (#contract-name). Preview unless 'apply' is ticked. Log: counts only.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Write the corrections (otherwise a preview)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-contract-names
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/aiso-contract-names.mjs ${{ inputs.apply && '--apply' || '' }}
