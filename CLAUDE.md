@@ -1614,8 +1614,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `pieceState()` in `member/playerPage.ts` is the one answer: parts (from
   `pieceParts`), "Parts not posted yet" (no file with role `part`; a score
   alone is not posted), or "No part for your chair" with a link to Messages.
-  Never "tacet". The Program card's chips and the staff card's Parts tab use
-  the same answer. A piece's notes for players show under it, two lines then
+  Never "tacet". A piece's folded row in My parts says it in a word
+  (`PIECE_MARK`), and the staff card's Parts tab uses the same answer. There
+  is no Program card (folded into My parts, Dec 19). A piece's notes for players show under it, two lines then
   More. The contract card's pay breakdown is the staff `CompensationTable`
   with `player`, drawn from the `memberHome` projection alone (pinned field by
   field in `contractSheet.selfcheck.tsx`); there "Total" vs "Estimated total"
@@ -1629,13 +1630,26 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `member/playerPage.ts` is the one set of words (a conductor's is "All my
   scores"; a rehearsal's is in rehearsal order), used by the Next call card,
   the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
-  draws it: `BookButton` (the stage card's button, the same everywhere),
-  `BookPreview` (the pieces by name under a card's button) and `BookCard`
-  (My parts: the contents numbered, tacet pages included, each part ticked
-  when this device holds a current copy, from `bookRows()` over the page's
-  own kept list). My parts opens with the concerts' books, then rehearsal
-  orders, then "One piece at a time". No page count: no part records one.
-  Pinned in `playerPage.selfcheck.ts`.
+  draws it: `BookButton` (the stage card's button, the same everywhere) and
+  `BookPreview` (the pieces by name under a card's button). No page count:
+  no part records one.
+  **My parts is ONE list per concert** (Grant, 2026-12-19: "This is way too
+  confusing. All of this should be within one source"). `music` in
+  `MemberApp.tsx`: each coming concert in date order, its book button at the
+  TOP with "Download for this concert" under it, then every program piece in
+  concert order, numbered, one `pieceRow()` each (a `<details>`: folded, the
+  piece's mark from `pieceState()` and, when every part of theirs is a
+  checked current copy from `listCheckedParts`, "On this device"; open, the
+  player's parts for THAT concert, a study score, a "For bowing" or section
+  book, the notes for players). A rehearsal's own order (`orders`) is a
+  second, quieter button named for the rehearsal under the book of the first
+  concert on or after its day; one with no concert after it, and music on no
+  coming concert's program, go under "Other music". A piece's address
+  (`pieceRowId`) is on its first row only, and `showRow` opens it. Kept
+  copies no coming call lists fold at the foot ("Older parts kept on this
+  phone"). Never bring back a second list of the same pieces ("One piece at a
+  time", a Program card, "Your part is up" chips). The Next call and stage
+  cards are unchanged. Pinned in `playerPage.selfcheck.ts`.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
   `/announcements#ann-<id>` (#326). Every change in the shared

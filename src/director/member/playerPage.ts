@@ -262,8 +262,8 @@ export function pieceState(piece: { memberParts?: readonly { role: string }[] },
 }
 /** The words for each; 'notYours' goes on with a link to the office thread. */
 export const PIECE_WORDS = { unposted: 'Parts not posted yet.', notYours: 'No part for your chair on this piece.' } as const;
-/** The Program card's chip for each, the same three answers. */
-export const PROGRAM_CHIP = { parts: 'Your part is up', unposted: 'Parts not posted yet', notYours: 'No part for your chair' } as const;
+/** A folded piece row's short mark in My parts when there is no part to open: the same two answers. */
+export const PIECE_MARK = { unposted: 'Parts not posted yet', notYours: 'No part for your chair' } as const;
 
 /** A piece's row in My parts, so another card can take the player to it. */
 export const pieceRowId = (pieceId: string) => `m-piece-${pieceId}`;

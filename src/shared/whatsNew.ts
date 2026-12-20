@@ -52,6 +52,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On the staff screens, a long page name in the top bar ends in "..." instead of running under the buttons, and the place numbers in a concert\'s Program order are easy to read in dark mode.',
     ],
   },
+  // My parts is one list per concert (#concert-book; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-parts-one-list',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Your music, in one list per concert',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'My parts now shows each concert once: Open all my music at the top, then every piece in concert order. Tap a piece to see your part for it.',
+      'A rehearsal with its own running order has its own button just under the concert\'s.',
+      'The separate Program list is gone: everything it said is on the pieces in My parts.',
+    ],
+  }] : []),
   // The reader's bars and page strip, as Newzik has them (#reader-top-bar). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-top-bar-v2',
