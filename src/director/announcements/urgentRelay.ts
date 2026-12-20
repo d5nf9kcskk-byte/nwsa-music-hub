@@ -6,6 +6,7 @@ import { richTextToPlain } from '../../shared/richTextParse';
 import { ORG } from '../../org';
 import { useAnnouncements, useMinuteTick } from '../hooks/useAnnouncements';
 import type { Announcement } from '../types';
+import { isExpired } from '../../shared/whenPick';
 
 // Build-time literal (vite.config.ts `define`).
 declare const __ORG_PERSONNEL__: boolean;
@@ -90,7 +91,7 @@ export function useUrgentRelaySweep(enabled: boolean) {
     if (__ORG_PERSONNEL__ || !enabled || !db) return;
     for (const a of announcements) {
       if (a.priority !== 'urgent' || !a.publishAt || a.publishAt > now || a.relayQueuedAt) continue;
-      const stale = (a.expiresOn && a.expiresOn < todayStr()) || now - a.publishAt > RELAY_GRACE_MS;
+      const stale = isExpired(a, todayStr(), now) || now - a.publishAt > RELAY_GRACE_MS;
       if (stale) {
         // Too late to be useful — mark handled so it never fires, without queueing.
         markRelayHandled(a.id).catch(() => { /* retried on the next tick */ });

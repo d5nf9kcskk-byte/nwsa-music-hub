@@ -24,6 +24,7 @@
  *   ids, same reason as sign-ups.
  */
 import type { Announcement, AnnouncementLink, AnnouncementPriority } from './types';
+import { isExpired } from '../shared/whenPick';
 
 export const ANNOUNCEMENT_WINDOW_DAYS = 14;
 /** How long a new talking point stays up when nobody picks a date. */
@@ -64,8 +65,7 @@ const DAY = 86_400_000;
 function announcementLive(a: Announcement, today: string, now: number): boolean {
   if (a.archivedAt) return false;
   if (a.publishAt && a.publishAt > now) return false;
-  if (a.expiresOn && a.expiresOn < today) return false;
-  return true;
+  return !isExpired(a, today, now);
 }
 
 /**

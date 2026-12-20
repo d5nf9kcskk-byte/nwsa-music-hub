@@ -3,7 +3,7 @@ import { Plus, Pencil, Pin, ChevronLeft, Clock, Printer, Archive, Inbox, Link2, 
 import { useAnnouncements, useMinuteTick, isArchived } from '../hooks/useAnnouncements';
 import { queueUrgentRelay, markRelayHandled } from './urgentRelay';
 import { useEnsembles } from '../hooks/useEnsembles';
-import { ensembleColor, parseDate, musicEnsembles, toDateStr } from '../utils';
+import { ensembleColor, parseDate, musicEnsembles } from '../utils';
 import { NotesText } from '../../public/components/NotesText';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { PrintableUpdates } from './PrintableUpdates';
@@ -30,6 +30,11 @@ import { formChanged } from '../schedule/formGuards';
 import { listDrafts, getDraft, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
 import { draftAge } from '../assignments/assignmentDraft';
 import { DraftsList } from '../components/DraftsList';
+import { WhenCard, SendWhen, ExpireWhen } from '../components/WhenFields';
+import { ORG } from '../../org';
+import {
+  deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
+} from '../../shared/whenPick';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -49,11 +54,18 @@ interface AnnFields {
   images: Attachment[];
   files: Attachment[];
   priority: 'info' | 'important' | 'urgent';
-  expiresOn: string;
+  /** Post now (off) or Post later, on a date and time in the org's zone. */
   scheduleOn: boolean;
   publishDate: string;
   publishTime: string;
+  /** Expire post (#send-later): off, or a date and time in the org's zone. */
+  expireOn: boolean;
+  downDate: string;
+  downTime: string;
 }
+
+/** Dates and times typed on the form are the org's wall clock (#send-later). */
+const TZ = ORG.timezone;
 
 /** A draft: the fields, and for changes to a posted announcement which post
  *  and the copy (updatedAt) the changes started from. */
@@ -65,7 +77,9 @@ interface AnnDraft {
 
 /** The form's fields for a posted announcement, or a blank new one. */
 function fieldsOf(a: Announcement | null): AnnFields {
-  const at = a?.publishAt ? new Date(a.publishAt) : null;
+  const up = a?.publishAt ? wallClock(a.publishAt, TZ) : null;
+  // A post with the older date-only `expiresOn` reads as that day's end.
+  const down = a?.expiresAt ? wallClock(a.expiresAt, TZ) : a?.expiresOn ? { date: a.expiresOn, time: '23:59' } : null;
   return {
     title: a?.title ?? '',
     body: a?.body ?? '',
@@ -75,11 +89,20 @@ function fieldsOf(a: Announcement | null): AnnFields {
     images: a?.images ?? [],
     files: a?.files ?? [],
     priority: a?.priority ?? 'info',
-    expiresOn: a?.expiresOn ?? '',
-    scheduleOn: !!at,
-    publishDate: at ? toDateStr(at) : '',
-    publishTime: at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '',
+    scheduleOn: !!up,
+    publishDate: up?.date ?? '',
+    publishTime: up?.time ?? '',
+    expireOn: !!down,
+    downDate: down?.date ?? '',
+    downTime: down?.time ?? '',
   };
+}
+
+/** A draft kept before Expire post existed held a "Hide after" date. */
+function upgradeFields(f: AnnFields & { expiresOn?: string }): AnnFields {
+  const { expiresOn, ...rest } = f;
+  if (typeof rest.expireOn === 'boolean') return rest;
+  return { ...rest, expireOn: !!expiresOn, downDate: expiresOn ?? '', downTime: expiresOn ? '23:59' : '' };
 }
 
 interface Props {
@@ -292,8 +315,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                   <div className="dir-ens-sub">
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
-                        <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts{' '}
-                        {new Date(a.publishAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts {fmtWhen(a.publishAt, TZ)}
                         {' · '}
                       </span>
                     )}
@@ -301,7 +323,8 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                       <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
                     )}
                     {ensembleName(a.ensembleId)}
-                    {a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
+                      : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                     {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
                   {a.body && <div className="dir-ann-body"><NotesText text={a.body} /></div>}
@@ -401,7 +424,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // (Set up below, once `leave` exists.)
   // The post as saved, and where the form starts: the draft when carrying on.
   const [base] = useState(() => fieldsOf(announcement));
-  const start = draft?.data.fields ?? base;
+  const start = draft ? upgradeFields(draft.data.fields) : base;
   const [title, setTitle] = useState(start.title);
   const [body, setBody] = useState(start.body);
   const [ensembleId, setEnsembleId] = useState<string | null>(start.ensembleId);
@@ -411,12 +434,14 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [files, setFiles] = useState<Attachment[]>(start.files);
   const [pickingLink, setPickingLink] = useState(false);
   const [priority, setPriority] = useState<'info' | 'important' | 'urgent'>(start.priority);
-  const [expiresOn, setExpiresOn] = useState(start.expiresOn);
-  // Scheduled publishing: a date + time pair the post stays hidden until.
+  // Send later: a date + time pair the post stays hidden until. Off means "post now".
   const [publishDate, setPublishDate] = useState(start.publishDate);
   const [publishTime, setPublishTime] = useState(start.publishTime);
-  // The date/time fields only exist while this is on — off means "post now".
   const [scheduleOn, setScheduleOn] = useState(start.scheduleOn);
+  // Expire post: off, or a date and time ("Up for" fills them in).
+  const [expireOn, setExpireOn] = useState(start.expireOn);
+  const [downDate, setDownDate] = useState(start.downDate);
+  const [downTime, setDownTime] = useState(start.downTime);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -428,44 +453,67 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const emailStep = __ORG_PERSONNEL__ ? useRef<AnnounceEmailHandle>(null) : undefined;
   /* eslint-enable react-hooks/rules-of-hooks */
 
-  /** Turning the toggle on prefills tomorrow at 8:00 AM so the fields are
-   *  never blank white boxes; turning it off clears the schedule. */
-  function toggleSchedule() {
-    if (scheduleOn) {
-      setScheduleOn(false);
-      setPublishDate('');
-      setPublishTime('');
-    } else {
-      setScheduleOn(true);
-      if (!publishDate) {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        setPublishDate(toDateStr(tomorrow));
-        setPublishTime('08:00');
-      }
+  /** Later prefills tomorrow at 8:00 AM so the boxes are never blank; Now
+   *  clears the schedule. */
+  function setLater(later: boolean) {
+    setScheduleOn(later);
+    if (!later) { setPublishDate(''); setPublishTime(''); return; }
+    if (!publishDate) {
+      const t = tomorrowMorning(Date.now(), TZ);
+      setPublishDate(t.date);
+      setPublishTime(t.time);
     }
   }
 
-  /** Combine the schedule inputs into epoch ms (local time). Date with no
-   *  time means midnight — visible all that day. Toggle off = post now.
-   *  (The urgent Teams/email relay is queued by the manager: immediately for
-   *  live posts, at publish time for scheduled ones.) */
+  /** The schedule inputs as epoch ms, org time; undefined for Now. (The urgent
+   *  Teams/email relay is queued by the manager: immediately for live posts,
+   *  at publish time for scheduled ones.) */
   function publishAtValue(): number | undefined {
-    if (!scheduleOn || !publishDate) return undefined;
-    const [y, mo, d] = publishDate.split('-').map(Number);
-    const [h, mi] = (publishTime || '00:00').split(':').map(Number);
-    return new Date(y, mo - 1, d, h || 0, mi || 0).getTime();
+    return scheduleOn ? momentOf(publishDate, publishTime || '00:00', TZ) : undefined;
   }
   const scheduledPreview = publishAtValue();
   const nowTick = useMinuteTick();
   const isScheduling = !!scheduledPreview && scheduledPreview > nowTick;
+  // When it goes up and expires, for the card's sentence and the save.
+  const upAt = isScheduling && scheduledPreview ? scheduledPreview : nowTick;
+  const downAt = expireOn ? momentOf(downDate, downTime, TZ) : undefined;
+  const downChanged = expireOn !== base.expireOn || downDate !== base.downDate || downTime !== base.downTime;
+  /** Ticking "Expire post" starts on the end of the day after it goes up. */
+  function tickExpire(on: boolean) {
+    setExpireOn(on);
+    if (on && !downDate) {
+      const d = endOfNextDay(upAt, TZ);
+      setDownDate(d.date);
+      setDownTime(d.time);
+    }
+  }
+  const zone = deviceElsewhere(TZ);
+  // A post already showing is up: its words say so, not "when you post it".
+  const isUp = !!announcement && !(announcement.publishAt && announcement.publishAt > nowTick);
+  const upWords = scheduleOn && scheduledPreview === undefined ? 'Pick a date and time to post it.'
+    : isScheduling && scheduledPreview ? `Goes up ${fmtWhen(scheduledPreview, TZ, zone)}.`
+    : isUp ? 'Up now.'
+    : scheduleOn ? 'That time has passed, so it goes up when you post it.'
+    : 'Goes up when you post it.';
+  /** "Up for 1 day": the expire date and time that many days after it goes up. */
+  function upFor(ms: number) {
+    const d = wallClock(upAt + ms, TZ);
+    setDownDate(d.date);
+    setDownTime(d.time);
+  }
+  const downWords = !expireOn ? 'Stays up until you archive or delete it.'
+    : downAt === undefined ? 'Pick a date and time for it to expire.'
+    : downAt <= upAt ? (downChanged ? 'That is before it goes up. Pick a later time.' : 'Already expired.')
+    : `Expires ${fmtWhen(downAt, TZ, zone)}.`;
+  const relayWords = !__ORG_PERSONNEL__ && isScheduling && priority === 'urgent'
+    ? ' The urgent alert goes out then, the next time a director has the Hub open.' : '';
 
   // Every change is kept as a draft on this device as it is typed (#drafts):
   // a reload, a closed window or a stray Back loses nothing, and the Drafts
   // list on the Announcements screen carries on from it. A form put back to
   // the post as saved keeps no draft. One draft per posted announcement
   // (`edit-<id>`), a new id for each new one.
-  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, expiresOn, scheduleOn, publishDate, publishTime };
+  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, scheduleOn, publishDate, publishTime, expireOn, downDate, downTime };
   const dirty = formChanged(draftFields, base);
   const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
   const editId = announcement?.id;
@@ -480,7 +528,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // Escape, Back, ×, a tap outside and the footer's Back go through `leave`.
   // With the draft kept there is nothing to ask; without a signed-in address
   // to keep it under, every way out still asks first.
-  const fields = { title, body, ensembleId, pinned, links, images, files, priority, expiresOn, publishAt: scheduledPreview };
+  const fields = { title, body, ensembleId, pinned, links, images, files, priority, publishAt: scheduledPreview, expireOn, downDate, downTime };
   const [opened] = useState(fields);
   const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
@@ -491,10 +539,23 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       setSaveError(STALE_ANNOUNCEMENT);
       return;
     }
-    // A post scheduled to publish after its own "Hide after" date would never
-    // show anywhere — catch the crossed dates instead of saving a ghost.
-    if (isScheduling && expiresOn && publishDate > expiresOn) {
-      setSaveError('The publish date is after the "Hide after" date — this post would never appear. Adjust one of the dates.');
+    if (scheduleOn && scheduledPreview === undefined) {
+      setSaveError('Pick a date and time to post it, or tick Post now.');
+      return;
+    }
+    // The expire time must come after the moment it goes up: now, or the
+    // post-later time.
+    const postedAt = Date.now();
+    const goesUp = scheduledPreview && scheduledPreview > postedAt ? scheduledPreview : postedAt;
+    const comesDown = expireOn ? momentOf(downDate, downTime, TZ) : undefined;
+    if (downChanged && expireOn && comesDown === undefined) {
+      setSaveError('Pick a date and time for it to expire, or untick Expire post.');
+      return;
+    }
+    // A post that expires before it goes up would never show anywhere:
+    // catch the crossed times instead of saving a ghost.
+    if (downChanged && comesDown !== undefined && comesDown <= goesUp) {
+      setSaveError('It would expire before it goes up. Pick a later expire time.');
       return;
     }
     // The email's checks come before anything is written: a tax number, or a
@@ -515,8 +576,10 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
         links: links.length ? links.slice(0, MAX_ANNOUNCEMENT_LINKS) : undefined,
         images: images.length ? images.slice(0, MAX_ANNOUNCEMENT_IMAGES) : undefined,
         files: files.length ? files.slice(0, MAX_ANNOUNCEMENT_FILES) : undefined,
-        expiresOn: expiresOn || undefined,
-        publishAt: publishAtValue(),
+        // Untouched, an older post keeps the expiry it has (an older
+        // `expiresOn` stays as written). Set here, the exact moment replaces it.
+        ...(downChanged ? { expiresAt: comesDown, expiresOn: undefined } : {}),
+        publishAt: scheduledPreview,
         createdAt: announcement?.createdAt ?? Date.now(),
       });
       // Only a post that saved is emailed, once it has its id.
@@ -697,52 +760,33 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Urgent shows as a red banner on every page players open. Important gets a gold edge.' : 'Urgent shows as a red banner on every public page. Important gets a gold edge.'}</div>
           </div>
 
-          <div className="dir-field-row">
-            <div className="dir-field">
-              <label className="dir-label">Hide after</label>
-              <input className="dir-input" type="date" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
-            </div>
-            <div className="dir-field">
-              <label className="dir-label">Pinned</label>
-              <button
-                type="button"
-                className={`dir-toggle ${pinned ? 'on' : ''}`}
-                onClick={() => setPinned(p => !p)}
-              >
-                <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
-              </button>
-            </div>
+          <div className="dir-field">
+            <label className="dir-label">Pinned</label>
+            <button
+              type="button"
+              className={`dir-toggle ${pinned ? 'on' : ''}`}
+              onClick={() => setPinned(p => !p)}
+            >
+              <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
+            </button>
           </div>
 
-          <div className={`dir-field dir-schedule ${scheduleOn ? 'open' : ''}`}>
-            <button type="button" className={`dir-toggle dir-schedule-toggle ${scheduleOn ? 'on' : ''}`} onClick={toggleSchedule} aria-pressed={scheduleOn}>
-              <span className={`dir-schedule-check ${scheduleOn ? 'checked' : ''}`} aria-hidden="true">{scheduleOn ? '✓' : ''}</span>
-              <Clock size={15} /> Send later
-            </button>
-            {scheduleOn ? (
-              <>
-                <div className="dir-field-row" style={{ marginTop: 10 }}>
-                  <div className="dir-field">
-                    <label className="dir-label">Date</label>
-                    <input className="dir-input" type="date" value={publishDate} onChange={e => setPublishDate(e.target.value)} aria-label="Publish date" />
-                  </div>
-                  <div className="dir-field">
-                    <label className="dir-label">Time</label>
-                    <input className="dir-input" type="time" value={publishTime} onChange={e => setPublishTime(e.target.value)} aria-label="Publish time" />
-                  </div>
-                </div>
-                <div className="dir-field-hint">
-                  {isScheduling && scheduledPreview
-                    ? (__ORG_PERSONNEL__
-                      ? `Stays hidden from players until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. It posts itself then.`
-                      : `Stays hidden from families until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then. For urgent posts, the Teams/email relay is queued around that moment (whenever a director next has the Hub open).`)
-                    : 'Pick a future date and time — this announcement stays hidden until then.'}
-                </div>
-              </>
-            ) : (
-              <div className="dir-field-hint">Posts immediately. Tap “Send later” to schedule it for a future date and time instead.</div>
-            )}
-          </div>
+          <WhenCard summary={`${upWords} ${downWords}${relayWords}`}>
+            <SendWhen
+              verb="Post" later={scheduleOn} date={publishDate} time={publishTime}
+              onLater={setLater} onDate={setPublishDate} onTime={setPublishTime}
+            />
+            <ExpireWhen
+              on={expireOn} date={downDate} time={downTime}
+              onOn={tickExpire} onDate={setDownDate} onTime={setDownTime} onUpFor={upFor}
+            />
+            {/* "Also email everyone" (#announce-email), the block's third row, personnel builds only. */}
+            {__ORG_PERSONNEL__ && AnnounceEmail ? (
+              <Suspense fallback={null}>
+                <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
+              </Suspense>
+            ) : null}
+          </WhenCard>
 
           {announcement && onRestore && (
             <button className="dir-btn dir-btn-ghost" onClick={handleRestore} disabled={saving}>
@@ -767,14 +811,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             )
           )}
         </div>
-        {__ORG_PERSONNEL__ && AnnounceEmail ? (
-          <>
-            <Suspense fallback={null}>
-              <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
-            </Suspense>
-            {saveError && <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>}
-          </>
-        ) : saveError && (
+        {saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         {owner && dirty && (

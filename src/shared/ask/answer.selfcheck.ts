@@ -79,13 +79,14 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 /** One exported function, taken out of its own file and run as it is
  *  written. For the rules plain Node cannot import (their files reach React,
  *  Firestore or the org config), so the check uses the real rule. */
-function lift<F>(path: string, name: string): F {
+function lift<F>(path: string, name: string, uses: Record<string, unknown> = {}): F {
   const src = read(path);
   const at = src.indexOf(`export function ${name}(`);
   const stop = src.indexOf('\n}\n', at);
   if (at < 0 || stop < 0) throw new Error(`${name} is no longer a top-level function in ${path}`);
   const js = stripTypeScriptTypes(src.slice(at + 'export '.length, stop + 2));
-  return new Function(`${js}; return ${name};`)() as F;
+  // `uses`: the pure helpers it calls by name, handed in as they are imported there.
+  return new Function(...Object.keys(uses), `${js}; return ${name};`)(...Object.values(uses)) as F;
 }
 
 /* ── The school. Monday 2026-10-05, ten in the morning. ───────────────── */
@@ -251,7 +252,7 @@ const HIDDEN = [
 const use: AskOptions['use'] = {
   time: t => `<${t}>`,
   date: d => `{${d}}`,
-  visibleAnnouncements: lift('src/director/hooks/useAnnouncements.ts', 'visibleAnnouncements'),
+  visibleAnnouncements: lift('src/director/hooks/useAnnouncements.ts', 'visibleAnnouncements', { isExpired: lift('src/shared/whenPick.ts', 'isExpired') }),
   seatingChartPath: lift('src/director/seating/seatingLink.ts', 'seatingChartPath'),
   // Friday the 9th is a district day off. The college is open. Like the
   // real calendars, this knows closures and nothing about what year it is.

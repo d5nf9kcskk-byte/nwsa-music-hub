@@ -2909,7 +2909,8 @@ link itself is steps 3 and 4 below; step 5 is not built.
   saved and has its id, so the same queue, function, daily count and Sent
   list. Same question first (`sendQuestion()`, Write's words) and the same tax
   number refusal (which stops the Post as well). Over the day's count, Post
-  posts without the email. Offered only to `runsTheOffice()`, only for a post
+  posts without the email. It is the third row of the form's When block
+  (#send-later). Offered only to `runsTheOffice()`, only for a post
   shown to Everyone (no broadcast audience matches one group), and only for a
   post that goes up now (a scheduled post would email before players can see
   it). The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
@@ -4569,6 +4570,54 @@ none of yours. Not Firestore: an `announcements` doc is a published post.
   `Default/Sessions/Apps_*` or `Session_*` files: a `<textarea>` or `<input>`
   value is saved there as UTF-16 whenever the page pushes a history entry.
 - `drafts.selfcheck.ts` pins the store and both screens.
+
+## Post later and expire (Dec 2026, #send-later)
+
+Grant, 2026-12-19: announcements and messages to players can be set to send
+later, and announcements to expire after a set time or at a date and time.
+"The post time and expire time should be in the same block." ONE block
+(`src/director/components/WhenFields.tsx`, a fieldset of tick rows): "Post
+now" (ticked) or "Post later" with a date and a time, then "Expire post",
+unticked, with a date and a time when ticked and "Up for 1 day / 3 days /
+1 week" quick fills. One plain sentence under it. Write to players uses the
+same rows ("Send now", "Send later"). Do not split it into two sections
+again. On personnel builds "Also email everyone" (#announce-email) is the
+block's third row, a child of `WhenCard`; another option joins the same way.
+`src/shared/whenPick.ts` is the one reading of the times, pinned with the
+block's shape by `whenPick.selfcheck.ts`.
+
+- **Typed times are the ORG's clock** (`ORG.timezone`, through `zonedEpoch`),
+  never the device's; a device elsewhere sees the zone named. This changed
+  "Send later" on announcements, which read the device's clock before.
+- **Expire post is `Announcement.expiresAt`, an exact moment** (epoch ms). An
+  "Up for" fill counts from when the post goes up. The older
+  date-only `expiresOn` is still read and still written by Change a Day's
+  banners and the Hub tools. `isExpired()` is the ONE test, either field takes
+  a post down, and every reader goes through it (`visibleAnnouncements`, the
+  read-aloud board, the urgent relay's stale check). A form whose expiry was
+  not touched writes neither field; one that was writes `expiresAt` and clears
+  `expiresOn`. A rewritten change banner clears `expiresAt` (its day is its one
+  take-down), in `announceChange` and `hub-calendar.mjs` alike.
+- **Write to players sends later from the server, never a browser.** The
+  request carries `sendAt` (rules: an int, at most 366 days ahead);
+  `memberMailSend` leaves it alone; `memberMailScheduled` (pubsub, every
+  minute, one instance) runs `sendDue`, which claims each due request in a
+  transaction (no `status` to `'sending'`) and sends it through the one
+  `deliver()`. The day's count is taken THEN: no room, nothing is sent and Sent
+  shows the refusal. Cancel deletes the request, which the rules allow only
+  while it has no `status`, so a message is cancelled or sent, never both. A
+  request more than `SEND_LATE_LIMIT_MS` (a day) past its time is never sent,
+  and Sent reads it as Not sent. Pinned in `memberMail.selfcheck.ts`,
+  `officeCore.selfcheck.ts`, `messages-rules.emulator-check.mjs` and
+  `member-messages.emulator-proof.mjs`.
+- **Only where `features.sendLater` is on** (org config, false for AISO until
+  Grant turns on Cloud Scheduler). A scheduled function in a deploy fails
+  EVERY function when the project has no Cloud Scheduler or the deploying
+  account may not use it (#385, 2026-12-14). Off, `memberMailScheduled` is
+  `undefined` (the loader skips it) and Write to players shows no Later.
+  Turning it on: enable the Cloud Scheduler API on the project, give the
+  deploy account Cloud Scheduler Admin, set the flag, deploy functions, then
+  the site. Announcements need none of this.
 
 ## Text boxes grow (Dec 2026, #grow-boxes)
 

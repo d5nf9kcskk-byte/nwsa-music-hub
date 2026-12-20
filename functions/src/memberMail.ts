@@ -53,6 +53,12 @@ export const MAX_RECIPIENTS = 200;
 export const MAIL_TTL_MS = 30 * 86_400_000;
 /** The Sent list and its per-player docs: a season's history, then gone. */
 export const RECORD_TTL_MS = 90 * 86_400_000;
+/** Send later (#send-later): a message whose time came this long ago and was
+ *  never claimed (the sweep could not run) is not sent: Sent reads it as not
+ *  sent (officeCore STALE_MS, the same day). */
+export const SEND_LATE_LIMIT_MS = 86_400_000;
+/** A send time at most this far ahead (the rules say the same). */
+export const SEND_AHEAD_MAX_MS = 366 * 86_400_000;
 /** A player is nudged at most this often per thread. */
 export const NUDGE_EVERY_MS = 2 * 3_600_000;
 

@@ -50,6 +50,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone or iPad, the box fits above the keyboard, so nothing you type is hidden behind it.',
     ],
   },
+  // Send later and take down (#send-later; Grant, 2026-12-19). Both orgs.
+  {
+    id: '2026-12-19-send-later',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-19',
+    title: 'Post later, and expire on time',
+    audience: 'staff',
+    expires: '2027-01-18',
+    bullets: [
+      'An announcement has one When block. Tick Post later and pick the day and time it goes up.',
+      'Tick Expire post and pick when it comes down, or tap Up for 1 day, 3 days or 1 week.',
+      ...(__ORG_PERSONNEL__ && ORG.features.sendLater ? ['Write to players can send later too: tick Send later. A message waiting to go out shows as Scheduled under Sent, with a Cancel button.'] : []),
+    ],
+  },
   // Announcements first (#announcements-first; Grant, 2026-12-19: "It goes at the top, in the section called Announcements").
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-announcements-first',
@@ -94,7 +108,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-18',
     bullets: [
-      'An announcement for Everyone has an "Also email everyone" box above Post. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
+      'An announcement for Everyone has an "Also email everyone" box in its When block. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
       'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
       'Offered for a post that goes up now. For a scheduled post, email it from Write to players once it is up.',
     ],

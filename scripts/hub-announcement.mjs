@@ -100,6 +100,9 @@ async function planEdit() {
     if (k in data) fail(`"${k}" is both set and cleared.`);
     data[k] = DELETE;
   }
+  // This tool speaks in dates: an expiresOn set or cleared here replaces a
+  // take-down time set in the app (#send-later), or the earlier one would win.
+  if ('expiresOn' in data && a.expiresAt !== undefined) data.expiresAt = DELETE;
   if (Object.keys(data).length === 0) fail('edit has nothing to change.');
   const now = Date.now();
   const next = { ...a, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === DELETE ? undefined : v])) };
@@ -254,6 +257,7 @@ function describe(a) {
   if (a.pinned) bits.push('pinned');
   if (a.publishAt) bits.push(`posts ${new Date(a.publishAt).toLocaleString('en-US')}`);
   if (a.expiresOn) bits.push(`until ${a.expiresOn}`);
+  if (a.expiresAt) bits.push(`comes down ${new Date(a.expiresAt).toLocaleString('en-US')}`);
   if (a.archivedAt) bits.push('archived');
   return `"${a.title}" (${bits.join(', ')})`;
 }

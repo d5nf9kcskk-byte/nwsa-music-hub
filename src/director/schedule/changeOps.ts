@@ -111,6 +111,9 @@ export async function announceChange(
       ensembleId: ensembleIds.length === 1 ? ensembleIds[0] : null,
       createdAt: Date.now(), // resurface as the newest post
       expiresOn: addDays(date, 1),
+      // The banner's day is the one take-down: a take-down time set on it in
+      // the form for an earlier change must not hide this one (#send-later).
+      expiresAt: undefined,
       eventId: evts[0].id, // stamp legacy banners so the next change finds this one
     });
     annId = keep.id;

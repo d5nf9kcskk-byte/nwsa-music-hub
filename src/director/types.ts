@@ -828,6 +828,10 @@ export interface Announcement {
    *  page); this is for "here is the actual file". */
   files?: Attachment[];
   expiresOn?: string;        // YYYY-MM-DD; hidden strictly AFTER this date if set
+  /** Take down (#send-later): epoch ms, the moment it comes down everywhere.
+   *  What the form writes; `expiresOn` is the older date-only field, still
+   *  read (`isExpired` in src/shared/whenPick.ts). */
+  expiresAt?: number;
   /** When set, hidden from the public site and the active director list. */
   archivedAt?: number;
   /** Scheduled publishing: epoch ms. If set and in the future, the post is

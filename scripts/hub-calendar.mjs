@@ -344,7 +344,8 @@ async function withBanner(e, data, bannerText) {
   if (keep) {
     annId = keep.id;
     before[`announcements/${keep.id}`] = keep;
-    writes.push({ op: 'update', collection: 'announcements', id: keep.id, data: { ...banner, updatedAt: now, updatedBy: by }, label: 'rewrite its red banner' });
+    // expiresAt: the banner's day is its one take-down (#send-later), as announceChange.
+    writes.push({ op: 'update', collection: 'announcements', id: keep.id, data: { ...banner, ...(keep.expiresAt !== undefined ? { expiresAt: DELETE } : {}), updatedAt: now, updatedBy: by }, label: 'rewrite its red banner' });
   } else {
     annId = newId();
     writes.push({ op: 'create', collection: 'announcements', id: annId, data: { ...banner, priority: 'urgent', createdBy: by }, label: 'red banner' });

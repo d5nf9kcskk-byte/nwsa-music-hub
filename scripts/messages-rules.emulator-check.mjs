@@ -124,6 +124,11 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot target a section without naming it`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'section' })));
   await expect(`${who} cannot target a person without naming them`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'person' })));
   await expect(`${who} cannot forge a result on the request`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { status: 'sent' })));
+  // Send later (#send-later): a time to send at, up to 366 days ahead.
+  await expect(`${who} queues one to send later`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: now() + 86400000 })));
+  await expect(`${who} cannot set a send time as text`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: '2027-01-01' })));
+  await expect(`${who} cannot set a send time of zero`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: 0 })));
+  await expect(`${who} cannot set a send time over a year ahead`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: now() + 367 * 86400000 })));
 }
 await adminDb.doc('memberMailQueue/b1').set({ byEmail: 'director@orchestra.test', subject: 'S', body: 'B', audience: 'all', queuedAt: 1 });
 await adminDb.doc('memberMailQueue/b1/to/p1').set({ name: 'Ana Ruiz', state: 'sent' });
@@ -131,6 +136,15 @@ await expect('a director reads the Sent list', 'allow', () => getDocs(collection
 await expect('a director reads who a broadcast reached', 'allow', () => getDocs(collection(D, 'memberMailQueue', 'b1', 'to')));
 await expect('a director cannot edit a sent broadcast', 'deny', () => updateDoc(doc(D, 'memberMailQueue', 'b1'), { body: 'changed' }));
 await expect('a director cannot delete one', 'deny', () => deleteDoc(doc(D, 'memberMailQueue', 'b1')));
+// Cancel a message set to send later: only while nothing has claimed it.
+await adminDb.doc('memberMailQueue/later1').set({ byEmail: 'owner@orchestra.test', subject: 'S', body: 'B', audience: 'all', queuedAt: 1, sendAt: now() + 3600000 });
+await adminDb.doc('memberMailQueue/later2').set({ byEmail: 'owner@orchestra.test', subject: 'S', body: 'B', audience: 'all', queuedAt: 1, sendAt: now() - 60000, status: 'sending' });
+await expect('a director cannot edit a message waiting to send', 'deny', () => updateDoc(doc(D, 'memberMailQueue', 'later1'), { body: 'changed' }));
+await expect('a director cannot cancel one the sweep has claimed', 'deny', () => deleteDoc(doc(D, 'memberMailQueue', 'later2')));
+for (const [who, c] of [['an assistant', staff.assistant], ['a player', ana], ['a visitor', visitor]]) {
+  await expect(`${who} cannot cancel a message waiting to send`, 'deny', () => deleteDoc(doc(c.db, 'memberMailQueue', 'later1')));
+}
+await expect('a director cancels a message waiting to send (another staff member wrote it)', 'allow', () => deleteDoc(doc(D, 'memberMailQueue', 'later1')));
 await expect('a director cannot write a per-player result', 'deny', () => setDoc(doc(D, 'memberMailQueue', 'b1', 'to', 'p2'), { name: 'Ben', state: 'sent' }));
 await expect('a director cannot rewrite a per-player result', 'deny', () => updateDoc(doc(D, 'memberMailQueue', 'b1', 'to', 'p1'), { state: 'failed' }));
 for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.teacher], ['a player', ana], ['a visitor', visitor], ['an unbound player', rogue]]) {

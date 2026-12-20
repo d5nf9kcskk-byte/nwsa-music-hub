@@ -1108,6 +1108,13 @@ runs:
       run: node src/director/drafts.selfcheck.ts
       shell: bash
 
+    # Post later and expire (#send-later): typed times are the org's clock,
+    # either expiry field takes a post down, and the form's When block is one
+    # block (Post now / Post later, Expire post).
+    - name: Send later and take down self-check
+      run: node --experimental-strip-types src/shared/whenPick.selfcheck.ts
+      shell: bash
+
     # Text boxes (#grow-boxes): every textarea is a GrowTextarea, grows with
     # its text to 75% of the visible screen and then scrolls, fits above an
     # on-screen keyboard (the visual viewport), and keeps its drag corner.
