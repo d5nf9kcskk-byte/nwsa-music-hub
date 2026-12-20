@@ -1,5 +1,5 @@
 import { BookOpen } from 'lucide-react';
-import { bookCount, bookPreview, type BookRow, type bookWords } from './playerPage';
+import { bookCount, type BookRow, type bookWords } from './playerPage';
 import './concertBooks.css';
 
 /**
@@ -23,17 +23,5 @@ export function BookButton({ words, rows, busy, onOpen, forWhat, className }: {
       <span>{busy ? words.busy : words.open}</span>
       <small>{forWhat ? `${forWhat}: ` : ''}{bookCount(rows, words.order)}</small>
     </button>
-  );
-}
-
-/** Under a button with no room for the list: the pieces, by name, in order. Each name opens the book
- *  at that piece's first page, as the Program card once did (Grant, 2026-12-19: tapping a piece did nothing). */
-export function BookPreview({ rows, busy, onOpen }: { rows: readonly BookRow[]; busy: boolean; onOpen: (el: HTMLElement, from: number) => void }) {
-  return (
-    <ul className="dir-member-book-preview" role="list" aria-label="Open the book at a piece">
-      {bookPreview(rows).map(p => (
-        <li key={p.key}><button type="button" disabled={busy} onClick={e => onOpen(e.currentTarget, p.from)}>{p.name}</button></li>
-      ))}
-    </ul>
   );
 }

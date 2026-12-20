@@ -357,11 +357,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-todo-icon { flex: none; color: var(--hub2-plum-text, var(--dir-text)); }
 .dir-member-todo-list .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
 
-/* One piece at a time, folded under the button that opens them all. */
-.dir-member-one-piece { margin-top: 6px; }
-.dir-member-one-piece > summary { padding: 11px 0; cursor: pointer; font-size: var(--m-15); font-weight: 700; }
-.dir-member-one-piece > .dir-member-tonight-parts { margin-top: 4px; }
-
 /* Coming up: its rows start under the heading, no rule of their own on top. */
 .dir-member-calls .dir-member-list { margin-top: 0; border-top: 0; }
 .dir-member-calls .dir-member-list > .dir-member-row:first-child { padding-top: 0; }
@@ -715,7 +710,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
 .dir-member-skel > div { height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
-.dir-member-tonight-parts { margin-top: 10px; }
 /* While the calls load, the card holds their place (no jump when they land). */
 .dir-member-hero .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
 .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
@@ -810,8 +804,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   font-size: var(--m-13);
   color: var(--dir-text-muted);
 }
-.dir-member-stage-ready li { display: inline-flex; align-items: center; gap: 5px; }
-.dir-member-stage-ready li > svg { flex: none; color: var(--dir-primary); }
+.dir-member-stage-ready > ul > li { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-stage-ready > ul > li > svg { flex: none; color: var(--dir-primary); }
 
 /* The stage, in AISO's Spotlight tokens (hub2.spotlight in the org config).
    It sets the card's own tokens, so everything inside that reads --dir-*

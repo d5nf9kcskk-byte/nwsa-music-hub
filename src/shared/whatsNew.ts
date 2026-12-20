@@ -63,6 +63,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'My parts now shows each concert once: Open all my music at the top, then every piece in concert order. Tap a piece to see your part for it.',
       'A rehearsal with its own running order has its own button just under the concert\'s.',
+      'The Next call card, and the card on concert night, list that call\'s pieces the same way under Open all my music.',
       'The separate Program list is gone: everything it said is on the pieces in My parts.',
     ],
   }] : []),

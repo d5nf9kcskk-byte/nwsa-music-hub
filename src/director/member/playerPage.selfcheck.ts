@@ -18,7 +18,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
@@ -238,9 +238,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
   check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
     'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
-  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows).map(p => p.name).join(' · ') === 'Candide · Adagio (tacet) · Symphony 5'
-    && bookPreview(rows).map(p => p.from).join() === '0,1,2',
-    'one piece is "1 piece"; the names under a card\'s button mark the tacet one, and each knows the book entry it starts at');
+  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order', 'one piece is "1 piece"');
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
@@ -250,14 +248,20 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
     'a book opened at a piece starts at that piece\'s first page (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
-  check(/<li key=\{p\.key\}><button type="button" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>\{p\.name\}<\/button><\/li>/.test(books)
-    && /<BookPreview rows=\{rows\} busy=\{busy\}\s*onOpen=\{\(el, from\) => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next', undefined, from\); \}\} \/>/.test(page)
-    && /<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{\(el, from\) => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el, 'book', undefined, from\); \}\} \/>/.test(page),
-    'every piece named under the Next call card\'s and the stage card\'s book button opens the book at that piece (Grant, 2026-12-19)');
-  const bookCss = readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8');
-  check(/\.dir-member-book-preview button \{[^}]*min-height: 32px;[^}]*color: var\(--dir-text\);[^}]*text-decoration: underline;[^}]*overflow-wrap: anywhere;/.test(bookCss)
-    && /\.dir-member-book-preview \{[^}]*flex-wrap: wrap;[^}]*color: var\(--dir-text-muted\);/.test(bookCss),
-    'the names under a book button look tappable (underlined, a 32px target), wrap at any width, and take the card\'s text and muted colours, the stage\'s ink and muted pairs measured below');
+  // The Next call and stage cards (Grant, 2026-12-19: "Fold the Next call card's parts into one list too"): under the
+  // book button, the call's pieces in concert order, drawn by My parts' own pieceRow. No name strip, no second list.
+  check(!/BookPreview|bookPreview|OnePieceFold|One piece at a time|dir-member-tonight-parts|tonightParts/.test(page + books)
+    && /const cardCall = stage \?\? openNext\?\.call \?\? next;/.test(page)
+    && /const row = cardCall\.type === 'Concert' \? null : myParts\.find\(x => x\.piece\.id === p\.id\);/.test(page)
+    && /return pieceRow\(p, row \? row\.parts : cardCall\.type === 'Concert' \? partsOn\(p, \[cardCall\]\) : \[\], row \? row\.scores : cardCall\.type === 'Concert' \? studyScores\(p, \[cardCall\]\) : \[\], undefined, cardCall\.type === 'Concert' \? cardCall\.id : undefined, 'top'\);/.test(page)
+    && /onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*\)\}\s*\{cardPieces\}/.test(page)
+    && /\{!stage && cardPieces\}\s*\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(page)
+    && page.indexOf('{!stage && cardPieces}') > page.indexOf("{busy ? openingLabel(progress) : 'Open my part'}"),
+    'the Next call and stage cards list the call\'s pieces under the book button with My parts\' own rows; the name strip and "One piece at a time" are gone');
+  // The stage card's "Ready for tonight" facts are a row of its own list only: their style must not reach the pieces' rows.
+  check(/\.dir-member-stage-ready > ul > li \{ display: inline-flex;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
+    && !/\.dir-member-stage-ready li \{/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+    'the stage card\'s facts style only its own list, never the piece rows under the book');
   // My parts is ONE list per concert (Grant, 2026-12-19: "Just put it all under the concert order... Put that button at the top of that list").
   const parts = page.slice(page.search(/<h[23] id="m-parts">/), page.search(/<h[23] id="m-library">/)); // h3 inside the Music group (#player-groups)
   const at = (x: string) => parts.indexOf(x);
@@ -305,10 +309,10 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(p
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
 // #concertmaster: the books a concertmaster only bows are listed, never played from.
 check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
-    && /bowing: !!bowing,/.test(app) && /parts: playing\(x\.parts\) \}\)\)\.filter\(x => x\.parts\.length\)/.test(app)
+    && /bowing: !!bowing,/.test(app)
     && /new Map\(myParts\.map\(x => \[x\.piece\.id, playing\(x\.parts\)\]\)\)/.test(app)
     && /\{part\.bowing && <span className="dir-line-tag">\{isStringBook\(part\) \? 'For bowing' : 'For your section'\}<\/span>\}/.test(app),
-  'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book, Open my part and tonight\'s parts');
+  'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book and Open my part');
 
 // ── Every program piece has a row in My parts, and says why it has no part
 // (the review: "not posted yet", "I sit this one out" and "wrong chair" all
@@ -608,7 +612,7 @@ check(/setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : B
 check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
 check(/\} else setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL, at \}\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
 // Shown where the player tapped: under today's buttons, or under My parts.
-check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, 'top', e\.currentTarget\)/.test(app) && /openPart\(part, piece\.title, 'list', e\.currentTarget\)/.test(app),
+check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, at, e\.currentTarget\)/.test(app) && /id\?: string, concertId\?: string, at: Where = 'list'\) =>/.test(app) && /undefined, cardCall\.type === 'Concert' \? cardCall\.id : undefined, 'top'\);/.test(app),
   'a part that fails says so beside the button that was tapped');
 // A kept copy to fall back on: stalled wifi gives up after 8 seconds.
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
@@ -729,7 +733,7 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=/.test(app),
+  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>/.test(app),
     'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
@@ -1546,7 +1550,7 @@ check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 5 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 4 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
@@ -2159,7 +2163,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 {
   const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   const chatsSrc = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
-  check(/<ul className="dir-line-list dir-member-tonight-parts" aria-label="Your parts for today">/.test(app)
+  check(/<ol className="dir-member-pieces dir-member-card-pieces"/.test(app)
     && !/className="dir-tool-btn"[^>]*onClick=\{e => \{ void open(Part|Score|SideBySide)\(/.test(app)
     && /<ul className="dir-line-list">\s*\{p\.parts\.map\(x => \(\s*<li key=\{x\.path\}>\s*<button type="button" className="dir-line-item"/.test(lib)
     && !/className="dir-tool-btn"[^>]*openHub\(/.test(lib)

@@ -6,7 +6,7 @@ import '../personnel/personnel.css';
 import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
-import { Fragment, type ReactNode, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
@@ -52,7 +52,7 @@ import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
-import { BookButton, BookPreview } from './ConcertBooks';
+import { BookButton } from './ConcertBooks';
 import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
 import { PlayerTodo } from './PlayerTodo';
@@ -284,13 +284,6 @@ const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
 /** "Cancelled" or "Changed" in words (never colour alone), the office's note,
  *  and what a moved call used to be. The tags are the staff Today screen's. */
-// Under the button that opens them all, one piece at a time is the extra: folded (#player-groups).
-function OnePieceFold({ count, folded, children }: { count: number; folded: boolean; children: ReactNode }) {
-  return folded && count > 1
-    ? <details className="dir-member-one-piece"><summary>One piece at a time ({count})</summary>{children}</details>
-    : <>{children}</>;
-}
-
 function CallMarks({ e }: { e: CalendarEvent }) {
   const off = isCancelled(e);
   if (!off && !isChanged(e)) return null;
@@ -468,8 +461,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     ? view?.chairs?.find(c => c.eventId === eventId)?.section || person?.section || person?.instrument || 'your section'
     : view?.seats?.find(s => s.eventId === eventId && s.principal)?.section;
 
-  const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id))
-    .map(x => ({ ...x, parts: playing(x.parts) })).filter(x => x.parts.length) : [];
 
   // Program (Grant, 2026-12-03): each coming concert's pieces, in order. A
   // tacet placeholder is not repertoire (Grant, 2026-12-06).
@@ -1095,7 +1086,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   );
   /** One piece in My parts: its name, and what is mine on it (pieceState's answer, never "tacet"), folded until tapped.
    *  Open: my part(s), the score to study, a book I bow or mark, and its notes for players. */
-  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string) => {
+  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string, at: Where = 'list') => {
     // A part change on this piece: the player's other part is the usual one.
     const changed = parts.some(x => x.assigned);
     // Books they only bow are not a part of theirs (#concertmaster).
@@ -1131,7 +1122,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 <Fragment key={part.path}>
                   {part.also && part.also !== parts[i - 1]?.also && <li className="dir-line-head">Also on {part.also}</li>}
                   <li>
-                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
+                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, at, e.currentTarget); }} disabled={opening === part.path}>
                       <FileMusic aria-hidden />
                       <span className="dir-line-text">
                         <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : part.label}</span>
@@ -1145,7 +1136,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
               {scores.map(score => (
                 <li key={score.path}>
-                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
+                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, at, e.currentTarget); }} disabled={opening === score.path}>
                     <BookOpen aria-hidden />
                     <span className="dir-line-text">
                       <span className="dir-line-name">{opening === score.path ? openingLabel(progress) : score.label}</span>
@@ -1168,6 +1159,20 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       </li>
     );
   };
+  // The Next call card's music (Grant, 2026-12-19: "Fold the Next call card's parts into one list too"): under its
+  // book button, the call's pieces in its order, drawn by My parts' own rows. The call is tonight's concert on the
+  // stage card, else the call the card's button opens (a rehearsal with no program opens the next concert's).
+  const cardCall = stage ?? openNext?.call ?? next;
+  const cardList = cardCall ? concertPieces(pieces, cardCall).filter(p => !p.tacet) : [];
+  const cardPieces = partsReady && cardCall && cardList.length > 0 ? (
+    <ol className="dir-member-pieces dir-member-card-pieces" role="list" aria-label={`${cardCall.title || 'This call'}, in ${cardCall.type === 'Concert' ? 'concert' : 'rehearsal'} order`}>
+      {cardList.map(p => {
+        // A concert's own parts (a part change governs its concert); a rehearsal shows what its book holds, My parts' answer across the calls (openNext).
+        const row = cardCall.type === 'Concert' ? null : myParts.find(x => x.piece.id === p.id);
+        return pieceRow(p, row ? row.parts : cardCall.type === 'Concert' ? partsOn(p, [cardCall]) : [], row ? row.scores : cardCall.type === 'Concert' ? studyScores(p, [cardCall]) : [], undefined, cardCall.type === 'Concert' ? cardCall.id : undefined, 'top');
+      })}
+    </ol>
+  ) : null;
   // The parts a setlist in My library may hold: the player's own, fetched the guarded way (memberPart).
   const setlistParts = useMemo(() => myParts.flatMap(x => x.parts.map(p => ({ path: p.path, label: p.label, piece: x.piece.title, sha256: p.sha256, rights: rightsByPath.get(p.path) }))), [myParts, rightsByPath]);
   const fetchSetlistPart = (p: { path: string; label: string; piece: string }) => download(p.path, p.label, p.piece, false, () => {});
@@ -1388,15 +1393,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                         when and where. The extra (time off, notes, the phone line, Details) follows it. */}
                     {stage && (stageBook || stageFacts.length > 0 || staged) && (
                       <div className="dir-member-stage-ready">
-                        {/* Tonight's whole book: the same button and words as My parts and any other day's card (#concert-book). */}
+                        {/* Tonight's whole book: the same button and words as My parts and any other day's card (#concert-book),
+                            then tonight's pieces in concert order, the same rows as My parts. */}
                         {stageBook && (
-                          <>
-                            <BookButton words={bookWords({ scores: conducted.has(stage.id) })} rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
+                          <BookButton words={bookWords({ scores: conducted.has(stage.id) })} rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
                               onOpen={el => { void openBook(stageBook.concert, stageBook.parts, 'top', el); }} />
-                            <BookPreview rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
-                              onOpen={(el, from) => { void openBook(stageBook.concert, stageBook.parts, 'top', el, 'book', undefined, from); }} />
-                          </>
                         )}
+                        {cardPieces}
                         {(stageFacts.length > 0 || staged) && (
                           <ul aria-label="Ready for tonight">
                             {stageFacts.map(f => <li key={f}><Check size={14} aria-hidden /> {f}</li>)}
@@ -1426,8 +1429,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                           <>
                             <BookButton className="dir-member-open-next" words={bookWords({ scores: conducted.has(openNext.call.id), rehearsal: openNext.call.type !== 'Concert' })}
                               rows={rows} busy={busy} forWhat={other} onOpen={el => { void openBook(openNext.call, openNext.parts, 'top', el, 'next'); }} />
-                            <BookPreview rows={rows} busy={busy}
-                              onOpen={(el, from) => { void openBook(openNext.call, openNext.parts, 'top', el, 'next', undefined, from); }} />
                           </>
                         );
                       }
@@ -1440,27 +1441,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                         </button>
                       );
                     })()}
+                    {!stage && cardPieces}
                     {!stage && openNext && concertDownload(openNext.call, openNext.parts, false)}
                     {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
-                    {/* Under the whole book's button: each piece alone, folded and said so (#concert-book, #player-groups). */}
-                    {tonightParts.length > 0 && (
-                      <OnePieceFold count={tonightParts.reduce((n, x) => n + x.parts.length, 0)} folded={!!(stageBook || openNext)}>
-                        <ul className="dir-line-list dir-member-tonight-parts" aria-label="Your parts for today">
-                          {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
-                            <li key={part.path}>
-                              <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
-                                <FileMusic aria-hidden />
-                                <span className="dir-line-text">
-                                  <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}</span>
-                                  <span className="dir-line-meta">{part.chair && <span className="dir-member-chair">You play {part.chair}</span>}{partChips(part, false)}</span>
-                                </span>
-                                <ChevronRight className="dir-line-go" aria-hidden />
-                              </button>
-                            </li>
-                          )))}
-                        </ul>
-                      </OnePieceFold>
-                    )}
                     {errorLine('top')}
                     <div className="dir-member-hero-extra">
                       <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
