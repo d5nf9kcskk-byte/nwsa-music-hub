@@ -4498,6 +4498,17 @@ These change the school site and AISO alike, on purpose.
   (`dateLang.selfcheck.ts` §5b; a number's `toLocaleString` is fine).
 - **The crash screen on a staff page** reads `data-dir-theme`, then the
   stored `dir.theme`.
+- **The keyboard values never outlive the keyboard** (#keyboard-stuck, Grant
+  2026-12-20: a player card ended mid-screen over a blank band every time he
+  came back to the Home Screen app). `--vv-top`, `--vv-h`, `--vv-pad` and
+  `data-keyboard` (`src/shared/keyboardViewport.ts`) hold only while
+  `keyboardUp()` says so: a field that takes typing has focus, the page is
+  showing, and the visual viewport is shorter at scale 1. iOS can put the
+  keyboard away while the app is in the background and send no
+  visualViewport event on return, so the box is also measured again on
+  `visibilitychange`, `pageshow`, `focusin`/`focusout` and window `resize`.
+  Never set those values from anywhere else. Pinned in
+  `keyboardViewport.selfcheck.ts`.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
   it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking

@@ -1121,3 +1121,10 @@ runs:
     - name: Grow boxes self-check
       run: npx tsx src/shared/growBox.selfcheck.ts
       shell: bash
+
+    # iPhone keyboard values (#keyboard-stuck): --vv-h / --vv-pad hold only
+    # while a typing field has focus, and are measured again on return to
+    # the app, so a drawer never ends mid-screen over a blank band.
+    - name: Keyboard viewport self-check
+      run: node --experimental-strip-types src/shared/keyboardViewport.selfcheck.ts
+      shell: bash
