@@ -1182,6 +1182,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
 .dir-part-reader-sheet > * { flex: none; }
 .dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.dir-part-reader-foot > .dir-part-reader-sheet[data-at="start"] { left: 8px; transform: none; }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
 /* A panel that comes from the middle or the left of the top bar (the pieces, the layers) opens at the left. */
 .dir-part-reader-changes-at > .dir-part-reader-sheet[data-at="start"] { right: auto; left: 8px; }

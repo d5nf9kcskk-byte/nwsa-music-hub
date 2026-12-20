@@ -1498,9 +1498,9 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
 // ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
 {
   const setlists = readFileSync(new URL('./Setlists.tsx', import.meta.url), 'utf8'), library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
-  const panel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'pieces' && setlistOn && ("), reader.indexOf('{/* The layers, from the writing bar'));
+  const panel = reader.slice(reader.indexOf("{sheet === 'pieces' && setlistOn && <div"), reader.indexOf('{pill}', reader.indexOf("{sheet === 'pieces' && setlistOn && <div")));
   const list = reader.slice(reader.indexOf('const go = (row?: '), reader.indexOf('/** One switch a shared layer'));
-  const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && ("), reader.indexOf("{/* The Setlist, from its button or the title"));
+  const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && ("), reader.indexOf('{/* The layers, from the writing bar'));
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
@@ -1512,10 +1512,12 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
     && !/savePrefs|withBookmark|writePrefs/.test(list),
     'a book, a setlist and a concert part each have a Setlist button and panel: every piece numbered in program order, the one on the page marked, a TACET one said, Previous and Next, one tap to go; Bookmarks keeps only the player\'s own, and a piece writes nothing');
-  check(/dir-part-reader-setlistbtn" style=\{action\} aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
-    && /\{!concert && !draw && setlistOn && <>\s*<button type="button" className="dir-tool-btn dir-part-reader-prevpiece" style=\{action\} disabled=\{!prevRow\?\.go\} onClick=\{\(\) => go\(prevRow\)\}/.test(reader)
-    && /dir-part-reader-nextpiece" style=\{action\} disabled=\{!nextRow\?\.go\} onClick=\{\(\) => go\(nextRow\)\}/.test(reader),
-    'the top bar has a labelled Setlist button and Prev piece / Next piece (disabled at the ends), beside the foot\'s; a tap on a row goes to that piece\'s first page and closes the list');
+  const head = reader.slice(reader.indexOf('<header className="dir-part-reader-head"'), reader.indexOf('{/* The layers, from the writing bar'));
+  const foot = reader.slice(reader.indexOf('<span className="dir-part-reader-footleft">'), reader.indexOf('{pill}', reader.indexOf('<span className="dir-part-reader-footleft">')));
+  check(!/prevpiece|nextpiece|setlistbtn/.test(reader) && !/Prev piece|Next piece<\/span>/.test(reader) && !/openSheet\('pieces'/.test(head)
+    && foot.indexOf('Previous piece:') > 0 && foot.indexOf('Previous piece:') < foot.indexOf('aria-label={`Setlist:') && foot.indexOf('aria-label={`Setlist:') < foot.indexOf('Next piece:')
+    && /disabled=\{!prevRow\?\.go\}/.test(foot) && /disabled=\{!nextRow\?\.go\}/.test(foot) && /data-at="start" role="group" aria-label="Setlist"/.test(foot),
+    'the top bar has no Setlist, Prev piece or Next piece; the foot\'s left corner holds previous, Setlist, next (disabled at the ends), and the Setlist opens as a popover above it');
   check(/setlist\?: readonly SetlistRow\[\];/.test(reader) && /pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1/.test(reader)
     && /const setOf = \(concertId: string \| undefined, at: Where\): OnSet \| undefined => \{/.test(app) && /place, startPage, set \}/.test(app)
     && /open: part \? \(\) => \{ void openPart\(part, row\.title, reading\.set!\.at, reading\.opener, undefined, reading\.set\); \} : undefined/.test(app),
@@ -1716,7 +1718,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && at('<Download size={18}') < at('<Printer size={18}') && at('<Printer size={18}') < at('<Ellipsis size={18}'),
       'the top bar is the way out, then the piece and part, then Mark, Bookmarks, Save, Print and More, in that order');
     check(/\{!concert && !draw && \(\(onPart && WRITES\) \|\| bookmarks\.length > 0\) && /.test(head) && /\{!concert && !draw && saves && <button/.test(head) && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(head) && /\{!concert && !draw && <button className="dir-tool-btn dir-part-reader-icon" style=\{action\} ref=\{changesBtn\}/.test(head)
-      && /book && !concert \? \(piecesOn \? \(\s*<button type="button" className="dir-part-reader-now" aria-expanded=\{sheet === 'pieces'\}/.test(head)
+      && /book && !concert \? \(piecesOn \? \(\s*<div className="dir-part-reader-now">/.test(head)
       && /draw && !concert \? <>/.test(head) && /\{!concert && draw && <>/.test(head) && /\{!concert && !draw && WRITES && marks && ready && canUndo && /.test(head),
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
     // Writing bar: the layer the pen is on opens the layers; Write on, Showing and This page are in that panel; the standing line and both choices stay.
