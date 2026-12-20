@@ -523,7 +523,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages' | 'principal' | 'assign';
+type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign';
 /** One choice in a group's panel: an icon and a word or two. What it does is its tooltip (and read out after its name).
  *  A switch that is on is ringed and ticked, never colour alone. */
 function Opt({ Icon, icon, word, tip, on, off, here, onClick }: { Icon?: typeof Pencil; icon?: React.ReactNode; word: string; tip: string; on?: boolean; off?: boolean; here?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
@@ -1062,8 +1062,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
     landAt.current = land;
     setPage(to);
-    // The strip of pages shows where the reader is, so a turn by a key, a pedal or the clock puts it away (#reader-pages).
-    setSheet(was => (was === 'pages' ? null : was));
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** One turn. With half-page turns on and the whole page on screen, a turn
@@ -2780,10 +2778,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const t = window.setTimeout(stopDraw, rs.closeAfter * 1000);
     return () => window.clearTimeout(t);
   }, [draw, concert, pressing, touched, page, rs.closeAfter]);
-  // The piece on screen, for the page scrubber (#reader-scrubber): in a book, that piece's own pages.
-  const scrubPiece = pieceAt(pieces, page);
-  const scrubFrom = scrubPiece >= 0 ? pieces[scrubPiece].at : 1;
-  const scrubTo = scrubPiece >= 0 && scrubPiece + 1 < pieces.length ? pieces[scrubPiece + 1].at - 1 : pages;
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
@@ -2866,13 +2860,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const style = styles[inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || picked === 'pages' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
-  // The strip of pages closes on any turn (turnTo), and the button that had the focus goes with it: the focus goes back to the page number (#reader-pages).
-  const stripWas = useRef(false);
-  useEffect(() => {
-    if (stripWas.current && sheet !== 'pages' && (!document.activeElement || document.activeElement === document.body)) toolsBtn.current?.focus({ preventScroll: true });
-    stripWas.current = sheet === 'pages';
-  }, [sheet]);
+  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
@@ -2904,6 +2892,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
+  const markedPages = useMemo(() => new Set(bookmarks.map(b => b.at)), [bookmarks]);
+  const startPages = useMemo(() => new Set(pieces.map(p => p.at)), [pieces]);
   /** The page number: a tap asks for a page to go to (Newzik's Jump). The pictures of the pages are the miniatures bar (#reader-newzik). */
   const pill = (
     <button type="button" className="dir-part-reader-pageno" onClick={goTo}
@@ -3381,7 +3371,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} from={scrubFrom} to={scrubTo} page={page} onGo={n => turnTo(n)} />
+        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} />
       )}
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (

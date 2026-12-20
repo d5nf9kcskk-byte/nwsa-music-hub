@@ -1421,8 +1421,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'Settings has Newzik\'s four pages, kept on this device; Page turn has no shock detection, face gestures or synchronization');
   check(/aria-label=\{prevRow/.test(foot) && /aria-label=\{nextRow/.test(foot) && /openSheet\('pieces'/.test(foot) && /aria-label="Help/.test(foot),
     'the foot is Newzik\'s: back and forward, the setlist and help at the left, the page number at the right');
-  check(/const sheet = picked === 'file' \|\| picked === 'pages' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
-    'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More and the pages either way), so a panel left picked but unseen never takes a tap');
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
@@ -1725,11 +1725,8 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
       && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
-    check(/setPage\(to\);\s*\/\/[^\n]*\n\s*setSheet\(was => \(was === 'pages' \? null : was\)\);/.test(reader), 'the strip of pages is put away when the page changes');
-    // Review of the first PR: the focus comes back to the page number when the strip goes; Escape ends marking before it closes the part;
+    // Review of the first PR: Escape ends marking before it
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
-    check(/stripWas\.current && sheet !== 'pages' && \(!document\.activeElement \|\| document\.activeElement === document\.body\)\) toolsBtn\.current\?\.focus\(/.test(reader),
-      'the focus goes back to the page number when the strip of pages closes by a turn');
     check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
     const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
@@ -1742,6 +1739,9 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
       'an open score can be put away while marking, and it sits before Done on the writing bar');
   }
+  // One strip of pages (#reader-scrubber): the old sheet of pages from the counter is gone.
+  check(!existsSync(new URL('./PageStrip.tsx', import.meta.url)) && !reader.includes('PageStrip'),
+    'the reader has one strip of pages, never a second one behind the page number');
   // One miniatures bar (#reader-newzik): the old page strip is gone; the scrubber is the only strip of pages, and the page number asks for a page.
   check(!/PageStrip/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
     'Newzik has one miniatures bar: the scrubber; the page number asks for a page to go to');
@@ -2336,6 +2336,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
+  check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages}')
+    && sc.includes("', a piece begins here'") && sc.includes("', bookmarked'") && sc.includes('onKeyDown={move}'),
+    'the one strip shows every page, marks piece starts and bookmarks, and moves by arrow keys without turning the page');
   check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),
     'the scrubber draws pictures lazily, previews the page under the finger, and goes there on lift');
   check(css.includes('.dir-part-reader-foot { padding: 2px 0 env(safe-area-inset-bottom); }'), 'the foot has no room beyond the safe area');

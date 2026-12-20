@@ -1763,8 +1763,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`, so the page
   re-fits to the whole area); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
   marking, in finger mode, concert mode or with a panel open (`quiet` in PartReader). The foot has no padding beyond the
-  safe area. With the bars, `PageScrubber.tsx` shows the piece on screen's pages (in a book, that piece's) as small
-  pictures over the foot: drawn lazily, one at a time, cached per document; a finger slides, a large picture of the page
+  safe area. With the bars, `PageScrubber.tsx`, the reader's ONE strip of pages (the old sheet behind the page number is
+  gone; the page number types a page), shows every page as small pictures over the foot, piece starts and bookmarks
+  marked: drawn lazily, one at a time, cached per document; a finger slides, a large picture of the page
   under it shows, and lifting goes there. Pinned in `playerPage.selfcheck.ts`.
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
   (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)

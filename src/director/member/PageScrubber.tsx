@@ -1,13 +1,15 @@
 /**
- * The page scrubber (#reader-scrubber; Grant, 2026-12-20, after Newzik's miniatures bar): a row of small pictures of
- * the pages of the piece on screen, just above the foot, shown with the bars. Put a finger on it and slide: a large
+ * The page strip (#reader-scrubber; Grant, 2026-12-20, after Newzik's miniatures bar): the reader's ONE strip of pages,
+ * a row of small pictures of every page of what is open, just above the foot, shown with the bars. A piece's first page
+ * and a bookmarked page are marked. Put a finger on it and slide: a large
  * picture of the page under the finger shows; lift it there and the reader goes to that page. The page on screen is
  * outlined.
  *
  * Cheap on purpose: a picture is drawn only when its place in the row is on screen, one at a time, at 160px
  * wide, after the page itself (a turn is never kept waiting), and kept per document for the life of the page.
  */
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Bookmark } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 /** How wide a picture in the row is drawn, in pixels (the row shows it at 32 CSS pixels). */
@@ -40,13 +42,16 @@ function thumb(doc: PDFDocumentProxy, n: number): Promise<string> {
   return job;
 }
 
-export function PageScrubber({ doc, from, to, page, onGo }: {
+export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo }: {
   doc: PDFDocumentProxy;
-  /** The first and last page of the piece on screen (in a book, that piece's own pages). */
-  from: number; to: number;
-  page: number;
+  pages: number;
+  /** The first and last page on screen: both are outlined. */
+  page: number; lastOn: number;
+  /** Pages with a bookmark, and pages where a piece begins. */
+  marked: ReadonlySet<number>; starts: ReadonlySet<number>;
   onGo: (n: number) => void;
 }) {
+  const from = 1, to = pages;
   const row = useRef<HTMLDivElement>(null);
   const [pics, setPics] = useState<ReadonlyMap<number, string>>(() => drawn.get(doc) ?? new Map());
   const [at, setAt] = useState<number | null>(null);
@@ -91,6 +96,16 @@ export function PageScrubber({ doc, from, to, page, onGo }: {
     if (!pics.has(n)) void thumb(doc, n).then(url => { if (url) setPics(m => new Map(m).set(n, url)); }, () => {});
   };
 
+  /** Arrow keys, Home and End move along the row; they never turn the page under it. Enter or Space goes there. */
+  const move = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'Home' ? -Infinity : e.key === 'End' ? Infinity : 0;
+    if (!by) return;
+    e.preventDefault(); e.stopPropagation();
+    const at = Number((e.target as HTMLElement).closest<HTMLElement>('[data-n]')?.dataset.n) || page;
+    const k = Math.min(to, Math.max(from, by === -Infinity ? from : by === Infinity ? to : at + by));
+    row.current?.querySelector<HTMLButtonElement>(`[data-n="${k}"]`)?.focus();
+  };
+
   const n = to - from + 1;
   if (n < 2) return null;
   return (
@@ -106,12 +121,14 @@ export function PageScrubber({ doc, from, to, page, onGo }: {
         onPointerDown={e => { e.stopPropagation(); sliding.current = true; slide(e); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ } }}
         onPointerMove={e => { if (sliding.current) { e.stopPropagation(); slide(e); } }}
         onPointerUp={e => { e.stopPropagation(); sliding.current = false; const go = pageAt(e.clientX); setAt(null); if (go !== page) onGo(go); }}
-        onPointerCancel={() => { sliding.current = false; setAt(null); }}>
+        onPointerCancel={() => { sliding.current = false; setAt(null); }} onKeyDown={move}>
         {Array.from({ length: n }, (_, i) => from + i).map(p => (
-          <button key={p} type="button" data-n={p} aria-label={`Page ${p}`} aria-current={p === page ? 'page' : undefined}
+          <button key={p} type="button" data-n={p} tabIndex={p === page ? 0 : -1} aria-current={p >= page && p <= lastOn ? 'page' : undefined}
+            aria-label={`Page ${p}${marked.has(p) ? ', bookmarked' : ''}${starts.has(p) ? ', a piece begins here' : ''}`} data-start={starts.has(p) || undefined}
             // A key or a screen reader goes by click; a finger or the mouse went by the lift above.
             onClick={e => { if (e.detail === 0 && p !== page) onGo(p); }}>
             {pics.get(p) ? <img src={pics.get(p)} alt="" draggable={false} /> : null}
+            {marked.has(p) && <Bookmark size={12} fill="currentColor" aria-hidden />}
           </button>
         ))}
       </div>

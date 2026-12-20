@@ -1228,20 +1228,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    concert mode or while marking (the reader sets the attribute only outside them). */
 /* !important: the top bar's flex is an inline style. */
 .dir-part-reader[data-bars="off"] > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-tip, .dir-part-reader-hint) { display: none !important; }
-/* The strip of pages (#reader-pages): a picture of every page in a row over the foot, Newzik's page strip. */
-.dir-part-reader-foot > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="up"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="down"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="left"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="right"] > .dir-part-reader-sheet.dir-part-reader-strip {
-  position: absolute; inset: auto 0 calc(100% + 6px) 0; transform: none; width: auto; max-width: none; max-height: none; overflow: visible; padding: 6px 8px 4px;
-}
-.dir-part-reader-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dir-part-reader-strip-head > h3 { margin: 4px 6px 0; }
-.dir-part-reader-strip-head > button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; }
-.dir-part-reader-strip-row { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior: contain; padding: 2px 2px 8px; }
-.dir-part-reader-strip-row > button { flex: none; display: grid; justify-items: center; gap: 4px; width: 76px; padding: 4px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; }
-.dir-part-reader-strip-row > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
-.dir-part-reader-thumb { position: relative; display: grid; place-items: center; width: 64px; height: 84px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--rd-line); }
-.dir-part-reader-thumb[data-start] { box-shadow: inset 3px 0 0 var(--rd-mark), inset 0 0 0 1px var(--rd-line); }
-.dir-part-reader-thumb > canvas { max-width: 100%; max-height: 100%; }
-.dir-part-reader-thumb > svg { position: absolute; top: 0; right: 2px; color: var(--rd-mark); }
 .dir-part-reader-list > button[aria-current] > small { color: inherit; }
 /* A phone: the four groups and the page number fit one row at 375px. */
 @media (max-width: 479px) {
@@ -1397,7 +1383,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }
 .dir-part-reader-scrub { position: relative; flex: none; border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
 .dir-part-reader-scrub-row { display: flex; gap: 4px; justify-content: safe center; overflow-x: auto; padding: 4px 8px; touch-action: none; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
-.dir-part-reader-scrub-row > button { flex: none; width: 32px; height: 42px; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: #fff; overflow: hidden; cursor: pointer; }
+.dir-part-reader-scrub-row > button { position: relative; flex: none; width: 32px; height: 42px; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: #fff; overflow: hidden; cursor: pointer; }
 .dir-part-reader-scrub-row > button[aria-current] { outline: 3px solid var(--rd-on); outline-offset: 0; }
 .dir-part-reader-scrub-row img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
 .dir-part-reader-scrub-peek { position: absolute; bottom: calc(100% + 8px); z-index: 4; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; padding: 6px; border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); pointer-events: none; }
@@ -1437,3 +1423,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-page[data-sepia][data-boost] > canvas:first-child { filter: brightness(0.72) contrast(2.4) sepia(0.45); }
 .dir-part-reader-changes-at:has(> .dir-part-reader-menu) { z-index: 4; }
 .dir-part-reader-head:not([data-writing]):not([data-concert]) > .dir-part-reader-title { text-align: center; }
+/* A piece's first page has a heavier left edge; a bookmarked page wears a small bookmark (#reader-scrubber). */
+.dir-part-reader-scrub-row > button[data-start] { box-shadow: inset 3px 0 0 var(--rd-ink); }
+.dir-part-reader-scrub-row > button > svg { position: absolute; top: 1px; right: 1px; color: var(--rd-on); }
