@@ -18,7 +18,8 @@ import { detectPlatform } from '../../public/platform';
  * is the Next rehearsal (Grant, 2026-12-19: "We don't really call it a next
  * call. We just call it a rehearsal."): the first call still on that is not a
  * concert; any cancelled call before it is shown above it. Coming up holds
- * every other call, concerts included, so nothing goes missing. Parts and
+ * every coming call from there, the Next rehearsal included and concerts
+ * too, so nothing goes missing and nobody wonders where it went. Parts and
  * Requests read `live` only. A call that
  * is over (isOver, on the org's clock) drops off, as the memberPart guard
  * drops it.
@@ -33,7 +34,7 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   const live = calls.filter(e => !isCancelled(e));
   const rehearsal = live.find(e => e.type !== 'Concert');
   const ahead = rehearsal ? calls.slice(0, calls.indexOf(rehearsal)).filter(isCancelled) : [];
-  return { live, rehearsal, ahead, after: calls.filter(e => e !== rehearsal && !ahead.includes(e)).slice(0, 5) };
+  return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)).slice(0, 5) };
 }
 
 /** What the Next rehearsal rehearses, as words: its own program in rehearsal

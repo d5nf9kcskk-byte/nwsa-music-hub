@@ -4,7 +4,7 @@
  *
  * Pins: a cancelled call stays on the page and never becomes the Next
  * rehearsal, which is never a concert; a cancellation before it is shown
- * above it; Coming up holds every other call, concerts included; a call that
+ * above it; Coming up holds every coming call, the Next rehearsal too, concerts included; a call that
  * ended earlier today drops off; parts and requests get live calls only; a
  * moved call says what it was, and only what changed (a time or room that was
  * blank says so); a time is labelled when there is a call time; and a contract
@@ -44,19 +44,19 @@ const sun = ev('d', '2026-12-13', { type: 'Concert', callTime: '18:30', startTim
 const plan = callPlan([tonightOff, fri, satOff, sun]);
 check(plan.rehearsal?.id === 'b', 'the next rehearsal skips a cancelled one');
 check(plan.ahead.map(e => e.id).join() === 'a', 'a cancellation before it is shown above it');
-check(plan.after.map(e => e.id).join() === 'c,d', 'a later cancellation and the concert stay in Coming up, in date order');
+check(plan.after.map(e => e.id).join() === 'b,c,d', 'Coming up starts with the Next rehearsal, then a later cancellation and the concert, in date order');
 check(plan.live.map(e => e.id).join() === 'b,d', 'parts and requests get live calls only');
 const allOff = callPlan([tonightOff, satOff]);
 check(!allOff.rehearsal && allOff.ahead.length === 0 && allOff.after.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show, under Coming up');
 check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next rehearsal');
-check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls after the next rehearsal, as before');
+check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls, the next rehearsal first');
 // Concerts (Grant, 2026-12-19: "We just call it a rehearsal"): never the Next rehearsal, never lost from Coming up.
 const concertFirst = ev('k1', '2026-12-10', { type: 'Concert' });
 const dress = ev('k2', '2026-12-11', { type: 'Sectional' });
 const cp = callPlan([concertFirst, tonightOff, dress, sun]);
 check(cp.rehearsal?.id === 'k2', 'a sectional is a rehearsal; a concert before it is not the Next rehearsal');
-check(cp.ahead.map(e => e.id).join() === 'a' && cp.after.map(e => e.id).join() === 'k1,d', 'the concert before it goes to Coming up, the cancellation above the rehearsal');
-check([...cp.ahead, ...cp.after, cp.rehearsal].length === 4, 'every coming call shows once');
+check(cp.ahead.map(e => e.id).join() === 'a' && cp.after.map(e => e.id).join() === 'k1,k2,d', 'the concert before it and the rehearsal itself are in Coming up, the cancellation above the rehearsal');
+check([...cp.ahead, ...cp.after].length === 4 && cp.after.includes(cp.rehearsal!), 'every coming call shows once in the lists, the Next rehearsal in Coming up too');
 const onlyConcerts = callPlan([concertFirst, sun]);
 check(!onlyConcerts.rehearsal && onlyConcerts.after.map(e => e.id).join() === 'k1,d', 'only concerts coming: no rehearsal, and both under Coming up');
 // Today, after the call is over: it drops, cancelled or not.
