@@ -1402,7 +1402,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {/* Under the Next rehearsal, so it is the first thing a phone shows. */}
             {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
 
-            {/* ── Coming up: every other coming call, concerts included (callPlan), so nothing the Next rehearsal leaves out goes missing ── */}
+            {/* ── Coming up: every coming call, the Next rehearsal first and concerts included (callPlan) ── */}
             {after.length > 0 && (
               <section className="dir-member-calls" aria-labelledby="m-calls">
                 <h2 id="m-calls"><CalendarDays size={16} aria-hidden /> Coming up</h2>

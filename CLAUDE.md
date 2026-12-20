@@ -1679,8 +1679,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   download, and nothing that opens the reader: `playerPage.selfcheck.ts`
   fails the section if any of them comes back. There is no Next call card,
   no concert-night stage card and no stage check any more; Coming up lists
-  every other coming call, concerts included (five, then Full calendar), so
-  a concert before the rehearsal is never lost. The words "Next call" reach
+  every coming call, starting with the Next rehearsal's own and concerts
+  included (five, then Full calendar), so a concert before the rehearsal is
+  never lost and the rehearsal is never missing from the list. The words "Next call" reach
   no player.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
