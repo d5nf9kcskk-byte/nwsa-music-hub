@@ -2230,8 +2230,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   - **The player header at 200% zoom**: below 280px Sign out is its icon
     alone (its `aria-label` is "Sign out"), the logo hides, and the name
     wraps (`overflow-wrap: anywhere`). On a phone the menu strip is 92%
-    `--dir-bg` under the look, so nothing shows through it. Pinned in
-    `playerPage.selfcheck.ts`.
+    `--dir-bg` under the look, so nothing shows through it. Sign out's pill
+    rules start `.dir-app.dir-member > .dir-header` so they outrank the
+    staff header's 44px squares in `uiUpdates.css` (0,4,0); at 0,3,0 the
+    words spilled out of a 44px circle (Dec 19). A new header rule there
+    must not outrank them. Pinned in `playerPage.selfcheck.ts`.
   - **A player prints their own contract** (agreement section 12, Dec 2026).
     Sent, Signed and Countersigned only (`canPrintContract` in
     `member/playerPage.ts`). It is the staff `ContractPrintSheet` through
