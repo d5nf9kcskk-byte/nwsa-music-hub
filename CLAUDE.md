@@ -1706,6 +1706,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `clearParts()` drops it. Pinned by `partStore.selfcheck.ts`.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
+  **Visible page arrows** (#reader-arrows; Grant, 2026-12-19: "It's not
+  obvious at all how to turn the page"). A `.dir-part-reader-arrow` at each
+  side, in every view but concert mode (no button shows there), still shown
+  when the bars hide; their pointer never reaches the stage, a click is one
+  `step`. Never remove them. Pinned in `playerPage.selfcheck.ts`.
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
   (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once

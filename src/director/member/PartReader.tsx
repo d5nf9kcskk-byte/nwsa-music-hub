@@ -2584,6 +2584,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The side buttons, pressed by a key or a screen reader. A click that
   // follows a finger or the mouse lifting is that tap, which `end` has read.
   const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
+  /** The visible page arrows (#reader-arrows): one step, unless there is nowhere to go. */
+  const hold = (e: ReactPointerEvent) => e.stopPropagation();
+  const arrow = (by: 1 | -1) => { if (by < 0 ? page > 1 || halfOn : lastOn < pages) step(by); };
 
   // Bookmarks (#reader-bookmarks): each open part's own, at their pages of what is open (a concert book runs its parts on).
   const here = marks ? pageRef(marks.parts, page) : null;
@@ -3133,6 +3136,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {/* The middle: for a keyboard or a screen reader, what a tap on the middle of the page does (#reader-bars). */}
           <button data-side style={{ ...side, left: '33.33%' }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
+        </>}
+        {/* The page arrows (#reader-arrows; Grant, 2026-12-19: "It's not obvious at all how to turn the page"): one visible
+            arrow at each side, in every view but concert mode (there the whole page turns, and no button shows). Each is a
+            plain button: its pointer never reaches the stage, so a tap is one turn, never a side tap, a stroke or a bars toggle,
+            and a Pencil taps it as it taps any button. They stay when the bars hide, so a mouse always finds them. */}
+        {doc && !concert && <>
+          <button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page" aria-disabled={(page <= 1 && !halfOn) || undefined}
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(-1)}>
+            <ChevronLeft size={26} aria-hidden />
+          </button>
+          <button type="button" className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page" aria-disabled={lastOn >= pages || undefined}
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(1)}>
+            <ChevronRight size={26} aria-hidden />
+          </button>
         </>}
       </div>
       </div>
