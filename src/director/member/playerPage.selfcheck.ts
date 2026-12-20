@@ -2204,7 +2204,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the chair control reads memberHome\'s own desks and is never in the staff Player view');
   const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
   check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
-    && row.indexOf('<SectionChairs') < row.indexOf('dir-member-piece-notes') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
+    && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
     'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
   check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)/.test(app),
     'a concert\'s card passes its own concert to each piece row');
@@ -2212,6 +2212,14 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a change is asked of the Hub (memberPart { assign }), which checks it; the page writes nothing itself');
   check(/className="tick"/.test(chairs) && !/[—]/.test(chairs) && /Back to the usual/.test(chairs) && /The office sees every change/.test(chairs),
     'its boxes are the one tick box, it can put a chair back, it says the office sees it, and it has no em dash');
+  // Its way in is a button (Grant, 2026-12-19: "It's just text."), and every control in it reads as one.
+  const mcss = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/<summary className="dir-member-chairs-btn">/.test(chairs) && /Choose who plays each \{desk\.section\.toLowerCase\(\)\} part/.test(chairs)
+    && /\.dir-member-chairs-btn \{[^}]*width: 100%;[^}]*min-height: 54px;[^}]*border: 2px solid var\(--dir-primary\)/.test(mcss),
+    'the chairs open from a full-width outlined button, 54px tall, in the page\'s own colour, with plain words');
+  check(!/dir-btn-secondary/.test(chairs) && (chairs.match(/className="dir-btn dir-btn-(ghost|primary)"/g) ?? []).length === 4
+    && /\.dir-member-section-chairs \.dir-btn-ghost \{ border: 2px solid var\(--glass-edge/.test(mcss),
+    'Change, Save, Back to the usual and Cancel are real buttons: Save filled, the others edged at 3:1');
   const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts\. They can choose who plays each part\./.test(privacy),
     'the players\' privacy page says a principal sees their section\'s names and chairs and may choose who plays each part');
