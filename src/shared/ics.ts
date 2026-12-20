@@ -16,6 +16,12 @@ import { isSharedBlock, sharedBlockLabel } from './sharedBlock.ts';
 // extensionless relative import (same rule as signupEligibility.ts).
 import { richTextToPlain } from './richTextParse.ts';
 
+// A personnel build (AISO) tells players a call was Updated, never the
+// office's note or what it was (#player-no-history). Plain Node (the feed
+// script) has no define, so it reads as the school.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const PERSONNEL = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
 /** Escape the characters ICS gives meaning to. */
 export function icsEscape(value = ''): string {
   return String(value).replace(/[\\;,\n\r]/g, c => (c === '\n' || c === '\r' ? '\\n' : '\\' + c));
@@ -129,7 +135,7 @@ export function icsDescription(event: IcsEventLike, lookups: IcsLookups): string
   const parts: string[] = [];
   const ensNames = (event.ensembleIds ?? []).map(lookups.ensembleName).filter(Boolean).join(', ');
   if (ensNames) parts.push(isSharedBlock(event) ? `Combined block: ${ensNames}` : ensNames);
-  if (event.changeNote) parts.push(`⚠ Changed: ${event.changeNote}`);
+  if (event.changeNote) parts.push(PERSONNEL ? (event.status === 'Cancelled' ? `⚠ Cancelled: ${event.changeNote}` : '⚠ Updated') : `⚠ Changed: ${event.changeNote}`);
   // High up, right under who is playing: a subscriber looking at a two-hour
   // block in their calendar needs to know we are on for twenty minutes of it.
   if (event.slot) parts.push(event.slot);

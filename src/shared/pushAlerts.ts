@@ -217,6 +217,12 @@ const MAX_BODY = 300;
  * The notification for one change, in one language. Reads ONLY title, type,
  * ensembleIds (to name them), changeNote and id.
  */
+// A personnel build (AISO's functions define it true) says a call was
+// Updated, never the office's note or what it was (#player-no-history); a
+// cancel keeps its note. The school's functions have no define: false.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const PERSONNEL = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
 export function buildPushPayload(
   event: PushEventLike,
   ensembleNames: Readonly<Record<string, string>>,
@@ -227,7 +233,7 @@ export function buildPushPayload(
   const names = (event.ensembleIds ?? []).map(id => ensembleNames[id]).filter(Boolean);
   const what = clean(event.title)
     || (names.length > 0 ? `${names.join(', ')} ${typeWord.toLowerCase()}` : typeWord);
-  let body = `${pushWord(lang, 'today')}: ${clean(event.changeNote)}`;
+  let body = `${pushWord(lang, 'today')}: ${PERSONNEL && event.status !== 'Cancelled' ? 'Updated' : clean(event.changeNote)}`;
   if (body.length > MAX_BODY) body = `${body.slice(0, MAX_BODY - 1)}…`;
   const base = publicUrl.endsWith('/') ? publicUrl : `${publicUrl}/`;
   const id = clean(event.id);

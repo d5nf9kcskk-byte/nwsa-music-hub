@@ -264,6 +264,28 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
     'SignupsView: no appointments calendar panel on a personnel build');
 }
 
+// ── A personnel build says Updated, never the note (#player-no-history) ──
+// The school's words above ran with no define (false). Fresh copies of both
+// modules with the personnel define on: a phone alert and an .ics note for an
+// updated call say Updated; a cancel keeps its note; the school's stay as they were.
+{
+  const school = await import('./ics.ts');
+  const desc = (m: typeof school, e: object) => m.icsDescription({ id: 'x', date: '2026-12-20', ensembleIds: [], ...e } as never, { ensembleName: () => undefined });
+  check(desc(school, { changeNote: 'Was Johns Creek' }).includes('Changed: Was Johns Creek'), 'school .ics notes keep the change note');
+  const FRESH = '?personnel'; // a fresh module copy, read with the define on
+  (globalThis as { __ORG_PERSONNEL__?: boolean }).__ORG_PERSONNEL__ = true;
+  const ics = await import(`./ics.ts${FRESH}`) as typeof school;
+  const push = await import(`./pushAlerts.ts${FRESH}`) as typeof import('./pushAlerts.ts');
+  delete (globalThis as { __ORG_PERSONNEL__?: boolean }).__ORG_PERSONNEL__;
+  const up = desc(ics, { changeNote: 'Was Johns Creek, now Roswell' });
+  check(up.includes('Updated') && !up.includes('Johns Creek'), `a personnel .ics note says Updated only (${up})`);
+  check(desc(ics, { status: 'Cancelled', changeNote: 'Hall flooded' }).includes('Cancelled: Hall flooded'), 'a personnel .ics cancel keeps its note');
+  const p = push.buildPushPayload({ id: 'e1', date: '2026-12-20', changeNote: 'Was Johns Creek, now Roswell' } as never, {}, 'en', 'https://x.org/');
+  check(p.body.endsWith(': Updated') && !p.body.includes('Johns Creek'), `a personnel phone alert says Updated only (${p.body})`);
+  const off = push.buildPushPayload({ id: 'e1', date: '2026-12-20', status: 'Cancelled', changeNote: 'Hall flooded' } as never, {}, 'en', 'https://x.org/');
+  check(off.body.endsWith(': Hall flooded'), `a personnel cancel alert keeps its note (${off.body})`);
+}
+
 if (failures > 0) {
   console.error(`push self-check FAILED (${failures})`);
   process.exit(1);
