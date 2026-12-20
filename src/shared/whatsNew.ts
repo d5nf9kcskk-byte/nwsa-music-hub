@@ -36,6 +36,28 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Announcements first (#announcements-first; Grant, 2026-12-19: "It goes at the top, in the section called Announcements").
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-announcements-first',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Announcements, at the very top',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'The office\'s announcements are now the first thing on every player\'s page, in a section called Announcements, and the first entry in the menu. Your next rehearsal follows.',
+      'Urgent ones come first, marked Urgent with a warning stripe. When there are no announcements, the section is not shown at all.',
+    ],
+  }] : [{
+    id: '2026-12-19-announcements-first',
+    date: '2026-12-19',
+    title: 'Announcements come first on your page',
+    audience: 'public' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'On your own schedule page, announcements are now the first thing under your name, above check-in and today. Urgent ones come first.',
+    ],
+  }]),
   // Drafts (#drafts; Grant, 2026-12-19, after an announcement vanished mid-sentence). Both orgs.
   {
     id: '2026-12-19-drafts',
