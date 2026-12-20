@@ -2775,6 +2775,11 @@ link itself is steps 3 and 4 below; step 5 is not built.
   posted parts (Storage `members/parts` is staff and Librarian), so it assigns on Personnel → Parts; Storage was not
   widened. Proven in `aiso-roles.emulator-check.mjs`; pinned in `playerPage.selfcheck.ts`,
   `passwordSetup.selfcheck.ts` and `library.selfcheck.ts`. Deploy the AISO functions with the site.
+  **Every door hands the reader the same tools** (#same-reader; Grant, 2026-12-20: "the same functions... for all
+  logins"). The player page, the office's Music Library (shelf, setlists, score books) and Repertoire all open
+  `PartReader` with marks, layers, the setlist or book pieces, and the Score button (`scoreFor`: the office's comes from
+  `LibrarySheet`, every posted score). Only these differ, by the rules: Principal (a concert's principal), Assign
+  (`assignsParts()`), and view-only study scores for a player. A new door passes the same props.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office
