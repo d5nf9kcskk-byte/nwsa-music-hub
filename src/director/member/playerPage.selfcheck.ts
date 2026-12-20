@@ -837,10 +837,10 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
-  && (reader.match(/getPage\(/g) ?? []).length === 4 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
+  && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
@@ -863,6 +863,16 @@ check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ 
   && /ctx\.translate\(-\(g\.ox \?\? 0\), -\(g\.oy \?\? 0\)\);/.test(reader)
   && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
   'with the margins trimmed the printed part fills the screen, a mark stays where it was written on the paper, and a page with nothing to trim is left whole');
+// Crop mode (#reader-crop): Edition > Crop opens a full-screen box on the page; the box is saved per part and cuts every page the way the margin trim does, so marks stay on the paper.
+const cropMode = readFileSync(new URL('./CropMode.tsx', import.meta.url), 'utf8');
+check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(reader) && /\{cropping && doc && onPart && \(/.test(reader) && /const \[cropping, setCropping\] = useState\(false\);/.test(reader)
+  && /if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /savePrefs\(onPart, \{ crop: c \}\)/.test(reader) && /const \{ trim, wide, crop \} = view;/.test(reader)
+  && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader),
+  'Edition > Crop opens crop mode, its box is saved on the part and cuts each page the way the trim does; Trim margins stays a switch of its own');
+check(/aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && />Cancel</.test(cropMode) && />Done</.test(cropMode) && />Reset</.test(cropMode)
+  && /<PageScrubber doc=\{doc\}/.test(cropMode) && /Minimize2/.test(cropMode) && /Maximize2/.test(cropMode) && /type="range"/.test(cropMode)
+  && /onDone\(isWhole\(box\) \? null : box\)/.test(cropMode) && /onCancel\(\)/.test(cropMode) && /onDone\(null\)/.test(cropMode),
+  'crop mode: Cancel and Done at the top, the shrink-to-grow slider between them, Reset, page arrows and the page strip; Done saves the whole page as no crop');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
@@ -1411,7 +1421,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
     'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
-  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" sw=\{trim\}/.test(menu) && /word="Jump"/.test(menu) && /word="Export to PDF"/.test(menu)
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /word="Jump"/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations|Piano/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');

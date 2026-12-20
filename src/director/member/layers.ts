@@ -188,7 +188,45 @@ export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
 };
 
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
+/** A crop box (#reader-crop): where the printed part sits on every page, as fractions of the page (0 to 1, top-left origin). */
+export interface PartCrop { x: number; y: number; w: number; h: number }
+export type CropEdge = 'all' | 'l' | 'r' | 't' | 'b' | 'tl' | 'tr' | 'bl' | 'br';
+const MIN_CROP = 0.05;
+const at = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** Read through this: a box off the page, too small, or the whole page reads as no crop. */
+export function readCrop(v: unknown): PartCrop | null {
+  const c = obj(v);
+  if (!c || ![c.x, c.y, c.w, c.h].every(n => typeof n === 'number' && Number.isFinite(n))) return null;
+  const k = { x: c.x as number, y: c.y as number, w: c.w as number, h: c.h as number };
+  if (k.x < 0 || k.y < 0 || k.w < MIN_CROP || k.h < MIN_CROP || k.x + k.w > 1.0001 || k.y + k.h > 1.0001) return null;
+  return isWhole(k) ? null : k;
+}
+export const isWhole = (c: PartCrop) => c.x <= 0.001 && c.y <= 0.001 && c.w >= 0.999 && c.h >= 0.999;
+/** Drag one edge (or a corner, or the whole box) by a fraction of the page; never off the page, never under MIN_CROP. */
+export function dragCrop(c: PartCrop, edge: CropEdge, dx: number, dy: number): PartCrop {
+  if (edge === 'all') return { ...c, x: at(c.x + dx, 0, 1 - c.w), y: at(c.y + dy, 0, 1 - c.h) };
+  let x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
+  if (edge.includes('l')) x0 = at(x0 + dx, 0, x1 - MIN_CROP);
+  if (edge.includes('r')) x1 = at(x1 + dx, x0 + MIN_CROP, 1);
+  if (edge.includes('t')) y0 = at(y0 + dy, 0, y1 - MIN_CROP);
+  if (edge.includes('b')) y1 = at(y1 + dy, y0 + MIN_CROP, 1);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+/** The slider (Crop mode): `v` percent of the page added to each side of `base`; negative takes it in. */
+export function scaleCrop(base: PartCrop, v: number): PartCrop {
+  const g = v / 100;
+  const x0 = at(base.x - g, 0, base.x + base.w - MIN_CROP), y0 = at(base.y - g, 0, base.y + base.h - MIN_CROP);
+  const x1 = at(base.x + base.w + g, x0 + MIN_CROP, 1), y1 = at(base.y + base.h + g, y0 + MIN_CROP, 1);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+/** A crop box as points of one page: the corner and size `cutOf` hands the page drawing. */
+export const cropPoints = (c: PartCrop, full: { width: number; height: number }) => ({
+  x: c.x * full.width, y: c.y * full.height, width: c.w * full.width, height: c.h * full.height,
+});
+
 export interface PartPrefs {
+  /** The crop box set by hand in Crop mode, on every page of the part (null: none). */
+  crop: PartCrop | null;
   /** The shared layers switched off on this part. */
   hide: LayerKind[];
   /** The newest send this player has looked at (ms). */
@@ -209,7 +247,7 @@ export interface PartPrefs {
 export interface Bookmark { p: number; n: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false };
+export const NO_PREFS: PartPrefs = { crop: null, hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -222,6 +260,7 @@ export function readPrefs(v: unknown): PartPrefs {
   return {
     hide: Array.isArray(p.hide) ? p.hide.filter(isKind) : [],
     seen: typeof p.seen === 'number' ? p.seen : 0,
+    crop: readCrop(p.crop),
     trim: p.trim === true,
     wide: p.wide === true,
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
