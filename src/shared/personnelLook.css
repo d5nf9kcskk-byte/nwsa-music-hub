@@ -441,3 +441,80 @@
    button the same width in its "Replacing…" state, so the row does not jump. */
 :root:root:root:root .dir-app .dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-width: 104px; min-height: 36px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
 .dir-posted-part > .dir-field-hint { flex: 1 1 100%; }
+
+/* The public site at every width and text size (#public-fit, 2026-12-20): every
+   control measured at 280 to 1600px in Normal, Large and Largest text. Text
+   size is zoom on .pub-app, so these are in the page's own px. */
+/* Home's quick tiles: columns may shrink, and a word too long for its tile
+   ("Announcements" at 390px, Largest) breaks with a hyphen instead of pushing
+   the third tile off the screen. Normal text keeps the same three columns. */
+.pub-app .pub-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pub-app .pub-quick-btn { min-width: 0; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
+/* Coming up: the label wraps by words and the date may take two lines, so the
+   row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
+.pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.pub-app .pub-upcoming-date { flex-shrink: 1; }
+/* The month grid's seven columns may shrink: at 280px with Largest text the
+   Saturday column sat off the screen. */
+.pub-app .pub-cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.pub-app .pub-cal-cell { min-width: 0; }
+.pub-app .pub-cal-day { width: min(26px, 100%); height: auto; aspect-ratio: 1; }
+/* A page's title row ("Calendar" and Month view) wraps rather than running
+   off, and a title that is one long word ("Announcements" at 280px, Largest)
+   breaks with a hyphen. */
+.pub-app .pub-pagehead { flex-wrap: wrap; }
+.pub-app .pub-h1 { overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+/* An event's When & where: the date and the time share a row, and at 280px
+   with Largest text the date was squeezed to "Decemb / er". Each keeps its
+   longest word whole, and when two whole words will not fit side by side the
+   time drops under the date. Wide enough, the row is as before. */
+.pub-app .pub-daysheet-row:has(> .pub-daysheet-time) { flex-wrap: wrap; }
+.pub-app .pub-daysheet-row:has(> .pub-daysheet-time) > * { flex: 1 1 0; min-width: auto; overflow-wrap: break-word; }
+/* Add to my calendar wraps its words rather than running past its edge, and
+   its icon is never squeezed to nothing (280px, Largest). */
+.pub-app .pub-atc-btn { white-space: normal; }
+.pub-app .pub-atc-btn > svg { flex-shrink: 0; }
+/* Add to my calendar's choice (Google, or Apple and Outlook) is up to 230px
+   wide and starts at the button's left edge, so on a 280 to 320px phone with
+   larger text it ran past the card and the screen. It is never wider than
+   the row the button sits in; its words wrap inside it. */
+.pub-app .pub-ev2-foot { container: pubfoot / inline-size; }
+.pub-app .pub-ev2-foot .pub-atc-tip { max-width: min(230px, 100cqi); }
+.pub-app .pub-atc-primary .pub-atc-tip { max-width: min(230px, 100%); }
+/* The tab bar's four words touched end to end at 280px with Larger or
+   Largest text ("HomeCalendarRepertoireConcerts"). Only that narrow, they
+   take a smaller size; everywhere else they are as before. */
+.pub-app .pub-tabbar { container: pubtabs / inline-size; }
+@container pubtabs (max-width: 229.98px) {
+  .pub-app .pub-tabbar-btn { font-size: 10px; }
+}
+@container pubtabs (max-width: 199.98px) {
+  .pub-app .pub-tabbar-btn { font-size: 9px; }
+}
+/* The header's logo needs 44px; with less room it was squeezed to nothing and
+   drawn over Share (320px, Larger). It steps aside then (Home is in the tab
+   bar), and in the narrowest case Share does too, so Menu stays on screen. */
+.pub-app .pub-header { container: pubhead / inline-size; }
+/* The orchestra's name is long: at 600 to 768px it ended "Symphony Or...".
+   It takes two balanced lines, and where two would not hold it (Larger or
+   Largest text) it steps aside for the logo, as it does on a phone. */
+.pub-app .pub-header .pub-brand > span:last-child { white-space: normal; line-height: 1.15; text-wrap: balance; overflow-wrap: break-word; }
+@container pubhead (max-width: 439.98px) {
+  .pub-app .pub-header .pub-brand > span:last-child { display: none; }
+  /* The Display menu opened leftward from its button and ran past the
+     screen's left edge on a phone (text size and Light / Dark cut off). It
+     hangs from the header's right edge instead, as on the office side. */
+  .pub-app .pub-header .pub-textsize-wrap { position: static; }
+  .pub-app .pub-header .pub-textsize-menu { right: 6px; max-width: calc(100% - 12px); }
+}
+/* Share's copy-this-link box (a browser with no share sheet whose clipboard
+   refused) replaced the button at 60vw and pushed Search and Menu off a phone.
+   It hangs under the header's right edge instead, as the Display menu does. */
+.pub-app .pub-header .share-btn-field { position: absolute; top: calc(100% + 6px); right: 10px; width: min(360px, calc(100% - 20px)); max-width: none; z-index: 2; background: var(--hub2-surface, var(--pub-surface)); color: var(--pub-ink); border: 1px solid var(--pub-border); }
+@container pubhead (max-width: 251.98px) {
+  .pub-app .pub-header .pub-brand { display: none; }
+  .pub-app .pub-header > div:last-child { margin-left: auto; }
+}
+@container pubhead (max-width: 199.98px) {
+  .pub-app .pub-header .share-btn { display: none; }
+}

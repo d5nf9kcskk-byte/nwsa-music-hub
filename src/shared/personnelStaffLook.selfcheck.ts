@@ -131,5 +131,27 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(off, /\.off-row-title \{ font-weight: 500; font-size: 15px; overflow-wrap: anywhere; \}/, 'a player\'s name in Messages wraps, never cut');
 }
 
+// The public site measured the same way (Dec 20, 2026), at Normal, Larger and
+// Largest text. AISO only: these rules live in personnelLook.css.
+{
+  const has = (re: RegExp, what: string) => check(re.test(look), what);
+  has(/\.pub-app \.pub-quick \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/, 'Home\'s three tiles may shrink ("Announcements" pushed Repertoire off a 390px phone)');
+  has(/\.pub-app \.pub-quick-btn \{ min-width: 0; overflow-wrap: anywhere;/, 'a word too long for its tile breaks inside the tile');
+  has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words and keeps its arrow inside');
+  has(/\.pub-app \.pub-pagehead \{ flex-wrap: wrap; \}/, 'a page title row wraps (Month view ran off the Calendar at 320px)');
+  has(/\.pub-app \.pub-header \{ container: pubhead \/ inline-size; \}/, 'the header measures its own room');
+  has(/@container pubhead \(max-width: 251\.98px\) \{\s*\.pub-app \.pub-header \.pub-brand \{ display: none; \}/, 'the logo steps aside before it is squeezed under Share');
+  has(/@container pubhead \(max-width: 199\.98px\) \{\s*\.pub-app \.pub-header \.share-btn \{ display: none; \}/, 'at the narrowest Share steps aside so Menu stays on screen');
+  has(/\.pub-app \.pub-header \.pub-brand > span:last-child \{ white-space: normal;/, 'the orchestra\'s name takes two lines, never "Symphony Or..."');
+  has(/\.pub-app \.pub-header \.share-btn-field \{ position: absolute;/, 'Share\'s copy-the-link box hangs under the header instead of pushing Menu off');
+  has(/\.pub-app \.pub-daysheet-row:has\(> \.pub-daysheet-time\) > \* \{ flex: 1 1 0; min-width: auto; overflow-wrap: break-word; \}/, 'an event\'s date keeps whole words ("Decemb / er" at 280px)');
+  has(/\.pub-app \.pub-atc-btn \{ white-space: normal; \}/, 'Add to my calendar wraps inside its button');
+  has(/@container pubtabs \(max-width: 199\.98px\) \{\s*\.pub-app \.pub-tabbar-btn \{ font-size: 9px; \}/, 'the tab bar\'s words never touch at 280px, Largest');
+  has(/\.pub-app \.pub-header \.pub-textsize-wrap \{ position: static; \}\s*\.pub-app \.pub-header \.pub-textsize-menu \{ right: 6px;/, 'on a phone the Display menu hangs from the header\'s right edge (text size was cut off at the left)');
+  has(/\.pub-app \.pub-ev2-foot \.pub-atc-tip \{ max-width: min\(230px, 100cqi\); \}/, 'the Google / Apple choice stays inside its card');
+  has(/\.pub-app \.pub-cal-grid \{ grid-template-columns: repeat\(7, minmax\(0, 1fr\)\); \}/, 'the month grid\'s Saturday column stays on screen');
+  has(/\.pub-app \.pub-h1 \{ overflow-wrap: break-word;/, 'a one-word page title breaks rather than running off ("Announcements")');
+}
+
 if (failures) { console.error(`${failures} failed`); process.exit(1); }
 console.log('personnelStaffLook.selfcheck: ok');
