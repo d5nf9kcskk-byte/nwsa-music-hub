@@ -1107,3 +1107,10 @@ runs:
     - name: Drafts self-check
       run: node src/director/drafts.selfcheck.ts
       shell: bash
+
+    # Send later and take down (#send-later): typed times are the org's
+    # clock, presets count from when a post goes up, and either take-down
+    # field takes a post down.
+    - name: Send later and take down self-check
+      run: node --experimental-strip-types src/shared/whenPick.selfcheck.ts
+      shell: bash

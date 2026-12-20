@@ -19,6 +19,9 @@ import { DraftsList } from '../components/DraftsList';
 import { listDrafts, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
 import { draftAge } from '../assignments/assignmentDraft';
 import { fmtAt as when, useBroadcastTo, useBroadcasts, useMailLeft, useSectionLinks, useThread, useThreads } from './useOffice';
+import { useMinuteTick } from '../hooks/useAnnouncements';
+import { WhenCard, SendWhen } from '../components/WhenFields';
+import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
 import {
   BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
@@ -140,8 +143,17 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
 /** "Rehearsal, Sat, Jan 9" or "New Year's Concert, Sun, Jan 3". */
 const callName = (e: Pick<CalendarEvent, 'title' | 'type' | 'date'>) => `${e.title?.trim() || e.type}, ${fmtShortDate(e.date)}`;
 
-/** A message to players not yet sent, kept on this device (#drafts). */
-interface BroadcastDraft { audience: Audience; section: string; personnelId: string; eventId: string; subject: string; body: string }
+/** A message to players not yet sent, kept on this device (#drafts). The send
+ *  time (#send-later) is optional: drafts kept before it had none. */
+interface BroadcastDraft {
+  audience: Audience; section: string; personnelId: string; eventId: string; subject: string; body: string;
+  later?: boolean; sendDate?: string; sendTime?: string;
+}
+
+/** Send times typed on Write are the org's wall clock (#send-later). */
+const TZ = ORG.timezone;
+/** Only where the server sends later: its sweep needs Cloud Scheduler (#385). */
+const CAN_LATER = ORG.features.sendLater === true;
 
 function Write({ onSent, events, callId }: { onSent: () => void; events: CalendarEvent[]; callId?: string }) {
   const { personnel } = usePersonnel();
@@ -163,7 +175,17 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
   const [eventId, setEventId] = useState(resume?.data.eventId ?? callId ?? '');
   const [subject, setSubject] = useState(resume?.data.subject ?? '');
   const [body, setBody] = useState(resume?.data.body ?? '');
-  const draftJson = JSON.stringify({ audience, section, personnelId, eventId, subject, body });
+  // Send later (#send-later): Now, or a date and time in the org's zone.
+  const [later, setLaterOn] = useState(CAN_LATER && (resume?.data.later ?? false));
+  const [sendDate, setSendDate] = useState(resume?.data.sendDate ?? '');
+  const [sendTime, setSendTime] = useState(resume?.data.sendTime ?? '');
+  function setLater(on: boolean) {
+    setLaterOn(on);
+    setTouched(true);
+    if (!on) { setSendDate(''); setSendTime(''); return; }
+    if (!sendDate) { const t = tomorrowMorning(Date.now(), TZ); setSendDate(t.date); setSendTime(t.time); }
+  }
+  const draftJson = JSON.stringify({ audience, section, personnelId, eventId, subject, body, later, sendDate, sendTime });
   useEffect(() => {
     if (!touched) return;
     const d = JSON.parse(draftJson) as BroadcastDraft;
@@ -181,6 +203,9 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     setEventId(d?.data.eventId ?? '');
     setSubject(d?.data.subject ?? '');
     setBody(d?.data.body ?? '');
+    setLaterOn(CAN_LATER && (d?.data.later ?? false));
+    setSendDate(d?.data.sendDate ?? '');
+    setSendTime(d?.data.sendTime ?? '');
     setFailed(false);
     setTaxId(false);
   }
@@ -216,19 +241,32 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     : audience === 'call' ? (call ? `players on ${callName(call)}` : 'one call') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
   const picked = audience === 'all' || !!(audience === 'section' ? section : audience === 'call' ? call : personnelId);
   // The function sends all of a message or none of it: one over what is left goes nowhere.
+  // A message set to send later meets the count of the day it goes out on.
   const left = useMailLeft();
-  const tooMany = picked && left !== null && reach.send > left;
-  const ready = subject.trim() && body.trim() && picked && reach.send > 0 && !tooMany;
+  const tooMany = !later && picked && left !== null && reach.send > left;
+  const tick = useMinuteTick();
+  const sendAt = later ? momentOf(sendDate, sendTime, TZ) : undefined;
+  const timeOk = !later || (sendAt !== undefined && sendAt > tick);
+  const ready = subject.trim() && body.trim() && picked && reach.send > 0 && !tooMany && timeOk;
+  const whenWords = !later ? 'Goes out when you press Send.'
+    : sendAt === undefined ? 'Pick a date and time to send it.'
+    : sendAt <= tick ? 'That time has passed. Pick a later one, or choose Now.'
+    : `Goes out ${fmtWhen(sendAt, TZ, deviceElsewhere(TZ))}. You can cancel it under Sent until then. If the day's emails are used up at that time, nothing is sent and Sent says so.`;
 
   async function go() {
     // An email cannot be unsent; a tax number never goes out in one.
     if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
     const note = (reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '')
       + (reach.shared ? ` ${reach.shared} ${reach.shared === 1 ? 'player shares an address' : 'players share an address'} with another player and will get that one email.` : '');
-    if (!window.confirm(`Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`)) return;
+    const at = later ? momentOf(sendDate, sendTime, TZ) : undefined;
+    if (later && (at === undefined || at <= Date.now())) return;
+    const ask = at
+      ? `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target}) on ${fmtWhen(at, TZ, deviceElsewhere(TZ))}?${note} You can cancel it under Sent until then.`
+      : `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`;
+    if (!window.confirm(ask)) return;
     setBusy(true); setFailed(false);
     const ok = await send({
-      audience, subject, body,
+      audience, subject, body, sendAt: at,
       section: audience === 'section' ? section : undefined,
       personnelId: audience === 'person' ? personnelId : undefined,
       eventId: audience === 'call' ? eventId : undefined,
@@ -292,9 +330,15 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         {left !== null && <><strong>{left} of {DAILY_MAIL_CAP} left today.</strong> </>}
         Messages from here can send up to {DAILY_MAIL_CAP} emails a day; the rest of the day is kept for invitations. A message that would go over is not sent at all.
       </p>
-      {tooMany && <p role="alert" className="off-hint off-warn">This message needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today, so it cannot be sent today. Write to fewer players, or send it from your own email.</p>}
+      {tooMany && <p role="alert" className="off-hint off-warn">This message needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today, so it cannot be sent today. Write to fewer players, {CAN_LATER ? 'send it later, ' : ''}or send it from your own email.</p>}
+      {CAN_LATER && (
+        <WhenCard summary={whenWords}>
+          <SendWhen later={later} date={sendDate} time={sendTime} onLater={setLater}
+            onDate={v => { setSendDate(v); setTouched(true); }} onTime={v => { setSendTime(v); setTouched(true); }} />
+        </WhenCard>
+      )}
       <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
-        <SendIcon size={15} /> {busy ? 'Sending…' : 'Send'}
+        <SendIcon size={15} /> {busy ? (later ? 'Scheduling…' : 'Sending…') : later ? 'Schedule' : 'Send'}
       </button>
       {failed && <p role="alert" className="off-hint off-warn">That did not send. Check your connection and try again.</p>}
       {taxId && <p role="alert" className="off-hint off-warn">{TAX_ID_WORDS}</p>}
@@ -306,11 +350,17 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
 /* ── Sent ──────────────────────────────────────────────── */
 
 function Sent({ events }: { events: CalendarEvent[] }) {
-  const { broadcasts } = useBroadcasts();
+  const { broadcasts, cancel } = useBroadcasts();
   const [open, setOpen] = useState<string | null>(null);
   const rows = useBroadcastTo(open);
   const mine = currentDirectorEmail();
-  const [now] = useState(() => Date.now()); // "a day old" is read when the list opens
+  const now = useMinuteTick(); // a scheduled message turns to Waiting at its time
+  const [cancelFailed, setCancelFailed] = useState<string | null>(null);
+  async function cancelOne(b: Broadcast) {
+    if (!window.confirm(`Cancel “${b.subject}”? It will not be sent.`)) return;
+    setCancelFailed(null);
+    if (!(await cancel(b.id))) setCancelFailed(b.id);
+  }
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “Sent” means the email left the Hub. The Hub cannot tell if the player read it.</p>
@@ -320,13 +370,15 @@ function Sent({ events }: { events: CalendarEvent[] }) {
         const audience = b.audience === 'all' ? 'All contracted players' : b.audience === 'section' ? b.section
           : b.audience === 'call' ? (call ? `Players on ${callName(call)}` : 'Players on one call') : 'One player';
         const pill = broadcastPill(b, now);
+        // Waiting for its time, and nothing has claimed it: it can still be cancelled.
+        const waitingToSend = !b.status && !!b.sendAt && b.sendAt > now;
         return (
           <div key={b.id}>
             <button className="off-row" aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
                 <span className="off-row-sub" style={{ display: 'block' }}>
-                  {audience} · {when(b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
+                  {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
                 </span>
               </span>
               <span className={`off-pill ${pill.tone}`}>{pill.text}</span>
@@ -334,6 +386,13 @@ function Sent({ events }: { events: CalendarEvent[] }) {
             {open === b.id && (
               <div style={{ padding: '8px 0 12px' }}>
                 {b.status === 'refused' && <p className="off-hint off-warn" role="alert">{b.reason}</p>}
+                {waitingToSend && b.sendAt && (
+                  <>
+                    <p className="off-hint">Goes out {fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}. Who it reaches is worked out then, from the roster as it is that day.</p>
+                    <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void cancelOne(b); }}>Cancel this message</button>
+                    {cancelFailed === b.id && <p role="alert" className="off-hint off-warn">That did not cancel. It may already be going out. Check your connection and look again in a minute.</p>}
+                  </>
+                )}
                 {rows.length > 0 && <p className="off-hint"><strong>{tally(rows, now)}</strong></p>}
                 {[...rows].sort((x, y) => lastFirst(x.name).localeCompare(lastFirst(y.name))).map(r => {
                   const label = rowLabel(r, now);
@@ -349,7 +408,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
                     </div>
                   );
                 })}
-                <details style={{ marginTop: 8 }}><summary className="off-hint">{b.status === 'refused' ? 'What you wrote' : 'What was sent'}</summary><p style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{b.body}</p></details>
+                <details style={{ marginTop: 8 }}><summary className="off-hint">{b.status === 'refused' ? 'What you wrote' : waitingToSend ? 'What will be sent' : 'What was sent'}</summary><p style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{b.body}</p></details>
               </div>
             )}
           </div>

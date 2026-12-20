@@ -4534,6 +4534,48 @@ none of yours. Not Firestore: an `announcements` doc is a published post.
   value is saved there as UTF-16 whenever the page pushes a history entry.
 - `drafts.selfcheck.ts` pins the store and both screens.
 
+## Send later and take down (Dec 2026, #send-later)
+
+Grant, 2026-12-19: announcements and messages to players can be set to send
+later, and announcements to come down after a set time or at a date and time.
+One "When" card (`src/director/components/WhenFields.tsx`): Send Now / Later,
+and Take down Never / 1 day / 3 days / 1 week / Pick a date and time, with one
+plain sentence under it. `src/shared/whenPick.ts` is the one reading of it,
+pinned by `whenPick.selfcheck.ts`.
+
+- **Typed times are the ORG's clock** (`ORG.timezone`, through `zonedEpoch`),
+  never the device's; a device elsewhere sees the zone named. This changed
+  "Send later" on announcements, which read the device's clock before.
+- **Take down is `Announcement.expiresAt`, an exact moment** (epoch ms). A
+  preset counts from when the post goes up, worked out at the press. The older
+  date-only `expiresOn` is still read and still written by Change a Day's
+  banners and the Hub tools. `isExpired()` is the ONE test, either field takes
+  a post down, and every reader goes through it (`visibleAnnouncements`, the
+  read-aloud board, the urgent relay's stale check). A form whose take-down was
+  not touched writes neither field; one that was writes `expiresAt` and clears
+  `expiresOn`. A rewritten change banner clears `expiresAt` (its day is its one
+  take-down), in `announceChange` and `hub-calendar.mjs` alike.
+- **Write to players sends later from the server, never a browser.** The
+  request carries `sendAt` (rules: an int, at most 366 days ahead);
+  `memberMailSend` leaves it alone; `memberMailScheduled` (pubsub, every
+  minute, one instance) runs `sendDue`, which claims each due request in a
+  transaction (no `status` to `'sending'`) and sends it through the one
+  `deliver()`. The day's count is taken THEN: no room, nothing is sent and Sent
+  shows the refusal. Cancel deletes the request, which the rules allow only
+  while it has no `status`, so a message is cancelled or sent, never both. A
+  request more than `SEND_LATE_LIMIT_MS` (a day) past its time is never sent,
+  and Sent reads it as Not sent. Pinned in `memberMail.selfcheck.ts`,
+  `officeCore.selfcheck.ts`, `messages-rules.emulator-check.mjs` and
+  `member-messages.emulator-proof.mjs`.
+- **Only where `features.sendLater` is on** (org config, false for AISO until
+  Grant turns on Cloud Scheduler). A scheduled function in a deploy fails
+  EVERY function when the project has no Cloud Scheduler or the deploying
+  account may not use it (#385, 2026-12-14). Off, `memberMailScheduled` is
+  `undefined` (the loader skips it) and Write to players shows no Later.
+  Turning it on: enable the Cloud Scheduler API on the project, give the
+  deploy account Cloud Scheduler Admin, set the flag, deploy functions, then
+  the site. Announcements need none of this.
+
 ## What's New banner (auto)
 
 Product/UX changes that affect all staff or the public student site must

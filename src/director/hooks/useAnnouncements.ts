@@ -11,6 +11,7 @@ import { proposeWrite } from './usePendingActions';
 import { FIXTURES_ON } from './fixtures';
 import { ADULT_ANNOUNCEMENTS } from './fixturesAdult';
 import { deviceOnline, saveAnnouncementEdit } from './announcementSave';
+import { isExpired } from '../../shared/whenPick';
 
 // The bare build-time literal, as in DirectorApp.tsx. Only the adult fixture
 // set has announcements, so the fixture line below folds out of a school build.
@@ -163,8 +164,8 @@ export function visibleAnnouncements(
     if (a.archivedAt) return false;
     // Scheduled for later: hidden everywhere until the moment arrives.
     if (a.publishAt && a.publishAt > now) return false;
-    // "Hide after" means the announcement still shows ON that date.
-    if (a.expiresOn && a.expiresOn < today) return false;
+    // Taken down: at `expiresAt`, or the day after an older `expiresOn` date.
+    if (isExpired(a, today, now)) return false;
     if (ensembleIds === 'all') return true;
     if (a.ensembleId === null) return true; // school-wide
     return ensembleIds.includes(a.ensembleId);

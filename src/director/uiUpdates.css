@@ -439,6 +439,21 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 }
 .dir-schedule-check.checked { background: #fff; color: var(--dir-blue); border-color: #fff; }
 
+/* Send later + Take down (#send-later, WhenFields.tsx): one card, a row of
+ * chips per question, the date and time only when asked for. The take-down
+ * presets share a row and "Pick a date and time" takes the row under them,
+ * so it reads the same at 320px and on a laptop. */
+.dir-when { display: grid; gap: 14px; }
+.dir-when-row { display: grid; gap: 6px; min-width: 0; }
+.dir-when-row > .dir-label { margin: 0; }
+.dir-when .dir-segment-btn { min-height: 40px; padding: 0 6px; font-size: 14px; }
+.dir-segment.dir-when-down { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dir-when-down .dir-when-wide { grid-column: 1 / -1; }
+.dir-when-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dir-when-pick .dir-input { min-width: 0; padding-inline: 10px; }
+.dir-when-summary { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; color: var(--dir-text); }
+.dir-when-summary svg { flex: none; margin-top: 2px; color: var(--dir-text-muted); }
+
 /* Lesson badge on take-roll cards (partial pull-out window) */
 .dir-lesson-badge {
   display: inline-flex; align-items: center; gap: 5px;

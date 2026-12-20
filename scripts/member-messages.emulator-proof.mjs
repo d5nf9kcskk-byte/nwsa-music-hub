@@ -20,7 +20,7 @@ if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
-const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail } = await import('../functions/src/memberMessages.ts');
+const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail, sendDue } = await import('../functions/src/memberMessages.ts');
 const { DAILY_CAP, MAIL_LINE } = await import('../functions/src/memberMail.ts');
 
 let failed = 0;
@@ -141,6 +141,30 @@ const q8 = await send('q8', {});
 say(q8.status === 'refused' && /daily limit/.test(q8.reason) && !(await mailIds()).some(i => i.startsWith('q8_')), 'past the daily cap NOTHING is sent (not half a roster)', q8.reason);
 say(/resets (today|tomorrow) at \d{1,2}:00 [AP]M E[SD]T/.test(q8.reason) && !/Try tomorrow/.test(q8.reason), 'and the refusal says when the count resets, in Atlanta time', q8.reason);
 await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
+
+// ── Send later (#send-later): the minute's sweep sends a message at its time ──
+const HOUR = 3_600_000;
+const none = prefix => async () => !(await mailIds()).some(i => i.startsWith(prefix));
+const s1 = await send('s1', { sendAt: Date.now() + HOUR });
+say(s1.status === undefined && await none('s1_')(), 'a message set to send later sends nothing at the press');
+say(await sendDue(db, Date.now()) === 0 && await none('s1_')(), 'nor before its time');
+say(await sendDue(db, Date.now() + 2 * HOUR) === 1, 'at its time the sweep sends it');
+const s1after = (await db.doc('memberMailQueue/s1').get()).data();
+const s1ids = (await mailIds()).filter(i => i.startsWith('s1_')).join();
+say(s1after.status === 'queued' && s1ids === 's1_ana,s1_ben' && s1after.counts.send === 2, 'to the players a message sent at the press reaches', s1ids);
+say(await sendDue(db, Date.now() + 2 * HOUR) === 0 && (await mailIds()).filter(i => i.startsWith('s1_')).length === 2, 'a second sweep sends nothing twice');
+await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
+await send('s2', { sendAt: Date.now() - 60_000 });
+say(await sendDue(db, Date.now()) === 1, 'a message due on a full day is taken up');
+const s2 = (await db.doc('memberMailQueue/s2').get()).data();
+say(s2.status === 'refused' && /daily limit/.test(s2.reason) && await none('s2_')(), 'and sends NOTHING, with the reason on Sent: the count is the day it goes out on', s2.reason);
+await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
+await send('s3', { sendAt: Date.now() + 60_000 });
+await db.doc('memberMailQueue/s3').delete();
+say(await sendDue(db, Date.now() + 2 * 60_000) === 0 && await none('s3_')(), 'a cancelled message (deleted before its time) is never sent');
+await send('s4', { sendAt: Date.now() - 2 * 86_400_000 });
+say(await sendDue(db, Date.now()) === 0 && await none('s4_')() && (await db.doc('memberMailQueue/s4').get()).data().status === undefined,
+  'a message more than a day late (the sweep could not run) is not sent');
 
 // ── Office threads ──
 const msg = async (pid, id, data) => {

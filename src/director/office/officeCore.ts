@@ -18,7 +18,10 @@ export type Audience = 'all' | 'section' | 'person' | 'call';
 export interface Broadcast {
   id: string; byEmail: string; subject: string; body: string; audience: Audience;
   section?: string; personnelId?: string; eventId?: string; queuedAt: number;
-  status?: 'queued' | 'refused'; reason?: string;
+  /** Send later (#send-later): the time it goes out. No `status` until the
+   *  function's minute sweep claims it ('sending'); until then Cancel deletes it. */
+  sendAt?: number;
+  status?: 'sending' | 'queued' | 'refused'; reason?: string;
   /** The function's plan, then the mail extension's verdicts as they land. */
   counts?: { send: number; noAddress: number; shared?: number; sent?: number; failed?: number };
 }
@@ -146,16 +149,20 @@ export function tally(rows: BroadcastTo[], now = Date.now()): string {
  * with neither was queued before the counts existed: it went out, nothing
  * tallied it, and it says only whom it went to (`plain`), never "Not sent".
  */
-export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' | 'plain' } {
+export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt' | 'sendAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' | 'plain' } {
   if (b.status === 'refused') return { text: 'Not sent', tone: 'failed' };
-  if (!b.status || !b.counts) return { text: 'Waiting', tone: 'queued' };
+  // A message set to send later waits for its time; past it by a day with
+  // nothing done, it never went (memberMail.ts SEND_LATE_LIMIT_MS).
+  const from = b.sendAt ?? b.queuedAt;
+  if (!b.status && b.sendAt && b.sendAt > now) return { text: 'Scheduled', tone: 'plain' };
+  if (!b.status || !b.counts) return now - from > STALE_MS ? { text: 'Not sent', tone: 'failed' } : { text: 'Waiting', tone: 'queued' };
   if (b.counts.sent === undefined && b.counts.failed === undefined) {
     const n = b.counts.send;
     return { text: n ? `To ${n} player${n === 1 ? '' : 's'}` : 'Nothing to send', tone: 'plain' };
   }
   const sent = b.counts.sent ?? 0, failed = b.counts.failed ?? 0;
   const waiting = Math.max(0, b.counts.send - sent - failed);
-  const stale = waiting > 0 && now - b.queuedAt > STALE_MS;
+  const stale = waiting > 0 && now - from > STALE_MS;
   const parts = [sent && `Sent ${sent}`, failed && `Failed ${failed}`, waiting && `${stale ? 'Not sent' : 'Waiting'} ${waiting}`].filter(Boolean);
   return { text: parts.join(' · ') || 'Nothing to send', tone: failed || stale ? 'failed' : waiting ? 'queued' : 'sent' };
 }

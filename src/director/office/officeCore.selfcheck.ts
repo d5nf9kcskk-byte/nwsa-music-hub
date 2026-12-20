@@ -35,6 +35,13 @@ assert(pill({ send: 12, noAddress: 1 }, NOW - 9 * STALE_MS).text === 'To 12 play
   && pill({ send: 1, noAddress: 0 }, NOW - 9 * STALE_MS).text === 'To 1 player' && pill({ send: 0, noAddress: 2 }).text === 'Nothing to send',
   'an old request with no sent or failed count says whom it went to, in no colour, however old');
 assert(broadcastPill({ status: 'refused', queuedAt: NOW }, NOW).text === 'Not sent' && broadcastPill({ queuedAt: NOW }, NOW).text === 'Waiting', 'a refused request, and one the function has not reached');
+// Send later (#send-later): Scheduled until its time, Waiting for the minute's
+// sweep, Not sent a day after its time with nothing done; a send counts its
+// day from the send time, not from when it was written.
+assert(broadcastPill({ queuedAt: NOW - 9 * STALE_MS, sendAt: NOW + 60_000 }, NOW).text === 'Scheduled' && broadcastPill({ queuedAt: NOW, sendAt: NOW + 60_000 }, NOW).tone === 'plain', 'a message set to send later reads Scheduled');
+assert(broadcastPill({ queuedAt: NOW - 9 * STALE_MS, sendAt: NOW - 60_000 }, NOW).text === 'Waiting' && broadcastPill({ queuedAt: NOW, sendAt: NOW - STALE_MS - 1 }, NOW).text === 'Not sent', 'then Waiting, then Not sent a day on');
+assert(broadcastPill({ status: 'sending', queuedAt: NOW, sendAt: NOW - 60_000 }, NOW).text === 'Waiting', 'claimed by the sweep: on its way');
+assert(broadcastPill({ status: 'queued', queuedAt: NOW - 9 * STALE_MS, sendAt: NOW - 60_000, counts: { send: 3, noAddress: 0, sent: 0, failed: 0 } }, NOW).text === 'Waiting 3', 'a late send is not stale for its writing date');
 // A changed call's button: when it shows, and what the subject says.
 assert(isChangedCall({ status: 'Cancelled' }) && isChangedCall({ status: 'Scheduled', changeNote: 'Now 7 PM' }) && isChangedCall({ changeFrom: { date: '2026-01-01' } })
   && !isChangedCall({ status: 'Scheduled', changeNote: '  ' }) && !isChangedCall({ status: 'Scheduled' }), 'only a moved, changed or cancelled call offers the email');
@@ -97,8 +104,21 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(/document\.addEventListener\('visibilitychange', toToday\)/.test(hook) && /document\.removeEventListener\('visibilitychange', toToday\)/.test(hook),
     'a tab that comes back reads today\'s count, not the day its timer froze on');
   assert(/\{left !== null && <><strong>\{left\} of \{DAILY_MAIL_CAP\} left today\.<\/strong> <\/>\}/.test(view), 'Write says "N of 175 left today"');
-  assert(/const tooMany = picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany;/.test(view)
-    && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left');
+  assert(/const tooMany = !later && picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany && timeOk;/.test(view)
+    && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left today');
+  // Send later (#send-later): today's count does not gate a message for another
+  // time (it meets the count of the day it goes out on); a time that has
+  // passed, or none, keeps Schedule off; the request carries the time.
+  assert(/const timeOk = !later \|\| \(sendAt !== undefined && sendAt > tick\);/.test(view) && /sendAt: at,/.test(view)
+    && /<SendWhen later=\{later\}/.test(view) && /\.\.\.\(req\.sendAt \? \{ sendAt: req\.sendAt \} : \{\}\)/.test(hook),
+    'Write can send later, at a time still to come, and the request says when');
+  // Only where the server's sweep is deployed: it needs Cloud Scheduler (#385),
+  // so without features.sendLater there is no Later, and no draft brings one back.
+  assert(/const CAN_LATER = ORG\.features\.sendLater === true;/.test(view) && /\{CAN_LATER && \(\s*<WhenCard/.test(view)
+    && (view.match(/setLaterOn\(CAN_LATER && \(/g) ?? []).length === 1 && /useState\(CAN_LATER && \(resume/.test(view),
+    'Later shows only where the org sends later');
+  assert(/const waitingToSend = !b\.status && !!b\.sendAt && b\.sendAt > now;/.test(view) && /Cancel this message/.test(view)
+    && /await deleteDoc\(doc\(db, 'memberMailQueue', id\)\)/.test(hook), 'Sent offers Cancel on a message waiting for its time, and Cancel deletes the request');
   // The read is AISO's alone, owner or director (Admin on AISO) only, and nobody writes it.
   const aiso = src('../../../firestore.aiso.rules'), school = src('../../../firestore.rules');
   assert((aiso.match(/match \/memberMailCaps\//g) ?? []).length === 1

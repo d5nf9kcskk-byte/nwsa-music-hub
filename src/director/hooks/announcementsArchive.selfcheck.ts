@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Announcement } from '../types';
+import { isExpired } from '../../shared/whenPick.ts';
 import { saveAnnouncementEdit, unchangedSince, checksWithServer, STALE_ANNOUNCEMENT, CHECK_FAILED, CHECK_MS } from './announcementSave.ts';
 
 function assert(cond: unknown, msg: string): void {
@@ -24,7 +25,7 @@ function visibleAnnouncements(
   return announcements.filter(a => {
     if (a.archivedAt) return false;
     if (a.publishAt && a.publishAt > now) return false;
-    if (a.expiresOn && a.expiresOn < today) return false;
+    if (isExpired(a, today, now)) return false;
     if (ensembleIds === 'all') return true;
     if (a.ensembleId === null) return true;
     return ensembleIds.includes(a.ensembleId);
@@ -46,6 +47,16 @@ assert(archived.length === 0, 'archived announcement is hidden from public');
 
 const expired = visibleAnnouncements([{ ...base, expiresOn: '2026-08-27' }], '2026-08-28', 'all');
 assert(expired.length === 0, 'expired still filtered');
+assert(visibleAnnouncements([{ ...base, expiresOn: '2026-08-28' }], '2026-08-28', 'all').length === 1, 'an older expiresOn still shows ON its date');
+// Take down at an exact moment (#send-later): up until it, gone from it on.
+assert(visibleAnnouncements([{ ...base, expiresAt: 5000 }], '2026-08-28', 'all', 4999).length === 1, 'shown before its take-down time');
+assert(visibleAnnouncements([{ ...base, expiresAt: 5000 }], '2026-08-28', 'all', 5000).length === 0, 'gone at its take-down time');
+// The mirror above must say what the real one says.
+const realVisible = readFileSync(new URL('./useAnnouncements.ts', import.meta.url), 'utf8');
+assert(/if \(isExpired\(a, today, now\)\) return false;/.test(realVisible), 'visibleAnnouncements takes a post down through isExpired');
+for (const f of ['../readAloudBoard.ts', '../announcements/urgentRelay.ts']) {
+  assert(readFileSync(new URL(f, import.meta.url), 'utf8').includes('isExpired(a, '), `${f} reads take-down through isExpired`);
+}
 
 // Two people editing one post: the second save is refused when the live copy
 // was saved after the form opened (updatedAt), never silently written over.

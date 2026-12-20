@@ -360,6 +360,16 @@ export interface OrgConfig {
      * this false their Hub never offers "Confirm now": it could only fail.
      */
     googleConfirm: boolean;
+    /**
+     * Write to players can send later (#send-later): the `memberMailScheduled`
+     * function sends each message at its time. That is a scheduled function,
+     * and a functions deploy with one in it FAILS EVERY FUNCTION unless Cloud
+     * Scheduler is on in the project and the deploying account may use it
+     * (#385, 2026-12-14). So it stays false until both are true. Off: the
+     * function is not exported and Write to players offers no Later.
+     * Announcements send later and come down on time with this off.
+     */
+    sendLater?: boolean;
   };
   /** Printed concert program (src/public/PublicProgram.tsx). */
   program: {

@@ -39,7 +39,7 @@
  * from a plain save. Logged by error code only, never rethrown: a retried
  * trigger is a player receiving a message twice.
  */
-import { firestore } from 'firebase-functions/v1';
+import { firestore, runWith } from 'firebase-functions/v1';
 import { FieldValue, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { displayName } from '../../src/shared/personName.ts';
@@ -50,7 +50,7 @@ import type { CalendarEvent } from '../../src/director/types.ts';
 import { mailVerdict } from './mailStatus.ts';
 import { playerEnded } from './memberToken.ts';
 import {
-  MAIL_LINE, RECORD_TTL_MS, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
+  MAIL_LINE, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
   greetingName, hubLink, isDocId, isStaffEntry, memberMailError, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
   type BroadcastRequest, type OfficeAlertKind,
 } from './memberMail.ts';
@@ -146,62 +146,115 @@ async function reachBeyondRoster(db: Firestore, req: BroadcastRequest): Promise<
 export const memberMailSend = firestore
   .document('memberMailQueue/{queueId}')
   .onCreate(async (snap, ctx) => {
-    try {
-      const db = getFirestore();
-      const queueId = ctx.params.queueId as string;
-      const req = parseRequest(snap.data());
-      if (!req || !isDocId(queueId)) { await refuse(snap.ref, 'That request was not valid.'); return; }
-
-      // Sender: an Owner or Admin who exists, read from the entry, not trusted from the doc.
-      const sender = (await db.doc(`directors/${req.byEmail}`).get()).data();
-      if (!isStaffEntry(sender)) { await refuse(snap.ref, 'Only an Owner or Admin can send to players.'); return; }
-
-      const reach = await reachBeyondRoster(db, req);
-      if (!reach) { await refuse(snap.ref, 'That call is no longer on the calendar. Nothing was sent.'); return; }
-      const people = (await db.collection('personnel').get()).docs.map(d => ({ id: d.id, data: d.data() }));
-      // One read of every contact in the audience. A person request reads one.
-      const contacts = new Map<string, unknown>();
-      const wanted = req.audience === 'person' ? people.filter(p => p.id === req.personnelId) : people;
-      if (wanted.length) {
-        for (const c of await db.getAll(...wanted.map(p => db.doc(`personnelContacts/${p.id}`)))) contacts.set(c.id, c.get('email'));
-      }
-      const plan = planRecipients(req, people, id => contacts.get(id), reach.also);
-      if (plan.send.length === 0 && plan.skipped.length === 0) { await refuse(snap.ref, 'Nobody on the roster matched.'); return; }
-      if (plan.send.length && !(await takeCap(db, plan.send.length))) {
-        await refuse(snap.ref, dailyLimitWords(Date.now(), ORG.timezone));
-        return;
-      }
-
-      const now = Date.now();
-      const senderName = typeof sender?.name === 'string' ? sender.name : '';
-      const byId = new Map(people.map(p => [p.id, p.data]));
-      const expireAt = expireIn(RECORD_TTL_MS);
-      // The plan, its counts (sent and failed at 0) and each player's row are
-      // written BEFORE that player's mail: a verdict can land within seconds,
-      // and memberMailStatus adds to the counts and the row it finds.
-      await snap.ref.update({
-        status: 'queued', processedAt: now, expireAt,
-        counts: { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0 },
-      });
-      for (const s of plan.skipped) {
-        await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'no-address', updatedAt: now, expireAt });
-      }
-      for (const s of plan.shared) {
-        await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'shared', with: s.with, updatedAt: now, expireAt });
-      }
-      for (const s of plan.send) {
-        const mail = buildBroadcastMail({
-          req, queueId, personnelId: s.personnelId, to: s.to, now, senderName, callName: reach.callName,
-          recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
-        });
-        await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
-        try { await db.doc(`mail/${queueId}_${s.personnelId}`).create(mail); }
-        catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
-      }
-    } catch (err) {
-      console.error('memberMailSend failed:', errCode(err));
-    }
+    // A message with a send time waits for memberMailScheduled (#send-later).
+    if (snap.get('sendAt') !== undefined) return;
+    await deliver(getFirestore(), snap.ref, ctx.params.queueId as string, snap.data());
   });
+
+/**
+ * One request to its players: the plan from the stored roster, every place on
+ * the day's count taken before the first mail (all of it or none), the
+ * per-player rows, then one mail each. Run at the press, or at a scheduled
+ * message's time by sendDue, so a scheduled message meets the count of the
+ * day it goes out on.
+ */
+async function deliver(db: Firestore, ref: DocumentReference, queueId: string, data: unknown) {
+  try {
+    const req = parseRequest(data);
+    if (!req || !isDocId(queueId)) { await refuse(ref, 'That request was not valid.'); return; }
+
+    // Sender: an Owner or Admin who exists, read from the entry, not trusted from the doc.
+    const sender = (await db.doc(`directors/${req.byEmail}`).get()).data();
+    if (!isStaffEntry(sender)) { await refuse(ref, 'Only an Owner or Admin can send to players.'); return; }
+
+    const reach = await reachBeyondRoster(db, req);
+    if (!reach) { await refuse(ref, 'That call is no longer on the calendar. Nothing was sent.'); return; }
+    const people = (await db.collection('personnel').get()).docs.map(d => ({ id: d.id, data: d.data() }));
+    // One read of every contact in the audience. A person request reads one.
+    const contacts = new Map<string, unknown>();
+    const wanted = req.audience === 'person' ? people.filter(p => p.id === req.personnelId) : people;
+    if (wanted.length) {
+      for (const c of await db.getAll(...wanted.map(p => db.doc(`personnelContacts/${p.id}`)))) contacts.set(c.id, c.get('email'));
+    }
+    const plan = planRecipients(req, people, id => contacts.get(id), reach.also);
+    if (plan.send.length === 0 && plan.skipped.length === 0) { await refuse(ref, 'Nobody on the roster matched.'); return; }
+    if (plan.send.length && !(await takeCap(db, plan.send.length))) {
+      await refuse(ref, dailyLimitWords(Date.now(), ORG.timezone));
+      return;
+    }
+
+    const now = Date.now();
+    const senderName = typeof sender?.name === 'string' ? sender.name : '';
+    const byId = new Map(people.map(p => [p.id, p.data]));
+    const expireAt = expireIn(RECORD_TTL_MS);
+    // The plan, its counts (sent and failed at 0) and each player's row are
+    // written BEFORE that player's mail: a verdict can land within seconds,
+    // and memberMailStatus adds to the counts and the row it finds.
+    await ref.update({
+      status: 'queued', processedAt: now, expireAt,
+      counts: { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0 },
+    });
+    for (const s of plan.skipped) {
+      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'no-address', updatedAt: now, expireAt });
+    }
+    for (const s of plan.shared) {
+      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'shared', with: s.with, updatedAt: now, expireAt });
+    }
+    for (const s of plan.send) {
+      const mail = buildBroadcastMail({
+        req, queueId, personnelId: s.personnelId, to: s.to, now, senderName, callName: reach.callName,
+        recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
+      });
+      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
+      try { await db.doc(`mail/${queueId}_${s.personnelId}`).create(mail); }
+      catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
+    }
+  } catch (err) {
+    console.error('memberMailSend failed:', errCode(err));
+  }
+}
+
+/**
+ * Send later (#send-later): every message whose time has come, in the last
+ * SEND_LATE_LIMIT_MS, that nothing has claimed. A message is claimed in a
+ * transaction (no status -> 'sending'), the same doc a Cancel deletes, so a
+ * message is cancelled or sent, never both, and two sweeps never send one
+ * twice. One older than the window is never sent: Sent reads it as not sent.
+ */
+export async function sendDue(db: Firestore, now: number): Promise<number> {
+  const due = await db.collection('memberMailQueue')
+    .where('sendAt', '<=', now).where('sendAt', '>', now - SEND_LATE_LIMIT_MS).get();
+  let sent = 0;
+  for (const d of due.docs) {
+    if (d.get('status') !== undefined) continue;
+    const claimed = await db.runTransaction(async tx => {
+      const cur = await tx.get(d.ref);
+      if (!cur.exists || cur.get('status') !== undefined) return null;
+      tx.update(d.ref, { status: 'sending' });
+      return cur.data() ?? null;
+    });
+    if (!claimed) continue;
+    await deliver(db, d.ref, d.id, claimed);
+    sent++;
+  }
+  return sent;
+}
+
+/**
+ * The minute's sweep for messages to players set to send later. One at a time.
+ * Exported only while the org's `features.sendLater` is on: a scheduled
+ * function in a deploy fails EVERY function unless Cloud Scheduler is on in
+ * the project and the deploying account may use it (#385). Off, this is
+ * undefined, which the functions loader skips.
+ */
+export const memberMailScheduled = (ORG.features as { sendLater?: boolean }).sendLater === true
+  ? runWith({ maxInstances: 1, timeoutSeconds: 300 }).pubsub
+    .schedule('every 1 minutes')
+    .onRun(async () => {
+      try { await sendDue(getFirestore(), Date.now()); }
+      catch (err) { console.error('memberMailScheduled failed:', errCode(err)); }
+    })
+  : undefined;
 
 export const memberMailStatus = firestore
   .document('mail/{mailId}')

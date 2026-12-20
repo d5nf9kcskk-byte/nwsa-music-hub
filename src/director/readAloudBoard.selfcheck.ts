@@ -26,6 +26,8 @@ const posts: Announcement[] = [
   ann('archived', { archivedAt: now }),
   ann('later', { publishAt: now + DAY }),
   ann('expired', { expiresOn: '2026-10-19' }),
+  ann('takenDown', { expiresAt: now }),
+  ann('comingDown', { expiresAt: now + 60_000 }),
   ann('old', { createdAt: now - (ANNOUNCEMENT_WINDOW_DAYS + 1) * DAY }),
   ann('oldUrgent', { createdAt: now - 40 * DAY, priority: 'urgent' }),
   ann('important', { createdAt: now - 3 * DAY, priority: 'important' }),
@@ -39,10 +41,10 @@ const points: ReadAloudItem[] = [
 ];
 
 const ids = boardFor('sym', posts, points, today, now).map(e => e.id);
-for (const want of ['everyone', 'mine', 'oldUrgent', 'important', 'p-all', 'p-sym', 'p-today']) {
+for (const want of ['everyone', 'mine', 'comingDown', 'oldUrgent', 'important', 'p-all', 'p-sym', 'p-today']) {
   assert(ids.includes(want), `${want} belongs on the Symphony board`);
 }
-for (const not of ['theirs', 'archived', 'later', 'expired', 'old', 'p-jazz', 'p-gone']) {
+for (const not of ['theirs', 'archived', 'later', 'expired', 'takenDown', 'old', 'p-jazz', 'p-gone']) {
   assert(!ids.includes(not), `${not} must not be on the Symphony board`);
 }
 assert(ids[0] === 'oldUrgent' && ids[1] === 'important', 'urgent first, then important');

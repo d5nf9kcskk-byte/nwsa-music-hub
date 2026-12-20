@@ -126,10 +126,14 @@ export function useBroadcasts() {
     return onSnapshot(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)),
       snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))), () => setLive([]));
   }, [gate]);
-  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string }, reach: { send: number; noAddress: number; shared?: number }): Promise<boolean> {
+  /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it. */
+  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string; sendAt?: number }, reach: { send: number; noAddress: number; shared?: number }): Promise<boolean> {
     const queuedAt = Date.now();
     if (fixtures) {
-      setFx(b => [{ id: `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt, status: 'queued', counts: { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } }, ...b]);
+      setFx(b => [{
+        id: `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt,
+        ...(req.sendAt ? {} : { status: 'queued' as const, counts: { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } }),
+      }, ...b]);
       return true;
     }
     if (!db || !auth?.currentUser?.email) return false;
@@ -141,10 +145,18 @@ export function useBroadcasts() {
       ...(req.audience === 'section' ? { section: req.section } : {}),
       ...(req.audience === 'person' ? { personnelId: req.personnelId } : {}),
       ...(req.audience === 'call' ? { eventId: req.eventId } : {}),
+      ...(req.sendAt ? { sendAt: req.sendAt } : {}),
     };
     return !!(await trackWrite('Broadcast', () => addDoc(collection(dbRef, 'memberMailQueue'), request).then(() => true)));
   }
-  return { broadcasts: fixtures ? fx : live, send };
+  /** Cancel a message waiting to send later: deletes the request. The rules
+   *  refuse once the sweep has claimed it, so it is cancelled or sent, never both. */
+  async function cancel(id: string): Promise<boolean> {
+    if (fixtures) { setFx(b => b.filter(x => x.id !== id)); return true; }
+    if (!db) return false;
+    try { await deleteDoc(doc(db, 'memberMailQueue', id)); return true; } catch { return false; }
+  }
+  return { broadcasts: fixtures ? fx : live, send, cancel };
 }
 
 const DAY_MS = 86_400_000;

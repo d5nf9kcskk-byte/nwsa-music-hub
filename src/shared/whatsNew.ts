@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Send later and take down (#send-later; Grant, 2026-12-19). Both orgs.
+  {
+    id: '2026-12-19-send-later',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-19',
+    title: 'Send later, and take down on time',
+    audience: 'staff',
+    expires: '2027-01-18',
+    bullets: [
+      'An announcement can go up later: under Send, choose Later and pick the day and time.',
+      'It can also come down by itself: after 1 day, 3 days or 1 week, or at a date and time you pick under Take down.',
+      ...(__ORG_PERSONNEL__ && ORG.features.sendLater ? ['Write to players can send later too. A message waiting to go out shows as Scheduled under Sent, with a Cancel button.'] : []),
+    ],
+  },
   // Drafts (#drafts; Grant, 2026-12-19, after an announcement vanished mid-sentence). Both orgs.
   {
     id: '2026-12-19-drafts',

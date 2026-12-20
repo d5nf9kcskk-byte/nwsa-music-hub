@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail,
+  BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SEND_AHEAD_MAX_MS, SEND_LATE_LIMIT_MS, SUBJECT_MAX, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail,
   audienceLine, capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
 } from './memberMail.ts';
 
@@ -191,4 +191,24 @@ assert(/withDoubling\(k\.lineItems, d\.n, '', 0\) \}, \{ quiet: true \}\)/.test(
 assert(!/termsText|baseRateCents|lineItems|amountCents/.test(cmT), 'the trigger reads no terms and no amounts');
 assert(/export \{[^}]*\bmemberRequestFiled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the request trigger is exported, so the AISO deploy ships it');
 assert(/export \{[^}]*\bmemberContractMail\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'and so is the contract email');
+// Send later (#send-later): the press sends nothing for a message with a time;
+// the minute's sweep claims it in a transaction (a Cancel deletes the same doc,
+// so it is cancelled or sent, never both) and sends it through the one
+// delivery, which takes the day's count when it goes out.
+const press = src.slice(src.indexOf('export const memberMailSend'), src.indexOf('async function deliver('));
+assert(/if \(snap\.get\('sendAt'\) !== undefined\) return;\s*await deliver\(/.test(press), 'the press leaves a message with a send time to the sweep');
+const sweep = src.slice(src.indexOf('export async function sendDue('), src.indexOf('export const memberMailStatus'));
+assert(sweep.includes(".where('sendAt', '<=', now).where('sendAt', '>', now - SEND_LATE_LIMIT_MS)") && sweep.includes('db.runTransaction(')
+  && /cur\.get\('status'\) !== undefined\) return null;\s*tx\.update\(d\.ref, \{ status: 'sending' \}\)/.test(sweep) && sweep.includes('await deliver(db, d.ref, d.id, claimed)'),
+  'the sweep claims each due message once, in a transaction, and sends it through the same delivery');
+assert(sweep.includes("pubsub\n  .schedule('every 1 minutes')") || /\.pubsub\s*\.schedule\('every 1 minutes'\)/.test(sweep), 'every minute');
+assert(/runWith\(\{ maxInstances: 1, timeoutSeconds: 300 \}\)/.test(sweep), 'one sweep at a time');
+// A scheduled function in a deploy fails every function unless Cloud Scheduler
+// is on in the project (#385), so the sweep is exported only under the org's
+// switch, and is undefined (skipped by the functions loader) without it.
+assert(/export const memberMailScheduled = \(ORG\.features as \{ sendLater\?: boolean \}\)\.sendLater === true\s*\?\s*runWith\(/.test(sweep) && /\}\)\s*: undefined;/.test(sweep),
+  'the sweep exists only where features.sendLater is on');
+assert(SEND_LATE_LIMIT_MS === 86_400_000 && SEND_AHEAD_MAX_MS === 366 * 86_400_000, 'a day late is too late; a year (and a day) ahead is the furthest');
+assert(readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8').includes('d.sendAt <= request.time.toMillis() + 31622400000'), 'the rules hold the same year ahead');
+assert(/export \{[^}]*\bmemberMailScheduled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the sweep is exported, so the AISO deploy ships it');
 console.log('memberMail self-check: all pass');
