@@ -4631,8 +4631,10 @@ block's shape by `whenPick.selfcheck.ts`.
   and Sent reads it as Not sent. Pinned in `memberMail.selfcheck.ts`,
   `officeCore.selfcheck.ts`, `messages-rules.emulator-check.mjs` and
   `member-messages.emulator-proof.mjs`.
-- **Only where `features.sendLater` is on** (org config, false for AISO until
-  Grant turns on Cloud Scheduler). A scheduled function in a deploy fails
+- **Only where `features.sendLater` is on** (org config; ON for AISO since
+  2026-12-20, Grant's call: Cloud Scheduler API enabled on `aisymphony-hub`
+  and `firebase-adminsdk-fbsvc`, the deploy account, given
+  `roles/cloudscheduler.admin`). A scheduled function in a deploy fails
   EVERY function when the project has no Cloud Scheduler or the deploying
   account may not use it (#385, 2026-12-14). Off, `memberMailScheduled` is
   `undefined` (the loader skips it) and Write to players shows no Later.
