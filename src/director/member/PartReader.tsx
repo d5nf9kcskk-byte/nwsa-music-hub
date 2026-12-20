@@ -2996,10 +2996,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={16} aria-hidden />
             </button>
           </> : book && !concert ? (piecesOn ? (
-            <button type="button" className="dir-part-reader-now" aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)}
-              aria-label={`${nowLine}. Piece ${fromPiece + 1} of ${pieces.length}. Pieces in this book`} title="Pieces in this book: tap one to go to it">
-              <b>{nowLine}</b><small>Piece {fromPiece + 1} of {pieces.length}<ChevronDown size={14} aria-hidden /></small>
-            </button>
+            <div className="dir-part-reader-now"><b>{nowLine}</b><small>Piece {fromPiece + 1} of {pieces.length}</small></div>
           ) : <b>{nowLine}</b>) : <>
             <b>{title}</b>
             {book && <small>{onPart ? partName || 'This part' : 'Tacet: nothing to play here'}</small>}
@@ -3052,15 +3049,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label="Hide the score" title="Hide the score">
           <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
-        {/* The Setlist at the top, with the piece before and after (#reader-setlist-top; Grant, 2026-12-20): each says its word. */}
-        {!concert && !draw && setlistOn && <>
-          <button type="button" className="dir-tool-btn dir-part-reader-prevpiece" style={action} disabled={!prevRow?.go} onClick={() => go(prevRow)}
-            aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ChevronLeft size={18} aria-hidden /> <span className="dir-part-reader-word">Prev piece</span></button>
-          <button type="button" className="dir-tool-btn dir-part-reader-nextpiece" style={action} disabled={!nextRow?.go} onClick={() => go(nextRow)}
-            aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ChevronRight size={18} aria-hidden /> <span className="dir-part-reader-word">Next piece</span></button>
-          <button type="button" className="dir-tool-btn dir-part-reader-setlistbtn" style={action} aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)}
-            aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist: every piece in program order"><ListMusic size={18} aria-hidden /> <span className="dir-part-reader-word">Setlist</span></button>
-        </>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
             top"): icons only, pencil, bookmark, Save, Print, then "…". Each says its name in its label and tooltip. */}
         {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-tool-btn dir-part-reader-icon" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
@@ -3204,14 +3192,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Assign">
             {assign(onPart)}
-          </div>
-        </div>
-      )}
-      {/* The Setlist, from its button or the title (#reader-setlist): one tap to any piece. */}
-      {!concert && !draw && sheet === 'pieces' && setlistOn && (
-        <div className="dir-part-reader-changes-at">
-          <div className="dir-part-reader-sheet" role="group" aria-label="Setlist">
-            {setlistPanel}
           </div>
         </div>
       )}
@@ -3664,10 +3644,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               number at the right. Icons only; each says its name in its label and tooltip. */}
           <span className="dir-part-reader-footleft">
             <button type="button" className="dir-part-reader-icon" disabled={!prevRow?.go} onClick={() => go(prevRow)} aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ChevronLeft size={22} aria-hidden /></button>
-            <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ChevronRight size={22} aria-hidden /></button>
             {setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)} aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist"><ListMusic size={22} aria-hidden /></button>}
+            <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ChevronRight size={22} aria-hidden /></button>
             <button type="button" className="dir-part-reader-icon" aria-pressed={hint} onClick={() => setHint(h => !h)} aria-label="Help: how to turn pages and write" title="Help"><CircleHelp size={22} aria-hidden /></button>
           </span>
+          {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
+          {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div>}
           {pill}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
