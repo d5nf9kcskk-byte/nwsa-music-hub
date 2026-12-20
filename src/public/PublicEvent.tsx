@@ -164,12 +164,15 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
           {event.changeNote ? <div className="pub-alert-note">{changeNoteFor(event, formatLang())}</div> : null}
         </div>
       )}
-      {!cancelled && event.changeNote && (
+      {/* A personnel build marks an updated call and shows it as it stands, never its note or what it was (#player-no-history). */}
+      {!cancelled && event.changeNote && (__ORG_PERSONNEL__ ? (
+        <div className="pub-alert-banner changed"><AlertTriangle size={14} style={{ verticalAlign: '-2px' }} /> <strong>{t('card.updated')}</strong></div>
+      ) : (
         <div className="pub-alert-banner changed">
           <AlertTriangle size={14} style={{ verticalAlign: '-2px' }} /> <strong>{t('event.scheduleChange')}</strong>
           <div className="pub-alert-note">{changeNoteFor(event, formatLang())}</div>
         </div>
-      )}
+      ))}
 
       {/* Desktop: sticky action panel right, content left. Mobile: this grid
           is display:contents, so the day sheet keeps its current position. */}

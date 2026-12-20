@@ -11,6 +11,8 @@ import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/grou
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from '../alertGroupTitle';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Ensemble-page Alerts: this ensemble's cancelled/changed rehearsals & classes,
  * plus active everyone-wide (and this-ensemble) urgent notices. Grouped under
@@ -78,13 +80,13 @@ export function EnsembleAlerts({
               <span className="pub-ens-alert-body">
                 <AlertTriangle size={14} />
                 <strong>
-                  {cancelled ? t('alert.cancelled') : t('card.changed')}
+                  {cancelled ? t('alert.cancelled') : t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}
                   {': '}
                   {e.title || e.type}
                 </strong>
                 {' · '}{fmtShortDate(e.date)}
                 {e.startTime ? ` · ${formatTime(e.startTime)}` : ''}
-                {changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
+                {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
               </span>
             </Link>
           );

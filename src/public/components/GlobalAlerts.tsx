@@ -140,9 +140,9 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
           renderItem={e => (
             <Link key={e.id} to={`/event/${e.id}`} className="pub-strip-alert">
               <AlertTriangle size={14} style={{ verticalAlign: '-2px' }} />{' '}
-              {e.status === 'Cancelled' ? t('alert.cancelledToday') : t('alert.changedToday')}:{' '}
+              {e.status === 'Cancelled' ? t('alert.cancelledToday') : __ORG_PERSONNEL__ ? 'Updated today' : t('alert.changedToday')}:{' '}
               {e.title || ensName(e.ensembleIds)}
-              {changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
+              {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
             </Link>
           )}
         />
