@@ -25,6 +25,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
+import { useSetAndScore } from './postedPartsReader';
 
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
@@ -1032,9 +1033,12 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
   const [err, setErr] = useState('');
   // `marks`: staff write on a part too, and their marks are their own, kept
   // under their own account (#reader-markings), never a player's.
-  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; marks?: ReaderMarks } | null>(null);
+  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; marks?: ReaderMarks; title?: string } | null>(null);
   // An Owner, Admin or Librarian also writes the part's Orchestra layer (#reader-layers), which every player with that part sees once it is sent.
   const me = useCurrentDirector();
+  // The Setlist and Score buttons (#same-reader), personnel builds only: the school's build folds this away.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const setAndScore = __ORG_PERSONNEL__ ? useSetAndScore() : undefined;
   async function open(path: string, label: string, opener: HTMLElement) {
     setErr('');
     try {
@@ -1067,7 +1071,16 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       {reading && PartReader ? createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)}
+            <PartReader bytes={reading.bytes} title={__ORG_PERSONNEL__ && reading.title ? `${reading.title}: ${reading.label}` : `${title}: ${reading.label}`} fileName={__ORG_PERSONNEL__ && reading.title ? partFileName(reading.title, reading.label) : partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)}
+              {...(__ORG_PERSONNEL__ && setAndScore && reading.marks ? {
+                scoreFor: setAndScore.scoreFor,
+                setlist: setAndScore.setlistFor(reading.marks.parts[0]?.path ?? '', reading.label, (path, label, pieceTitle) => {
+                  // A fresh reader for the other piece (it is keyed by nothing here): close, then open.
+                  const at = reading.opener;
+                  setReading(null);
+                  void open(path, label, at).then(() => setReading(r => (r ? { ...r, title: pieceTitle } : r)));
+                }),
+              } : {})}
               {...(__ORG_PERSONNEL__ && OfficeParts && assignsParts(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />
           </Suspense>
         </div>,
