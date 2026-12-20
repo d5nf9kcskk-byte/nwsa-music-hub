@@ -4619,6 +4619,32 @@ block's shape by `whenPick.selfcheck.ts`.
   deploy account Cloud Scheduler Admin, set the flag, deploy functions, then
   the site. Announcements need none of this.
 
+## Text boxes grow (Dec 2026, #grow-boxes)
+
+Grant, 2026-12-19: every text box can be dragged taller at its bottom-right
+corner, grows with its text until it is 75% of the visible screen and then
+scrolls, and while an on-screen keyboard is up fits the part above it.
+
+- **Every textarea is `<GrowTextarea>`** (`src/shared/GrowTextarea.tsx`), a
+  real `<textarea>` (Chrome's session restore keeps its text) sized on every
+  new value. Never write a bare `<textarea>` in `src/`.
+- `src/shared/autoGrow.ts` is the rule: `nextHeight` (pure) and `GROW_CAP`
+  (0.75). "Visible" is `visualViewport.height`: iOS never shrinks the layout
+  viewport for the keyboard. The box is measured in one hidden textarea,
+  never by collapsing the real one (the page under it would jump), and
+  brought above the keyboard by scrolling its own scrollers, never
+  `scrollIntoView` (an iPhone measures that against the layout viewport).
+- A size dragged by hand stays until the text grows past it; `max-height`
+  stops the drag at the same 75%. An iPhone or iPad draws no corner for CSS
+  `resize`, so on a touch screen `grip()` draws one (an inline
+  `background-image`) and drags it with pointer events, after stopping the
+  touch's default so the page does not scroll.
+- `textarea { resize: vertical }` is in `base.css`. No stylesheet may set
+  `resize: none`, `both` or `horizontal`, or `field-sizing` (it would make a
+  restored draft's length the box's starting size).
+- `growBox.selfcheck.ts` pins all of it; `index.html` keeps
+  `interactive-widget=resizes-content` for Android.
+
 ## What's New banner (auto)
 
 Product/UX changes that affect all staff or the public student site must

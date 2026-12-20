@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Text boxes grow (#grow-boxes; Grant, 2026-12-19). Both orgs, both surfaces.
+  {
+    id: '2026-12-19-grow-boxes',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-19',
+    title: 'Text boxes grow as you type',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'A text box, like the Message of an announcement, grows as you type until it fills three quarters of the screen. After that it scrolls.',
+      'Drag the corner at its bottom right to make it taller or shorter.',
+      'On a phone or iPad, the box fits above the keyboard, so nothing you type is hidden behind it.',
+    ],
+  },
   // Send later and take down (#send-later; Grant, 2026-12-19). Both orgs.
   {
     id: '2026-12-19-send-later',

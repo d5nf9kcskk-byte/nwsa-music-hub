@@ -27,6 +27,7 @@ import {
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Messages in a personnel org (#messages): everything the office says to players.
@@ -321,7 +322,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       <label className="off-label" htmlFor="off-subject">Subject</label>
       <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
-      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); setTouched(true); }} placeholder="Hi {name}, …" />
+      <GrowTextarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); setTouched(true); }} placeholder="Hi {name}, …" />
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.{touched && (subject.trim() || body.trim()) ? ' Draft saved on this device.' : ''}</p>
       <p className="off-hint" aria-live="polite">
         {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </>}

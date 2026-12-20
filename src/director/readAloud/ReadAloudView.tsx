@@ -14,6 +14,7 @@ import {
   MAX_POINT_TITLE, MAX_POINT_BODY, MAX_POINT_LINKS,
 } from '../readAloudBoard';
 import type { AnnouncementLink } from '../types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * The Read-Aloud board (#read-aloud): what a Student Assistant says to their
@@ -296,7 +297,7 @@ function AddPointForm({
       </div>
       <div className="dir-field">
         <label className="dir-label" htmlFor="ra-body">Details</label>
-        <textarea
+        <GrowTextarea
           id="ra-body" className="dir-input" rows={3} value={body} maxLength={MAX_POINT_BODY}
           onChange={e => setBody(e.target.value)} placeholder="One point per line. Keep it short enough to say out loud."
         />

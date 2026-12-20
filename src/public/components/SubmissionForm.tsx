@@ -20,6 +20,7 @@ import { fmtShortDate } from '../../shared/dates';
 import { describeDuration, formatClock, formatFileSize, MB } from '../../shared/duration';
 import { DEFAULT_VIDEO_MAX_MB } from '../../director/types';
 import type { Student, Assignment } from '../../director/types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 interface SubmissionFormProps {
   assignment: Assignment;
@@ -533,7 +534,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
 
       <div className="sf-field">
         <label className="sf-label" htmlFor="sf-notes">{t('vid.notes')}</label>
-        <textarea
+        <GrowTextarea
           id="sf-notes"
           className="sf-textarea"
           value={notes}

@@ -5,6 +5,7 @@ import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { ORG } from '../../org';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -192,7 +193,7 @@ export function IcsImport({ onClose }: Props) {
                   <label className="dir-label">{__ORG_PERSONNEL__ ? 'Calendar file (.ics)' : 'ICS text'}</label>
                   {__ORG_PERSONNEL__
                     ? <input className="dir-input" type="file" accept=".ics,text/calendar" onChange={e => { const f = e.target.files?.[0]; setParsed(null); setText(''); if (f) void f.text().then(setText); }} />
-                    : <textarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />}
+                    : <GrowTextarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />}
                 </div>
               )}
 

@@ -12,6 +12,7 @@ import { draftContractFor, planPersonnelImport, type HeldPerson } from './import
 import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
@@ -126,7 +127,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           </div>
           <div className="dir-field">
             <label className="dir-label" htmlFor="pers-import-text">…or paste it here</label>
-            <textarea id="pers-import-text" className="dir-input" rows={6} value={text} onChange={e => setText(e.target.value)} placeholder={'Name,Instrument,Seat,Email,Fee,Services\nRania Khoury,Flute,1,rania@example.org,110,4'} />
+            <GrowTextarea id="pers-import-text" className="dir-input" rows={6} value={text} onChange={e => setText(e.target.value)} placeholder={'Name,Instrument,Seat,Email,Fee,Services\nRania Khoury,Flute,1,rania@example.org,110,4'} />
           </div>
 
           {plan?.refused && <p className="pers-import-refused" role="alert">{plan.refused}</p>}

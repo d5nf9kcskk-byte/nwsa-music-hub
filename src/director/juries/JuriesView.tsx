@@ -13,6 +13,7 @@ import { appendInScoreOrder, sortIntoScoreOrder } from './runningOrder';
 import type { Jury } from '../types';
 import { studentMatchesQuery } from '../studentSearch';
 import { backdropClose } from '../../shared/backdropClose';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * Juries (#juries) — a place to start getting organized, on purpose.
@@ -197,7 +198,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Panel</label>
-            <textarea className="dir-input" rows={2} value={panel} onChange={e => setPanel(e.target.value)} placeholder="Who's hearing them — one per line" />
+            <GrowTextarea className="dir-input" rows={2} value={panel} onChange={e => setPanel(e.target.value)} placeholder="Who's hearing them — one per line" />
           </div>
 
           <div className="dir-field">

@@ -1217,7 +1217,6 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 }
 
 .dir-textarea {
-  resize: none;
   min-height: 80px;
 }
 

@@ -53,6 +53,7 @@ import { whenQueued } from '../writeStatus';
 import './lessonLog.css';
 import { LessonAttachmentsCell } from './LessonAttachmentsCell';
 import { backdropClose } from '../../shared/backdropClose';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -1930,7 +1931,7 @@ function LessonLogPage({
                 </datalist>
               </td>
               <td className="dir-log-comments">
-                <textarea
+                <GrowTextarea
                   className="dir-input" rows={5} value={gradeNote} disabled={step === 'student'}
                   onChange={e => setGradeNote(e.target.value)}
                   placeholder={'What you worked on, what to practise, what improved.\nAs many lines as you need — the box grows.'}

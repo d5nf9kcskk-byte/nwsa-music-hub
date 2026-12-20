@@ -21,6 +21,7 @@ import type { RepertoirePiece, Student } from '../director/types';
 import './signup.css';
 import './components/plannedAbsence.css';
 import './absence.css';
+import { GrowTextarea } from '../shared/GrowTextarea';
 
 /**
  * Request a copy of your music (#copy-requests). A public, unauthenticated
@@ -439,7 +440,7 @@ export function PublicCopyRequest() {
                 <label className="pub-absence-label" htmlFor="cr-notes">
                   Anything else? <span className="pub-signup-optional">(optional)</span>
                 </label>
-                <textarea id="cr-notes" className="pub-absence-input pub-signup-textarea" rows={2}
+                <GrowTextarea id="cr-notes" className="pub-absence-input pub-signup-textarea" rows={2}
                   maxLength={COPY_LIMITS.notes} value={notes} onChange={e => setNotes(e.target.value)}
                   placeholder="e.g. Please enlarge to 11×17, or put pages 2 and 3 side by side" />
 

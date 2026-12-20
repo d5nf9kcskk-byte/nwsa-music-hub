@@ -10,6 +10,11 @@
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Every text box has a drag corner and grows only downward (#grow-boxes,
+   src/shared/GrowTextarea.tsx). Never `resize: none`, and never sideways:
+   a box dragged wider than its form pushes the form off a phone. */
+textarea { resize: vertical; }
+
 html { font-size: 16px; scroll-behavior: smooth; }
 
 body {
