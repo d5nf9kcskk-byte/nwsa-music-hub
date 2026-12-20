@@ -5,6 +5,8 @@
  * server's own planRecipients, so the screen cannot promise what the
  * function will not do).
  */
+import { richTextToPlain } from '../../shared/richTextParse.ts';
+
 export interface ThreadSummary {
   personnelId: string; name: string; lastAt: number; lastFrom: 'member' | 'staff'; lastText: string;
   staffReadAt?: number; memberReadAt?: number;
@@ -124,7 +126,38 @@ export function previewReach(
   return { send, noAddress, shared };
 }
 
-export const STATE_LABEL: Record<ToState, string> = { queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
+/** The question before a broadcast goes, asked by an announcement's "Also
+ *  email everyone" in Write to players' own words (officeCore.selfcheck.ts
+ *  holds the two together): who, who is missed, and that an email cannot be
+ *  unsent. `target` names the audience ("all contracted players"). */
+export function sendQuestion(reach: { send: number; noAddress: number; shared: number }, target: string): string {
+  const note = (reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '')
+    + (reach.shared ? ` ${reach.shared} ${reach.shared === 1 ? 'player shares an address' : 'players share an address'} with another player and will get that one email.` : '');
+  return `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`;
+}
+
+/** Where an emailed announcement's link points (#announce-email): the post
+ *  itself, the address the form's Share button gives. */
+export const announcementLink = (publicUrl: string, id: string) => `${publicUrl.replace(/\/$/, '')}/announcements#ann-${id}`;
+
+/**
+ * An announcement as a Write to players request (#announce-email): the SAME
+ * request a broadcast to all contracted players is, so it goes through the
+ * same queue, function, daily count and Sent list, and nothing else sends
+ * mail. The title is the subject; the text is the post's rich text as plain
+ * text (a link reads "label (address)"), then the link back to the post. Cut,
+ * never refused, to the rules' ceilings.
+ */
+export function announcementMail(a: { id: string; title: string; body?: string }, publicUrl: string): { audience: 'all'; subject: string; body: string } {
+  const link = `Read it in the Hub:\n${announcementLink(publicUrl, a.id)}`;
+  const text = a.body ? richTextToPlain(a.body, publicUrl).trim() : '';
+  const room = BODY_MAX - link.length - 2;
+  const cut = '… (cut short; the rest is in the Hub)';
+  const shown = text.length > room ? `${text.slice(0, room - cut.length).trimEnd()}${cut}` : text;
+  return { audience: 'all', subject: a.title.trim().slice(0, SUBJECT_MAX), body: shown ? `${shown}\n\n${link}` : link };
+}
+
+export const STATE_LABEL: Record<ToState, string> ={ queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
 
 /** A mail still waiting after a day did not go: the extension settles one in seconds. */
 export const STALE_MS = 86_400_000;

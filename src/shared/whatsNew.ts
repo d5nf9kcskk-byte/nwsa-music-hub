@@ -71,6 +71,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       ...(__ORG_PERSONNEL__ ? ['Write to players works the same way: your message waits when you switch tabs, and New message keeps the old one under Other drafts.'] : []),
     ],
   },
+  // "Also email everyone" on an announcement (#announce-email; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-announce-email',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Email an announcement to everyone',
+    audience: 'staff' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'An announcement for Everyone has an "Also email everyone" box above Post. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
+      'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
+      'Offered for a post that goes up now. For a scheduled post, email it from Write to players once it is up.',
+    ],
+  }] : []),
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-setlist',
