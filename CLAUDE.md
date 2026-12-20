@@ -1634,6 +1634,15 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
   draws it: `BookButton` (the stage card's button, the same everywhere). No
   page count: no part records one.
+  **The reader's Setlist** (#reader-setlist; Grant, 2026-12-19: "a setlist view that will
+  show the entire setlist in the order of the program"). A top-bar button (icon and word)
+  whenever more than one piece is reachable, never in concert mode or while marking. In a
+  book (`pieces`) it lists each piece at its first page, TACET said; for a single part
+  opened from a concert's row in My parts, `setOf()` in `MemberApp.tsx` hands the reader
+  the concert's program (`setlist`), and a tap opens that piece's first part through the
+  same `openPart`, carrying the program again. Previous and Next step one piece. The
+  book's piece list lives here only; Bookmarks is the player's own. Nothing stored.
+  Pinned in `playerPage.selfcheck.ts`.
   **My parts is ONE list per concert** (Grant, 2026-12-19: "This is way too
   confusing. All of this should be within one source"). `music` in
   `MemberApp.tsx`: each coming concert in date order, its book button at the

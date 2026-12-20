@@ -137,7 +137,10 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
+/** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and the part of theirs it opens. */
+type SetPiece = { title: string; by?: string; mark?: string; part?: { path: string; label: string; sha256?: string }; paths: string[] };
+type OnSet = { rows: SetPiece[]; at: Where };
 /** Where a part was opened from: the Next call card, My parts, a part request, or the Program. */
 type Where = 'top' | 'list' | 'requests';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
@@ -621,7 +624,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     throw new Error('no storage');
   }
 
-  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement, back?: Back) {
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement, back?: Back, set?: OnSet) {
     const gen = ++openGen.current;
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     const place = { kind: 'part' as const, path: part.path, label: part.label, pieceTitle };
@@ -639,21 +642,21 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (keptBlocked(kept)) { if (uid) await deletePart(uid, part.path).catch(() => {}); refreshSaved(); setPartError({ text: HIRE_BLOCKED, at }); return; }
-      if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage, set }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes, rights: rightsByPath.get(part.path) }).catch(() => { unkept = true; });
         refreshSaved();
-        show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage });
+        show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage, set });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          show(gen, { bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage });
+          show(gen, { bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage, set });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -1088,6 +1091,21 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       {concertDownload(call, parts, false)}
     </Fragment>
   );
+  /** A concert's whole program for the reader's Setlist (#reader-setlist), so a part opened from it can go to the next
+   *  piece's part without closing: each piece's first part of theirs (pieceState's answer when there is none). */
+  const setOf = (concertId: string | undefined, at: Where): OnSet | undefined => {
+    const c = concertId ? events.find(e => e.id === concertId) : undefined;
+    const list = c ? concertPieces(pieces, c) : [];
+    if (list.length < 2 || !c) return undefined;
+    return {
+      at,
+      rows: list.map(p => {
+        const mine = playing(partsOn(p, [c]));
+        const state = pieceState(p, mine.length);
+        return { title: p.title, by: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], part: mine[0], paths: mine.map(x => x.path) };
+      }),
+    };
+  };
   /** One piece in My parts: its name, and what is mine on it (pieceState's answer, never "tacet"), folded until tapped.
    *  Open: my part(s), the score to study, a book I bow or mark, and its notes for players. */
   const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string, at: Where = 'list') => {
@@ -1126,7 +1144,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 <Fragment key={part.path}>
                   {part.also && part.also !== parts[i - 1]?.also && <li className="dir-line-head">Also on {part.also}</li>}
                   <li>
-                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, at, e.currentTarget); }} disabled={opening === part.path}>
+                    <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, at, e.currentTarget, undefined, setOf(concertId, at)); }} disabled={opening === part.path}>
                       <FileMusic aria-hidden />
                       <span className="dir-line-text">
                         <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : part.label}</span>
@@ -1775,6 +1793,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       {reading && (
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
+            setlist={reading.set?.rows.map(({ part, paths, ...row }) => ({ ...row, here: paths.includes(reading.place.kind === 'part' ? reading.place.path : ''),
+              open: part ? () => { void openPart(part, row.title, reading.set!.at, reading.opener, undefined, reading.set); } : undefined }))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor })}
             startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />

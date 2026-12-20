@@ -1299,6 +1299,15 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-list > button { min-height: 44px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
 .dir-part-reader-list > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .dir-part-reader-list > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+/* The Setlist (#reader-setlist): numbered rows, bigger than a list's, the composer under the title, a scroll when long. */
+.dir-part-reader-setlist { margin: 0; padding: 0; list-style: none; max-height: min(60dvh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-setlist > li > button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 2ch 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
+.dir-part-reader-setlist > li > button > span > small { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
+.dir-part-reader-setlist > li > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
+.dir-part-reader-setno { font-variant-numeric: tabular-nums; text-align: right; color: var(--dir-text-muted); }
+.dir-part-reader-setlist > li > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+.dir-part-reader-setlist > li > button[aria-current] :is(small, .dir-part-reader-setno) { color: inherit; }
+.dir-part-reader-setlist > li > button:disabled { cursor: default; }
 /* A tap on the middle of the page hides the top bar and the foot, and the page has the whole screen (#reader-bars). Never in
    concert mode or while marking (the reader sets the attribute only outside them). */
 /* !important: the top bar's flex is an inline style. */
