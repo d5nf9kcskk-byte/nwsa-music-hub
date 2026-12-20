@@ -54,7 +54,8 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
     onHide();
   }
 
-  const para = { fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '0 0 8px' } as const;
+  // overflowWrap: the Hub's address is one long word; at 320px and Largest text it pushed the page sideways.
+  const para = { fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '0 0 8px', overflowWrap: 'anywhere' } as const;
   const list = { fontSize: 'var(--m-15)', lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 20 } as const;
   const head = { fontSize: 'var(--m-15)', fontWeight: 700, margin: '14px 0 4px' } as const;
   const ios = platform === 'ios';

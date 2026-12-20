@@ -295,6 +295,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* Print or save a copy: a quiet tool button on its own line, under "I accept"
    when that is there, tall enough for a thumb. */
 .dir-member-print-btn { display: flex; margin-top: 12px; min-height: 44px; padding: 0 16px; font-size: var(--m-15); }
+/* A tool button on the page wraps its words only when it cannot fit its line
+   on its own (200% zoom with Larger or Largest text: "Print or save a copy",
+   "Show me around"); one that fits is unchanged. Not the reader's bars. */
+.dir-member-main .dir-tool-btn { max-width: 100%; white-space: normal; }
+/* An email or web address is one long word: it may break anywhere rather
+   than push the page sideways (Help's office address at 320px, Largest text). */
+.dir-member :is(a[href^="mailto:"], a[href^="http"]) { overflow-wrap: anywhere; }
 .dir-member-accept {
   margin-top: 12px;
   padding: 12px;
@@ -403,6 +410,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   border: 2px solid var(--dir-primary); border-radius: var(--m-box);
   background: var(--dir-surface); color: var(--dir-text);
   font-size: var(--m-16); font-weight: 700; cursor: pointer; list-style: none;
+  overflow-wrap: anywhere; /* in My parts at 200% zoom a word is wider than its column */
 }
 .dir-member-chairs-btn::-webkit-details-marker { display: none; }
 .dir-member-chairs-btn > small { grid-column: 2; grid-row: 2; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
@@ -458,7 +466,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-error-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
 .dir-member-error-box p { flex: 1 1 240px; margin: 0; }
 .dir-member-welcome { margin: 0 0 14px; font-size: var(--m-15); line-height: 1.5; }
+/* A call's times stay on one line, except where one line is wider than the
+   screen (200% zoom with Largest text: "7:30 PM – 9:30 PM ET" is 251px). */
 .dir-member-nowrap { white-space: nowrap; }
+@media (max-width: 279.98px) { .dir-member-nowrap { white-space: normal; } }
 /* The player's chair on a file printed for several ("You play Horn 3"). */
 .dir-member-chair { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 /* ── A list of things is a list (Grant, 2026-12-19: "buttons instead of
@@ -530,19 +541,23 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-library-tag:hover { background: color-mix(in srgb, var(--dir-text) 12%, transparent); }
 .dir-library-tag[aria-pressed="true"] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
 .dir-library-tag:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
-.dir-library-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
+/* min-width: 0 on the full-row blocks below: a row is a wrapping flex box, so
+   without it a block grows to its widest child (a setlist's piece picker is as
+   wide as its longest option) and the whole page slid sideways on a phone
+   (Dec 19, 2026: a new setlist at 320 to 430px). */
+.dir-library-details { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
 .dir-library-details .dir-input { min-height: 44px; margin-bottom: 6px; }
 .dir-library-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--m-15); }
 .dir-library-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dir-library-delete { margin-left: auto; color: var(--member-error, #b91c1c); }
 /* Sending, under a piece's details, and the pieces sent to me, above the list. */
-.dir-library-sendbox { flex-basis: 100%; padding-top: 8px; border-top: 1px solid var(--dir-border); }
+.dir-library-sendbox { flex-basis: 100%; min-width: 0; padding-top: 8px; border-top: 1px solid var(--dir-border); }
 .dir-library-sendbox p { margin: 4px 0; }
 .dir-library-send { display: flex; flex-direction: column; gap: 4px; }
 .dir-library-send .dir-input { min-height: 44px; }
 .dir-library-offers { margin: 8px 0 14px; }
 /* A scan in the making: its pages as small pictures, in order, under the bar. */
-.dir-library-scan { flex-basis: 100%; }
+.dir-library-scan { flex-basis: 100%; min-width: 0; }
 .dir-library-scan ol { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; padding: 0; }
 .dir-library-scan li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .dir-library-scan img { display: block; height: 120px; width: auto; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: #fff; }
@@ -925,7 +940,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   /* The writing bar on a phone (#reader-writing-bar): two rows, not three. The first holds "Marking" with the layer, and Done at
      its end; the second the page arrows, Undo and Redo (and Send, when there is something to send). Done's place never moves. */
   .dir-part-reader-head[data-writing] .dir-part-reader-acts { display: contents; }
-  .dir-part-reader-head[data-writing] > .dir-part-reader-title { order: 1; flex: 1 1 calc(100% - 132px); display: flex; align-items: center; gap: 8px; }
+  /* Wraps: at 200% zoom "Your copy" goes under "Marking" instead of being squeezed to an empty pill. */
+  .dir-part-reader-head[data-writing] > .dir-part-reader-title { order: 1; flex: 1 1 calc(100% - 132px); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
   .dir-part-reader-head[data-writing] .dir-part-reader-acts > .dir-part-reader-markbtn { order: 2; }
   .dir-part-reader-head[data-writing] .dir-part-reader-acts > :not(.dir-part-reader-markbtn) { order: 3; }
   .dir-part-reader-head[data-writing] .dir-part-reader-acts > [aria-label="Undo"] { margin-left: auto; }
@@ -1167,7 +1183,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
 .dir-part-reader-principal { width: min(392px, calc(100vw - 12px)); }
-.dir-member-principal-piece { display: grid; gap: 4px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
+/* minmax(0, 1fr): the picker is as wide as the panel, not as its longest title (320px, Largest text). */
+.dir-member-principal-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
 .dir-member-principal-piece > select { min-height: 44px; font-size: var(--m-16); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
 /* A tile carries its width as well as its flex-basis (the colour tiles below too): iPhone's WebKit sizes a sheet (width: max-content) from the tiles' own width, so with flex-basis alone the sheet came out narrow and clipped the Add tile. min-width: min-content keeps a tile growing to fit its words when the text scale is large (a fixed width would cap it). */
@@ -1247,7 +1264,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-study-label { min-width: 0; display: grid; line-height: 1.2; }
 .dir-study-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dir-study-label > b { font-size: var(--m-15); }
-.dir-study-tools { margin-left: auto; display: inline-flex; align-items: center; }
+/* Wraps (zoom under the page turns) rather than run off a 200%-zoom phone. */
+.dir-study-tools { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; align-items: center; }
 /* aria-disabled, not disabled: a pressed button that turns off keeps focus, so the keys (and a page-turn pedal) still work. */
 .dir-study-tools > button[aria-disabled="true"] { opacity: .35; cursor: default; }
 /* A little room between the page turn and the zoom, so ‹ › and − + read as two pairs. */

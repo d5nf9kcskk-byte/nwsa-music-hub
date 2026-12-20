@@ -1642,7 +1642,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 );
               })}
               {view?.contact.payMethod ? (
-                <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center' }}>
+                <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', overflowWrap: 'anywhere' }}>
                   <Wallet size={13} aria-hidden style={{ flex: 'none' }} /> We pay you by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
                   {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Not right? Tell the office.
                 </p>

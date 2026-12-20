@@ -599,6 +599,20 @@ check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria
 check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{\s*width: auto;/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
   && /\n\.dir-app \.dir-header :is\(\.dir-header-actions, \.dir-header-brand ~ div\) :is\(\.dir-hamburger, \.dir-header-icon-btn\) \{ width: 44px;/.test(readFileSync(new URL("../uiUpdates.css", import.meta.url), "utf8")),
   'Sign out\'s pill outranks the staff header\'s 44px squares (0,5,0 over 0,4,0)');
+// Every control on the page measured at 250 to 1600px in all three text sizes (Dec 19, 2026):
+// these are what kept the page from sliding sideways or a label leaving its button.
+{
+  const css = readFileSync(new URL("./member.css", import.meta.url), "utf8");
+  check(/\.dir-library-details \{ flex-basis: 100%; min-width: 0;/.test(css) && /\.dir-library-sendbox \{ flex-basis: 100%; min-width: 0;/.test(css)
+    && /\.dir-library-scan \{ flex-basis: 100%; min-width: 0; \}/.test(css)
+    && /\.dir-member-main \.dir-tool-btn \{ max-width: 100%; white-space: normal; \}/.test(css)
+    && /\.dir-member :is\(a\[href\^="mailto:"\], a\[href\^="http"\]\) \{ overflow-wrap: anywhere; \}/.test(css)
+    && /\.dir-study-tools \{[^}]*flex-wrap: wrap;/.test(css)
+    && /\.dir-part-reader-head\[data-writing\] > \.dir-part-reader-title \{[^}]*flex-wrap: wrap;/.test(css)
+    && /\.dir-member-principal-piece \{[^}]*grid-template-columns: minmax\(0, 1fr\);/.test(css)
+    && /\.dir-member-chairs-btn \{[^}]*overflow-wrap: anywhere;/.test(css),
+    'full-row library blocks shrink, page buttons wrap only when they must, long addresses break, the score bar, marking label, principal picker and chairs fold fit');
+}
 check(/@media \(max-width: 279\.98px\) \{\s*\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
   && /\.dir-member h1\.dir-header-title \{ overflow-wrap: anywhere; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
