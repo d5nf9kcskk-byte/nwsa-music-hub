@@ -17,7 +17,7 @@ import { useEnsembles } from '../director/hooks/useEnsembles';
 import { useStudentsPublic } from './hooks/usePublicRoster';
 import { usePublicEvents } from './hooks/usePublicEvents';
 import { usePublicOverrides } from './hooks/usePublicRoster';
-import { useAnnouncements, visibleAnnouncements, useMinuteTick } from '../director/hooks/useAnnouncements';
+import { useAnnouncements, visibleAnnouncements, useMinuteTick, homeAnnouncementOrder } from '../director/hooks/useAnnouncements';
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
 import { studentDay, type StudentDayEvent } from '../shared/studentDay';
@@ -114,7 +114,7 @@ export function PublicSchedule() {
   const upcomingItems = mySchedule.filter(x => x.event.date > today && matchesFilter(x.event, filter));
 
   const myAnnouncements = useMemo(
-    () => student ? visibleAnnouncements(announcements, today, student.ensembleIds ?? [], now) : [],
+    () => student ? homeAnnouncementOrder(visibleAnnouncements(announcements, today, student.ensembleIds ?? [], now)) : [],
     [announcements, today, student, now],
   );
 
@@ -227,18 +227,26 @@ export function PublicSchedule() {
         )}
       </div>
 
+      {/* Announcements lead the page, under the student's name (Grant,
+          2026-12-19: "An announcement needs everyone's attention immediately.
+          It goes at the top, in the section called Announcements."). Short
+          previews, as on Home: two, the rest one tap away, long ones folded
+          (#clear-cards), so the check-in strip is still a glance below. */}
+      <PubAnnouncements items={myAnnouncements} ensembleMap={ensembleMap} collapseAfter={2} />
+
       {/* Check in / check out, while a concert's window is open
-          (#concert-checkin). Top of the page and above everything else: the
-          window is ten minutes wide, so a student opening their own page at
-          6:55 must land on it rather than hunt for it. */}
+          (#concert-checkin). Right under the announcements and above
+          everything else: the window is ten minutes wide, so a student
+          opening their own page at 6:55 must land on it rather than hunt
+          for it. */}
       <CheckinStrip events={events} ensembles={ensembles} />
 
       {/* Anything this student still has to answer (#signups). */}
       <SignupAlert student={student} />
 
-      {/* Order (#clear-cards, iPhone check 2026-10-27): what this page is FOR
-          comes first. Today and what's next, then this student's own
-          announcements, practice, times and work, then the full schedule;
+      {/* Order (#clear-cards, iPhone check 2026-10-27): after the
+          announcements, what this page is FOR. Today and what's next, then
+          this student's practice, times and work, then the full schedule;
           the tools (subscribe, report an absence, concert count) sit below
           the day instead of above it. */}
       <NowNext items={mySchedule} />
@@ -283,10 +291,6 @@ export function PublicSchedule() {
           <LessonTimes lessons={lessonsToday} studentName={student.name} />
         </>
       )}
-
-      {/* Short previews, as on Home: printed in full they pushed today's
-          schedule five screens down on a phone (#clear-cards). */}
-      <PubAnnouncements items={myAnnouncements} ensembleMap={ensembleMap} collapseAfter={2} />
 
       {/* Personal calendar feed — the one subscription that follows THIS student. */}
       <SubscribeButton studentId={student.id} label={t('sched.subscribeMine', { name: firstName(student.name) })} />

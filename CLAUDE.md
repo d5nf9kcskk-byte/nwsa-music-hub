@@ -1662,7 +1662,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `BookPreview`. Parts open ONLY from My parts (and a part request's row):
   the Next rehearsal names its music as words and opens nothing. Pinned in
   `playerPage.selfcheck.ts`.
-  **The top of the page is the Next rehearsal** (#next-rehearsal; Grant,
+  **Under any Announcements, the top of the page is the Next rehearsal** (#next-rehearsal; Grant,
   2026-12-19: "The next call card button or area is way too confusing. It
   confuses it with the parts area. Just get rid of it altogether." And: "We
   don't really call it a next call. We just call it a rehearsal... don't make
@@ -2244,10 +2244,18 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     must be one list), and the year back (`yearEvents`) only before today,
     with a note when the contract began before it. Never load more history
     for it.
-  - **Office posts on the player page** (#office-posts): "From the office",
-    `visibleAnnouncements()` over `playerEnsembleIds()` (roster row, live
-    contracts, calls), two then "Show N more". `announcements` is a world
-    read; never add a member rule for it.
+  - **Office posts lead the player page** (#office-posts, #announcements-first;
+    Grant, 2026-12-19: "An announcement needs everyone's attention
+    immediately. It goes at the top, in the section called Announcements.").
+    The first section of the page and the first menu entry, `m-news`, an h2
+    headed "Announcements" in no group, above the welcome and the Next
+    rehearsal; absent (no box, no menu entry) when nothing is live. Posts are
+    `homeAnnouncementOrder(visibleAnnouncements())` over `playerEnsembleIds()`
+    (roster row, live contracts, calls): urgent, then pinned; two, then "Show
+    N more". An urgent post keeps its Urgent mark and has the warning stripe
+    and tint (`.dir-member-post-urgent`); To do lists no post. The staff
+    Player view is the same page. `announcements` is a world read; never add
+    a member rule for it. Pinned in `playerPage.selfcheck.ts`.
   - **Time off from the call** (#time-off-ask, #time-off-mark). Each coming
     call offers "Ask for time off", which opens `MemberRequests` on that call
     (`ask` prop; MemberApp owns `useMyRequests`). `timeOffOn()` is the one
@@ -4301,13 +4309,24 @@ so every section was bare text on the season's bats. Rules for every screen:
 - **A page-level `.dir-btn` is `flex: 0 0 auto`.** The class is shaped for
   drawer footers (`flex: 1`), and in a column-stacked page that collapsed it to
   a sliver (Juries' New Jury).
-- **A student's schedule page leads with TODAY** (`PublicSchedule.tsx`,
-  iPhone check 2026-10-27). On a real student it started five screens down,
-  under the concert-count form, the subscribe/absence buttons and every
-  announcement printed in full. Order now: check-in, forms owed, Now/Next,
-  Today, announcements (`collapseAfter={2}`, as Home), subscribe/absence,
-  practice, times, assignments, concert count, the full schedule. Keep the
-  day above the tools.
+- **A student's schedule page leads with Announcements, then TODAY**
+  (`PublicSchedule.tsx`, iPhone check 2026-10-27; announcements moved first
+  2026-12-19, #announcements-first). On a real student it started five
+  screens down, under the concert-count form, the subscribe/absence buttons
+  and every announcement printed in full. Order now: the student's name,
+  announcements (urgent first, `collapseAfter={2}`, as Home), check-in,
+  forms owed, Now/Next, Today, subscribe/absence, practice, times,
+  assignments, concert count, the full schedule. Keep the day above the
+  tools.
+- **Announcements come first on every first screen** (#announcements-first;
+  Grant, 2026-12-19: "announcements should show up at the very top of the
+  page for every single person in the organization"). Staff Today, the
+  public Home, a student's page and the player page: nothing but the page's
+  title above them, headed "Announcements", urgent first
+  (`homeAnnouncementOrder`), an urgent or important post marked as such
+  (Today's rows too), nothing drawn when none are live. The shells' own strips above a page (the concert-day banner, the
+  urgent banners and check-in strip on Home) are not page content and stay.
+  Pinned in `playerPage.selfcheck.ts`.
 - **Greet a person with `firstName()`** (`src/shared/personName.ts`), never
   `name.split(' ')[0]`, which said "Tous,'s calendar" for every student
   stored "Last, First".
