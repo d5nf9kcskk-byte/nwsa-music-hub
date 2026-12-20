@@ -832,6 +832,12 @@ runs:
       run: node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
       shell: bash
 
+    # A contract names the person it points at (#contract-name): a roster
+    # rename reaches unsigned contracts, never a signed one.
+    - name: Check contracts follow a roster rename
+      run: node --experimental-strip-types functions/src/contractNames.selfcheck.ts
+      shell: bash
+
     # Messages to players (#messages): who a broadcast reaches, the caps, the
     # nudge, and what an inbox row shows.
     - name: Check the broadcast rules
