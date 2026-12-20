@@ -1968,25 +1968,44 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   chunk. Nothing is deleted, and the office's Music Library button is
   unchanged. Showing it again is that one word, pinned in
   `library.selfcheck.ts`.
-  **The reader's Tools** (#reader-longtail, Dec 2026; spec
-  `docs/reader-longtail.md`, personnel orgs only): the reader's groups open a
-  metronome and a tuner (Practice), automatic page turns (Turns) and the
-  erased marks of the page in view (File). (The groups, #reader-groups,
-  18 Dec 2026, replacing the one Menu of #reader-menu; `docs/reader-markings.md`:
-  while reading, the foot is View, Turns, the page number, Bookmarks and
-  Practice, and File is at the top; each is an icon and ONE word, opens its
-  own panel of icon tiles with a word or two each, and says what it does
-  in its tooltip. The metronome and half-page turns are in different
-  groups. Every control is still an icon WITH a word: do not add an
-  icon-only control to the reader or hide `.dir-part-reader-word`.
-  **Save and Print are their own buttons on the top bar** (#reader-file-top;
-  Grant, 2026-12-19: "Put Print as a button at the very top, taking it out
-  of the ellipses menu. Same thing with the save button."), after Score and
-  before More, never inside More. Same handlers and rules as before: Save
-  only where `canSave()` (a touch screen with no file share sheet has no
-  Save), Print reads Share where `sharesInstead()`, neither for `viewOnly`,
-  in concert mode or while marking. More keeps "With marks" under a "Save and
-  Print" heading, your marks, sent marks and Concert mode.) All of it is ONE lazy chunk
+  **The reader is Newzik's** (#reader-newzik; Grant, 2026-12-20: "Match
+  Newzik exactly, but keep Save and Print at top"). This REPLACED the groups
+  of #reader-groups (View, Turns, Practice at the foot) and the rule that
+  every control is an icon with a word. Reading, the top bar is Close at the
+  left, the title in the middle, and at the right ICONS ONLY: pencil (Mark),
+  bookmark, Save, Print (Save and Print keep #reader-file-top's rules:
+  `canSave()`, `sharesInstead()`, not `viewOnly`, not in concert mode or
+  while marking), then "…". Each icon says its name in its label and
+  tooltip. The writing bar (while marking) keeps its words. Bookmarks is
+  Newzik's panel: title, a + at the left, a search box, and with none one
+  "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
+  Edition (Crop = trim margins), Interactivity (Jump = go to page), Piece
+  details, Share and export (Export to PDF = Save with marks, only for a part
+  the person was handed, never a view-only score), Settings (Display,
+  Annotations, Page turn, Bluetooth pedal, each a page with a back arrow).
+  After them, the Hub's own rows: Score beside the part, Principal, Assign,
+  Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
+  MusicXML, Note Identifier, Smart Annotations, Piano, Rearrange and Smart
+  buttons (no such feature), Scroll mark, shock detection, face gestures,
+  synchronization, and Hide the iOS status bar (a web app cannot: the status
+  bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
+  Settings live per device in `member/readerSettings.ts` (one localStorage
+  key, `hub.partReader.settings`, zero imports): Sepia, Direct Annotation
+  Mode (a Pencil writes without Mark), Turn pages with fingers, Next piece
+  after last page, Show next piece title, and the pedal mode (`pedalBy`:
+  arrows, Page Up/Down or both; one press is still one page), Show
+  miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
+  pages: the old `PageStrip` is gone and the page number asks for a page),
+  Auto-dismiss menu bars (the 3 s hide of #reader-bars-auto, on by default),
+  Animation (the 140 ms turn slide) and Close the toolbar after (3, 6 or 10
+  s with nothing touched ends marking; Never, the default, keeps the tools
+  until Done). The foot is Newzik's:
+  previous and next piece, the setlist and help at the left, the page number
+  at the right. The metronome, tuner, recording, automatic turns and Turn
+  together have NO door any more (Newzik's menu as Grant took it has none);
+  their code stays in the lazy `ReaderTools.tsx` chunk, which still serves
+  Erased marks. Pinned in `playerPage.selfcheck.ts`. **The reader's Tools**
+  (#reader-longtail, spec `docs/reader-longtail.md`) are that chunk. All of it is ONE lazy chunk
   (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
   do not import it statically, or the school's bundle changes. Nothing in
   it shows in concert mode, and entering concert mode stops the metronome,

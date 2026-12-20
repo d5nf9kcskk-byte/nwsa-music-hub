@@ -810,7 +810,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); if \(!did && !isTouch\(\)\) downloadPart\(f\); return did; \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{!concert && !draw && saves && <button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
+  && /\{!concert && !draw && saves && <button type="button" className="dir-tool-btn dir-part-reader-icon" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -842,8 +842,7 @@ check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, 
   && /const beside = spread && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 4 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
-check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
-  && /<Opt Icon=\{ZoomOut\} word="Out" tip="Zoom out"/.test(reader) && /<Opt Icon=\{ZoomIn\} word="In" tip="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in under View');
+check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
 // Visible page arrows (#reader-arrows; Grant, 2026-12-19): in every view but concert mode, their pointer kept off the stage.
@@ -853,7 +852,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
-check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
@@ -875,16 +874,16 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\)
   && /const halfOn = half && !spread;/.test(reader)
   && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
-  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<Opt Icon=\{Rows2\} word="Half page" on=\{halfTurns\} off=\{spread\}/.test(reader),
+  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<Row word="Half-page turn" sw=\{halfTurns\} off=\{spread\}/.test(reader),
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
-check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Opt Icon=\{Columns2\} word="Two pages"[^\n]*on=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
+check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Row word="Landscape double page" sw=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
   && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, c\.height \/ g\.size\.height\);/.test(reader),
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings, #pen-finger): who writes is pointerRole (markings.selfcheck.ts pins Grant's four rules).
 // The reader asks it with the pointer's kind, a second touch, the Pencil seen this reading, and Mark; the hand holding the Pencil is ignored.
 check(/pointerRole\(e\.pointerType, touch && !e\.isPrimary \? 2 : 1, pencil \|\| pen, draw && !concert,/.test(reader)
-  && /const writes = !!\(WRITES && marks && ready\) && role === 'ink';/.test(reader)
+  && /const writes = !!\(WRITES && marks && ready\) && role === 'ink' && \(draw \|\| !pen \|\| rs\.direct\);/.test(reader)
   && !/if \(pen && !draw[^\n]*setDraw\(true\);/.test(reader)
   && /if \(role === 'none' \|\| \(touch && e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
   'an Apple Pencil always writes, and opens nothing; a finger writes in draw mode until a Pencil has been on the page; a palm beside the Pencil does nothing');
@@ -916,7 +915,7 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
 check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
   && /\.dir-part-reader\[data-finger\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
-  && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\}/.test(reader)
+  && /<ToolIcon size=\{18\} aria-hidden \/>\{draw && <> <span[^\n]*>Done<\/span><\/>\}\s*<\/button>\}/.test(reader)
   // While marking the top bar is the writing bar: the page arrows, Undo and Redo, then Done. Reading, Undo shows once there is something to undo.
   && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button className="dir-tool-btn" style=\{action\} onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
@@ -1183,7 +1182,7 @@ check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: non
 // a pedal press is one page; a lock in plain sight, then Unlock, leaves it.
 check(/if \(e\.repeat \|\| \(by === lastPedal\.current\.by && e\.timeStamp - lastPedal\.current\.t < PEDAL_MS\)\) return;\s*lastPedal\.current = \{ by, t: e\.timeStamp \};\s*step\(by\);/.test(reader)
   && /const PEDAL_MS = 150;/.test(reader)
-  && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
+  && /const by = pedalBy\(rs\.pedal, e\.key\);/.test(reader),
   'in concert mode one pedal press is one page: a repeat and a second press the same way inside 150 ms do nothing, and the other way is never held back');
 check(/if \(concert && e\.pointerType === 'touch' && !e\.isPrimary\) return;/.test(reader)
   && /pointerRole\(e\.pointerType, [^\n]*, draw && !concert,/.test(reader)
@@ -1343,7 +1342,7 @@ check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : per
   'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn"/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <button className=\{`dir-tool-btn dir-part-reader-markbtn/.test(reader) && /\{WRITES && onPart \? <button type="button" className="dir-part-reader-icon" aria-label=\{marked \?[^\n]*onClick=\{bookmarkHere\}>/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -1399,15 +1398,29 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'Save and Print wait for every picture, and a copy that lacks one is never kept for next time');
 }
 
-// ── The groups, and a word on every button (#reader-menu, #reader-groups; Grant, 2026-12-18: "icons and minimal words ... sub categories") ──
+// ── Newzik's bars and menu (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at top").
+// This replaced the groups of #reader-groups (View, Turns, Practice) and "an icon and one word on every button". ──
 {
   const block = (from: string, to: string) => reader.slice(reader.indexOf(from), reader.indexOf(to, reader.indexOf(from)));
-  const turns = block("{sheet === 'turns' && (", "{sheet === 'practice' && ("), practice = block("{sheet === 'practice' && (", '</>)}');
-  check(/function GroupBtn\([^\n]*\) \{\s*return \(\s*<button type="button" className="dir-part-reader-cat" aria-expanded=\{open\} data-on=\{on \|\| undefined\} aria-label=\{name\} title=\{name\}[^\n]*\n\s*<Icon size=\{22\} aria-hidden \/><small>\{word\}<\/small>/.test(reader)
-    && ['View', 'Turns', 'Practice'].every(w => reader.includes(`<GroupBtn Icon={${w === 'View' ? 'Eye' : w === 'Turns' ? 'BookOpen' : 'Music'}} word="${w}" name={`)) && !reader.includes('<GroupBtn Icon={Bookmark}')
-    && /<Bookmark size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Bookmarks<\/span>/.test(reader) && /<Ellipsis size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">More<\/span>/.test(reader)
-    && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
-    'while reading the foot is three groups (View, Turns, Practice) beside the page number, and Bookmarks and More are in the top bar, each its icon and one word; one panel at a time');
+  const top = block('{/* Reading, the top right is Newzik', '</header>');
+  const menu = block("{!concert && sheet === 'file' && (", '{/* Bookmarks, Newzik');
+  const foot = block('<span className="dir-part-reader-footleft">', '{pill}');
+  const order = ['aria-label={`Bookmarks', 'aria-label="Save this part"', "'Share this part' : 'Print this part'", 'title="More"'].map(k => top.indexOf(k));
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])) && !/dir-part-reader-word/.test(top) && !/GroupBtn|word="View"|word="Practice"|word="Metronome"|word="Tuner"/.test(reader)
+    && reader.indexOf('dir-part-reader-markbtn') < reader.indexOf('{/* Reading, the top right is Newzik')
+    && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
+    'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
+  const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" sw=\{trim\}/.test(menu) && /word="Jump"/.test(menu) && /word="Export to PDF"/.test(menu)
+    && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
+    && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations|Piano/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
+    'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
+  check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Direct Annotation Mode', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
+    && /<h3>Close the toolbar after<\/h3>/.test(menu) && /<h3>Pedal mode<\/h3>/.test(menu) && !/shock|face|synchroni/i.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))
+    && /const \[rs, setRs\] = useState\(readSettings\);/.test(reader),
+    'Settings has Newzik\'s four pages, kept on this device; Page turn has no shock detection, face gestures or synchronization');
+  check(/aria-label=\{prevRow/.test(foot) && /aria-label=\{nextRow/.test(foot) && /openSheet\('pieces'/.test(foot) && /aria-label="Help/.test(foot),
+    'the foot is Newzik\'s: back and forward, the setlist and help at the left, the page number at the right');
   check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
@@ -1415,8 +1428,6 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
     && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
     'every choice in a panel is an icon and a word or two, named by its full name (the tooltip up to its colon, its word in it) and tooltipped with what it does, a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
-  check(/word="Half page"/.test(turns) && !/Metronome/.test(turns) && /word="Metronome"/.test(practice) && !/Half page/.test(practice),
-    'half-page turns are under Turns and the metronome under Practice, never side by side');
   check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
     && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
@@ -1425,7 +1436,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
   && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),
-  'no top button is a bare icon, on a phone either: the title takes its own row there, and the lock says Concert mode');
+  'the writing bar\'s buttons keep their words, and the lock says Concert mode; reading, the top right is icons (#reader-newzik)');
 check(/<div className="dir-part-reader-acts">/.test(reader) && /\.dir-part-reader-head:not\(\[data-concert\]\) \{ flex-wrap: wrap; justify-content: flex-end; \}/.test(css)
   && /\.dir-part-reader-acts > \.dir-tool-btn > svg \{ flex: none; \}/.test(css) && /\.dir-part-reader-acts \{[^}]*min-height: 48px; \}/.test(css),
   'the top buttons are one group that goes below the title when it does not fit beside it; no icon is squeezed, and the bar is as tall with the large Done as without (#reader-top-room)');
@@ -1483,8 +1494,8 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
-    && /\{!concert && !draw && setlistOn && <button className="dir-tool-btn" style=\{action\} aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
-    && /<ListMusic size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Setlist<\/span>/.test(reader)
+    && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
+    && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
     && /pieces\.map\(\(p, i\) => \(\{ title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, page: p\.at, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
     && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{i \+ 1\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
@@ -1684,7 +1695,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && at('dir-part-reader-markbtn') < at('<Bookmark size={18}') && at('<Bookmark size={18}') < at('<Download size={18}')
       && at('<Download size={18}') < at('<Printer size={18}') && at('<Printer size={18}') < at('<Ellipsis size={18}'),
       'the top bar is the way out, then the piece and part, then Mark, Bookmarks, Save, Print and More, in that order');
-    check(/\{!concert && !draw && setlistOn && <button/.test(head) && /\{!concert && !draw && \(\(onPart && WRITES\) \|\| bookmarks\.length > 0\) && /.test(head) && /\{!concert && !draw && saves && <button/.test(head) && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(head) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\}/.test(head)
+    check(/\{!concert && !draw && \(\(onPart && WRITES\) \|\| bookmarks\.length > 0\) && /.test(head) && /\{!concert && !draw && saves && <button/.test(head) && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(head) && /\{!concert && !draw && <button className="dir-tool-btn dir-part-reader-icon" style=\{action\} ref=\{changesBtn\}/.test(head)
       && /book && !concert \? \(piecesOn \? \(\s*<button type="button" className="dir-part-reader-now" aria-expanded=\{sheet === 'pieces'\}/.test(head)
       && /draw && !concert \? <>/.test(head) && /\{!concert && draw && <>/.test(head) && /\{!concert && !draw && WRITES && marks && ready && canUndo && /.test(head),
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
@@ -1696,10 +1707,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print
     // themselves are on the top bar (#reader-file-top; Grant, 2026-12-19), never in More.
     const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));
-    check(/\{!viewOnly && onPart && <>\s*<h3>\{saves \? `Save and \$\{printWord\}` : printWord\}<\/h3>\s*<div className="dir-part-reader-opts">\s*<Opt Icon=\{PenLine\} word="With marks"/.test(more)
-      && /<h3>Your marks<\/h3>/.test(more) && /<h3>Sent marks<\/h3>/.test(more) && /\{doc && <>\s*<h3>Reading<\/h3>/.test(more) && /onClick=\{enterConcert\}/.test(more)
-      && !/word="Save"|word=\{printWord\}|savePart|printOrShare/.test(more),
-      'More holds With marks (inside the not-view-only gate), your marks, what was sent, and Concert mode; Save and Print are on the top bar, not in More');
+    check(/\{!viewOnly && onPart && <Row word="Save and Print with marks" sw=\{!view\.bare\}/.test(more)
+      && /<h3>Your marks<\/h3>/.test(more) && /word=\{news \? `Changes sent/.test(more) && /\{doc && <Row Icon=\{Lock\} word="Performance mode" onClick=\{enterConcert\} \/>\}/.test(more)
+      && (more.match(/savePart/g) ?? []).length === 1 && /word="Export to PDF"/.test(more) && !/printOrShare/.test(more),
+      'the "…" menu holds Performance mode, Export to PDF (Save with marks), your marks, what was sent and With marks; Print stays on the top bar');
     // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
     check(/if \(!draw && !concert && !zoomed && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
@@ -1722,15 +1733,18 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
-    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Go to a page: type its number`\}/.test(reader),
+    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Go to a page`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
-    check(/\{!concert && \(!draw \|\| scoreOn\) && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
+    check(/\{!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
       'an open score can be put away while marking, and it sits before Done on the writing bar');
   }
   // One strip of pages (#reader-scrubber): the old sheet of pages from the counter is gone.
-  check(!existsSync(new URL('./PageStrip.tsx', import.meta.url)) && !reader.includes('PageStrip') && !/'pages'/.test(reader.replace(/'page' : 'pages'/g, '')),
+  check(!existsSync(new URL('./PageStrip.tsx', import.meta.url)) && !reader.includes('PageStrip'),
     'the reader has one strip of pages, never a second one behind the page number');
+  // One miniatures bar (#reader-newzik): the old page strip is gone; the scrubber is the only strip of pages, and the page number asks for a page.
+  check(!/PageStrip/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
+    'Newzik has one miniatures bar: the scrubber; the page number asks for a page to go to');
   // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
   const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
@@ -2120,10 +2134,10 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
   check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
-  check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
-    && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<h3>/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
+  check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-tool-btn dir-part-reader-icon" style=\{action\} ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
+    && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
-    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 1
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 2
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
@@ -2241,10 +2255,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const chairs = readFileSync(new URL('./SectionChairs.tsx', import.meta.url), 'utf8');
   const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
-  check(reader.includes("{!concert && !draw && !viewOnly && principal && <button type=\"button\" className=\"dir-tool-btn\" style={action} aria-expanded={sheet === 'principal'}")
-    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'principal' && principal && (")
-    && /<Users size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Principal<\/span>/.test(reader),
-    'the reader\'s Principal button and panel: an icon and one word, never in concert mode, while marking or on a view-only score');
+  check(reader.includes("{!viewOnly && principal && <Row Icon={Users} word=\"Principal\" go onClick={() => setSheet('principal')} />}")
+    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'principal' && principal && ("),
+    'the reader\'s Principal row (in the "…" menu, #reader-newzik) and panel: never in concert mode, while marking or on a view-only score');
   const opts = app.slice(app.indexOf('const principalOptions = useMemo('), app.indexOf('/** The score beside the part on the page'));
   check(/if \(!reading \|\| reading\.viewOnly\) return \[\];/.test(opts)
     && /\? \(piece \? desksFor\(piece\) : \[\]\)/.test(opts)
@@ -2264,10 +2277,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
   const panel = readFileSync(new URL('../personnel/OfficeParts.tsx', import.meta.url), 'utf8');
-  check(reader.includes("{!concert && !draw && !viewOnly && assign && <button type=\"button\" className=\"dir-tool-btn\" style={action} aria-expanded={sheet === 'assign'}")
-    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'assign' && assign && (")
-    && /<UserCheck size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Assign<\/span>/.test(reader),
-    'the reader\'s Assign button and panel: an icon and one word, never in concert mode, while marking or on a view-only score');
+  check(reader.includes("{!viewOnly && assign && <Row Icon={UserCheck} word=\"Assign\" go onClick={() => setSheet('assign')} />}")
+    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'assign' && assign && ("),
+    'the reader\'s Assign row (in the "…" menu, #reader-newzik) and panel: never in concert mode, while marking or on a view-only score');
   check(!/\bassign=\{|\bassign: \(/.test(app) && !/OfficeParts/.test(app),
     'the player page never hands the reader the office\'s Assign panel (a principal has their own)');
   check(rep.includes('{...(__ORG_PERSONNEL__ && OfficeParts && assignsParts(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />')
@@ -2318,10 +2330,10 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
     && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
-  check(r.includes('{doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
+  check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
   check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages}')
