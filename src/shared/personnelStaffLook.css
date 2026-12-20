@@ -131,4 +131,18 @@
   ) {
     box-shadow: inset 0 0 0 1px var(--dir-border);
   }
+
+  /* Layout, not colour: a request's topic names its call and time, so it wraps
+     instead of losing the time at the end ("Sun, Dec 2..." at 600px). */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-msg-head { flex-wrap: wrap; row-gap: 6px; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-msg-topic { white-space: normal; }
+  /* A header's buttons wrap at 280px ("New Announcement" and "Print"): the
+     group never shrinks, so it is capped at the row instead. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-section-header-actions { max-width: 100%; }
+  /* A segmented row (the event's Rehearsal, Sectional, Concert, Event) wraps
+     instead of running off the drawer at 320px; each row's buttons share it. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-segment { flex-wrap: wrap; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-segment-btn { flex: 1 1 auto; }
+  /* A group picker's choice reads whole ("None chosen — tap to pick" was cut at 280px). */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-group-picker-names { white-space: normal; overflow-wrap: anywhere; }
 }

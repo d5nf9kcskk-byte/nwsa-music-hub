@@ -363,10 +363,15 @@ span.pm-fill { cursor: default; }
 }
 .pm-row-btn:hover { background: var(--dir-bg); }
 .pm-seat { width: 22px; text-align: right; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; font-size: 13px; }
-.pm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+/* Wraps, never cut: an ellipsis hid "· Principal" and the end of long names at every width.
+   The name keeps room for its longest word and the chips drop under it when a row is narrow,
+   rather than squeezing it to a few letters a line. */
+.pm-row-btn { flex-wrap: wrap; row-gap: 4px; }
+.pm-name { flex: 1 1 6em; overflow-wrap: break-word; font-size: 15px; }
+.pm-row-btn > .pm-tags { margin-left: auto; }
 .pm-name small { color: var(--dir-text-muted); }
 .pm-name small.pm-principal { color: var(--dir-text); font-weight: 600; }
-.pm-tags { display: flex; gap: 4px; align-items: center; }
+.pm-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center; }
 .pm-tags .dir-contract-pill { padding: 1px 6px; font-size: 11px; }
 .pm-tag { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pm-tag.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
@@ -399,6 +404,12 @@ span.pm-fill { cursor: default; }
 .pc-seats { display: grid; gap: 8px; margin-top: 8px; }
 .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
 .pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0; min-height: 40px; font-size: 18px; }
+/* At 280px the card's top block was 146px wide and "Also plays in" got an 18px
+   column, its picker over the Chair box. The initials step aside and the chair narrows. */
+@media (max-width: 359.98px) {
+  .pc-avatar { display: none; }
+  .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 56px 40px; }
+}
 .pc-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
 .pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pc-pill.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
