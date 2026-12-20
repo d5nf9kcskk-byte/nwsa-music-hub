@@ -125,7 +125,7 @@ jobs:
       # before the upgrade. Add a storage step here if the demo ever moves to
       # Blaze.
       - name: Deploy Firestore rules (ASYO demo)
-        if: steps.demo_key.outputs.configured == 'true'
+        if: ${{ false }} # COLD-STORAGE (Dec 19 2026): was steps.demo_key.outputs.configured == 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/asyo-sa.json
         run: |
@@ -156,7 +156,7 @@ jobs:
       # Firestore only, like ASYO: no Storage bucket until the project is
       # on Blaze. Add a storage step here if that ever changes.
       - name: Deploy Firestore rules (AS demo)
-        if: steps.as_key.outputs.configured == 'true'
+        if: ${{ false }} # COLD-STORAGE (Dec 19 2026): was steps.as_key.outputs.configured == 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/as-sa.json
         run: |

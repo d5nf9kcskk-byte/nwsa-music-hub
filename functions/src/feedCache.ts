@@ -20,11 +20,11 @@ import { tokenMatches } from './appointmentsFeed.ts';
  * requests that passed the token check, so the map is bounded by the number
  * of people holding a link.
  */
-export const FEED_TTL_MS = 20 * 60 * 1000;
+export const FEED_TTL_MS = 24 * 60 * 60 * 1000; // BREAK-SLOWDOWN (was 20 * 60 * 1000); restore Jan 3 2027
 
 /** staffFeed's own TTL (Grant, 2026-12-13). Each build reads the whole
  *  events window (about 2,200 docs), so it waits an hour between builds. */
-export const STAFF_FEED_TTL_MS = 60 * 60 * 1000;
+export const STAFF_FEED_TTL_MS = 24 * 60 * 60 * 1000; // BREAK-SLOWDOWN (was 60 * 60 * 1000); restore Jan 3 2027
 
 /** What a successful feed response tells the client. `private`: no shared
  *  cache may keep it. The in-memory cache above is the real saving; this only
