@@ -3406,7 +3406,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
-            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>
+            {page - pFirst + 1}{lastOn > page ? `–${lastOn - pFirst + 1}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
           </span>
         ) : draw ? (<>
           {/* The page arrows are in the writing bar at the top (#reader-writing-bar). */}
