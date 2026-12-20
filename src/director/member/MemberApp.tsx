@@ -44,7 +44,7 @@ import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
-  rehearsalPieces, setCoachDismissed, signOutQuestion, wasLine, zoneName,
+  rehearsalPieces, setCoachDismissed, signOutQuestion, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
 } from './playerPage';
 import { pieceRowId, type RequestOpens } from './playerPage';
@@ -287,20 +287,20 @@ const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short'
 // "6:00 PM" never breaks inside at a bigger text size (Coming up wrapped "6:00 / PM" at Largest).
 const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
-/** "Cancelled" or "Changed" in words (never colour alone), the office's note,
- *  and what a moved call used to be. The tags are the staff Today screen's. */
+/** "Cancelled" or "Updated" in words (never colour alone). A cancelled call
+ *  keeps the office's note (why, or what instead); an updated one shows only
+ *  how it stands now, never its note or what it used to be
+ *  (#player-no-history). The tags are the staff Today screen's. */
 function CallMarks({ e }: { e: CalendarEvent }) {
   const off = isCancelled(e);
   if (!off && !isChanged(e)) return null;
-  const was = off ? '' : wasLine(e);
   // The body face, not the title's: these lines sit inside the Next rehearsal's title too.
   const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 'var(--m-15)', fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
-  const tag = off ? 'Cancelled' : 'Changed';
+  const tag = off ? 'Cancelled' : 'Updated';
   return (
     <>
       {' '}<span className={`dir-today-tag ${off ? 'cancelled' : 'changed'}`} style={{ verticalAlign: 'middle' }}>{tag}</span>
-      {e.changeNote?.trim() && !noteRepeatsTag(e.changeNote, tag) && <span style={line}>{e.changeNote.trim()}</span>}
-      {was && <span style={{ ...line, color: 'var(--dir-text-muted)' }}>{was}</span>}
+      {off && e.changeNote?.trim() && !noteRepeatsTag(e.changeNote, tag) && <span style={line}>{e.changeNote.trim()}</span>}
     </>
   );
 }

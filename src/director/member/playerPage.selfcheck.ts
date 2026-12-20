@@ -6,8 +6,8 @@
  * rehearsal, which is never a concert; a cancellation before it is shown
  * above it; Coming up holds every coming call, the Next rehearsal too, concerts included; a call that
  * ended earlier today drops off; parts and requests get live calls only; a
- * moved call says what it was, and only what changed (a time or room that was
- * blank says so); a time is labelled when there is a call time; and a contract
+ * moved call is marked Updated and never says what it was (a time or room
+ * that was blank counts as a change); a time is labelled when there is a call time; and a contract
  * says nothing about pay until a payment is recorded, then follows the
  * payments whatever its status. A Sent contract with its agreement is
  * accepted on the page (#contract-accept); one without says so.
@@ -21,7 +21,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
-  pageContractCalls, wasLine, zoneName,
+  pageContractCalls, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, } from './playerPage';
@@ -86,28 +86,40 @@ check(callTimes(sun) === 'Call 6:30 PM · Starts 7:30 PM', `concert times are la
 check(callTimes(fri) === '7:00 PM – 9:30 PM', `a rehearsal with no call keeps its range (${callTimes(fri)})`);
 check(callTimes({ callTime: '18:00' }) === 'Call 6:00 PM', 'a call time alone still says Call');
 
-// ── Changed: only what differs ──
+// ── Updated: marked, never what it was (#player-no-history) ──
 const moved = ev('m', '2026-12-11', { startTime: '18:00', endTime: '20:30', location: 'Fellowship Hall',
   changeNote: 'Earlier, and next door.', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } });
-check(wasLine(moved) === 'Was 7:00 PM – 9:30 PM · Rehearsal Hall', `a moved call says its old time and place (${wasLine(moved)})`);
-check(isChanged(moved), 'a moved call is marked Changed');
-const roomOnly = ev('r', '2026-12-11', { location: 'Studio B', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } });
-check(wasLine(roomOnly) === 'Was Rehearsal Hall', `only the room moved, only the room is named (${wasLine(roomOnly)})`);
-const dayMoved = ev('d2', '2026-12-12', { changeFrom: { status: 'Scheduled', date: '2026-12-11', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } });
-check(wasLine(dayMoved).startsWith('Was ') && wasLine(dayMoved).includes('11'), `a call moved to another day names the old day (${wasLine(dayMoved)})`);
-const combined = ev('k', '2026-12-11', { changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall', ensembleIds: ['orchestra'], sharedBlock: false } });
-check(wasLine(combined) === '' && !isChanged(combined), 'a combine that kept the time and room is not a change');
-const noEnd = ev('e', '2026-12-11', { startTime: '18:00', changeFrom: { status: 'Scheduled', startTime: '19:00', location: 'Rehearsal Hall' } });
-check(wasLine(noEnd) === 'Was 7:00 PM', `an old time with no end prints the start only (${wasLine(noEnd)})`);
-const roomAdded = ev('ra', '2026-12-11', { location: 'Studio B', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } });
-check(wasLine(roomAdded) === 'Was no room set' && isChanged(roomAdded), `a room set where there was none is Changed (${wasLine(roomAdded)})`);
-const timeAdded = ev('ta', '2026-12-11', { location: 'Rehearsal Hall', changeFrom: { status: 'Scheduled', location: 'Rehearsal Hall' } });
-check(wasLine(timeAdded) === 'Was no time set' && isChanged(timeAdded), `a time set where there was none is Changed (${wasLine(timeAdded)})`);
-const emptyRoom = ev('er', '2026-12-11', { location: '', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } });
-check(!isChanged(emptyRoom), 'a blank room and no room read the same');
-check(isChanged(ev('n', '2026-12-11', { changeNote: 'Bring the new Fledermaus parts.' })), 'a note alone marks a call Changed');
-check(!isChanged(tonightOff), 'a cancelled call is Cancelled, not Changed');
+check(isChanged(moved), 'a moved call is marked Updated');
+check(isChanged(ev('r', '2026-12-11', { location: 'Studio B', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } })), 'a room move is Updated');
+check(isChanged(ev('d2', '2026-12-12', { changeFrom: { status: 'Scheduled', date: '2026-12-11', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } })), 'a day move is Updated');
+check(!isChanged(ev('k', '2026-12-11', { changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall', ensembleIds: ['orchestra'], sharedBlock: false } })), 'a combine that kept the time and room is not a change');
+check(isChanged(ev('ra', '2026-12-11', { location: 'Studio B', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } })), 'a room set where there was none is Updated');
+check(isChanged(ev('ta', '2026-12-11', { location: 'Rehearsal Hall', changeFrom: { status: 'Scheduled', location: 'Rehearsal Hall' } })), 'a time set where there was none is Updated');
+check(!isChanged(ev('er', '2026-12-11', { location: '', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } })), 'a blank room and no room read the same');
+check(isChanged(ev('n', '2026-12-11', { changeNote: 'Bring the new Fledermaus parts.' })), 'a note alone marks a call Updated');
+check(!isChanged(tonightOff), 'a cancelled call is Cancelled, not Updated');
 check(!isChanged(fri), 'an untouched call is not marked');
+{
+  // The page and the public pages players read show how a call stands now:
+  // "Updated", no office note, no old day, time or room. Cancelled keeps its note.
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const marks = app.slice(app.indexOf('function CallMarks('), app.indexOf('\n}\n', app.indexOf('function CallMarks(')));
+  check(marks.includes("const tag = off ? 'Cancelled' : 'Updated';") && /\{off && e\.changeNote\?\.trim\(\)/.test(marks)
+    && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
+    'the player page marks an updated call "Updated" and never shows its note or what it was');
+  const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
+  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang())")
+    && pub('components/PubEventCard.tsx').includes("t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')")
+    && pub('components/PubEventCard.tsx').includes("title={__ORG_PERSONNEL__ ? undefined : e.changeLog"),
+    'a personnel event card says Updated, with no note and no change log');
+  check(/\{!cancelled && event\.changeNote && \(__ORG_PERSONNEL__ \? \(\s*<div className="pub-alert-banner changed">[^\n]*\{t\('card\.updated'\)\}<\/strong><\/div>/.test(pub('PublicEvent.tsx')),
+    'a personnel event page says Updated, never Schedule change and its note');
+  check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? ` — ${t('card.updated')}`")
+    && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus")
+    && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus")
+    && pub('components/calendarText.ts').includes("__ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor"),
+    'personnel alerts and calendar notes carry no change note for an updated call');
+}
 
 // ── Contract: nothing about pay until a payment is recorded ──
 const k = (status: Contract['status'], more: Partial<Contract> = {}) =>

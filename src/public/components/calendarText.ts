@@ -2,6 +2,8 @@ import type { CalendarEvent } from '../../director/types';
 import { formatTime } from '../../director/utils';
 import { changeNoteFor } from '../../shared/changeNoteEs';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * The notes Add to my calendar writes, ONE list for both ways in: the .ics
  * file and the Google Calendar link carry the same lines, the change warning
@@ -41,5 +43,5 @@ export function capDetails(text: string, link: string, max = GOOGLE_DETAILS_MAX)
 
 /** The Google Calendar link's notes: the change note in the reader's language. */
 export function googleDetails(event: CalendarEvent, lang: string, link: string): string {
-  return capDetails(eventDescription(event, changeNoteFor(event, lang)), link);
+  return capDetails(eventDescription(event, __ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor(event, lang)), link);
 }

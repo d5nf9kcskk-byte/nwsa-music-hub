@@ -50,6 +50,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A link to Repertoire or to one piece takes a player to My parts, with that piece opened. Links already posted work the same way.',
     ],
   }] : []),
+  // Updated, not what it was (#player-no-history; Grant, 2026-12-20). AISO players only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-20-player-no-history',
+    personnel: true,
+    date: '2026-12-20',
+    title: 'Changed calls just say Updated',
+    audience: 'both' as const,
+    expires: '2027-01-19',
+    bullets: [
+      'When the office changes a rehearsal or concert, players see it marked Updated with the current day, time and place.',
+      'The old details and the office note are no longer shown to players. A cancelled call still says Cancelled, with its note.',
+      'The office screens keep the full history.',
+    ],
+  }] : []),
   // Text boxes grow (#grow-boxes; Grant, 2026-12-19). Both orgs, both surfaces.
   {
     id: '2026-12-19-grow-boxes',

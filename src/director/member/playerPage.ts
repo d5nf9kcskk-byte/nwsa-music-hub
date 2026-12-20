@@ -101,26 +101,21 @@ export function playerEnsembleIds(
   ])];
 }
 
-/** What a changed call used to be, only the parts that differ now: "Was Thu,
- *  Dec 10 · 6:00 PM – 8:30 PM · Fellowship Hall". '' when nothing moved.
- *  A time or room the snapshot does not hold was BLANK before the change:
- *  snapshot() in changePlan.ts leaves out what was unset, and revertPlan reads
- *  it the same way. So a call given a room says "no room set" before. */
-export function wasLine(e: CalendarEvent): string {
+/** A call still on that the office changed: a note, or a different day, time
+ *  or place. The player page marks it "Updated" and shows only how it stands
+ *  now (#player-no-history; Grant, 2026-12-20: what it USED to be confused
+ *  musicians). The old values on `changeFrom` are the office's, never shown.
+ *  A time or room the snapshot does not hold was BLANK before the change
+ *  (snapshot() in changePlan.ts leaves out what was unset). */
+export function isChanged(e: CalendarEvent): boolean {
+  if (isCancelled(e)) return false;
+  if (e.changeNote?.trim()) return true;
   const f = e.changeFrom;
-  if (!f) return '';
+  if (!f) return false;
   type K = 'startTime' | 'endTime' | 'location';
-  const was = (k: K) => f[k] ?? '';
-  const moved = (k: K) => was(k) !== (e[k] ?? '');
-  const bits: string[] = [];
-  if (f.date && f.date !== e.date) bits.push(formatDate(f.date, { weekday: 'short', month: 'short', day: 'numeric' }));
-  if (moved('startTime') || moved('endTime')) bits.push(formatTimeRange(was('startTime'), was('endTime')) || 'no time set');
-  if (moved('location')) bits.push(was('location') || 'no room set');
-  return bits.length ? `Was ${bits.join(' · ')}` : '';
+  const moved = (k: K) => (f[k] ?? '') !== (e[k] ?? '');
+  return (!!f.date && f.date !== e.date) || moved('startTime') || moved('endTime') || moved('location');
 }
-
-/** A call still on that the office changed: a note, or a different day, time or place. */
-export const isChanged = (e: CalendarEvent) => !isCancelled(e) && (!!e.changeNote?.trim() || !!wasLine(e));
 
 /** The contract card's pill, its one line, and (signed, not yet by the
  *  office) when they accepted. A player sees only Sent, Signed, Countersigned

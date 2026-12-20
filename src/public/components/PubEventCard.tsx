@@ -121,9 +121,9 @@ export function PubEventCard({
           {isSub && <span className="pub-sub-tag">{t('card.sub')}</span>}
           {attendanceOnly && <span className="pub-attend-tag">{t('card.attendanceRequired')}</span>}
           {cancelled && <span className="pub-cancelled-tag">{t('card.cancelled')}</span>}
-          {!cancelled && e.changeNote && <span className="pub-changed-tag">{t('card.changed')}</span>}
+          {!cancelled && e.changeNote && <span className="pub-changed-tag">{t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}</span>}
           {!cancelled && !e.changeNote && e.updatedAt && mountedAt - e.updatedAt < 5 * 86400_000 && (
-            <span className="pub-changed-tag" title={e.changeLog ?? 'Recently updated'}>{t('card.updated')}</span>
+            <span className="pub-changed-tag" title={__ORG_PERSONNEL__ ? undefined : e.changeLog ?? 'Recently updated'}>{t('card.updated')}</span>
           )}
         </div>
 
@@ -160,7 +160,8 @@ export function PubEventCard({
             two places that can drift. */}
         {e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
-        {changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {changeNoteBesideStatus(e, formatLang())}</div>}
+        {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
+        {__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {changeNoteBesideStatus(e, formatLang())}</div>}
 
         {e.title && ensembleObjs.length > 0 && (
           <div className="pub-tag-row pub-tag-row-sm">

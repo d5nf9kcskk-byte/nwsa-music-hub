@@ -175,7 +175,7 @@ export function PublicHome() {
               <Link key={e.id} to={`/event/${e.id}`} className="pub-alert-row">
                 <strong>{label(e)}</strong>
                 {e.status === 'Cancelled' ? ` — ${t('alert.cancelled')}` : ''}
-                {e.changeNote ? ` — ${changeNoteFor(e, formatLang())}` : ''}
+                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? ` — ${t('card.updated')}` : e.changeNote ? ` — ${changeNoteFor(e, formatLang())}` : ''}
                 <ChevronRight size={14} />
               </Link>
             )}
@@ -345,7 +345,7 @@ function UpcomingRow({ e, label, color }: { e: CalendarEvent; label: string; col
       <span className="pub-upcoming-label">
         {label}
         {e.status === 'Cancelled' && <span className="pub-cancelled-tag" style={{ marginLeft: 6 }}>{t('card.cancelled')}</span>}
-        {e.status !== 'Cancelled' && e.changeNote && <span className="pub-changed-tag" style={{ marginLeft: 6 }}>{t('card.changed')}</span>}
+        {e.status !== 'Cancelled' && e.changeNote && <span className="pub-changed-tag" style={{ marginLeft: 6 }}>{t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}</span>}
         {e.startTime ? <span className="pub-upcoming-time"> · {formatTimeRange(e.startTime, e.endTime)}</span> : null}
       </span>
       <ChevronRight size={15} className="pub-upcoming-chev" />

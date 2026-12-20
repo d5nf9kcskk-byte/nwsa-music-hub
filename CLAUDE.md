@@ -2245,6 +2245,19 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   - The player page keeps cancelled and changed calls on screen
     (`member/playerPage.ts`, pinned by its self-check); parts, the part book
     and Requests still offer live calls only.
+  - **Players see "Updated", never what a call was** (#player-no-history;
+    Grant, 2026-12-20: the old place, "was Johns Creek...", confused
+    musicians). A changed call (`isChanged()` in `member/playerPage.ts`: a
+    note, or a different day, time or room against `changeFrom`) is tagged
+    "Updated" and shows only how it stands now: no change note, no old day,
+    time or room. A cancelled call still says Cancelled, with its note. The
+    same on the public pages players read, through `__ORG_PERSONNEL__`
+    ternaries that fold back to the school's words: `PubEventCard` (Updated
+    tag, no note, no `changeLog` tooltip), `PublicEvent` (an Updated banner,
+    not "Schedule change:"), `PublicHome` alerts, `GlobalAlerts` ("Updated
+    today"), `EnsembleAlerts` and the Google Calendar notes
+    (`calendarText.ts`). Staff screens keep the history. Pinned in
+    `playerPage.selfcheck.ts`.
   - **A contract lists the calls it covers** (#contract-calls).
     `contractCalls()` in `personnel/concertRoster.ts` is `calledIds()` given
     the events, sorted by time, and `callLine()` in `member/playerPage.ts` is
