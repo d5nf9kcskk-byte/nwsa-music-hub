@@ -847,7 +847,7 @@ check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(rea
 // Visible page arrows (#reader-arrows; Grant, 2026-12-19): in every view but concert mode, their pointer kept off the stage.
 check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page"/.test(reader)
   && /className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page"/.test(reader)
-  && /onPointerDown=\{hold\} onPointerMove=\{hold\} onPointerUp=\{hold\} onPointerCancel=\{hold\}/.test(reader) && /onPointerCancel=\{hold\} onClick=\{\(\) => arrow\(1\)\}/.test(reader) && /const arrow = \(by: 1 \| -1\) => \{ if \(by < 0 \? page > 1 \|\| halfOn : lastOn < pages\) step\(by\); \};/.test(reader)
+  && /onPointerDown=\{hold\} onPointerMove=\{hold\} onPointerUp=\{hold\} onPointerCancel=\{hold\}/.test(reader) && /onPointerCancel=\{hold\} onClick=\{\(\) => arrow\(1\)\}/.test(reader) && /if \(room \|\| \(by < 0 \? page > 1 \|\| halfOn : lastOn < pages\)\) step\(by\);/.test(reader) && /className="dir-part-reader-area" onScroll=\{edges\}/.test(reader)
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
