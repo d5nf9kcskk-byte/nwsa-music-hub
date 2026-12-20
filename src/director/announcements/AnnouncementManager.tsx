@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Pencil, Pin, ChevronLeft, Clock, Printer, Archive, Inbox, Link2, X, Image as ImageIcon, Paperclip } from 'lucide-react';
 import { useAnnouncements, useMinuteTick, isArchived } from '../hooks/useAnnouncements';
 import { queueUrgentRelay, markRelayHandled } from './urgentRelay';
@@ -8,6 +8,7 @@ import { NotesText } from '../../public/components/NotesText';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { PrintableUpdates } from './PrintableUpdates';
 import { AnnouncementPreview } from './AnnouncementPreview';
+import type { AnnounceEmailHandle } from './AnnounceEmail';
 import { useModalA11y } from '../../shared/useModalA11y';
 import {
   MAX_ANNOUNCEMENT_LINKS, MAX_ANNOUNCEMENT_IMAGES, MAX_ANNOUNCEMENT_FILES,
@@ -32,11 +33,17 @@ import { DraftsList } from '../components/DraftsList';
 
 declare const __ORG_PERSONNEL__: boolean;
 
+/** "Also email everyone" (#announce-email): personnel orgs only, so a school
+ *  build folds this to null and ships none of it. */
+const AnnounceEmail = __ORG_PERSONNEL__ ? lazy(() => import('./AnnounceEmail')) : null;
+
 /** What the announcement form holds, as a draft keeps it (#drafts). */
 interface AnnFields {
   title: string;
   body: string;
   ensembleId: string | null;
+  /** "Also email everyone" is ticked (#announce-email, personnel orgs only). */
+  emailAll?: boolean;
   pinned: boolean;
   links: AnnouncementLink[];
   images: Attachment[];
@@ -193,6 +200,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
               await markRelayHandled(id);
             } catch { /* relay is best-effort; the announcement itself saved */ }
           }
+          if (__ORG_PERSONNEL__) return id;
         }}
         onDelete={editing !== 'new' ? async () => deleteAnnouncement(editing.id) : undefined}
         onArchive={editing !== 'new' && !isArchived(editing) ? async () => archiveAnnouncement(editing.id) : undefined}
@@ -375,7 +383,8 @@ interface FormProps {
   /** The post was saved after these drafted changes began. */
   draftStale?: boolean;
   ensembles: { id: string; name: string }[];
-  onSave: (data: Omit<Announcement, 'id'>) => Promise<void>;
+  /** Resolves with the post's id on a personnel build, for its email (#announce-email). */
+  onSave: (data: Omit<Announcement, 'id'>) => Promise<string | void>;
   /** Someone else saved this post after this form opened. */
   editedElsewhere?: boolean;
   onDelete?: () => Promise<void>;
@@ -411,6 +420,13 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // "Also email everyone" (#announce-email): personnel orgs only. The
+  // condition is a build-time literal, so the hook order is fixed for any one
+  // build, and a school build folds both lines away.
+  /* eslint-disable react-hooks/rules-of-hooks */
+  const emailAll = __ORG_PERSONNEL__ ? useState(start.emailAll === true) : undefined;
+  const emailStep = __ORG_PERSONNEL__ ? useRef<AnnounceEmailHandle>(null) : undefined;
+  /* eslint-enable react-hooks/rules-of-hooks */
 
   /** Turning the toggle on prefills tomorrow at 8:00 AM so the fields are
    *  never blank white boxes; turning it off clears the schedule. */
@@ -454,7 +470,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
   const editId = announcement?.id;
   const baseUpdatedAt = draft?.data.baseUpdatedAt ?? announcement?.updatedAt;
-  const draftJson = JSON.stringify(draftFields);
+  // The draft keeps "Also email everyone" too (#announce-email), on personnel builds.
+  const draftJson = JSON.stringify(__ORG_PERSONNEL__ ? { ...draftFields, emailAll: emailAll![0] } : draftFields);
   useEffect(() => {
     if (dirty) putDraft<AnnDraft>('announcement', owner, draftId, { editId, baseUpdatedAt, fields: JSON.parse(draftJson) as AnnFields });
     else dropDraft('announcement', owner, draftId);
@@ -480,6 +497,10 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       setSaveError('The publish date is after the "Hide after" date — this post would never appear. Adjust one of the dates.');
       return;
     }
+    // The email's checks come before anything is written: a tax number, or a
+    // No to "Email N players?", stops the Post too (#announce-email).
+    const mail = __ORG_PERSONNEL__ ? emailStep!.current?.prepare(title.trim(), body.trim()) : null;
+    if (__ORG_PERSONNEL__ && mail === false) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -498,6 +519,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
         publishAt: publishAtValue(),
         createdAt: announcement?.createdAt ?? Date.now(),
       });
+      // Only a post that saved is emailed, once it has its id.
+      if (__ORG_PERSONNEL__ && mail) void save.then(id => { if (id) mail(id); }, () => {});
       // An edit checked against the server waits for its answer (the check
       // gives up after CHECK_MS) and is never reported as queued, so the form
       // stays open on a refusal. A new post, a request for approval and an
@@ -744,7 +767,14 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             )
           )}
         </div>
-        {saveError && (
+        {__ORG_PERSONNEL__ && AnnounceEmail ? (
+          <>
+            <Suspense fallback={null}>
+              <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
+            </Suspense>
+            {saveError && <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>}
+          </>
+        ) : saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         {owner && dirty && (
