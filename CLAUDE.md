@@ -2899,6 +2899,23 @@ link itself is steps 3 and 4 below; step 5 is not built.
   AISO), with no client write; the school's rules have no `memberMailCaps`
   clause. Pinned in `officeCore.selfcheck.ts` and
   `messages-rules.emulator-check.mjs`.
+- **An announcement can also be emailed** (#announce-email; Grant,
+  2026-12-19). The announcement form's "Also email everyone"
+  (`announcements/AnnounceEmail.tsx`, lazy, personnel only) is a Write to
+  players request and nothing else: `announcementMail()` in `officeCore.ts`
+  makes `{ audience: 'all', subject, body }` (title; the post's rich text as
+  plain text through `richTextToPlain`, cut to `BODY_MAX`; a link to
+  `/announcements#ann-<id>`), sent by `useBroadcasts().send` after the post
+  saved and has its id, so the same queue, function, daily count and Sent
+  list. Same question first (`sendQuestion()`, Write's words) and the same tax
+  number refusal (which stops the Post as well). Over the day's count, Post
+  posts without the email. Offered only to `runsTheOffice()`, only for a post
+  shown to Everyone (no broadcast audience matches one group), and only for a
+  post that goes up now (a scheduled post would email before players can see
+  it). The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
+  are build-time conditional (`__ORG_PERSONNEL__ ? useState(...) :
+  undefined`), so the school's dist stays byte-identical. Pinned in
+  `officeCore.selfcheck.ts` and `drafts.selfcheck.ts`.
 - **Office threads.** ONE `threads/<personnelId>` per player, shared by all
   Owner/Directors (the Requests pattern: one inbox, not one per staff
   member). A player reads and writes only their own (`isMemberOf(pid)`: their

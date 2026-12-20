@@ -323,7 +323,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     ensembles:     'Create ensembles and open any ensemble\u2019s hub: schedule, repertoire and documents.',
     documents:     'Handbooks, forms and files for players.',
     requests:      'What players have asked the office for: time off from a call, or a part. Approving time off marks them excused on that call\u2019s roll, and either answer is sent to the player in their Hub messages.',
-    announcements: 'Post news for players. An urgent post shows as a red banner. Posts are not emailed: use Messages for that.',
+    announcements: 'Post news for players. An urgent post shows as a red banner. Tick Also email everyone to email a post to every contracted player too.',
     messages:      'Write to players and answer their messages. Each email shows whether it reached the player. Section chat links and the Contact Us form are here too.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in to the Office, and what each person can do.',

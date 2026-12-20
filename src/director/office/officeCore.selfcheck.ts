@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  DAILY_MAIL_CAP, STALE_MS, askedAlready, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
+  BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
 import { MAIL_LINE, capDay, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
@@ -261,5 +261,44 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   const before = entries.length;
   navigate('/director/today', { replace: leaveOverlays() });
   assert(entries.length === before + 1, 'with no overlay open it is an ordinary move');
+}
+// An announcement's "Also email everyone" (#announce-email) is a Write to
+// players request to all contracted players, through the same queue, and
+// nothing else: one question, one tax-number refusal, one daily count.
+{
+  const URL0 = 'https://hub.example.org/';
+  const r = announcementMail({ id: 'abc', title: '  Snow day  ', body: '**Bring** [the map](https://x.org/m)\n- one\n[home](/today)' }, URL0);
+  assert(Object.keys(r).sort().join() === 'audience,body,subject' && r.audience === 'all', 'the email is a broadcast to all contracted players: audience, subject and body, nothing more');
+  assert(r.subject === 'Snow day', 'the title is the subject');
+  assert(r.body === 'Bring the map (https://x.org/m)\n• one\nhome (https://hub.example.org/today)\n\nRead it in the Hub:\nhttps://hub.example.org/announcements#ann-abc',
+    'rich text reads as plain text (a link keeps its address, an in-app one made whole), then the link to the post');
+  assert(announcementMail({ id: 'x', title: 'T', body: '# Big news\n[Serif words](font:serif) and __under__ ~~gone~~\n> quoted\n-# small print' }, URL0).body.startsWith('Big news\nSerif words and under gone\nquoted\nsmall print\n\n'),
+    'headings, fonts, underline, strike, quotes and small print leave no marks in the email');
+  assert(announcementLink(URL0, 'abc') === 'https://hub.example.org/announcements#ann-abc', 'the link is the post\'s own address');
+  const req = parseRequest({ byEmail: 'office@example.org', ...r });
+  assert(req && req.audience === 'all' && req.subject === r.subject && req.body === r.body, 'the function takes it as it takes any Write to players request');
+  assert(announcementMail({ id: 'abc', title: 'T' }, URL0).body === 'Read it in the Hub:\nhttps://hub.example.org/announcements#ann-abc', 'a post with no text sends its link');
+  const long = announcementMail({ id: 'abc', title: 'x'.repeat(400), body: 'word '.repeat(2000) }, URL0);
+  assert(long.subject.length === SUBJECT_MAX && long.body.length <= BODY_MAX && long.body.endsWith('#ann-abc') && long.body.includes('(cut short; the rest is in the Hub)')
+    && !!parseRequest({ byEmail: 'office@example.org', ...long }), 'a long post is cut to the rules\' ceilings, never refused, and keeps its link');
+  assert(sendQuestion({ send: 1, noAddress: 2, shared: 1 }, 'all contracted players')
+    === 'Email 1 player (all contracted players)? 2 players have no email on file and will not get it. 1 player shares an address with another player and will get that one email. This cannot be unsent.',
+  'the one question before an email goes');
+  const box = src('../announcements/AnnounceEmail.tsx'), form = src('../announcements/AnnouncementManager.tsx'), view = src('./OfficeView.tsx');
+  // Write to players still spells its question out (the send-later work is
+  // rewriting that line); the words must stay the same as sendQuestion's.
+  assert(view.includes("(${target})?${note} This cannot be unsent.`") && box.includes('if (!window.confirm(sendQuestion(reach, TARGET))) return false;'),
+    'Write to players and the announcement ask the same question');
+  assert(box.includes('const { send } = useBroadcasts();') && box.includes('void send(announcementMail({ id, title, body }, ORG.publicUrl), reach);')
+    && !/addDoc|setDoc|collection\(|'mail'/.test(box), 'the announcement email is one useBroadcasts request and no other write');
+  assert(box.includes("previewReach({ audience: 'all' },") && box.includes('const left = useMailLeft();')
+    && box.includes('const tooMany = left !== null && reach.send > left;') && box.includes('const mails = offered && on && reach.send > 0 && !tooMany;'),
+  'it counts who it reaches as Write does, and over the day\'s count it posts without the email');
+  assert(box.includes('if (hasTaxId(`${title}\\n${body}`)) { setTaxId(true); return false; }'), 'a tax number stops the email and the post');
+  assert(box.includes('const office = runsTheOffice(me);') && box.includes('const offered = office && everyone && !scheduling;'),
+    'offered to the Owner and Admins (who may write the queue), for a post shown to Everyone that goes up now');
+  assert(form.includes("const AnnounceEmail = __ORG_PERSONNEL__ ? lazy(() => import('./AnnounceEmail')) : null;")
+    && form.includes('if (__ORG_PERSONNEL__ && mail) void save.then(id => { if (id) mail(id); }, () => {});')
+    && form.includes('if (__ORG_PERSONNEL__) return id;'), 'personnel builds only; the email goes once the post saved and has its id');
 }
 console.log('officeCore self-check: all pass');

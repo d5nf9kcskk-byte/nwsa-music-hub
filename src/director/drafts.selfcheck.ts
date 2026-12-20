@@ -55,6 +55,12 @@ assert((form.match(/dropDraft\('announcement', owner, draftId\);\s*on(Back|Close
 assert(form.includes("const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));"), 'leaving keeps the draft');
 assert(/getDraft<AnnDraft>\('announcement', owner, `edit-\$\{a\.id\}`\)/.test(ann) && ann.includes('<DraftsList'), 'Edit carries on from a post\'s draft, and the list shows the drafts');
 
+// "Also email everyone" (#announce-email) is kept with the draft and comes
+// back ticked with it, on personnel builds only.
+assert(/emailAll\?: boolean;/.test(ann.slice(ann.indexOf('interface AnnFields'), ann.indexOf('interface AnnDraft')))
+  && form.includes('const draftJson = JSON.stringify(__ORG_PERSONNEL__ ? { ...draftFields, emailAll: emailAll![0] } : draftFields);')
+  && form.includes('const emailAll = __ORG_PERSONNEL__ ? useState(start.emailAll === true) : undefined;'), 'the draft carries the email box');
+
 const office = readFileSync(new URL('./office/OfficeView.tsx', import.meta.url), 'utf8');
 assert(office.includes("putDraft('broadcast', owner, draftId, d)")
   && office.includes("if (ok) { dropDraft('broadcast', owner, draftId); load(null); onSent(); }")
