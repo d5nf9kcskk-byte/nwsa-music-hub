@@ -24,6 +24,7 @@ import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
 import { PageStrip } from './PageStrip';
+import { PageScrubber } from './PageScrubber';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
@@ -460,6 +461,8 @@ const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 /** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
+/** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
+export const BARS_IDLE_MS = 3000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
@@ -2743,6 +2746,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSheet(null); setChanges(null);
     panel.current?.focus({ preventScroll: true });
   };
+  // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
+  // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
+  const [touched, setTouched] = useState(0);
+  /** A finger or the mouse is down: the bars never hide under a hold or a slide along the scrubber. */
+  const [pressing, setPressing] = useState(false);
+  const quiet = !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;
+  useEffect(() => {
+    if (!quiet) return;
+    const t = window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS);
+    return () => window.clearTimeout(t);
+  }, [quiet, touched, page]);
+  // The piece on screen, for the page scrubber (#reader-scrubber): in a book, that piece's own pages.
+  const scrubPiece = pieceAt(pieces, page);
+  const scrubFrom = scrubPiece >= 0 ? pieces[scrubPiece].at : 1;
+  const scrubTo = scrubPiece >= 0 && scrubPiece + 1 < pieces.length ? pieces[scrubPiece + 1].at - 1 : pages;
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
@@ -2914,7 +2932,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // which melts a COPY whose inline style it replaces with a position.
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
+      onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}
+      onPointerUpCapture={() => { setPressing(false); setTouched(n => n + 1); }}
+      onPointerCancelCapture={() => setPressing(false)}
       onKeyDown={e => {
+        setTouched(n => n + 1);
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
         // While marking, with nothing open over the page, Escape ends marking (the way out Close does not give while the writing bar is up).
@@ -3291,6 +3313,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+      {doc && pages > 1 && !concert && !draw && !barsOff && (
+        <PageScrubber doc={doc} from={scrubFrom} to={scrubTo} page={page} onGo={n => turnTo(n)} />
+      )}
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>

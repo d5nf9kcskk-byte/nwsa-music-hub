@@ -2329,5 +2329,22 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && picker.includes("(__ORG_PERSONNEL__ && o.group === 'Player page')"), 'the link picker offers the player page\'s sections on personnel builds only');
 }
 
+{
+  // The bars hide by themselves, the foot is slim, and a page scrubber rides with the bars (#reader-bars-auto, #reader-scrubber).
+  const r = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
+  check(r.includes('export const BARS_IDLE_MS = 3000;')
+    && r.includes('const quiet = !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
+    && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}'),
+    'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
+  check(r.includes('{doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
+    && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
+    'the page scrubber shows with the bars only, never in concert mode or while marking');
+  check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),
+    'the scrubber draws pictures lazily, previews the page under the finger, and goes there on lift');
+  check(css.includes('.dir-part-reader-foot { padding: 2px 0 env(safe-area-inset-bottom); }'), 'the foot has no room beyond the safe area');
+}
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
