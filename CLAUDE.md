@@ -2372,6 +2372,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     invitations and sign-ins, and the listeners for both; the Admins screen
     names what Personnel cannot do. Widen a rule to Personnel and show the
     control again in the same change. Pinned in `directorRoles.selfcheck.ts`.
+    Personnel and Librarian assign parts (`assignsParts()`, #office-assign).
 - **An archived player is out at once** (#roster-ended, Dec 2026).
   `playerEnded()` in `functions/src/memberToken.ts` is the one test (no roster
   row, or `status: 'Inactive'`). memberHome, memberPart and
@@ -2628,7 +2629,9 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `src/shared/memberView.ts` is the ONE answer for the player page, the staff
   card and the Parts view. Players get only `seats` (their own doubles) and
   `partChanges` (`mine` true/false, never another id) from `memberHome`.
-  Hub only, not the sheet. Spec: docs/aiso-personnel-screen.md.
+  Hub only, not the sheet. Spec: docs/aiso-personnel-screen.md. On AISO a
+  Librarian may change `partHolders` and nothing else on the record
+  (#office-assign).
   **Per chair** (#parts-per-chair, Grant 2026-12-08: "assignments are to the
   notes that they are playing"): a file printed for several chairs ("Flute
   1-2") is one row per chair (`partChairs()`), a change is stored under the
@@ -2688,10 +2691,19 @@ link itself is steps 3 and 4 below; step 5 is not built.
   (`PrincipalPanel`, `principalOptions` in MemberApp). Pinned in `playerPage.selfcheck.ts`.
   **The office has an Assign button** (#office-assign, Grant 2026-12-19): in the reader opened from Repertoire's posted
   parts or the office's Music Library (never the player page, concert mode, marking or a view-only score), for
-  `seesPayroll()` only. Its panel (`personnel/OfficeParts.tsx`, lazy) is Personnel → a concert → Parts itself
-  (`PartsView`, `savePartHolder`), for any concert the piece is on, the piece on the page open first. Librarian does
-  not get it: AISO's rules give the roster, contracts and `concertPersonnel` to Owner, Admin and Personnel only, and
-  widening that is not a `partHolders`-only change. Pinned in `playerPage.selfcheck.ts`.
+  `assignsParts()` only (Owner, Admin, Personnel, Librarian; Grant: "conductor, personnel and librarian ... just as
+  if they were principal"; the conductor writes from one of those). Its panel (`personnel/OfficeParts.tsx`, lazy) is
+  Personnel → a concert → Parts itself (`PartsView`, `savePartHolder`), for any concert the piece is on, the piece on
+  the page open first. A Librarian reads neither the roster nor contracts (pay tier): the panel asks `memberLibrary`
+  op `calls` (`functions/src/officeCalls.ts`: the concert's called players, `OFFICE_CALL_KEYS` only, never a fee,
+  note, contact or contract id) and reads `concertPersonnel` itself. AISO's generated rules (`OFFICE_ASSIGN` in
+  `scripts/gate-rules.mjs`, nothing in `firestore.rules`) let `concertDesk()` read `concertPersonnel`, and let a
+  Librarian write `partHolders` and the three stamps only (`librarianPartsOk`; delete stays `isPayroll()`). Roles are
+  read ONCE (`deskRoles()`): `isPayroll() || isLibrarianRole()` ran a player's read past the 1000-expression budget.
+  A Librarian's save is never queued (`savePartHolder(..., fresh)`). Personnel passes `assignsParts` but cannot open
+  posted parts (Storage `members/parts` is staff and Librarian), so it assigns on Personnel → Parts; Storage was not
+  widened. Proven in `aiso-roles.emulator-check.mjs`; pinned in `playerPage.selfcheck.ts`,
+  `passwordSetup.selfcheck.ts` and `library.selfcheck.ts`. Deploy the AISO functions with the site.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office

@@ -8,8 +8,9 @@
  *     --project demo-aiso-roles "node scripts/aiso-roles.emulator-check.mjs"
  *
  * Personnel: the paid roster, contacts, contracts (and their steps), pay and roll; never the
- * repertoire or the parts. Librarian: repertoire, a concert's piece links and
- * the posted parts; never pay or contact details. Neither may raise its own
+ * repertoire or the parts. Librarian: repertoire, a concert's piece links,
+ * the posted parts, and who plays each part on a concert (#office-assign:
+ * concertPersonnel's partHolders and nothing else of it); never pay or contact details. Neither may raise its own
  * role. An Admin (stored 'director') keeps everything, and a player still
  * cannot open a part straight from Storage (memberPart is their only door).
  * A player's phone for alerts (#player-push, AISO only): only the signed-in
@@ -70,6 +71,8 @@ await adminDb.doc('contracts/c3').set({ personnelId: 'p1', personnelName: 'Sam E
 await adminDb.doc('contracts/c2').set({ personnelId: 'p2', personnelName: 'Lee Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
 await adminDb.doc('events/e1').set({ title: 'New Year Concert', type: 'Concert', date: '2027-01-03', pieceIds: [] });
 await adminDb.doc('repertoire/r1').set({ title: 'Demo Overture' });
+await adminDb.doc('events/e3').set({ title: 'Spring Concert', type: 'Concert', date: '2027-04-03', pieceIds: [] });
+await adminDb.doc('concertPersonnel/e1').set({ sections: [{ name: 'Flute', needed: 2 }], saidYes: ['p1'], principals: [], chairs: [], partHolders: [] });
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/r1/Flute 1.pdf').save('%PDF-1.4');
 
 // Firestore REST, as each person. Values: strings, ints, string lists.
@@ -132,6 +135,27 @@ await expect('librarian changes a concert title', 'deny', set('librarian', 'even
 await expect('librarian creates an event', 'deny', set('librarian', 'events/e2', { title: 'x' }));
 await expect('librarian opens a posted part', 'allow', stGet('librarian', 'members/parts/r1/Flute 1.pdf'));
 await expect('librarian uploads a part (the ingest is the only writer)', 'deny', stPut('librarian', 'members/parts/r1/New.pdf'));
+
+// ── Librarian: who plays a part (#office-assign), and nothing else of a concert's setup ──
+const holder = ids => [{ pieceId: 'r1', label: 'Flute 2', personnelIds: ids }];
+const stamps = { updatedAt: now, updatedBy: 'librarian', updatedByRole: 'librarian' };
+await expect('librarian reads a concert\'s setup', 'allow', get('librarian', 'concertPersonnel/e1'));
+await expect('librarian changes who plays a part', 'allow', set('librarian', 'concertPersonnel/e1', { partHolders: holder(['p1']), ...stamps }));
+await expect('librarian makes a concert\'s first part change', 'allow', set('librarian', 'concertPersonnel/e3', { partHolders: holder(['p2']), ...stamps }));
+await expect('librarian makes a part change on a concert that does not exist', 'deny', set('librarian', 'concertPersonnel/nope', { partHolders: holder(['p1']), ...stamps }));
+await expect('librarian changes the sections', 'deny', set('librarian', 'concertPersonnel/e1', { sections: [] }));
+await expect('librarian changes the principals', 'deny', set('librarian', 'concertPersonnel/e1', { principals: [{ section: 'Flute', personnelId: 'p1' }] }));
+await expect('librarian changes the concert chairs', 'deny', set('librarian', 'concertPersonnel/e1', { chairs: [{ personnelId: 'p1', section: 'Flute' }] }));
+await expect('librarian changes who said yes', 'deny', set('librarian', 'concertPersonnel/e1', { saidYes: [] }));
+await expect('librarian changes a part and the sections together', 'deny', set('librarian', 'concertPersonnel/e1', { partHolders: holder([]), sections: [] }));
+await expect('librarian starts a concert\'s setup with who said yes', 'deny', set('librarian', 'concertPersonnel/e3', { saidYes: ['p1'] }));
+await expect('librarian writes partHolders that is not a list', 'deny', set('librarian', 'concertPersonnel/e1', { partHolders: 'p1' }));
+await expect('librarian deletes a concert\'s setup', 'deny', del('librarian', 'concertPersonnel/e1'));
+await expect('librarian lists the concerts\' setups', 'allow', list('librarian', 'concertPersonnel'));
+await expect('personnel changes who plays a part', 'allow', set('personnel', 'concertPersonnel/e1', { partHolders: holder(['p2']), updatedAt: now, updatedBy: 'personnel', updatedByRole: 'personnel' }));
+await expect('player reads a concert\'s setup', 'deny', get('player', 'concertPersonnel/e1'));
+await expect('player changes who plays a part', 'deny', set('player', 'concertPersonnel/e1', { partHolders: holder(['p1']) }));
+await expect('nobody signed in changes who plays a part', 'deny', set('nobody', 'concertPersonnel/e1', { partHolders: holder(['p1']) }));
 
 // ── Personnel: roster, contacts, contracts, pay, roll ──
 await expect('personnel reads a contact doc', 'allow', get('personnel', 'personnelContacts/p1'));

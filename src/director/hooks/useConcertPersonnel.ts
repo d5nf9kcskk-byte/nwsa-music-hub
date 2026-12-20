@@ -82,8 +82,9 @@ export function useConcertPersonnel() {
    *  reads the concert's doc and replaces only that piece and label's entry.
    *  A transaction cannot run offline: then the change goes onto the list on
    *  screen and is queued. Online, a failure or a slow answer is refused,
-   *  never queued (savePartChange in partAssignment.ts); the caller shows it. */
-  async function savePartHolder(eventId: string, change: PartChange) {
+   *  never queued (savePartChange in partAssignment.ts); the caller shows it.
+   *  `fresh`: never queued even offline (a Librarian, #office-assign, has no list on screen to queue from). */
+  async function savePartHolder(eventId: string, change: PartChange, fresh = false) {
     const next = (cur: PartHolder[] | undefined) => applyPartChange(cur, change)
       .map(h => ({ pieceId: h.pieceId, label: h.label, personnelIds: [...new Set(h.personnelIds)] }));
     const onScreen = all.find(d => d.id === eventId)?.partHolders;
@@ -96,7 +97,7 @@ export function useConcertPersonnel() {
         const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
         tx.set(ref, { partHolders: next(stored?.partHolders), ...stamps() }, { merge: true });
       }),
-    }, navigator.onLine !== false);
+    }, fresh || navigator.onLine !== false);
   }
 
   /** Mark (or, with null, clear) a section's principal on this concert

@@ -16,7 +16,7 @@ import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
-import { seesPayroll, writesOrchestraLayer } from '../scopedRoles';
+import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import './member.css';
@@ -462,8 +462,8 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const me = useCurrentDirector();
   const may = writesOrchestraLayer(me), by = staffOwnerId(uid), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
   const layerFor = useMemo(() => (may ? () => ({ kind: 'o' as const, by, name }) : undefined), [may, by, name]);
-  // Who plays each part (#office-assign): the paid-roster levels, the only ones the rules let read and write it.
-  const assign = OfficeParts && seesPayroll(me) ? (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> : undefined;
+  // Who plays each part (#office-assign): the paid-roster levels and the Librarian, the ones the rules let write it.
+  const assign = OfficeParts && assignsParts(me) ? (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> : undefined;
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
