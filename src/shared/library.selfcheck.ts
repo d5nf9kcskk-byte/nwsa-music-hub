@@ -158,8 +158,14 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const store = read('../director/member/libraryStore.ts');
   check(/const Library = lazy\(\(\) => \(READS \? import\('\.\/Library'\) : /.test(app) && !/from '\.\/Library'/.test(app) && !/from '\.\/libraryStore'/.test(app),
     'the player page loads the library\'s code only when it shows it');
-  check(/const libraryOwner = preview \|\| !uid \|\| !READS \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
+  check(/const libraryOwner = preview \|\| !uid \|\| !READS \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{LIBRARY_SHOWN && libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
     'a player\'s library is theirs under their marks\' id, never in Musician view, and still there with no signal');
+  // Hidden from players since 2026-12-19 (Grant: "For now, hide my library from everyone's view."): one switch, off,
+  // gates the menu row and the section, and <Library is drawn nowhere else, so its chunk never loads.
+  check(/^const LIBRARY_SHOWN = false;$/m.test(app)
+    && /\{ id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' \}/.test(app)
+    && (app.match(/<Library /g) ?? []).length === 1 && /\{LIBRARY_SHOWN && libraryOwner && \(\s*<section aria-labelledby="m-library">[\s\S]{0,300}<Library /.test(app),
+    'My library is hidden from players: no menu row, no section, and its code never loads (LIBRARY_SHOWN)');
   check(/const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' \? lazy\(\(\) => import\('\.\/member\/LibraryButton'\)/.test(shell)
     && /\{__ORG_PERSONNEL__ && MusicianViewButton && me && /.test(shell) && /\{__ORG_PERSONNEL__ && LibraryButton && me \? \(\s*<><Suspense fallback=\{null\}><LibraryButton [^\n]* rail \/>/.test(shell) && /onOpen=\{\(\) => setMenuOpen\(false\)\} \/><\/Suspense><InstallAppButton \/>/.test(shell),
     'the office\'s library is a lazy row in the rail and the drawer, on a ternary of an existing child, so the school\'s build is unchanged');
