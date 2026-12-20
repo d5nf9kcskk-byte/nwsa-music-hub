@@ -792,7 +792,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); if \(!did && !isTouch\(\)\) downloadPart\(f\); return did; \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{saves && <Opt Icon=\{Download\} word="Save"[^\n]*onClick=\{\(\) => \{ closeSheet\(\); void hand\(savePart\); \}\} \/>\}/.test(reader),
+  && /\{!concert && !draw && saves && <button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -1655,9 +1655,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     const head = reader.slice(reader.indexOf('<header className="dir-part-reader-head"'), reader.indexOf('</header>'));
     const at = (needle: string) => head.indexOf(needle);
     check(at('className="dir-part-reader-close"') > 0 && at('className="dir-part-reader-close"') < at('className="dir-part-reader-title"') && at('className="dir-part-reader-title"') < at('className="dir-part-reader-acts"')
-      && at('dir-part-reader-markbtn') < at('<Bookmark size={18}') && at('<Bookmark size={18}') < at('<Ellipsis size={18}'),
-      'the top bar is the way out, then the piece and part, then Mark, Bookmarks and More, in that order');
-    check(/\{!concert && !draw && \(piecesOn \|\| /.test(head) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\}/.test(head)
+      && at('dir-part-reader-markbtn') < at('<Bookmark size={18}') && at('<Bookmark size={18}') < at('<Download size={18}')
+      && at('<Download size={18}') < at('<Printer size={18}') && at('<Printer size={18}') < at('<Ellipsis size={18}'),
+      'the top bar is the way out, then the piece and part, then Mark, Bookmarks, Save, Print and More, in that order');
+    check(/\{!concert && !draw && \(piecesOn \|\| /.test(head) && /\{!concert && !draw && saves && <button/.test(head) && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(head) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\}/.test(head)
       && /book && !concert \? \(piecesOn \? \(\s*<button type="button" className="dir-part-reader-now" aria-expanded=\{sheet === 'pieces'\}/.test(head)
       && /draw && !concert \? <>/.test(head) && /\{!concert && draw && <>/.test(head) && /\{!concert && !draw && WRITES && marks && ready && canUndo && /.test(head),
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
@@ -1666,13 +1667,13 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /\{!concert && draw && sheet === 'layers' && \(/.test(reader) && /<h3>Write on<\/h3>/.test(reader) && /<h3>Showing<\/h3>/.test(reader) && /<h3>This page<\/h3>/.test(reader)
       && /\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(\s*<div className="dir-part-reader-where"/.test(reader),
       'the writing bar names the layer the pen is on and a tap lists the layers (write on, showing, this page), while both choices and the standing line stay under it');
-    // More: copy (never view only), your marks, what was sent, concert mode.
+    // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print
+    // themselves are on the top bar (#reader-file-top; Grant, 2026-12-19), never in More.
     const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));
-    check(/\{!viewOnly && <>\s*<h3>Copy<\/h3>/.test(more) && /<h3>Your marks<\/h3>/.test(more) && /<h3>Sent marks<\/h3>/.test(more) && /\{doc && <>\s*<h3>Reading<\/h3>/.test(more) && /onClick=\{enterConcert\}/.test(more)
-      && /saves && <Opt Icon=\{Download\} word="Save"/.test(more.slice(more.indexOf('<h3>Copy</h3>'), more.indexOf('<h3>Your marks</h3>')))
-      && /word=\{printWord\}/.test(more.slice(more.indexOf('<h3>Copy</h3>'), more.indexOf('<h3>Your marks</h3>')))
-      && !/word="Save"|word=\{printWord\}/.test(more.slice(0, more.indexOf('<h3>Copy</h3>')) + more.slice(more.indexOf('<h3>Your marks</h3>'))),
-      'More holds Save and Print or Share (inside the not-view-only gate and nowhere else), your marks, what was sent, and Concert mode');
+    check(/\{!viewOnly && onPart && <>\s*<h3>\{saves \? `Save and \$\{printWord\}` : printWord\}<\/h3>\s*<div className="dir-part-reader-opts">\s*<Opt Icon=\{PenLine\} word="With marks"/.test(more)
+      && /<h3>Your marks<\/h3>/.test(more) && /<h3>Sent marks<\/h3>/.test(more) && /\{doc && <>\s*<h3>Reading<\/h3>/.test(more) && /onClick=\{enterConcert\}/.test(more)
+      && !/word="Save"|word=\{printWord\}|savePart|printOrShare/.test(more),
+      'More holds With marks (inside the not-view-only gate), your marks, what was sent, and Concert mode; Save and Print are on the top bar, not in More');
     // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
     check(/if \(!draw && !concert && !zoomed && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
@@ -2096,7 +2097,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
   check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
   check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
-    && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && <>\s*<h3>Copy<\/h3>/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
+    && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<h3>/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
+    && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 1
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),

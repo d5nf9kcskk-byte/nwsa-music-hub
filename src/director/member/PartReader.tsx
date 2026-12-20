@@ -51,7 +51,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * Back, Escape and Close all close it; Tab stays inside while it is open.
  *
  * The bars (#reader-top-bar, docs/reader-newzik-workflow.md): the top bar is the way out, the piece and part, then Mark,
- * Bookmarks and More; while marking it is the writing bar (the layer, the page arrows, Undo, Redo, Done). A tap on the
+ * Bookmarks, Save, Print (or Share) and More; while marking it is the writing bar (the layer, the page arrows, Undo, Redo, Done). A tap on the
  * middle of the page hides the top bar and the foot, and the page number opens a strip of pages.
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  *
@@ -2866,11 +2866,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label={scoreOn ? 'Hide the score' : `Show the score beside ${book ? 'this part' : 'the part'}`} title={scoreOn ? 'Hide the score' : 'The score beside your part, view only'}>
           <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
-        {/* More (#reader-more): the file (Save and Print or Share, with or without the marks), erased marks to bring back, what has
-            been sent on this part, and concert mode. */}
+        {/* Save and Print (or Share) on the top bar itself (#reader-file-top; Grant, 2026-12-19: "Put Print as a button at the very
+            top, taking it out of the ellipses menu. Same thing with the save button."). Never for a view-only score, never in
+            concert mode; Save only where Save can work (on a touch screen, the share sheet). */}
+        {!concert && !draw && saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void hand(savePart); }}
+          aria-label="Save this part" title="Save to this device, Files or forScore">
+          <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
+        </button>}
+        {!concert && !draw && !viewOnly && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void hand(printOrShare); }}
+          aria-label={printWord === 'Share' ? 'Share this part' : 'Print this part'} title={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'}>
+          {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
+        </button>}
+        {/* More (#reader-more): whether Save and Print carry the marks, erased marks to bring back, what has been sent on this
+            part, and concert mode. */}
         {!concert && !draw && <button className="dir-tool-btn" style={action} ref={changesBtn} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
-          aria-label={`More: ${!viewOnly && saves ? 'save, ' : ''}${!viewOnly ? `${printWord.toLowerCase()}, ` : ''}${WRITES && onPart ? 'erased marks, ' : ''}${anySends ? `changes sent${news ? `, ${news} new` : ''}, ` : ''}concert mode`}
-          title={`More: ${!viewOnly ? `${saves ? 'Save, ' : ''}${printWord}, ` : ''}${anySends ? 'what was sent, ' : ''}concert mode`}>
+          aria-label={`More: ${!viewOnly && onPart ? 'with or without marks, ' : ''}${WRITES && onPart ? 'erased marks, ' : ''}${anySends ? `changes sent${news ? `, ${news} new` : ''}, ` : ''}concert mode`}
+          title={`More: ${!viewOnly && onPart ? 'with or without marks, ' : ''}${anySends ? 'what was sent, ' : ''}concert mode`}>
           <Ellipsis size={18} aria-hidden /> <span className="dir-part-reader-word">More</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
         </div>
@@ -2878,13 +2889,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && sheet === 'file' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" role="group" aria-label="More">
-            {!viewOnly && <>
-              <h3>Copy</h3>
+            {!viewOnly && onPart && <>
+              <h3>{saves ? `Save and ${printWord}` : printWord}</h3>
               <div className="dir-part-reader-opts">
-                {saves && <Opt Icon={Download} word="Save" tip="Save to this device, Files or forScore" onClick={() => { closeSheet(); void hand(savePart); }} />}
-                <Opt Icon={printWord === 'Share' ? Share : Printer} word={printWord} tip={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'} onClick={() => { closeSheet(); void hand(printOrShare); }} />
-                {onPart && <Opt Icon={PenLine} word="With marks" on={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })}
-                  tip="With marks: Save and Print hand over this part with your marks and the shared marks on it. Off: the part as posted." />}
+                <Opt Icon={PenLine} word="With marks" on={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })}
+                  tip="With marks: Save and Print hand over this part with your marks and the shared marks on it. Off: the part as posted." />
               </div>
             </>}
             {WRITES && onPart && <>
