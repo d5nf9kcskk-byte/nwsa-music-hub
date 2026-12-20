@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Links to the player page (#player-links; Grant, 2026-12-20). Personnel
+  // orgs only, folded out of school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-20-player-links',
+    personnel: true,
+    date: '2026-12-20',
+    title: 'Link players straight to their own page',
+    audience: 'staff' as const,
+    expires: '2027-01-19',
+    bullets: [
+      'Insert link now has a Player page group: Next rehearsal, Coming up, My parts, Messages, Requests, Contract and pay and Help. A player who taps one lands on that part of their own page.',
+      'A link to Repertoire or to one piece takes a player to My parts, with that piece opened. Links already posted work the same way.',
+    ],
+  }] : []),
   // Text boxes grow (#grow-boxes; Grant, 2026-12-19). Both orgs, both surfaces.
   {
     id: '2026-12-19-grow-boxes',

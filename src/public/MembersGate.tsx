@@ -9,6 +9,7 @@ import { db } from '../director/firebase';
 import { directorEmailId } from '../director/hooks/useDirectors';
 import { PRIVACY_PATH } from '../shared/passwordSetupLink';
 import PlayerPrivacy from './PlayerPrivacy';
+import { playerLinkFor } from '../shared/playerLinks';
 
 /**
  * Members-only public site (#members-gate), personnel builds only: main.tsx
@@ -34,19 +35,30 @@ export default function MembersGate({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(auth ? undefined : null);
   // The uid the server said has no entry, so a later sign-in starts clean.
   const [unlistedUid, setUnlistedUid] = useState('');
+  // The uid the server said is a player's entry (#player-links).
+  const [playerUid, setPlayerUid] = useState('');
   useEffect(() => (auth ? onAuthStateChanged(auth, setUser) : undefined), []);
   const { pathname } = useLocation();
   useEffect(() => {
     if (!user || !db) return;
     let live = true;
     getDocFromServer(doc(db, 'directors', directorEmailId(user.email ?? '')))
-      .then(snap => { if (live && !snap.exists()) setUnlistedUid(user.uid); })
+      .then(snap => {
+        if (!live) return;
+        if (!snap.exists()) setUnlistedUid(user.uid);
+        else if (JSON.stringify(snap.get('roles')) === '["member"]') setPlayerUid(user.uid);
+      })
       .catch((err: { code?: string }) => { if (live && err.code === 'permission-denied') setUnlistedUid(user.uid); });
     return () => { live = false; };
   }, [user]);
 
   if (pathname === `/${PRIVACY_PATH}`) return <PlayerPrivacy />;
   if (user === undefined) return null; // auth still resolving: a blink, not a redirect
+  // A player who opens Repertoire or a piece (an office post's link) lands on
+  // their own My parts (#player-links); signed out, the sign-in keeps the
+  // place. Staff, and a player while the server has not answered, stay.
+  const mine = playerLinkFor(pathname);
+  if (mine && (!user || playerUid === user.uid)) return <Navigate to={mine} replace />;
   if (user && unlistedUid !== user.uid) return <>{children}</>;
   return <Navigate to="/director" replace />;
 }
