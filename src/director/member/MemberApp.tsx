@@ -1149,11 +1149,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             </ul>}
             {/* A principal chooses who plays each chair of their section here (#principal-assign): this concert's desk in its card. */}
             <SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)} when={deskWhen} onSave={assignChair} />
-            {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire. */}
-            {piece.notes?.trim() && (
-              <div className="dir-member-piece-notes"><ClampedText lines={2} moreLabel="More" lessLabel="Less"><NotesText text={piece.notes} /></ClampedText></div>
-            )}
-            {!preview && <ShareButton url={shareUrl(`/piece/${piece.id}`)} title={piece.title} />}
+            {/* Nothing under the parts but what a player plays from (Grant, 2026-12-19: "No one needs to know any of that
+                stuff"): no piece notes and no Share here. The notes stay on the piece's public page. */}
           </div>
         </details>
       </li>

@@ -69,7 +69,6 @@
   @media (prefers-reduced-motion: reduce) { .dir-member-piece-go { transition: none; } }
   .dir-member-piece-body { padding: 0 0 12px 36px; }
   .dir-member-piece-body > .dir-line-list { margin-top: 0; }
-  .dir-member-piece-body > .dir-member-piece-notes { margin-top: 8px; }
 
   /* The same rows on the Next call and stage cards, under the book button. */
   .dir-member-card-pieces { margin-top: 10px; }

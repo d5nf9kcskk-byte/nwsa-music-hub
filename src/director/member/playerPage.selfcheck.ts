@@ -369,14 +369,18 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
     'the concertmaster toggle clears anyone else and marks this player in one batch');
 }
 
-// ── A piece's notes for players (bowings, cuts) under it in My parts ──
-check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes"><ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{piece\.notes\} \/><\/ClampedText><\/div>/.test(app)
-  && /\.dir-member-piece-notes \{ flex-basis: 100%;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
-  'a piece\'s notes show under it, the row\'s full width, two lines then More');
+// ── An open piece holds only what a player plays from (Grant, 2026-12-19: "No one needs to know any of that stuff"):
+// its parts, the score, "Also on", why there is no part, and a principal's chairs. No piece notes and no Share there. ──
+{
+  const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
+  check(row.length > 0 && !/piece\.notes|dir-member-piece-notes|NotesText|ClampedText|ShareButton/.test(row)
+    && !/dir-member-piece-notes/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8') + readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8')),
+    'an open piece shows no piece notes and no Share button, only what the player plays from');
+}
 {
   const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
-  check(/\{__ORG_PERSONNEL__ \? 'Notes for players' : 'Director notes'\}/.test(rep) && /Anyone with the link can read these\. Players see them under the piece in My parts\./.test(rep),
-    'the Repertoire form tells a personnel org where players read the notes; the school\'s words stay');
+  check(/\{__ORG_PERSONNEL__ \? 'Notes for players' : 'Director notes'\}/.test(rep) && /Anyone with the link can read these on the piece's page\. The player page does not show them\./.test(rep),
+    'the Repertoire form tells a personnel org the player page does not show the notes; the school\'s words stay');
 }
 
 // ── The office's Event form and piece form (#office-guards), personnel orgs
@@ -2155,7 +2159,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // in the staff Player view.
 {
   const shares = [...app.matchAll(/<ShareButton url=\{shareUrl\(`([^`]*)`\)\}/g)].map(m => m[1]);
-  check(shares.length === 4 && shares.every(u => /^\/(event|piece)\/\$\{[\w.]+\.id\}$|^\/announcements#ann-\$\{a\.id\}$/.test(u)),
+  check(shares.length === 3 && shares.every(u => /^\/(event|piece)\/\$\{[\w.]+\.id\}$|^\/announcements#ann-\$\{a\.id\}$/.test(u)),
     `the player page shares only /event, /piece and /announcements#ann- addresses (found ${JSON.stringify(shares)})`);
   check((app.match(/<ShareButton /g) ?? []).length === shares.length, 'every ShareButton on the player page goes through shareUrl');
   check(app.split('\n').filter(l => l.includes('<ShareButton ')).every(l => l.includes('!preview &&')),
@@ -2209,7 +2213,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the chair control reads memberHome\'s own desks and is never in the staff Player view');
   const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
   check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
-    && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
+    && row.indexOf('<SectionChairs') < row.indexOf('</details>') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
     'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
   check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)/.test(app),
     'a concert\'s card passes its own concert to each piece row');

@@ -388,10 +388,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
 .dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
-/* A piece's notes for players under it in My parts, and why it has no part. */
-.dir-member-piece-notes { flex-basis: 100%; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
-/* "More" under a long note: a finger's width, not the word's. */
-.dir-member-piece-notes > .clamped-text-toggle { min-width: 44px; min-height: 44px; }
+/* Why a piece in My parts has no part. */
 .dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
 /* A principal's section chairs under a piece (#principal-assign): one fold per concert they lead it on. */
 .dir-member-section-chairs { flex-basis: 100%; width: 100%; margin-top: 8px; }
