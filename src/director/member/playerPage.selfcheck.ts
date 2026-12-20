@@ -21,7 +21,7 @@ import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
-  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
+  feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -244,26 +244,40 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
-    && /<BookButton words=\{words\} rows=\{rows\} busy=\{busy\} onOpen=\{onOpen\} \/>/.test(books) && /aria-label="On this device"/.test(books) && /\{p\.tacet \? <span>\{TACET_ROW\}<\/span>/.test(books),
-    'one button opens a whole book everywhere (the stage card\'s look), and the card lists its contents with what this device keeps');
-  check(/<button type="button" className="dir-member-book-row" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>/.test(books)
-    && /starts\.push\(book\.getPageCount\(\) \+ 1\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8'))
+    && !/export function BookCard|dir-member-book-row/.test(books),
+    'one button opens a whole book everywhere (the stage card\'s look); the old book card with its own contents list is gone (My parts lists the pieces itself)');
+  check(/starts\.push\(book\.getPageCount\(\) \+ 1\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8'))
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
-    'every piece in the book\'s list is a button that opens the book at that piece (Grant, 2026-12-19: tapping it did nothing)');
+    'a book opened at a piece starts at that piece\'s first page (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   check(/<li key=\{p\.key\}><button type="button" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>\{p\.name\}<\/button><\/li>/.test(books)
     && /<BookPreview rows=\{rows\} busy=\{busy\}\s*onOpen=\{\(el, from\) => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next', undefined, from\); \}\} \/>/.test(page)
     && /<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{\(el, from\) => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el, 'book', undefined, from\); \}\} \/>/.test(page),
-    'every piece named under the Next call card\'s and the stage card\'s book button opens the book at that piece, as My parts does (Grant, 2026-12-19)');
+    'every piece named under the Next call card\'s and the stage card\'s book button opens the book at that piece (Grant, 2026-12-19)');
   const bookCss = readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8');
   check(/\.dir-member-book-preview button \{[^}]*min-height: 32px;[^}]*color: var\(--dir-text\);[^}]*text-decoration: underline;[^}]*overflow-wrap: anywhere;/.test(bookCss)
     && /\.dir-member-book-preview \{[^}]*flex-wrap: wrap;[^}]*color: var\(--dir-text-muted\);/.test(bookCss),
     'the names under a book button look tappable (underlined, a 32px target), wrap at any width, and take the card\'s text and muted colours, the stage\'s ink and muted pairs measured below');
-  const parts = page.slice(page.search(/<h[23] id="m-parts">/)); // h3 inside the Music group (#player-groups)
-  check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
-    && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
-    && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
-    'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
+  // My parts is ONE list per concert (Grant, 2026-12-19: "Just put it all under the concert order... Put that button at the top of that list").
+  const parts = page.slice(page.search(/<h[23] id="m-parts">/), page.search(/<h[23] id="m-library">/)); // h3 inside the Music group (#player-groups)
+  const at = (x: string) => parts.indexOf(x);
+  check(at('{music.sections.map(({ concert, list, book, before }) => (') > 0
+    && at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)}') > at('{music.sections.map(')
+    && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
+    && at('{before.map(o => orderButton(o))}') > at('{book && concertDownload(concert, book.parts, true)}')
+    && at('<ol className="dir-member-pieces"') > at('{before.map(o => orderButton(o))}')
+    && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\)\)\)\}/.test(parts)
+    && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
+    && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
+    && /words=\{\{ \.\.\.bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\), open: `\$\{call\.title \|\| call\.type \|\| 'Rehearsal'\}, \$\{shortDay\(call\.date\)\}` \}\}/.test(page)
+    && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
+    'My parts is one list per concert: its whole book at the top, a rehearsal\'s order (named for the rehearsal) under it, then every program piece in concert order; no second list, no Program card');
+  // Where a rehearsal's order goes, and which row carries a piece's address (a request finds the first).
+  check(/for \(const o of orders\) \(sections\.find\(x => x\.concert\.date >= o\.call\.date\)\?\.before \?\? looseOrders\)\.push\(o\);/.test(page)
+    && /const other = myParts\.filter\(x => !onProgram\.has\(x\.piece\.id\)\);/.test(page)
+    && /const place = \(key: string, id: string\) => \{ if \(!seen\.has\(id\)\) \{ seen\.add\(id\); rowIds\.set\(key, pieceRowId\(id\)\); \} \};/.test(page)
+    && /at\.querySelector\('details'\)\?\.setAttribute\('open', ''\);/.test(page),
+    'a rehearsal\'s order sits at the top of the first concert on or after it (else under Other music), music on no concert comes after, and a piece\'s first row is the one a request opens');
   // The Program's pieces open the same book at the piece (Grant, 2026-12-19), matched by piece id, never by title.
   const program = [
     { id: 'cd', title: 'Candide', composer: 'Bernstein' },
@@ -275,12 +289,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const book = partBookEntries(program, new Map([['cd', ['Flute 2']], ['s5', ['Flute 2', 'Piccolo']], ['cd2', ['Flute 2']]]));
   check(bookStart(book, 'cd') === 0 && bookStart(book, 's5') === 2 && bookStart(book, 'cd2') === 4
     && bookStart(book, 'ad') === undefined && bookStart(book, 'np') === undefined && bookStart([], 'cd') === undefined,
-    'a Program piece opens its concert\'s book at its first part (a double at the first of the two, two pieces of one title each at its own); a tacet, a piece with no part of theirs and no book open nothing');
-  const prog = page.slice(page.search(/<h[23] id="m-program">/));
-  check(/const book = books\.find\(b => b\.concert\.id === concert\.id\);/.test(prog) && /const from = book \? bookStart\(book\.parts, p\.id\) : undefined;/.test(prog)
-    && /\{book && from !== undefined \? \(\s*<button type="button" className="dir-member-program-open" disabled=\{opening === `book:\$\{concert\.id\}`\}\s*onClick=\{e => \{ void openBook\(concert, book\.parts, 'program', e\.currentTarget, 'book', undefined, from\); \}\}>/.test(prog)
-    && /\) : <div className="dir-member-row-title">\{p\.title\}<\/div>\}/.test(prog) && /\{errorLine\('program'\)\}/.test(prog),
-    'each Program piece whose part is up is a button that opens that concert\'s book at it; a piece with nothing to open stays plain words');
+    'a piece opens its concert\'s book at its first part (a double at the first of the two, two pieces of one title each at its own); a tacet, a piece with no part of theirs and no book open nothing');
 }
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
@@ -330,20 +339,20 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
     check(asked({ person: flute2, partChanges: [{ eventId: 'k1', pieceId: 'w', label: 'Oboe 1', mine: true }] }, w('Flute 1', 'Oboe 1')) === 'parts', 'a part change handing them Oboe 1 gives it');
     check(asked({ person: flute2, partChanges: [{ eventId: 'k1', pieceId: 'w', label: 'Flute 2', mine: false }] }, w('Flute 1', 'Flute 2')) === 'notYours', 'a part change taking their Flute 2 away leaves no part for their chair');
   }
-  const words = [...Object.values(PIECE_WORDS), ...Object.values(PROGRAM_CHIP)].join(' ');
+  const words = [...Object.values(PIECE_WORDS), ...Object.values(PIECE_MARK)].join(' ');
   check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
   check(/\.filter\(x => x\.parts\.length \|\| x\.scores\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
     'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
-  check(/const state = pieceState\(piece, playing\(parts\)\.length\);/.test(app)
+  check(/const mine = playing\(parts\);\s*const state = pieceState\(piece, mine\.length\);/.test(app)
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
   check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <ul className="dir-line-list">/.test(app), 'the parts list shows only when there are parts (or a score to study)');
-  check(/const state = pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\);/.test(app) && /\) : <span style=\{quietChip\}>\{PROGRAM_CHIP\[state\]\}<\/span>\}/.test(app),
-    'the Program card gives the same three answers, per concert');
-  check(/\{state === 'notYours' \? \(\s*<a href="#m-office" className="dir-member-chip-link" style=\{\{ \.\.\.quietChip, color: 'var\(--dir-blue-text\)' \}\} aria-label=\{`\$\{PROGRAM_CHIP\.notYours\}: ask the office in Messages`\}\s*onClick=\{e => jump\(e, 'm-office'\)\}>\{PROGRAM_CHIP\.notYours\}<ChevronRight size=\{14\} aria-hidden \/><\/a>/.test(app)
-    && /\.dir-member-chip-link \{ display: inline-flex; align-items: center; gap: 2px; min-height: 28px;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
-    'in Program, "No part for your chair" is a link (28px tall) to the office thread, as My parts\' line is; the other two chips stay words');
+  // The folded row says the same answer in a word, and whether this phone holds the part (the checked list's word only).
+  check(/\{state !== 'parts' \? <span className="dir-line-tag">\{PIECE_MARK\[state\]\}<\/span>/.test(app)
+    && /const kept = mine\.map\(keptState\);/.test(app) && /: kept\.every\(k => k === 'saved'\) \? <span className="dir-line-tag"/.test(app)
+    && /const keptByPath = new Map\(saved\.map\(p => \[p\.path, p\]\)\);/.test(app),
+    'a piece\'s folded row gives the same answers in a word, and "On this device" only when every part of theirs is a checked, current copy');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
   const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
@@ -620,10 +629,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Music, Office, Contract and pay, This phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', 'aria-labelledby="m-news"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, To do, Home Screen steps, Coming up; Music (My parts, Program, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', 'aria-labelledby="m-news"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-calls,m-parts,m-program,m-library,m-news,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-calls,m-parts,m-library,m-news,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
   check(/\{ id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after\.length > 0, group: '' \}/.test(app) && /\{after\.length > 0 && \(\s*<section className="dir-member-calls" aria-labelledby="m-calls">/.test(app),
     'Coming up is in the menu exactly when its section shows');
   check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0, group: 'Office' \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
@@ -638,7 +647,7 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
   // panels in it one heading level down, and the menu grouped the same way.
   const sheetG = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   check(['g-music', 'g-office', 'g-phone'].every(id => app.includes(`<h2 className="dir-member-group-title" id="${id}">`))
-    && ['m-parts', 'm-program', 'm-library', 'm-news', 'm-forms'].every(id => app.includes(`<h3 id="${id}">`))
+    && ['m-parts', 'm-library', 'm-news', 'm-forms'].every(id => app.includes(`<h3 id="${id}">`))
     && /<h3 id="m-requests">/.test(readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8'))
     && /<h3 id="m-alerts">/.test(readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'))
     && /<h3 id="m-office">/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')),
@@ -1203,8 +1212,8 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   && /\{missing > 0 && !run && homeFirst && \(/.test(app) && /put the Hub on your Home Screen first and download there/.test(app)
   && /\{stageBook && concertDownload\(stageBook\.concert, stageBook\.parts, false\)\}/.test(app)
   && /\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(app)
-  && /\{concertDownload\(concert, parts, true\)\}/.test(app),
-  'the button sits on the Next call card, the stage card and each concert\'s row, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
+  && /\{book && concertDownload\(concert, book\.parts, true\)\}/.test(app) && /\{concertDownload\(call, parts, false\)\}/.test(app),
+  'the button sits on the Next call card, the stage card, each concert in My parts and a rehearsal order under it, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
 {
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
@@ -1939,7 +1948,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(head.length > 0 && !head.includes('takeBack') && /\{r\.status === 'pending' && !preview && \(\s*<button className="dir-tool-btn"[^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(reqSrc),
     'no button inside a button: Withdraw stays below the title line');
   check(/rows=\{myParts\} onOpen=\{openRequest\} opening=\{opening\} openingWord=\{openingLabel\(progress\)\} partError=\{errorLine\('requests'\)\}/.test(app)
-    && /<div key=\{piece\.id\} id=\{pieceRowId\(piece\.id\)\} className="dir-member-row">/.test(app)
+    && /<li key=\{piece\.id\} id=\{id\} className="dir-member-piece">/.test(app)
     && /if \(to\.to === 'part' && row\?\.parts\.length === 1\) \{ void openPart\(row\.parts\[0\], row\.piece\.title, 'requests', el\); return; \}/.test(app)
     && /showRow\(pieceRowId\(to\.pieceId\)\);/.test(app),
     'the page opens the one part as My parts does, or scrolls to the piece\'s row, and says why a part did not open under Requests');
@@ -2137,7 +2146,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // in the staff Player view.
 {
   const shares = [...app.matchAll(/<ShareButton url=\{shareUrl\(`([^`]*)`\)\}/g)].map(m => m[1]);
-  check(shares.length === 5 && shares.every(u => /^\/(event|piece)\/\$\{[\w.]+\.id\}$|^\/announcements#ann-\$\{a\.id\}$/.test(u)),
+  check(shares.length === 4 && shares.every(u => /^\/(event|piece)\/\$\{[\w.]+\.id\}$|^\/announcements#ann-\$\{a\.id\}$/.test(u)),
     `the player page shares only /event, /piece and /announcements#ann- addresses (found ${JSON.stringify(shares)})`);
   check((app.match(/<ShareButton /g) ?? []).length === shares.length, 'every ShareButton on the player page goes through shareUrl');
   check(app.split('\n').filter(l => l.includes('<ShareButton ')).every(l => l.includes('!preview &&')),
