@@ -92,6 +92,11 @@ export interface MemberView {
    *  that mark, so the call can say "Time off approved". Absent from a
    *  function deployed before it: read it as `[]`. */
   excused?: string[];
+  /** A principal's own section on the concerts they lead (#principal-assign,
+   *  src/shared/sectionLead.ts): who that concert seats in it and its part
+   *  changes there. memberHome adds it; memberView never does, so the staff
+   *  Player view has none. Absent: not a principal, or an older function. */
+  sections?: import('./sectionLead.ts').MemberSection[];
 }
 
 /** A player's seats on one concert, from their own view: the roster row (moved

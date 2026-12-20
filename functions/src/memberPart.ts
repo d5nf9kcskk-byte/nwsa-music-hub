@@ -15,11 +15,14 @@
  */
 import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
-import { callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
-import { calledIds, withPodium } from '../../src/director/personnel/personnelOrder.ts';
+import { MEMBER_CONTRACT_STATUSES, callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
+import { sectionChairs, sectionChange, sectionDesks, type MemberSection } from '../../src/shared/sectionLead.ts';
+import { applyPartChange } from '../../src/director/personnel/partAssignment.ts';
+import { playerEnded } from './memberToken.ts';
+import { calledIds, playersCalled, withPodium } from '../../src/director/personnel/personnelOrder.ts';
 import { displayName } from '../../src/shared/personName.ts';
 import { partRights, rightsBlock } from '../../src/shared/partRights.ts';
-import type { CalendarEvent, Contract } from '../../src/director/types.ts';
+import type { CalendarEvent, Contract, PartHolder } from '../../src/director/types.ts';
 
 export const MAX_PART_BYTES = 9 * 1024 * 1024;
 const TOO_LARGE = 'That part is too large to send. Tell the office.';
@@ -196,4 +199,72 @@ export async function grantSectionWriter(
     ref.collection('pages').doc(`s0_${personnelId}`).set({ kind: 's', by: personnelId, page: 0, name }, { merge: true }),
   ]);
   return { status: 200, writer: true };
+}
+
+/**
+ * A principal's section desks (#principal-assign, src/shared/sectionLead.ts):
+ * for each concert they lead and are called to, still to come, who that
+ * concert seats in their section and its part changes there. memberHome adds
+ * them to the view; the `{ assign }` op reads them again to check a change.
+ * Reads nothing more unless a principal mark names this player.
+ */
+export async function principalDesks(
+  db: Firestore, personnelId: string, concerts: { id: string; get(field: string): unknown; data(): DocumentData | undefined }[], clock: { today: string; now: string },
+): Promise<MemberSection[]> {
+  const leads = concerts.filter(d => (Array.isArray(d.get('principals')) ? d.get('principals') as { personnelId?: unknown }[] : [])
+    .some(x => x?.personnelId === personnelId));
+  if (!leads.length) return [];
+  const { today, now } = clock;
+  const [contracts, events] = await Promise.all([
+    // ponytail: every live contract (a season is a few hundred), as the call's own message reach reads them.
+    db.collection('contracts').where('status', 'in', [...MEMBER_CONTRACT_STATUSES]).get(),
+    db.collection('events').where('date', '>=', today).where('date', '<=', callsUntil(today)).get(),
+  ]);
+  const evs = events.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
+  const shows = leads.map(c => ({ c, e: evs.find(e => e.id === c.id) }))
+    .filter((x): x is { c: typeof x.c; e: CalendarEvent } => !!x.e && x.e.type === 'Concert' && x.e.status !== 'Cancelled' && !isOver(x.e, today, now));
+  if (!shows.length) return [];
+  const all = contracts.docs.map(d => d.data());
+  const called = new Map(shows.map(({ e }) => [e.id, playersCalled(all, e, evs)]));
+  const ids = [...new Set([...called.values()].flatMap(s => [...s]))].filter(x => !!x && !x.includes('/'));
+  const rows = (ids.length ? await db.getAll(...ids.map(x => db.doc(`personnel/${x}`))) : [])
+    .filter(d => d.exists && !playerEnded(d.data())).map(d => ({ id: d.id, data: d.data() ?? {} }));
+  // An archived player is on no section (#roster-ended): only the rows still active count as called.
+  const active = new Set(rows.map(r => r.id));
+  return sectionDesks(personnelId, shows.map(({ c }) => ({ id: c.id, data: c.data() ?? {} })), rows,
+    id => new Set([...(called.get(id) ?? [])].filter(x => active.has(x))));
+}
+
+export type AssignAnswer = { status: 200 } | { status: 400 | 403 | 404 | 409; message: string };
+
+/**
+ * `{ assign: { eventId, pieceId, label, ids } }` (#principal-assign): a
+ * principal sets who plays one chair of their section's parts on a concert
+ * they lead, as the office does on Personnel > a concert > Parts. Checked on
+ * this server's own read (principalDesks, sectionChange), then saved as ONE
+ * chair in a transaction on the list as stored (applyPartChange, #326), so it
+ * never writes over another chair or another editor's change. `ids: null` is
+ * back to the usual players.
+ */
+export async function assignChair(db: Firestore, personnelId: string, body: unknown, clock: { today: string; now: string }): Promise<AssignAnswer> {
+  const a = (body && typeof body === 'object' ? body : {}) as { eventId?: unknown; pieceId?: unknown; label?: unknown; ids?: unknown };
+  const ok = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 200 && !v.includes('/') && !/^__.*__$/.test(v) && v !== '.' && v !== '..';
+  if (!ok(a.eventId) || !ok(a.pieceId) || typeof a.label !== 'string' || a.label.length > 200) return { status: 400, message: 'Which chair?' };
+  const ref = db.doc(`concertPersonnel/${a.eventId}`);
+  const [concert, event, piece] = await Promise.all([ref.get(), db.doc(`events/${a.eventId}`).get(), db.doc(`repertoire/${a.pieceId}`).get()]);
+  if (!concert.exists || !event.exists || !piece.exists) return { status: 404, message: 'That concert or piece is not in the Hub any more.' };
+  const desk = (await principalDesks(db, personnelId, [concert], clock)).find(d => sectionChairs(d.section, piece.get('memberParts') as { label: string }[] ?? []).some(x => x.chair === a.label));
+  const checked = sectionChange(desk, { id: piece.id, eventIds: piece.get('eventIds'), memberParts: piece.get('memberParts') },
+    { id: event.id, pieceIds: event.get('pieceIds') }, a.label, a.ids);
+  if ('refused' in checked) return { status: 403, message: checked.refused };
+  const { file, ...c } = checked.change;
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const stored = (Array.isArray(snap.get('partHolders')) ? snap.get('partHolders') : []) as PartHolder[];
+    // A change for the whole file governs a chair with none of its own: store even the usual set, or the chair would fall back to it.
+    const book = c.label !== file && !stored.some(h => h.pieceId === c.pieceId && h.label === c.label) && stored.some(h => h.pieceId === c.pieceId && h.label === file);
+    const change = book ? { ...c, ids: c.ids ?? c.usualIds, usualIds: null } : c;
+    tx.set(ref, { partHolders: applyPartChange(stored, change) }, { merge: true });
+  });
+  return { status: 200 };
 }

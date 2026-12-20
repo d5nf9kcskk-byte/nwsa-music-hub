@@ -266,7 +266,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
     && at('{before.map(o => orderButton(o))}') > at('{book && concertDownload(concert, book.parts, true)}')
     && at('<ol className="dir-member-pieces"') > at('{before.map(o => orderButton(o))}')
-    && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\)\)\)\}/.test(parts)
+    && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)\)\}/.test(parts)
     && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
     && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
     && /words=\{\{ \.\.\.bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\), open: `\$\{call\.title \|\| call\.type \|\| 'Rehearsal'\}, \$\{shortDay\(call\.date\)\}` \}\}/.test(page)
@@ -2190,6 +2190,27 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the Display menu holds appearance, season and colors, and joins the overlay stack');
   check(/\.dir-header \.dir-logo-chip \{[^}]*justify-content: center/.test(css) && /width: 44px; height: 44px/.test(css),
     'the header mark is centred in its 44px tile');
+}
+
+// ── A principal assigns their section's chairs on the page (#principal-assign) ──
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const chairs = readFileSync(new URL('./SectionChairs.tsx', import.meta.url), 'utf8');
+  check(/const desksFor = useCallback\(\(piece: RepertoirePiece\) => \(preview \? \[\] : \(view\?\.sections \?\? \[\]\)/.test(app),
+    'the chair control reads memberHome\'s own desks and is never in the staff Player view');
+  const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
+  check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
+    && row.indexOf('<SectionChairs') < row.indexOf('dir-member-piece-notes') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
+    'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
+  check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)/.test(app),
+    'a concert\'s card passes its own concert to each piece row');
+  check(/body: JSON\.stringify\(\{ assign: \{ eventId, pieceId, label, ids \} \}\)/.test(app) && /endpoint\('memberPart'\)/.test(app.slice(app.indexOf('const assignChair'))),
+    'a change is asked of the Hub (memberPart { assign }), which checks it; the page writes nothing itself');
+  check(/className="tick"/.test(chairs) && !/[—]/.test(chairs) && /Back to the usual/.test(chairs) && /The office sees every change/.test(chairs),
+    'its boxes are the one tick box, it can put a chair back, it says the office sees it, and it has no em dash');
+  const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
+  check(/A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts\. They can choose who plays each part\./.test(privacy),
+    'the players\' privacy page says a principal sees their section\'s names and chairs and may choose who plays each part');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

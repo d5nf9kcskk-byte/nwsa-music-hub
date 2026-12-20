@@ -4,6 +4,7 @@
  */
 import { contractLabel, contractNotice, contractReadyLine, isSectionBook, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS, sectionWriterUntil } from './memberView.ts';
 import { namesInstrument } from './instrumentName.ts';
+import { MEMBER_SECTION_HOLDER_KEYS, MEMBER_SECTION_KEYS, MEMBER_SECTION_PLAYER_KEYS, chairHolders, sectionChairs, sectionChange, sectionDesks } from './sectionLead.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -711,6 +712,70 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(until(cm, 'Viola', []) === null && until(null, 'Viola') === null, 'no call, or no view: nothing');
   check(until(cm, 'Viola', [{ id: 'e1', type: 'Concert', pieceIds: ['nyc'] }]) === null && until(cm, 'Viola', [show('e1', 'soon')]) === null, 'a call with no real date names no day, so no writer');
   check(sectionWriterUntil(cm, piece, calls, 'members/parts/other/Viola.pdf') === null && sectionWriterUntil(cm, piece, calls, 'members/parts/nyc/../nyc/Viola.pdf') === null, 'only a posted part of this piece');
+}
+
+// ── A principal's section desk (#principal-assign, sectionLead.ts) ──
+// What memberHome adds for a principal, and only for the section they lead on
+// that concert: section mates' first-name-first names and chairs, and the
+// concert's changes on the section's books. A change naming someone from
+// another section carries a count, never their id.
+{
+  const roster = [
+    { id: 'a', data: { name: 'Khoury, Rania', section: 'Flute', seat: 1, notes: 'secret', instrument: 'Flute' } },
+    { id: 'b', data: { name: 'Kowalczyk, Dominik', section: 'Flute', seat: 2 } },
+    { id: 'p', data: { name: 'Ruiz, Ana', section: 'Oboe', seat: 1 } },
+    { id: 'q', data: { name: 'Novak, Ida', section: 'Clarinet', seat: 1 } },
+  ];
+  const concert = {
+    principals: [{ section: 'Flute', personnelId: 'b' }, { section: 'Oboe', personnelId: 'p' }],
+    // The clarinetist doubles in the flute section on this concert: a section player there too.
+    doubles: [{ personnelId: 'q', section: 'Flute', seat: 3 }],
+    partHolders: [
+      { pieceId: 'pc', label: 'Flute 2', personnelIds: ['a', 'p'] },
+      { pieceId: 'pc', label: 'Oboe 1', personnelIds: ['p'] },
+    ],
+    saidYes: ['a', 'b'],
+  };
+  const called = new Set(['a', 'b', 'p', 'q']);
+  const desks = sectionDesks('b', [{ id: 'e1', data: concert }], roster, () => called);
+  const [d] = desks;
+  check(desks.length === 1 && d.eventId === 'e1' && d.section === 'Flute', 'the flute principal gets the flute desk and no other');
+  check(d.players.map(x => `${x.id}:${x.name}:${x.seat}`).join() === 'b:Dominik Kowalczyk:1,a:Rania Khoury:2,q:Ida Novak:3',
+    `section players by chair, first name first, a doubler there included (${JSON.stringify(d.players)})`);
+  check(d.holders.length === 1 && d.holders[0].label === 'Flute 2' && d.holders[0].personnelIds.join() === 'a' && d.holders[0].others === 1,
+    'a change on a flute book names the flutists; the oboist on it is a count, never an id');
+  check(Object.keys(d).every(k => (MEMBER_SECTION_KEYS as readonly string[]).includes(k))
+    && d.players.every(x => Object.keys(x).every(k => (MEMBER_SECTION_PLAYER_KEYS as readonly string[]).includes(k)))
+    && d.holders.every(x => Object.keys(x).every(k => (MEMBER_SECTION_HOLDER_KEYS as readonly string[]).includes(k))),
+    'every key of the desk is allowlisted');
+  check(MEMBER_SECTION_PLAYER_KEYS.join() === 'id,name,seat' && !JSON.stringify(desks).includes('secret') && !JSON.stringify(desks).includes('saidYes'),
+    'a section mate is an id, a name and a chair: never notes, contact or anything else of the concert\'s record');
+  check(sectionDesks('a', [{ id: 'e1', data: concert }], roster, () => called).length === 0, 'a player who leads nothing gets no desk');
+  check(sectionDesks('b', [{ id: 'e1', data: concert }], roster, () => new Set(['a'])).length === 0, 'a principal not called to the concert gets no desk');
+  check(sectionDesks('b', [{ id: 'e1', data: concert }], roster, () => new Set(['b', 'q'])).flatMap(x => x.players.map(y => y.id)).join() === 'b,q',
+    'a player the concert does not call is no section player');
+  check(memberView('b', roster[1].data, {}, [], [], [{ id: 'e1', data: concert }], roster).sections === undefined,
+    'memberView itself never adds a desk, so the staff Player view has none');
+  // Chairs of the section, by file: "Flute 1-2" is two chairs; never a score, never another section's book.
+  check(sectionChairs('Flute', [{ label: 'Score', role: 'score' }, { label: 'Flute 1-2' }, { label: 'Piccolo' }, { label: 'Oboe 1' }]).map(x => `${x.file}>${x.chair}`).join() === 'Flute 1-2>Flute 1,Flute 1-2>Flute 2',
+    'the section\'s chairs are each chair of its own books only');
+  check(chairHolders(d, 'pc', 'Flute 1', 'Flute 1').ids.join() === 'b' && !chairHolders(d, 'pc', 'Flute 1', 'Flute 1').changed,
+    'with no change the chair goes to its usual player, the principal in chair 1');
+  check(chairHolders(d, 'pc', 'Flute 2', 'Flute 2').ids.join() === 'a' && chairHolders(d, 'pc', 'Flute 2', 'Flute 2').changed, 'a stored change shows as changed');
+  check(!chairHolders({ ...d, holders: [{ pieceId: 'pc', label: 'Flute 1', personnelIds: ['b'] }] }, 'pc', 'Flute 1', 'Flute 1').changed,
+    'a stored change that names the usual player again is no change, as on the office\'s sheet');
+  const piece = { id: 'pc', eventIds: ['e1'], memberParts: [{ label: 'Flute 1-2' }, { label: 'Oboe 1' }] };
+  const ok = sectionChange(d, piece, { id: 'e1' }, 'Flute 2', ['q', 'q']);
+  check('change' in ok && ok.change.ids?.join() === 'q' && ok.change.usualIds.join() === 'a' && ok.change.file === 'Flute 1-2',
+    'a change names each player once, with the section\'s usual players for the office\'s one-chair save');
+  for (const [why, r] of [
+    ['another section\'s chair', sectionChange(d, piece, { id: 'e1' }, 'Oboe 1', ['b'])],
+    ['a player not in the section', sectionChange(d, piece, { id: 'e1' }, 'Flute 2', ['p'])],
+    ['another concert', sectionChange(d, piece, { id: 'e2' }, 'Flute 2', ['b'])],
+    ['a piece not on the concert', sectionChange(d, { ...piece, eventIds: [] }, { id: 'e1' }, 'Flute 2', ['b'])],
+    ['no desk', sectionChange(undefined, piece, { id: 'e1' }, 'Flute 2', ['b'])],
+    ['ids not a list', sectionChange(d, piece, { id: 'e1' }, 'Flute 2', 'b')],
+  ] as const) check('refused' in r, `refused: ${why}`);
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }

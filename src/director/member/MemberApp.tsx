@@ -58,6 +58,9 @@ import { MemberAlerts } from './MemberAlerts';
 import { PlayerTodo } from './PlayerTodo';
 import { TextSizeButton } from './TextSize';
 import { usePlayerTour } from './PlayerTour';
+import { SectionChairs } from './SectionChairs';
+import { sectionDesks, type MemberSection } from '../../shared/sectionLead';
+import { applyPartChange } from '../personnel/partAssignment';
 import { PlayerHelp } from './PlayerHelp';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
@@ -183,6 +186,14 @@ async function handedPart(path: string): Promise<boolean> {
 
 function fixtureView(): MemberView {
   const id = FIXTURE_MEMBER_PERSONNEL_ID;
+  // A principal's section (#principal-assign), as memberHome adds it: the fixture players with a live contract are called.
+  const called = new Set(FIXTURE_CONTRACTS.filter(c => c.status !== 'Draft' && c.status !== 'Void').map(c => c.personnelId));
+  const sections = sectionDesks(id, FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })),
+    FIXTURE_PERSONNEL.map(p => ({ id: p.id, data: p as unknown as Record<string, unknown> })), () => called);
+  return { ...fixtureMember(id), ...(sections.length ? { sections } : {}) };
+}
+
+function fixtureMember(id: string): MemberView {
   return memberView(id,
     FIXTURE_PERSONNEL.find(p => p.id === id) as unknown as Record<string, unknown> | undefined,
     FIXTURE_PERSONNEL_CONTACTS[id] as unknown as Record<string, unknown> | undefined,
@@ -238,7 +249,30 @@ function useMemberView(preview?: MemberView) {
     window.addEventListener('online', reload);
     return () => window.removeEventListener('online', reload);
   }, [preview, error, ended, reload]);
-  return { view, error, ended, reload, markSigned };
+  /** A principal's chair change (#principal-assign): asked of the Hub, then the page reads memberHome again.
+   *  A fixture build has no Hub: the change is made to the page's own copy. */
+  const assignChair = useCallback(async (eventId: string, pieceId: string, label: string, ids: string[] | null) => {
+    const url = endpoint('memberPart');
+    const user = auth?.currentUser;
+    if (FIXTURES_ON && !auth) {
+      setView(v => v && { ...v, sections: (v.sections ?? []).map(d => (d.eventId !== eventId ? d : {
+        ...d, holders: applyPartChange(d.holders, { pieceId, label, ids, usualIds: [] }) as MemberSection['holders'],
+      })) });
+      return;
+    }
+    if (!url || !user) throw new Error('Not saved: sign in again, then try.');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assign: { eventId, pieceId, label, ids } }),
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
+    }).catch(() => null);
+    if (!res) throw new Error('Not saved: that did not reach the Hub. Check your internet and try again.');
+    const data = await res.json().catch(() => null) as { ok?: boolean; message?: string } | null;
+    if (!res.ok || !data?.ok) throw new Error(data?.message ?? 'Not saved. Try again.');
+    reload();
+  }, [reload]);
+  return { view, error, ended, reload, markSigned, assignChair };
 }
 
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
@@ -285,7 +319,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
    *  they write it, the Orchestra layer. A part there opens with the same tools as everywhere, and writes nothing of the player's. */
   staff?: { owner: string; seat?: LayerSeat };
 }) {
-  const { view, error, ended, reload, markSigned } = useMemberView(preview);
+  const { view, error, ended, reload, markSigned, assignChair } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   // Typing the password scrolls the whole document up for the keyboard; the
   // page then swaps to this one (100dvh, overflow hidden), which can't scroll
@@ -403,6 +437,15 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // piece on no program. Every piece on those programs has a row, parts or
   // not (pieceState says why there are none); a tacet placeholder is not
   // repertoire.
+  // The concerts I lead a section on (#principal-assign), by piece: memberHome's own desks, never in the Player view.
+  const desksFor = useCallback((piece: RepertoirePiece) => (preview ? [] : (view?.sections ?? []).filter(d => {
+    const e = events.find(x => x.id === d.eventId);
+    return !!e && concertPieces(pieces, e).some(p => p.id === piece.id);
+  })), [preview, view, events, pieces]);
+  const deskWhen = useCallback((eventId: string) => {
+    const e = events.find(x => x.id === eventId);
+    return e ? `${e.title || 'Concert'}, ${shortDay(e.date)}` : 'this concert';
+  }, [events]);
   const myParts = useMemo(() => {
     const rank = new Map<string, number>();
     for (const c of calls) for (const p of concertPieces(pieces, c)) if (!rank.has(p.id)) rank.set(p.id, rank.size);
@@ -1052,7 +1095,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   );
   /** One piece in My parts: its name, and what is mine on it (pieceState's answer, never "tacet"), folded until tapped.
    *  Open: my part(s), the score to study, a book I bow or mark, and its notes for players. */
-  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string) => {
+  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string) => {
     // A part change on this piece: the player's other part is the usual one.
     const changed = parts.some(x => x.assigned);
     // Books they only bow are not a part of theirs (#concertmaster).
@@ -1113,6 +1156,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 </li>
               ))}
             </ul>}
+            {/* A principal chooses who plays each chair of their section here (#principal-assign): this concert's desk in its card. */}
+            <SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)} when={deskWhen} onSave={assignChair} />
             {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire. */}
             {piece.notes?.trim() && (
               <div className="dir-member-piece-notes"><ClampedText lines={2} moreLabel="More" lessLabel="Less"><NotesText text={piece.notes} /></ClampedText></div>
@@ -1488,7 +1533,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                       {book && concertDownload(concert, book.parts, true)}
                       {before.map(o => orderButton(o))}
                       <ol className="dir-member-pieces" role="list" aria-label={`${concert.title || 'Concert'}, in concert order`}>
-                        {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`)))}
+                        {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`), concert.id))}
                       </ol>
                       {!preview && <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} />}
                     </article>

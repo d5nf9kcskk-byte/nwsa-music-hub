@@ -65,7 +65,7 @@ import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
 import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
 import { markAll } from '../functions/src/memberRows.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
-import { servePart } from '../functions/src/memberPart.ts';
+import { assignChair, principalDesks, servePart } from '../functions/src/memberPart.ts';
 import { addPart } from '../functions/src/partAdd.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
@@ -464,6 +464,22 @@ say(await flute('fb', 'Flute 1') === 200 && await flute('fb', 'Flute 2') === 200
 await adminDb.doc('concertPersonnel/e1').set({ chairs: [{ personnelId: 'fa', section: 'Flute', seat: 2 }] });
 say(await flute('fa', 'Flute 2') === 200 && await flute('fa', 'Flute 1') === 403, 'a chair for this concert only moves the part memberPart serves');
 say((await adminDb.doc('personnel/fa').get()).data().seat === 1, 'and their usual chair on the roster stays 1');
+await adminDb.doc('concertPersonnel/e1').delete();
+// A principal assigns their own section's chairs (#principal-assign): through memberPart's { assign },
+// on the real Admin SDK and a real transaction. One chair changes; the player still has no write of their own.
+await adminDb.doc('concertPersonnel/e1').set({ principals: [{ section: 'Flute', personnelId: 'fb' }], partHolders: [{ pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
+const desk = (await principalDesks(adminDb, 'fb', [await adminDb.doc('concertPersonnel/e1').get()], TODAY))[0];
+say(desk?.section === 'Flute' && desk.players.map(x => x.id).join() === 'fb,fa', 'the principal\'s desk: the flutists the concert calls, principal first');
+say((await principalDesks(adminDb, 'fa', [await adminDb.doc('concertPersonnel/e1').get()], TODAY)).length === 0, 'a player who leads nothing has no desk');
+say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'flute-piece', label: 'Flute 2', ids: ['fb'] }, TODAY)).status === 200
+  && JSON.stringify((await adminDb.doc('concertPersonnel/e1').get()).data().partHolders) === JSON.stringify([{ pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }, { pieceId: 'flute-piece', label: 'Flute 2', personnelIds: ['fb'] }]),
+  'the principal gives Flute 2 to themself: that one chair is saved, the violins\' change kept');
+say(await flute('fa', 'Flute 2') === 403 && await flute('fb', 'Flute 2') === 200, 'and memberPart follows it: the usual Flute 2 is refused it now');
+say((await assignChair(adminDb, 'fa', { eventId: 'e1', pieceId: 'flute-piece', label: 'Flute 2', ids: ['fa'] }, TODAY)).status === 403, 'a player who is not the principal is refused');
+say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'flute-piece', label: 'Flute 2', ids: ['p1'] }, TODAY)).status === 403, 'the principal is refused a player from another section');
+say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'demo-piece', label: 'Violins I', ids: ['fb'] }, TODAY)).status === 403, 'and another section\'s chair');
+say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'flute-piece', label: 'Flute 2', ids: null }, TODAY)).status === 200
+  && (await adminDb.doc('concertPersonnel/e1').get()).data().partHolders.length === 1, 'back to the usual takes that chair\'s change away');
 await adminDb.doc('concertPersonnel/e1').delete();
 
 // ── Staff and visitors on the parts path ──

@@ -2621,6 +2621,26 @@ link itself is steps 3 and 4 below; step 5 is not built.
   Pinned in `passwordSetup.selfcheck.ts` and
   `member-sign-in.emulator-proof.mjs`. Rehearsals carry no mark, so the player page reads seats from concerts
   only. The roster's own seat is never written. The sheet is not told.
+- **A principal chooses who plays their section's parts** (#principal-assign,
+  Grant 2026-12-19). Seeing them was already there: `partsForPlayer` hands a
+  concert's principal every book of the section they lead, `bowing`, shown as
+  "For your section" and kept out of their concert book. Assigning is
+  `src/shared/sectionLead.ts`: `sectionDesks` is what `memberHome` adds as
+  `view.sections` (keys pinned in `memberView.selfcheck.ts`), only for a
+  principal, only for the section they lead on a concert still to come that
+  calls them: the section's called players (id, first name first, chair) and
+  that concert's part changes on the section's books, where a player from
+  another section is a count, never an id. `memberView` never adds it, so the
+  staff Player view has none. A change goes through `memberPart` `{ assign }`
+  (`assignChair` in `functions/src/memberPart.ts`): `sectionChange` checks
+  the chair is a book of their section on a piece of that concert and every
+  name is a section player there, on the server's own read; then ONE chair
+  is saved with `applyPartChange` in a transaction, as the office's #326
+  save. No rules change: players still have no write on `concertPersonnel`.
+  The players' privacy page says a principal sees their section's names and
+  chairs. Pinned in `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
+  `partAssignment.selfcheck.ts`, `playerPage.selfcheck.ts` and
+  `member-sign-in.emulator-proof.mjs`.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office

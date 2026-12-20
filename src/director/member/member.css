@@ -398,6 +398,18 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* "More" under a long note: a finger's width, not the word's. */
 .dir-member-piece-notes > .clamped-text-toggle { min-width: 44px; min-height: 44px; }
 .dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
+/* A principal's section chairs under a piece (#principal-assign): one fold per concert they lead it on. */
+.dir-member-section-chairs { flex-basis: 100%; width: 100%; margin-top: 8px; }
+.dir-member-section-chairs > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; font-size: var(--m-15); cursor: pointer; }
+.dir-member-section-note { margin: 4px 0 8px; font-size: var(--m-15); color: var(--dir-text-muted); }
+.dir-member-chair-row { padding: 8px 4px; }
+.dir-member-chair-line { display: flex; align-items: center; gap: 12px; }
+.dir-member-chair-line > .dir-line-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.dir-member-chair-line > .dir-btn { flex: 0 0 auto; min-height: 44px; }
+.dir-member-chair-edit { border: 0; margin: 8px 0 0; padding: 0; min-width: 0; }
+.dir-member-chair-edit > legend { padding: 0; margin-bottom: 4px; font-size: var(--m-15); font-weight: 700; }
+.dir-member-chair-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dir-member-chair-actions > .dir-btn { flex: 0 0 auto; min-height: 44px; }
 .dir-member-piece-state a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* "More" under a clamped note or post: the page's size, and a target a finger can hit. */
 .dir-member .clamped-text-toggle { font-size: var(--m-15); min-height: 44px; }
