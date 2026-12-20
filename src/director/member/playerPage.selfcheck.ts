@@ -815,6 +815,12 @@ check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); i
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
   'each page is cleaned up once its drawing settles, the half-turned next page and the page beside it in score view too');
+// Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
+// the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
+check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit\) paint\(hit\);/.test(reader)
+  && /const VIEW_CACHE_PX = 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
+  && /for \(const \[n, h\] of ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
+  'a turn paints an already drawn page at once, the rest are drawn after under a cap');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
 check(/if \(\(e\.button !== 0 && !\(pen && e\.button === 5\)\) \|\| !doc\) return;/.test(reader)
@@ -831,9 +837,9 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, box, zoom, marks, concert, trim, wide, spread\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
-  && /const top = halfOn && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
-  && /const beside = spread && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(page \+ 1\) : null/.test(reader)
+check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+  && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
+  && /const beside = spread && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 4 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
@@ -853,7 +859,7 @@ check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\)
 check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
   'a short, wide area (a phone turned sideways) fits the page\'s width, and so does any wide area when the player asks (Fit width); anything else, the whole page');
 // View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
-check(/const cut = await cutOf\(p, page, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
+check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
   && /p\.getViewport\(\{ scale: px, offsetX: -\(cut\?\.x \?\? 0\) \* px, offsetY: -\(cut\?\.y \?\? 0\) \* px \}\)/.test(reader)
   && /ctx\.translate\(-\(g\.ox \?\? 0\), -\(g\.oy \?\? 0\)\);/.test(reader)
   && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
@@ -952,7 +958,7 @@ check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*
   && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*\/\/[^\n]*\n\s*setChosenW\(null\);\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
   && /const \[x, y\] = decodePts\(h\.s\.pts\), on = inView\(was\.on, x, y\), at = shownAt\.current;\s*return !on \? null :/.test(reader)
   && /if \(fy < u\.y0 - ey \|\| fy > u\.y1 \+ ey \|\| fx < -ex \|\| fx > 1 \+ ex\) continue;/.test(reader)
-  && /shown\.current = regions;\s*shownAt\.current = page;/.test(reader)
+  && /shown\.current = d\.regions\.map\(\(\{ pn, \.\.\.r \}\) => \(\{ \.\.\.r, ref: refOf\(pn\) \}\)\);\s*shownAt\.current = page;/.test(reader)
   && /const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{\s*justPut\.current = false;/.test(reader),
   'a palm by the handle never sizes a stamp; the size kept is the one the drag reached; the chosen stamp follows its page or is let go');
 // Select (#reader-select; Grant 2026-12-18, "Everything that is in Newzik needs to be available in this app"): a lasso or a
