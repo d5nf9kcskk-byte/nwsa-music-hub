@@ -120,7 +120,9 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   // Concert attendance (#concert-checkin). One choice, not a set — a concert
   // is required or optional, never both — so the menu keeps the last pick.
   const [attendance, setAttendance] = useState<ConcertAttendance | ''>('');
-  const [calView, setCalView] = useState<'month' | 'list'>(initialCalView ?? 'month');
+  // Personnel builds open on List (Grant, 2026-12-19). A link to a date still
+  // opens that day on the month view. The school keeps Month.
+  const [calView, setCalView] = useState<'month' | 'list'>(initialCalView ?? (__ORG_PERSONNEL__ && !initialDate ? 'list' : 'month'));
   const [editing, setEditing] = useState<CalendarEvent | null | 'new'>(null);
   const [quickAddDraft, setQuickAddDraft] = useState<Partial<Omit<CalendarEvent, 'id'>> | undefined>(undefined);
   const [rosterEvent, setRosterEvent] = useState<CalendarEvent | null>(null);
