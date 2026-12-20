@@ -1616,8 +1616,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   alone is not posted), or "No part for your chair" with a link to Messages.
   Never "tacet". A piece's folded row in My parts says it in a word
   (`PIECE_MARK`), and the staff card's Parts tab uses the same answer. There
-  is no Program card (folded into My parts, Dec 19). A piece's notes for players show under it, two lines then
-  More. The contract card's pay breakdown is the staff `CompensationTable`
+  is no Program card (folded into My parts, Dec 19). An open piece shows only
+  what a player plays from: its parts, the score, "Also on", the state line
+  and a principal's `SectionChairs`; no notes and no Share (Grant,
+  2026-12-19: "No one needs to know any of that stuff"). The contract card's pay breakdown is the staff `CompensationTable`
   with `player`, drawn from the `memberHome` projection alone (pinned field by
   field in `contractSheet.selfcheck.tsx`); there "Total" vs "Estimated total"
   is `isFlatFee()`. Without `player` (the printed agreement, the staff sheet)
