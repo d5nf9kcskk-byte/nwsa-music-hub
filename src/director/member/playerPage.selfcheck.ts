@@ -20,11 +20,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
-  pageContractCalls, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
+  pageContractCalls, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
-import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
+import { pieceRowId, requestOpens, requestRowId, } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -1881,33 +1881,25 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the calls, parts and requests still read the calendar from today only, the memberPart guard\'s window');
 }
 
-// ── Time off on the call (#time-off-ask, #time-off-mark) ──
+// ── Requests: sheet music and app issues; no time off (#app-issue; Grant, 2026-12-19) ──
 {
-  const reqs = [
-    { kind: 'timeOff', eventId: 'a1', status: 'pending' },
-    { kind: 'timeOff', eventId: 'a2', status: 'approved' },
-    { kind: 'timeOff', eventId: 'a3', status: 'declined' },
-    { kind: 'part', eventId: 'a4', status: 'approved' },
-  ];
-  check(timeOffOn('a1', reqs) === 'asked', 'a request waiting: asked');
-  check(timeOffOn('a2', reqs) === 'approved' && timeOffOn('a2', reqs, ['a2']) === 'approved', 'the office said yes to their request: approved, with or without the mark');
-  check(timeOffOn('a3', reqs) === '', 'declined: the call offers the button again');
-  check(timeOffOn('a4', reqs) === '', 'a part request is not time off');
-  check(timeOffOn('a5', reqs, ['a5']) === 'excused', 'an Excused mark with no request (a director\'s mark, a concert too) says Excused, never approved');
-  check(timeOffOn('a1', reqs, ['a1']) === 'excused' && timeOffOn('a3', reqs, ['a3']) === 'excused', 'a mark over a waiting or declined request says Excused');
-  check(TIME_OFF_WORDS.approved === 'Time off approved' && TIME_OFF_WORDS.excused === 'Excused' && TIME_OFF_WORDS.asked === 'Asked for time off', 'the words on a call');
-  check(/\{TIME_OFF_WORDS\[state\]\}/.test(app), 'the call shows those words');
-  check(timeOffOn('a5', reqs) === '', 'nothing asked: nothing shown');
-  check(offersTimeOff(ev('t', '2026-12-12'), '2026-12-11') && !offersTimeOff(ev('t', '2026-12-11'), '2026-12-11'), 'the button is on coming calls, not on the day (the phone line is)');
-  check(!offersTimeOff(satOff, '2026-12-01'), 'not on a cancelled call');
-  check(/const state = timeOffOn\(e\.id, mine\.requests, view\?\.excused\);/.test(app)
+  check(/const timeOffBit = \(e: CalendarEvent\) =>\s*view\?\.excused\?\.includes\(e\.id\) \? <span className="dir-contract-pill Signed">Excused<\/span> : null;/.test(app)
     && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
-    'the Next rehearsal and each call after it show their time off, from the requests and the roll');
-  check(/!preview && offersTimeOff\(e, today\)/.test(app) && /onClick=\{\(\) => setAskFor\(\{ eventId: e\.id, at: Date\.now\(\) \}\)\}>Ask for time off</.test(app)
-    && /<MemberRequests mine=\{mine\} ask=\{askFor\} /.test(app), 'Ask for time off opens the request form on that call (never in Musician view)');
+    'a call shows Excused from the roll, and nothing else about time off');
+  check(!/Ask for time off|setAskFor|ask=\{/.test(app), 'no call asks for time off any more');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
-  check(/if \(ask\) \{ setKind\('timeOff'\); setPick\(ask\.eventId\); setSent\(null\); \}/.test(reqSrc) && /getElementById\('m-req-note'\)\?\.focus/.test(reqSrc),
-    'the form turns to that call and the note box takes focus');
+  check(/\(\['part', 'appIssue', 'other'\] as const\)/.test(reqSrc) && /\{k === 'part' \? 'Sheet music' : k === 'appIssue' \? 'Issues with the app' : 'Something else'\}/.test(reqSrc) && !/'Time off'|kind === 'timeOff'/.test(reqSrc.slice(0, reqSrc.indexOf('// A time-off request nobody answered'))),
+    'the form offers Sheet music, Issues with the app and Something else, never time off');
+  check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
+    && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
+    && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
+  check(/const nowHere = \(\) => \{ const c = orgClock\(ORG\.timezone\);/.test(reqSrc), 'when it happened starts at now, on the orchestra\'s clock');
+  const office = readFileSync(new URL('../requests/MemberRequestsView.tsx', import.meta.url), 'utf8');
+  check(/\.sort\(\(a, b\) => Number\(isBlocking\(b\)\) - Number\(isBlocking\(a\)\)/.test(office) && /\{isBlocking\(r\) \? 'Stopping them · ' : ''\}/.test(office),
+    'an app issue that stops the player is first in the office\'s list, and marked');
+  check(/Which page were you on\? \(required\)/.test(reqSrc) && /What were you doing, and what do you see on the page\? \(required\)/.test(reqSrc)
+    && /const ready = !!chosen && !!note\.trim\(\);/.test(reqSrc), 'an app issue needs the page and the words');
+  check(/type="file" accept=\{SHOT_TYPES\.join\(','\)\}/.test(reqSrc) && /A screenshot of the problem \(optional\)/.test(reqSrc), 'the screenshot is optional, pictures only');
 }
 
 // ── A request opens what it is about (#request-rows; Grant, 2026-12-19:
@@ -1954,30 +1946,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/\.dir-member-req-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-open > span:first-child \{ text-decoration: underline;/.test(css),
     'the title looks tappable (underlined, a chevron) and is 44px tall');
 
-  // A call's time-off chip takes the player to that request's row.
-  const reqs = [
-    { id: 'r1', kind: 'timeOff', eventId: 'a1', status: 'pending' },
-    { id: 'r2', kind: 'timeOff', eventId: 'a2', status: 'approved' },
-    { id: 'r3', kind: 'timeOff', eventId: 'a2', status: 'declined' },
-    { id: 'r4', kind: 'timeOff', eventId: 'a3', status: 'declined' },
-    { id: 'r5', kind: 'timeOff', eventId: 'a4', status: 'pending' },
-    { id: 'r6', kind: 'timeOff', eventId: 'a4', status: 'pending' },
-  ];
-  check(timeOffRequestId('a1', reqs) === 'r1' && timeOffRequestId('a2', reqs) === 'r2' && timeOffRequestId('a2', reqs, ['a2']) === 'r2',
-    '"Asked for time off" goes to the waiting request, "Time off approved" to the approved one, mark or not');
-  check(timeOffRequestId('a1', reqs, ['a1']) === '' && timeOffRequestId('a5', reqs, ['a5']) === '',
-    '"Excused" is the roll\'s mark alone: no request to go to, the chip stays plain');
-  check(timeOffRequestId('a3', reqs) === '' && timeOffRequestId('zz', reqs) === '', 'a declined request, or none, gives no chip to tap');
-  check(timeOffRequestId('a4', reqs) === 'r5', 'two waiting: the newest, the first the page lists');
   check(requestRowId('r1') === 'm-req-r1' && /<div key=\{r\.id\} id=\{requestRowId\(r\.id\)\} className="dir-member-req-row"/.test(reqSrc),
     'each request row has its own address');
-  const bit = app.slice(app.indexOf('const timeOffBit = '), app.indexOf('return !preview && offersTimeOff(e, today)'));
-  check(/const req = timeOffRequestId\(e\.id, mine\.requests, view\?\.excused\);/.test(bit)
-    && /return req \? \(\s*<button type="button" className="dir-member-timeoff-open" onClick=\{\(\) => showRow\(requestRowId\(req\)\)\}>\s*\{pill\}<span className="dir-sr"> See your request<\/span><ChevronRight size=\{18\} aria-hidden \/>\s*<\/button>\s*\) : pill;/.test(bit),
-    'the chip is a button (the pill, a chevron) that takes the player to the request, and a plain pill when there is none');
-  check(/<\/a>\s*\{timeOffBit\(e\)\}/.test(app), 'on a coming call the chip sits beside the call\'s link, never inside it');
-  check(/\.dir-member-timeoff-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus \{ outline: 2px solid/.test(css),
-    'the chip is 44px tall, and the row it lands on is outlined');
+  check(/\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus \{ outline: 2px solid/.test(css), 'the row a part request lands on is outlined');
 }
 
 // ── The office's posts (#office-posts): for everyone or the player's own

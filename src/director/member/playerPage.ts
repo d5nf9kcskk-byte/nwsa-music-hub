@@ -66,37 +66,8 @@ export function callLine(e: Pick<CalendarEvent, 'title' | 'type' | 'date' | 'cal
   return e.status === 'Cancelled' ? `${line} (cancelled)` : line;
 }
 
-/** Time off on one call (#time-off-mark): 'approved' only when the office
- *  approved the player's own request for it; 'excused' when the roll marks
- *  them Excused from it with no approved request (memberHome's `excused`: a
- *  director's mark, on any kind of call); 'asked' while a request for it
- *  waits; '' otherwise, so a declined one can be asked again. */
-export function timeOffOn(
-  eventId: string, requests: readonly { kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
-): 'approved' | 'excused' | 'asked' | '' {
-  const mine = requests.filter(r => r.kind === 'timeOff' && r.eventId === eventId);
-  if (mine.some(r => r.status === 'approved')) return 'approved';
-  if (excused.includes(eventId)) return 'excused';
-  return mine.some(r => r.status === 'pending') ? 'asked' : '';
-}
-
-/** The words on a call for each answer timeOffOn gives. */
-export const TIME_OFF_WORDS = { approved: 'Time off approved', excused: 'Excused', asked: 'Asked for time off' } as const;
-
-/** A request's row under Requests, so a call's chip can take the player to it. */
+/** A request's row under Requests. */
 export const requestRowId = (requestId: string) => `m-req-${requestId}`;
-
-/** The request a call's time-off chip stands for (#request-rows): the
- *  approved one for "Time off approved", the waiting one for "Asked for time
- *  off", the newest first as the page lists them. '' for "Excused", which is
- *  the roll's mark alone, and for no chip: that chip stays plain. */
-export function timeOffRequestId(
-  eventId: string, requests: readonly { id: string; kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
-): string {
-  const state = timeOffOn(eventId, requests, excused);
-  const want = state === 'approved' ? 'approved' : state === 'asked' ? 'pending' : '';
-  return (want && requests.find(r => r.kind === 'timeOff' && r.eventId === eventId && r.status === want)?.id) || '';
-}
 
 /** A contract's calls on the player page (#contract-calls). From today on it
  *  is the page's own answer, calledIds over `events` (the window the page and
@@ -113,11 +84,6 @@ export function pageContractCalls<E extends CalendarEvent>(
     : '';
   return { calls, note };
 }
-
-/** A call offers "Ask for time off" (#time-off-ask): still on, and after
- *  today. On the day the card's phone line is the way (ORG.dayOfPhone). */
-export const offersTimeOff = (e: Pick<CalendarEvent, 'date' | 'status'>, today: string): boolean =>
-  e.status !== 'Cancelled' && e.date > today;
 
 /** The orchestras whose office posts reach a player (#office-posts): their
  *  roster row's, their live contracts', and their calls'. A post for

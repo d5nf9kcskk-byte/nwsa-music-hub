@@ -99,6 +99,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       ...(__ORG_PERSONNEL__ ? ['Write to players works the same way: your message waits when you switch tabs, and New message keeps the old one under Other drafts.'] : []),
     ],
   },
+  // Requests: sheet music and app issues, no time off (#app-issue; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-requests-app-issue',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Requests: sheet music, a problem with the app, or something else',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Under Requests you can now ask for sheet music, tell the office about a problem with the app, or ask for something else.',
+      'For a problem with the app, pick the page you were on and say what you were doing and what you see. If you like, add a screenshot, say whether it is stopping you, when it happened and whether it happened before.',
+      'Time off is no longer asked under Requests. Write to the office in Messages, or call on the day.',
+    ],
+  }] : []),
   // "Also email everyone" on an announcement (#announce-email; Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-announce-email',

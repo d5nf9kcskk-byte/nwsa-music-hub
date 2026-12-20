@@ -1,44 +1,48 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { ChevronRight, Inbox, Send } from 'lucide-react';
 import { db } from '../firebase';
 import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
-import { serviceLabel, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
+import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
- * A player's requests to the office (#member-requests): ask for time off from
- * a service they are called to, or for a part on their concerts, and see each
- * answer. The answer also arrives as a message from the office. `preview`
- * (staff Musician view) shows the list and no form: it writes nothing.
- * `ask`: "Ask for time off" on a call (#time-off-ask) opens the form on that
- * call, with the note box ready. The page holds the requests (`mine`), since
- * its calls show each one's answer too. A request still waiting can be
- * withdrawn (firestore.rules lets the player delete only that), and a second
- * one for the same call or piece is refused while the first waits.
- * Each request opens what it is about (#request-rows, requestOpens): a time
- * off request its call's page, a part request the part (`onOpen`), or the
- * piece's row in My parts. `rows`: My parts' rows. `opening`: the part path
- * the page is opening, `openingWord` its progress. `partError`: why a part
- * opened from here did not open.
+ * A player's requests to the office (#member-requests): ask for sheet music
+ * for a piece on their concerts, or tell the office about a problem with the
+ * app (#app-issue: the page they were on and what they saw, both required; a
+ * screenshot, whether it stops them, when it happened (the org's clock, filled
+ * with now) and whether it happened before, all optional), or something else
+ * (`other`: its box is the request, so it is required). Sheet music and app
+ * issues end in an optional "Anything else?" box. Each answer also arrives as a message from the
+ * office. Time off is not asked here any more (Grant, 2026-12-19); an older
+ * time-off request still shows and can be withdrawn while it waits. `preview`
+ * (staff Musician view) shows the list and no form: it writes nothing. A
+ * request still waiting can be withdrawn (firestore.rules lets the player
+ * delete only that), and a second one for the same piece is refused while the
+ * first waits. Each request opens what it is about (#request-rows,
+ * requestOpens): a sheet music request the part (`onOpen`), or the piece's
+ * row in My parts. `rows`: My parts' rows. `opening`: the part path the page
+ * is opening, `openingWord` its progress. `partError`: why a part opened from
+ * here did not open.
  */
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
-const ANSWER: Record<SendResult | 'taxId' | 'late' | 'dupCall' | 'dupPiece', string> = {
+const ANSWER: Record<SendResult | 'taxId' | 'late' | 'dupPiece' | 'noShot' | 'badShot', string> = {
   sent: 'Sent. The office will answer here and in your messages.',
   queued: 'Saved on this device. It will send when you are back online.',
   refused: 'The Hub did not accept this. Sign out and sign in again, then try once more.',
   failed: 'That did not send. Check your connection and try again.',
   taxId: TAX_ID_WORDS,
   late: 'Your last request did not go through, so it is back in the form. Send it again.',
-  dupCall: 'You already asked about this call. To change it, withdraw that request below, then ask again.',
   dupPiece: 'You already asked about this piece. To change it, withdraw that request below, then ask again.',
+  noShot: 'Sent, but the screenshot did not go with it. The office can ask you for it.',
+  badShot: 'Choose a picture (PNG, JPEG or WebP) of 10 MB or less.',
 };
-const WARN = new Set(['refused', 'failed', 'taxId', 'late', 'dupCall', 'dupPiece']);
+const WARN = new Set(['refused', 'failed', 'taxId', 'late', 'dupPiece', 'noShot', 'badShot']);
 const WITHDRAWN: Record<SendResult, string> = {
   sent: 'Withdrawn.',
   queued: 'Withdrawn on this device. The office will see it when you are back online.',
@@ -46,56 +50,61 @@ const WITHDRAWN: Record<SendResult, string> = {
   failed: 'That did not go through. Check your connection and try again.',
 };
 
-export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls, pieces, preview, mutedStyle, rows, onOpen, opening, openingWord, partError }: {
-  mine: ReturnType<typeof useMyRequests>; ask?: { eventId: string; at: number } | null;
+export function MemberRequests({ mine: { requests, send, withdraw }, calls, pieces, preview, mutedStyle, rows, onOpen, opening, openingWord, partError }: {
+  mine: ReturnType<typeof useMyRequests>;
   calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
   mutedStyle: React.CSSProperties;
   rows: readonly { piece: { id: string; title: string }; parts: readonly { path: string }[] }[];
   onOpen: (to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) => void;
   opening: string; openingWord: string; partError: ReactNode;
 }) {
-  const [kind, setKind] = useState<'timeOff' | 'part'>('timeOff');
+  const [kind, setKind] = useState<'part' | 'appIssue' | 'other'>('part');
+  const [blocking, setBlocking] = useState<NewMemberRequest['blocking']>();
+  const [often, setOften] = useState<NewMemberRequest['often']>();
+  const nowHere = () => { const c = orgClock(ORG.timezone); return `${c.today}T${c.now}`; };
+  const [happenedAt, setHappenedAt] = useState(nowHere);
+  const [more, setMore] = useState('');
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
+  const [shot, setShot] = useState<File | null>(null);
+  const shotInput = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<keyof typeof ANSWER | null>(null);
-  // A call's "Ask for time off": the form turns to that call (set while
-  // rendering, React's pattern for state that follows a prop), then the note
-  // box takes focus with the form in view.
-  const [asked, setAsked] = useState(ask);
-  if (ask !== asked) {
-    setAsked(ask);
-    if (ask) { setKind('timeOff'); setPick(ask.eventId); setSent(null); }
-  }
-  useEffect(() => {
-    if (!ask) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById('m-requests')?.closest('section')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-    document.getElementById('m-req-note')?.focus({ preventScroll: true });
-  }, [ask]);
 
   const pieceIds = new Set(calls.flatMap(e => e.pieceIds ?? []));
   const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
-  const options = kind === 'timeOff'
-    ? calls.map(e => ({ id: e.id, label: serviceLabel(e) }))
-    : myPieces.map(p => ({ id: p.id, label: p.title }));
-  const chosen = options.find(o => o.id === pick);
-  const ready = !!chosen && (kind === 'timeOff' || !!note.trim());
+  const issue = kind === 'appIssue';
+  const other = kind === 'other';
+  const options = issue ? ISSUE_PAGES.map(p => ({ id: p, label: p })) : other ? [] : myPieces.map(p => ({ id: p.id, label: p.title }));
+  // Something else has no choice to make: its box is the whole request.
+  const chosen = other ? { id: 'other', label: KIND_WORD.other } : options.find(o => o.id === pick);
+  // Both kinds need their choice and their words.
+  const ready = !!chosen && !!note.trim();
+
+  function pickShot(f: File | undefined) {
+    if (f && (!SHOT_TYPES.includes(f.type) || f.size >= SHOT_MAX)) { setShot(null); setSent('badShot'); if (shotInput.current) shotInput.current.value = ''; return; }
+    setShot(f ?? null); if (sent === 'badShot') setSent(null);
+  }
 
   async function submit() {
     if (!chosen) return;
-    if (askedAlready(requests, kind, chosen.id)) { setSent(kind === 'timeOff' ? 'dupCall' : 'dupPiece'); return; }
+    if (kind === 'part' && askedAlready(requests, kind, chosen.id)) { setSent('dupPiece'); return; }
     // A request is kept until the after-concert cleanup; a tax number never goes in one.
-    if (hasTaxId(note)) { setSent('taxId'); return; }
+    if (hasTaxId(note) || hasTaxId(more)) { setSent('taxId'); return; }
     setSending(true);
-    const was = { kind, pick, note };
+    const was = { kind, pick, note, more };
     // A request that waited on this device and was refused later comes back into the form.
-    const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setSent('late'); };
-    const result = await send({ kind, label: chosen.label, note, ...(kind === 'timeOff' ? { eventId: chosen.id } : { pieceId: chosen.id }) }, onLate)
-      .catch((): SendResult => 'failed');
+    const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setMore(was.more); setSent('late'); };
+    const req: NewMemberRequest = { kind, label: chosen.label, note, ...(other ? {} : { more }),
+      ...(issue ? { blocking, often, happenedAt } : kind === 'part' ? { pieceId: chosen.id } : {}) };
+    const { result, shotSent } = await send(req, onLate, issue ? shot : null)
+      .catch(() => ({ result: 'failed' as SendResult, shotSent: false }));
     setSending(false);
-    if (result === 'sent' || result === 'queued') { setPick(''); setNote(''); }
-    setSent(result);
+    if (result === 'sent' || result === 'queued') {
+      setPick(''); setNote(''); setShot(null); setMore(''); setBlocking(undefined); setOften(undefined); setHappenedAt(nowHere());
+      if (shotInput.current) shotInput.current.value = '';
+    }
+    setSent(issue && shot && (result === 'sent' || result === 'queued') && !shotSent ? 'noShot' : result);
   }
   // A time-off request nobody answered before its call passed, or was
   // cancelled, is no longer waiting. A waiting one whose call is not among
@@ -120,7 +129,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
 
   const [withdrawSaid, setWithdrawSaid] = useState<SendResult | null>(null);
   async function takeBack(r: MemberRequest) {
-    if (!window.confirm(`Withdraw your request (${r.kind === 'timeOff' ? 'time off' : 'part'}: ${r.label})? The office will no longer see it.`)) return;
+    if (!window.confirm(`Withdraw your request (${KIND_WORD[r.kind] ?? 'Request'}: ${r.label})? The office will no longer see it.`)) return;
     const result = await withdraw(r, late => setWithdrawSaid(late)).catch((): SendResult => 'failed');
     setWithdrawSaid(result);
     if (result === 'sent' || result === 'queued') setSent(null); // "You already asked" no longer holds
@@ -132,33 +141,78 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
       <h3 id="m-requests"><Inbox size={14} /> Requests</h3>
       {!preview && (
         <div style={{ marginBottom: 12 }}>
-          <div role="group" aria-label="What are you asking for" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-            {(['timeOff', 'part'] as const).map(k => (
+          <div role="group" aria-label="What is it about" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+            {(['part', 'appIssue', 'other'] as const).map(k => (
               <button key={k} aria-pressed={kind === k} className={`dir-tool-btn${kind === k ? ' active' : ''}`} style={{ minHeight: 44 }}
-                onClick={() => { setKind(k); setPick(''); setSent(null); }}>
-                {k === 'timeOff' ? 'Time off' : 'A part'}
+                onClick={() => { setKind(k); setPick(''); setSent(null); if (k === 'appIssue') setHappenedAt(nowHere()); }}>
+                {k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}
               </button>
             ))}
           </div>
-          {options.length === 0 ? (
-            <p style={mutedStyle}>{kind === 'timeOff' ? 'You have no calls coming up.' : 'No pieces on your coming calls yet.'}</p>
+          {options.length === 0 && !other ? (
+            <p style={mutedStyle}>No pieces on your coming calls yet.</p>
           ) : (
             <>
-              <label htmlFor="m-req-pick" style={mutedStyle}>{kind === 'timeOff' ? 'Which call' : 'Which piece'}</label>
-              <select id="m-req-pick" className="dir-input" style={field} value={pick} onChange={e => { setPick(e.target.value); setSent(null); }}>
-                <option value="">Choose…</option>
-                {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
-              <label htmlFor="m-req-note" style={mutedStyle}>{kind === 'timeOff' ? 'Note (optional)' : 'What do you need?'}</label>
-              <GrowTextarea id="m-req-note" className="dir-input" rows={3} maxLength={1000} style={field} value={note}
+              {!other && (
+                <>
+                  <label htmlFor="m-req-pick" style={mutedStyle}>{issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
+                  <select id="m-req-pick" className="dir-input" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
+                    <option value="">Choose…</option>
+                    {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                </>
+              )}
+              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : 'What do you need?'}</label>
+              <GrowTextarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
-                placeholder={kind === 'timeOff' ? 'Why, and anything the office should know' : 'For example: a clean copy, the second part, a bowed copy'} />
+                placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : 'For example: a clean copy, the second part, a bowed copy'} />
+              {issue && (
+                <>
+                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                    <legend style={mutedStyle}>Is this stopping you from doing something? (optional)</legend>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {(['yes', 'no'] as const).map(v => (
+                        <button key={v} type="button" aria-pressed={blocking === v} className={`dir-tool-btn${blocking === v ? ' active' : ''}`} style={{ minHeight: 44 }}
+                          onClick={() => setBlocking(blocking === v ? undefined : v)}>{v === 'yes' ? 'Yes' : 'No'}</button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label htmlFor="m-req-when" style={mutedStyle}>When did this happen? (optional)</label>
+                  <input id="m-req-when" type="datetime-local" className="dir-input" style={field} value={happenedAt} onChange={e => setHappenedAt(e.target.value)} />
+                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                    <legend style={mutedStyle}>Has this happened before? (optional)</legend>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {(['once', 'always'] as const).map(v => (
+                        <button key={v} type="button" aria-pressed={often === v} className={`dir-tool-btn${often === v ? ' active' : ''}`} style={{ minHeight: 44 }}
+                          onClick={() => setOften(often === v ? undefined : v)}>{v === 'once' ? 'Once' : 'Every time'}</button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
+              )}
+              {issue && (
+                <>
+                  <label htmlFor="m-req-shot" style={mutedStyle}>A screenshot of the problem (optional)</label>
+                  <input id="m-req-shot" ref={shotInput} type="file" accept={SHOT_TYPES.join(',')} className="dir-input" style={field}
+                    onChange={e => pickShot(e.target.files?.[0])} />
+                  {shot && <p style={{ ...mutedStyle, marginTop: -4 }}>{shot.name} <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }}
+                    onClick={() => { setShot(null); if (shotInput.current) shotInput.current.value = ''; }}>Remove</button></p>}
+                  <p style={mutedStyle}>The report also tells the office which version of the app you have, your browser and your screen size.</p>
+                </>
+              )}
+              {!other && (
+                <>
+                  <label htmlFor="m-req-more" style={mutedStyle}>Anything else? (optional)</label>
+                  <GrowTextarea id="m-req-more" className="dir-input" rows={2} maxLength={1000} style={field} value={more}
+                    onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
+                </>
+              )}
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
-                <Send size={14} /> {sending ? 'Sending…' : 'Send request'}
+                <Send size={14} /> {sending ? 'Sending…' : issue ? 'Send report' : 'Send request'}
               </button>
               <p role={sent && WARN.has(sent) ? 'alert' : 'status'}
                 style={{ ...mutedStyle, marginTop: 6, ...(sent && WARN.has(sent) ? { color: 'var(--dir-danger)' } : {}) }}>
-                {sent ? ANSWER[sent] : 'Sending a request emails the office.'}
+                {sent ? ANSWER[sent] : issue ? 'Sending a report emails the office.' : 'Sending a request emails the office.'}
               </p>
             </>
           )}
@@ -173,7 +227,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
       {requests.length === 0 ? (
         <p style={mutedStyle}>{preview ? 'No requests from this player.' : 'You have not asked for anything yet.'}</p>
       ) : requests.map(r => {
-        const title = `${r.kind === 'timeOff' ? 'Time off' : 'Part'}: ${r.label}`;
+        const title = r.kind === 'other' ? KIND_WORD.other : `${KIND_WORD[r.kind] ?? 'Request'}: ${r.label}`;
         // What the request is about, one tap away while it is still on the player's calls (Grant, 2026-12-19: tapping did nothing).
         const to = requestOpens(r, calls, rows, preview);
         const busy = to?.to === 'part' && rows.find(x => x.piece.id === to.pieceId)?.parts[0]?.path === opening;
@@ -184,9 +238,10 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
             {!to ? <span className="dir-member-req-title">{title}</span>
               : to.to === 'call' ? <Link className="dir-member-req-title dir-member-req-open" to={`/event/${to.eventId}`}><span>{title}</span>{go}</Link>
               : <button type="button" className="dir-member-req-title dir-member-req-open" disabled={busy} onClick={e => onOpen(to, e.currentTarget)}><span>{title}</span>{go}</button>}
-            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || STATUS[r.status]}</span>
+            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || ((r.kind === 'appIssue' || r.kind === 'other') && r.status !== 'pending' ? 'Answered' : STATUS[r.status])}</span>
           </div>
           {r.note && <div style={mutedStyle}>{r.note}</div>}
+          {r.more && <div style={mutedStyle}>Also: {r.more}</div>}
           {r.decisionNote && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{r.decidedBy ? `${r.decidedBy}: ` : ''}{r.decisionNote}</div>}
           {r.status === 'pending' && !preview && (
             <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 6 }} onClick={() => void takeBack(r)}>Withdraw</button>

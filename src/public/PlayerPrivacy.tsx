@@ -37,7 +37,8 @@ export default function PlayerPrivacy() {
               <li>Your contracts and the payments made to you.</li>
               <li>Which calls you came to.</li>
               <li>Notes the office keeps to help book you.</li>
-              <li>Your messages with the office, the requests you send us (such as time off or a part), and a record of the emails we send you.</li>
+              <li>Your messages with the office, the requests you send us (such as sheet music, a problem with the app, or something else), and a record of the emails we send you.</li>
+              <li>When you report a problem with the app: the page you name, what you write, and, if you give them, a screenshot, whether it is stopping you, when it happened, whether it happened before, and anything else you add. The app adds its own version number, your browser and its version, your screen size, and whether you opened the Hub from your Home Screen.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
               <li>Each time you open a part: which part, when, and the kind of device and browser it was opened on (for example "iPad, Safari 18"), so we can help when a part will not open.</li>
@@ -56,6 +57,7 @@ export default function PlayerPrivacy() {
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
               <li>A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts. They can choose who plays each part. Nothing else of your record is shown to them, and the office sees every change.</li>
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
+              <li>Your requests and problem reports, and any screenshot you add, are seen only by you and the office staff who answer them.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
               <li>Only these people can send marks to a part for others to see: the office staff who can open the parts, the conductor among them, to any part; a section's principal, to the parts of their own section; and the concertmaster, to every string part.</li>
               <li>If you lead a section and send marks to one of its parts, those marks are shown, with your name and when you sent them, to everyone in the section who has that part and to the office staff who can open it. On a string part the concertmaster sees them too. Other players do not see them. The office can remove them.</li>
@@ -67,7 +69,7 @@ export default function PlayerPrivacy() {
 
             <h2 className="pub-section-title">How long we keep it</h2>
             <ul>
-              <li>After each concert we run a cleanup. It deletes every player's emergency contact and, once they are paid, how and where they are paid, messages from before that concert, requests from before it once they are answered and their call is over, messages sent through the website's Contact form up to that concert, the record of emails sent, and who came to calls that are over.</li>
+              <li>After each concert we run a cleanup. It deletes every player's emergency contact and, once they are paid, how and where they are paid, messages from before that concert, requests from before it once they are answered and their call is over (with any screenshot sent with them), messages sent through the website's Contact form up to that concert, the record of emails sent, and who came to calls that are over.</li>
               <li>Contracts and payments stay in the Hub until that year's 1099 tax forms are filed, and so does your mailing address. Before each cleanup we save a copy of the contracts, payments, attendance and roster, and keep that copy for four years, for taxes.</li>
               <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>Your marks on your parts stay while you are on the roster. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted. The pictures you put on your parts go with them. Until then a picture stays stored, even one you erased or one on a piece you deleted. Marks you sent to your section stay with the part.</li>

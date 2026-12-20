@@ -35,7 +35,8 @@
  *       rows), Contact form messages and finished mail records dated on or
  *       before `through`; a thread summary goes once no message is left under
  *       it. A request still waiting for an answer, or about a service still
- *       to come, stays.
+ *       to come, stays. An answered app-issue report's screenshot
+ *       (memberRequestShots/<id>/ in Storage) goes with it, first.
  *     - every kept player's emergency contact and other imported details
  *       (`extra`), and the mailing address of anyone the Hub holds no
  *       contract or payment for
@@ -351,6 +352,9 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     // The Storage files of the library pieces that go: deleted before their records.
     // With each, the audio attached to it, if any (#reader-longtail; audioPath in src/shared/libraryAudio.ts).
     files: library.filter(f => f.kind === 'files').flatMap(f => [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`]),
+    // The screenshots of the app-issue reports that go (#app-issue; shotPath in
+    // src/director/hooks/useMemberRequests.ts): deleted before their reports.
+    shots: oldRequests.filter(r => !openRequest(r) && r.kind === 'appIssue' && r.shot === true).map(r => `memberRequestShots/${r.id}/`),
     // The pictures on the marks that go (#reader-pictures; markImagePath in src/director/member/markings.ts),
     // a folder a player, deleted whole before the marks themselves. A folder whose marks are already gone (a
     // snippet never pasted, a picture whose marks were all deleted) goes by the same rule.
@@ -422,6 +426,11 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
         if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in records are kept.');
         const left = accountsLeft(await deleteAccounts(plan.accounts));
         if (left) throw new Error(`${left} sign-in accounts could not be deleted, so every sign-in record is kept. Run again.`);
+      }
+      // An app-issue report's screenshot before its report, so a run that stops finds the report again.
+      if (k === 'memberRequests' && plan.shots?.length) {
+        if (!deleteFiles) throw new Error('No way to delete the screenshots of app-issue reports was given. The reports are kept.');
+        await deleteFiles(plan.shots);
       }
       if (k === 'markings' && plan.pictures.length) {
         if (!deleteFiles) throw new Error('No way to delete the pictures on marks was given. The marks are kept.');
@@ -614,7 +623,10 @@ async function selfcheck() {
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut, status: 'approved' }, { id: 'r2', submittedAt: cut + 1, status: 'approved' },
       { id: 'r3', submittedAt: cut - 9, status: 'pending' }, { id: 'r4', submittedAt: cut - 9, status: 'approved', eventId: 'spring' },
-      { id: 'r5', submittedAt: cut - 9, status: 'declined', eventId: 'fall' }],
+      { id: 'r5', submittedAt: cut - 9, status: 'declined', eventId: 'fall' },
+      { id: 'r6', submittedAt: cut - 9, status: 'approved', kind: 'appIssue', shot: true },
+      { id: 'r7', submittedAt: cut - 9, status: 'pending', kind: 'appIssue', shot: true },
+      { id: 'r8', submittedAt: cut - 9, status: 'approved', kind: 'other' }],
     parentMessages: [{ id: 'pm1', submittedAt: cut - 1 }, { id: 'pm2', submittedAt: cut + 1 }],
     turnLeads: [{ id: 'turns/k/leads/p1', _t: { toMillis: () => NOW - 2 * DAY } }, { id: 'library/p1/turns/f', _t: { toMillis: () => NOW - 3 * DAY } },
       { id: 'turns/k/leads/p2', _t: { toMillis: () => NOW - 5 } }],
@@ -792,7 +804,7 @@ async function selfcheck() {
   assert.ok(db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') > 0
     && db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
     && db.log.indexOf('delete library/f3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
-  await assert.rejects(applyPlan(fake('ends'), { ...p, pictures: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
+  await assert.rejects(applyPlan(fake('ends'), { ...p, pictures: [], shots: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`what is left of your library is kept for up to ${KEEP_MARKS_DAYS} days`), 'the privacy page says the same for a library');
   // The record of parts fetched goes with the roster row, at once.
   assert.equal(ids(p.del.partFetches), 'deleted-in-the-app,p3');
@@ -812,7 +824,7 @@ async function selfcheck() {
     && db.log.indexOf('files members/markImages/deleted-in-the-app/,members/markImages/p3/') < db.log.indexOf('delete markings/k3'), 'the pictures go before the marks');
   {
     const noFiles = fake('ends');
-    await assert.rejects(applyPlan(noFiles, p, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /pictures on marks/, 'with no way to delete the pictures, the marks are kept');
+    await assert.rejects(applyPlan(noFiles, { ...p, shots: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /pictures on marks/, 'with no way to delete the pictures, the marks are kept');
     assert.ok(!noFiles.log.some(x => x.startsWith('delete markings/')), '...and none of them is deleted');
   }
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes('pictures you put on your parts go with them'), 'the privacy page says the pictures go with the marks');
@@ -829,8 +841,12 @@ async function selfcheck() {
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
   // Answered requests up to the date go; one still waiting (r3), or about a service to come (r4), stays.
-  assert.equal(ids(p.del.memberRequests), 'r1,r5');
-  assert.equal(p.kept.openRequests, 2);
+  assert.equal(ids(p.del.memberRequests), 'r1,r5,r6,r8');
+  // An answered app-issue report's screenshot goes with it; one still waiting (r7) keeps its own.
+  assert.deepEqual(p.shots, ['memberRequestShots/r6/']);
+  assert.ok(db.log.indexOf('files memberRequestShots/r6/') >= 0 && db.log.indexOf('files memberRequestShots/r6/') < db.log.indexOf('delete memberRequests/r6'), 'the screenshot goes before its report');
+  await assert.rejects(applyPlan(fake('ends'), { ...p, pictures: [], files: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /screenshots/, 'with no way to delete a screenshot, its report is kept');
+  assert.equal(p.kept.openRequests, 3);
   // Contact form messages up to the date go.
   assert.equal(ids(p.del.parentMessages), 'pm1');
   // Sign-in claims older than a day go (by their own time, else the document's); a recent one stays.
@@ -932,6 +948,10 @@ async function main() {
     const folders = all.filter(p => /^members\/markImages\/[^/]+\/$/.test(p));
     for (const prefix of folders) await getStorage().bucket().deleteFiles({ prefix });
     if (folders.length) console.log(`Players whose pictures on marks were deleted from storage: ${folders.length}`);
+    // An app-issue report's screenshot (#app-issue): its folder, gone whole.
+    const shots = all.filter(p => /^memberRequestShots\/[^/]+\/$/.test(p));
+    for (const prefix of shots) await getStorage().bucket().deleteFiles({ prefix });
+    if (shots.length) console.log(`App-issue screenshots deleted from storage: ${shots.length}`);
     const paths = all.filter(p => !p.endsWith('/'));
     if (!paths.length) return;
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });

@@ -263,27 +263,49 @@ await expect('an unbound Google sign-in on a player\'s entry cannot read the sec
 await expect('a visitor cannot read the section links', 'deny', () => getDocs(collection(visitor.db, 'sectionLinks')));
 await expect('a director removes a link', 'allow', () => deleteDoc(doc(D, 'sectionLinks', 'violin-i')));
 
-// ═══ Players' requests (memberRequests, #member-requests) ═══
+// ═══ Players' requests (memberRequests, #member-requests, #app-issue) ═══
 await adminDb.doc('events/e1').set({ type: 'Rehearsal', date: '2027-01-02', ensembleIds: ['orchestra'] });
-const timeOff = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'timeOff', eventId: 'e1', label: 'Rehearsal · Sat, Jan 2', note: '', submittedAt: now(), status: 'pending', ...o });
+const timeOff = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'timeOff', eventId: 'e1', label: 'Rehearsal · Sat, Jan 2', note: 'Ill', submittedAt: now(), status: 'pending', ...o });
 const partReq = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'part', pieceId: 'pc1', label: 'Radetzky March', note: 'A clean copy', submittedAt: now(), status: 'pending', ...o });
+const issue = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'appIssue', label: 'My parts', note: 'The page stayed white', submittedAt: now(), status: 'pending',
+  uid: ana.auth.currentUser.uid, appVersion: 'abc1234', agent: 'Mozilla/5.0 (iPhone)', screen: '390x844, window 390x700', homeScreen: true, shot: false, ...o });
 const reqs = c => collection(c.db, 'memberRequests');
 const mineQ = (c, pid) => query(reqs(c), where('personnelId', '==', pid));
-let r1;
-await expect('a player asks for time off as themself', 'allow', async () => { r1 = (await addDoc(reqs(ana), timeOff())).id; });
-await expect('a player asks for a part as themself', 'allow', () => addDoc(reqs(ana), partReq()));
-await expect('a player cannot ask as someone else', 'deny', () => addDoc(reqs(ana), timeOff({ personnelId: 'p2' })));
-await expect('a player cannot send one already approved', 'deny', () => addDoc(reqs(ana), timeOff({ status: 'approved' })));
-await expect('a player cannot ask off a service that does not exist', 'deny', () => addDoc(reqs(ana), timeOff({ eventId: 'ghost' })));
-await expect('a part request needs a note', 'deny', () => addDoc(reqs(ana), partReq({ note: '' })));
-await expect('a player cannot add another key', 'deny', () => addDoc(reqs(ana), timeOff({ decidedBy: 'me' })));
-await expect('an unbound player cannot ask', 'deny', () => addDoc(reqs(rogue), timeOff()));
-await expect('an unbound Google sign-in on a player\'s entry cannot ask', 'deny', () => addDoc(reqs(ghost), timeOff()));
+await expect('a player asks for sheet music as themself', 'allow', () => addDoc(reqs(ana), partReq()));
+await expect('a player reports an app issue as themself', 'allow', () => addDoc(reqs(ana), issue()));
+await expect('an app issue may say it carries a screenshot', 'allow', () => addDoc(reqs(ana), issue({ shot: true, homeScreen: false })));
+await expect('an app issue may say whether it stops them, when, how often, and anything else', 'allow', () => addDoc(reqs(ana), issue({ blocking: 'yes', happenedAt: '2026-12-19T19:30', often: 'always', more: 'On the iPad too.' })));
+await expect('stopping them is yes or no', 'deny', () => addDoc(reqs(ana), issue({ blocking: 'maybe' })));
+await expect('how often is once or every time', 'deny', () => addDoc(reqs(ana), issue({ often: 'sometimes' })));
+await expect('when it happened is a date and a time', 'deny', () => addDoc(reqs(ana), issue({ happenedAt: 'yesterday' })));
+await expect('anything else is bounded', 'deny', () => addDoc(reqs(ana), issue({ more: 'x'.repeat(1001) })));
+await expect('a sheet music request may say anything else', 'allow', () => addDoc(reqs(ana), partReq({ more: 'A paper copy is fine.' })));
+await expect('a sheet music request carries no app-issue answers', 'deny', () => addDoc(reqs(ana), partReq({ blocking: 'yes' })));
+const otherReq = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'other', label: 'Something else', note: 'Can I bring a page turner?', submittedAt: now(), status: 'pending', ...o });
+await expect('a player asks for something else', 'allow', () => addDoc(reqs(ana), otherReq()));
+await expect('something else needs its words', 'deny', () => addDoc(reqs(ana), otherReq({ note: '' })));
+await expect('something else carries no other keys', 'deny', () => addDoc(reqs(ana), otherReq({ more: 'x' })));
+await expect('time off is no longer asked from the page', 'deny', () => addDoc(reqs(ana), timeOff()));
+await expect('a player cannot ask as someone else', 'deny', () => addDoc(reqs(ana), partReq({ personnelId: 'p2' })));
+await expect('a player cannot send one already approved', 'deny', () => addDoc(reqs(ana), partReq({ status: 'approved' })));
+await expect('a sheet music request needs a note', 'deny', () => addDoc(reqs(ana), partReq({ note: '' })));
+await expect('an app issue needs a description', 'deny', () => addDoc(reqs(ana), issue({ note: '' })));
+await expect('an app issue needs the page', 'deny', () => addDoc(reqs(ana), issue({ label: '' })));
+await expect('an app issue names the sender\'s own account only', 'deny', () => addDoc(reqs(ana), issue({ uid: 'someone-else' })));
+await expect('an app issue carries its device facts', 'deny', () => addDoc(reqs(ana), (({ agent, ...o }) => o)(issue())));
+await expect('an app issue\'s device facts are bounded', 'deny', () => addDoc(reqs(ana), issue({ agent: 'x'.repeat(501) })));
+await expect('a sheet music request carries no app-issue keys', 'deny', () => addDoc(reqs(ana), partReq({ shot: true })));
+await expect('a player cannot add another key', 'deny', () => addDoc(reqs(ana), partReq({ decidedBy: 'me' })));
+await expect('an unbound player cannot ask', 'deny', () => addDoc(reqs(rogue), partReq()));
+await expect('an unbound Google sign-in on a player\'s entry cannot ask', 'deny', () => addDoc(reqs(ghost), partReq()));
 await expect('an unbound Google sign-in on a player\'s entry cannot read the player\'s requests', 'deny', () => getDocs(mineQ(ghost, 'p1')));
-await expect('a visitor cannot ask', 'deny', () => addDoc(reqs(visitor), timeOff()));
+await expect('a visitor cannot ask', 'deny', () => addDoc(reqs(visitor), partReq()));
 await expect('a player reads their own requests', 'allow', () => getDocs(mineQ(ana, 'p1')));
 await expect('a player cannot read another player\'s requests', 'deny', () => getDocs(mineQ(ben, 'p1')));
 await expect('a player cannot list every request', 'deny', () => getDocs(reqs(ana)));
+// An older time-off request, written before time off left the page: still read, answered and withdrawn.
+const r1 = 'old-timeoff-1';
+await adminDb.doc(`memberRequests/${r1}`).set(timeOff());
 await expect('a player cannot answer their own request', 'deny', () => updateDoc(doc(ana.db, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Ana' }));
 await expect('a player cannot withdraw another player\'s request', 'deny', () => deleteDoc(doc(ben.db, 'memberRequests', r1)));
 await expect('an unbound Google sign-in on a player\'s entry cannot withdraw the player\'s request', 'deny', () => deleteDoc(doc(ghost.db, 'memberRequests', r1)));
@@ -291,14 +313,18 @@ await expect('a visitor cannot withdraw a request', 'deny', () => deleteDoc(doc(
 await expect('an assistant cannot read requests', 'deny', () => getDocs(reqs(staff.assistant)));
 await expect('a director reads every request', 'allow', () => getDocs(reqs(staff.director)));
 await expect('a director cannot rewrite what was asked', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', note: 'x' }));
-await expect('a director approves', 'allow', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fine.' }));
+await expect('a director approves an older time-off request', 'allow', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fine.' }));
 await expect('an answer is not changed twice', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'declined', decidedAt: now(), decidedBy: 'Camille' }));
 await expect('a player cannot withdraw a request once it is answered', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r1)));
 await expect('an answered request is not deleted, even by the owner', 'deny', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r1)));
 let r2, r3;
-await expect('a player asks again', 'allow', async () => { r2 = (await addDoc(reqs(ana), timeOff())).id; });
+await expect('a player reports again', 'allow', async () => { r2 = (await addDoc(reqs(ana), issue())).id; });
+await expect('a director answers an app issue', 'allow', () => updateDoc(doc(D, 'memberRequests', r2), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fixed.' }));
+await expect('a player asks again', 'allow', async () => { r2 = (await addDoc(reqs(ana), partReq())).id; });
 await expect('a player withdraws their own request while it waits', 'allow', () => deleteDoc(doc(ana.db, 'memberRequests', r2)));
-await expect('a player asks once more', 'allow', async () => { r3 = (await addDoc(reqs(ana), timeOff())).id; });
+await adminDb.doc('memberRequests/old-timeoff-2').set(timeOff());
+await expect('a player withdraws an older time-off request while it waits', 'allow', () => deleteDoc(doc(ana.db, 'memberRequests', 'old-timeoff-2')));
+await expect('a player asks once more', 'allow', async () => { r3 = (await addDoc(reqs(ana), partReq())).id; });
 await expect('an assistant cannot delete a waiting request', 'deny', () => deleteDoc(doc(staff.assistant.db, 'memberRequests', r3)));
 await expect('the owner deletes a request still waiting', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r3)));
 
