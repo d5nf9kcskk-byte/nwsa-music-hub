@@ -110,5 +110,26 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   console.log(`  ${theme}: ${pairs.map(([w, f, b]) => `${w} ${ratio(f, b).toFixed(1)}`).join('; ')}`);
 }
 
+// Every office control measured at 280 to 1600px (Dec 19, 2026): what kept a
+// name or a button from being cut off or running off the screen. AISO only.
+{
+  const has = (src: string, re: RegExp, what: string) => check(re.test(src), what);
+  has(css, /\.dir-msg-head \{ flex-wrap: wrap; row-gap: 6px; \}/, 'a request\'s topic wraps (its call\'s time was cut at 600px)');
+  has(css, /\.dir-section-header-actions \{ max-width: 100%; \}/, 'a header\'s buttons wrap at 280px instead of pushing the page sideways');
+  has(css, /\.dir-segment \{ flex-wrap: wrap; \}/, 'a segmented row (the event\'s type) wraps at 320px');
+  has(css, /\.dir-group-picker-names \{ white-space: normal;/, 'a group picker\'s choice reads whole');
+  has(look, /@media screen and \(max-width: 374\.98px\) \{\s*:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-hamburger\.dir-header-player \{ width: 44px;/,
+    'under 375px Player view is its eye alone (outranks uiUpdates.css\'s 0,5,1), so the page name has room');
+  has(look, /:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-logo-chip \{ display: none; \}/, 'the staff logo yields up to 480px (it took the name\'s room at 430px)');
+  has(look, /\.dir-header \.dir-display-wrap \{ position: static; \}\s*:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-display-menu \{ left: auto; right: 0; \}/,
+    'on a phone the Display menu hangs from the header\'s right edge (it ran 81px off screen at 320px)');
+  const pm = read('../director/personnel/personnel.css').replace(/\/\*[^]*?\*\//g, '');
+  has(pm, /\.pm-name \{ flex: 1 1 6em; overflow-wrap: break-word;/, 'a player\'s name on Personnel wraps by whole words, never an ellipsis');
+  has(pm, /\.pm-row-btn \{ flex-wrap: wrap;/, 'a Personnel row\'s chips drop under the name when the row is narrow');
+  check(!/\.pm-name \{[^}]*text-overflow/.test(pm), 'no ellipsis on a Personnel name (it hid "· Principal")');
+  const off = read('../director/office/office.css').replace(/\/\*[^]*?\*\//g, '');
+  has(off, /\.off-row-title \{ font-weight: 500; font-size: 15px; overflow-wrap: anywhere; \}/, 'a player\'s name in Messages wraps, never cut');
+}
+
 if (failures) { console.error(`${failures} failed`); process.exit(1); }
 console.log('personnelStaffLook.selfcheck: ok');

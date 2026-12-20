@@ -4499,7 +4499,11 @@ These change the school site and AISO alike, on purpose.
   stylesheet may let a staff page name wrap or overflow, stop its column
   shrinking, or set another header gap. Pinned in `hub2.selfcheck.ts` 8c. The
   same one-line rule reaches the player page's name, so a long player name
-  ends in "..." too.
+  ends in "..." too. On AISO's office the name had only "..." at 320px and
+  nothing at 280px, so below 375px Player view is its eye alone, the logo
+  yields up to 480px, and on a phone the Display menu hangs from the header's
+  right edge (personnelLook.css). A player's name on Personnel and Messages
+  wraps by words and is never cut. Pinned in `personnelStaffLook.selfcheck.ts`.
 
 ## Tick lists: one box, one row (Dec 2026, #tick-lists)
 

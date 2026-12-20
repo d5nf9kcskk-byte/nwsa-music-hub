@@ -7,7 +7,8 @@
 .off-warn { color: var(--dir-danger); }
 .off-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--dir-border); background: none; color: var(--dir-text); font: inherit; text-align: left; cursor: pointer; }
 .off-row-main { min-width: 0; flex: 1; }
-.off-row-title { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The player's name wraps, never cut ("Okwuosa, Amara" at 320px); the preview under it stays one line. */
+.off-row-title { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
 .off-row-sub { font-size: 13px; color: var(--dir-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .off-row.unread .off-row-title { font-weight: 800; }
 .off-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dir-blue); flex-shrink: 0; }

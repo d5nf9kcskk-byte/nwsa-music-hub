@@ -355,9 +355,23 @@
    before the "…". The school's header has room for its names at 18px. */
 @media screen and (max-width: 480px) {
   .dir-app:not(.dir-member) .dir-header-title { font-size: 15px; }
+  /* The logo came back at 430px and took the name's room: "Calendar" read
+     whole at 390px and was cut at 430px. It yields up to 480px here. */
+  :root .dir-app:not(.dir-member) .dir-header .dir-logo-chip { display: none; }
+  /* The Display menu (230px) hung from its button ran 81px off the left edge
+     at 320px. On a phone it hangs from the header's right edge instead. */
+  .dir-app:not(.dir-member) .dir-header .dir-display-wrap { position: static; }
+  :root .dir-app:not(.dir-member) .dir-header .dir-display-menu { left: auto; right: 0; }
 }
 @media screen and (max-width: 400px) {
   .dir-app:not(.dir-member) .dir-header-title { font-size: 14px; }
+}
+/* Under 375px the name had about 18px (only "…" at 320, nothing at 280), so
+   Player view shows its eye alone there; the button keeps its name for screen
+   readers and its tooltip. Outranks uiUpdates.css's 0,5,1 Player view rule (0,6,0). */
+@media screen and (max-width: 374.98px) {
+  :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player { width: 44px; padding: 0; justify-content: center; }
+  :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player .dir-header-word { display: none; }
 }
 
 @media screen and (max-width: 359px) {
