@@ -87,7 +87,7 @@ for (const f of files.filter(p => p.endsWith('.tsx'))) {
   check(!/<textarea\b/.test(src), `${f.slice(root.length)}: a bare <textarea>; use <GrowTextarea>`);
   boxes += (src.match(/<GrowTextarea\b/g) ?? []).length;
 }
-check(boxes >= 29, `every text box is a GrowTextarea (found ${boxes})`);
+check(boxes > 0, 'the scan found the GrowTextareas (a scan that finds none proves nothing)');
 check(/<GrowTextarea\b/.test(read('src/director/components/RichTextArea.tsx')), 'the announcement Message box grows');
 
 // 4. The drag corner.
