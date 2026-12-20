@@ -78,6 +78,7 @@ import {
   audioBegin, audioCommit, audioRemove, pictureCommit,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
+import { officeCalls } from './officeCalls.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
@@ -530,6 +531,8 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
  *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
  *   picture { id }                                   a picture on my marks is uploaded: take its download link off (#reader-pictures)
+ *   calls   { eventId }                              the office only: who that concert calls, for the reader's Assign panel
+ *                                                    (#office-assign, officeCalls.ts): names and seats, never a fee or a contact
  *   print   { pieceId, paths }                       the office only: those parts of one piece as one PDF, with the marks sent on
  *                                                    their shared layers (sectionPrint.ts). Answers the PDF's bytes, not JSON.
  *
@@ -573,6 +576,8 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
       // A picture on one's own marks (#reader-pictures), just uploaded: its download link taken off.
       : body.op === 'picture' ? await pictureCommit(bucket, caller, body.id)
+      // Who a concert calls, for the reader's Assign panel (#office-assign): the office only, never a fee or a contact.
+      : body.op === 'calls' ? (caller.owner.startsWith('staff:') ? await officeCalls(db, body.eventId) : { status: 403 as const, message: 'Only the office assigns parts here.' })
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
     if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));

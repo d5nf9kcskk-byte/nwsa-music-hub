@@ -2248,14 +2248,25 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the reader\'s Assign button and panel: an icon and one word, never in concert mode, while marking or on a view-only score');
   check(!/\bassign=\{|\bassign: \(/.test(app) && !/OfficeParts/.test(app),
     'the player page never hands the reader the office\'s Assign panel (a principal has their own)');
-  check(rep.includes('{...(__ORG_PERSONNEL__ && OfficeParts && seesPayroll(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />')
+  check(rep.includes('{...(__ORG_PERSONNEL__ && OfficeParts && assignsParts(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />')
     && rep.includes("const OfficeParts = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/OfficeParts')) : null;"),
-    'Repertoire offers Assign only on a personnel build, lazily, as a gated spread (the school\'s bundle stays byte-identical), to the paid-roster levels');
-  check(lib.includes('const assign = OfficeParts && seesPayroll(me) ? (path: string | undefined) =>') && lib.includes('fetchHubPart={staffFetch} assign={assign} shelf={shelf}') && (lib.match(/assign=\{/g) ?? []).length === 2
+    'Repertoire offers Assign only on a personnel build, lazily, as a gated spread (the school\'s bundle stays byte-identical), to the levels that may write a part change');
+  check(lib.includes('const assign = OfficeParts && assignsParts(me) ? (path: string | undefined) =>') && lib.includes('fetchHubPart={staffFetch} assign={assign} shelf={shelf}') && (lib.match(/assign=\{/g) ?? []).length === 2
     && lib.includes("const OfficeParts = __ORG_STANDALONE__ ? null : lazy(() => import('../personnel/OfficeParts'));"),
-    'the office\'s Music Library passes Assign from LibrarySheet only, to the paid-roster levels, never in the standalone reader');
-  check(/onSave=\{change => savePartHolder\(concert\.id, change\)\}/.test(panel) && /<PartsView/.test(panel) && !/setDoc|runTransaction|updateDoc/.test(panel),
+    'the office\'s Music Library passes Assign from LibrarySheet only, to the levels that may write a part change, never in the standalone reader');
+  check(/onSave=\{change => savePartHolder\(concert\.id, change, !payroll\)\}/.test(panel) && /<PartsView/.test(panel) && !/setDoc|runTransaction|updateDoc/.test(panel),
     'the Assign panel is Personnel → Parts itself, with its one-chair save (savePartHolder): no second save path');
+  // Who sees it (#office-assign): the paid-roster levels and the Librarian (the conductor's level), never a player.
+  const roles = readFileSync(new URL('../scopedRoles.ts', import.meta.url), 'utf8');
+  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n  return seesPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
+    'Assign is for Owner, Admin, Personnel and Librarian: the levels AISO\'s rules let change a part holder');
+  // A Librarian reads neither the roster nor the contracts: who a concert calls comes from the function, and the save is never queued.
+  check(/const payroll = seesPayroll\(useCurrentDirector\(\)\) \|\| !db;/.test(panel) && /call<\{ players: Call\[\] \}>\('calls', \{ eventId: concertId \}\)/.test(panel)
+    && /onSnapshot\(doc\(db, 'concertPersonnel', concertId\)/.test(panel),
+    'a Librarian\'s panel reads who is called from memberLibrary op calls and the concert\'s one setup doc, never the pay tier');
+  const hook = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
+  check(hook.includes('async function savePartHolder(eventId: string, change: PartChange, fresh = false) {') && hook.includes('}, fresh || navigator.onLine !== false);'),
+    'a Librarian\'s part change is the same transaction and is never queued (no list on screen to queue from)');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

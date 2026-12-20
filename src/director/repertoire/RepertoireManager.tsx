@@ -24,7 +24,7 @@ import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 import { useCurrentDirector } from '../currentDirector';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
-import { seesPayroll, writesOrchestraLayer } from '../scopedRoles';
+import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
 
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
@@ -1068,7 +1068,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
           <Suspense fallback={null}>
             <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)}
-              {...(__ORG_PERSONNEL__ && OfficeParts && seesPayroll(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />
+              {...(__ORG_PERSONNEL__ && OfficeParts && assignsParts(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />
           </Suspense>
         </div>,
         document.body,

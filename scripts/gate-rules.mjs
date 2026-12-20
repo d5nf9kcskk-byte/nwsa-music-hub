@@ -499,8 +499,53 @@ function aisoRoles(s) {
   const block = s.slice(a, b);
   const hits = block.split('if isStaff()').length - 1;
   if (hits !== 24) throw new Error(`gate-rules (#aiso-roles): expected 24 paid-roster rules, found ${hits}`);
-  return s.slice(0, a) + block.split('if isStaff()').join('if isPayroll()') + s.slice(b);
+  s = s.slice(0, a) + block.split('if isStaff()').join('if isPayroll()') + s.slice(b);
+  // 5b. (#office-assign; Grant, 2026-12-19: the conductor and the Librarian assign parts from the reader, "just as if
+  //     they were principal".) A Librarian reads a concert's setup (sections, chairs, principals, who said yes: no fee,
+  //     no contact) and changes who plays a part on it: `partHolders` and the save stamps, nothing else. Who the concert
+  //     calls comes from the memberLibrary function (officeCalls.ts); the roster and the contracts stay the pay tier's.
+  for (const [from, to] of OFFICE_ASSIGN) {
+    const got = s.split(from).length - 1;
+    if (got !== 1) throw new Error(`gate-rules (#office-assign): expected 1 of ${JSON.stringify(from.slice(0, 60))}, found ${got}`);
+    s = s.split(from).join(to);
+  }
+  return s;
 }
+const OFFICE_ASSIGN = [
+  // The caller's roles are read ONCE here (concertDesk, deskRoles): \`isPayroll() || isLibrarianRole()\` asks four
+  // role helpers, each with its own sign-in checks, and a player's read ran past the 1000-expression budget.
+  [`    match /concertPersonnel/{eventId} {
+      allow read: if isPayroll();`, `    match /concertPersonnel/{eventId} {
+      allow read: if concertDesk();`],
+  [`      allow create, update: if isPayroll() ? (exists(/databases/$(database)/documents/events/$(eventId))`,
+   `      allow create, update: if concertDesk() ? (deskRoles().hasAny(['owner', 'director', 'personnel']) ? (exists(/databases/$(database)/documents/events/$(eventId))`],
+  [`            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128))) : false;`,
+   `            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128))) : librarianPartsOk(eventId)) : false;`],
+  [`      // \`principals\` and \`chairs\` are checked element by element where a write`,
+   `      // AISO only (#office-assign; added by scripts/gate-rules.mjs): a Librarian changes who plays a part on this
+      // concert (savePartHolder's transaction), and nothing else here: on a new doc only partHolders and the stamps,
+      // on an existing one only those keys may change. A player's session is no Librarian, so it ends false.
+      // The Owner, an Admin, Personnel or a Librarian, signed in: who may read a concert's setup.
+      function concertDesk() {
+        return signedIn() && deskRoles().hasAny(['owner', 'director', 'personnel', 'librarian']);
+      }
+      // The caller's roles, as hasRole() reads them (no roles list: the old single role, 'director' when absent).
+      function deskRoles() {
+        let d = myDirectorDoc();
+        return d.keys().hasAny(['roles']) ? d.get('roles', []) : [d.get('role', 'director')];
+      }
+      // Asked only after concertDesk() and not one of the three paid-roster levels: so a Librarian.
+      function librarianPartsOk(eventId) {
+        let d = request.resource.data;
+        let mine = ['partHolders', 'updatedAt', 'updatedBy', 'updatedByRole'];
+        return deskRoles().hasAny(['librarian'])
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && (resource == null ? d.keys().hasOnly(mine) : d.diff(resource.data).affectedKeys().hasOnly(mine))
+          && d.partHolders is list && d.partHolders.size() <= 600;
+      }
+
+      // \`principals\` and \`chairs\` are checked element by element where a write`],
+];
 
 const STORAGE_FN = `    function isStaff() {
       return request.auth != null

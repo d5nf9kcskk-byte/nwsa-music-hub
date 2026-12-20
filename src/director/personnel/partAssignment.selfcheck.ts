@@ -137,8 +137,8 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
     && /tx\.set\(ref, \{ partHolders: next\(stored\?\.partHolders\), \.\.\.stamps\(\) \}, \{ merge: true \}\)/.test(save),
   'online, the change is applied to the doc read inside a transaction');
   assert(/await savePartChange\(\{\s*queued: \(\) => setDoc\(ref, \{ partHolders: next\(onScreen\), \.\.\.stamps\(\) \}, \{ merge: true \}\),\s*transaction: \(\) => runTransaction\(/.test(save)
-    && /\}, navigator\.onLine !== false\);/.test(save),
-  'the save goes through savePartChange: queued from the screen only when the device says it is offline');
+    && /\}, fresh \|\| navigator\.onLine !== false\);/.test(save),
+  'the save goes through savePartChange: queued from the screen only when the device says it is offline, never for a fresh (Librarian) save');
   assert(!/unavailable|trackWrite|\.catch\(/.test(save), 'the hook never falls back to the queued write on its own');
   const view = readFileSync(new URL('./PartsView.tsx', import.meta.url), 'utf8');
   assert(!/withPartHolders\(/.test(view) && (view.match(/\{ pieceId: (piece\.id|editing\.pieceId), label: /g) ?? []).length === 4, 'the Parts view sends one chair\'s change, never a list built from its snapshot');

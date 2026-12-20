@@ -34,6 +34,7 @@ import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart, MAX_PART_BYTES, assignChair, principalDesks } from './memberPart.ts';
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
+import { callRow, OFFICE_CALL_KEYS } from './officeCalls.ts';
 import { addPart } from './partAdd.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
@@ -1274,6 +1275,21 @@ for (const [label, existing] of [
 }
 
 check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);
+
+// ── Who a concert calls, for the reader's Assign panel (#office-assign) ──
+// The Librarian reads it instead of the roster and the contracts, so it carries names and seats and nothing of the pay tier.
+{
+  const row = { name: 'Sam Example', preferredName: 'Sam', instrument: 'Flute', section: 'Flute', seat: 2, status: 'Contracted',
+    notes: 'prefers early calls', baseRateCents: 10000, email: 'sam@example.test', payHandle: '@sam' };
+  const out = callRow('p1', row, { status: 'Draft' });
+  check(Object.keys(out).every(k => (OFFICE_CALL_KEYS as readonly string[]).includes(k)) && out.draft === true && out.seat === 2 && !('notes' in out),
+    'officeCalls: one player is only id, name, preferred name, instrument, section, seat, status and draft; never a note, fee or contact');
+  check(!('draft' in callRow('p1', row, { status: 'Signed' })) && !('seat' in callRow('p1', { ...row, seat: '2' }, undefined)),
+    'officeCalls: draft only for a Draft contract; a seat only when it is a number');
+  const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8');
+  check(/body\.op === 'calls' \? \(caller\.owner\.startsWith\('staff:'\) \? await officeCalls\(db, body\.eventId\) : \{ status: 403/.test(index),
+    'memberLibrary op calls answers the office only, never a player');
+}
 
 if (failures) {
   console.error(`password setup self-check: ${failures} failure(s)`);
