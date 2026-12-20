@@ -608,6 +608,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
     setSaveError('');
     try {
       await onDelete();
+      // A scheduled post's email still waiting goes with it (#announce-email).
+      if (__ORG_PERSONNEL__) emailStep!.current?.drop();
       dropDraft('announcement', owner, draftId);
       onClose();
     } catch (e) {
@@ -622,6 +624,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
     setSaveError('');
     try {
       await onArchive();
+      if (__ORG_PERSONNEL__) emailStep!.current?.drop();
       onBack();
     } catch (e) {
       setSaving(false);
@@ -783,7 +786,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             {/* "Also email everyone" (#announce-email), the block's third row, personnel builds only. */}
             {__ORG_PERSONNEL__ && AnnounceEmail ? (
               <Suspense fallback={null}>
-                <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null} scheduling={isScheduling} />
+                <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null}
+                  at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft} />
               </Suspense>
             ) : null}
           </WhenCard>

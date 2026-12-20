@@ -23,7 +23,7 @@ import { useMinuteTick } from '../hooks/useAnnouncements';
 import { WhenCard, SendWhen } from '../components/WhenFields';
 import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel,
+  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel, sendQuestion,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
@@ -257,14 +257,9 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
   async function go() {
     // An email cannot be unsent; a tax number never goes out in one.
     if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
-    const note = (reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '')
-      + (reach.shared ? ` ${reach.shared} ${reach.shared === 1 ? 'player shares an address' : 'players share an address'} with another player and will get that one email.` : '');
     const at = later ? momentOf(sendDate, sendTime, TZ) : undefined;
     if (later && (at === undefined || at <= Date.now())) return;
-    const ask = at
-      ? `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target}) on ${fmtWhen(at, TZ, deviceElsewhere(TZ))}?${note} You can cancel it under Sent until then.`
-      : `Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`;
-    if (!window.confirm(ask)) return;
+    if (!window.confirm(sendQuestion(reach, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;
     setBusy(true); setFailed(false);
     const ok = await send({
       audience, subject, body, sendAt: at,
