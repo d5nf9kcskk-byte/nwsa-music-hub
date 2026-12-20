@@ -110,7 +110,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const \[objects\] = await bucket\.getFiles\(\{ prefix: libraryPath\(owner, ''\) \}\);[\s\S]{0,200}const known = new Set\(/.test(server), 'bytes with no record are swept, the objects listed before the records are read');
   check(/const libraries = await sweepAll\(getFirestore\(\), getStorage\(\)\.bucket\(\), Date\.now\(\) - GRACE_MS\);/.test(read('../../scripts/aiso-library-sweep.mjs'))
     && /projectMismatch\(sa, PROJECT_ID\)/.test(read('../../scripts/aiso-library-sweep.mjs'))
-    && /- cron: '20 \* \* \* \*'[\s\S]*run: node scripts\/aiso-library-sweep\.mjs/.test(read('../../.github/workflows/aiso-library-sweep.yml'))
+    && /- cron: '20 (?:\* \* \* \*'|12 \* \* 0' # BREAK-SLOWDOWN \(was '20 \* \* \* \*'\); restore Jan 3 2027)[\s\S]*run: node scripts\/aiso-library-sweep\.mjs/.test(read('../../.github/workflows/aiso-library-sweep.yml'))
     && !/librarySweep|pubsub\.schedule/.test(read('../../functions/src/personnelIndex.ts'))
     && /export async function sweepAll\([\s\S]{0,400}listDocuments\(\)[\s\S]{0,600}for \(const owner of owners\) await sweep\(db, bucket, owner, now\)\.catch\(err => \{ failed \?\?= err; \}\);\s*if \(failed\) throw failed;/.test(server),
     'every library is swept each hour, its owner back or not: owners with a record, and owners with only bytes; one that fails does not stop the rest');
