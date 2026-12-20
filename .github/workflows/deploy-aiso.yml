@@ -21,7 +21,7 @@ on:
     # (:30) deploys and from the :45 submissions repair. Hourly because the
     # subscribe sheet tells every org "usually within the hour" when a custom
     # filter mix has no feed file yet.
-    - cron: '50 * * * *'
+    - cron: '50 12 * * *' # BREAK-SLOWDOWN (was '50 * * * *'); daily, AISO is not on school break; restore Jan 3 2027
 
 permissions:
   contents: read

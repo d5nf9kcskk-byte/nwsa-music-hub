@@ -23,7 +23,7 @@ on:
   schedule:
     # Hourly, offset from the on-the-hour/quarter-hour crons in deploy.yml,
     # deploy-demo.yml and deploy-as.yml.
-    - cron: '45 * * * *'
+    - cron: '45 12 * * 0' # BREAK-SLOWDOWN (was '45 * * * *'); restore Jan 3 2027
 
 permissions:
   contents: read

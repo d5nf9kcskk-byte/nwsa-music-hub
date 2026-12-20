@@ -8,10 +8,10 @@ name: Apply Attendance Bulletin
 # Default DRY_RUN=true until vars.ATTENDANCE_BULLETIN_DRY_RUN is "false".
 
 on:
-  schedule:
-    # Weekdays 12:30 and 3:00 PM Eastern (bulletin is late morning, sometimes updated).
-    - cron: '30 16 * * 1-5'
-    - cron: '0 19 * * 1-5'
+  # BREAK-SLOWDOWN: schedule paused until Jan 3 2027 (no school, no bulletin). Restore:
+  # schedule:
+  #   - cron: '30 16 * * 1-5'
+  #   - cron: '0 19 * * 1-5'
   workflow_dispatch:
     inputs:
       date:

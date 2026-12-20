@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   schedule:
     # Offset from the other clocks (:00, :15, :20, :30, :45, :50).
-    - cron: '40 * * * *'
+    - cron: '40 12 * * 0' # BREAK-SLOWDOWN (was '40 * * * *'); restore Jan 3 2027
 
 permissions:
   contents: read

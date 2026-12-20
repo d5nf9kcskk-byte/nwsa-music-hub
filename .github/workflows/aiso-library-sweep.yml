@@ -22,7 +22,7 @@ on:
   schedule:
     # Offset from the NWSA (:00), ASYO (:15), AS (:30) and AISO (:50) deploys
     # and from the :45 submissions repair.
-    - cron: '20 * * * *'
+    - cron: '20 12 * * 0' # BREAK-SLOWDOWN (was '20 * * * *'); restore Jan 3 2027
 
 permissions:
   contents: read

@@ -21,7 +21,7 @@ name: Sync concert photos to Drive
 # into Concert Check-In → Settings.
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '5 12 * * 0' # BREAK-SLOWDOWN (was '*/15 * * * *'); restore Jan 3 2027
   workflow_run:
     workflows: ['Deploy to GitHub Pages']
     types: [completed]
