@@ -390,6 +390,17 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
 .dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+/* An urgent post looks urgent: the warning colour down its side (a severity
+   stripe, so it keeps its line under the look) and a tint behind it. */
+.dir-member-row.dir-member-post-urgent {
+  margin: 6px 0;
+  padding: 12px 12px 12px 14px;
+  border: 0;
+  border-left: 4px solid var(--member-warn);
+  border-radius: var(--m-box);
+  background: color-mix(in srgb, var(--member-warn) 12%, transparent);
+}
+.dir-member-news > h2 + .dir-member-post-urgent { margin-top: 0; }
 /* Why a piece in My parts has no part. */
 .dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
 /* A principal's section chairs under a piece (#principal-assign): one fold per concert they lead it on. */

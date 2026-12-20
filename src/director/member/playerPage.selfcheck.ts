@@ -668,19 +668,24 @@ check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says 
 check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
   'the skeleton holds the Next rehearsal\'s place until the calls are known');
 
-// ── The page's order (#player-groups, Grant 2026-12-19): the call, what needs
-// the player, the Home Screen steps, the calls after it; then the groups
-// Music, Office, Contract and pay, This phone; the menu in the same order ──
+// ── The page's order (#player-groups, Grant 2026-12-19): Announcements first
+// ("An announcement needs everyone's attention immediately. It goes at the
+// top"), then the call, what needs the player, the Home Screen steps, the
+// calls after it; then the groups Music, Office, Contract and pay, This
+// phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', 'aria-labelledby="m-news"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
+  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{view && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-calls,m-parts,m-library,m-news,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
+  check(menu === 'm-news,m-next,m-calls,m-parts,m-library,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page, Announcements first (${menu})`);
+  check(/const \[here, setHere\] = useState\(''\);/.test(app) && /const litId = here \|\| sections\[0\]\.id;/.test(app) && /aria-current=\{litId === id \? 'location' : undefined\}/.test(app),
+    'until the player scrolls or taps, the menu lights its first entry (Announcements when there are any)');
   check(/\{ id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after\.length > 0, group: '' \}/.test(app) && /\{after\.length > 0 && \(\s*<section className="dir-member-calls" aria-labelledby="m-calls">/.test(app),
     'Coming up is in the menu exactly when its section shows');
-  check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0, group: 'Office' \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
-    'From the office is in the menu exactly when its section shows');
+  check(/\{ id: 'm-news', label: 'Announcements', Icon: Megaphone, on: posts\.length > 0, group: '' \}/.test(app)
+    && /\{posts\.length > 0 && \(\s*<section className="dir-member-news" aria-labelledby="m-news">\s*<h2 id="m-news"><Megaphone size=\{16\} aria-hidden \/> Announcements<\/h2>/.test(app),
+    'Announcements is a top section (h2, no group) headed "Announcements", in the menu exactly when it shows, and nothing at all when there are no posts');
   // Each menu entry is on exactly when its section renders.
   check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
@@ -691,7 +696,7 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
   // panels in it one heading level down, and the menu grouped the same way.
   const sheetG = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   check(['g-music', 'g-office', 'g-phone'].every(id => app.includes(`<h2 className="dir-member-group-title" id="${id}">`))
-    && ['m-parts', 'm-library', 'm-news', 'm-forms'].every(id => app.includes(`<h3 id="${id}">`))
+    && ['m-parts', 'm-library', 'm-forms'].every(id => app.includes(`<h3 id="${id}">`))
     && /<h3 id="m-requests">/.test(readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8'))
     && /<h3 id="m-alerts">/.test(readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'))
     && /<h3 id="m-office">/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')),
@@ -1954,8 +1959,52 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/visibleAnnouncements\(announcements, today, playerEnsembleIds\(person, contracts, calls\), tick\)/.test(app)
     && /\(allPosts \? posts : posts\.slice\(0, 2\)\)\.map/.test(app) && /`Show \$\{posts\.length - 2\} more`/.test(app),
     'the page shows the visible posts for those orchestras, two first');
+  check(/homeAnnouncementOrder\(visibleAnnouncements\(announcements, today, playerEnsembleIds\(person, contracts, calls\), tick\)\)/.test(app),
+    'in Home\'s order: urgent first, then pinned, so the two shown are the two that matter most');
+  check(/className=\{a\.priority === 'urgent' \? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'\}/.test(app)
+    && /\.dir-member-row\.dir-member-post-urgent \{[^}]*border-left: 4px solid var\(--member-warn\);[^}]*background: color-mix\(in srgb, var\(--member-warn\) 12%, transparent\);/.test(css)
+    && /'Urgent'|>Urgent</.test(app) && />Important</.test(app),
+    'an urgent post looks urgent (the warning stripe and tint, and its Urgent mark); Important keeps its mark');
+  const todo = readFileSync(new URL('./PlayerTodo.tsx', import.meta.url), 'utf8');
+  check(!/urgent/.test(todo.slice(todo.indexOf('export function PlayerTodo'))) && !/m-news/.test(todo),
+    'To do lists no post: an urgent post leads the page under Announcements, never a second copy');
   const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
   check(/match \/announcements\/\{doc\}\s*\{ allow read; allow write: if isStaff\(\); \}/.test(rules), 'posts are read as anyone reads them: no rule widened');
+}
+
+// ── Announcements lead every first screen, both orgs (#announcements-first;
+// Grant, 2026-12-19: "announcements should show up at the very top of the
+// page for every single person in the organization"). On staff Today, the
+// public Home and a student's own page, nothing but the page's title comes
+// before them, and each is headed "Announcements" ──
+{
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  /** What sits between the end of the page's title block and the announcements: nothing but comments. */
+  const between = (file: string, heroEnd: string, ann: string) => {
+    const a = file.indexOf(heroEnd), b = file.indexOf(ann);
+    return a < 0 || b < 0 || b < a ? null : file.slice(a + heroEnd.length, b).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').trim();
+  };
+  const today = src('../today/TodayView.tsx');
+  check(/return \(\s*<div className="dir-tab-page">\s*<div className="dir-today-hero">/.test(today)
+    && between(today, "{musicHolidayOn(new Date(), 'en')}</div>\n        )}\n      </div>", '{homeAnnouncements.length > 0 && (') === ''
+    && /\{homeAnnouncements\.length > 0 && \(\s*<div className="dir-page-body dir-today-announce">\s*<div className="dir-section-head">\s*<span><Megaphone size=\{14\} \/> Announcements<\/span>/.test(today),
+    'staff Today: the date and title, then Announcements, before anything else');
+  check(/\{a\.priority === 'urgent' \? <span className="dir-today-tag cancelled">Urgent<\/span> : a\.priority === 'important' \? <span className="dir-today-tag changed">Important<\/span> : null\}/.test(today)
+    && /homeAnnouncementOrder\(visibleAnnouncements\(announcements, today, 'all', now\)\)/.test(today),
+    'staff Today: urgent first, and an urgent or important post says so');
+  const home = src('../../public/PublicHome.tsx');
+  check(between(home, "{t('home.todayAt')}</h1>\n      </div>", '<PubAnnouncements items={homeAnnouncements}') === ''
+    && home.indexOf('<PubAnnouncements ') < home.indexOf('<WelcomeHubBanner />'),
+    'public Home: the date and title, then Announcements, before anything else');
+  const sched = src('../../public/PublicSchedule.tsx');
+  check(between(sched, '{ensembleDisplayName(e)}</Link>\n            ))}\n          </div>\n        )}\n      </div>', '<PubAnnouncements items={myAnnouncements}') === ''
+    && sched.indexOf('<PubAnnouncements ') < sched.indexOf('<CheckinStrip ') && sched.indexOf('<CheckinStrip ') < sched.indexOf('<SignupAlert ')
+    && /homeAnnouncementOrder\(visibleAnnouncements\(announcements, today, student\.ensembleIds \?\? \[\], now\)\)/.test(sched),
+    'a student\'s page: their name, then Announcements (urgent first), then the check-in strip and forms owed');
+  const list = src('../../public/components/PubAnnouncements.tsx');
+  check(/title = 'Announcements'/.test(list) && /\{title === 'Announcements' \? t\('nav\.announcements'\) : title\}/.test(list)
+    && /if \(items\.length === 0\) return null;/.test(list),
+    'the public list is headed "Announcements" and draws nothing when there are none');
 }
 
 // ── A rehearsal carries a call time and dress on personnel orgs

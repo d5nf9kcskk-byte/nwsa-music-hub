@@ -36,6 +36,28 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Announcements first (#announcements-first; Grant, 2026-12-19: "It goes at the top, in the section called Announcements").
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-announcements-first',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Announcements, at the very top',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'The office\'s announcements are now the first thing on every player\'s page, in a section called Announcements, and the first entry in the menu. Your next rehearsal follows.',
+      'Urgent ones come first, marked Urgent with a warning stripe. When there are no announcements, the section is not shown at all.',
+    ],
+  }] : [{
+    id: '2026-12-19-announcements-first',
+    date: '2026-12-19',
+    title: 'Announcements come first on your page',
+    audience: 'public' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'On your own schedule page, announcements are now the first thing under your name, above check-in and today. Urgent ones come first.',
+    ],
+  }]),
   // Drafts (#drafts; Grant, 2026-12-19, after an announcement vanished mid-sentence). Both orgs.
   {
     id: '2026-12-19-drafts',
@@ -61,6 +83,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Under Requests you can now ask for sheet music, tell the office about a problem with the app, or ask for something else.',
       'For a problem with the app, pick the page you were on and say what you were doing and what you see. If you like, add a screenshot, say whether it is stopping you, when it happened and whether it happened before.',
       'Time off is no longer asked under Requests. Write to the office in Messages, or call on the day.',
+    ],
+  }] : []),
+  // "Also email everyone" on an announcement (#announce-email; Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-announce-email',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Email an announcement to everyone',
+    audience: 'staff' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'An announcement for Everyone has an "Also email everyone" box above Post. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
+      'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
+      'Offered for a post that goes up now. For a scheduled post, email it from Write to players once it is up.',
     ],
   }] : []),
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
