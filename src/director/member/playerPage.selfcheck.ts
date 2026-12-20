@@ -1512,6 +1512,10 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
     && !/savePrefs|withBookmark|writePrefs/.test(list),
     'a book, a setlist and a concert part each have a Setlist button and panel: every piece numbered in program order, the one on the page marked, a TACET one said, Previous and Next, one tap to go; Bookmarks keeps only the player\'s own, and a piece writes nothing');
+  check(/dir-part-reader-setlistbtn" style=\{action\} aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
+    && /\{!concert && !draw && setlistOn && <>\s*<button type="button" className="dir-tool-btn dir-part-reader-prevpiece" style=\{action\} disabled=\{!prevRow\?\.go\} onClick=\{\(\) => go\(prevRow\)\}/.test(reader)
+    && /dir-part-reader-nextpiece" style=\{action\} disabled=\{!nextRow\?\.go\} onClick=\{\(\) => go\(nextRow\)\}/.test(reader),
+    'the top bar has a labelled Setlist button and Prev piece / Next piece (disabled at the ends), beside the foot\'s; a tap on a row goes to that piece\'s first page and closes the list');
   check(/setlist\?: readonly SetlistRow\[\];/.test(reader) && /pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1/.test(reader)
     && /const setOf = \(concertId: string \| undefined, at: Where\): OnSet \| undefined => \{/.test(app) && /place, startPage, set \}/.test(app)
     && /open: part \? \(\) => \{ void openPart\(part, row\.title, reading\.set!\.at, reading\.opener, undefined, reading\.set\); \} : undefined/.test(app),

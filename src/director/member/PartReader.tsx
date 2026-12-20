@@ -3051,6 +3051,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label="Hide the score" title="Hide the score">
           <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
+        {/* The Setlist at the top, with the piece before and after (#reader-setlist-top; Grant, 2026-12-20): each says its word. */}
+        {!concert && !draw && setlistOn && <>
+          <button type="button" className="dir-tool-btn dir-part-reader-prevpiece" style={action} disabled={!prevRow?.go} onClick={() => go(prevRow)}
+            aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ChevronLeft size={18} aria-hidden /> <span className="dir-part-reader-word">Prev piece</span></button>
+          <button type="button" className="dir-tool-btn dir-part-reader-nextpiece" style={action} disabled={!nextRow?.go} onClick={() => go(nextRow)}
+            aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ChevronRight size={18} aria-hidden /> <span className="dir-part-reader-word">Next piece</span></button>
+          <button type="button" className="dir-tool-btn dir-part-reader-setlistbtn" style={action} aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)}
+            aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist: every piece in program order"><ListMusic size={18} aria-hidden /> <span className="dir-part-reader-word">Setlist</span></button>
+        </>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
             top"): icons only, pencil, bookmark, Save, Print, then "…". Each says its name in its label and tooltip. */}
         {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-tool-btn dir-part-reader-icon" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
