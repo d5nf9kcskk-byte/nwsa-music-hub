@@ -656,7 +656,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   // #reader-colors: Mark is now ALWAYS the one filled button in the marking colour (not only while the tip shows), and Done
   // the bar's light colour on the marking colour, so the way in and the way out of marking are plain.
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
-  check(/<button className="dir-tool-btn dir-part-reader-markbtn" style=\{fingerMode \? \{ \.\.\.action, minHeight: 48, padding: '0 20px', fontSize: 'var\(--m-16\)' \} : action\}/.test(reader)
+  check(/<button className=\{`dir-tool-btn dir-part-reader-markbtn\$\{draw \? '' : ' dir-part-reader-icon'\}`\} style=\{fingerMode \? \{ \.\.\.action, minHeight: 48, padding: '0 20px', fontSize: 'var\(--m-16\)' \} : action\}/.test(reader)
     && /\.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark\) !important; color: var\(--rd-mark-ink\) !important; \}/.test(css)
     && /\.dir-part-reader\[data-draw\] \.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark-ink\) !important; color: var\(--rd-mark\) !important;/.test(css),
     'Mark is always filled in the marking colour, and Done is the bar\'s light colour on it');

@@ -1,0 +1,39 @@
+/** The reader's Settings, per device (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and
+ *  Print at top"). One localStorage key. Zero imports: any reader file may read it, and the school's bundle never does.
+ *  `minis`, `autoHide`, `closeAfter` and `anim` are seams: the page strip, the bars that hide by themselves and the turn
+ *  animation read them where they are built. */
+export type Pedal = 'both' | 'arrows' | 'pages';
+export type ReaderSettings = {
+  sepia: boolean; minis: boolean; autoHide: boolean;
+  closeAfter: 0 | 3 | 6 | 10; direct: boolean; fingers: boolean;
+  anim: boolean; nextPiece: boolean; nextTitle: boolean; pedal: Pedal;
+};
+export const SETTINGS_KEY = 'hub.partReader.settings';
+export const DEFAULT_SETTINGS: ReaderSettings = {
+  sepia: false, minis: true, autoHide: true, closeAfter: 0, direct: true, fingers: true,
+  anim: true, nextPiece: false, nextTitle: true, pedal: 'both',
+};
+export function readSettings(): ReaderSettings {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
+    if (!v || typeof v !== 'object') return DEFAULT_SETTINGS;
+    const out = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
+    for (const [k, d] of Object.entries(DEFAULT_SETTINGS)) {
+      const x = (v as Record<string, unknown>)[k];
+      if (typeof x === typeof d) out[k] = x;
+    }
+    if (![0, 3, 6, 10].includes(out.closeAfter as number)) out.closeAfter = 0;
+    if (!['both', 'arrows', 'pages'].includes(out.pedal as string)) out.pedal = 'both';
+    return out as ReaderSettings;
+  } catch { return DEFAULT_SETTINGS; }
+}
+export function writeSettings(s: ReaderSettings) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* private mode */ }
+  try { window.dispatchEvent(new Event(SETTINGS_KEY)); } catch { /* no window */ }
+}
+/** Which keys a pedal in this mode turns with: arrows, Page Up and Down, or both. Space and Enter always count. */
+export function pedalBy(mode: Pedal, key: string): 1 | -1 | 0 {
+  const fwd = mode === 'arrows' ? ['ArrowRight', 'ArrowDown'] : mode === 'pages' ? ['PageDown'] : ['ArrowRight', 'ArrowDown', 'PageDown'];
+  const back = mode === 'arrows' ? ['ArrowLeft', 'ArrowUp'] : mode === 'pages' ? ['PageUp'] : ['ArrowLeft', 'ArrowUp', 'PageUp'];
+  return fwd.includes(key) || key === ' ' || key === 'Enter' ? 1 : back.includes(key) ? -1 : 0;
+}
