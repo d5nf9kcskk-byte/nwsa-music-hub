@@ -16,6 +16,7 @@ declare const __ORG_PERSONNEL__: boolean;
 /** A personnel org has no school calendar: every day is open. */
 const isOpenDay = (d: string) => __ORG_PERSONNEL__ || isMdcpsSchoolDay(d);
 import type { SignupSlotDef } from '../types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 type Ampm = (typeof SLOT_AMPM)[number];
 
@@ -244,7 +245,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
       {/* ── Natural language bulk ── */}
       <div className="dir-signup-slot-nl">
         <div className="dir-signup-slot-nl-label"><Sparkles size={14} /> Describe slots</div>
-        <textarea
+        <GrowTextarea
           className="dir-input dir-signup-slot-nl-input"
           spellCheck={false}
           rows={3}
@@ -487,7 +488,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
       )}
       {!locked && manualOpen && (
         <>
-          <textarea
+          <GrowTextarea
             className="dir-input dir-signup-slot-manual"
             spellCheck={false}
             rows={5}

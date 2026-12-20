@@ -9,6 +9,7 @@ import { serviceLabel, type MemberRequest, type useMyRequests } from '../hooks/u
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /**
  * A player's requests to the office (#member-requests): ask for time off from
@@ -149,7 +150,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
                 {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
               <label htmlFor="m-req-note" style={mutedStyle}>{kind === 'timeOff' ? 'Note (optional)' : 'What do you need?'}</label>
-              <textarea id="m-req-note" className="dir-input" rows={3} maxLength={1000} style={field} value={note}
+              <GrowTextarea id="m-req-note" className="dir-input" rows={3} maxLength={1000} style={field} value={note}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
                 placeholder={kind === 'timeOff' ? 'Why, and anything the office should know' : 'For example: a clean copy, the second part, a bowed copy'} />
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>

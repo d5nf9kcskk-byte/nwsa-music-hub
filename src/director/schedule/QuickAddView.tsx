@@ -7,6 +7,7 @@ import { musicEnsembles, formatDate, formatTimeRange, EVENT_TYPE_ICON } from '..
 import { useModalA11y } from '../../shared/useModalA11y';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 interface Props {
   onClose: () => void;
@@ -64,7 +65,7 @@ export function QuickAddView({ onClose, onContinue }: Props) {
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Describe the event</label>
-            <textarea
+            <GrowTextarea
               className="dir-input dir-textarea"
               spellCheck={false}
               rows={2}

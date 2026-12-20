@@ -8,6 +8,7 @@ import { formatDate, parseDate, todayStr } from '../utils';
 import { displayName } from '../../shared/personName';
 import { backdropClose } from '../../shared/backdropClose';
 import type { CalendarEvent, ConcertExcusal, Ensemble, ExcusalCategory, RosterOverride, Student } from '../types';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 function concertLabel(e: CalendarEvent | undefined, ensembleMap: Record<string, Ensemble>) {
   if (!e) return 'A concert that has since been deleted';
@@ -108,7 +109,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       <label className="dir-label" htmlFor="excusal-approved">Approved by</label>
       <input id="excusal-approved" className="dir-input" value={approvedBy} onChange={e => setApprovedBy(e.target.value)} />
       <label className="dir-label" htmlFor="excusal-record">The request, word for word — and anything else on file</label>
-      <textarea
+      <GrowTextarea
         id="excusal-record"
         className="dir-input dir-textarea dir-excusal-textarea"
         rows={10}
@@ -226,7 +227,7 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
                 ))}
               </div>
               <label className="dir-label" htmlFor="quick-excusal-note">The request, word for word — optional</label>
-              <textarea
+              <GrowTextarea
                 id="quick-excusal-note"
                 className="dir-input dir-textarea"
                 rows={4}

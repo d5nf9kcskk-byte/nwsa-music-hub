@@ -9,6 +9,7 @@ import { PARENT_MESSAGE_TOPICS, type ParentMessageTopic } from '../director/type
 import { OFFICE_TOPICS, OFFICE_TOPIC_LABELS } from '../shared/labels';
 import { useHoneypot } from './components/Honeypot';
 import './publicContact.css';
+import { GrowTextarea } from '../shared/GrowTextarea';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -172,7 +173,7 @@ export function PublicContact() {
         </select>
 
         <label className="pub-absence-label" htmlFor="pc-message">Your message</label>
-        <textarea id="pc-message" className="pub-absence-input pub-contact-textarea"
+        <GrowTextarea id="pc-message" className="pub-absence-input pub-contact-textarea"
           value={message} onChange={e => setMessage(e.target.value)}
           maxLength={1000} rows={6}
           placeholder="At least a sentence or two, so staff can help without a round trip." />

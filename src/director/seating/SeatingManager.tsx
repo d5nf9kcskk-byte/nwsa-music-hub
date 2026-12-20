@@ -15,6 +15,7 @@ import { seatingChartPath, seatingChartUrl } from './seatingLink';
 import { chartPieceIds } from '../../shared/concertRosters';
 import { ShareButton } from '../../shared/ShareButton';
 import { backdropClose } from '../../shared/backdropClose';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -660,7 +661,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                   <input className="dir-input" value={annTitle} onChange={e => setAnnTitle(e.target.value)} placeholder="Title" />
                 </div>
                 <div className="dir-field">
-                  <textarea className="dir-input" rows={3} value={annBody} onChange={e => setAnnBody(e.target.value)} placeholder="Anything they should know (optional)" />
+                  <GrowTextarea className="dir-input" rows={3} value={annBody} onChange={e => setAnnBody(e.target.value)} placeholder="Anything they should know (optional)" />
                 </div>
                 <label className="dir-check-row">
                   <input type="checkbox" className="tick" checked={annPinned} onChange={e => setAnnPinned(e.target.checked)} />

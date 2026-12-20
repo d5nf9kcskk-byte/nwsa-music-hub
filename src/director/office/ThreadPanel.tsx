@@ -4,6 +4,7 @@ import { MESSAGE_MAX, TAX_ID_WORDS, hasTaxId, type SendResult, type ThreadMessag
 import { fmtAt } from './useOffice';
 import { linkify } from '../components/Linkify';
 import './office.css';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 /** What the box says after a press. A sent message needs no words: its bubble says "Sent". */
 const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId' | 'late', string> = {
@@ -84,7 +85,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
         ))}
       </div>
       <div className="off-compose">
-        <textarea ref={box} className="dir-input" aria-label="Your message" rows={Math.min(5, Math.max(2, text.split('\n').length))} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
+        <GrowTextarea ref={box} className="dir-input" aria-label="Your message" rows={2} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
           onChange={e => { setText(e.target.value); if (answer === 'taxId') setAnswer(null); }} />
         <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!text.trim() || busy} onClick={() => { void go(); }}>
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}

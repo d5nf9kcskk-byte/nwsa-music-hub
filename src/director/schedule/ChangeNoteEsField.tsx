@@ -15,6 +15,7 @@ import { useId, useState } from 'react';
 import { bannerDrafterOn } from './bannerDrafterFlag';
 import { auth } from '../firebaseAuth';
 import { CHANGE_NOTE_DRAFT_MAX, CHANGE_NOTE_ES_MAX } from '../../shared/changeNoteEs';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 
 function drafterUrl(): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
@@ -68,7 +69,7 @@ export function ChangeNoteEsField({ english, value, onChange }: Props) {
   return (
     <div className="dir-field">
       <label className="dir-label" htmlFor={inputId}>Spanish (shown to families reading in Spanish)</label>
-      <textarea
+      <GrowTextarea
         id={inputId}
         className="dir-input"
         rows={2}
