@@ -784,6 +784,56 @@ So that nobody has to ask:
 
 Everything else is built, tested, merged and deployed by sessions, as now.
 
+## 11. The reader as it stands on Dec 20, 2026 (carry all of it in)
+
+Grant, 2026-12-20: every reader should have the same possibilities, colours and
+functions, for every login and every person, modelled on Newzik. That work landed
+in AISO's Hub reader the same day (PRs #493 to #498). Nothing here is built for
+the standalone app yet. When the standalone work moves forward, it must ship the
+SAME reader, because the standalone build reuses `member/PartReader.tsx` (section
+7: never a second app). So these come in by themselves, as long as nothing in the
+standalone shell turns them off:
+
+- **One reader behind every door** (#same-reader). Every way into a part gets the
+  same tools: marks, colours, layers where they apply, Setlist, Score, Save and
+  Print. Only the rules decide what differs (a view-only study score, hire parts).
+  In the standalone app the doors are My library, setlists and scans.
+- **Instant page turns** (#reader-instant). The opened page is drawn first, then
+  the rest in the background, kept under a memory cap (about 40 million pixels).
+  A turn swaps in a drawn page (about 10 ms in Chrome) with a 140 ms slide after
+  it shows; none in concert mode or with reduced motion. Still to time on a real
+  iPad.
+- **Bars that hide** (#reader-autohide). Top and bottom bars hide 3 seconds after
+  the last touch, and the page grows to the whole screen; a middle tap brings them
+  back; side taps turn; page arrows stay. A slim bottom bar.
+- **One miniatures strip** above the bottom bar: every page of what is open,
+  piece starts and bookmarks marked; slide a finger for a large preview, lift to go.
+- **Newzik's layout** (#reader-newzik). Top bar: Close, title, then icons only:
+  pencil, bookmark, Save, Print (Grant kept those two at the top), "…". Bookmarks
+  panel as Newzik's. The "…" menu: Performance mode, Edition (Crop), Interactivity
+  (Jump), Piece details, Share and export (Export to PDF, own parts only, never the
+  score unless conducting), Settings (Display, Annotations, Page turn, Bluetooth
+  pedal). Settings per device in `member/readerSettings.ts`.
+
+For the standalone app specifically:
+
+- **Leave out what has no meaning without an orchestra**: Principal, Assign,
+  Orchestra and Section layers, Turn together (section 6 already says nothing is
+  shared there). Export to PDF is the owner's own file, so the "own parts only"
+  rule reads as "your own library".
+- **Settings stay on the device**, as in the Hub, unless the plan later syncs them
+  with the account.
+- **Not built in the Hub, so not promised here**: Rearrange, Smart buttons, Scroll
+  mark, Hide the iOS status bar (a web app cannot), MIDI, and the Newzik items
+  Grant excluded (Extract pages, Note Identifier, Smart Annotations, Piano, Share
+  by link, MusicXML, shock detection, face gestures, synchronization).
+- **Metronome, tuner and recording** have no button in the Newzik layout. Their
+  code is kept. Whether the standalone app brings them back is Grant's call.
+- **A wrapped app may do more than the web app** (Phase 2 onward): hiding the
+  status bar and pedal handling are worth trying again there.
+- **Check first on a real iPad**: turn speed, the bars hiding, the strip and the
+  pedal, before building the standalone app on top of them.
+
 ## Sources
 
 Opened on 18 December 2026 unless marked. The pages were read through a tool
