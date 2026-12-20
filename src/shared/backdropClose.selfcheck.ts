@@ -83,9 +83,9 @@ assert(closed === 1, 'a click with no press before it must not close');
     && form.includes('<button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>')
     && (form.match(/onClick=\{\(\) => leave\(onBack\)\}/g) ?? []).length === 3
     && !/onClick=\{on(Back|Close)\}/.test(form)
-    && form.includes('const leave = (go: () => void) => askToClose(formChanged(fields, opened), go);')
+    && form.includes('const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));')
     && form.includes('const [opened] = useState(fields);'),
-  'the announcement form asks on every way out, against what it opened with');
+  'every way out of the announcement form keeps its draft (#drafts), or asks when there is no address to keep it under');
 }
 
 console.log('backdropClose.selfcheck: all assertions passed');

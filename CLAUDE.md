@@ -4494,6 +4494,30 @@ division, and there's no clarity of lines." The empty box was drawn with
   One `id="main"` per page: the AISO player page has none because the Player
   view nests it in the Admin Panel. A new shell gets both.
 
+## Drafts: unsent writing is never lost (Dec 2026, #drafts)
+
+Grant, 2026-12-19: an AISO announcement he had typed for seven minutes in the
+Chrome app vanished; the only copy left was Chrome's own session file. The
+announcement form (both orgs) and Write to players (personnel) now keep every
+change in localStorage as it is typed. `src/director/drafts.ts` is the ONE
+store: one key per draft, `hub.draft.<kind>.<email>.<id>`, so two windows
+never write over each other and another staff member on the same browser sees
+none of yours. Not Firestore: an `announcements` doc is a published post.
+
+- **A draft is removed only when its post or message is sent** (Post queued,
+  Delete, a broadcast `ok`), or when the form is put back to the post as saved.
+  Leaving the announcement form keeps the draft and asks nothing; it asks
+  "Discard changes?" only with no signed-in address to keep it under.
+- Changes to a posted announcement are one draft per post (`edit-<id>`), and
+  Edit carries on from it. A post saved after the draft began shows a warning,
+  and Post replaces that newer copy (the draft's `baseUpdatedAt`).
+- Kept through sign-out on purpose (keyed by person). The office's per-player
+  thread drafts (`hub.officeDraft.*`) are still cleared at sign-out.
+- A lost form's text can sometimes be dug out of Chrome's
+  `Default/Sessions/Apps_*` or `Session_*` files: a `<textarea>` or `<input>`
+  value is saved there as UTF-16 whenever the page pushes a history entry.
+- `drafts.selfcheck.ts` pins the store and both screens.
+
 ## What's New banner (auto)
 
 Product/UX changes that affect all staff or the public student site must

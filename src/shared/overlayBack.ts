@@ -83,7 +83,8 @@ export function registerOverlayClose(close: Close): () => void {
 
 /**
  * Close an editing form, unless it holds changes and the answer to "Discard
- * changes?" is no (the Event form and the announcement form, both orgs). Back
+ * changes?" is no (the Event form, both orgs; the announcement form only when
+ * there is no signed-in address to keep its draft under, #drafts). Back
  * has already used the form's history entry by then, so keeping the form open
  * puts one back: a no-op overlay registered and dropped makes `sync` push the
  * entry again for the form still open (and does nothing when it is still there).

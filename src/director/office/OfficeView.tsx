@@ -15,6 +15,9 @@ import { sectionDoublers } from '../personnel/doubling';
 import { ORG } from '../../org';
 import type { CalendarEvent } from '../types';
 import { ThreadPanel } from './ThreadPanel';
+import { DraftsList } from '../components/DraftsList';
+import { listDrafts, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
+import { draftAge } from '../assignments/assignmentDraft';
 import { fmtAt as when, useBroadcastTo, useBroadcasts, useMailLeft, useSectionLinks, useThread, useThreads } from './useOffice';
 import {
   BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel,
@@ -137,18 +140,50 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
 /** "Rehearsal, Sat, Jan 9" or "New Year's Concert, Sun, Jan 3". */
 const callName = (e: Pick<CalendarEvent, 'title' | 'type' | 'date'>) => `${e.title?.trim() || e.type}, ${fmtShortDate(e.date)}`;
 
+/** A message to players not yet sent, kept on this device (#drafts). */
+interface BroadcastDraft { audience: Audience; section: string; personnelId: string; eventId: string; subject: string; body: string }
+
 function Write({ onSent, events, callId }: { onSent: () => void; events: CalendarEvent[]; callId?: string }) {
   const { personnel } = usePersonnel();
   const { contacts } = usePersonnelContacts();
   const { contracts } = useContracts();
   const { concertDocs } = useConcertPersonnel();
   const { send } = useBroadcasts();
-  const [audience, setAudience] = useState<Audience>(callId ? 'call' : 'all');
-  const [section, setSection] = useState('');
-  const [personnelId, setPersonnelId] = useState('');
-  const [eventId, setEventId] = useState(callId ?? '');
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
+  // Every change is kept as a draft as it is typed (#drafts). Opening Write
+  // carries on from the newest one, unless a changed call's button opened it
+  // on that call; the others wait in the list above the form.
+  const owner = currentDirectorEmail();
+  const [resume] = useState(() => (callId ? null : listDrafts<BroadcastDraft>('broadcast', owner)[0] ?? null));
+  const [draftId, setDraftId] = useState(() => resume?.id ?? newDraftId());
+  const [touched, setTouched] = useState(!!resume); // a seeded call message is no draft until typed in
+  const [, setDraftsRead] = useState(0);
+  const [audience, setAudience] = useState<Audience>(resume?.data.audience ?? (callId ? 'call' : 'all'));
+  const [section, setSection] = useState(resume?.data.section ?? '');
+  const [personnelId, setPersonnelId] = useState(resume?.data.personnelId ?? '');
+  const [eventId, setEventId] = useState(resume?.data.eventId ?? callId ?? '');
+  const [subject, setSubject] = useState(resume?.data.subject ?? '');
+  const [body, setBody] = useState(resume?.data.body ?? '');
+  const draftJson = JSON.stringify({ audience, section, personnelId, eventId, subject, body });
+  useEffect(() => {
+    if (!touched) return;
+    const d = JSON.parse(draftJson) as BroadcastDraft;
+    if (d.subject.trim() || d.body.trim()) putDraft('broadcast', owner, draftId, d);
+    else dropDraft('broadcast', owner, draftId);
+  }, [touched, draftJson, owner, draftId]);
+  const others = listDrafts<BroadcastDraft>('broadcast', owner).filter(d => d.id !== draftId);
+  /** Swap the form to another draft (this one is already kept) or, with none, a blank message. */
+  function load(d: Draft<BroadcastDraft> | null) {
+    setDraftId(d?.id ?? newDraftId());
+    setTouched(!!d);
+    setAudience(d?.data.audience ?? 'all');
+    setSection(d?.data.section ?? '');
+    setPersonnelId(d?.data.personnelId ?? '');
+    setEventId(d?.data.eventId ?? '');
+    setSubject(d?.data.subject ?? '');
+    setBody(d?.data.body ?? '');
+    setFailed(false);
+    setTaxId(false);
+  }
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [taxId, setTaxId] = useState(false);
@@ -199,11 +234,27 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       eventId: audience === 'call' ? eventId : undefined,
     }, reach);
     setBusy(false);
-    if (ok) { setSubject(''); setBody(''); onSent(); } else setFailed(true);
+    if (ok) { dropDraft('broadcast', owner, draftId); load(null); onSent(); } else setFailed(true);
   }
 
   return (
     <div className="off-card">
+      <DraftsList
+        label="Other drafts"
+        items={others.map(d => ({
+          id: d.id,
+          title: d.data.subject.trim() || 'No subject',
+          sub: `Saved ${draftAge(d.savedAt)}`,
+          preview: draftPreview(d.data.body),
+        }))}
+        onOpen={id => load(others.find(d => d.id === id) ?? null)}
+        onDelete={id => { dropDraft('broadcast', owner, id); setDraftsRead(n => n + 1); }}
+      />
+      {(subject.trim() || body.trim()) && (
+        <button className="dir-tool-btn" style={{ minHeight: 44, marginBottom: 8 }} onClick={() => load(null)}>
+          <MessageSquarePlus size={15} /> New message
+        </button>
+      )}
       <label className="off-label" htmlFor="off-aud">Send to</label>
       <select id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
         <option value="all">All contracted players (not the sub list)</option>
@@ -230,10 +281,10 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         </select>
       )}
       <label className="off-label" htmlFor="off-subject">Subject</label>
-      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); }} />
+      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
-      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); }} placeholder="Hi {name}, …" />
-      <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.</p>
+      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); setTouched(true); }} placeholder="Hi {name}, …" />
+      <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.{touched && (subject.trim() || body.trim()) ? ' Draft saved on this device.' : ''}</p>
       <p className="off-hint" aria-live="polite">
         {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </>}
         {audience === 'section' && section && also.size > 0 && <>This includes {also.size} with an extra seat in {section} on the next concert. </>}

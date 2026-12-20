@@ -1100,3 +1100,10 @@ runs:
     - name: AISO console settings self-check
       run: node scripts/aiso-console-settings.mjs --selfcheck
       shell: bash
+
+    # Drafts (#drafts): the announcement form and Write to players keep every
+    # change on the device as it is typed, per signed-in person, and remove a
+    # draft only once its post or message is sent.
+    - name: Drafts self-check
+      run: node src/director/drafts.selfcheck.ts
+      shell: bash

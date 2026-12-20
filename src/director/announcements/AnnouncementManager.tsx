@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Pencil, Pin, ChevronLeft, Clock, Printer, Archive, Inbox, Link2, X, Image as ImageIcon, Paperclip } from 'lucide-react';
 import { useAnnouncements, useMinuteTick, isArchived } from '../hooks/useAnnouncements';
 import { queueUrgentRelay, markRelayHandled } from './urgentRelay';
@@ -26,8 +26,54 @@ import { askToClose } from '../../shared/overlayBack';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { formChanged } from '../schedule/formGuards';
+import { listDrafts, getDraft, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
+import { draftAge } from '../assignments/assignmentDraft';
+import { DraftsList } from '../components/DraftsList';
 
 declare const __ORG_PERSONNEL__: boolean;
+
+/** What the announcement form holds, as a draft keeps it (#drafts). */
+interface AnnFields {
+  title: string;
+  body: string;
+  ensembleId: string | null;
+  pinned: boolean;
+  links: AnnouncementLink[];
+  images: Attachment[];
+  files: Attachment[];
+  priority: 'info' | 'important' | 'urgent';
+  expiresOn: string;
+  scheduleOn: boolean;
+  publishDate: string;
+  publishTime: string;
+}
+
+/** A draft: the fields, and for changes to a posted announcement which post
+ *  and the copy (updatedAt) the changes started from. */
+interface AnnDraft {
+  editId?: string;
+  baseUpdatedAt?: number;
+  fields: AnnFields;
+}
+
+/** The form's fields for a posted announcement, or a blank new one. */
+function fieldsOf(a: Announcement | null): AnnFields {
+  const at = a?.publishAt ? new Date(a.publishAt) : null;
+  return {
+    title: a?.title ?? '',
+    body: a?.body ?? '',
+    ensembleId: a?.ensembleId ?? null,
+    pinned: a?.pinned ?? false,
+    links: a?.links ?? [],
+    images: a?.images ?? [],
+    files: a?.files ?? [],
+    priority: a?.priority ?? 'info',
+    expiresOn: a?.expiresOn ?? '',
+    scheduleOn: !!at,
+    publishDate: at ? toDateStr(at) : '',
+    publishTime: at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '',
+  };
+}
 
 interface Props {
   onClose: () => void;
@@ -46,6 +92,22 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   const { ensembles } = useEnsembles();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   const [editing, setEditing] = useState<Announcement | 'new' | null>(null);
+  // The draft the open form carries on from, if any (#drafts).
+  const [draft, setDraft] = useState<Draft<AnnDraft> | null>(null);
+  const [, setDraftsRead] = useState(0); // re-read the Drafts list after a delete
+  const owner = me?.email;
+  function startNew() { setDraft(null); setEditing('new'); }
+  function openDraft(d: Draft<AnnDraft>) {
+    // Changes to a post that has since been deleted carry on as a new post.
+    setDraft(d);
+    setEditing((d.data.editId && announcements.find(a => a.id === d.data.editId)) || 'new');
+  }
+  /** Edit a post, carrying on from its draft when it has one. */
+  function editPost(a: Announcement) {
+    const d = getDraft<AnnDraft>('announcement', owner, `edit-${a.id}`);
+    if (d) openDraft(d);
+    else { setDraft(null); setEditing(a); }
+  }
   const [previewing, setPreviewing] = useState<Announcement | null>(null);
   const [printing, setPrinting] = useState(false);
   const [view, setView] = useState<'active' | 'archived'>('active');
@@ -80,13 +142,15 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   if (initialId && consumedId !== initialId && announcements.length > 0) {
     setConsumedId(initialId);
     const target = announcements.find(a => a.id === initialId);
-    if (target) setEditing(target);
+    if (target) editPost(target);
   }
 
   // (The publish-time relay sweep for scheduled urgent posts lives in
   // useUrgentRelaySweep, mounted by the DirectorApp shell — so it runs
   // whenever any director has the Hub open, not just this screen.)
   const now = useMinuteTick(); // drives the "Scheduled · posts …" chips below
+  // Read on every render: the list is fresh whenever the form closes.
+  const drafts = listDrafts<AnnDraft>('announcement', owner);
 
   const ensembleName = (id: string | null) =>
     id === null ? (__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles') : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
@@ -100,6 +164,9 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
     return (
       <AnnouncementForm
         announcement={editing === 'new' ? null : editing}
+        draft={draft}
+        owner={owner}
+        draftStale={!!draft && editing !== 'new' && (editing.updatedAt ?? 0) > (draft.data.baseUpdatedAt ?? 0)}
         editedElsewhere={editedElsewhere}
         ensembles={musicEns}
         onSave={async data => {
@@ -130,8 +197,8 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
         onDelete={editing !== 'new' ? async () => deleteAnnouncement(editing.id) : undefined}
         onArchive={editing !== 'new' && !isArchived(editing) ? async () => archiveAnnouncement(editing.id) : undefined}
         onRestore={editing !== 'new' && isArchived(editing) ? async () => restoreAnnouncement(editing.id) : undefined}
-        onBack={() => setEditing(null)}
-        onClose={asTab ? () => setEditing(null) : onClose}
+        onBack={() => { setEditing(null); setDraft(null); }}
+        onClose={asTab ? () => { setEditing(null); setDraft(null); } : onClose}
         asTab={asTab}
       />
     );
@@ -148,7 +215,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                 with a long list is most of the page. The drawer keeps its
                 footer button, where a sticky footer is the right shape. */}
             <div className="dir-section-header-actions">
-              <button className="dir-btn dir-btn-primary dir-btn-sm" onClick={() => setEditing('new')}>
+              <button className="dir-btn dir-btn-primary dir-btn-sm" onClick={startNew}>
                 <Plus size={15} style={{ verticalAlign: '-3px' }} /> New Announcement
               </button>
               <button className="dir-tool-btn" onClick={() => setPrinting(true)}>
@@ -183,6 +250,18 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
             scrolled back. .dir-page-body is the same padding and gap with no
             nested scroll, which is what a tab wants. */}
         <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
+          {view === 'active' && (
+            <DraftsList
+              items={drafts.map(d => ({
+                id: d.id,
+                title: d.data.fields.title.trim() || 'Untitled',
+                sub: `Saved ${draftAge(d.savedAt, now)}${d.data.editId ? ' · changes to a posted announcement' : ''}`,
+                preview: draftPreview(d.data.fields.body),
+              }))}
+              onOpen={id => { const d = drafts.find(x => x.id === id); if (d) openDraft(d); }}
+              onDelete={id => { dropDraft('announcement', owner, id); setDraftsRead(n => n + 1); }}
+            />
+          )}
           {announcements.length === 0 ? (
             <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No announcements yet. Post one to show it to players.' : 'No announcements yet. Post one to show it on the public site.'}</div>
           ) : shown.length === 0 ? (
@@ -234,7 +313,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     </div>
                   )}
                 </div>
-                <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(a); }} aria-label="Edit">
+                <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); editPost(a); }} aria-label="Edit">
                   <Pencil size={16} />
                 </button>
               </div>
@@ -245,7 +324,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
             two identical buttons on one screen is a question, not a shortcut. */}
         {!asTab && (
           <div className="dir-drawer-footer">
-            <button className="dir-btn dir-btn-primary" onClick={() => setEditing('new')}>
+            <button className="dir-btn dir-btn-primary" onClick={startNew}>
               <Plus size={16} style={{ verticalAlign: '-3px' }} /> New Announcement
             </button>
           </div>
@@ -289,6 +368,12 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
 
 interface FormProps {
   announcement: Announcement | null;
+  /** Carry on from this draft (#drafts). */
+  draft?: Draft<AnnDraft> | null;
+  /** The signed-in address the drafts are kept under. */
+  owner?: string;
+  /** The post was saved after these drafted changes began. */
+  draftStale?: boolean;
   ensembles: { id: string; name: string }[];
   onSave: (data: Omit<Announcement, 'id'>) => Promise<void>;
   /** Someone else saved this post after this form opened. */
@@ -301,30 +386,28 @@ interface FormProps {
   asTab?: boolean;
 }
 
-function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
+function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, onSave, editedElsewhere, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
   // Drawer mode only — asTab renders as ordinary page content, not an
   // overlay, so there's no back-gesture-closes-overlay behavior to wire up.
-  // (Set up below, once `leave` exists: every way out asks first.)
-  const [title, setTitle] = useState(announcement?.title ?? '');
-  const [body, setBody] = useState(announcement?.body ?? '');
-  const [ensembleId, setEnsembleId] = useState<string | null>(announcement?.ensembleId ?? null);
-  const [pinned, setPinned] = useState(announcement?.pinned ?? false);
-  const [links, setLinks] = useState<AnnouncementLink[]>(announcement?.links ?? []);
-  const [images, setImages] = useState<Attachment[]>(announcement?.images ?? []);
-  const [files, setFiles] = useState<Attachment[]>(announcement?.files ?? []);
+  // (Set up below, once `leave` exists.)
+  // The post as saved, and where the form starts: the draft when carrying on.
+  const [base] = useState(() => fieldsOf(announcement));
+  const start = draft?.data.fields ?? base;
+  const [title, setTitle] = useState(start.title);
+  const [body, setBody] = useState(start.body);
+  const [ensembleId, setEnsembleId] = useState<string | null>(start.ensembleId);
+  const [pinned, setPinned] = useState(start.pinned);
+  const [links, setLinks] = useState<AnnouncementLink[]>(start.links);
+  const [images, setImages] = useState<Attachment[]>(start.images);
+  const [files, setFiles] = useState<Attachment[]>(start.files);
   const [pickingLink, setPickingLink] = useState(false);
-  const [priority, setPriority] = useState<'info' | 'important' | 'urgent'>(announcement?.priority ?? 'info');
-  const [expiresOn, setExpiresOn] = useState(announcement?.expiresOn ?? '');
+  const [priority, setPriority] = useState<'info' | 'important' | 'urgent'>(start.priority);
+  const [expiresOn, setExpiresOn] = useState(start.expiresOn);
   // Scheduled publishing: a date + time pair the post stays hidden until.
-  const [publishDate, setPublishDate] = useState(() =>
-    announcement?.publishAt ? toDateStr(new Date(announcement.publishAt)) : '');
-  const [publishTime, setPublishTime] = useState(() => {
-    if (!announcement?.publishAt) return '';
-    const d = new Date(announcement.publishAt);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  });
+  const [publishDate, setPublishDate] = useState(start.publishDate);
+  const [publishTime, setPublishTime] = useState(start.publishTime);
   // The date/time fields only exist while this is on — off means "post now".
-  const [scheduleOn, setScheduleOn] = useState(!!announcement?.publishAt);
+  const [scheduleOn, setScheduleOn] = useState(start.scheduleOn);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -361,12 +444,28 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
   const nowTick = useMinuteTick();
   const isScheduling = !!scheduledPreview && scheduledPreview > nowTick;
 
-  // What the form holds now, against what it opened with. Escape, Back, ×, a
-  // tap outside and the footer's Back go through `leave`; Post, Delete and
-  // Archive close without asking.
+  // Every change is kept as a draft on this device as it is typed (#drafts):
+  // a reload, a closed window or a stray Back loses nothing, and the Drafts
+  // list on the Announcements screen carries on from it. A form put back to
+  // the post as saved keeps no draft. One draft per posted announcement
+  // (`edit-<id>`), a new id for each new one.
+  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, expiresOn, scheduleOn, publishDate, publishTime };
+  const dirty = formChanged(draftFields, base);
+  const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
+  const editId = announcement?.id;
+  const baseUpdatedAt = draft?.data.baseUpdatedAt ?? announcement?.updatedAt;
+  const draftJson = JSON.stringify(draftFields);
+  useEffect(() => {
+    if (dirty) putDraft<AnnDraft>('announcement', owner, draftId, { editId, baseUpdatedAt, fields: JSON.parse(draftJson) as AnnFields });
+    else dropDraft('announcement', owner, draftId);
+  }, [dirty, draftJson, owner, draftId, editId, baseUpdatedAt]);
+
+  // Escape, Back, ×, a tap outside and the footer's Back go through `leave`.
+  // With the draft kept there is nothing to ask; without a signed-in address
+  // to keep it under, every way out still asks first.
   const fields = { title, body, ensembleId, pinned, links, images, files, priority, expiresOn, publishAt: scheduledPreview };
   const [opened] = useState(fields);
-  const leave = (go: () => void) => askToClose(formChanged(fields, opened), go);
+  const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
 
   async function handleSave() {
@@ -409,6 +508,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
       if (await whenQueued(save, checked ? CHECK_MS + 2500 : undefined) === 'queued') {
         void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
       }
+      dropDraft('announcement', owner, draftId);
       onBack();
     } catch (e) {
       setSaving(false);
@@ -422,6 +522,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
     setSaveError('');
     try {
       await onDelete();
+      dropDraft('announcement', owner, draftId);
       onClose();
     } catch (e) {
       setSaving(false);
@@ -472,6 +573,11 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
             make a second scroll box that refuses to chain, so once the form
             hits either end the page itself stops scrolling. */}
         <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
+          {draftStale && (
+            <div className="dir-field-hint" role="note" style={{ color: 'var(--dir-danger)' }}>
+              This post was changed after you started these edits. Posting replaces those changes with yours.
+            </div>
+          )}
           <div className="dir-field">
             <label className="dir-label">Title *</label>
             <input className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Bring your folder Friday" />
@@ -640,6 +746,11 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
         </div>
         {saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
+        )}
+        {owner && dirty && (
+          <div className="dir-field-hint" aria-live="polite" style={{ padding: '4px 16px 0' }}>
+            Draft saved on this device. If you leave, it waits under Drafts.
+          </div>
         )}
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Back</button>

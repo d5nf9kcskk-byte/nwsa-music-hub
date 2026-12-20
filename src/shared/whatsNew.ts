@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Drafts (#drafts; Grant, 2026-12-19, after an announcement vanished mid-sentence). Both orgs.
+  {
+    id: '2026-12-19-drafts',
+    date: '2026-12-19',
+    title: 'Announcements save as you type',
+    audience: 'staff',
+    expires: '2027-01-18',
+    bullets: [
+      'Every word of an announcement is saved on this device as you type it. If the page reloads or the window closes, nothing is lost.',
+      'Unposted announcements wait under Drafts at the top of Announcements. Tap one to carry on, or the bin to delete it. Posting removes it.',
+      ...(__ORG_PERSONNEL__ ? ['Write to players works the same way: your message waits when you switch tabs, and New message keeps the old one under Other drafts.'] : []),
+    ],
+  },
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-setlist',
