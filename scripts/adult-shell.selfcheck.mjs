@@ -117,6 +117,13 @@ for (const [file, label] of [['../src/public/PublicCalendar.tsx', "allLabel={t('
     `${file.split('/').pop()} must drop its ensemble filter when a personnel org has one ensemble.`);
 }
 
+// Calendar opens on List on a personnel build, on both calendars (Grant,
+// 2026-12-19). The school keeps Month; a staff link to a date opens that day.
+assert(read('../src/public/PublicCalendar.tsx').includes("useState<'month' | 'list'>(__ORG_PERSONNEL__ ? 'list' : 'month')"),
+  'PublicCalendar must open on List on a personnel build.');
+assert(read('../src/director/schedule/ScheduleView.tsx').includes("useState<'month' | 'list'>(initialCalView ?? (__ORG_PERSONNEL__ && !initialDate ? 'list' : 'month'))"),
+  'ScheduleView must open on List on a personnel build unless a link names a date.');
+
 console.log(
   `adult-shell self-check OK — ${adultTabs.length} staff tabs kept, none of ${SCHOOL_TABS.length} school ones;`
   + ` ${MENU_ROWS.length} menu rows and ${SCHOOL_ROUTES.length + 1} addresses closed`,

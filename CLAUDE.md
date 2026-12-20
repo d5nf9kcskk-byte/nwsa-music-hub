@@ -2193,6 +2193,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   names no `corsproxy.io`; the school keeps both (`csp.selfcheck.mjs` pins
   both ways). One ensemble, no ensemble filter on the public calendar and
   Schedule. Pinned in `adult-shell.selfcheck.mjs`.
+- **Calendar opens on List on personnel builds** (Grant, 2026-12-19: "the
+  default view on Calendar should be List View, not Month View"): the public
+  calendar and the office's Schedule, unless a link names a date (that opens
+  the day). The school keeps Month. Pinned in `adult-shell.selfcheck.mjs`.
 - **Ready to invite** (Dec 2026, the pre-invitation review; findings are kept
   off this public repo on purpose). Rules that must not regress:
   - A staff invitation link lasts 14 days; a link a player asks for, one hour.
