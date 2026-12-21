@@ -1128,3 +1128,10 @@ runs:
     - name: Keyboard viewport self-check
       run: node --experimental-strip-types src/shared/keyboardViewport.selfcheck.ts
       shell: bash
+
+    # Agent instructions (#claude-md-split): the root CLAUDE.md stays short, the
+    # area invariants live in .claude/rules/ with paths: lists, no rule file
+    # passes the on-demand size limit, and the root table names every one.
+    - name: CLAUDE.md shape self-check
+      run: node scripts/claude-md.selfcheck.mjs
+      shell: bash
