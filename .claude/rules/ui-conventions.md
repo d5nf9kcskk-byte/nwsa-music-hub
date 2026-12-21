@@ -302,7 +302,11 @@ These change the school site and AISO alike, on purpose.
   visualViewport event on return, so the box is also measured again on
   `visibilitychange`, `pageshow`, `focusin`/`focusout` and window `resize`.
   Never set those values from anywhere else. Pinned in
-  `keyboardViewport.selfcheck.ts`.
+  `keyboardViewport.selfcheck.ts`. The whole page too (Grant 2026-12-21,
+  Calendar ended over a blank band): iOS can leave `100dvh` keyboard-sized
+  on return, so `.dir-app` is `height: var(--app-h, 100dvh)`, with `--app-h`
+  the visible height written by the same module whenever no keyboard is up,
+  measured again 400 ms and 1200 ms after the app comes back.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
   it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking

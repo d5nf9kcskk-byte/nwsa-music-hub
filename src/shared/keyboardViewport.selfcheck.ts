@@ -49,8 +49,12 @@ check(!keyboardUp({ height: 520, scale: 1.8 }, H, email), 'pinch zoom: no keyboa
 // 3. Measured again where no visualViewport event comes.
 const src = readFileSync(new URL('./keyboardViewport.ts', import.meta.url), 'utf8');
 for (const ev of ['visibilitychange', 'pageshow', 'focusin', 'focusout']) {
-  check(src.includes(`addEventListener('${ev}', schedule)`), `listens for ${ev}`);
+  check(new RegExp(`addEventListener\\('${ev}', (schedule|resume)\\)`).test(src), `listens for ${ev}`);
 }
+check(/const resume = \(\) => \{ schedule\(\); setTimeout\(schedule/.test(src), 'resume measures again after iOS settles');
+check(/setProperty\('--app-h'/.test(src), 'writes --app-h with no keyboard up');
+check(readFileSync(new URL('../director/director.css', import.meta.url), 'utf8').includes('height: var(--app-h, 100dvh)'),
+  '.dir-app height follows --app-h (#keyboard-stuck, 2026-12-21)');
 check(/window\.addEventListener\('resize', schedule\)/.test(src), 'listens for window resize');
 check(/keyboardUp\(vv, document\.documentElement\.clientHeight,\s*document\.activeElement/.test(src),
   'apply() asks keyboardUp with the focused element');

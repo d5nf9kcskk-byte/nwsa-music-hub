@@ -81,6 +81,13 @@ export function initKeyboardViewport() {
       root.removeProperty('--vv-pad');
       delete document.documentElement.dataset.keyboard;
     }
+    // Whole-page height (#keyboard-stuck, Grant 2026-12-21): iOS can also
+    // leave 100dvh keyboard-sized after a Home Screen app comes back, so the
+    // page ended over a blank band. With no keyboard up, the visible height
+    // IS the page height; .dir-app reads it and falls back to 100dvh.
+    if (!shrunk && document.visibilityState !== 'hidden') {
+      root.setProperty('--app-h', `${Math.round(vv.height * vv.scale)}px`);
+    }
     const opened = shrunk && !on;
     on = shrunk;
     // The sheet just got shorter: bring the field being typed in back into
@@ -97,8 +104,12 @@ export function initKeyboardViewport() {
   vv.addEventListener('scroll', schedule);
   // Events that may come with no visualViewport event at all (#keyboard-stuck).
   window.addEventListener('resize', schedule);
-  window.addEventListener('pageshow', schedule);
-  document.addEventListener('visibilitychange', schedule);
+  // iOS settles the viewport a beat after it says the app is back: measure
+  // again then.
+  const resume = () => { schedule(); setTimeout(schedule, 400); setTimeout(schedule, 1200); };
+  window.addEventListener('pageshow', resume);
+  document.addEventListener('visibilitychange', resume);
+  schedule();
   // After focus moves the frame runs with the new field focused, so going
   // from one field to the next does not drop the keyboard values between.
   document.addEventListener('focusin', schedule);
