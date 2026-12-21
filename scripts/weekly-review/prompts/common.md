@@ -11,6 +11,11 @@ else.
 - The repo is checked out at the working directory. `CLAUDE.md` is the list
   of invariants the project promises to keep — read it. Most "drift" and
   "security" findings are a promise made there that the code no longer keeps.
+  Since Dec 2026 the root file is short and holds only what every session
+  needs; the area invariants are word for word in `.claude/rules/*.md`, and the
+  root file's table says what each covers. Wherever a stage prompt says
+  `CLAUDE.md`, it means the root file AND those rule files: read the rule files
+  for the areas the week's diff and the deep-dive area touch.
 - `packet/packet.md` — this week's facts, already established by scripts:
   commits, diffstat, CI failures, live probes, lint / type / audit / build
   results, deterministic drift checks, last week's open findings, and the
@@ -23,7 +28,7 @@ else.
 
 ## Scope — what to read, in this order (budget: about 80 tool calls)
 
-1. The packet, then CLAUDE.md.
+1. The packet, then CLAUDE.md and the rule files for the areas in play.
 2. The week's diff, fully — every hunk in the range, plus the surrounding
    code you need to judge a hunk (open the file; do not guess from the diff
    alone).

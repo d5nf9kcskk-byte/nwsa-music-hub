@@ -1,0 +1,222 @@
+---
+paths:
+  - "src/director/office/**"
+  - "functions/src/memberMail*.ts"
+  - "functions/src/memberMessages.ts"
+  - "functions/src/memberPush.ts"
+  - "src/director/announcements/**"
+---
+
+# AISO messages to players
+
+Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). This file loads when a session reads or edits a file matching `paths:` above. Put new invariants for this area here, not in the root file.
+
+## Messages to players (Nov 2026, #messages, personnel orgs)
+
+"Accountable messages, no chat room." Three things, all personnel-org only
+(the school's rules, functions bundle and dist are unchanged):
+
+- **Tracked broadcasts.** Owner/Director write to everyone, a section or one
+  player (Messages → Write to players). The press writes a REQUEST to
+  `memberMailQueue` (subject, body, audience, `byEmail` bound to the token; no
+  address anywhere in it). `memberMailSend` (functions/src/memberMessages.ts,
+  pure logic in `memberMail.ts`) re-checks it, reads recipients from the
+  stored roster (`personnel` + `personnelContacts`: Contracted players for
+  everyone/section, a SubList player only when named, never Inactive), writes
+  ONE `mail/<queueId>_<personnelId>` per person with `create()` (a retry sends
+  nothing twice) and one row per player under `memberMailQueue/<id>/to/`
+  (queued / no-address). `memberMailStatus` carries the extension's verdict
+  onto that row (sent / failed + a plain reason), exactly as the school's
+  `mailStatusWriteback` does for grades; the school's is NOT reused or
+  edited. The Sent list reads those rows. Caps: subject 150, body 5000, 200
+  recipients a request, 300 mails per UTC day (`memberMailCaps/<day>`; over
+  the cap sends NOTHING, never half a roster), reply-to the real sender,
+  `expireAt` 30 days on `mail`, 90 on the queue and its rows. Merge field:
+  `{name}` only. `mail` stays denied to every client.
+  A broadcast's last line says who it went to (`audienceLine()` in
+  `functions/src/memberMail.ts`): all contracted players, the section by
+  name, or the call by `contractLabel()`. None on a message to one player.
+  Never merged. Pinned in `memberMail.selfcheck.ts`.
+- **The mail count** (#332). Write to players shows "N of 175 left today".
+  `useMailLeft()` in `src/director/office/useOffice.ts` reads
+  `memberMailCaps/<UTC day>` live and moves to the new day at UTC midnight and
+  when the tab comes back into view; `mailCapDay()` (equal to the function's
+  `capDay`) and `mailLeft()` are in `officeCore.ts`. Send stays off when a
+  message needs more emails than are left, and stays allowed while the count
+  is unknown (the function refuses over the cap). The read is AISO only
+  (`scripts/gate-rules.mjs` substitution 9), owner or director (Admin on
+  AISO), with no client write; the school's rules have no `memberMailCaps`
+  clause. Pinned in `officeCore.selfcheck.ts` and
+  `messages-rules.emulator-check.mjs`.
+- **An announcement can also be emailed** (#announce-email; Grant,
+  2026-12-19). The announcement form's "Also email everyone"
+  (`announcements/AnnounceEmail.tsx`, lazy, personnel only) is a Write to
+  players request and nothing else: `announcementMail()` in `officeCore.ts`
+  makes `{ audience: 'all', subject, body }` (title; the post's rich text as
+  plain text through `richTextToPlain`, cut to `BODY_MAX`; a link to
+  `/announcements#ann-<id>`), sent by `useBroadcasts().send` after the post
+  saved and has its id, so the same queue, function, daily count and Sent
+  list. Same question first (`sendQuestion()`, the one wording Write uses,
+  with the time for a later one) and the same tax
+  number refusal (which stops the Post as well). Over the day's count, Post
+  posts without the email. It is the third row of the form's When block
+  (#send-later). Offered only to `runsTheOffice()`, and only for a post
+  shown to Everyone (no broadcast audience matches one group). A post set to
+  go up later emails at its post time (Grant, 2026-12-20): the request
+  carries `sendAt` (the minute sweep sends it, #send-later) and the fixed id
+  `postMailId(post, time)`, so the form finds it again. Opening the post
+  ticks the box when it is still waiting; Save cancels it and writes it
+  afresh (new time or words, or nothing if unticked), and writes nothing new
+  if the cancel failed (the sweep took it); Delete and Archive cancel it.
+  Only the form does this, so a post made with the box must be changed there.
+  The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
+  are build-time conditional (`__ORG_PERSONNEL__ ? useState(...) :
+  undefined`), so the school's dist stays byte-identical. Pinned in
+  `officeCore.selfcheck.ts` and `drafts.selfcheck.ts`.
+- **Office threads.** ONE `threads/<personnelId>` per player, shared by all
+  Owner/Directors (the Requests pattern: one inbox, not one per staff
+  member). A player reads and writes only their own (`isMemberOf(pid)`: their
+  honoured member entry's `personnelId`, never the request's). Messages are
+  append-only (no edit, no delete), text ≤ 2000, `at` within -1 day/+10
+  minutes of the server clock. The thread doc is the function's summary
+  (`officeMessageSent`: last message, who wrote it); the only client write
+  to it is a read stamp, one key per side (`staffReadAt` / `memberReadAt`).
+  Unread = last message is from the other side and newer than your stamp
+  (`office/officeCore.ts`). A message to a player who has set a password sends
+  an email NUDGE with no message text (it may mention pay), at most every two
+  hours per thread, inside the same daily cap. Messages is the personnel
+  org's `messages` tab (the public Contact Us inbox is its "Website form"
+  pane), so there is no new tab and no new nav row.
+- **The office hears about it** (Dec 2026). A player's message
+  (`officeMessageSent`) or new request (`memberRequestFiled`) sends the
+  office (`contactEmail`) a short email with no text, linking to Messages or
+  Requests. One stamp per player (`officeAlerts/{personnelId}`, server only)
+  covers both, so at most one alert per player every two hours. The stamp,
+  the day's count and the `mail` doc are written in ONE transaction. The
+  last `OFFICE_RESERVE` (25) of the daily cap is the office's: broadcasts and
+  nudges stop at 275. That is the Hub's own count, not a promise against
+  Gmail's limit, which also counts invitations. The staff phone menu shows a
+  dot while something waits.
+- **Section chat links.** `sectionLinks/<slug of the section>` holds one
+  optional https link (WhatsApp, WeChat, GroupMe...). Staff write; any player
+  can read them all (a link is only as private as its members), and the app
+  shows each player their own section's. The Hub relays NO player-to-player
+  message and is not a custodian of any conversation between players.
+- **Phone alerts for players** (#player-push; Grant, 2026-12-11, reversing
+  the earlier "not built"). A player turns them on from their own page
+  ("Alerts on this phone", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
+  A same-day change or cancellation with a change note, to a service that
+  CALLS them, buzzes the phone. Who it reaches is `calledIds()` given the
+  events, over the contracts the player's page sees, across
+  `callsUntil(today)` (`functions/src/memberPush.ts`), never a second answer.
+  AISO's `pushOnEventChange` in `personnelIndex.ts` is the school's
+  `handleEventChange` with that reach: same-day test, `pushSent` claim,
+  `buildPushPayload` words (title or group and the note; no name, no pay).
+  Staff and family records are never sent from it. The record is
+  `{ token, personnelId, createdAt, updatedAt }` at the token's hash
+  (`MEMBER_SUB_KEYS`); its rule `pushMemberSub()` (`isMemberOf`, exact keys,
+  no read, no update, delete by id) exists only in the generated
+  `firestore.aiso.rules`, through gate-rules substitution 7, so the school's
+  push rules are unchanged. Never offered in the staff Player view. Sign out
+  and the auth listener turn it off, on the staff app and on the light player
+  door (`PersonnelEntry.tsx`, inside the same AuthGate). AuthGate loads it by
+  a personnel-only lazy import, and `memberPush.ts` fetches its own FCM token,
+  because a new export from `pushClient.ts` moved the school's build. iPhone:
+  Home Screen app only. The players' privacy page lists the record; change
+  what it holds and that page together. Pinned in `pushAlerts.selfcheck.ts`,
+  `pushSend.selfcheck.ts`, `csp.selfcheck.mjs` and
+  `aiso-roles.emulator-check.mjs`. Staff still have no Phone alerts door on a
+  personnel build. The FCM v1 API state is line 14 of *AISO console settings*.
+- **A player on Google counts only on the tied account** (review,
+  2026-12-08): `memberGoogleTied()` in `isMember()` / `isMemberOf()`, the
+  member functions' own test (`memberToken.ts`), with or without the
+  sign-in switch. Before it, while the switch was off, a Google session on
+  an invited address that was never tied read and wrote that player's
+  thread and requests. Pinned in `staffToken.selfcheck.ts`.
+- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules, 155 cases),
+  `scripts/member-messages.emulator-proof.mjs` (the real trigger code on the
+  emulator), `functions/src/memberMail.selfcheck.ts`,
+  `src/director/office/officeCore.selfcheck.ts` (also checks the screen's
+  "reaches N players" preview against the function's own plan).
+- **A send is never lost silently** (Dec 2026). A message from either side,
+  and a player's request, report sent / queued / refused / failed through
+  `settleSend()` in `office/officeCore.ts` (wrapped by `sendOutcome()` in
+  `useOffice.ts`). A write that was queued and is refused later goes to
+  `onLate`: the words come back into the box, and staff also see it in the
+  save tray. Answering a request is ONE `writeBatch` (answer, Excused mark,
+  message); keep it one. An answered `memberRequests` doc cannot be deleted
+  (rules and hook). `clearDrafts()` removes the `hub.msgDraft.*` and
+  `hub.officeDraft.*` drafts in AuthGate's personnel sign-out branch. Every
+  box whose words are kept refuses `hasTaxId()` on submit.
+- Keep out of the school's bundle: the Office screen, its hooks and the badge
+  load only through `__ORG_PERSONNEL__` ternaries in DirectorApp.tsx. A
+  JSX child like `{__ORG_PERSONNEL__ && tab === 'x' && ...}` leaves a stray
+  `!1` in the school build and moves its hash: put personnel-only content
+  inside a ternary on an EXISTING child instead. In shared screens, never
+  destructure a new prop in a shared component such as `EventChip`, and never
+  add a `useState` there: either changes the school's compiled function and
+  moves the `[sw-precache]` hash. A personnel-only UI state that needs no new
+  hook can use a native `<details>` plus a sibling rule in
+  `personnelLook.css`.
+- **Contract emails** (#contract-mail, Dec 2026). `memberContractMail`
+  (`contracts/{id}` onWrite) emails the player when a contract becomes Sent
+  ("ready"), when a Sent contract changes in a field the player's page shows
+  ("was updated"), and when a Sent, Signed or Countersigned contract is
+  voided ("was withdrawn"). `contractNotice()` and `contractLabel()` in
+  `src/shared/memberView.ts` are the one answer to when it sends and what it
+  names. It names the concert, links to the Hub, and never carries terms or
+  amounts. It goes only to a player who has set a password
+  (`signsInMember()`), never to an archived one (`playerEnded()`), and only
+  at `personnelContacts.email`.
+- **Only a person's Hub change emails.** A write no person made stamps
+  `mailQuietAt` equal to its own `updatedAt` (`quietWrite()`): every
+  `sheetPush` contract update, and the Hub's automatic doubling-fee write
+  (`updateContract(..., { quiet: true })`). A new automatic contract write
+  must stamp it too, or a sheet pass could mail the whole roster. The rules
+  refuse the stamp on a void of a signed contract.
+- **One queue step for throttled mail.** `queueThrottled()` in
+  `functions/src/memberMessages.ts` is the stamp, the place on the daily
+  count and the mail doc, in one transaction with one read. The office alert
+  uses it at `MAIL_LINE.office`, the contract email at `MAIL_LINE.broadcast`
+  with `contractMail/{id}`. At most one contract email every two hours: a
+  later change, a withdrawal included, sends nothing, and the player's page
+  always shows the contract as it stands.
+- **Mark sent is one batch.** `markSent()` in `PersonnelManager.tsx` moves
+  the contract to Sent and, for an Owner or Admin, writes a thread line
+  tagged `contractId`. `officeMessageSent` sends no nudge for a tagged line.
+  The Personnel role's Mark sent writes no line (the thread rules are
+  `isStaff()`). The nudge goes only to players who have set a password
+  (`signsInMember()`), and says that replying to the email does not reach the
+  thread.
+- **Players on one call** (`audience: 'call'`, `eventId`, a string of at
+  most 128 characters on any audience). The function reads the call and asks
+  `playersCalled()` (`personnel/personnelOrder.ts`) over the contracts in
+  `MEMBER_CONTRACT_STATUSES`, with the call window's events: the same answer
+  as player alerts and the player page, never a second one. `previewReach()`
+  mirrors `planRecipients()`, and `officeCore.selfcheck.ts` compares them.
+  "Email the players on this call" is `runsTheOffice()` only.
+- **A doubler is one chair per section, and only chairs.** A section reaches
+  its doublers on the next concert (`nextConcert()`, `sectionDoublers()`),
+  subs included. The seating cards (`seatRows`) and the player's own page
+  (`memberView` seats) count one chair per section a doubler sits in. Pay (a
+  doubling fee per extra seat in `sheetPush`) and the equipment tally are
+  not this rule.
+- **A shared address sends once.** The second player gets a `shared` row
+  with `with`. Sent pills come from `broadcastPill()` and `tally()`. A
+  `queued` row older than `STALE_MS` (one day) reads "Not sent". A request
+  with neither `counts.sent` nor `counts.failed` predates the counts and reads
+  "To N players", never "Not sent"; `memberMailSend` writes both at 0 before
+  any mail.
+- **AISO words.** Failure reasons come from `memberMailError()`, never the
+  school's `plainMailError`. The cap refusal names the reset time in the
+  org's zone (`capResetsAt()`). Function logs carry `errCode(err)` only.
+- **Leaving an overlay for another screen.** A button inside a
+  `closeOnBack` drawer that moves to another screen calls `navigate(to, {
+  replace: leaveOverlays() })` (`src/shared/overlayBack.ts`): the new page
+  takes the overlays' history entry. A pushed move is undone by that entry's
+  pop, and on a phone the Schedule day page keeps the entry until Schedule
+  unmounts, so waiting for the pop never ends.
+- **On AISO the urgent-post relay** (`announcements/urgentRelay.ts`) is a
+  no-op: AISO has no family push, and players get phone alerts through their
+  own page.
+

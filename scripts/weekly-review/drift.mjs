@@ -88,7 +88,8 @@ say(orphans.length
 say('');
 
 // ── 3. Paths named in docs that no longer exist ─────────────────────────────
-const docs = ['CLAUDE.md', ...(existsSync('docs') ? readdirSync('docs').filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f) : [])];
+const ruleFiles = existsSync('.claude/rules') ? readdirSync('.claude/rules').filter((f) => f.endsWith('.md')).sort().map((f) => '.claude/rules/' + f) : [];
+const docs = ['CLAUDE.md', ...ruleFiles, ...(existsSync('docs') ? readdirSync('docs').filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f) : [])];
 const rootFiles = new Set(['firestore.rules', 'storage.rules', 'vite.config.ts', 'package.json', 'firebase.json', '.firebaserc', 'eslint.config.js']);
 const missing = [];
 for (const d of docs) {
