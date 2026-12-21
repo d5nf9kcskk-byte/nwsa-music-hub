@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMe
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Mic, AudioLines, Timer, Search, Settings as SettingsIcon, Info,
+  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Mic, Timer, Search, Settings as SettingsIcon, Info,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -510,6 +510,15 @@ const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check y
  * and taken away whole in concert mode. A phone that cannot load them (no
  * signal, and the file not yet kept) is told so, not sent to the crash screen.
  */
+/** A tuning fork (lucide has none): two tines, a stem, drawn like the lucide icons beside it. */
+function TuningFork() {
+  return (
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 2v8a4 4 0 0 0 8 0V2" /><path d="M12 14v8" />
+    </svg>
+  );
+}
+
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
@@ -1146,6 +1155,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The box shuts and Tools has the focus again (the button that had it has just gone). */
   const closeTool = () => { setToolBox(null); toolsBtn.current?.focus({ preventScroll: true }); };
+  /** The tuner's and metronome's box points down at the button that opened it (readerTools.css, --rd-tool-aim: px from the right edge). */
+  const aimAt = (e: { currentTarget: Element }) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    document.documentElement.style.setProperty('--rd-tool-aim', `${Math.round(window.innerWidth - r.left - r.width / 2)}px`);
+  };
   const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
@@ -3659,9 +3673,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {/* Newzik's bottom right (#reader-foot-right): the tuner, the tuning fork (sounds the reference note) and the metronome
               with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch and the fork act at once. */}
           <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-            <button type="button" className="dir-part-reader-icon" onClick={() => openTool('tuner')} aria-label="Tuner" title="Tuner"><Mic size={22} aria-hidden /></button>
-            <button type="button" className="dir-part-reader-icon" onClick={() => { openTool('tuner'); ask({ what: 'tone' }); }} aria-label="Tuning fork: sound the reference note" title="Tuning fork"><AudioLines size={22} aria-hidden /></button>
-            <button type="button" className="dir-part-reader-metro" onClick={() => openTool('metro')} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
+            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><Mic size={22} aria-hidden /></button>
+            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); ask({ what: 'tone' }); }} aria-label="Tuning fork: sound the reference note" title="Tuning fork"><TuningFork /></button>
+            <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
             <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
           </span>
           {pill}

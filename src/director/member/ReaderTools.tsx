@@ -349,7 +349,7 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
   const shut = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (tool) shut.current?.focus({ preventScroll: true }); }, [tool]);
   return (
-    <div className="dir-part-reader-changes-at" hidden={!tool || concert}>
+    <div className="dir-part-reader-changes-at" hidden={!tool || concert} data-tool={tool ?? undefined}>
       <div className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined}>
         {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
         {!concert && <div className="dir-reader-tool-head">

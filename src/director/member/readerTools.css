@@ -42,3 +42,11 @@
 .dir-reader-opts select { width: 100%; font-size: 16px; }
 .dir-reader-opts input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-opts > .dir-reader-opts-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+/* The tuner and the metronome open from their buttons at the foot's right (#reader-foot-right):
+   the box grows out of the bottom right, with a point down to the buttons, and is as tall as
+   what is in it, so nothing scrolls inside it. */
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) { position: fixed; z-index: 4; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); height: auto; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes { position: relative; top: auto; right: auto; max-height: none; overflow: visible; transform-origin: calc(100% - max(20px, calc(var(--rd-tool-aim, 48px) - 8px))) 100%; animation: rd-tool-grow 220ms ease-out; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px)); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
+@keyframes rd-tool-grow { from { transform: scale(0.15); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dir-part-reader-changes-at > .dir-part-reader-changes { animation: none; } }
