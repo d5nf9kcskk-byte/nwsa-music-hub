@@ -567,8 +567,14 @@ const storageRoles = [
         && hasRole('librarian');
     }
 `, 1],
+  // (#reader-phone-memory) The office reads a posted part's page pictures as it reads the part: without them its
+  // reader drew a long score with pdf.js and closed iPhone Safari. Players still get theirs only from memberPart.
   [`    match /members/parts/{pieceId}/{file} {
-      allow read: if isStaff();`, `    match /members/parts/{pieceId}/{file} {
+      allow read: if isStaff();`, `    match /members/part-pages/{sha256}/{file} {
+      allow read: if isStaff() || isLibrarian();
+      allow write: if false;
+    }
+    match /members/parts/{pieceId}/{file} {
       allow read: if isStaff() || isLibrarian();`, 1],
   // (#roster-ended) The members-only files stop for an archived player too:
   // the roster row is the second (and last) document a Storage rule may read.

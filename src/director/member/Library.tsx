@@ -20,6 +20,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
+import { isSha256, pageBundlePath, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import './member.css';
 
 /**
@@ -391,7 +392,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,
@@ -439,6 +440,24 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
 }
 
 /** A Hub part's bytes for the office: straight from Storage, as the Library's own reader opens them. */
+/**
+ * A posted part's page pictures for the office (#reader-page-images, #reader-phone-memory): straight from Storage,
+ * as its parts are. Without them a long score went through pdf.js, which decodes each scan whole and closed
+ * iPhone Safari on a concert's score book. Null (no pictures, no access): the reader draws with pdf.js.
+ */
+const staffPagesAsked = new Map<string, Promise<PageImage[] | null>>();
+function staffPages(path: string, sha256: string, size: PageSize): Promise<PageImage[] | null> {
+  if (!storage || !path.startsWith('members/parts/') || !isSha256(sha256)) return Promise.resolve(null);
+  const k = `${sha256}|${size}`;
+  const had = staffPagesAsked.get(k);
+  if (had) return had;
+  const s = storage;
+  const job = getBlob(storageRef(s, pageBundlePath(sha256, size))).then(async b => unpackPages(new Uint8Array(await b.arrayBuffer())), () => null);
+  staffPagesAsked.set(k, job);
+  void job.then(p => { if (!p) staffPagesAsked.delete(k); });
+  return job;
+}
+
 async function staffFetch(part: HubPart): Promise<Uint8Array> {
   if (!storage) throw new Error('no storage');
   return new Uint8Array(await (await getBlob(storageRef(storage, part.path))).arrayBuffer());

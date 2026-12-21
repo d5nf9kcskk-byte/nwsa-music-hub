@@ -431,6 +431,10 @@ service firebase.storage {
     // checks partAllowed() (src/shared/memberView.ts) and answers the bytes.
     // NOTHING here is public: rental and copyrighted parts never sit on a
     // world-readable path or behind a download token.
+    match /members/part-pages/{sha256}/{file} {
+      allow read: if isStaff() || isLibrarian();
+      allow write: if false;
+    }
     match /members/parts/{pieceId}/{file} {
       allow read: if isStaff() || isLibrarian();
       allow write: if false;
