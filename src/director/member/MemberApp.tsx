@@ -27,7 +27,8 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
-import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, partWords, pieceStarts, wholePart, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
 import type { ScoreDoor } from './StudyView';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -187,6 +188,43 @@ async function handedPart(path: string): Promise<boolean> {
     signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
   });
   return res.ok;
+}
+
+/**
+ * A kept part copy's pages as pictures (#reader-page-images): from this device,
+ * else from the Hub (memberPart `{ path, pages: size }`, the part's own guard),
+ * then kept beside the part. Only for a part this device keeps (a study score
+ * is kept nowhere, so it gets none). Null: none yet, or no signal; the reader
+ * then draws that part with pdf.js.
+ */
+const pagesAsked = new Map<string, Promise<PageImage[] | null>>();
+function partPages(uid: string, path: string, sha256: string, size: PageSize): Promise<PageImage[] | null> {
+  if (!uid || !path.startsWith('members/parts/') || !isSha256(sha256)) return Promise.resolve(null);
+  const k = `${uid}|${sha256}|${size}`;
+  const had = pagesAsked.get(k);
+  if (had) return had;
+  const job = (async () => {
+    if (!(await getPart(uid, path).catch(() => undefined))) return null;
+    const kept = await getPages(uid, sha256, size).catch(() => undefined);
+    if (kept) return unpackPages(kept);
+    const url = endpoint('memberPart');
+    const user = auth?.currentUser;
+    if (!url || !user) return null;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, pages: size }),
+    });
+    if (!res.ok) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const pages = unpackPages(bytes);
+    if (pages) await putPages(uid, sha256, size, bytes).catch(() => {});
+    return pages;
+  })().catch(() => null);
+  pagesAsked.set(k, job);
+  // A miss is asked again next time (the pictures may have been made meanwhile).
+  void job.then(p => { if (!p) pagesAsked.delete(k); });
+  return job;
 }
 
 function fixtureView(): MemberView {
@@ -1690,6 +1728,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             setlist={reading.set?.rows.map(({ part, paths, ...row }) => ({ ...row, here: paths.includes(reading.place.kind === 'part' ? reading.place.path : ''),
               open: part ? () => { void openPart(part, row.title, reading.set!.at, reading.opener, undefined, reading.set); } : undefined }))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
+            {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>

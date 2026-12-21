@@ -25,6 +25,7 @@ import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
+import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -617,7 +618,7 @@ const NO_PIECES: readonly BookPiece[] = [];
 export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -644,6 +645,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
    *  by the part on the page). Absent, or undefined for a part: no Score button. */
   scoreFor?: (path: string) => ScoreDoor | undefined;
+  /** A part copy's pages as pictures (#reader-page-images): the reader paints a page from one when it is sharp
+   *  enough for the screen, and draws it with pdf.js otherwise. Pages map through `marks` (path, sha256, page). */
+  pageImages?: (path: string, sha256: string, size: PageSize) => Promise<PageImage[] | null>;
   /** A concert's section principal (#principal-reader): their own panel, given the part on the page, to choose who plays
    *  each chair of their section. Absent: no Principal button (anyone else, the Player view, a view-only score). */
   principal?: (path: string | undefined) => React.ReactNode;
@@ -1001,7 +1005,25 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const live = useRef(1);
   const wideRef = useRef(wide);
   const boxNow = useRef(box);
-  useLayoutEffect(() => { wideRef.current = wide; boxNow.current = box; });
+  // The page pictures' loader is a new function on every render of the page that opened the reader: a ref, so a draw never starts over for it.
+  const pageImagesRef = useRef(pageImages);
+  /** The strip's picture of a page, from the part's thumbnails (#reader-page-images); kept as a link until the reader closes. */
+  const thumbUrls = useRef(new Map<string, string>());
+  useEffect(() => () => { for (const u of thumbUrls.current.values()) URL.revokeObjectURL(u); }, []);
+  const thumbOf = async (n: number): Promise<string | null> => {
+    const ref = marks ? pageRef(marks.parts, n) : null;
+    const pics = pageImagesRef.current;
+    if (!ref || !pics) return null;
+    const k = `${ref.sha256}|${ref.page}`;
+    const had = thumbUrls.current.get(k);
+    if (had) return had;
+    const img = (await pics(ref.path, ref.sha256, 'thumb'))?.[ref.page - 1];
+    if (!img) return null;
+    const url = URL.createObjectURL(new Blob([img.bytes as BlobPart], { type: 'image/png' }));
+    thumbUrls.current.set(k, url);
+    return url;
+  };
+  useLayoutEffect(() => { wideRef.current = wide; boxNow.current = box; pageImagesRef.current = pageImages; });
   /** Pages in view whose decoded images pdf.js keeps (#reader-speed). */
   const heldPages = useRef(new Map<number, PDFPageProxy>());
   const landAt = useRef<'top' | 'bottom' | null>(null);
@@ -1636,6 +1658,33 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const inView = (n: number) => n === page || ((spread || halfOn) && n === page + 1);
     const letGo = (q: PDFPageProxy, n: number) => { if (!inView(n)) letGoUnlessHeld(q); };
     const hold = (q: PDFPageProxy, n: number) => { heldPages.current.set(n, q); HELD_PAGES.add(q); };
+    // A page from its picture (#reader-page-images) when there is one at least as sharp as this draw, mapped onto
+    // the page's points (the whole page at scale `k`, its corner at -ox, -oy): marks sit where they always did.
+    // Otherwise pdf.js draws it, as before.
+    const sizeNow = pageSizeFor(Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0) * (window.devicePixelRatio || 1));
+    const paintPage = async (q: PDFPageProxy, n: number, c: HTMLCanvasElement, vp: ReturnType<PDFPageProxy['getViewport']>, k: number, ox: number, oy: number) => {
+      const ref = refOf(n);
+      const whole = q.getViewport({ scale: 1 });
+      const pics = pageImagesRef.current;
+      const img = ref && pics ? (await pics(ref.path, ref.sha256, sizeNow).catch(() => null))?.[ref.page - 1] : undefined;
+      if (dead) return;
+      const fits = img && img.w >= whole.width * k * 0.9 && Math.abs(img.w / img.h - whole.width / whole.height) < 0.02;
+      const bm = fits ? await createImageBitmap(new Blob([img.bytes as BlobPart])).catch(() => null) : null;
+      if (bm) {
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = 'white';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(bm, -ox * k, -oy * k, whole.width * k, whole.height * k);
+        }
+        bm.close();
+        return;
+      }
+      const t = q.render({ canvas: c, viewport: vp, ...DRAW });
+      tasks.push(t);
+      await t.promise;
+    };
     for (const [n, q] of heldPages.current) if (!inView(n)) { HELD_PAGES.delete(q); q.cleanup(); heldPages.current.delete(n); }
     const geo = `${box.w}x${box.h}|${zoom}|${trim}|${JSON.stringify(crop)}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
     const kept = viewCache.current;
@@ -1677,9 +1726,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
         off.width = Math.floor(full.width * px);
         off.height = Math.floor(size.height * px);
-        const drawn = p.render({ canvas: off, viewport: vp, ...DRAW });
-        tasks.push(drawn);
-        await drawn.promise;
+        await paintPage(p, n, off, vp, px, cut?.x ?? 0, cut?.y ?? 0);
         const split = size.width / full.width;
         let regions: KeptRegion[] = [{ pn: n, size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
         if (q2 && right && beside && !dead) {
@@ -1688,9 +1735,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           const nv = q2.getViewport({ scale: k, offsetX: -(cut2?.x ?? 0) * k, offsetY: -(cut2?.y ?? 0) * k });
           beside.width = Math.max(1, off.width - Math.floor(size.width * px));
           beside.height = off.height;
-          const next = q2.render({ canvas: beside, viewport: nv, ...DRAW });
-          tasks.push(next);
-          await next.promise;
+          await paintPage(q2, n + 1, beside, nv, k, cut2?.x ?? 0, cut2?.y ?? 0);
           off.getContext('2d')?.drawImage(beside, Math.floor(size.width * px), 0);
           beside.width = beside.height = 0;
           regions.push({ pn: n + 1, size: right, x0: split, x1: 1, y0: 0, y1: 1, ox: cut2?.x, oy: cut2?.y });
@@ -1707,9 +1752,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             const nv = q.getViewport({ scale: nk, offsetX: -(ncut?.x ?? 0) * nk, offsetY: -(ncut?.y ?? 0) * nk });
             top.width = off.width;
             top.height = Math.floor(next.height * nk);
-            const over = q.render({ canvas: top, viewport: nv, ...DRAW });
-            tasks.push(over);
-            await over.promise;
+            await paintPage(q, n + 1, top, nv, nk, ncut?.x ?? 0, ncut?.y ?? 0);
             const ctx = off.getContext('2d');
             const mid = Math.floor(off.height / 2);
             if (ctx) {
@@ -3437,7 +3480,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
       )}
       {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} />
+        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
       )}
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (

@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, getPages, putPages, pagesKey } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -160,8 +160,17 @@ check((await listParts('uidA', LIBRARY)).map(p => p.label).join() === 'Sonata', 
 await putPart('uidA', { path: `${MARK_IMAGES}p1/${'A'.repeat(20)}`, label: 'waiting', pieceTitle: '', bytes });
 check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture' && (await listParts('uidA', LIBRARY)).length === 1, 'a picture is in neither the parts\' list nor the library\'s');
 check((await listParts('uidA', MARK_IMAGES)).map(p => p.label).join() === 'waiting', 'the pictures list their own, so one still to be sent is found again');
+// A part copy's pictures (#reader-page-images): kept by account, sha256 and size, gone at sign-out.
+const shaP = 'c'.repeat(64);
+await putPages('uidA', shaP, 'full', new Uint8Array([7, 7]));
+check((await getPages('uidA', shaP, 'full'))?.length === 2 && await getPages('uidB', shaP, 'full') === undefined && await getPages('uidA', shaP, 'phone') === undefined,
+  'pictures are kept per account and size');
+let badKey = false;
+try { pagesKey('uidA', '../x', 'full'); } catch { badKey = true; }
+check(badKey, 'pictures are keyed by a sha256 only');
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the whole parts database');
+check(await getPages('uidA', shaP, 'full') === undefined, 'and every part\'s pictures with it');
 check(await getPart('uidA', `${LIBRARY}p1/abc`) === undefined, 'and a kept library file with it');
 check(await getPart('uidA', `${MARK_IMAGES}p1/${'A'.repeat(20)}`) === undefined, 'and every picture kept for a mark');
 check(await getPart('uidA', 'members/parts/p1/Flute 2.pdf') === undefined, 'after sign-out the part is gone');
@@ -175,8 +184,8 @@ dbs.set(PARTS_DB, { version: 1, stores: new Map([['parts', new Map<string, unkno
 ])]]) });
 const upgraded = await listParts('uidC');
 check(upgraded.length === 1 && upgraded[0].label === 'Oboe' && !('bytes' in upgraded[0]), 'a version 1 device lists the parts it already kept');
-check((await getPart('uidC', 'members/parts/p9/Oboe.pdf'))?.bytes?.length === bytes.length && dbs.get(PARTS_DB)?.version === 2,
-  'and still opens them, on version 2');
+check((await getPart('uidC', 'members/parts/p9/Oboe.pdf'))?.bytes?.length === bytes.length && dbs.get(PARTS_DB)?.version === 3,
+  'and still opens them, on version 3');
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the upgraded database too');
 
@@ -191,7 +200,7 @@ const opened = await Promise.race([getPart('uidC', 'members/parts/p9/Oboe.pdf').
 check(opened === 'refused', 'with an old tab holding the parts, opening one is refused at once (the part downloads instead)');
 oldTab.close();
 await later();
-check(connsOf(PARTS_DB).size === 0 && dbs.get(PARTS_DB)?.version === 2, 'once the old tab lets go, the upgrade finishes and its late connection is closed, not kept');
+check(connsOf(PARTS_DB).size === 0 && dbs.get(PARTS_DB)?.version === 3, 'once the old tab lets go, the upgrade finishes and its late connection is closed, not kept');
 // Every connection lets go when another tab upgrades or deletes, so a
 // sign-out while the list is being read is never held up.
 blockedFires.n = 0;

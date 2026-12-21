@@ -18,6 +18,9 @@ const STORE = 'parts';
 /** One small record per part, beside its bytes, so drawing the list never
  *  reads a PDF (version 2; version 1 kept the bytes only). */
 const META = 'meta';
+/** A part's pages as pictures (#reader-page-images, version 3): one record per
+ *  account, part copy (sha256) and size, beside the part, gone with it at sign-out. */
+const PAGES = 'pages';
 
 /** What the player page lists: everything about a kept part except its bytes. */
 export interface StoredPart {
@@ -78,12 +81,13 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
  */
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(PARTS_DB, 2);
+    const req = indexedDB.open(PARTS_DB, 3);
     let blocked = false;
     req.onblocked = () => { blocked = true; reject(new Error('the parts store is held by another tab')); };
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
+      if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES, { keyPath: 'key' });
       if (db.objectStoreNames.contains(META)) return;
       // A device on version 1 lists what it already keeps, read once here.
       const meta = db.createObjectStore(META, { keyPath: 'key' });
@@ -121,6 +125,34 @@ async function run<T>(mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRe
 
 export const getPart = (uid: string, path: string) =>
   run<KeptPart | undefined>('readonly', t => t.objectStore(STORE).get(partKey(uid, path)));
+
+/** The key a part copy's pictures live under: the account, the copy's sha256 and the size. */
+export function pagesKey(uid: string, sha256: string, size: string): string {
+  if (!uid) throw new Error('no signed-in account');
+  if (!/^[0-9a-f]{64}$/.test(sha256) || !/^[a-z]+$/.test(size)) throw new Error('not a part copy');
+  return `${uid}|${sha256}|${size}`;
+}
+
+async function runPages<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+  const db = await open();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const t = db.transaction([PAGES], mode);
+      const req = fn(t.objectStore(PAGES));
+      t.oncomplete = () => resolve(req ? req.result : (undefined as T));
+      t.onerror = t.onabort = () => reject(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** A part copy's pictures at one size, as the Hub sent them (a page bundle, src/shared/pageBundle.ts), or undefined. */
+export const getPages = async (uid: string, sha256: string, size: string): Promise<Uint8Array | undefined> =>
+  (await runPages<{ bytes: Uint8Array } | undefined>('readonly', st => st.get(pagesKey(uid, sha256, size))))?.bytes;
+
+export const putPages = (uid: string, sha256: string, size: string, bytes: Uint8Array): Promise<void> =>
+  runPages('readwrite', st => { st.put({ key: pagesKey(uid, sha256, size), bytes, savedAt: Date.now() }); });
 
 /** The list: the small records only, never the bytes. The Hub's parts, or (`under` LIBRARY) the member's own files: never both, so the player page's lists stay the Hub's. */
 export async function listParts(uid: string, under: string = PARTS): Promise<StoredPart[]> {

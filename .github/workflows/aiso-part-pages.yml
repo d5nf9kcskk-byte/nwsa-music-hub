@@ -1,0 +1,49 @@
+name: AISO part page pictures
+
+# Page pictures for every posted part that has none (scripts/aiso-part-pages.mjs;
+# docs/fair-copy/reader-speed.md, #reader-page-images): the backfill for parts
+# posted before the pictures existed, and the catch-up for a part replaced from
+# the Hub. Until a part has them, the reader draws it with pdf.js, as before.
+# Writes only members/part-pages/; never a part or a card. The log is public:
+# counts only. The clock follows aiso-library-sweep.yml (see its note on
+# GitHub's hourly cron); a merge to main runs it too.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '25 12 * * 0' # BREAK-SLOWDOWN (hourly '25 * * * *' after Jan 3 2027)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-part-pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install pdftoppm
+        run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+
+      - name: Self-check
+        run: node --experimental-strip-types scripts/aiso-part-pages.mjs --selfcheck
+
+      - name: Make missing pictures
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
+        run: node --experimental-strip-types scripts/aiso-part-pages.mjs

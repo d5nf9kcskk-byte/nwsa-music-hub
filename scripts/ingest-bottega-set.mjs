@@ -236,6 +236,18 @@ async function main(argv) {
     console.log(`  uploaded ${u.path}`);
   }
 
+  // Each part's pages as pictures, so the reader turns without drawing (#reader-page-images).
+  // Best effort: a part without them is drawn with pdf.js, and the AISO part page pictures workflow makes them later.
+  const { postPageBundles } = await import('./lib/partPages.mjs');
+  for (const u of uploads) {
+    try {
+      const sizes = await postPageBundles(bucket, u.sha256, readFileSync(join(dir, u.file)));
+      console.log(`  pictures ${u.path}: ${sizes.length ? sizes.join(', ') : 'already there'}`);
+    } catch (err) {
+      console.log(`  pictures ${u.path}: not made (${err?.code ?? err?.message ?? 'unknown'}); the workflow makes them later`);
+    }
+  }
+
   await ref.update({ ...fields, updatedAt: Date.now() }, { lastUpdateTime: snap.updateTime });
   const after = (await ref.get()).data();
   const lost = Object.keys(card).filter(k => !(k in after));
