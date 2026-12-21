@@ -1675,7 +1675,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (soft) img = (await pics(ref.path, ref.sha256, 'phone').catch(() => null))?.[ref.page - 1];
       if (dead) return;
       const fits = img && (soft || img.w >= whole.width * k * 0.9) && Math.abs(img.w / img.h - whole.width / whole.height) < 0.02;
-      const bm = fits ? await createImageBitmap(new Blob([img.bytes as BlobPart])).catch(() => null) : null;
+      const bm = fits && img ? await createImageBitmap(new Blob([img.bytes as BlobPart])).catch(() => null) : null;
       if (bm) {
         const ctx = c.getContext('2d');
         if (ctx) {
