@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { fail, projectMismatch } from './lib/hubTool.mjs';
 import { postPageBundles } from './lib/partPages.mjs';
-import { isSha256 } from '../src/shared/pageBundle.ts';
+import { PAGE_SIZES, isSha256, pageBundlePath } from '../src/shared/pageBundle.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
 
@@ -62,6 +62,9 @@ const parts = postedParts((await getFirestore().collection('repertoire').get()).
 let made = 0, had = 0, skipped = 0;
 for (const { sha256, path } of parts) {
   try {
+    // Every size there already: nothing to download (a size that never fits stays missing, so such a part is read each run).
+    const there = await Promise.all(Object.keys(PAGE_SIZES).map(size => bucket.file(pageBundlePath(sha256, size)).exists().then(([x]) => x)));
+    if (there.every(Boolean)) { had++; continue; }
     const [bytes] = await bucket.file(path).download();
     if (createHash('sha256').update(bytes).digest('hex') !== sha256) { skipped++; continue; }
     const wrote = await postPageBundles(bucket, sha256, bytes);
