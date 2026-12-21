@@ -1650,8 +1650,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const top = h && n < pages ? document.createElement('canvas') : null;
       const beside = spread && n < pages && !starts.includes(n + 1) ? document.createElement('canvas') : null;
       const [p, q2] = await Promise.all([doc.getPage(n), beside ? doc.getPage(n + 1) : null]);
-      if (inView(n)) hold(p, n);
-      if (q2 && inView(n + 1)) hold(q2, n + 1);
+      if (!dead && inView(n)) hold(p, n);
+      if (!dead && q2 && inView(n + 1)) hold(q2, n + 1);
       try {
         if (dead) return null;
         const base = p.getViewport({ scale: 1 });
@@ -1697,7 +1697,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         }
         if (top && !dead) {
           const q = await doc.getPage(n + 1);
-          if (inView(n + 1)) hold(q, n + 1);
+          if (!dead && inView(n + 1)) hold(q, n + 1);
           try {
             // The next page at this page's width; its top half over this page's top half.
             const whole = q.getViewport({ scale: 1 });
