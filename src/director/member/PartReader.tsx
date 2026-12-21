@@ -105,7 +105,11 @@ const MAX_CANVAS_EDGE = 4096;
 /** Pixels of drawn pages kept for instant turns (#reader-instant): about 160 MB, a whole part on an iPad at fit.
  *  A phone keeps a quarter (#reader-phone-memory): a whole concert's score book on an iPhone held 160 MB of
  *  pages beside the merged scores, and Safari closed the page ("A problem repeatedly occurred"). */
-const VIEW_CACHE_PX = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024) < 600 ? 10_000_000 : 40_000_000;
+const PHONE = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024) < 600;
+const VIEW_CACHE_PX = PHONE ? 10_000_000 : 40_000_000;
+/** Views drawn ahead after the page in view: a phone draws its few neighbours, not a whole concert's book, which
+ *  kept it busy (slow turns) and full (Safari closed the page) (#reader-phone-memory). */
+const AHEAD_VIEWS = PHONE ? 4 : Infinity;
 /** The turn's slide: short, and it never holds the page back. */
 const TURN_MS = 140;
 const TURN_SLIDE_PX = 24;
@@ -1832,7 +1836,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (b >= 1) out.push([b, false]);
       }
       if (halfOn) out.push([page, false]);
-      return out;
+      return out.slice(0, AHEAD_VIEWS);
     };
     const k0 = keyOf(page, halfOn);
     const hit = views.get(k0);

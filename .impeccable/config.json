@@ -95,6 +95,15 @@
         "value": "cubic-bezier(.34, 1.56, .64, 1)",
         "createdAt": "2026-12-11T05:47:38.585Z",
         "reason": "Grant's approved spring token (2026-12-08, src/director/member/member.css --hub2-spring). Values only, nothing animates with it yet; hub2.selfcheck.ts pins that."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/director/member/member.css"
+        ],
+        "createdAt": "2026-12-21T03:12:07.752Z",
+        "reason": "project rule: .claude/rules/aiso-player-3.md #office-posts requires an urgent post's warning stripe and tint (.dir-member-post-urgent); severity marker, not decoration"
       }
     ]
   }

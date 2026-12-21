@@ -222,6 +222,8 @@ function partPages(uid: string, path: string, sha256: string, size: PageSize): P
     return pages;
   })().catch(() => null);
   pagesAsked.set(k, job);
+  // Only the last few in memory (they stay on the device): a whole book's pictures filled an iPhone (#reader-phone-memory).
+  while (pagesAsked.size > 6) pagesAsked.delete(pagesAsked.keys().next().value as string);
   // A miss is asked again next time (the pictures may have been made meanwhile).
   void job.then(p => { if (!p) pagesAsked.delete(k); });
   return job;

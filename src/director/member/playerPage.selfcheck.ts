@@ -844,7 +844,7 @@ check(/wait = window\.setTimeout\(\(\) => setBox\(next\), SETTLE_MS\);/.test(rea
 // Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
 // the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
 check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit\) paint\(hit\);/.test(reader)
-  && /const VIEW_CACHE_PX = Math\.min\(window\.screen\?\.width \?\? 1024, window\.screen\?\.height \?\? 1024\) < 600 \? 10_000_000 : 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
+  && /const VIEW_CACHE_PX = PHONE \? 10_000_000 : 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
   && /for \(const \[n, h\] of ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
   'a turn paints an already drawn page at once, the rest are drawn after under a cap');
 // The page holds each pointer until it lifts, so a finger lifted over the

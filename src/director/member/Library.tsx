@@ -455,6 +455,8 @@ function staffPages(path: string, sha256: string, size: PageSize): Promise<PageI
   const job = getBlob(storageRef(s, pageBundlePath(sha256, size))).then(async b => unpackPages(new Uint8Array(await b.arrayBuffer())), () => null);
   // A miss is kept too: a long score has no full size, and asking again on every page draw is 60 refusals a book.
   staffPagesAsked.set(k, job);
+  // Only the last few: a concert's score book holds 18 scores, and keeping every one's pictures filled an iPhone.
+  while (staffPagesAsked.size > 6) staffPagesAsked.delete(staffPagesAsked.keys().next().value as string);
   return job;
 }
 
