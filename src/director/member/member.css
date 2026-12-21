@@ -1437,8 +1437,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-metro { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
 .dir-part-reader-metro b { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: left; }
 .dir-part-reader-switch { position: relative; width: 46px; height: 28px; margin: 0 4px; border-radius: 999px; border: 0; background: var(--tick-line, #8a8a8a); cursor: pointer; flex: none; }
-.dir-part-reader-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.dir-part-reader-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
 .dir-part-reader-switch[aria-checked="true"] { background: #34c759; }
 .dir-part-reader-switch[aria-checked="true"] i { transform: translateX(18px); }
-@media (prefers-reduced-motion: reduce) { .dir-part-reader-switch i { transition: none; } }
 @media (max-width: 520px) { .dir-part-reader-footright .dir-part-reader-icon:first-child { display: none; } .dir-part-reader-footright { margin-right: 4px; } }
