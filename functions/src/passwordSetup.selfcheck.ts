@@ -706,8 +706,15 @@ for (const [label, existing] of [
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');
   check(/const \[meta\] = await file\.getMetadata\(\); const size = Number\(meta\.size\); if \(!Number\.isFinite\(size\) \|\| size <= 0\) return \{ status: 422, message: UNCHECKED \}; if \(size > MAX_PART_BYTES\) return \{ status: 413/.test(serve)
-    && serve.indexOf('file.getMetadata()') < serve.indexOf('file.download()') && (serve.match(/\.download\(\)/g) ?? []).length === 1,
+    && serve.indexOf('file.getMetadata()') < serve.indexOf('file.download()') && (serve.match(/\.download\(\)/g) ?? []).length === 2,
     'servePart reads the part\'s size from its metadata and refuses one with no size, or too large, before it downloads anything');
+  {
+    // The part's page pictures (#reader-page-images): the same guard, then the size from metadata before the one download.
+    const pics = serve.slice(serve.indexOf('export async function servePages'), serve.indexOf('export async function noteHanded'));
+    check(/const a = await partAccess\(db, personnelId, path, clock\);/.test(pics) && /rightsRefusal\(a, clock\.today\)/.test(pics)
+      && pics.indexOf('getMetadata()') < pics.indexOf('download()') && /if \(n > MAX_BUNDLE_BYTES\) return \{ status: 413/.test(pics),
+      'servePages answers only behind the part\'s guard and hire rights, and checks the size before it downloads');
+  }
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
   check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
     && (index.match(/= capped\.onRequest\(/g) ?? []).length === 6

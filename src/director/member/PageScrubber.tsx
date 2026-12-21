@@ -43,7 +43,7 @@ function thumb(doc: PDFDocumentProxy, n: number): Promise<string> {
   return job;
 }
 
-export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo }: {
+export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo, thumbOf }: {
   doc: PDFDocumentProxy;
   pages: number;
   /** The first and last page on screen: both are outlined. */
@@ -51,7 +51,10 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo }:
   /** Pages with a bookmark, and pages where a piece begins. */
   marked: ReadonlySet<number>; starts: ReadonlySet<number>;
   onGo: (n: number) => void;
+  /** A page's picture made when the part was posted (#reader-page-images), or null: then pdf.js draws it. */
+  thumbOf?: (n: number) => Promise<string | null>;
 }) {
+  const pic = (n: number) => (thumbOf ? thumbOf(n).then(u => u ?? thumb(doc, n), () => thumb(doc, n)) : thumb(doc, n));
   const from = 1, to = pages;
   const row = useRef<HTMLDivElement>(null);
   const [pics, setPics] = useState<ReadonlyMap<number, string>>(() => drawn.get(doc) ?? new Map());
@@ -70,7 +73,7 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo }:
         if (!s.isIntersecting) continue;
         const n = Number((s.target as HTMLElement).dataset.n);
         io.unobserve(s.target);
-        void thumb(doc, n).then(url => { if (live && url) setPics(m => new Map(m).set(n, url)); }, () => {});
+        void pic(n).then(url => { if (live && url) setPics(m => new Map(m).set(n, url)); }, () => {});
       }
     }, { root: el, rootMargin: '0px 200px' });
     const t = window.setTimeout(() => el.querySelectorAll('[data-n]').forEach(b => io.observe(b)), 250);
@@ -94,7 +97,7 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo }:
   const slide = (e: ReactPointerEvent) => {
     const n = pageAt(e.clientX);
     setAt(n); setAtX(e.clientX);
-    if (!pics.has(n)) void thumb(doc, n).then(url => { if (url) setPics(m => new Map(m).set(n, url)); }, () => {});
+    if (!pics.has(n)) void pic(n).then(url => { if (url) setPics(m => new Map(m).set(n, url)); }, () => {});
   };
 
   /** Arrow keys, Home and End move along the row; they never turn the page under it. Enter or Space goes there. */

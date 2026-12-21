@@ -76,7 +76,7 @@ import { callerAddress, completeSetup, requestSetup, staffSendLink, type Request
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { markRow, rowId } from './memberRows.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { MAX_PART_BYTES, assignChair, grantSectionWriter, noteHanded, principalDesks, principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, assignChair, grantSectionWriter, noteHanded, principalDesks, principalRows, servePages, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   audioBegin, audioCommit, audioRemove, pictureCommit,
@@ -487,6 +487,13 @@ export const memberPart = capped.onRequest(async (req, res) => {
       const noted = await noteHanded(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
       if (noted.status !== 200) { refuse(noted.status, noted.message); return; }
       res.status(200).json({ ok: true });
+      return;
+    }
+    // { path, pages: size }: the part's pages as pictures (#reader-page-images), behind the same guard as the part.
+    if (req.body?.pages !== undefined) {
+      const pics = await servePages(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, req.body.pages, orgClock(ORG.timezone));
+      if (pics.status !== 200) { refuse(pics.status, pics.message); return; }
+      res.status(200).type('application/octet-stream').set('Cache-Control', 'private, no-store').send(pics.bytes);
       return;
     }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));

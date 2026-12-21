@@ -108,13 +108,50 @@ Built in `PartReader.tsx`:
   exist. `maxCanvasPixels` does NOT exist in the display API (it is a viewer
   option); the reader caps with its own `MAX_CANVAS_EDGE`.
 
-**Not built: page images at ingest (steps 1, 2 and 6 below).** The numbers
+**Page images at ingest: built 2026-12-20** (Grant: "build the page images at
+ingest too"). See "Page pictures" below. The paragraph that follows was the
+first call, kept for the record.
+
+**Not built at first: page images at ingest (steps 1, 2 and 6 below).** The numbers
 say a PNG saves about 45 ms on each page's FIRST draw (52 against 6) and
 nothing on a turn, which is already a blit. The cost is new Storage objects
 per part, a `memberPart` image route under `partAllowed()`, store version 3,
 the reader taking images beside bytes for every door, and a backfill over
 every posted part. Build it only if an iPad measurement of the first page
 after opening a part is still too slow; that is the one wait left.
+
+## Page pictures (#reader-page-images, built 2026-12-20)
+
+- **Format**: `src/shared/pageBundle.ts`. One file per part copy and size,
+  every page in it, at `members/part-pages/<sha256>/<full|phone|thumb>.bin`
+  (long edge 2732, 1366, 400 px). Grey PNG; a size over 9 MB is made in black
+  and white, and skipped if it still does not fit. No client Storage rule
+  matches the path.
+- **Made** by `scripts/lib/partPages.mjs` (poppler's `pdftoppm -cropbox`):
+  by `ingest-bottega-set.mjs` right after it posts a set, and by
+  `scripts/aiso-part-pages.mjs` (*AISO part page pictures* workflow, on every
+  merge to main, on GitHub's clock and by hand) for every posted part that has
+  none: the backfill, and the catch-up for a part replaced from the Hub
+  (`replacePart` runs in a function, which has no pdftoppm). `newzik-sync`
+  posts nothing to the Hub (it copies the Hub's parts to Newzik), so it has no
+  hook. Measured locally: 5 to 6 s for a 6-page part.
+- **Served** by `memberPart` `{ path, pages: size }` (`servePages`): the same
+  `partAccess` guard and hire-rights refusal as the part, the card's current
+  sha256, the size from metadata before the download. Never a link.
+- **Kept** in `hub-member-parts` version 3, store `pages`, keyed account,
+  sha256 and size (`getPages`/`putPages`), deleted with the database by
+  `clearParts`. Only for a part the device keeps: a view-only study score is
+  given none.
+- **Painted**: `paintPage` in `PartReader.tsx` paints a page from its picture
+  when the picture is at least 90% as sharp as the draw and the page's shape,
+  mapped onto the page's points (the whole page at the draw's scale, its corner
+  at the trim offset), so trim, crop, score view, the half turn and every mark
+  line up. Otherwise pdf.js draws it, as before: a part with no pictures yet,
+  zoom past the picture's sharpness, the Library, setlists and the office's
+  doors (they open parts from Storage, not through `memberPart`). The page
+  strip takes the thumbnails. In the fixtures the picture painted the page in
+  7 ms against 30 ms with pdf.js, and staff lines sat within 1 px of where
+  pdf.js draws them.
 
 ## Recommended architecture, in build order
 

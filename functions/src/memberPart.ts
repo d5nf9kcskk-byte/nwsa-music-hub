@@ -22,6 +22,7 @@ import { playerEnded } from './memberToken.ts';
 import { calledIds, playersCalled, withPodium } from '../../src/director/personnel/personnelOrder.ts';
 import { displayName } from '../../src/shared/personName.ts';
 import { partRights, rightsBlock } from '../../src/shared/partRights.ts';
+import { MAX_BUNDLE_BYTES, isPageSize, isSha256, pageBundlePath } from '../../src/shared/pageBundle.ts';
 import type { CalendarEvent, Contract, PartHolder } from '../../src/director/types.ts';
 
 export const MAX_PART_BYTES = 9 * 1024 * 1024;
@@ -120,6 +121,35 @@ export async function servePart(
   await db.doc(`partFetches/${personnelId}`).set({ parts: { [partKey(a.path)]: {
     path: a.path, at: Date.now(), ...(typeof posted?.sha256 === 'string' ? { sha256: posted.sha256 } : {}),
   } } }, { merge: true }).catch(() => { /* the part still goes out */ });
+  return { status: 200, bytes };
+}
+
+/**
+ * The part's pages as pictures, one size, in one answer (#reader-page-images,
+ * `{ path, pages: 'full' | 'phone' | 'thumb' }`): the same guard as the part
+ * itself (partAccess, then the hire-rights refusal), and the pictures of the
+ * copy the card posts now (its sha256), made when it was posted
+ * (scripts/lib/partPages.mjs). 404 when there are none yet: the reader then
+ * draws the part with pdf.js. No fetch is noted: pictures are not a copy.
+ */
+export async function servePages(
+  db: Firestore, bucket: Bucket & { file(path: string): { exists(): Promise<[boolean]> } }, personnelId: string, path: unknown, size: unknown, clock: { today: string; now: string },
+): Promise<PartAnswer> {
+  if (!isPageSize(size)) return { status: 400, message: 'Which size?' };
+  const a = await partAccess(db, personnelId, path, clock);
+  if ('status' in a) return a;
+  const blocked = rightsRefusal(a, clock.today);
+  if (blocked) return { status: 403, message: blocked };
+  const sha = postedPart(a)?.sha256;
+  if (!isSha256(sha)) return { status: 404, message: 'No pictures for that part yet.' };
+  const file = bucket.file(pageBundlePath(sha, size));
+  const [there] = await file.exists();
+  if (!there) return { status: 404, message: 'No pictures for that part yet.' };
+  const [meta] = await file.getMetadata();
+  const n = Number(meta.size);
+  if (!Number.isFinite(n) || n <= 0) return { status: 422, message: UNCHECKED };
+  if (n > MAX_BUNDLE_BYTES) return { status: 413, message: TOO_LARGE };
+  const [bytes] = await file.download();
   return { status: 200, bytes };
 }
 
