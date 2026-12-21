@@ -13,6 +13,7 @@ import { byLastName, lastFirst } from '../../shared/personName';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
 import { staffOwnerId } from './markings';
+import { scoreOrderRank } from '../scoreOrder';
 
 /**
  * Musician view (personnel orgs, Owner/Director): the player page exactly as a
@@ -70,6 +71,12 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   // Default: the first player with a live contract (they have calls and parts to show).
   const sample = people.find(p => contracts.some(c => c.personnelId === p.id && c.status !== 'Void')) ?? people[0];
   const [picked, setPicked] = useState('');
+  // Picker order (Grant, 2026-12-21): by name, by instrument A to Z, or by instrument in score order.
+  const [order, setOrder] = useState<'name' | 'instrument' | 'score'>('name');
+  const listed = useMemo(() => order === 'name' ? people : [...people].sort((a, b) =>
+    (order === 'score' ? scoreOrderRank(a.section) - scoreOrderRank(b.section) : 0)
+    || (a.section ?? '\uffff').localeCompare(b.section ?? '\uffff', 'en', { numeric: true })
+    || byLastName(a.name, b.name)), [people, order]);
   const id = picked || sample?.id || '';
 
   const view = useMemo(() => id ? memberView(id,
@@ -87,7 +94,14 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>
         <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ minHeight: 36, maxWidth: 260 }}>
-          {people.map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}{p.section ? ` (${p.section})` : ''}</option>)}
+          {listed.map(p => <option key={p.id} value={p.id}>{order === 'name'
+            ? `${lastFirst(p.name)}${p.section ? ` (${p.section})` : ''}`
+            : `${p.section ? `${p.section}: ` : ''}${lastFirst(p.name)}`}</option>)}
+        </select>
+        <select value={order} onChange={e => setOrder(e.target.value as typeof order)} aria-label="Sort players" style={{ minHeight: 36 }}>
+          <option value="name">By name</option>
+          <option value="instrument">By instrument, A to Z</option>
+          <option value="score">By instrument, score order</option>
         </select>
         {/* Always here (Grant, 2026-12-19: "I can't go back to the admin side"): the page's own header, with its Back,
             scrolls away under this bar, so this is the way out from anywhere on the page. */}
