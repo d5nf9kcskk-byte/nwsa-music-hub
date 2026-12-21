@@ -386,7 +386,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   record asks `memberPart` `{ path, handed: true }` once. The choice of
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
-  player's "My library", the concert's part book, setlists, score books).
+  player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
   With Mark on, a bar under the top bar holds both choices side by side,
   "Only me" and "Everyone with this part", and a standing line in the
   layer's colour; never go back to one button that flips. The seat is the

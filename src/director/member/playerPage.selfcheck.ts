@@ -1167,6 +1167,11 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+  // One score at a time (#reader-phone-memory; Grant, 2026-12-20): a whole concert in one book closed iPhone Safari.
+  check(/hubParts: \[s\], fetchHubPart,/.test(scores) && /items: \[\{ k: 'part' as const, path: s\.path/.test(scores)
+    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, here: j === at, open: \(\) => \{ void open\(b, opener, j\); \} \}\)\)/.test(scores)
+    && /\{\.\.\.\(reading\.setlist \? \{ setlist: reading\.setlist \} : \{\}\)\}/.test(library),
+    'a score book opens one score at a time; the reader\'s Setlist opens the others');
   // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
   // with the same busy state; each tag is its own chip that puts the tag in the search box, and the same tag again clears it.
   check(/<button type="button" className="dir-member-row-title dir-library-title" disabled=\{opening === f\.id\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}>\{f\.title\}<\/button>/.test(library)

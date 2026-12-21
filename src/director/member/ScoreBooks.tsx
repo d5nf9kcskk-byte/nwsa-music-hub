@@ -43,16 +43,19 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
 
   if (!books.length) return null;
 
-  async function open(b: typeof books[number], opener: HTMLElement) {
-    const name = `${b.concert.title || 'Concert'}: score book`;
+  // One score at a time (#reader-phone-memory; Grant, 2026-12-20: "open one score at a time"): a whole concert's
+  // scores built into one book closed iPhone Safari. The reader's Setlist and its piece buttons open the others.
+  async function open(b: typeof books[number], opener: HTMLElement, at = 0) {
+    const s = b.scores[at];
+    const name = `${s.piece}: ${s.label}`;
     onError('');
     setBuilding(b.concert.id);
     try {
       const book = await buildBook({
-        owner, uid, key: `scores:${b.concert.id}`, name, fileName: partFileName(b.concert.title || 'Concert', 'Score book'), opener, hubParts: b.scores, fetchHubPart,
-        items: b.scores.map(s => ({ k: 'part' as const, path: s.path, label: s.label, piece: s.piece })),
+        owner, uid, key: `scores:${b.concert.id}:${at}`, name, fileName: partFileName(s.piece, s.label), opener, hubParts: [s], fetchHubPart,
+        items: [{ k: 'part' as const, path: s.path, label: s.label, piece: s.piece }],
       });
-      if (book) onRead(book);
+      if (book) onRead({ ...book, setlist: b.scores.map((x, j) => ({ title: x.piece, by: x.label, here: j === at, open: () => { void open(b, opener, j); } })) });
       else onError(`${name}: there is nothing in it to open.`);
     } catch (err) {
       if (err instanceof PartRefused) { onError(`${name}: ${err.message}`); return; }
@@ -66,7 +69,7 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
   return (
     <div className="dir-library-lists">
       <div className="dir-member-sub">Score books</div>
-      <p style={muted}>Every score posted for a coming concert, in program order, as one book. Your marks are the same marks as on each score alone.</p>
+      <p style={muted}>Every score posted for a coming concert, in program order. It opens one score at a time; Setlist and the arrows at the foot go to the others. Your marks are the same marks as on each score alone.</p>
       {/* One line per concert, the whole line opens its book (Grant, 2026-12-19: lists, not button piles). */}
       <ul className="dir-line-list">
         {books.map(b => (

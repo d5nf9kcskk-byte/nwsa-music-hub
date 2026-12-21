@@ -392,7 +392,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,

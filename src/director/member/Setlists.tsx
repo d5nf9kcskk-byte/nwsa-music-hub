@@ -1,3 +1,4 @@
+import type { SetlistRow } from './PartReader';
 import { useState, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, FileMusic, ListMusic, Pencil, Plus, X } from 'lucide-react';
 import { MAX_SETLISTS, MAX_SETLIST_ITEMS, MAX_SETLIST_NAME, freeSetlistId, libraryPath, moveItem, type LibraryFile, type Setlist, type SetlistItem } from '../../shared/library';
@@ -24,7 +25,7 @@ declare const __ORG_STANDALONE__: boolean;
 
 /** A part the Hub hands out that this person may open, as a setlist offers it. */
 export interface HubPart { path: string; label: string; piece: string; sha256?: string; rights?: PartRights }
-export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks; pieces?: BookPiece[] };
+export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks; pieces?: BookPiece[]; setlist?: SetlistRow[] };
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader is read-only for this orchestra (#reader-addon): setlists open; they do not change (the rules refuse it too). */
