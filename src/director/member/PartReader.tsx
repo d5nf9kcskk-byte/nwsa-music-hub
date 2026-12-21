@@ -1668,9 +1668,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const ref = refOf(n);
       const whole = q.getViewport({ scale: 1 });
       const pics = pageImagesRef.current;
-      const img = ref && pics ? (await pics(ref.path, ref.sha256, sizeNow).catch(() => null))?.[ref.page - 1] : undefined;
+      let img = ref && pics ? (await pics(ref.path, ref.sha256, sizeNow).catch(() => null))?.[ref.page - 1] : undefined;
+      // A long score has no full-size pictures (its bundle passes MAX_BUNDLE_BYTES): the phone size, a little soft,
+      // rather than pdf.js decoding a big scan whole, which closed iPhone Safari (#reader-phone-memory).
+      const soft = !img && sizeNow === 'full' && !!ref && !!pics;
+      if (soft) img = (await pics(ref.path, ref.sha256, 'phone').catch(() => null))?.[ref.page - 1];
       if (dead) return;
-      const fits = img && img.w >= whole.width * k * 0.9 && Math.abs(img.w / img.h - whole.width / whole.height) < 0.02;
+      const fits = img && (soft || img.w >= whole.width * k * 0.9) && Math.abs(img.w / img.h - whole.width / whole.height) < 0.02;
       const bm = fits ? await createImageBitmap(new Blob([img.bytes as BlobPart])).catch(() => null) : null;
       if (bm) {
         const ctx = c.getContext('2d');

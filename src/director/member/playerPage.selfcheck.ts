@@ -826,13 +826,13 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
 {
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const fn = readFileSync(new URL('../../../functions/src/memberPart.ts', import.meta.url), 'utf8');
-  check(/img\.w >= whole\.width \* k \* 0\.9 && Math\.abs\(img\.w \/ img\.h - whole\.width \/ whole\.height\) < 0\.02/.test(reader)
+  check(/\(soft \|\| img\.w >= whole\.width \* k \* 0\.9\) && Math\.abs\(img\.w \/ img\.h - whole\.width \/ whole\.height\) < 0\.02/.test(reader)
     && /ctx\.drawImage\(bm, -ox \* k, -oy \* k, whole\.width \* k, whole\.height \* k\);/.test(reader)
     && /const t = q\.render\(\{ canvas: c, viewport: vp, \.\.\.DRAW \}\);/.test(reader)
     && /\(uid && !reading\.viewOnly \? \{ pageImages:/.test(app)
     && /if \(!\(await getPart\(uid, path\)\.catch\(\(\) => undefined\)\)\) return null;/.test(app)
     && /export async function servePages\([\s\S]{0,600}?const a = await partAccess\(db, personnelId, path, clock\);[\s\S]{0,200}?const blocked = rightsRefusal\(a, clock\.today\);/.test(fn),
-    'page pictures paint only when sharp and the page\'s shape, only for a kept part, behind the part\'s own guard');
+    'page pictures paint only when sharp (or the phone size when a long score has no full size, #reader-phone-memory) and the page\'s shape, only for a kept part, behind the part\'s own guard');
 }
 // The page strip and a snippet draw pages too: they never clean up a page the reader holds.
 check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
