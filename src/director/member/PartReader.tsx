@@ -102,8 +102,10 @@ const WASM_URL = new URL(`${import.meta.env.BASE_URL}assets/pdfjs-wasm/`, docume
 
 /** iOS refuses canvases much past ~16M pixels; stay well under (as PdfSigner). */
 const MAX_CANVAS_EDGE = 4096;
-/** Pixels of drawn pages kept for instant turns (#reader-instant): about 160 MB, a whole part on an iPad at fit. */
-const VIEW_CACHE_PX = 40_000_000;
+/** Pixels of drawn pages kept for instant turns (#reader-instant): about 160 MB, a whole part on an iPad at fit.
+ *  A phone keeps a quarter (#reader-phone-memory): a whole concert's score book on an iPhone held 160 MB of
+ *  pages beside the merged scores, and Safari closed the page ("A problem repeatedly occurred"). */
+const VIEW_CACHE_PX = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024) < 600 ? 10_000_000 : 40_000_000;
 /** The turn's slide: short, and it never holds the page back. */
 const TURN_MS = 140;
 const TURN_SLIDE_PX = 24;
