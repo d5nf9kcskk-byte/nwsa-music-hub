@@ -1434,11 +1434,11 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('{pill}', reader.indexOf('<span className="dir-part-reader-footright"')));
     check(reader.indexOf('dir-part-reader-footleft') < reader.indexOf('dir-part-reader-footright') && !/!concert/.test(right) && reader.indexOf('dir-part-reader-footright') > reader.indexOf(') : (<>')
-      && right.indexOf('aria-label="Tuner"') > 0 && right.indexOf('Tuning fork') > right.indexOf('aria-label="Tuner"') && right.indexOf('beats a minute') > right.indexOf('Tuning fork') && right.indexOf('role="switch"') > right.indexOf('beats a minute')
-      && /openTool\('tuner'\); ask\(\{ what: 'tone' \}\)/.test(right) && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
+      && right.indexOf('aria-label="Tuner"') > 0 && /aria-label="Tuner" title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf('aria-label="Tuner"') && right.indexOf('role="switch"') > right.indexOf('beats a minute')
+      && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
       && /<Metronome shown=\{tool === 'metro'\} onRunning=\{onRunning\} onBpm=\{onBpm\} cue=\{cue\} \/>/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'))
       && !/^import ReaderTools|import ReaderTools from/m.test(reader) && /const ReaderTools = lazy\(/.test(reader),
-      'the foot\'s right (#reader-foot-right) is Newzik\'s: tuner, tuning fork (sounds the reference note), metronome with its tempo and an on/off switch, only while reading (the concert-mode foot has none, and entering it still stops the click), all through the lazy practice chunk');
+      'the foot\'s right (#reader-foot-right) is Newzik\'s: one tuner button, drawn as a tuning fork (Grant, 2026-12-20: one button, not two), metronome with its tempo and an on/off switch, only while reading (the concert-mode foot has none, and entering it still stops the click), all through the lazy practice chunk');
   }
   check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');

@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMe
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Mic, Timer, Search, Settings as SettingsIcon, Info,
+  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -3670,11 +3670,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
           {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div>}
-          {/* Newzik's bottom right (#reader-foot-right): the tuner, the tuning fork (sounds the reference note) and the metronome
-              with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch and the fork act at once. */}
+          {/* Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
+              with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */}
           <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><Mic size={22} aria-hidden /></button>
-            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); ask({ what: 'tone' }); }} aria-label="Tuning fork: sound the reference note" title="Tuning fork"><TuningFork /></button>
+            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
             <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
             <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
           </span>
