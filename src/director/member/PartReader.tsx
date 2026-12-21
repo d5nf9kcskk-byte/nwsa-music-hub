@@ -24,6 +24,7 @@ import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
+import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { CropMode } from './CropMode';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -274,6 +275,11 @@ async function autoCrop(doc: PDFDocumentProxy, n: number): Promise<PartCrop | nu
  *  ponytail: a mark the player wrote in a margin that is trimmed off does not show until trim is off again. */
 type Crop = Size & { x: number; y: number };
 const TRIM_PX = 200;
+/** Every music draw (#reader-speed): the screen's intent, and no annotation layer
+ *  (`AnnotationMode.DISABLE` is 0; pdf.js loads lazily, so the number is written here). */
+const DRAW = { intent: 'display', annotationMode: 0 } as const;
+/** How long the page area must keep one size before the page is drawn sharp at it (#reader-speed). */
+const SETTLE_MS = 150;
 async function contentBox(p: PDFPageProxy, full: Size, tasks: RenderTask[]): Promise<Crop | null> {
   const k = TRIM_PX / full.width;
   const vp = p.getViewport({ scale: k });
@@ -993,6 +999,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page (or spread) as last drawn, for what the screen needs to know of its size (a held line's handles). */
   const [drawnSize, setDrawnSize] = useState<Size | null>(null);
   const live = useRef(1);
+  const wideRef = useRef(wide);
+  const boxNow = useRef(box);
+  useLayoutEffect(() => { wideRef.current = wide; boxNow.current = box; });
+  /** Pages in view whose decoded images pdf.js keeps (#reader-speed). */
+  const heldPages = useRef(new Map<number, PDFPageProxy>());
   const landAt = useRef<'top' | 'bottom' | null>(null);
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture | null>(null);
@@ -1058,9 +1069,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    // A new size (a rotation, a window drag) stretches the page on screen at
+    // once; the sharp draw waits until the size has held for SETTLE_MS, so a
+    // drag is one draw, not one per frame (#reader-speed).
+    let wait = 0;
+    const ro = new ResizeObserver(() => {
+      const next = { w: el.clientWidth, h: el.clientHeight };
+      const c = canvasRef.current, pg = pageSize.current;
+      clearTimeout(wait);
+      if (!c || !pg || !boxNow.current.w || !next.w || !next.h) { setBox(next); return; }
+      const f = fitScale(pg, next, wideRef.current) * live.current;
+      c.style.width = `${Math.floor(pg.width * f)}px`;
+      c.style.height = `${Math.floor(pg.height * f)}px`;
+      wait = window.setTimeout(() => setBox(next), SETTLE_MS);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { clearTimeout(wait); ro.disconnect(); };
   }, []);
 
   // ── Erased marks (#reader-longtail): the player's own, on the page in view, of the last 30 days ──
@@ -1604,6 +1628,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const tasks: RenderTask[] = [];
     let dead = false;
     const refOf = (n: number) => (marks ? pageRef(marks.parts, n) : null);
+    // A page in view keeps what pdf.js decoded for it, so a redraw at a new size
+    // or zoom costs a few ms, not a whole scan decoded again (#reader-speed: 58 ms
+    // against 8 ms for a CCITT page). Any other page lets go once drawn, and a
+    // turn lets go of what was in view, so at most two pages stay decoded. A draw the
+    // last turn cancelled never lets go of a page the newer turn holds.
+    const inView = (n: number) => n === page || ((spread || halfOn) && n === page + 1);
+    const letGo = (q: PDFPageProxy, n: number) => { if (!inView(n)) letGoUnlessHeld(q); };
+    const hold = (q: PDFPageProxy, n: number) => { heldPages.current.set(n, q); HELD_PAGES.add(q); };
+    for (const [n, q] of heldPages.current) if (!inView(n)) { HELD_PAGES.delete(q); q.cleanup(); heldPages.current.delete(n); }
     const geo = `${box.w}x${box.h}|${zoom}|${trim}|${JSON.stringify(crop)}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
     const kept = viewCache.current;
     if (kept.doc !== doc || kept.geo !== geo) {
@@ -1617,6 +1650,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const top = h && n < pages ? document.createElement('canvas') : null;
       const beside = spread && n < pages && !starts.includes(n + 1) ? document.createElement('canvas') : null;
       const [p, q2] = await Promise.all([doc.getPage(n), beside ? doc.getPage(n + 1) : null]);
+      if (!dead && inView(n)) hold(p, n);
+      if (!dead && q2 && inView(n + 1)) hold(q2, n + 1);
       try {
         if (dead) return null;
         const base = p.getViewport({ scale: 1 });
@@ -1642,7 +1677,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
         off.width = Math.floor(full.width * px);
         off.height = Math.floor(size.height * px);
-        const drawn = p.render({ canvas: off, viewport: vp });
+        const drawn = p.render({ canvas: off, viewport: vp, ...DRAW });
         tasks.push(drawn);
         await drawn.promise;
         const split = size.width / full.width;
@@ -1653,7 +1688,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           const nv = q2.getViewport({ scale: k, offsetX: -(cut2?.x ?? 0) * k, offsetY: -(cut2?.y ?? 0) * k });
           beside.width = Math.max(1, off.width - Math.floor(size.width * px));
           beside.height = off.height;
-          const next = q2.render({ canvas: beside, viewport: nv });
+          const next = q2.render({ canvas: beside, viewport: nv, ...DRAW });
           tasks.push(next);
           await next.promise;
           off.getContext('2d')?.drawImage(beside, Math.floor(size.width * px), 0);
@@ -1662,6 +1697,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         }
         if (top && !dead) {
           const q = await doc.getPage(n + 1);
+          if (!dead && inView(n + 1)) hold(q, n + 1);
           try {
             // The next page at this page's width; its top half over this page's top half.
             const whole = q.getViewport({ scale: 1 });
@@ -1671,7 +1707,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             const nv = q.getViewport({ scale: nk, offsetX: -(ncut?.x ?? 0) * nk, offsetY: -(ncut?.y ?? 0) * nk });
             top.width = off.width;
             top.height = Math.floor(next.height * nk);
-            const over = q.render({ canvas: top, viewport: nv });
+            const over = q.render({ canvas: top, viewport: nv, ...DRAW });
             tasks.push(over);
             await over.promise;
             const ctx = off.getContext('2d');
@@ -1683,11 +1719,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             }
             top.width = top.height = 0;
             regions = [{ pn: n + 1, size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
-          } finally { q.cleanup(); }
+          } finally { letGo(q, n + 1); }
         }
         if (dead) { off.width = off.height = 0; return null; }
         return { c: off, regions, full, scale, n };
-      } finally { p.cleanup(); q2?.cleanup(); }
+      } finally { letGo(p, n); if (q2) letGo(q2, n + 1); }
     };
     // Keep a drawn view; past the cap, let go of the one farthest from the page in view.
     const keep = (k: string, d: DrawnView) => {
@@ -1776,7 +1812,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => { dead = true; for (const t of tasks) t.cancel(); };
   }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread]);
   // Another part's pages have other boxes, and its kept pages go with it.
-  useEffect(() => { boxes.current.clear(); }, [doc]);
+  useEffect(() => { boxes.current.clear(); for (const q of heldPages.current.values()) { HELD_PAGES.delete(q); q.cleanup(); } heldPages.current.clear(); }, [doc]);
   useEffect(() => () => { for (const d of viewCache.current.views.values()) d.c.width = d.c.height = 0; viewCache.current.views.clear(); }, []);
 
   /** Lay the page out at zoom `z` at once (the drawn page stretches until the
@@ -2198,7 +2234,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         c.width = Math.max(1, Math.round((x1 - x0) * k));
         c.height = Math.max(1, Math.round((y1 - y0) * k));
         await p.render({ canvas: c, viewport: p.getViewport({ scale: k, offsetX: -x0 * k, offsetY: -y0 * k }) }).promise;
-      } finally { p.cleanup(); }
+      } finally { letGoUnlessHeld(p); }
       const s = makePicture(await savePicture(marks.ownerId, await toJpeg(c, c.width, c.height)), x0, y0, x1, y1, stamp());
       if (!s) return;
       keepClip(g.on.ref.path, g.on.ref.page, [s]);

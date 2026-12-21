@@ -812,9 +812,20 @@ check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); i
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
   && /\{!concert && !draw && saves && <button type="button" className="dir-tool-btn dir-part-reader-icon" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
-// pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
-check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
-  'each page is cleaned up once its drawing settles, the half-turned next page and the page beside it in score view too');
+// pdf.js lets go of each page once it is drawn, unless it is in view (#reader-speed): at most two pages
+// stay decoded, a turn lets go of the last ones, and another part lets go of all of them.
+check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(reader) && /\} finally \{ letGo\(q, n \+ 1\); \}/.test(reader)
+  && /const letGo = \(q: PDFPageProxy, n: number\) => \{ if \(!inView\(n\)\) letGoUnlessHeld\(q\); \};/.test(reader)
+  && /for \(const \[n, q\] of heldPages\.current\) if \(!inView\(n\)\) \{ HELD_PAGES\.delete\(q\); q\.cleanup\(\); heldPages\.current\.delete\(n\); \}/.test(reader)
+  && /for \(const q of heldPages\.current\.values\(\)\) \{ HELD_PAGES\.delete\(q\); q\.cleanup\(\); \} heldPages\.current\.clear\(\); \}, \[doc\]\);/.test(reader),
+  'only the pages in view stay decoded; every other page is cleaned up once drawn');
+// The page strip and a snippet draw pages too: they never clean up a page the reader holds.
+check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
+  'the page strip and a snippet leave the pages in view decoded');
+// A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
+check(/wait = window\.setTimeout\(\(\) => setBox\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
+  && (reader.match(/\.\.\.DRAW \}\)/g) ?? []).length === 3 && /const DRAW = \{ intent: 'display', annotationMode: 0 \} as const;/.test(reader),
+  'a resize stretches at once and draws once settled; music draws skip annotations');
 // Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
 // the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
 check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit\) paint\(hit\);/.test(reader)
