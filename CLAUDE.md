@@ -1752,7 +1752,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the rest of the piece, one at a time, until `VIEW_CACHE_PX` (40 million
   pixels) is kept, letting go of the farthest page. Marks' page references
   are looked up at paint (`KeptRegion.pn`), so marks and white-out stay with
-  the page. pdf.js still lets go of every page once drawn (`p.cleanup()`).
+  the page. pdf.js lets go of every page once drawn (`p.cleanup()`) except the one or two in view (`heldPages`, #reader-speed), so a redraw at a new size or zoom does not decode a scan again; a new area size stretches the page at once and is drawn sharp once it has held `SETTLE_MS` (150 ms); music draws pass `intent: 'display'` and `annotationMode: 0`. Record and the deferred ingest images: `docs/fair-copy/reader-speed.md`.
   The turn shows a `TURN_MS` (140 ms) slide and fade on the page canvas,
   after the page is already painted; none in concert mode or for reduced
   motion; it is the one Web Animation allowed besides the dissolve and the
