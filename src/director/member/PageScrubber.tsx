@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Bookmark } from 'lucide-react';
+import { letGoUnlessHeld } from './heldPages';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 /** How wide a picture in the row is drawn, in pixels (the row shows it at 32 CSS pixels). */
@@ -33,7 +34,7 @@ function thumb(doc: PDFDocumentProxy, n: number): Promise<string> {
     const c = document.createElement('canvas');
     c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
     await pg.render({ canvas: c, viewport: vp }).promise;
-    pg.cleanup();
+    letGoUnlessHeld(pg);
     const url = c.toDataURL('image/jpeg', 0.7);
     got!.set(n, url);
     return url;

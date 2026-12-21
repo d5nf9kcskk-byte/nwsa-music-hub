@@ -84,11 +84,19 @@ the Mazas duet with `pdftoppm -mono` and `tiff2pdf`), page drawn 2048 px tall:
 | PNG of the same page: `createImageBitmap` / `img.decode()` | 5 / 6 |
 | blit of a decoded bitmap to a canvas | 3 |
 
+In the reader itself (Fair Copy fixtures, the same scan, Browser pane),
+the sharp redraw after a window resize took 1002 ms before and 3 to 5 ms
+after. The 1002 ms was not only `cleanup()` in the draw: the page strip
+(`PageScrubber.tsx`) also cleaned up every page after drawing its thumbnail,
+the page in view included.
+
 Built in `PartReader.tsx`:
 
 - The page or two in view keep their decoded images (`heldPages`); every
   other page is cleaned up once drawn, a turn lets go of the last ones, and a
   new part lets go of all. A redraw at a new size is now about 8 ms, not 58.
+  The page strip and a snippet ask `letGoUnlessHeld()` (`heldPages.ts`), so
+  they never clean up a page the reader holds.
   At most two pages stay decoded: a 400 dpi A4 scan decodes to about 60 MB of
   RGBA, so keeping every page (the doc's first idea) would break iOS memory.
 - A new area size (rotation, window drag) stretches the page on screen at once
