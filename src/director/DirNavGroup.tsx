@@ -2,6 +2,9 @@ import { ChevronDown } from 'lucide-react';
 import { ensembleColor } from './utils';
 import type { Ensemble } from './types';
 import type { DirTab, DirNavOpts } from './types-nav';
+import { Fold } from './quiet/Fold';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * ONE renderer for the director shell's Ensembles / Classes / College groups
@@ -89,6 +92,33 @@ export function DirNavGroup({
 }) {
   const skin = rail ? RAIL : DRAWER;
   const { label, Icon, headActive, open, toggle, all, items } = group;
+  const rows = (
+    <>
+      <button
+        className={`${skin.item} ${tab === all.tab ? 'active' : ''}`}
+        onClick={() => go(all.tab)}
+        aria-current={tab === all.tab ? 'page' : undefined}
+      >
+        <all.Icon size={skin.allIconSize} /> {all.label}
+      </button>
+      {items.map(e => (
+        <button
+          key={e.id}
+          className={`${skin.item} ${tab === 'ensembleHub' && activeEnsembleId === e.id ? 'active' : ''}`}
+          onClick={() => go('ensembleHub', { ensembleId: e.id })}
+          aria-current={tab === 'ensembleHub' && activeEnsembleId === e.id ? 'page' : undefined}
+        >
+          <span className={skin.dot} style={{ background: ensembleColor(e) }} /> {e.name}
+        </button>
+      ))}
+    </>
+  );
+
+  // The school's three sit inside the Groups fold and are folds themselves
+  // (#quiet-pages). Ensembles starts open: it is the one people come for.
+  if (!__ORG_PERSONNEL__) {
+    return <Fold title={label} open={(headActive && `${tab}|${activeEnsembleId ?? ''}`) || group.key === 'ensembles'}>{rows}</Fold>;
+  }
 
   return (
     <>
@@ -109,27 +139,7 @@ export function DirNavGroup({
           }}
         />
       </button>
-      {open && (
-        <>
-          <button
-            className={`${skin.item} ${tab === all.tab ? 'active' : ''}`}
-            onClick={() => go(all.tab)}
-            aria-current={tab === all.tab ? 'page' : undefined}
-          >
-            <all.Icon size={skin.allIconSize} /> {all.label}
-          </button>
-          {items.map(e => (
-            <button
-              key={e.id}
-              className={`${skin.item} ${tab === 'ensembleHub' && activeEnsembleId === e.id ? 'active' : ''}`}
-              onClick={() => go('ensembleHub', { ensembleId: e.id })}
-              aria-current={tab === 'ensembleHub' && activeEnsembleId === e.id ? 'page' : undefined}
-            >
-              <span className={skin.dot} style={{ background: ensembleColor(e) }} /> {e.name}
-            </button>
-          ))}
-        </>
-      )}
+      {open && rows}
     </>
   );
 }

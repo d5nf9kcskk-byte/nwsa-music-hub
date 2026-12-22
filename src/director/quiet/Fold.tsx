@@ -9,7 +9,8 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
  * - `says`: what is set inside, printed while it is closed ("Concerts,
  *   Required"), so a closed fold never hides that a filter is on.
  * - `open`: opens it when this turns true (an error inside, the current page,
- *   a choice that needs it). It never closes one: only a person does that.
+ *   a choice that needs it), and again when it changes to another value that
+ *   counts as true. It never closes one: only a person does that.
  * - A field inside that fails the browser's own check opens it too, or the
  *   form would refuse to save and show nothing.
  *
@@ -23,7 +24,7 @@ export function Fold({ title, says, badge, open, children }: {
   title: string;
   says?: string;
   badge?: ReactNode;
-  open?: boolean;
+  open?: boolean | string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);

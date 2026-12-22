@@ -93,7 +93,7 @@ for (const f of screens) {
 }
 check(new Set(setup.match(SEEDS)).size === 7, 'SetupView.tsx: one of the seven set-up tools is gone, and nowhere else has it.');
 check(setup.includes('<RosterImport') && setup.includes('<IcsImport'), 'SetupView.tsx: loads a roster file and a calendar file.');
-check(app.split("onClick={() => go('setup')}").length >= 3, 'DirectorApp.tsx: Setup and tools is in the rail and in the phone menu.');
+check(code(`${DIR}/quiet/DirMenu.tsx`).includes("page({ id: 'setup',"), 'DirMenu.tsx: Setup and tools has no row in the menu.');
 check(/getDocsFromServer\(query\(collection\(db, 'events'\), limit\(1\)\)\);\s*if \(!any\.empty\) throw/.test(read(`${DIR}/seedCalendar.ts`)),
   'seedCalendar.ts: the whole-season step replaces events, so it asks the server first and stops if the calendar has any.');
 check(/await seedExtraSchedule\(\)/.test(setup) && /warn="Write every choir rehearsal/.test(setup) && setup.includes('if (warn && !window.confirm(warn)) return;'),

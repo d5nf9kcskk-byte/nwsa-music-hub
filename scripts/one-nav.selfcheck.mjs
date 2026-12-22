@@ -151,6 +151,63 @@ assert(
   + '  them silently gets the other\'s styling. Put it in the two skins instead.',
 );
 
+// The school's whole menu is ONE component, src/director/quiet/DirMenu.tsx
+// (#quiet-pages): seven rows, then People, Library, Groups and Setup as folds.
+// The rail and the phone menu each draw it once, so a row cannot be in one and
+// not in the other. What is left to pin is that nobody writes a row beside it,
+// that every page is still in it, and what may never be folded away.
+const menu = readFileSync(new URL('../src/director/quiet/DirMenu.tsx', import.meta.url), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+const menuUses = [...shell.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/<DirMenu\b[\s\S]*?\/>\}?\n/g)].map(m => m[0]);
+assert(
+  menuUses.length === 2 && menuUses.every(u => u.includes('{...menu}')) && menuUses.filter(u => /\brail\b/.test(u)).length === 1,
+  'the rail and the phone menu must each draw <DirMenu {...menu}> once, from the same list (DirectorApp.tsx)',
+);
+for (const label of ['View public site', 'Start guide', 'Suggest a change', 'Setup and tools</', 'Chaperone view', 'PushAlertsButton']) {
+  assert(!shell.includes(label), `DirectorApp.tsx writes "${label}" itself. A menu row belongs in DirMenu.tsx, where both menus get it.`);
+  assert(menu.includes(label.replace('</', '')), `"${label.replace('</', '')}" is in neither menu any more (DirMenu.tsx).`);
+}
+// Every page the school can open has a row. Two are reached another way: a
+// group's own page (its row is the group) and My Lessons (only for a director
+// who also teaches, added by navGroups).
+const listOf = (from, to) => {
+  const a = shell.indexOf(from);
+  assert(a !== -1, `could not find \`${from}\` in DirectorApp.tsx`);
+  return shell.slice(a, shell.indexOf(to, a));
+};
+const topRows = [...listOf('const NAV_TOP: NavItem[] = [', '\n];').matchAll(/^ {2}\{ id: '(\w+)'/gm)].map(m => m[1]);
+assert(
+  topRows.join() === 'today,roll,requests,schedule,scheduleChanges,scheduleSwap,rotations',
+  `the menu opens with seven rows, in this order: Today, Take Roll, Requests, Calendar, Move a Student, Change a Day, Rotations. Found: ${topRows.join(', ')}`,
+);
+const inMenu = new Set([
+  ...topRows,
+  ...[...listOf('const NAV_GROUPS:', '\n];').matchAll(/\bid: '(\w+)'/g)].map(m => m[1]),
+  ...[...listOf('const groupAccordions:', '\n  ];').matchAll(/all: \{ tab: '(\w+)'/g)].map(m => m[1]),
+  ...[...menu.matchAll(/page\(\{ id: '(\w+)'/g)].map(m => m[1]),
+  'ensembleHub', 'myLessons',
+]);
+assert(shell.includes("{ id: 'myLessons', label: 'My Lessons'"), 'My Lessons has no row for a director who also teaches');
+const pages = [...listOf('const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [', '];').matchAll(/'(\w+)'/g)].map(m => m[1]);
+const lost = pages.filter(p => !inMenu.has(p));
+assert(pages.length > 25 && lost.length === 0, `no menu row opens: ${lost.join(', ')} (of ${pages.length} pages)`);
+// The four folds. Each one adds up the counts inside it and opens for the page
+// you are on; Phone alerts is outside them, since it also turns alerts off.
+assert(
+  menu.includes('folds.map(f => fold(f.head,') && menu.includes("fold('Groups', ['ensembles', 'classes', 'college', 'ensembleHub'],")
+    && menu.includes("fold('Setup', ['setup', 'directors'],"),
+  'the menu\'s folds are People and Library (NAV_GROUPS), Groups and Setup, each told which pages it holds',
+);
+assert(
+  /open=\{holds\.includes\(tab\) && here\} badge=\{badge\(holds\.reduce\(\(n, id\) => n \+ count\(id\), 0\)\)\}/.test(menu),
+  'a menu fold opens for the page you are on, and shows the sum of the counts inside it while it is closed',
+);
+assert(
+  /<\/>\)\}\s*\{row\('View public site'[^\n]*\n\s*<PushAlertsButton rail=\{rail\} onOpen=\{onAlerts\} \/>\s*<\/>/.test(menu),
+  'View public site and Phone alerts come after the folds, never inside one',
+);
+assert((menu.match(/<Hub2PreviewToggle/g) ?? []).length === 1 && menu.includes('{owner && <Hub2PreviewToggle'), 'the look\'s preview switch is the owner\'s alone');
+
 // One orchestra (personnel orgs): no Ensembles list of one, but the screen
 // keeps a plain row in Library on both surfaces (the one shellNavGroups list
 // they both map), so a second orchestra can still be added. Folds away in the
@@ -171,5 +228,5 @@ assert(
 
 console.log(
   `one-nav self-check OK — public nav: ${inDrawer.size} labels identical in both navs;`
-  + ' director nav: one renderer, two skins',
+  + ` director nav: one menu, ${pages.length} pages, all reachable`,
 );

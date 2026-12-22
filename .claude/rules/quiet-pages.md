@@ -43,6 +43,13 @@ A page gets loud one button and one paragraph at a time. So:
   asks the server first, because a list that failed to load looks empty too.
   **Choir and class sessions writes over what is there** (`seedExtraSchedule()`
   has no "only what is missing" yet), so it warns before it runs.
+- **The director's menu is one component, `quiet/DirMenu.tsx`**, drawn by the
+  side menu and the phone menu (#one-nav). Seven rows on top, then People,
+  Library, Groups and Setup as folds. A new page goes in `NAV_GROUPS` or a
+  fold, never an eighth row on top. A closed fold shows the sum of the counts
+  inside it and opens for the page you are on. View public site and Phone
+  alerts stay outside the folds: Phone alerts is also how a person turns
+  alerts off. `scripts/one-nav.selfcheck.mjs` fails when a page has no row.
 - **No dark banner.** The gold chip says which side of the Hub this is, in the
   header on a phone and in the side menu on a computer. A small shell
   (teacher, classroom, assistant, chaperone) has one line under its tabs that
