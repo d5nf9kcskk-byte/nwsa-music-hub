@@ -14,8 +14,7 @@ import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { backdropClose } from '../shared/backdropClose';
 import { SendToOtherPhone } from './components/SendToOtherPhone';
 import { IsThisYou } from './components/IsThisYou';
-import { matchesQuery } from './studentMatch';
-import { normalizeText } from '../shared/fuzzy';
+import { fold, matchesQuery } from './studentMatch';
 
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -34,7 +33,7 @@ export function PublicLookup() {
   const identity = getIdentity();
   const orderedEns = useMemo(() => musicEnsembles([...ensembles].sort((a, b) => a.order - b.order)), [ensembles]);
 
-  const qFolded = normalizeText(q.trim());
+  const qFolded = fold(q.trim());
   const matches = useMemo(() => {
     const base = students
       .filter(s => s.status === 'Active')
@@ -42,7 +41,7 @@ export function PublicLookup() {
       .filter(s => matchesQuery(s, qFolded))
       // The rail letter follows the active sort: last-name lists filter by
       // last name, score-order lists by first name — so "G" finds Garcia.
-      .filter(s => !letter || normalizeText(sort === 'lastName' ? lastName(s.name) : s.name).startsWith(normalizeText(letter)));
+      .filter(s => !letter || fold(sort === 'lastName' ? lastName(s.name) : s.name).startsWith(fold(letter)));
     return sortStudents(base, sort).slice(0, 80);
   }, [students, ensembleId, qFolded, sort, letter]);
 

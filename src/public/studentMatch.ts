@@ -1,9 +1,15 @@
 /**
  * Finding a student by the name somebody types: My Schedule's own rule (#3),
  * moved out of PublicLookup.tsx so Ask's "Who is asking?" uses the same one.
+ * It imports nothing at run time: a shared module named here moves into the
+ * main file of every build, AISO's too, which has no student lookup.
  */
-import { normalizeText } from '../shared/fuzzy';
 import type { Student } from '../director/types';
+
+/** Diacritic-stripped lowercase for forgiving matching (#3): José → jose. */
+export function fold(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
 
 /** Common nickname → formal-name stems (#3). Both directions are checked. */
 const NICKNAMES: Record<string, string[]> = {
@@ -25,7 +31,7 @@ const NICKNAMES: Record<string, string[]> = {
 
 export function matchesQuery(s: Student, q: string): boolean {
   if (!q) return true;
-  const hay = normalizeText(s.name) + ' ' + normalizeText(s.preferredName ?? '');
+  const hay = fold(s.name) + ' ' + fold(s.preferredName ?? '');
   if (hay.includes(q)) return true;
   const stems = NICKNAMES[q] ?? [];
   if (stems.some(st => hay.includes(st))) return true;
