@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Hub2Look } from '../org/types';
-import { contrast, DARK_INK, inkFor, inkOn, LIGHT_INK, parseLook, PATTERNS, type LookPalette } from './look';
+import { contrast, DARK_INK, initLook, inkFor, inkOn, LIGHT_INK, parseLook, PATTERNS, setLook, setLookSeasonOn, type LookPalette } from './look';
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 let tokensChecked = 0;
@@ -286,6 +286,86 @@ assert.ok(hub2Checked > 0, 'no org has a Hub 2.0 look — its readability was no
   }
 }
 
+// 5c. A season, or a person's own colors, IN the glass (#season-glass, Grant
+//     2026-12-22: the glassy look must "include the various season colors and
+//     backgrounds we created"). The glass once painted over all of it and
+//     eleven seasons looked the same, with nothing failing. So: the real store
+//     runs against a stand-in <html>, both sides, and every value and
+//     attribute hub2Glass.css reads has to be there; and the colored panes
+//     carry their words at the glass's own alpha and dimming.
+let glassPanes = 0;
+{
+  const glassCss = read('../shared/hub2Glass.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const attrs = new Map<string, string>(), vars = new Map<string, string>(), store = new Map<string, string>();
+  const g = globalThis as Record<string, unknown>;
+  g.document = {
+    documentElement: {
+      setAttribute: (k: string, v: string) => attrs.set(k, v), removeAttribute: (k: string) => attrs.delete(k),
+      style: { setProperty: (k: string, v: string) => vars.set(k, v), removeProperty: (k: string) => vars.delete(k) },
+    },
+    querySelector: () => null,
+  };
+  Object.defineProperty(g, 'localStorage', { configurable: true, value: {
+    getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k),
+  } });
+  // What the glass reads: each side's own, and never a name look.ts does not set.
+  const readVars = new Set([...glassCss.matchAll(/var\((--(?:dir-)?look-[a-z-]+)/g)].map(m => m[1]));
+  for (const v of ['header', 'glow', 'side', 'side-words', 'drawing']) for (const side of ['', 'dir-']) {
+    assert.ok(readVars.has(`--${side}look-${v}`), `hub2Glass.css does not take --${side}look-${v}: that part of a season is lost under the glass`);
+  }
+  assert.match(glassCss, /background:\s*var\(--glass-drawing, none\),\s*radial-gradient/, "hub2Glass.css: the field draws the season's drawing");
+  const num = (re: RegExp) => { const m = re.exec(glassCss); assert.ok(m, `hub2Glass.css: ${re} not found`); return m.slice(1).map(Number); };
+  const [aDark, dimDark] = num(/--side-words: var\(--look-side-words\); --side-alpha: (\d+)%; --side-dim: ([\d.]+);/);
+  const [aNeon, dimNeon] = num(/-tone='neon'\] \.dir-app :is\([^)]*\) \{ --side-alpha: (\d+)%; --side-dim: ([\d.]+);/);
+  const [quiet] = num(/--side-quiet: color-mix\(in srgb, var\(--side-words\) (\d+)%/);
+  const [active] = num(/--side-active: color-mix\(in srgb, var\(--side-words\) (\d+)%/);
+  const [bar] = num(/--glass-bar: color-mix\(in srgb, var\(--glass-bar-tint, var\(--pub-accent\)\) (\d+)%/);
+  const gray = (v: number) => '#' + Math.round(v * 255).toString(16).padStart(2, '0').repeat(3);
+
+  for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) {
+    const p: LookPalette | undefined = JSON.parse(read(`../../config/orgs/${file}`)).personalize;
+    if (!p) continue;
+    for (const s of p.seasons ?? []) {
+      g.location = { search: `?season=${s.id}` };
+      store.clear(); attrs.clear(); vars.clear();
+      initLook(p);
+      for (const side of ['pub', 'dir'] as const) {
+        const d = side === 'dir' ? 'dir-' : '';
+        assert.equal(attrs.get(`data-${side}-season`), s.pattern, `${s.id} ${side}`);
+        assert.equal(vars.get(`--${d}look-drawing`), `var(--season-img-${s.pattern})`, `${s.id} ${side}: its drawing reaches the glass`);
+        assert.equal(vars.get(`--${d}look-glow`), s.header.neon ?? s.header.color, `${s.id} ${side}: its light`);
+        assert.equal(vars.get(`--${d}look-side-words`), inkFor({ ...s.side, id: s.id, label: s.label }), `${s.id} ${side}: its menu's words`);
+        assert.equal(attrs.get(`data-${side}-look-tone`), s.side.neon ? 'neon' : inkOn(s.side.color) === DARK_INK ? 'light' : 'dark', `${s.id} ${side}: its menu's pane`);
+      }
+      for (const v of readVars) assert.ok(vars.has(v), `hub2Glass.css reads ${v}, which look.ts never sets for ${s.id}`);
+      setLookSeasonOn('pub', false);
+      assert.ok(!vars.has('--look-drawing') && !attrs.has('data-pub-look-tone'), `${s.id}: turned off, nothing of it is left in the glass`);
+      assert.ok(vars.has('--dir-look-drawing'), `${s.id}: the other side keeps its own switch`);
+    }
+    // A person's own menu color takes the same panes.
+    setLook({ side: p.sidebar[0].id }, 'dir');
+    assert.equal(vars.get('--dir-look-side-words'), inkFor(p.sidebar[0]));
+    // Words on the panes, over the brightest thing that can pass behind them.
+    for (const s of [...p.sidebar, ...(p.seasons ?? []).map(x => ({ ...x.side, id: x.id, label: x.label }))]) {
+      const words = inkFor(s);
+      const neon = !!s.neon, light = words === DARK_INK;
+      const pane = over(s.color, (neon ? aNeon : aDark) / 100, light ? gray(0.78) : gray(neon ? dimNeon : dimDark));
+      assert.ok(contrast(over(words, quiet / 100, pane), pane) >= AA, `${file} menu ${s.id} under the glass: quiet words on ${pane} are ${contrast(over(words, quiet / 100, pane), pane).toFixed(2)}`);
+      const row = over(words, active / 100, pane);
+      assert.ok(contrast(words, row) >= AA, `${file} menu ${s.id} under the glass: the active row is ${contrast(words, row).toFixed(2)}`);
+      glassPanes++;
+    }
+    for (const s of [...p.header, ...(p.seasons ?? []).map(x => ({ ...x.header, id: x.id, label: x.label }))]) {
+      const glassBar = over(s.color, bar / 100, '#ffffff');
+      for (const words of [LIGHT_INK, inkFor(s)]) {
+        assert.ok(contrast(words, glassBar) >= AA, `${file} top bar ${s.id} under the glass: ${words} on ${glassBar} is ${contrast(words, glassBar).toFixed(2)}`);
+      }
+    }
+  }
+  assert.ok(glassPanes > 0, 'no colored pane was checked');
+  delete g.document; delete g.location;
+}
+
 assert.equal(inkFor({ id: 'x', color: '#000000', neon: '#3cf2ff', label: { en: 'x', es: 'x' } }), '#3cf2ff');
 assert.equal(inkOn('#ffffff'), DARK_INK);
 assert.equal(inkOn('#000000'), LIGHT_INK);
@@ -359,4 +439,4 @@ assert.ok(checked > 0, 'no org has a palette — nothing was checked');
   tokensChecked = used.size;
 }
 
-console.log(`look self-check OK (${checked} palette${checked === 1 ? '' : 's'}, ${staffChecked} staff, ${hub2Checked} Hub 2.0 look${hub2Checked === 1 ? '' : 's'}, ${tokensChecked} tokens declared)`);
+console.log(`look self-check OK (${checked} palette${checked === 1 ? '' : 's'}, ${staffChecked} staff, ${hub2Checked} Hub 2.0 look${hub2Checked === 1 ? '' : 's'}, ${tokensChecked} tokens declared, ${glassPanes} glass panes)`);

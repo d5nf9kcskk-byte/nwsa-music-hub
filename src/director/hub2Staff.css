@@ -322,6 +322,15 @@
   border-color: transparent;
   box-shadow: 0 8px 28px var(--hub2-spot-plum-glow);
 }
+/* With the glass off (hub2Glass.css section 6) every pane turns solid, and the
+   one inside this card laid the white surface over the stage: white words on
+   white, 1.07:1. The stage is solid already, so its pane paints nothing. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-hub2="on"] .dir-app .dir-today-card[data-event-type="Concert"]:not(.cancelled)::before { background-color: transparent; }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  :root[data-hub2="on"] .dir-app .dir-today-card[data-event-type="Concert"]:not(.cancelled)::before { background-color: transparent; }
+}
 :root[data-hub2="on"] .dir-app .dir-checkin[data-hub2-spotlight] {
   max-width: none;
   margin: 8px;
