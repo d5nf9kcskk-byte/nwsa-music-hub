@@ -9,6 +9,15 @@
   .dir-app > .dir-rail { padding-top: calc(12px + env(safe-area-inset-top)); }
   /* The rail wears the gold chip here; on a phone the header does. */
   .dir-app:has(> .dir-rail) .dir-header-sub .dir-panel-tag { display: none; }
+  /* A small shell's tabs are the left column. The strip used to fill row 1 and
+     push them beside the header. (!important: their padding is inline.) */
+  .dir-app > .dir-classroom-tabs { grid-row: 2 / 4; grid-column: 1; align-content: flex-start; padding-top: calc(8px + env(safe-area-inset-top)) !important; }
+}
+/* director.css stops a phone's sheet below the header AND the strip (31px). */
+@media (max-width: 1023.98px) and (min-height: 501px) {
+  .dir-drawer-overlay:not(.dir-drawer-full) > .dir-drawer {
+    max-height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9), calc(100dvh - 73px - env(safe-area-inset-top))) + var(--vv-pad, 0px));
+  }
 }
 
 /* ── Fold ── */
@@ -31,13 +40,16 @@
 .dir-fold-body { padding: 0 0 8px; }
 
 /* ── The top of a page ── */
-.dir-page-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 16px; }
+/* More sits at the right of the main button's row and its list opens below, so
+   the word stays under the finger that pressed it. */
+.dir-page-head { display: grid; }
+.dir-page-head > :is(.dir-btn, .dir-fold) { grid-area: 1 / 1; }
 .dir-page-h1 {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
-.dir-page-head > .dir-btn { flex: 0 1 auto; padding: 8px 20px; }
-.dir-page-head > .dir-fold[open] { flex: 1 1 100%; }
+.dir-page-head > .dir-btn { position: relative; z-index: 1; place-self: start; max-width: calc(100% - 88px); padding: 8px 20px; }
+.dir-page-head > .dir-btn ~ .dir-fold > .dir-fold-head { width: max-content; margin-left: auto; }
 .dir-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 12px; }
 .dir-more-row {
   display: flex; align-items: center; gap: 12px;
@@ -64,6 +76,8 @@
 .dir-setup-row > div { flex: 1 1 200px; min-width: 0; }
 .dir-setup-row p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--dir-text-muted); }
 .dir-setup-row > .dir-btn { flex: none; min-width: 108px; }
+.dir-setup-row p:empty { margin: 0; }
+.dir-setup-row p[role="status"]:focus { outline: none; }
 .dir-setup-row p.dir-setup-said { color: var(--dir-text); }
 .dir-setup-row p.dir-setup-error { color: var(--dir-danger); }
 .dir-setup-done { font-size: 14px; font-weight: 700; color: var(--dir-text-muted); }

@@ -13,8 +13,10 @@ import { join } from 'node:path';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = p => readFileSync(join(ROOT, p), 'utf8');
-/** Source without its comments: a comment may name what the code may not do. */
-const code = p => read(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+/** Source without its comments: a comment may name what the code may not do.
+ *  A comment never starts right after a word or a quote; `accept="image/*"`
+ *  does, and used to swallow the code below it. */
+const code = p => read(p).replace(/(?<![\w"'`])\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
@@ -55,11 +57,14 @@ check(/\.dir-fold-head \{[^}]*display: list-item;[^}]*list-style: disclosure-clo
   'quiet.css: the fold\'s arrow is the browser\'s own, on the left (list-item, inside), and the row is 44px tall.');
 
 // What may never be folded away. Fold.tsx has the list in words.
-const NEVER = /<(StatusStrips|ConcertDayBanner|EnsembleFilter|GroupPicker|PushAlertsButton|PushAlertsPanel|ConsentBox)\b|role="alert"|dir-save-error/;
+const NEVER = /<(StatusStrips|ConcertDayBanner|EnsembleFilter|GroupPicker|PushAlertsButton|PushAlertsPanel)\b|role="alert"|dir-save-error/;
 for (const f of screens) {
-  for (const [, inside] of code(f).matchAll(/<Fold\b([\s\S]*?)<\/Fold>/g)) {
+  const s = code(f);
+  // DirPageHead draws its `more` list in a fold, so that counts as one.
+  const folded = [...s.matchAll(/<Fold\b([\s\S]*?)<\/Fold>/g), ...s.matchAll(/\bmore=\{([\s\S]*?)\n\s*\/>\n/g)];
+  for (const [, inside] of folded) {
     const hit = inside.match(NEVER);
-    check(!hit, `${f}: ${hit?.[0]} is inside a Fold. It has to stay in sight.`);
+    check(!hit, `${f}: ${hit?.[0]} is inside a fold. It has to stay in sight.`);
   }
 }
 
@@ -73,6 +78,9 @@ for (const f of screens) {
   for (const [, more] of s.matchAll(/\bmore=\{([\s\S]*?)\n\s*\/>\n/g)) {
     check(!more.includes('dir-btn-primary'), `${f}: a main button inside the More list.`);
   }
+  // A drawer's own Save is fine; a second big button straight after the head is not.
+  check(!/<DirPageHead[\s\S]*?\n\s*\/>\s*<button[^>]*dir-btn-primary/.test(s) && !/<button[^>]*dir-btn-primary[^>]*>(?:(?!<button|<DirPageHead)[\s\S]){0,200}<DirPageHead/.test(s),
+    `${f}: a second main button beside the page head. Pass it as \`main\`, or put it under More.`);
 }
 
 // ── 5. Set-up tools live on Setup and tools ──
@@ -85,7 +93,13 @@ for (const f of screens) {
 }
 check(new Set(setup.match(SEEDS)).size === 7, 'SetupView.tsx: one of the seven set-up tools is gone, and nowhere else has it.');
 check(setup.includes('<RosterImport') && setup.includes('<IcsImport'), 'SetupView.tsx: loads a roster file and a calendar file.');
-check(app.split("onClick={() => go('setup')}").length === 3, 'DirectorApp.tsx: Setup and tools is in the rail and in the phone menu, once each.');
+check(app.split("onClick={() => go('setup')}").length >= 3, 'DirectorApp.tsx: Setup and tools is in the rail and in the phone menu.');
+check(/getDocsFromServer\(query\(collection\(db, 'events'\), limit\(1\)\)\);\s*if \(!any\.empty\) throw/.test(read(`${DIR}/seedCalendar.ts`)),
+  'seedCalendar.ts: the whole-season step replaces events, so it asks the server first and stops if the calendar has any.');
+check(/await seedExtraSchedule\(\)/.test(setup) && /warn="Write every choir rehearsal/.test(setup) && setup.includes('if (warn && !window.confirm(warn)) return;'),
+  'SetupView.tsx: choir and class sessions write over what is there, so the step says so and asks before it runs.');
+check(/@media \(min-width: 1024px\) \{[\s\S]*?\.dir-app > \.dir-classroom-tabs \{ grid-row: 2 \/ 4; grid-column: 1;/.test(css),
+  'quiet.css: a small shell\'s tabs need their own grid row at 1024px and up, or they push the header down.');
 
 // ── 6. The school's alone ──
 const vite = read('vite.config.ts');

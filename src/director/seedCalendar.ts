@@ -1,4 +1,4 @@
-import { doc, writeBatch } from 'firebase/firestore';
+import { doc, writeBatch, collection, getDocsFromServer, limit, query } from 'firebase/firestore';
 import { db } from './firebase';
 import type { EventType } from './types';
 import { ACADEMIC_CLASSES, academicClassIdForTitle } from './academicClasses';
@@ -273,6 +273,10 @@ export async function seedSchoolCalendar(): Promise<number> {
 
 export async function seedCalendar(): Promise<{ rehearsals: number; classes: number; markers: number }> {
   if (!db) throw new Error('Firebase is not configured.');
+  // It replaces whole events, so it is for an empty calendar only. Asked of
+  // the SERVER: a list that failed to load looks empty on screen too.
+  const any = await getDocsFromServer(query(collection(db, 'events'), limit(1)));
+  if (!any.empty) throw new Error('The calendar already has events on it, so nothing was changed. Reload the Hub to see them.');
 
   const allDocs: { id: string; data: SeedEventData }[] = [];
 

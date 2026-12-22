@@ -63,7 +63,7 @@ everything it changes.
     which dark mode lays twice. A new drawing keeps one color and one
     opacity per `<g>` so the check can read it.
   - The staff header keeps WHITE text in every season (no neon there), and
-    the Director Panel banner is never recolored.
+    the Director Panel banner (personnel builds only, #quiet-pages) is never recolored.
 - **The staff shells get the same sheet** (#look-staff, Nov 2026, director's
   ask): the palette button beside the season button in all four staff
   headers (`LookButton` in `SeasonButton.tsx`). **Stored APART**, under

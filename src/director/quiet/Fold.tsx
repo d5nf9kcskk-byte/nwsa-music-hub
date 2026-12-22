@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /**
  * A fold-down row (#quiet-pages): the browser's own <details>, so it opens
- * from the keyboard, prints, and answers "find on this page" with nothing
- * written here. No animation, on purpose (hub2.selfcheck.ts and
+ * from the keyboard and answers "find on this page" with nothing written
+ * here. A closed one prints only its title. No animation, on purpose (hub2.selfcheck.ts and
  * quiet-pages.selfcheck.mjs).
  *
  * - `says`: what is set inside, printed while it is closed ("Concerts,

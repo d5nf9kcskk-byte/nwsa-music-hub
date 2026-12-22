@@ -30,7 +30,7 @@ export function Tip({ children }: { children: ReactNode }) {
   return (
     <div className="dir-page-hint dir-tip no-print">
       {children}
-      <button type="button" className="dir-inline-link" onClick={() => setTipsHidden(true)}>Hide tips</button>
+      <button type="button" className="dir-inline-link" onClick={() => { setTipsHidden(true); document.getElementById('main')?.focus(); }}>Hide tips</button>
     </div>
   );
 }

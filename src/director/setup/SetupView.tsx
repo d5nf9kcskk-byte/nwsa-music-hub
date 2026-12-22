@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { ORG } from '../../org';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -50,24 +50,25 @@ export function SetupView() {
       <div className="dir-page-body">
         {ORG.features.calendarSeed && (
           <section className="dir-setup">
-            <h2 className="dir-section-title">Set up the year</h2>
+            <h2 className="dir-section-title">Set up 2026-27</h2>
             {!ready ? <div className="dir-loc-empty">Loading…</div> : <>
               <SetupRow
                 name="Whole season"
-                note="The full year of NWSA rehearsals and classes, with the MDCPS and MDC calendars. Only for an empty calendar."
-                done={!noEvents}
+                note="The full year of NWSA rehearsals and classes, with the MDCPS and MDC calendars. It only runs on an empty calendar."
+                there={!noEvents && 'The calendar has events'}
                 run={async () => { await seedCalendar(); return 'The season is on the calendar.'; }}
               />
               <SetupRow
                 name="School calendar"
                 note="The MDCPS and MDC days: holidays, no-school days, term dates."
-                done={events.some(e => e.ensembleIds.length === 0)}
+                there={events.some(e => e.ensembleIds.length === 0) && 'On the calendar'}
                 run={async () => { await seedSchoolCalendar(); return 'The school calendar is on the Hub calendar.'; }}
               />
               <SetupRow
                 name="Choir and class sessions"
-                note="Choir rehearsals and every academic class, for the whole year. Safe to press again: it only fills in what is missing."
+                note="Writes every choir rehearsal and academic class of the year. If you run it again, any of them you cancelled, moved or edited go back to how they started."
                 wait={noEvents ? 'Set up the whole season first.' : undefined}
+                warn="Write every choir rehearsal and academic class of 2026-27 again? Any you cancelled, moved, edited or deleted go back to how they started. This cannot be undone."
                 run={async () => {
                   const n = await seedExtraSchedule();
                   const r = await seedAcademicClasses();
@@ -77,7 +78,7 @@ export function SetupView() {
               <SetupRow
                 name="Academic class groups"
                 note="A group with its own roster for each theory, history and vocal class."
-                done={hasAcademic}
+                there={hasAcademic && 'All there'}
                 run={async () => {
                   const r = await seedAcademicClasses();
                   return `Created ${r.groups} class groups, enrolled ${r.enrolled} students, linked ${r.linked} calendar sessions.`;
@@ -86,7 +87,7 @@ export function SetupView() {
               <SetupRow
                 name="String master classes"
                 note="One section for each string instrument, with its players in it."
-                done={hasMaster}
+                there={hasMaster && 'All there'}
                 run={async () => {
                   const r = await seedMasterclasses();
                   return `Created ${r.groups} sections, enrolled ${r.enrolled} string players, replaced ${r.replaced} calendar blocks.`;
@@ -106,14 +107,14 @@ export function SetupView() {
         <section className="dir-setup">
           <h2 className="dir-section-title">Load a file</h2>
           <Row name="Roster" note="A spreadsheet of students, saved as CSV.">
-            <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" onClick={() => setImporting('roster')}>Choose…</button>
+            <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" aria-label="Choose… a roster file" onClick={() => setImporting('roster')}>Choose…</button>
           </Row>
           <Row name="Calendar" note="An .ics calendar file from another program.">
-            <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" onClick={() => setImporting('calendar')}>Choose…</button>
+            <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" aria-label="Choose… a calendar file" onClick={() => setImporting('calendar')}>Choose…</button>
           </Row>
           <Row
             name="Contacts"
-            note="The private contacts file: student email, guardians and details. It only fills in contact info for students already on the roster."
+            note="The private contacts file: student email, guardians and details. It replaces the email and phone on file for each student in it, who must already be on the roster."
             status={contacts.said}
             error={contacts.error}
           >
@@ -133,30 +134,33 @@ export function SetupView() {
   );
 }
 
-function Row({ name, note, status, error, children }: {
-  name: string; note: string; status?: string; error?: boolean; children: ReactNode;
+function Row({ name, note, status, error, sayRef, children }: {
+  name: string; note: string; status?: string; error?: boolean; sayRef?: Ref<HTMLParagraphElement>; children: ReactNode;
 }) {
   return (
     <div className="dir-setup-row">
       <div>
         <strong>{name}</strong>
         <p>{note}</p>
-        {status && <p role={error ? 'alert' : 'status'} className={error ? 'dir-setup-error' : 'dir-setup-said'}>{status}</p>}
+        {/* Always there, so a screen reader hears it fill in. */}
+        <p ref={sayRef} tabIndex={-1} role="status" className={error ? 'dir-setup-error' : 'dir-setup-said'}>{status}</p>
       </div>
       {children}
     </div>
   );
 }
 
-/** One set-up step. `done`: it is already there, so there is nothing to
- *  press. `wait`: what has to come first. */
-function SetupRow({ name, note, done, wait, run }: {
-  name: string; note: string; done?: boolean; wait?: string; run: () => Promise<string>;
+/** One set-up step. `there`: what is already in place, so there is nothing to
+ *  press. `wait`: what has to come first. `warn`: what a second run undoes. */
+function SetupRow({ name, note, there, wait, warn, run }: {
+  name: string; note: string; there?: string | false; wait?: string; warn?: string; run: () => Promise<string>;
 }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
   const [said, setSaid] = useState('');
+  const say = useRef<HTMLParagraphElement>(null);
 
   async function go() {
+    if (warn && !window.confirm(warn)) return;
     setState('busy');
     setSaid('');
     try {
@@ -166,16 +170,19 @@ function SetupRow({ name, note, done, wait, run }: {
       setSaid(e instanceof Error ? e.message : String(e));
       setState('error');
     }
+    // The button may be gone now; leave the keyboard where the answer is.
+    say.current?.focus();
   }
 
-  // Mid-run the data arrives and `done` turns true before the step finishes;
+  // Mid-run the data arrives and `there` turns true before the step finishes;
   // the button keeps saying so until it has.
-  const settled = state === 'done' || (done && state === 'idle');
+  const settled = state === 'done' ? 'Done' : state === 'idle' && there;
+  const label = state === 'busy' ? 'Working…' : state === 'error' ? 'Try again' : 'Set up';
   return (
-    <Row name={name} note={note} status={said || (state === 'idle' && !done ? wait : undefined)} error={state === 'error'}>
-      {settled ? <span className="dir-setup-done">Done</span> : (
-        <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" onClick={go} disabled={state === 'busy' || !!wait} aria-label={`Set up: ${name}`}>
-          {state === 'busy' ? 'Working…' : state === 'error' ? 'Try again' : 'Set up'}
+    <Row name={name} note={note} status={said || (state === 'idle' && !there ? wait : undefined)} error={state === 'error'} sayRef={say}>
+      {settled ? <span className="dir-setup-done">{settled}</span> : (
+        <button type="button" className="dir-btn dir-btn-ghost dir-btn-compact" onClick={go} disabled={state === 'busy' || !!wait} aria-label={`${label}: ${name}`}>
+          {label}
         </button>
       )}
     </Row>

@@ -65,7 +65,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
     {
       done: missingContacts < Math.max(3, activeCount * 0.2),
       label: 'Contact info entered',
-      detail: `${activeCount - missingContacts}/${activeCount} active students have contacts`,
+      detail: `${activeCount - missingContacts}/${activeCount} active students have contacts${__ORG_PERSONNEL__ ? '' : '. Setup and tools loads them from a file.'}`,
       action: () => onNavigate('roster'),
       actionLabel: 'Open Roster',
     },

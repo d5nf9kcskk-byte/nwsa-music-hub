@@ -24,8 +24,8 @@ A page gets loud one button and one paragraph at a time. So:
   page.
 - **What a page is for goes in `TAB_HINTS`**, which the shell draws as a tip
   that "Hide tips" takes away on that device (`hub.tipsHidden`). "Show tips"
-  in the Display menu brings them back, in every shell. Never a paragraph
-  that cannot be hidden, and no tip on Today (#announcements-first).
+  in the Display menu brings them back, in every shell that has tips. Never a
+  paragraph that cannot be hidden, and no tip on Today (#announcements-first).
 - **`Fold` is the browser's own `<details>`.** The arrow is on the left, and
   nothing moves when it opens. Its children are always mounted, so a field in
   a closed fold still saves. A closed fold says what is set inside it (`says`)
@@ -38,7 +38,11 @@ A page gets loud one button and one paragraph at a time. So:
 - **Once-a-year tools live on Setup and tools** (`/director/setup`), not on a
   toolbar: the season, the school calendar, class and choir sessions, class
   groups, master classes, the college program, and the roster, calendar and
-  contacts files.
+  contacts files. Each row says what is already there and what a second run
+  would undo. **Whole season runs on an empty calendar only**: `seedCalendar()`
+  asks the server first, because a list that failed to load looks empty too.
+  **Choir and class sessions writes over what is there** (`seedExtraSchedule()`
+  has no "only what is missing" yet), so it warns before it runs.
 - **No dark banner.** The gold chip says which side of the Hub this is, in the
   header on a phone and in the side menu on a computer. A small shell
   (teacher, classroom, assistant, chaperone) has one line under its tabs that
@@ -49,6 +53,13 @@ A page gets loud one button and one paragraph at a time. So:
   styles in `director.css`, `dirShell.css`, `uiUpdates.css` or
   `hub2Staff.css`: the reader ships those files.
 
-`scripts/quiet-pages.selfcheck.mjs` pins all of it.
+- **At 1024px and up `.dir-app` is a grid.** Whatever a small shell puts
+  between its header and `<main>` needs a grid row of its own, or it takes row
+  1 and pushes the header down. Look at the small shells at 1280, not only on
+  a phone.
+
+`scripts/quiet-pages.selfcheck.mjs` pins the parts and what each screen may not
+bring back. It reads source text, so it cannot see a crowded page: count the
+buttons.
 `scripts/hub2-contact-sheet.mjs --dist <new build> --before <old run>` counts
 the buttons on every page before and after, and lists any that is gone.

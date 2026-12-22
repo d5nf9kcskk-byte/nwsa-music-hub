@@ -45,10 +45,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-15',
     bullets: [
-      'The dark Director Panel strip at the top is gone. The gold label beside the page name still tells you which side of the Hub you are on.',
+      'The dark Director Panel strip at the top is gone. The gold label at the top still tells you which side of the Hub you are on.',
       'The line that explains each page is now a tip. Tap Hide tips and they all go away on that device. Display (the sliders button) brings them back.',
-      'There is a new page in the menu, Setup and tools. The buttons you use once a year moved there: setting up the season, the class and college programs and the string master classes, and loading a roster, a calendar or a contacts file.',
-      'On Classes and College, New Class is the one main button. Edit / Reorder and New College Ensemble are under More.',
+      `There is a new page in the menu, Setup and tools. The buttons you use once a year moved there: ${ORG.features.calendarSeed ? 'setting up the season, the class and college programs and the string master classes, and ' : ''}loading a roster, a calendar or a contacts file.`,
+      'Classes and College each have one main button at the top. Edit / Reorder and New College Ensemble are under More.',
     ],
   }]),
   // The seasons, in the glass (#season-glass; Grant, 2026-12-22). Only where the org has seasons.
