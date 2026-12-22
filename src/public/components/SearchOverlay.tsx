@@ -1,5 +1,5 @@
 import './searchOverlay.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search, X, CalendarDays, Music, Megaphone, Users, ClipboardCheck,
@@ -13,9 +13,18 @@ import { formatDate, formatTimeRange, todayStr, pieceEnsembleIds, ensembleDispla
 import type { CalendarEvent, Ensemble } from '../../director/types';
 import { searchEgg } from '../../shared/whimsy';
 import { getLang, t, useLang } from '../../shared/i18n';
+import { ASK_PLACEHOLDER, useAskTurn } from '../ask/askEntry';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
+
+/** Ask (#ask), school builds only: the engine and its listeners load when the
+ *  search opens. If that download fails, the search is the one it always was. */
+const AskPanel = __ORG_PERSONNEL__ ? null : lazy(() => import('../ask/AskPanel').catch(() => ({ default: PlainSearch })));
+function PlainSearch({ query, hasMatches }: { query: string; hasMatches: boolean }): ReactNode {
+  const q = query.trim();
+  return q.length >= 2 && !hasMatches ? <div className="pub-search-empty">{t('search.noMatches', { q })}</div> : null;
+}
 
 /* ── Tiny fuzzy-search util ──────────────────────────────────────────────
  * Diacritic-stripped, case-insensitive matching: every whitespace-separated
@@ -137,7 +146,10 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
   );
 
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  // With Ask, Enter asks the question until an arrow key picks a result.
+  const [active, setActive] = useState(__ORG_PERSONNEL__ ? 0 : -1);
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const ask = __ORG_PERSONNEL__ ? null : useAskTurn(query);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Escape closes; lock body scroll while open.
@@ -254,7 +266,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
 
   const flat = useMemo(() => groups.flatMap(g => g.items), [groups]);
 
-  useEffect(() => { setActive(0); }, [q]);
+  useEffect(() => { setActive(__ORG_PERSONNEL__ ? 0 : -1); }, [q]);
 
   // Keep the keyboard-highlighted row visible.
   useEffect(() => {
@@ -273,12 +285,17 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
       setActive(a => Math.min(a + 1, Math.max(flat.length - 1, 0)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActive(a => Math.max(a - 1, 0));
+      setActive(a => Math.max(a - 1, __ORG_PERSONNEL__ ? 0 : -1));
     } else if (e.key === 'Enter') {
       const item = flat[active];
       if (item) {
         e.preventDefault();
         select(item);
+      } else if (!__ORG_PERSONNEL__ && q) {
+        e.preventDefault();
+        ask?.[1](q);
+        // Put a phone's keyboard away: the answer is under it.
+        if (matchMedia('(pointer: coarse)').matches) e.currentTarget.blur();
       }
     }
   }
@@ -295,7 +312,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
           <input
             className="pub-search-input"
             type="search"
-            placeholder={t('search.placeholder')}
+            placeholder={__ORG_PERSONNEL__ ? t('search.placeholder') : ASK_PLACEHOLDER[lang]}
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}
@@ -311,12 +328,20 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="pub-search-results" ref={listRef}>
+          {AskPanel && ask && (
+            <Suspense fallback={null}>
+              <AskPanel
+                query={query} turn={ask[0]} hasMatches={flat.length > 0} onClose={onClose}
+                onAsk={(text, reading) => { setQuery(text); ask[1](text, reading); }}
+              />
+            </Suspense>
+          )}
           {q.length < 2 && (
             <div className="pub-search-hint">
               {t(__ORG_PERSONNEL__ ? 'search.hintNoAssignments' : 'search.hint')}
             </div>
           )}
-          {q.length >= 2 && flat.length === 0 && !egg && (
+          {__ORG_PERSONNEL__ && q.length >= 2 && flat.length === 0 && !egg && (
             <div className="pub-search-empty">{t('search.noMatches', { q })}</div>
           )}
           {egg && <div className="pub-search-egg">{egg}</div>}

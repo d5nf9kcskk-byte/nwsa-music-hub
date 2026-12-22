@@ -25,6 +25,7 @@ import { AlertGroupSections } from '../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from './alertGroupTitle';
 import { SignupAlert } from './components/SignupAlert';
 import { FamilyAlertsButton } from './components/FamilyAlertsButton';
+import { AskField } from './ask/AskField';
 import { WelcomeHubBanner } from './components/WelcomeHubBanner';
 import { PinnedHubGuide } from './components/PinnedHubGuide';
 import { showPinnedHubGuide } from './welcomeHubSchedule';
@@ -136,6 +137,8 @@ export function PublicHome() {
       {/* Announcements are the first thing on the page — two, the rest one
           tap away, long ones folded to a few lines. */}
       <PubAnnouncements items={homeAnnouncements} ensembleMap={ensembleMap} collapseAfter={2} />
+
+      {!__ORG_PERSONNEL__ && <AskField />}
 
       <WelcomeHubBanner />
       {/* Open sign-ups this device hasn't answered yet (#signups) — stays at

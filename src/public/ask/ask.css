@@ -1,0 +1,89 @@
+/* Ask (#ask), inside the public search panel. It keeps to the look's tokens
+   and adds no color and no motion: src/shared/hub2.selfcheck.ts and
+   askLogic.selfcheck.ts both read this file. */
+
+.ask-panel { padding: 2px 0 0; }
+/* The words stand on a surface of their own (#clear-cards). Bare, they were
+   3.7:1 wherever something dark on the page showed through the panel. */
+.ask-panel > div:has(> .ask-answer, > .ask-heading) {
+  margin-bottom: 14px;
+  padding: 8px 8px 0;
+  border: 1px solid var(--pub-border);
+  border-radius: var(--pub-radius);
+  background: var(--pub-surface);
+}
+
+.ask-heading {
+  margin: 14px 4px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pub-ink);
+}
+.ask-panel > div > .ask-heading:first-child { margin-top: 4px; }
+
+/* What was understood, and the day it was read as. */
+.ask-read { margin: 4px 4px 6px; font-size: 14px; line-height: 1.45; color: var(--pub-ink); }
+.ask-sentence {
+  margin: 4px 4px 12px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--pub-ink);
+  overflow-wrap: anywhere;
+}
+
+.ask-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 4px; font-size: 14px; color: var(--pub-ink); }
+.ask-link {
+  min-height: 40px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--pub-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ask-child + .ask-child { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--pub-border); }
+
+.ask-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 14px; }
+.ask-chip {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--pub-border);
+  border-radius: 20px;
+  background: var(--pub-surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--pub-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ask-chip:active { background: var(--pub-accent-soft); }
+@media (hover: hover) { .ask-chip:hover { border-color: var(--pub-accent); background: var(--pub-accent-soft); } }
+.ask-chip:focus-visible, .ask-link:focus-visible, .ask-name:focus-visible { outline: 2px solid var(--pub-accent); outline-offset: 2px; }
+
+.ask-cards { margin-bottom: 12px; }
+.ask-cards .pub-search-item { text-decoration: none; }
+
+.ask-name {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-edge, var(--pub-border));
+  border-radius: var(--pub-radius);
+  background: var(--pub-surface);
+  font: inherit;
+  font-size: 16px; /* 16px or more keeps an iPhone from zooming in */
+  color: var(--pub-ink);
+}
+.ask-answer .pub-confirm-card { margin: 0 auto 14px; }

@@ -724,6 +724,10 @@ const MY: AskParse[] = [
     ['event:r6', 'event:cs!prep', 'piece:overture!prep', 'piece:finale!prep']);
   eq('5. the same, asked by the group\'s name with nobody saved', cardsOf(ask(q('playing', { when: 'tomorrow', ...named(SYM) }), [], later)),
     ['event:r6', 'event:cs!prep', 'piece:overture!prep', 'piece:finale!prep']);
+  // Concert tonight, rehearsal tomorrow: tomorrow does not prepare for tonight.
+  const eve = { ...data, events: [...events, ev('r9', '2026-10-11', 'Rehearsal', ['sym'], { startTime: '14:10', endTime: '15:30', location: 'Room 2210' })] };
+  const after = ask(q('playing', { when: 'tomorrow' }), ['ada'], { now: at('2026-10-10', '10:00') }, eve);
+  check('5. never a concert that comes before the rehearsal', cardsOf(after)[0] === 'event:r9' && !cardsOf(after).includes('event:c1!prep'), JSON.stringify(cardsOf(after)));
   const bare = { ...data, pieces: [] };
   const nothing = ask(q('playing', { when: 'today' }), ['ada'], {}, bare);
   eq('5. with no program posted anywhere, only the rehearsal shows', [nothing.state, nothing.sentence, cardsOf(nothing)],
@@ -1498,6 +1502,10 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
     }
     eq(`26. a \`now\` of ${String(bad)} is not understood, and does not throw`, said && [said.state, said.sentence, said.cards, said.showing], ['notUnderstood', NONE, [], undefined]);
   }
+  // Home shows a post for another group, so Ask never says there are none.
+  const theirs = { ...data, announcements: announcements.filter(x => x.id === 'n5') };
+  eq('26. none for her groups is not "none"', [ask(q('news'), ['ada'], {}, theirs).sentence, ask(q('news'), [], {}, { ...data, announcements: [] }).sentence],
+    ['No announcements for your groups right now.', 'No announcements right now.']);
   check('26. a `now` of 0 is a moment like any other', ask(q('news'), [], { now: 0 }).state === 'answered');
   eq('26. a `today` handed in is not read',ask(q('myDay', { when: 'today' }), ['ada'], as<Partial<AskOptions>>({ today: '2026-10-20' })).showing?.from, TODAY);
   check('26. answer.ts has no `today` option', !/\btoday\??: string;/.test(read('src/shared/ask/answer.ts').split('export interface AskOptions')[1].split('\n}')[0]));

@@ -9,9 +9,10 @@ import { GlobalAlerts } from './components/GlobalAlerts';
 import { StatusStrips } from '../shared/StatusStrips';
 import { ConcertDayBanner } from '../shared/ConcertDayBanner';
 import { SearchOverlay } from './components/SearchOverlay';
+import { ASK_PLACEHOLDER } from './ask/askEntry';
 import { DisplayMenu } from './components/ThemeToggle';
 import { LookSheet } from './components/LookSheet';
-import { t, useLang } from '../shared/i18n';
+import { getLang, t, useLang } from '../shared/i18n';
 import { NoteBurst } from '../shared/NoteBurst';
 import { useLogoEgg } from '../shared/useLogoEgg';
 import { primaryStudent, onIdentityChange } from '../shared/identity';
@@ -275,7 +276,7 @@ export function PublicLayout() {
         </Link>
         <button className="pub-header-search no-print" onClick={() => setSearchOpen(true)} aria-label={t('nav.search')}>
           <Search size={15} />
-          <span>{t('nav.searchPlaceholder')}</span>
+          <span>{__ORG_PERSONNEL__ ? t('nav.searchPlaceholder') : ASK_PLACEHOLDER[getLang()]}</span>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShareButton compact className="pub-hamburger pub-header-share" />
@@ -588,7 +589,8 @@ export function PublicLayout() {
           <StatusStrips />
           <ConcertDayBanner checkinNav={{ to: '/checkin' }} localized />
           <GlobalAlerts />
-          <Outlet />
+          {/* A page can open the search: the Ask field on Home (#ask). */}
+          {__ORG_PERSONNEL__ ? <Outlet /> : <Outlet context={() => setSearchOpen(true)} />}
         </main>
       </div>
 

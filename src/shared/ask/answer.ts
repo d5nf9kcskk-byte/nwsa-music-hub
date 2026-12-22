@@ -839,7 +839,9 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const ahead = me && !place
       ? mine(me, { from: today })
       : open(data.events.filter(e => e.date >= today && e.ensembleIds.some(id => groups.has(id))));
-    const next = ahead.find(i => i.event!.type === 'Concert' && i.live && !over(i) && !i.attendanceOnly
+    // Never one that comes before the rehearsal: tonight's concert is not what
+    // tomorrow's rehearsal prepares for.
+    const next = ahead.find(i => i.event!.type === 'Concert' && i.live && !over(i) && !i.attendanceOnly && byTime(i, target) > 0
       && i.ensembleIds.some(id => groups.has(id)));
     const prep = (next?.pieces ?? []).filter(p => pieceEnsembleIds(p).length === 0 || pieceEnsembleIds(p).some(id => groups.has(id)));
     const blank = list.length > 1 ? L.noMusicFor(lineOf(target)) : L.noMusic;
@@ -1124,7 +1126,8 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const list = [...use.visibleAnnouncements(data.announcements ?? [], today, me ? me.ensembleIds : 'all', now)]
       .sort((a, b) => stamp(b) - stamp(a));
     const all = page('announcements', '/announcements');
-    if (list.length === 0) return ok(L.noNews, [all], !me);
+    // Home shows every group's posts, so "none" about hers says it is hers.
+    if (list.length === 0) return ok(me ? L.noNewsMine : L.noNews, [all], !me);
     return ok(
       L.news(list.length, list[0].title),
       [...list.slice(0, 5).map((a): AskCard => ({ kind: 'announcement', id: a.id, route: '/announcements' })), all], !me,
@@ -1316,6 +1319,7 @@ const EN = {
   piece: (title: string, by?: string) => (by ? `${title}, by ${by}` : title),
   news: (n: number, title: string) => (n === 1 ? `1 announcement: ${title}` : sentences(`${n} announcements`, `Newest: ${title}`)),
   noNews: 'No announcements right now',
+  noNewsMine: 'No announcements for your groups right now',
   documentsWord: 'Documents',
   onPage: (what: string, name: string) => `${what} are on the ${name} page`,
   goTo: (name: string) => `Use the ${name} page`,
@@ -1419,6 +1423,7 @@ const ES: typeof EN = {
   piece: (title, by) => (by ? `${title}, de ${by}` : title),
   news: (n, title) => (n === 1 ? `1 anuncio: ${title}` : sentences(`${n} anuncios`, `El más reciente: ${title}`)),
   noNews: 'No hay anuncios por ahora',
+  noNewsMine: 'No hay anuncios para tus ensambles por ahora',
   documentsWord: 'Los documentos',
   onPage: (what, name) => `${what} están en la página ${name}`,
   goTo: name => `Usa la página ${name}`,
