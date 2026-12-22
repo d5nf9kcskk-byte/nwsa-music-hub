@@ -243,14 +243,18 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
   check(/if \(!__ORG_SERVER_FUNCTIONS__ \|\| __ORG_PERSONNEL__\) return null;/.test(src('director/components/PushAlertsPanel.tsx')),
     'PushAlertsButton renders nothing on a personnel build');
   const sched = src('director/schedule/ScheduleView.tsx');
-  check(/\{__ORG_PERSONNEL__ \? null : <FilteredCalendarSubscribe\b/.test(sched),
+  // The top of the Calendar is written twice, once per kind of org
+  // (#quiet-pages): the first half is the personnel build's.
+  const [, theirs = '', school = ''] = sched.match(/\{__ORG_PERSONNEL__ \? \(\n {8}<div className="dir-cal-toolbar">([\s\S]*?)\n {6}\) : \(\n([\s\S]*?)\n {6}\)\}\n/) ?? [];
+  const once = (part: string) => sched.split(part).length === 2 && school.includes(part) && !theirs.includes(part);
+  check(theirs.includes('setQuickAdding(true)') && once('<FilteredCalendarSubscribe'),
     'ScheduleView: Subscribe and Changes only are hidden on a personnel build');
-  check(/\{__ORG_PERSONNEL__ \? null : <button[\s\S]{0,200}?setMyCalOpen/.test(sched),
+  check(once('setMyCalOpen(v => !v)'),
     'ScheduleView: My calendar is hidden on a personnel build');
   check(/\{!__ORG_PERSONNEL__ && me\?\.email && !assistantMode/.test(sched),
     'ScheduleView: "+ My calendar" is hidden on a personnel build');
   // The panels themselves, wherever they are opened, so the build drops them.
-  check(/\{!__ORG_PERSONNEL__ && myCalOpen && <MyCalendarFeedPanel \/>\}/.test(sched),
+  check(once('{myCalOpen && <div className="dir-more-wide"><MyCalendarFeedPanel /></div>}'),
     'ScheduleView: the My calendar panel is not built on a personnel build');
   check(/\{!__ORG_PERSONNEL__ && pushOpen && <PushAlertsPanel /.test(src('director/DirectorApp.tsx')),
     'DirectorApp: the Phone alerts panel is not built on a personnel build');

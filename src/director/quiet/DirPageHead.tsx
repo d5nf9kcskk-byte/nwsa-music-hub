@@ -11,10 +11,15 @@ interface PageAction { label: string; Icon: LucideIcon; onClick: () => void }
  *
  * The bar above already shows the title, so here it is the page's heading for
  * a screen reader and is not drawn a second time.
+ *
+ * `lead` is the page's group picker or search box, on More's own line. Pass
+ * `lead` or `main`, not both. It has to stay one line high: More's list opens
+ * right under it.
  */
-export function DirPageHead({ title, main, more }: {
+export function DirPageHead({ title, main, lead, more }: {
   title: string;
   main?: PageAction;
+  lead?: ReactNode;
   /** Rows for the More list: <MoreRow> each, a few words on what it does. */
   more?: ReactNode;
 }) {
@@ -26,6 +31,7 @@ export function DirPageHead({ title, main, more }: {
           <main.Icon size={16} /> {main.label}
         </button>
       )}
+      {lead && <div className="dir-page-lead">{lead}</div>}
       {more && <Fold title="More"><div className="dir-more">{more}</div></Fold>}
     </div>
   );

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { AttendanceView } from './AttendanceView';
 import { TrackerView } from './TrackerView';
 
@@ -14,17 +15,18 @@ export function AttendanceTab({ initialEnsembleId, initialDate, initialEventId, 
 
   return (
     <div>
-      <div className="dir-mode-toggle">
-        <button className={`dir-segment-btn ${mode === 'roll' ? 'active' : ''}`} onClick={() => setMode('roll')}>
-          Take Roll
-        </button>
-        <button className={`dir-segment-btn ${mode === 'tracker' ? 'active' : ''}`} onClick={() => setMode('tracker')}>
-          Tracker
-        </button>
-      </div>
       {mode === 'roll'
-        ? <AttendanceView initialEnsembleId={initialEnsembleId} initialDate={initialDate} initialEventId={initialEventId} onNavigate={onNavigate} />
-        : <TrackerView onNavigate={onNavigate} />}
+        // The Tracker is under More there (#quiet-pages).
+        ? <AttendanceView initialEnsembleId={initialEnsembleId} initialDate={initialDate} initialEventId={initialEventId} onNavigate={onNavigate} onTracker={() => setMode('tracker')} />
+        : (
+          <>
+            <div className="dir-quiet-top">
+              <button type="button" className="dir-day-back dir-back" onClick={() => setMode('roll')}><ChevronLeft size={18} /> Take Roll</button>
+              <h2 className="dir-back-title">Tracker</h2>
+            </div>
+            <TrackerView onNavigate={onNavigate} />
+          </>
+        )}
     </div>
   );
 }

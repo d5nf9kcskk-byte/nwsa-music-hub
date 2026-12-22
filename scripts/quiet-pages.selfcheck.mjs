@@ -57,12 +57,14 @@ check(/\.dir-fold-head \{[^}]*display: list-item;[^}]*list-style: disclosure-clo
   'quiet.css: the fold\'s arrow is the browser\'s own, on the left (list-item, inside), and the row is 44px tall.');
 
 // What may never be folded away. Fold.tsx has the list in words.
-const NEVER = /<(StatusStrips|ConcertDayBanner|EnsembleFilter|GroupPicker|PushAlertsButton|PushAlertsPanel)\b|role="alert"|dir-save-error/;
+const NEVER = /<(StatusStrips|ConcertDayBanner|EnsembleFilter|GroupPicker|PushAlertsButton|PushAlertsPanel)\b|\{groupFilter\}|role="alert"|dir-save-error/;
+/** Each `more={...}` list whole: it ends at the brace on its own indent. */
+const moreLists = s => [...s.matchAll(/\n( *)more=\{(?:([^\n]*\/>)\}(?=\n)|([\s\S]*?)\n\1(?:<\/>|\))?\})/g)].map(m => m[2] ?? m[3]);
 for (const f of screens) {
   const s = code(f);
   // DirPageHead draws its `more` list in a fold, so that counts as one.
-  const folded = [...s.matchAll(/<Fold\b([\s\S]*?)<\/Fold>/g), ...s.matchAll(/\bmore=\{([\s\S]*?)\n\s*\/>\n/g)];
-  for (const [, inside] of folded) {
+  check(s.split('more={').length - 1 === moreLists(s).length, `${f}: write more={<> on its own line and close it on the same indent, so this check can read it.`);
+  for (const inside of [...[...s.matchAll(/<Fold\b([\s\S]*?)<\/Fold>/g)].map(m => m[1]), ...moreLists(s)]) {
     const hit = inside.match(NEVER);
     check(!hit, `${f}: ${hit?.[0]} is inside a fold. It has to stay in sight.`);
   }
@@ -75,13 +77,35 @@ check(/\bmain\?: PageAction;/.test(head) && head.split('dir-btn-primary').length
 for (const f of screens) {
   const s = code(f);
   if (!s.includes('<DirPageHead')) continue;
-  for (const [, more] of s.matchAll(/\bmore=\{([\s\S]*?)\n\s*\/>\n/g)) {
+  for (const more of moreLists(s)) {
     check(!more.includes('dir-btn-primary'), `${f}: a main button inside the More list.`);
   }
   // A drawer's own Save is fine; a second big button straight after the head is not.
   check(!/<DirPageHead[\s\S]*?\n\s*\/>\s*<button[^>]*dir-btn-primary/.test(s) && !/<button[^>]*dir-btn-primary[^>]*>(?:(?!<button|<DirPageHead)[\s\S]){0,200}<DirPageHead/.test(s),
     `${f}: a second main button beside the page head. Pass it as \`main\`, or put it under More.`);
 }
+
+// ── 4b. The screens used every day ──
+// A fold over filters or views prints what is set, or a director sees half a
+// list and does not know why.
+for (const f of screens) {
+  for (const [, tag] of code(f).matchAll(/<Fold title="(?:Filter|View|Sort)"([^>]*)>/g)) {
+    check(/ says=\{/.test(tag), `${f}: a fold over filters says what is set while it is closed (\`says\`).`);
+  }
+}
+const cal = code(`${DIR}/schedule/ScheduleView.tsx`);
+check(cal.includes('lead={groupFilter}') && /const filterSays = \[\s*\.\.\.SCHED_TYPE_OPTIONS\.filter[^\n]*\n\s*\.\.\.ATTENDANCE_OPTIONS\.filter[^\n]*\n\s*\.\.\.COLLEGE_PRESETS\.filter/.test(cal),
+  'ScheduleView.tsx: the group picker is on the page, and the closed Filter names the types, the required or optional pick and the college preset.');
+const roster = code(`${DIR}/roster/RosterView.tsx`);
+check(/lead=\{students\.length > 0 && \(\s*<input/.test(roster) && roster.includes("says={[VIEW_LABEL[view], sort === 'scoreOrder' && 'Score order']"),
+  'RosterView.tsx: search is on the page, and the closed View names the list and the order that are on.');
+check(roster.includes('<button type="button" className="dir-open-title">{lastFirst(student.name)}</button>'), 'RosterView.tsx: a student row opens from the keyboard (#keyboard-rows).');
+check(code(`${DIR}/requests/RequestsView.tsx`).includes("says={`${scope === 'mine' ? 'My groups' : 'Everyone’s'}, ${KIND_LABEL[kind]}`}"),
+  'RequestsView.tsx: the closed Filter always says whose requests these are. "My groups" is on from the start.');
+const rollList = code(`${DIR}/attendance/AttendanceView.tsx`);
+check(rollList.includes('{periods.length === 0 && anyGroup}') && /\{periods\.length > 0 && <div className="dir-more-field">/.test(rollList),
+  'AttendanceView.tsx: on a day with nothing scheduled, "any ensemble" is on the page and not under More.');
+check(rollList.includes('{onTracker && <MoreRow label="Tracker"'), 'AttendanceView.tsx: the Tracker is reached from More.');
 
 // ── 5. Set-up tools live on Setup and tools ──
 const SEEDS = /\b(seedCalendar|seedSchoolCalendar|seedExtraSchedule|seedAcademicClasses|seedMasterclasses|seedCollegeProgram|importContactsFile)\(/g;

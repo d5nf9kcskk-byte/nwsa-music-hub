@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Users, GraduationCap, Clock, CalendarDays, ClipboardList, CheckCheck, Phone, Mail, Copy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users, GraduationCap, Clock, CalendarDays, ClipboardList, CheckCheck, Phone, Mail, Copy, LayoutList, BarChart3, UserCog } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useAttendance, useDayAttendance, useAllAttendance } from '../hooks/useAttendance';
@@ -17,6 +17,7 @@ import { QuickExcusalSheet } from '../schedule-changes/ConcertExcusal';
 import { StudentCard } from './StudentCard';
 import { StudentDetail } from '../roster/StudentDetail';
 import { SortToggle } from '../components/SortToggle';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { lastFirst, lastName } from '../../shared/personName';
 import { rosterRecipients, rosterNumbers } from '../rosterEmail';
@@ -43,7 +44,7 @@ function concertTag(e: CalendarEvent | null): string {
   return e?.type === 'Concert' ? `Concert${e.title ? ` — ${e.title}` : ''}` : '';
 }
 
-export function AttendanceView({ initialEnsembleId, initialDate, initialEventId, onNavigate, allowedEnsembleIds, assistantMode }: {
+export function AttendanceView({ initialEnsembleId, initialDate, initialEventId, onNavigate, onTracker, allowedEnsembleIds, assistantMode }: {
   initialEnsembleId?: string | null;
   /** Open on this day (a "roll was never taken yesterday" nudge lands on
    *  yesterday, not today). */
@@ -52,6 +53,8 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
    *  first one of the day — a concert night often has a dress rehearsal too. */
   initialEventId?: string;
   onNavigate?: import('../types-nav').DirNavigate;
+  /** The director's: opens the Tracker, in this screen's place. */
+  onTracker?: () => void;
   /** Restrict everything (periods, worklist, ad-hoc picker) to these
    *  ensembles — the Student Assistant's assigned set. Omitted = all. */
   allowedEnsembleIds?: string[];
@@ -161,14 +164,43 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
     .map(e => e.date));
   const dateLabel = parseDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
+  // Roll for a group with nothing scheduled: under More, or on the page when
+  // the day is empty and it is the only thing to do.
+  const anyGroup = (
+    <div className="dir-ens-filter">
+      <select
+        className="dir-select dir-ens-filter-select"
+        value=""
+        aria-label="Take roll for an ensemble"
+        onChange={e => { const id = e.target.value; if (id) setPeriod({ event: periods.find(p => p.ensembleId === id)?.event ?? null, ensembleId: id }); }}
+      >
+        <option value="">Choose an ensemble…</option>
+        {musicEnsembles(ensembles).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+      </select>
+    </div>
+  );
+
   return (
     <div>
-      <div className="dir-mode-toggle" style={{ margin: '0 16px 8px' }}>
-        <button className={`dir-segment-btn ${level1View === 'day' ? 'active' : ''}`} onClick={() => setLevel1View('day')}>Day</button>
-        <button className={`dir-segment-btn ${level1View === 'list' ? 'active' : ''}`} onClick={() => setLevel1View('list')}>List</button>
-      </div>
+      {level1View === 'list' && (
+        <div className="dir-quiet-top">
+          <button type="button" className="dir-day-back dir-back" onClick={() => setLevel1View('day')}><ChevronLeft size={18} /> One day</button>
+          <h2 className="dir-back-title">List</h2>
+        </div>
+      )}
       {level1View === 'day' ? (
       <>
+      <div className="dir-quiet-top">
+        <DirPageHead
+          title="Take Roll"
+          more={<>
+            {periods.length > 0 && <div className="dir-more-field"><span>Take roll for any ensemble</span>{anyGroup}</div>}
+            <MoreRow label="List" note="The last three weeks and what is ahead, with who took each roll" Icon={LayoutList} onClick={() => setLevel1View('list')} />
+            {onTracker && <MoreRow label="Tracker" note="Absences and lateness, by student" Icon={BarChart3} onClick={onTracker} />}
+            {onNavigate && <MoreRow label="Move a student" note="Subs and pull-outs" Icon={UserCog} onClick={() => onNavigate('scheduleChanges')} />}
+          </>}
+        />
+      </div>
       {/* Date navigation — any date, both directions */}
       <div className="dir-cal-nav">
         <button className="dir-date-nav-btn" onClick={() => setDate(d => addDays(d, -1))} aria-label="Previous day"><ChevronLeft size={18} /></button>
@@ -237,19 +269,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
         </div>
       )}
 
-      {/* Ad-hoc: take roll for any ensemble even without a scheduled rehearsal */}
-      <div className="dir-form-section-label" style={{ padding: '10px 16px 4px' }}>Or take roll for any ensemble</div>
-      <div className="dir-ens-filter">
-        <select
-          className="dir-select dir-ens-filter-select"
-          value=""
-          aria-label="Take roll for an ensemble"
-          onChange={e => { const id = e.target.value; if (id) setPeriod({ event: periods.find(p => p.ensembleId === id)?.event ?? null, ensembleId: id }); }}
-        >
-          <option value="">Choose an ensemble…</option>
-          {musicEnsembles(ensembles).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
-      </div>
+      {periods.length === 0 && anyGroup}
       </>
       ) : (
         <div style={{ padding: '0 16px' }}>
