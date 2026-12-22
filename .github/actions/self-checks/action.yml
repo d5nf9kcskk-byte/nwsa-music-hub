@@ -986,9 +986,8 @@ runs:
     # a list: a person's record, whereabouts or contact details in every word
     # order and both languages; the past; a date phrase read only in part; a
     # definition the glossary does not hold; a hostile kit of titles and
-    # teachers made of ordinary words. Nothing imports the parser yet. Run
-    # with plain node on purpose, like the step above: it must load without
-    # the org config.
+    # teachers made of ordinary words. Run with plain node on purpose, like
+    # the step above: it must load without the org config.
     - name: Check Ask (public side)
       run: node src/shared/ask/ask.selfcheck.ts
       shell: bash
@@ -1022,10 +1021,18 @@ runs:
     # answer, and that no typed word reaches a sentence. A sentence states a
     # fact and never starts yes or no, a day gone by is the past and never
     # next year, what is over today is not "next", and school is answered
-    # only inside the calendar's own year. Nothing imports the module yet.
-    # Plain node on purpose: it must load without the org config.
+    # only inside the calendar's own year. Plain node on purpose: it must
+    # load without the org config.
     - name: Check Ask (the answers)
       run: node src/shared/ask/answer.selfcheck.ts
+      shell: bash
+
+    # Ask, the screen's own decisions: no answer until the server has
+    # confirmed every list, never "nothing" over days nobody loaded, every
+    # chip understood when somebody types it, public collections only, nothing
+    # typed kept or sent, and folded out of a personnel build.
+    - name: Check Ask (the screen)
+      run: node src/public/ask/askLogic.selfcheck.ts
       shell: bash
 
     # The college calendar clean-up tool (#college-hs-calendar-deps). It may

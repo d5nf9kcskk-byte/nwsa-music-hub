@@ -1,7 +1,6 @@
 /**
  * Ask, the answering half (#ask): a reading of the question in, an answer
- * OBJECT out. Data, not JSX and not HTML. The overlay that draws it does not
- * exist yet, so nothing imports this.
+ * OBJECT out. Data, not JSX and not HTML. src/public/ask/AskPanel.tsx draws it.
  * Design: docs/superpowers/specs/2026-11-11-hub2-integrated-design.md, 3.2,
  * 3.4, 3.6 and 3.7.
  *

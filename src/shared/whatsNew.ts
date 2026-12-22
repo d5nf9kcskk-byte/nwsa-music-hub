@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Ask (#ask; Grant, 2026-12-22). The school's search only.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-ask',
+    date: '2026-12-22',
+    title: 'Ask the Hub a question',
+    audience: 'public' as const,
+    expires: '2027-01-19',
+    bullets: [
+      'Type a question into the search, in English or Spanish, and get a plain answer: "What do I have tomorrow?", "Where is the next concert?", "¿Qué tengo hoy?"',
+      'Save your name once and the answers are about you. A family with more than one student gets one answer for each.',
+      'It answers only from what is posted here. When it does not know, it says so. Nothing you type is saved or sent anywhere.',
+    ],
+  }]),
   // The seasons, in the glass (#season-glass; Grant, 2026-12-22). Only where the org has seasons.
   ...(ORG.personalize?.seasons ? [{
     id: '2026-12-22-season-glass',
