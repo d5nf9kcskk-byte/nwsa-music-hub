@@ -313,7 +313,7 @@ eq('6. a blank is filled', askText('en', 'forName', { name: 'Ada' }), 'For Ada')
   const home = code('../PublicHome.tsx');
   const at = home.indexOf('<AskField');
   check('6. announcements stay first on Home, with Ask right under them', at > 0 && home.lastIndexOf('<PubAnnouncements', at) > 0
-    && home.indexOf('<AskField', at + 1) < 0 && at < home.indexOf('<WelcomeHubBanner') && home.lastIndexOf('<PubAnnouncements', at) > home.indexOf('pub-hero-date'));
+    && home.indexOf('<AskField', at + 1) < 0 && at < home.lastIndexOf('<WelcomeHubBanner') && home.lastIndexOf('<PubAnnouncements', at) > home.indexOf('pub-hero-date'));
 }
 
 if (failures > 0) {

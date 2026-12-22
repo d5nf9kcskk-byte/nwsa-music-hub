@@ -328,18 +328,19 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="pub-search-results" ref={listRef}>
-          {AskPanel && ask && (
-            <Suspense fallback={null}>
-              <AskPanel
-                query={query} turn={ask[0]} hasMatches={flat.length > 0} onClose={onClose}
-                onAsk={(text, reading) => { setQuery(text); ask[1](text, reading); }}
-              />
-            </Suspense>
-          )}
-          {q.length < 2 && (
-            <div className="pub-search-hint">
-              {t(__ORG_PERSONNEL__ ? 'search.hintNoAssignments' : 'search.hint')}
-            </div>
+          {/* One slot, not two: a personnel build keeps no empty child (#ask). */}
+          {__ORG_PERSONNEL__ ? q.length < 2 && <div className="pub-search-hint">{t('search.hintNoAssignments')}</div> : (
+            <>
+              {AskPanel && ask && (
+                <Suspense fallback={null}>
+                  <AskPanel
+                    query={query} turn={ask[0]} hasMatches={flat.length > 0} onClose={onClose}
+                    onAsk={(text, reading) => { setQuery(text); ask[1](text, reading); }}
+                  />
+                </Suspense>
+              )}
+              {q.length < 2 && <div className="pub-search-hint">{t('search.hint')}</div>}
+            </>
           )}
           {__ORG_PERSONNEL__ && q.length >= 2 && flat.length === 0 && !egg && (
             <div className="pub-search-empty">{t('search.noMatches', { q })}</div>

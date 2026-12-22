@@ -40,8 +40,13 @@ School builds only; a personnel build's search is unchanged.
   label in `askStrings.ts` and the parser needs a template for it (the last
   block of `templates.ts`); the self-check says which.
 - **The words are in `askStrings.ts`, not `translations.ts`**, and the panel is
-  a lazy chunk behind `__ORG_PERSONNEL__ ? null : lazy(...)`, so a personnel
-  build's bytes do not move. `ask.css` is imported by the panel alone.
+  a lazy chunk behind `__ORG_PERSONNEL__ ? null : lazy(...)`. `ask.css` is
+  imported by the panel alone.
+- **A personnel build stays byte-identical**, so gate Ask by giving one JSX
+  slot two branches, never with `&&` (that leaves an empty child in the
+  bundle), and import no shared module from `studentMatch.ts` (it would move
+  into every build's main file). Proof: build AISO from the branch and from
+  `main` with one `GITHUB_SHA`, into the default `dist`, and `diff -rq`.
 - **Home's Ask field sits below Announcements** (#announcements-first) and is
   a button that opens the one search. Never a second search box.
 - **"Not you?" asks as somebody else once, in memory.** Only "Yes" with nobody
