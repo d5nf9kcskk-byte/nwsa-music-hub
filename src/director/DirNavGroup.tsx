@@ -117,7 +117,7 @@ export function DirNavGroup({
   // The school's three sit inside the Groups fold and are folds themselves
   // (#quiet-pages). Ensembles starts open: it is the one people come for.
   if (!__ORG_PERSONNEL__) {
-    return <Fold title={label} open={(headActive && `${tab}|${activeEnsembleId ?? ''}`) || group.key === 'ensembles'}>{rows}</Fold>;
+    return <Fold title={label} current={headActive} startOpen={group.key === 'ensembles'} open={headActive && `${tab}|${activeEnsembleId ?? ''}`}>{rows}</Fold>;
   }
 
   return (

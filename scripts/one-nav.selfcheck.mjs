@@ -163,6 +163,53 @@ assert(
   menuUses.length === 2 && menuUses.every(u => u.includes('{...menu}')) && menuUses.filter(u => /\brail\b/.test(u)).length === 1,
   'the rail and the phone menu must each draw <DirMenu {...menu}> once, from the same list (DirectorApp.tsx)',
 );
+// Drawn, not only written down somewhere: each line below is in the menu once.
+// A row added, moved or put behind a condition changes this list on purpose.
+const DRAWN = [
+  '{top.map(i => page(i))}',
+  '{folds.map(f => fold(f.head, f.items.map(i => i.id), f.items.map(i => page(i, hint(i.id)))))}',
+  "{fold('Groups', ['ensembles', 'classes', 'college', 'ensembleHub'], groups.map(g => (",
+  '<DirNavGroup key={g.key} group={g} rail={rail} tab={tab} activeEnsembleId={ensembleId} go={go} />',
+  "{fold('Setup', ['setup', 'directors'], <>",
+  "{page({ id: 'setup', label: 'Setup and tools', Icon: Wrench }, hint('setup'))}",
+  "{owner && page({ id: 'directors', label: 'Directors', Icon: ShieldCheck }, hint('directors'))}",
+  "{row('QR Kit', QrCode, onQr)}",
+  "{row('Start guide (all audiences)', HelpCircle, () => visit('/start?staff=1'))}",
+  '<a className={cls} href={DIRECTOR_FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" onClick={onLeave}>',
+  '<MessageSquarePlus size={size} /> Suggest a change',
+  '<InstallAppButton rail={rail} />',
+  '<AppVersionRow rail={rail} />',
+  "{owner && row('Chaperone view', Bus, onChaperone)}",
+  '{owner && <Hub2PreviewToggle rail={rail} />}',
+  "{row('View public site', ExternalLink, () => visit('/'))}",
+  '<PushAlertsButton rail={rail} onOpen={onAlerts} />',
+];
+const drawn = menu.slice(menu.lastIndexOf('return (')).split('\n').map(l => l.trim())
+  .filter(l => l && !/^(return \(|\);|<>|<\/>|<\/a>|\}|<\/>\)\}|\)\)\)\})$/.test(l));
+assert(
+  drawn.join('\n') === DRAWN.join('\n'),
+  'DirMenu.tsx no longer draws exactly the rows listed here. If you meant it, change the list in this file too. First difference:\n    '
+    + (drawn.find((l, i) => l !== DRAWN[i]) ?? `missing ${DRAWN[drawn.length]}`),
+);
+// Its lists: Who's Out is the school's row under People and AISO's own on top.
+const WHOS = `[{ id: 'whosOut' as const, label: "Who's Out", Icon: UserX }]`;
+for (const [line, why] of [
+  [`...(__ORG_PERSONNEL__ ? ${WHOS} : []),`, "Who's Out on top is AISO's alone; the school keeps seven rows"],
+  [`...(__ORG_PERSONNEL__ ? [] : ${WHOS}),`, "Who's Out is the school's first row under People"],
+  ['    : navGroups(showMyLessons);', 'My Lessons is added for a director who also teaches'],
+  ["items.splice(lessonsIdx + 1, 0, { id: 'myLessons', label: 'My Lessons', Icon: GraduationCap });", 'My Lessons sits under All Lessons'],
+  ['top: NAV_TOP, folds: shellNavGroups, groups: groupAccordions, tab,', 'the menu is given the whole of each list'],
+]) assert(shell.split(line).length === 2, `DirectorApp.tsx: expected this once, ${line.trim()} (${why})`);
+assert(
+  /const rows = \(\s*<>\s*<button\s+className=\{`\$\{skin\.item\} \$\{tab === all\.tab/.test(groupSrc)
+    && groupSrc.includes("<Fold title={label} current={headActive} startOpen={group.key === 'ensembles'} open={headActive && `${tab}|${activeEnsembleId ?? ''}`}>{rows}</Fold>"),
+  'DirNavGroup.tsx: a group opens with its "All ..." row, and its fold opens for the page you are on',
+);
+const quietCss = readFileSync(new URL('../src/director/quiet/quiet.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+assert(
+  [...quietCss.matchAll(/([^{}]*\.dir-nav-badge[^{}]*)\{[^}]*(?:display: none|visibility|opacity)/g)].map(m => m[1].trim()).join() === '.dir-fold[open] > .dir-fold-head > .dir-nav-badge',
+  'quiet.css: a fold hides its count only while it is open',
+);
 for (const label of ['View public site', 'Start guide', 'Suggest a change', 'Setup and tools</', 'Chaperone view', 'PushAlertsButton']) {
   assert(!shell.includes(label), `DirectorApp.tsx writes "${label}" itself. A menu row belongs in DirMenu.tsx, where both menus get it.`);
   assert(menu.includes(label.replace('</', '')), `"${label.replace('</', '')}" is in neither menu any more (DirMenu.tsx).`);
@@ -194,19 +241,13 @@ assert(pages.length > 25 && lost.length === 0, `no menu row opens: ${lost.join('
 // The four folds. Each one adds up the counts inside it and opens for the page
 // you are on; Phone alerts is outside them, since it also turns alerts off.
 assert(
-  menu.includes('folds.map(f => fold(f.head,') && menu.includes("fold('Groups', ['ensembles', 'classes', 'college', 'ensembleHub'],")
-    && menu.includes("fold('Setup', ['setup', 'directors'],"),
-  'the menu\'s folds are People and Library (NAV_GROUPS), Groups and Setup, each told which pages it holds',
-);
-assert(
-  /open=\{holds\.includes\(tab\) && here\} badge=\{badge\(holds\.reduce\(\(n, id\) => n \+ count\(id\), 0\)\)\}/.test(menu),
+  /current=\{holds\.includes\(tab\)\} open=\{holds\.includes\(tab\) && here\} badge=\{badge\(holds\.reduce\(\(n, id\) => n \+ count\(id\), 0\)\)\}/.test(menu),
   'a menu fold opens for the page you are on, and shows the sum of the counts inside it while it is closed',
 );
 assert(
-  /<\/>\)\}\s*\{row\('View public site'[^\n]*\n\s*<PushAlertsButton rail=\{rail\} onOpen=\{onAlerts\} \/>\s*<\/>/.test(menu),
+  /<\/>\)\}\s*\{row\('View public site'/.test(menu),
   'View public site and Phone alerts come after the folds, never inside one',
 );
-assert((menu.match(/<Hub2PreviewToggle/g) ?? []).length === 1 && menu.includes('{owner && <Hub2PreviewToggle'), 'the look\'s preview switch is the owner\'s alone');
 
 // One orchestra (personnel orgs): no Ensembles list of one, but the screen
 // keeps a plain row in Library on both surfaces (the one shellNavGroups list

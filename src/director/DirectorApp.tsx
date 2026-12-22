@@ -428,6 +428,7 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
 export default function DirectorApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // AISO's lists only: the school's are folds, which keep their own (Fold.tsx).
   const [ensemblesOpen, setEnsemblesOpen] = useState(false);
   const [classesOpen, setClassesOpen] = useState(false);
   const [collegeOpen, setCollegeOpen] = useState(false);

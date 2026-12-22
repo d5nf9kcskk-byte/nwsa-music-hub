@@ -49,8 +49,9 @@ export function DirMenu({ rail, top, folds, groups, tab, ensembleId, count, hint
   const size = rail ? 18 : 19;
   const here = `${tab}|${ensembleId ?? ''}`;
   const badge = (n: number) => (n > 0 ? <span className="dir-nav-badge">{n}</span> : null);
-  const page = ({ id, label, Icon }: MenuItem) => (
-    <button key={id} className={`${cls}${tab === id ? ' active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} title={hint(id)}>
+  /** `about` is a line shown on hover. The seven on top have none. */
+  const page = ({ id, label, Icon }: MenuItem, about?: string) => (
+    <button key={id} className={`${cls}${tab === id ? ' active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} title={about}>
       <Icon size={size} /> {label}{badge(count(id))}
     </button>
   );
@@ -58,19 +59,19 @@ export function DirMenu({ rail, top, folds, groups, tab, ensembleId, count, hint
     <button className={cls} onClick={onClick}><Icon size={size} /> {label}</button>
   );
   const fold = (title: string, holds: DirTab[], body: ReactNode) => (
-    <Fold key={title} title={title} open={holds.includes(tab) && here} badge={badge(holds.reduce((n, id) => n + count(id), 0))}>{body}</Fold>
+    <Fold key={title} title={title} current={holds.includes(tab)} open={holds.includes(tab) && here} badge={badge(holds.reduce((n, id) => n + count(id), 0))}>{body}</Fold>
   );
 
   return (
     <>
-      {top.map(page)}
-      {folds.map(f => fold(f.head, f.items.map(i => i.id), f.items.map(page)))}
+      {top.map(i => page(i))}
+      {folds.map(f => fold(f.head, f.items.map(i => i.id), f.items.map(i => page(i, hint(i.id)))))}
       {fold('Groups', ['ensembles', 'classes', 'college', 'ensembleHub'], groups.map(g => (
         <DirNavGroup key={g.key} group={g} rail={rail} tab={tab} activeEnsembleId={ensembleId} go={go} />
       )))}
       {fold('Setup', ['setup', 'directors'], <>
-        {page({ id: 'setup', label: 'Setup and tools', Icon: Wrench })}
-        {owner && page({ id: 'directors', label: 'Directors', Icon: ShieldCheck })}
+        {page({ id: 'setup', label: 'Setup and tools', Icon: Wrench }, hint('setup'))}
+        {owner && page({ id: 'directors', label: 'Directors', Icon: ShieldCheck }, hint('directors'))}
         {row('QR Kit', QrCode, onQr)}
         {row('Start guide (all audiences)', HelpCircle, () => visit('/start?staff=1'))}
         <a className={cls} href={DIRECTOR_FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" onClick={onLeave}>

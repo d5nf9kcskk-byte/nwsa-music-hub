@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-15',
     bullets: [
       'The director menu now opens with the seven pages used most: Today, Take Roll, Requests, Calendar, Move a Student, Change a Day and Rotations.',
-      'Everything else is in four rows that fold down: People, Library, Groups and Setup. Tap one to open it. The one holding the page you are on is already open.',
+      'Most of the rest is in four rows that fold down: People, Library, Groups and Setup. Tap one to open it. The one holding the page you are on is already open. View public site and Phone alerts are below them.',
       "Who's Out is under People. QR Kit, the Start guide, Suggest a change, Install app and the app version are under Setup. All Ensembles, Classes and College are under Groups.",
       'A number on a closed row adds up what is waiting inside it. No page is gone, and saved links still work. The menu is the same on a phone and on a computer.',
     ],
