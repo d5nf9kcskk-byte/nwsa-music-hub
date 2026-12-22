@@ -4,17 +4,19 @@
  * and a personnel build (AISO) has no Ask: nothing here may reach it.
  *
  * Informal "tú", and Miami music-program words, as in translations.ts.
- * Pure, so askLogic.selfcheck.ts can load it in plain Node.
+ * No DOM, so askLogic.selfcheck.ts can load it in plain Node.
  */
 import type { AskIntent } from '../../shared/ask/corpus.ts';
 import type { AskPageId } from '../../shared/ask/answer.ts';
+// On the screen before this file is: the panel is still on its way.
+import { ASK_LOOKING } from './askEntry.ts';
 
 export type AskLang = 'en' | 'es';
 interface Said { en: string; es: string }
 
 export const ASK_STRINGS = {
   tryAsking: { en: 'Try asking', es: 'Prueba a preguntar' },
-  looking: { en: 'Looking…', es: 'Buscando…' },
+  looking: ASK_LOOKING,
   offline: { en: 'No connection. Here is the last page you had open.', es: 'No hay conexión. Aquí está la última página que tenías abierta.' },
   backToPage: { en: 'Go back to the page', es: 'Volver a la página' },
   notUnderstood: { en: 'I do not have an answer for that.', es: 'No tengo una respuesta para eso.' },
@@ -133,6 +135,7 @@ export const ASK_WORDS_ES: Record<string, string> = {
   holiday: 'fiestas', christmas: 'Navidad', thanksgiving: 'Acción de Gracias',
   'study guide': 'guía de estudio', scales: 'escalas',
   teacher: 'maestro', conductor: 'director', director: 'director',
+  concert: 'concierto', show: 'concierto', performance: 'concierto', recital: 'recital',
 };
 /** What is asked about the music of one concert, by name. */
 export const ASK_PROGRAM: Said = { en: 'What am I playing?', es: '¿Qué tocamos?' };

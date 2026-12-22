@@ -66,8 +66,10 @@ export interface AskNameSources {
 /**
  * Everything a question can name. Nothing hidden is in it: an assignment or a
  * form that has not posted, is closed or is by invitation is left out, so its
- * title cannot even be offered as "did you mean". One entry per name: of two
- * concerts with one title, the one still to come (answer.ts finds the rest).
+ * title cannot even be offered as "did you mean". One entry per concert title:
+ * the one still to come (answer.ts finds its other dates). Two groups, pieces,
+ * assignments or forms with one title are left out: "Playing Exam 1" for two
+ * groups has two due dates, and there is no telling which was meant.
  */
 export function askNames(s: AskNameSources, today: string, now: number, slugs: readonly { slug: string; match: string[] }[]): AskName[] {
   const seen = new Set<string>();
@@ -81,15 +83,22 @@ export function askNames(s: AskNameSources, today: string, now: number, slugs: r
     out.push({ kind, name: clean, ...(id ? { id } : {}), ...(others.length ? { also: others } : {}), ...(by?.trim() ? { by: [by.trim()] } : {}) });
   };
 
+  const alone = <T,>(list: readonly T[], nameOf: (x: T) => string | undefined): T[] => {
+    const count = new Map<string, number>();
+    const key = (x: T) => normalizeText(nameOf(x)?.trim() ?? '');
+    for (const x of list) count.set(key(x), (count.get(key(x)) ?? 0) + 1);
+    return list.filter(x => count.get(key(x)) === 1);
+  };
+
   const short = shortNames(s.ensembles, slugs);
-  for (const g of s.ensembles) add('group', g.name, g.id, [...(short.get(g.id) ?? []), ...(g.courseCode?.split('/') ?? [])], g.conductorName);
+  for (const g of alone(s.ensembles, x => x.name)) add('group', g.name, g.id, [...(short.get(g.id) ?? []), ...(g.courseCode?.split('/') ?? [])], g.conductorName);
   const concerts = s.events.filter(e => e.type === 'Concert');
   const soonest = (a: { date: string }, b: { date: string }) =>
     Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date);
   for (const e of [...concerts].sort(soonest)) add('concert', e.title, e.id);
-  for (const p of s.pieces) add('piece', p.title, p.id, [], p.composer);
-  for (const a of s.assignments) if (isPublished(a, now)) add('assignment', a.title, a.id);
-  for (const f of s.forms) if (signupIsOpen(f, today, now) && signupShowsInIndex(f)) add('form', f.title, f.id);
+  for (const p of alone(s.pieces, x => x.title)) add('piece', p.title, p.id, [], p.composer);
+  for (const a of alone(s.assignments.filter(x => isPublished(x, now)), x => x.title)) add('assignment', a.title, a.id);
+  for (const f of alone(s.forms.filter(x => signupIsOpen(x, today, now) && signupShowsInIndex(x)), x => x.title)) add('form', f.title, f.id);
 
   // A room is in the school's directory, or we rehearse in it. A hall that is
   // only ever on a concert or an outing is a venue.
@@ -156,7 +165,10 @@ export function askNeedsDays(
   const end = loaded[0].to;
   // "The next one" is believed only when it falls inside the live window.
   const bodies = forWho.kind === 'several' ? forWho.each : [answer];
-  if (bodies.every(b => b.cards.some(c => showing.intent === 'parts' || (dateOf(c) ?? '9999') <= end))) return null;
+  const counts = (c: AskCard) => showing.intent === 'parts'
+    // A cancelled one is what "is it still on" asks for, and is not what comes next.
+    || ((dateOf(c) ?? '9999') <= end && (showing.intent === 'cancelled' || !('status' in c) || c.status !== 'Cancelled'));
+  if (bodies.every(b => b.cards.some(counts))) return null;
   const rest = { from: end, to: yearOn(today) };
   return has(rest) ? null : rest;
 }
@@ -193,7 +205,9 @@ export function askLabel(r: AskReading, c: AskWordsContext): string {
     : (r.when === 'next' || (bare && ASK_BARE_IS_NEXT.has(r.intent))) && !ofConcert ? ASK_NEXT[r.intent] ?? ASK_QUESTIONS[r.intent]
       : ASK_QUESTIONS[r.intent];
   if (!said) return '';
-  const q = said[c.lang].replace('{w}', whenWords(r.when, c));
+  // The parser reads "is it cancelled" as today; a concert has its own date.
+  const when = ofConcert && r.intent === 'cancelled' && r.when === 'today' ? undefined : r.when;
+  const q = said[c.lang].replace('{w}', whenWords(when, c));
   const word = r.match ? r.match.name : r.about;
   const thing = !word ? '' : r.match || c.lang === 'en' ? word : ASK_WORDS_ES[word] ?? word;
   if (q.includes('{t}')) return q.replace('{t}', thing || ASK_NO_THING[c.lang]);

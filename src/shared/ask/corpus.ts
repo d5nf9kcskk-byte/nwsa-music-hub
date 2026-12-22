@@ -190,6 +190,11 @@ export const ASK_CORPUS: AskCase[] = [
   s('hay cambios hoy', 'cancelled', { ...es, when: 'today' }),
   p('is rehearsal cancelled today', 'cancelled', { when: 'today' }),
   p('did anything change', 'cancelled', { when: 'today' }),
+  // Asked on any day, it is the next concert that is meant, and never "today".
+  s('is the concert cancelled', 'cancelled', { when: 'next', about: 'concert' }),
+  s('is the show still on', 'cancelled', { when: 'next', about: 'show' }),
+  p('is the concert cancelled tomorrow', 'cancelled', { when: 'tomorrow', about: 'concert' }),
+  s('se cancelo el concierto', 'cancelled', { ...es, when: 'next', about: 'concierto' }),
 
   /* ── 5. My lesson. ─────────────────────────────────────────────────── */
   s('when is my lesson', 'lesson', { when: 'next' }),

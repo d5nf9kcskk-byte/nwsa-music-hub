@@ -272,7 +272,13 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('cancelled', 'did GROUP [change|move|get cancelled] DATE?'),
   T('cancelled', 'has THE? REH been [cancelled|moved|changed] DATE?'),
   T('cancelled', '[any|are there any] changes DATE?'),
-  T('cancelled', 'is THE? NEXT? CON CANC DATE?'),
+  // The concert, not today: "is the concert cancelled" asked on a Monday is
+  // about the next one. `{CON}` hands the word on, so the answer knows.
+  T('cancelled', 'is THE? NEXT? {CON} CANC DATE?', 'next'),
+  T('cancelled', 'did THE? NEXT? {CON} [change|move|get cancelled|get moved] DATE?', 'next'),
+  T('cancelled', 'has THE? NEXT? {CON} been [cancelled|moved|changed] DATE?', 'next'),
+  T('cancelled', 'se cancelo [el|la]? NEXT? {CON} DATE?', 'next'),
+  T('cancelled', '[esta cancelado|esta cancelada|sigue en pie] [el|la]? NEXT? {CON} DATE?', 'next'),
   T('cancelled', 'is THE? EVENT CANC'),
   T('cancelled', 'se cancelo [el|la]? REH DATE?'),
   T('cancelled', 'hay cambios DATE?'),
@@ -681,7 +687,6 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('playing', 'what am I [playing|rehearsing|practicing|working on] DATE?'),
   T('playing', 'what am I playing [at|for|in] THE? NEXT? CON', 'next'),
   T('forms', 'que formularios necesito'),
-  T('callTime', 'a que hora [hay|tengo|tenemos] que llegar DATE?'),
   T('callTime', 'a que hora [hay|tengo|tenemos] que llegar [al|para el] NEXT? concierto'),
   T('pickup', 'a que hora es la recogida DATE?'),
   T('pickup', 'a que hora es la recogida del NEXT? concierto'),

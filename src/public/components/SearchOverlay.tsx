@@ -13,14 +13,15 @@ import { formatDate, formatTimeRange, todayStr, pieceEnsembleIds, ensembleDispla
 import type { CalendarEvent, Ensemble } from '../../director/types';
 import { searchEgg } from '../../shared/whimsy';
 import { getLang, t, useLang } from '../../shared/i18n';
-import { ASK_PLACEHOLDER, useAskTurn } from '../ask/askEntry';
+import { ASK_LOOKING, ASK_PLACEHOLDER, useAskTurn } from '../ask/askEntry';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
 
 /** Ask (#ask), school builds only: the engine and its listeners load when the
  *  search opens. If that download fails, the search is the one it always was. */
-const AskPanel = __ORG_PERSONNEL__ ? null : lazy(() => import('../ask/AskPanel').catch(() => ({ default: PlainSearch })));
+const AskPanel = __ORG_PERSONNEL__ ? null : lazy(() => import('../ask/AskPanel').catch(() => { askFailed = true; return { default: PlainSearch }; }));
+let askFailed = false;
 function PlainSearch({ query, hasMatches }: { query: string; hasMatches: boolean }): ReactNode {
   const q = query.trim();
   return q.length >= 2 && !hasMatches ? <div className="pub-search-empty">{t('search.noMatches', { q })}</div> : null;
@@ -293,6 +294,8 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
         select(item);
       } else if (!__ORG_PERSONNEL__ && q) {
         e.preventDefault();
+        // No Ask to answer it: Enter opens the first result, as it always did.
+        if (askFailed) { if (flat[0]) select(flat[0]); return; }
         ask?.[1](q);
         // Put a phone's keyboard away: the answer is under it.
         if (matchMedia('(pointer: coarse)').matches) e.currentTarget.blur();
@@ -332,9 +335,9 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
           {__ORG_PERSONNEL__ ? q.length < 2 && <div className="pub-search-hint">{t('search.hintNoAssignments')}</div> : (
             <>
               {AskPanel && ask && (
-                <Suspense fallback={null}>
+                <Suspense fallback={q.length >= 2 ? <div className="pub-search-hint" role="status">{ASK_LOOKING[lang]}</div> : null}>
                   <AskPanel
-                    query={query} turn={ask[0]} hasMatches={flat.length > 0} onClose={onClose}
+                    query={query} turn={ask[0]} hasMatches={flat.length > 0 || !!egg} onClose={onClose}
                     onAsk={(text, reading) => { setQuery(text); ask[1](text, reading); }}
                   />
                 </Suspense>

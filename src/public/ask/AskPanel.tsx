@@ -8,7 +8,7 @@
  * connection, nothing posted, and no answer. School builds only.
  */
 import './ask.css';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ORG } from '../../org';
 import { ensembleDisplayName, formatTime, performingEnsembles } from '../../director/utils';
@@ -25,7 +25,7 @@ import { parseAsk, type AskReading } from '../../shared/ask/parse';
 import { answerAsk, type AskAnswer, type AskAnswerBody, type AskCard, type AskData, type AskOptions } from '../../shared/ask/answer';
 import { fmtLongDateInline } from '../../shared/dates';
 import { normalizeText } from '../../shared/fuzzy';
-import { t, useLang } from '../../shared/i18n';
+import { getLang, t, useLang } from '../../shared/i18n';
 import { forgetStudent, getIdentity, identityStore, rememberStudent } from '../../shared/identity';
 import { orgClock } from '../../shared/memberView';
 import { firstName } from '../../shared/personName';
@@ -76,7 +76,25 @@ interface Props {
   hasMatches: boolean;
 }
 
-export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Props): ReactNode {
+/** A record nobody expected must not take the page down with it: the search
+ *  under this keeps working, and the next question starts afresh. */
+class Guard extends Component<Props, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidUpdate(before: Props) {
+    if (this.state.failed && before.turn !== this.props.turn) this.setState({ failed: false });
+  }
+  render() {
+    if (!this.state.failed) return <Panel {...this.props} />;
+    return this.props.turn && <div className="ask-panel"><div><div className="ask-answer"><p className="ask-sentence" role="status">{askText(getLang(), 'notUnderstood')}</p></div></div></div>;
+  }
+}
+
+export default function AskPanel(props: Props): ReactNode {
+  return <Guard {...props} />;
+}
+
+function Panel({ query, turn, onAsk, onClose, hasMatches }: Props): ReactNode {
   const lang = useLang();
   const online = useOnline();
   const now = useMinuteTick();
@@ -86,6 +104,7 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
   // Somebody followed a link in an answer: the search is done.
   const { key: here } = useLocation();
   const opened = useRef(here);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (opened.current !== here) onClose(); }, [here, onClose]);
 
   /* Who is asking. `once` is somebody asked about a single time: it lives
@@ -136,6 +155,8 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
     concertToday: events.some(e => e.type === 'Concert' && e.date === today && e.status !== 'Cancelled'),
   });
 
+  // What a screen reader is told: the sentence, not every card under it.
+  let spoken = '';
   let body: ReactNode;
   if (switchAt === query) {
     body = (
@@ -150,6 +171,7 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
       ? offers.length > 0 && <Chips items={offers} onPick={o => onAsk(o.label, o.reading)} />
       : <><h2 className="ask-heading">{say('tryAsking')}</h2><Chips items={starters.map(r => ({ label: askLabel(r, words), reading: r }))} onPick={o => ask(o.reading)} /></>;
   } else if (shown === 'offline') {
+    spoken = say('offline');
     body = (
       <div className="ask-answer">
         <p className="ask-sentence">{say('offline')}</p>
@@ -157,8 +179,10 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
       </div>
     );
   } else if (shown === 'loading') {
+    spoken = say('looking');
     body = <div className="ask-answer"><p className="ask-read">{turn.text}</p><p className="ask-sentence">{say('looking')}</p></div>;
   } else if (parsed && !parsed.confident && parsed.suggestions.length > 0) {
+    spoken = say('didYouMean');
     body = (
       <div className="ask-answer">
         <p className="ask-sentence">{say('didYouMean')}</p>
@@ -166,6 +190,7 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
       </div>
     );
   } else if (!answer || !reading || (answer.state === 'notUnderstood' && !answer.showing)) {
+    spoken = say('notUnderstood');
     body = (
       <div className="ask-answer">
         <p className="ask-sentence">{say('notUnderstood')}</p>
@@ -178,6 +203,8 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
     const groups = performingEnsembles(ensembles)
       .map(g => ({ label: ensembleDisplayName(g), reading: forGroup(reading, g) }))
       .filter((g): g is { label: string; reading: AskReading } => !!g.reading && run(g.reading)?.state !== 'needsWho');
+    spoken = answer.state === 'needsWho' ? say('whoAsking')
+      : answer.forWho.kind === 'several' ? answer.forWho.each.map(a => `${a.student.name}: ${a.sentence}`).join(' ') : answer.sentence;
     body = (
       <div className="ask-answer">
         {read && <p className="ask-read">{read}</p>}
@@ -203,10 +230,10 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
               ? answer.forWho.each.map(a => (
                 <section key={a.student.id} className="ask-child">
                   <h2 className="ask-heading">{a.student.name}</h2>
-                  <Answered body={a} studentId={a.student.id} data={data} now={now} say={say} />
+                  <Answered key={turn.text} body={a} studentId={a.student.id} data={data} now={now} say={say} />
                 </section>
               ))
-              : <Answered body={answer as AskAnswerBody} studentId={answer.forWho.kind === 'one' ? answer.forWho.student.id : undefined} data={data} now={now} say={say} />}
+              : <Answered key={turn.text} body={answer as AskAnswerBody} studentId={answer.forWho.kind === 'one' ? answer.forWho.student.id : undefined} data={data} now={now} say={say} />}
             <Chips items={answer.followUps.map(r => ({ label: dayLabel(r, words), reading: r }))} onPick={o => ask(o.reading)} />
           </>
         )}
@@ -215,8 +242,14 @@ export default function AskPanel({ query, turn, onAsk, onClose, hasMatches }: Pr
   }
 
   return (
-    <div className="ask-panel">
-      <div aria-live="polite">{body}</div>
+    // A button that answers goes away when it is pressed. Without this the
+    // keyboard would be back at the top of the page.
+    <div
+      className="ask-panel" ref={panel} tabIndex={-1}
+      onClick={() => requestAnimationFrame(() => { if (document.activeElement === document.body) panel.current?.focus({ preventScroll: true }); })}
+    >
+      <p className="ask-spoken" aria-live="polite">{spoken}</p>
+      <div>{body}</div>
       {hasMatches && turn && !searching && <h2 className="ask-heading">{say('alsoMatching')}</h2>}
     </div>
   );

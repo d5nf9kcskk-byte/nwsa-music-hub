@@ -129,15 +129,19 @@ export function useAskData(studentIds: readonly string[], more: DateRange | null
   const extra = useSources(moreKey ? [moreKey] : []);
 
   const list = <T,>(key: string) => school(key).rows as unknown as T[];
-  const [ensembles, pieces, assignments, announcements, forms, charts, rawLocations, rawStudents, overrides] = [
+  const [ensembles, pieces, rawAssignments, announcements, forms, rawCharts, rawLocations, rawStudents, overrides] = [
     list<Ensemble>('ensembles'), list<RepertoirePiece>('pieces'), list<Assignment>('assignments'), list<Announcement>('announcements'),
     list<SignupForm>('forms'), list<SeatingChart>('charts'), list<CampusLocation>('locations'), list<Student>('students'),
     list<RosterOverride>('overrides'),
   ];
   const [season, days, extraDays] = [school('season').rows, school(liveKey).rows, moreKey ? extra(moreKey).rows : WAITING.rows];
 
-  // A record with no status is an active student, as in useStudentsPublic.
-  const students = useMemo(() => rawStudents.map(s => ({ ...s, status: s.status ?? 'Active' })), [rawStudents]);
+  // A record with no status is an active student, as in useStudentsPublic. A
+  // list a record leaves out is an empty one: one old record must not stop
+  // every answer.
+  const students = useMemo(() => rawStudents.map(s => ({ ...s, status: s.status ?? 'Active', ensembleIds: s.ensembleIds ?? [] })), [rawStudents]);
+  const assignments = useMemo(() => rawAssignments.map(a => ({ ...a, ensembleIds: a.ensembleIds ?? [] })), [rawAssignments]);
+  const charts = useMemo(() => rawCharts.map(c => ({ ...c, sections: (c.sections ?? []).map(s => ({ ...s, seats: s.seats ?? [] })) })), [rawCharts]);
   const locations = useMemo(() => rawLocations.map(l => ({ ...l, room: roomName(l.room) })), [rawLocations]);
   const events = useMemo(() => {
     const byId = new Map([...extraDays, ...season, ...days].map(r => [r.id, event(r)]));

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { AskReading } from '../../shared/ask/parse';
 
+export const ASK_LOOKING = { en: 'Looking…', es: 'Buscando…' };
 export const ASK_PLACEHOLDER = { en: 'Ask a question, or search…', es: 'Haz una pregunta, o busca…' };
 
 /** How long somebody has to stop typing before the question is answered.

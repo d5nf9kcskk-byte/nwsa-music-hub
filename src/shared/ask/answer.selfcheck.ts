@@ -340,7 +340,7 @@ const CASES: Case[] = [
   ['myDay on a day she is pulled out', q('myDay', { when: 'weekday:thu' }), ['ada'], 'answered',
     'Nothing is on your schedule {2026-10-08}.', []],
   ['myDay, the next sectional (pulled out)', q('myDay', { when: 'next', about: 'sectional' }), ['ada'], 'answered',
-    'Nothing is on your schedule.', []],
+    'Sectional is not on your schedule.', []],
   ['myDay, only a cancelled rehearsal', q('myDay', { when: 'tomorrow' }), ['ben'], 'answered',
     'Chamber Players, tomorrow <13:00>: Cancelled.', ['event:r3']],
   ['myDay for a named group, nobody saved', q('myDay', { when: 'next', ...named(SYM) }), [], 'answered',
@@ -358,7 +358,7 @@ const CASES: Case[] = [
     'Symphony Orchestra is not on your schedule tomorrow.', ['group:sym']],
   /* Where. */
   ['where today', q('where', { when: 'today' }), ['ada'], 'answered',
-    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1']],
+    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1', 'lesson:lt']],
   ['where, no room listed', q('where', { when: 'weekday:fri' }), ['ben'], 'nothingPosted',
     'No room is listed for Chamber Players, {2026-10-09} <13:00> yet.', ['event:r5']],
   ['where is a room', q('where', named(room('Room 2210'))), ['ada'], 'answered',
@@ -367,20 +367,21 @@ const CASES: Case[] = [
     'No directions are posted for that room yet.', []],
   ['where is a room no record names', q('where', named(room('Room 77'))), [], 'notUnderstood', NONE, []],
   ['are we in that room today', q('where', { when: 'today', ...named(room('Room 2210')) }), ['ada'], 'answered',
-    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1']],
+    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1', 'lesson:lt']],
   ['are we in another room today', q('where', { when: 'today', ...named(room('Room 9')) }), ['ada'], 'answered',
-    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1']],
+    'Symphony Orchestra, today <14:10>, Room 2210.', ['event:r1', 'lesson:lt']],
   /* Cancelled: the event and its stored status. The note is on the card. */
   ['cancelled', q('cancelled', { when: 'tomorrow' }), ['ben'], 'answered',
     'Chamber Players, tomorrow <13:00>: Cancelled.', ['event:r3']],
   ['moved, not cancelled', q('cancelled', { when: 'weekday:wed' }), ['cy'], 'answered',
     'Chamber Players, {2026-10-07} <13:00>, Room 9.', ['event:r4']],
   ['nothing cancelled or changed', q('cancelled', { when: 'today' }), ['ada'], 'answered',
-    'Nothing is cancelled or changed today.', ['event:r1']],
+    'Nothing is cancelled or changed today.', ['event:r1', 'lesson:lt']],
   ['nothing cancelled or changed, on a date', q('cancelled', { when: 'weekday:fri' }), ['ben'], 'answered',
     'Nothing is cancelled or changed {2026-10-09}.', ['event:r5']],
   ['two things changed in a week', q('cancelled', { when: 'thisWeek' }), ['cy'], 'answered',
-    'Chamber Players, tomorrow <13:00>: Cancelled. Chamber Players, {2026-10-07} <13:00>, Room 9.', ['event:r3', 'event:r4']],
+    'Private lesson, tomorrow <10:00>, Mr. Madeup: Cancelled. Chamber Players, tomorrow <13:00>: Cancelled. Chamber Players, {2026-10-07} <13:00>, Room 9.',
+    ['lesson:l3', 'event:r3', 'event:r4']],
   /* Playing. */
   ['playing, nothing listed', q('playing', { when: 'today' }), ['ada'], 'nothingPosted',
     'No music is listed for this rehearsal yet. Preparing for Fall Concert, {2026-10-10}.',
@@ -1333,7 +1334,8 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
     ask(q('callTime', named(concert('mid', 'Late Show'))), ['ada'], { now: at('2026-10-06', '08:00') }, night).state === 'notUnderstood');
   // An end before the start that is not an early-morning hour (15:00 to
   // 14:00) is a typing mistake. The thing is taken to last two hours.
-  const whereAt = (d: AskData, h: string) => ask(q('where', { when: 'today' }), ['ada'], { now: at(TODAY, h) }, d).sentence;
+  // Without the four o'clock lesson, which is still on after all of these.
+  const whereAt = (d: AskData, h: string) => ask(q('where', { when: 'today' }), ['ada'], { now: at(TODAY, h) }, { ...d, lessons: [] }).sentence;
   const sectional = (startTime: string, endTime?: string) =>
     ({ ...data, events: [...events, ev('ty', TODAY, 'Sectional', ['sym'], { startTime, endTime, location: 'Room 12' })] });
   const DONE = 'Nothing more is on your schedule today.';
@@ -1350,8 +1352,9 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   eq('23. 20:00 to 06:00 is still on at 22:30', whereAt(sectional('20:00', '06:00'), '22:30'), 'Symphony Orchestra, today <20:00>, Room 12.');
   eq('23. 20:00 to 06:01 is two hours long, and over at 22:30', whereAt(sectional('20:00', '06:01'), '22:30'), DONE);
   // An end after the start is still an end.
-  eq('23. a rehearsal from 14:10 to 15:30 is over at 15:45', ask(q('where', { when: 'today' }), ['ada'], { now: at(TODAY, '15:45') }).sentence,
-    'Nothing more is on your schedule today.');
+  eq('23. a rehearsal from 14:10 to 15:30 is over at 15:45', whereAt(data, '15:45'), DONE);
+  eq('23. but nothing is not said over a lesson at four', ask(q('where', { when: 'today' }), ['ada'], { now: at(TODAY, '15:45') }).sentence,
+    'Private lesson, today <16:00>, Studio 3, Ms. Invented.');
 }
 
 /* ── 24. A named group is named in the sentence. ──────────────────────── */
@@ -1734,6 +1737,102 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   const night = plus(ev('mid', TODAY, 'Concert', ['sym'], { title: 'Late Show', startTime: '22:00', endTime: '00:30' }));
   eq('31. an end after midnight is tomorrow', ask(q('pickup', named(concert('mid', 'Late Show'))), [], { now: at(TODAY, '23:00') }, night).sentence,
     'Late Show ends tomorrow <00:30>.');
+}
+
+/* ── 32. "Nothing" and "not cancelled" are said of what was looked at. ──
+ * Found by a reader who was given the code and not our view of it: each of
+ * these was a plain sentence, said with confidence, and wrong. */
+{
+  const say = (reading: AskParse, saved: string[], d: AskData = data, more: Partial<AskOptions> = {}) => ask(reading, saved, more, d);
+  const both = (a: AskAnswer) => [a.sentence, cardsOf(a)];
+  const events2 = (...extra: Row<'events'>[]) => ({ ...data, events: [...events, ...extra] });
+  const OFF = { status: 'Cancelled' as const };
+
+  // "Is the concert cancelled" is about the concert, not about today.
+  const only = { ...data, events: [ev('gala', '2026-10-24', 'Concert', ['sym'], { title: 'Gala', startTime: '19:00', ...OFF }), ...events.filter(e => e.type !== 'Concert')] };
+  for (const about of ['concert', 'show', 'recital', 'concierto']) {
+    eq(`32. is the ${about} cancelled, and it is`, both(say(q('cancelled', { when: 'next', about }), ['ada'], only)), ['Gala, {2026-10-24} <19:00>: Cancelled.', ['event:gala']]);
+  }
+  eq('32. the same with nobody saved', both(say(q('cancelled', { when: 'next', about: 'concert' }), [], only)), ['Gala, {2026-10-24} <19:00>: Cancelled.', ['event:gala']]);
+  eq('32. a cancelled concert before one that is on is the one asked about', say(q('cancelled', { when: 'next', about: 'concert' }), ['ada'], data, { now: at('2026-10-18', '10:00') }).sentence,
+    'Dropped Concert, {2026-10-24}: Cancelled.');
+  eq('32. and it is on: the sentence names the concert it looked at', both(say(q('cancelled', { when: 'next', about: 'concert' }), ['ada'])),
+    ['Nothing is cancelled or changed for Fall Concert, {2026-10-10} <19:00>, Main Hall.', ['event:c1']]);
+  eq('32. no concert that day', both(say(q('cancelled', { when: 'tomorrow', about: 'concert' }), ['ada'])), ['No concert is on your schedule tomorrow.', []]);
+
+  // "Is the next one still on" never skips the one that is off.
+  const offNext = events2(ev('x1', TODAY, 'Rehearsal', ['cham'], { startTime: '11:00', ...OFF }));
+  eq('32. the next one, and it is cancelled', both(say(q('cancelled', { when: 'next' }), ['gus'], offNext)), ['Chamber Players, today <11:00>: Cancelled.', ['event:x1']]);
+  eq('32. the next one, and it is on', say(q('cancelled', { when: 'next' }), ['ada']).sentence,
+    'Nothing is cancelled or changed for Symphony Orchestra, today <14:10>, Room 2210.');
+
+  // A lesson is on the schedule.
+  const noon = (extra: object = {}) => ({ ...data, lessons: [{ ...lessons[0], id: 'ln', startTime: '12:00', endTime: '12:30', ...extra }] as typeof lessons });
+  eq('32. a cancelled lesson is not "nothing is cancelled"', both(say(q('cancelled', { when: 'today' }), ['ada'], noon(OFF))),
+    ['Private lesson, today <12:00>, Studio 3, Ms. Invented: Cancelled.', ['lesson:ln']]);
+  eq('32. a day with only a lesson is not an empty day, asked where', both(say(q('where', { when: 'weekday:wed' }), ['ada'])),
+    ['Private lesson, {2026-10-07} <15:00>, Studio 3, Ms. Invented.', ['lesson:l1']]);
+  eq('32. nor asked what they play', both(say(q('playing', { when: 'weekday:wed' }), ['ada'])),
+    ['Private lesson, {2026-10-07} <15:00>, Studio 3, Ms. Invented.', ['lesson:l1']]);
+  eq('32. nor asked if anything changed', both(say(q('cancelled', { when: 'weekday:wed' }), ['ada'])), ['Nothing is cancelled or changed {2026-10-07}.', ['lesson:l1']]);
+  // "Where is rehearsal", "when is my next rehearsal": a lesson that comes
+  // first does not stand in for the rehearsal.
+  const LESSON_THEN = 'Private lesson, today <12:00>, Studio 3, Ms. Invented. Symphony Orchestra, today <14:10>, Room 2210.';
+  eq('32. where, with a lesson first', both(say(q('where', { when: 'today' }), ['ada'], noon())), [LESSON_THEN, ['lesson:ln', 'event:r1']]);
+  eq('32. where next, with a lesson first', both(say(q('where', { when: 'next' }), ['ada'], noon())), [LESSON_THEN, ['lesson:ln', 'event:r1']]);
+  eq('32. what is next, with a lesson first', both(say(q('myDay', { when: 'next' }), ['ada'], noon())), [LESSON_THEN, ['lesson:ln', 'event:r1']]);
+  eq('32. is the next one on, a lesson first and the rehearsal cancelled',
+    say(q('cancelled', { when: 'next' }), ['ada'], { ...noon(), events: events.map(e => (e.id === 'r1' ? { ...e, ...OFF } : e)) }).sentence,
+    'Symphony Orchestra, today <14:10>, Room 2210: Cancelled.');
+  eq('32. a named group is still only that group', both(say(q('where', { when: 'weekday:wed', ...named(SYM) }), ['ada'])),
+    ['Symphony Orchestra is not on your schedule {2026-10-07}.', ['group:sym']]);
+
+  // One title, two nights.
+  const opera = (first: object, second: object) => events2(
+    ev('o1', '2026-10-15', 'Concert', ['sym'], { title: 'Paper Moon', startTime: '19:00', location: 'Main Hall', callTime: '17:30', ...first }),
+    ev('o2', '2026-10-16', 'Concert', ['sym'], { title: 'Paper Moon', startTime: '20:00', location: 'Main Hall', callTime: '18:30', ...second }),
+  );
+  const MOON = named(concert('o1', 'Paper Moon'));
+  eq('32. two nights are both said', both(say(q('concert', MOON), [], opera({}, {}))),
+    ['2 concerts. Next: Paper Moon, {2026-10-15} <19:00>, Main Hall.', ['event:o1', 'event:o2', 'page:concerts']]);
+  eq('32. the second night cancelled', both(say(q('cancelled', MOON), [], opera({}, OFF))), ['Paper Moon, {2026-10-16} <20:00>, Main Hall: Cancelled.', ['event:o2']]);
+  eq('32. neither', say(q('cancelled', MOON), [], opera({}, {})).sentence, 'Nothing is cancelled or changed for Paper Moon.');
+  eq('32. the first night cancelled: when is it', say(q('concert', MOON), [], opera(OFF, {})).sentence, 'Paper Moon, {2026-10-16} <20:00>, Main Hall.');
+  eq('32. and its call time is the night that is on', say(q('callTime', MOON), ['ada'], opera(OFF, {})).sentence, 'Call time for Paper Moon: {2026-10-16} <18:30>.');
+  eq('32. and how long is that night', say(q('duration', MOON), [], opera(OFF, { endTime: '22:00' })).sentence, 'Paper Moon: starts {2026-10-16} <20:00>, ends <22:00>.');
+  {
+    const shown = (when: AskReading['when']) => say(q('cancelled', { when, ...MOON }), [], opera({}, {})).showing;
+    eq('32. a day the concert is not on is not shown over its answer', [shown('today')?.when, shown('today')?.to, shown('date:10-16')?.when], [undefined, undefined, 'date:10-16']);
+  }
+  eq('32. a day in the question picks the night', say(q('concert', { when: 'date:10-16', ...MOON }), [], opera({}, {})).sentence, 'Paper Moon, {2026-10-16} <20:00>, Main Hall.');
+  eq('32. a dress rehearsal with the same title is not a night of it',
+    say(q('concert', MOON), [], { ...opera({}, {}), events: [...opera({}, {}).events.filter(e => e.id !== 'o2'), ev('dr', '2026-10-14', 'Rehearsal', ['sym'], { title: 'Paper Moon' })] }).sentence,
+    'Paper Moon, {2026-10-15} <19:00>, Main Hall.');
+
+  // A record that is gone, and two others with its title: no telling which.
+  const twins = { ...data, assignments: [...assignments, { ...assignments[0], id: 'b1', ensembleIds: ['cham'], dueDate: '2026-10-20' }] };
+  check('32. two with one title are not guessed between',
+    say(q('due', named({ kind: 'assignment', name: 'Scale Check', id: 'gone' })), ['ada'], twins).state === 'notUnderstood');
+  eq('32. one alone is found by its title', say(q('due', named({ kind: 'assignment', name: 'Scale Check', id: 'gone' })), ['ada']).sentence, 'Scale Check is due {2026-10-09}.');
+
+  // "What time do I have to be there tomorrow", on a rehearsal day.
+  eq('32. a call time on a day with a rehearsal and no concert', both(say(q('callTime', { when: 'tomorrow' }), ['ada'])),
+    ['No concert is on your schedule tomorrow. Symphony Orchestra, tomorrow <14:10>, Room 2210.', ['event:r2']]);
+  eq('32. on an empty day', both(say(q('callTime', { when: 'weekday:thu' }), ['ada'])), ['Nothing is on your schedule {2026-10-08}.', []]);
+  check('32. nobody saved is asked who', say(q('callTime', { when: 'tomorrow' }), []).state === 'needsWho');
+  eq('32. on a concert day it is the call time', say(q('callTime', { when: 'weekday:sat' }), ['ada']).sentence, 'Call time for Fall Concert: {2026-10-10} <18:00>.');
+
+  // The only concert there is has been cancelled. The student is told so.
+  for (const what of ['callTime', 'dress', 'pickup'] as const) {
+    eq(`32. ${what}, when the one concert is cancelled`, both(say(q(what, { when: 'next' }), ['ada'], only)), ['Gala, {2026-10-24} <19:00>: Cancelled.', ['event:gala']]);
+  }
+
+  // A hall or a piece narrows the question, and the "no" says so.
+  const HALL: AskName = { kind: 'venue', name: 'Main Hall' };
+  const small = { ...data, events: events.filter(e => e.location !== 'Main Hall' || e.date < TODAY).concat(ev('mh', '2026-10-01', 'Concert', ['sym'], { title: 'Gone By', location: 'Main Hall' })) };
+  eq('32. no concert in that hall, and one elsewhere', say(q('concert', named(HALL)), ['ada'], small).sentence, 'No concert for Main Hall is on your schedule.');
+  eq('32. nothing in that room is not "nothing on your schedule"', say(q('playing', { when: 'today', ...named(room('Room 12')) }), ['ada']).sentence,
+    'Nothing is on the calendar for Room 12 today.');
 }
 
 if (failures > 0) {

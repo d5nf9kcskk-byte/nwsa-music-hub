@@ -116,6 +116,16 @@ eq('1. a short name fits one group', Object.fromEntries([...short].map(([id, nam
   eq('1. two spellings of a room are one room', twice.filter(n => n.kind === 'room'), [{ kind: 'room', name: 'Room 4302', also: ['4302', 'Rehearsal Hall'] }]);
   eq('1. a hall', twice.filter(n => n.kind === 'venue').map(n => n.name), ['Old Hall']);
   check('1. nothing hidden, closed or by invitation has a name', !twice.some(n => n.name === 'HIDDEN'), JSON.stringify(twice.map(n => n.name)));
+  // Two of one title that are not a concert's dates: no telling which was meant.
+  const twins = askNames({
+    ...live, events: [], locations: [],
+    ensembles: as([{ id: 'x', name: 'Quartet' }, { id: 'y', name: 'quartet ' }, { id: 'z', name: 'Octet' }]),
+    pieces: as([{ id: 'p', title: 'Fifth Symphony', composer: 'A' }, { id: 'q', title: 'Fifth Symphony', composer: 'B' }, { id: 'r', title: 'Sixth Symphony' }]),
+    assignments: as([{ id: 'a', title: 'Exam 1' }, { id: 'b', title: 'Exam 1' }, { id: 'c', title: 'Exam 2' }, { id: 'd', title: 'Exam 2', publishAt: LATER }]),
+    forms: as([{ id: 'f', title: 'Trip' }, { id: 'g', title: 'Trip' }, { id: 'h', title: 'Bus' }]),
+  }, TODAY, NOW, slugs);
+  eq('1. a title two records share names neither, and one held back does not count',
+    twins.filter(n => n.id).map(n => n.name), ['Octet', 'Sixth Symphony', 'Exam 2', 'Bus']);
   check('1. what is posted has one', twice.some(n => n.name === 'Shown') && twice.some(n => n.name === 'Open form'));
 }
 eq('1. only a bare number is given the word Room', ['4302', ' 4302A ', 'Room 4302', 'Old Hall', '12'].map(roomName), ['Room 4302', 'Room 4302A', 'Room 4302', 'Old Hall', '12']);
@@ -173,6 +183,13 @@ for (const intent of ['myDay', 'where', 'cancelled'] as AskIntent[]) {
   eq(`3. ${intent}: one child has something next, the other does not`, needs({ intent }, [soon], ['ada', 'ben']), YEAR);
   eq(`3. ${intent}: a concert by name`, needs({ intent, about: 'Spring Concert', match: { kind: 'concert', name: 'Spring Concert', id: 'c1' } }, [spring]), null);
 }
+{
+  // A cancelled rehearsal soon is not what comes next, and it IS what "is the
+  // next one still on" asks about.
+  const off = { ...soon, status: 'Cancelled' } as typeof soon;
+  eq('3. what comes next is looked for past a cancelled one', needs({ intent: 'myDay', when: 'next' }, [off]), YEAR);
+  eq('3. is the next one on: the cancelled one is the answer', needs({ intent: 'cancelled', when: 'next' }, [off]), null);
+}
 eq('3. a concert program needs no rehearsals', needs({ intent: 'playing', when: 'next' }, [spring]), null);
 eq('3. nor does the next concert', needs({ intent: 'concert', when: 'next' }, [spring]), null);
 eq('3. nor what is due', needs({ intent: 'due' }, []), null);
@@ -196,6 +213,10 @@ for (const [r, wantEn, wantEs] of [
   [{ intent: 'callTime', when: 'next' }, 'When is call time for the next concert?', '¿A qué hora hay que llegar al próximo concierto?'],
   [{ intent: 'callTime', about: C.name, match: C }, 'Fall Concert: When is call time?', 'Fall Concert: ¿A qué hora hay que llegar?'],
   [{ intent: 'myDay', when: 'thisWeek', about: 'sectional' }, 'Sectional: What do I have this week?', 'Seccional: ¿Qué tengo esta semana?'],
+  [{ intent: 'cancelled', when: 'next', about: 'concert' }, 'Concert: Is the next one still on?', 'Concierto: ¿Sigue en pie lo próximo?'],
+  // A concert has its own date, which is not today's.
+  [{ intent: 'cancelled', when: 'today', about: C.name, match: C }, 'Fall Concert: Did anything change?', 'Fall Concert: ¿Hay cambios?'],
+  [{ intent: 'cancelled', when: 'today', about: G.name, match: G }, 'Symphony Orchestra: Did anything change today?', 'Symphony Orchestra: ¿Hay cambios hoy?'],
 ] as [AskReading, string, string][]) {
   eq('4. a label', askLabel(r, en), wantEn);
   eq('4. a label in Spanish', askLabel(r, es), wantEs);
@@ -306,6 +327,10 @@ eq('6. a blank is filled', askText('en', 'forName', { name: 'Ada' }), 'For Ada')
     && panel.indexOf("shown === 'loading'") < panel.indexOf('<Answered'));
 
   const overlay = code('../components/SearchOverlay.tsx');
+  check('6. if Ask cannot load, Enter opens the first result again',
+    /catch\(\(\) => \{ askFailed = true;/.test(overlay) && /if \(askFailed\) \{ if \(flat\[0\]\) select\(flat\[0\]\); return; \}\s*ask\?\.\[1\]\(q\)/.test(overlay));
+  check('6. while it loads, the search says it is looking', /<Suspense fallback=\{q\.length >= 2 \? <div[^>]*>\{ASK_LOOKING\[lang\]\}/.test(overlay));
+  check('6. a record nobody expected does not take the page down', /return <Guard \{\.\.\.props\} \/>;/.test(panel) && /getDerivedStateFromError/.test(panel) && (hook.match(/\?\? \[\]/g) ?? []).length >= 4);
   check('6. the panel loads only on a school build, and only when the search opens', /__ORG_PERSONNEL__\s*\?\s*null\s*:\s*lazy\(\(\)\s*=>\s*import\('\.\.\/ask\/AskPanel'\)/.test(overlay));
   for (const f of ['../PublicLayout.tsx', '../PublicHome.tsx', '../components/SearchOverlay.tsx']) {
     check(`6. ${f} imports no Ask styles`, !/ask\.css/.test(code(f)));

@@ -3,6 +3,9 @@
    askLogic.selfcheck.ts both read this file. */
 
 .ask-panel { padding: 2px 0 0; }
+.ask-panel:focus { outline: none; }
+/* For a screen reader only. */
+.ask-spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The words stand on a surface of their own (#clear-cards). Bare, they were
    3.7:1 wherever something dark on the page showed through the panel. */
 .ask-panel > div:has(> .ask-answer, > .ask-heading) {
