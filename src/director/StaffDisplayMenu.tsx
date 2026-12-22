@@ -6,7 +6,10 @@ import { setLookSeasonOn, useLook } from '../public/look';
 import { LookSheet } from '../public/components/LookSheet';
 import { useModalA11y } from '../shared/useModalA11y';
 import type { PubThemeChoice } from '../public/theme';
+import { ShowTips } from './quiet/Tip';
 import '../public/components/textSize.css';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 const OPTIONS: { value: PubThemeChoice; label: string; Icon: typeof Sun }[] = [
   { value: 'auto', label: 'Automatic', Icon: SunMoon },
@@ -18,7 +21,8 @@ const OPTIONS: { value: PubThemeChoice; label: string; Icon: typeof Sun }[] = [
  * The staff header's ONE Display button, every staff shell, both builds
  * (Grant, 2026-12-19: "all the visual effects should be in their own
  * dropdown"): Appearance (only where the shell has a theme choice to pass),
- * the season's switch when one is on, and Colors & background.
+ * the season's switch when one is on, Colors & background, and on a school
+ * build "Show tips" once they have been hidden (#quiet-pages).
  * The public header's DisplayMenu is the pattern (same icon, same classes);
  * the staff side keeps its own stored choices (`dir.theme`, `dir.look`).
  * One Escape closes one overlay (useModalA11y's stack).
@@ -93,6 +97,7 @@ export function StaffDisplayMenu({ choice, onChoice }: { choice?: PubThemeChoice
               <span className="pub-textsize-optlabel">Colors &amp; background</span>
             </button>
           )}
+          {!__ORG_PERSONNEL__ && <ShowTips onDone={() => setOpen(false)} />}
         </div>
       )}
       {/* Portalled into .dir-app: a sticky glass header traps a fixed overlay (see LookButton). */}

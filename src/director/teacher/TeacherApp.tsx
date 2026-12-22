@@ -57,11 +57,6 @@ export function TeacherApp({
   return (
     <div className="dir-app">
       <SkipToMain />
-      <div className="dir-panel-banner no-print" role="note">
-        <span className="dir-panel-banner-dot" />
-        <span>Applied Teacher</span>
-        <span className="dir-panel-banner-sub">· lesson log, grades, student initials, and your own forms{alsoAssistant ? ' · plus roll for your ensembles' : ''}</span>
-      </div>
 
       <header className="dir-header">
         <div className="dir-header-brand">
@@ -110,6 +105,7 @@ export function TeacherApp({
       </nav>
 
       <main id="main" className="dir-content" tabIndex={-1}>
+        <p className="dir-scope no-print">Lesson log, grades, student initials, and your own forms{alsoAssistant ? ', plus roll for your ensembles' : ''}.</p>
         <StatusStrips />
         {tab === 'signups' && <SignupsView />}
         {tab === 'lessons' && <MyLessonsView />}

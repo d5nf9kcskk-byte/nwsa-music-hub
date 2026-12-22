@@ -5,7 +5,7 @@ import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
-import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus } from 'lucide-react';
+import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus, Wrench } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
@@ -38,6 +38,9 @@ import { useUrgentRelaySweep } from './announcements/urgentRelay';
 import { AttendanceTab } from './attendance/AttendanceTab';
 import { RosterView } from './roster/RosterView';
 import { WhosOutView } from './roster/WhosOutView';
+import { SetupView } from './setup/SetupView';
+import { Tip } from './quiet/Tip';
+import './quiet/quiet.css';
 import { ScheduleView } from './schedule/ScheduleView';
 import { ScheduleChangeView } from './schedule-changes/ScheduleChangeView';
 import { ScheduleSwapView } from './schedule/ScheduleSwapView';
@@ -261,12 +264,13 @@ const TAB_TITLES: Record<DirTab, string> = {
   approvals:       'Approvals',
   personnel:       'Personnel',
   directors:       __ORG_PERSONNEL__ ? 'Admins' : 'Directors',
+  setup:           'Setup and tools',
 };
 
 const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [
   'today', 'roll', 'lessons', 'myLessons', 'schedule', 'scheduleChanges', 'repertoire', 'documents',
   'notes', 'assignments', 'announcements', 'readAloud', 'ensembleHub', 'ensembles', 'classes', 'college', 'whosOut', 'scheduleSwap', 'rotations',
-  'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors',
+  'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors', 'setup',
   // The roster URL segment follows the org kind too (#personnel), so a
   // school build has no /director/personnel route and an adult build no
   // /director/roster \u2014 an off-org deep link falls back to Today.
@@ -288,7 +292,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     whosOut: 'Every late, absent and excused mark at a call. Switch Day and Month to spot patterns.',
   } : {}),
   scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
-  scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted.',
+  scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted. Start from the student, or from a day.',
   rotations:       'Every standing weekly rotation in one place \u2014 who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
   ensembles:       'Create ensembles, add students to their rosters, and open any ensemble\u2019s hub \u2014 schedule, roll, repertoire, and documents.',
   classes:         'Theory, history, vocal lit, and master classes \u2014 each with its own roster, roll, assignments, announcements, and documents.',
@@ -653,17 +657,15 @@ export default function DirectorApp() {
         // them — but leaving the attribute off keeps every selector behaving
         // exactly as it did before Auto existed.
         <div className="dir-app" data-dir-theme={dark ? 'dark' : undefined}>
-          {/* Back-end marker: an unmistakable dark strip + gold rule, always on
-              top, so the director always knows this is the editing side. */}
-          <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
+          {/* A dark strip that names the Office. The school has the gold chip in
+              the header instead (#quiet-pages), and its five taps with it. */}
+          {__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
             <span className="dir-panel-banner-dot" />
-            <span>{__ORG_PERSONNEL__ ? panelName(me) : 'Director Panel'}</span>
+            <span>{panelName(me)}</span>
             <span className="dir-panel-banner-sub">
-              {__ORG_PERSONNEL__
-                ? '· editing area. Players see what you set here.'
-                : '· editing area — the student side shows what you set here'}
+              {'· editing area. Players see what you set here.'}
             </span>
-          </div>
+          </div> : null}
           {/* The first Tab stop, so a keyboard user can pass the menu. Focus
               goes to the screen itself, the one scroller. */}
           <SkipToMain />
@@ -674,7 +676,7 @@ export default function DirectorApp() {
               <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} />
               <span className="dir-rail-brand-name">{ORG.appName}</span>
               {/* AISO: the dark strip above already names the panel; once is enough. */}
-              {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>}
+              {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>}
             </div>
             <nav aria-label={__ORG_PERSONNEL__ ? 'Admin navigation' : 'Director navigation'} style={{ display: 'contents' }}>
               {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
@@ -704,7 +706,10 @@ export default function DirectorApp() {
               {/* The form behind this is the school's own, and the start guide
                   below is written for students, parents and school staff, so a
                   personnel org gets neither row, here or in the drawer. */}
-              {!__ORG_PERSONNEL__ && (
+              {!__ORG_PERSONNEL__ && (<>
+                <button className={`dir-rail-item${tab === 'setup' ? ' active' : ''}`} onClick={() => go('setup')} aria-current={tab === 'setup' ? 'page' : undefined}>
+                  <Wrench size={18} /> Setup and tools
+                </button>
                 <a
                   className="dir-rail-item"
                   href={DIRECTOR_FEEDBACK_FORM_URL}
@@ -713,7 +718,7 @@ export default function DirectorApp() {
                 >
                   <MessageSquarePlus size={18} /> Suggest a change
                 </a>
-              )}
+              </>)}
               <button className="dir-rail-item" onClick={() => setQrOpen(true)}>
                 <QrCode size={18} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}
               </button>
@@ -769,7 +774,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>} {ORG.appName}
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} {ORG.appName}
                 </div>
               </div>
             </div>
@@ -805,7 +810,7 @@ export default function DirectorApp() {
           <main id="main" className="dir-content" tabIndex={-1}>
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
-            {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
+            {TAB_HINTS[tab] && (__ORG_PERSONNEL__ ? <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div> : tab === 'today' || tab === 'myLessons' ? null : <Tip>{TAB_HINTS[tab]}</Tip>)}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
             {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}
@@ -815,6 +820,7 @@ export default function DirectorApp() {
             {tab === 'lessons'         && <LessonsView onNavigate={go} />}
             {tab === 'myLessons'       && <MyLessonsView />}
             {tab === 'whosOut'         && !__ORG_PERSONNEL__ && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
+            {tab === 'setup'           && !__ORG_PERSONNEL__ && <SetupView />}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}
@@ -939,7 +945,10 @@ export default function DirectorApp() {
 
                 <div className="dir-menu-divider" />
 
-                {!__ORG_PERSONNEL__ && (
+                {!__ORG_PERSONNEL__ && (<>
+                  <button className={`dir-menu-item${tab === 'setup' ? ' active' : ''}`} onClick={() => go('setup')} aria-current={tab === 'setup' ? 'page' : undefined}>
+                    <Wrench size={19} /> Setup and tools
+                  </button>
                   <a
                     className="dir-menu-item"
                     href={DIRECTOR_FEEDBACK_FORM_URL}
@@ -949,7 +958,7 @@ export default function DirectorApp() {
                   >
                     <MessageSquarePlus size={19} /> Suggest a change
                   </a>
-                )}
+                </>)}
 
                 <button className="dir-menu-item" onClick={() => { setQrOpen(true); setMenuOpen(false); }}>
                   <QrCode size={19} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}

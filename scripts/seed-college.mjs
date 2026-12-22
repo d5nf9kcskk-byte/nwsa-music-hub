@@ -14,7 +14,7 @@
  * meeting, no room patch. It skips a meeting that a combined block is
  * holding, so a combine is not undone by a second copy. `missingCollegeDocs()`
  * in src/director/collegeSchedule.ts is the one decision, shared with the
- * in-app "Add college program" button. Use it to add meetings a calendar fix
+ * in-app "College program" set-up (Setup and tools). Use it to add meetings a calendar fix
  * made newly due (March 29, 2027 was one). `--missing-only` is accepted and
  * means the same thing.
  *

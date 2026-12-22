@@ -2170,7 +2170,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the announcements filter starts with "All posts" on a personnel build, and its title has no tap joke');
   check(/const mono = __ORG_PERSONNEL__ \? '' : ensembleMonogram\(ensemble\?\.name\);/.test(pub('components/EventChip.tsx')),
     'a personnel build\'s event chip carries no ensemble monogram');
-  check(/\{__ORG_PERSONNEL__ \? null : <div className="dir-sc-intro">/.test(readFileSync(new URL('../ensembles/EnsemblesView.tsx', import.meta.url), 'utf8')),
+  check(!readFileSync(new URL('../ensembles/EnsemblesView.tsx', import.meta.url), 'utf8').includes('dir-sc-intro'),
     'Ensembles on a personnel build has one intro (the page\'s own description), not two');
   check(/:is\([^)]*\.pub-ev-ens-link\) \{\s*min-height: 44px;\s*\}\s*\.pub-ev-ens-link \{ display: inline-flex; align-items: center; \}/.test(look)
     && look.indexOf('.pub-ev-ens-link') > look.indexOf('@media screen and (pointer: coarse)'),

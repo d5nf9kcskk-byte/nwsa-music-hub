@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Settings2, UserPlus, ChevronRight, GraduationCap, Sparkles, Music } from 'lucide-react';
+import { Plus, Settings2, UserPlus, ChevronRight, GraduationCap, Music } from 'lucide-react';
 import { EnsembleManager } from '../roster/EnsembleManager';
 import { EnsembleRosterEditor } from './EnsembleRosterEditor';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -9,9 +9,7 @@ import {
   todayStr, parseDate, formatTimeRange, ensembleColor,
   collegeEnsembles, collegeClasses, groupKindLabel,
 } from '../utils';
-import { seedCollegeProgram, collegeSeedSummary } from '../seedCollege';
-import { COLLEGE_CLASSES, COLLEGE_ENSEMBLES } from '../collegeClasses';
-import { ORG } from '../../org';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import type { DirNavigate } from '../types-nav';
 
 /**
@@ -24,8 +22,6 @@ export function CollegeView({ onNavigate }: { onNavigate: DirNavigate }) {
   const { events } = useEvents();
   const [managing, setManaging] = useState<'list' | 'new-ensemble' | 'new-class' | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
-  const [seedState, setSeedState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
-  const [seedMsg, setSeedMsg] = useState('');
 
   const today = todayStr();
   const ens = useMemo(
@@ -36,10 +32,6 @@ export function CollegeView({ onNavigate }: { onNavigate: DirNavigate }) {
     () => collegeClasses([...ensembles].sort((a, b) => a.order - b.order)),
     [ensembles],
   );
-  const hasSeedSet =
-    COLLEGE_ENSEMBLES.every(c => ensembles.some(e => e.id === c.id && e.collegeLevel))
-    && COLLEGE_CLASSES.every(c => ensembles.some(e => e.id === c.id && e.collegeLevel));
-
   const memberCount = (id: string) =>
     students.filter(s => s.status === 'Active' && s.ensembleIds?.includes(id)).length;
   const nextMeeting = (id: string) =>
@@ -53,19 +45,6 @@ export function CollegeView({ onNavigate }: { onNavigate: DirNavigate }) {
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))[0];
 
   const addingGroup = ensembles.find(e => e.id === addingTo);
-
-  async function handleSeed() {
-    setSeedState('seeding');
-    setSeedMsg('');
-    try {
-      const r = await seedCollegeProgram();
-      setSeedMsg(collegeSeedSummary(r));
-      setSeedState('done');
-    } catch (e) {
-      setSeedMsg(e instanceof Error ? e.message : String(e));
-      setSeedState('error');
-    }
-  }
 
   function row(e: (typeof ensembles)[number]) {
     const count = memberCount(e.id);
@@ -104,50 +83,28 @@ export function CollegeView({ onNavigate }: { onNavigate: DirNavigate }) {
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
-        <GraduationCap size={18} />
-        <span>
-          College ensembles and dual-enrollment classes — separate from the high-school lists.
-          College students still play in Symphony and other shared groups; those stay under Ensembles.
-        </span>
-      </div>
-
       <div className="dir-page-body">
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="dir-btn dir-btn-primary" onClick={() => setManaging('new-ensemble')}>
-            <Plus size={16} style={{ verticalAlign: '-3px' }} /> New College Ensemble
-          </button>
-          <button className="dir-btn dir-btn-primary" onClick={() => setManaging('new-class')}>
-            <Plus size={16} style={{ verticalAlign: '-3px' }} /> New College Class
-          </button>
-          <button className="dir-btn dir-btn-ghost" onClick={() => setManaging('list')}>
-            <Settings2 size={16} style={{ verticalAlign: '-3px' }} /> Edit / Reorder
-          </button>
-          {ORG.features.calendarSeed && !hasSeedSet && seedState !== 'done' && (
-            <button className="dir-btn dir-btn-ghost" onClick={handleSeed} disabled={seedState === 'seeding'}>
-              <Sparkles size={16} style={{ verticalAlign: '-3px' }} />
-              {seedState === 'seeding' ? 'Setting up…' : 'Set up college program'}
-            </button>
-          )}
-        </div>
-        {(seedState === 'done' || seedState === 'error') && seedMsg && (
-          <div className="dir-field-hint" style={{ marginTop: 8, color: seedState === 'error' ? 'var(--dir-danger)' : undefined }}>
-            {seedMsg}
-          </div>
-        )}
+        <DirPageHead
+          title="College"
+          main={{ label: 'New College Class', Icon: Plus, onClick: () => setManaging('new-class') }}
+          more={<>
+            <MoreRow label="New College Ensemble" note="A group that rehearses and performs" Icon={Music} onClick={() => setManaging('new-ensemble')} />
+            <MoreRow label="Edit / Reorder" note="Names, colors, terms and the order of the list" Icon={Settings2} onClick={() => setManaging('list')} />
+          </>}
+        />
 
         <h2 className="dir-section-title" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Music size={16} /> College Ensembles
         </h2>
         {ens.length === 0 ? (
-          <div className="dir-empty-inline">No college ensembles yet — use Set up college program or New College Ensemble.</div>
+          <div className="dir-empty-inline">No college ensembles yet. Add one under More, or set up the whole college program on Setup and tools, in the menu.</div>
         ) : ens.map(row)}
 
         <h2 className="dir-section-title" style={{ marginTop: 22, display: 'flex', alignItems: 'center', gap: 8 }}>
           <GraduationCap size={16} /> College Classes
         </h2>
         {classes.length === 0 ? (
-          <div className="dir-empty-inline">No college classes yet — use Set up college program or New College Class.</div>
+          <div className="dir-empty-inline">No college classes yet. Tap New College Class, or set up the whole college program on Setup and tools, in the menu.</div>
         ) : classes.map(row)}
       </div>
 

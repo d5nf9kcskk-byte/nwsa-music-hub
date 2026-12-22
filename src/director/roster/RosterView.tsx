@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { UserPlus, Users, SlidersHorizontal, Music, MapPinned, CalendarX, FileSpreadsheet, GraduationCap } from 'lucide-react';
+import { UserPlus, Users, SlidersHorizontal, Music, MapPinned, CalendarX, GraduationCap } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useAllAttendance } from '../hooks/useAttendance';
@@ -14,7 +14,6 @@ import { RosterImport } from './RosterImport';
 import { ensembleColor } from '../utils';
 import { studentMatchesQuery } from '../studentSearch';
 import { EnsembleFilter } from '../components/EnsembleFilter';
-import { importContactsFile } from '../contactsImport';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { SortToggle } from '../components/SortToggle';
 import { RosterEmailBar } from './RosterEmailBar';
@@ -136,9 +135,6 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
         <button className="dir-tool-btn" onClick={() => setManagingLocations(true)}>
           <MapPinned size={15} /> Locations
         </button>
-        <button className="dir-tool-btn" onClick={() => setImporting(true)}>
-          <FileSpreadsheet size={15} /> Import
-        </button>
       </div>
 
       {/* Show only my ensemble(s): filter chips + sort */}
@@ -258,8 +254,6 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
         onClear={() => setSelectedIds(new Set())}
       />
 
-      <ContactsImportPanel students={students} />
-
       {/* The email bar is fixed to the same corner, and "add a student" is not
           what anyone is doing mid-selection — so the FAB stands down while
           students are ticked rather than sitting on top of the bar. */}
@@ -310,54 +304,6 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
     </div>
   );
 }
-/**
- * Collapsed panel to load the private contacts file (#privacy): student
- * email, guardians & details live outside the repo and go straight into the
- * auth-only `contacts` collection. Non-destructive — it only fills in
- * contact info for students already on the roster.
- */
-function ContactsImportPanel({ students }: { students: Student[] }) {
-  const [open, setOpen] = useState(false);
-  const [contactsMsg, setContactsMsg] = useState('');
-
-  async function onContactsFile(file: File | undefined) {
-    if (!file) return;
-    setContactsMsg('Importing contacts…');
-    try {
-      const validIds = new Set(students.map(s => s.id));
-      const count = await importContactsFile(JSON.parse(await file.text()), validIds);
-      setContactsMsg(`Imported contact info for ${count} students.`);
-    } catch (e) {
-      setContactsMsg(`Contacts import failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-
-  return (
-    <div className="dir-roster-group" style={{ marginTop: 28, opacity: open ? 1 : 0.75 }}>
-      <button
-        className="dir-roster-group-header"
-        style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
-        onClick={() => setOpen(o => !o)}
-        aria-expanded={open}
-      >
-        Load contacts file {open ? '\u25be' : '\u25b8'}
-      </button>
-      {open && (
-        <div style={{ padding: '10px 14px', fontSize: 13.5, display: 'grid', gap: 10 }}>
-          <label style={{ display: 'grid', gap: 4 }}>
-            <span>
-              <strong>Load contacts</strong> (private JSON \u2014 student email, guardians &amp; details; never committed to the repo).
-              {' '}Safe on its own: it only fills in contact info \u2014 it does <em>not</em> reset or wipe anything.
-            </span>
-            <input type="file" accept=".json,application/json" onChange={e => onContactsFile(e.target.files?.[0])} />
-          </label>
-          {contactsMsg && <div role="status" style={{ fontSize: 12.5 }}>{contactsMsg}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * One-tap "rotate out last year's seniors" (shown only on the Seniors view).
  * Marks every active 12th-grader Graduated: they stay in the roster archive

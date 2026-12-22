@@ -112,10 +112,6 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
-        <CalendarClock size={18} />
-        {mode === 'student' ? 'Pick a student to change their schedule.' : 'Pick a day, then a rehearsal, then the student.'}
-      </div>
       {onNavigate && (
         <div className="dir-field-hint" style={{ margin: '0 16px' }}>
           Changing a whole block’s time or room?{' '}
