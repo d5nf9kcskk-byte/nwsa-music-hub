@@ -322,6 +322,27 @@ the design record.
   element that has something behind it. A class in the glass lists must be one
   the app renders (§ "the list that rots" in `hub2.selfcheck.ts`).
   `hub2.selfcheck.ts` and `personnelStaffLook.selfcheck.ts` pin the lines.
+- **A season, or a person's own colors, is IN the glass** (#season-glass,
+  Grant 2026-12-22: the glassy look should "include the various season colors
+  and backgrounds we created... while still keeping the new glassy look").
+  Section 5b of `hub2Glass.css`, reading only values `look.ts` sets, each side
+  its own (`--look-*` / `--dir-look-*`):
+  - The field's two big lobes take their HUE from the top bar (its neon, when
+    it has one) and the menu. Lightness and chroma stay the field's own
+    measured numbers.
+  - The season's drawing is a background of `body::after`, the field's 60%
+    layer. That 60% is its wash (#clear-cards), so it is laid once, dark
+    included. It drifts with that layer; it has no motion of its own.
+  - The top bar is the same 92% glass in the season's color. The menu is a
+    tinted pane, by `data-*-look-tone`: dark (72%, backdrop dimmed), neon
+    (80%, dimmed more), or light (cream glass on a light page, a breath of its
+    hue over the dark glass on a dark one).
+  - Never paint a season on `.pub-app` / `.dir-content` under the look (it
+    hides the field), and never give a season a stylesheet of its own: a new
+    season is an org config entry plus its drawing in `seasons.css`.
+  - `look.selfcheck.ts` §5c runs the real store for every season and both
+    sides, fails if any part stops reaching the glass, and pins the words on
+    every pane and bar at AA.
 - **The backdrop-root trap, found in more than a dozen places:** opacity,
   filter, mask, clip-path or mix-blend-mode on an ANCESTOR of a glass element
   re-points its blur at that ancestor's own subtree, which paints nothing, so

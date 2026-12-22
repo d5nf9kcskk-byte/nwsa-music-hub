@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The seasons, in the glass (#season-glass; Grant, 2026-12-22). Only where the org has seasons.
+  ...(ORG.personalize?.seasons ? [{
+    id: '2026-12-22-season-glass',
+    date: '2026-12-22',
+    title: 'The seasons are back, in glass',
+    audience: 'both' as const,
+    expires: '2027-01-12',
+    bullets: [
+      'Each season now colors the whole Hub again: the top bar, the menu and the soft light behind the page, with its drawing drifting behind the frosted cards. Right now it is Nutcracker, and Auld Lang Syne starts December 26.',
+      'Colors and backgrounds you picked yourself show through the glass too, the menu color included.',
+      'To turn the season off or pick your own colors, open the Display menu at the top (the sliders).',
+    ],
+  }] : []),
   // Links to the player page (#player-links; Grant, 2026-12-20). Personnel
   // orgs only, folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{

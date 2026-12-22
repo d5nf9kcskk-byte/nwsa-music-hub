@@ -37,7 +37,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { LookSwatch, OrgConfig } from '../org/types';
-import { channels, currentSeason, inkOnSwatch, seasonIsOn, setSeasonOn, type SeasonPick } from '../shared/seasons';
+import { channels, currentSeason, DARK_INK, inkOnSwatch, seasonIsOn, setSeasonOn, type SeasonPick } from '../shared/seasons';
 
 export { contrast, DARK_INK, inkOn, LIGHT_INK } from '../shared/seasons';
 export type LookPalette = NonNullable<OrgConfig['personalize']>;
@@ -88,6 +88,13 @@ function fromLook(look: Look, p: LookPalette): Paint {
 
 let baseThemeColor: string | null | undefined;
 
+/** What the glass look (#season-glass, hub2Glass.css) needs beyond the colors:
+ *  whether the menu is a dark, light or neon pane, the hue the drifting light
+ *  takes from the top bar (its neon when it has one), and the season's drawing. */
+const paneTone = (side: Paint['side']) => side && (side.neon ? 'neon' : inkOnSwatch(side) === DARK_INK ? 'light' : 'dark');
+const barGlow = (header: Paint['header']) => header && (header.neon ?? header.color);
+const drawing = (pattern?: string) => pattern && `var(--season-img-${pattern})`;
+
 export type LookSide = 'pub' | 'dir';
 
 function setAll(attrs: Record<string, string | undefined>, vars: Record<string, string | undefined>): void {
@@ -106,6 +113,7 @@ function paint({ header, side, tint, pattern, seasonPattern }: Paint): void {
   setAll({
     'data-pub-look-header': kind(header),
     'data-pub-look-side': kind(side),
+    'data-pub-look-tone': paneTone(side),
     'data-pub-look-tint': tint && 'on',
     'data-pub-look-bg': pattern,
     'data-pub-season': seasonPattern,
@@ -114,8 +122,11 @@ function paint({ header, side, tint, pattern, seasonPattern }: Paint): void {
     '--look-header-ink': header?.neon && channels(header.neon),
     '--look-side': side?.color,
     '--look-side-ink': side && channels(inkOnSwatch(side)),
+    '--look-side-words': side && inkOnSwatch(side),
     '--look-bg-light': tint?.light,
     '--look-bg-dark': tint?.dark,
+    '--look-glow': barGlow(header),
+    '--look-drawing': drawing(seasonPattern),
   });
 
   // The phone's status bar / address bar should match the header under it.
@@ -131,6 +142,7 @@ function paintDir({ header, side, tint, pattern, seasonPattern }: Paint): void {
   setAll({
     'data-dir-look-header': header && 'on',
     'data-dir-look-side': side && 'on',
+    'data-dir-look-tone': paneTone(side),
     'data-dir-look-tint': tint && 'on',
     'data-dir-look-bg': pattern,
     'data-dir-season': seasonPattern,
@@ -138,8 +150,11 @@ function paintDir({ header, side, tint, pattern, seasonPattern }: Paint): void {
     '--dir-look-header': header?.color,
     '--dir-look-side': side?.color,
     '--dir-look-side-ink': side && channels(inkOnSwatch(side)),
+    '--dir-look-side-words': side && inkOnSwatch(side),
     '--dir-look-light': tint?.light,
     '--dir-look-dark': tint?.dark,
+    '--dir-look-glow': barGlow(header),
+    '--dir-look-drawing': drawing(seasonPattern),
   });
 }
 

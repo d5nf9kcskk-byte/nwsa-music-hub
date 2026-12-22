@@ -296,9 +296,6 @@
 }
 
 @media screen {
-  /* The call-time pill's cream fill is fixed, so its words are the dark gold
-     in both themes (the dark theme's pale gold read 1.5:1 on cream). */
-  :root .pub-ev2-call { color: #7a5c00; }
   /* An ensemble monogram is the ensemble's own colour, set inline. AISO's
      wine is too dark to read on a dark card. */
   :root[data-pub-theme='dark'] .pub-eventchip-mono { color: var(--hub2-plum-text, #E8A9BE) !important; }

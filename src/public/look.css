@@ -36,10 +36,8 @@ html[data-pub-look-header='glow'] .pub-header svg { filter: drop-shadow(0 0 3px 
    the block is geometry, a rail that does not reach the bottom of the
    window reads as a box floating in the page either way, and that one is
    wanted under the preview too.
-   The cost, stated plainly: a student who picked a menu colour does not see
-   it under the preview, because the pane is glass. That was already true —
-   the glass won the background months ago. All that changes is that the
-   words are legible again.
+   The glass paints the chosen colour itself, as a tinted pane with the ink
+   that reads on it: hub2Glass.css section 5b (#season-glass).
 
    ── Menu: the desktop rail AND the phone drawer — one choice, every width
    (#one-nav). Every token the menu reads is re-derived from the ink that

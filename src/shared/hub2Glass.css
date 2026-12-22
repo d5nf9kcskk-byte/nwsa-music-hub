@@ -132,10 +132,10 @@
      that, so ~0.937 is the floor with the two field layers stacked.
      scratchpad ink.py reads it off a bare-field screenshot; run it after
      touching any of these. */
-  --glass-field-teal: color-mix(in oklch, var(--hub2-accent) 10%, white);
-  --glass-field-teal: oklch(from var(--hub2-accent) 0.945 0.048 h);
-  --glass-field-plum: color-mix(in oklch, var(--hub2-plum) 8%, white);
-  --glass-field-plum: oklch(from var(--hub2-plum) 0.958 0.040 h);
+  --glass-field-teal: color-mix(in oklch, var(--glass-hue-a, var(--hub2-accent)) 10%, white);
+  --glass-field-teal: oklch(from var(--glass-hue-a, var(--hub2-accent)) 0.945 0.048 h);
+  --glass-field-plum: color-mix(in oklch, var(--glass-hue-b, var(--hub2-plum)) 8%, white);
+  --glass-field-plum: oklch(from var(--glass-hue-b, var(--hub2-plum)) 0.958 0.040 h);
   /* Yellow carries far more luminance per unit of chroma than teal or
      plum, so the warm lobe is the one that can actually be seen. */
   --glass-field-warm: color-mix(in oklch, var(--hub2-sun) 13%, white);
@@ -215,7 +215,7 @@
      because what reads as transparency in a bar this saturated is the
      saturate() on what is behind it, not the last six per cent of
      alpha. */
-  --glass-bar: color-mix(in srgb, var(--pub-accent) 92%, transparent);
+  --glass-bar: color-mix(in srgb, var(--glass-bar-tint, var(--pub-accent)) 92%, transparent);
   --glass-bar-fx: blur(var(--hub2-glass-chrome-blur, 0px)) saturate(140%);
 
   --glass-spec: white;
@@ -258,8 +258,8 @@
      having. The accent FILL, not the accent: dark's accent is a pale
      teal for TEXT, far too light to read as a field. */
   --glass-field-base: transparent;
-  --glass-field-teal: color-mix(in srgb, var(--hub2-accent-fill) 13%, transparent);
-  --glass-field-plum: color-mix(in srgb, var(--hub2-plum) 12%, transparent);
+  --glass-field-teal: var(--glass-hue-a-dark, color-mix(in srgb, var(--hub2-accent-fill) 13%, transparent));
+  --glass-field-plum: var(--glass-hue-b-dark, color-mix(in srgb, var(--hub2-plum) 12%, transparent));
   --glass-field-warm: transparent;
   --glass-field-spark: color-mix(in srgb, white 4.5%, transparent);
   /* The coloured left glow is lighter in dark, as in the sample (40%): at
@@ -288,7 +288,7 @@
      #contrast). The glass bar was reading --pub-accent at :root, outside
      the :where() rule that does the re-pointing, and so put the dark
      header back to 3.19:1 measured. */
-  --glass-bar: color-mix(in srgb, var(--pub-accent-fill) 92%, transparent);
+  --glass-bar: color-mix(in srgb, var(--glass-bar-tint, var(--pub-accent-fill)) 92%, transparent);
 
   --glass-spec: color-mix(in srgb, white 42%, transparent);
   --glass-under: color-mix(in srgb, black 60%, transparent);
@@ -349,6 +349,10 @@
 :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] {
   --dir-radius: 31px;
   --dir-radius-sm: 25px;
+  /* And the muted grey: mixing it with black is right on a light page and
+     backwards on a dark one, where it cost the staff side a fifth of its
+     contrast (the public dark block never did it). */
+  --dir-text-muted: var(--hub2-muted);
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -401,12 +405,10 @@
 :root[data-hub2="on"] .pub-app,
 :root[data-hub2="on"] .dir-app { background-color: transparent; }
 
-/* A SEASON'S WALLPAPER AND THE FIELD ARE TWO ANSWERS TO THE SAME QUESTION,
-   and the field wins. Phase 1 of docs/design/glass-redesign-plan.md asks for
-   exactly this opt-out, and it is not optional in practice: the autumn
-   leaves paint a 55% veil plus a tile onto .pub-app, which sits above a
-   z-index -1 field and hides it completely. Only the WALLPAPER steps aside;
-   the season keeps its own colours everywhere else.
+/* A SEASON'S WALLPAPER STEPS ASIDE HERE BECAUSE THE FIELD DRAWS IT NOW
+   (section 5b, #season-glass). As wallpaper it was a 55% veil plus a tile on
+   .pub-app, which sits above a z-index -1 field and hid the light completely;
+   on the field's own second layer it is light and drawing at once.
 
    A STUDENT'S OWN BACKGROUND IS NOT TOUCHED. If they picked a photo or a
    pattern of their own (look.css, data-pub-look-bg), that becomes the thing
@@ -735,12 +737,14 @@
   z-index: -1;
   pointer-events: none;
   background:
+    var(--glass-drawing, none),
     radial-gradient(40% 36% at 30% 26%, var(--glass-field-teal), transparent 70%),
     radial-gradient(42% 38% at 70% 72%, var(--glass-field-plum), transparent 70%),
     radial-gradient(28% 24% at 58% 44%, var(--glass-field-warm), transparent 70%),
     radial-gradient(10% 8% at 74% 33%, var(--glass-field-spark), transparent 64%),
     radial-gradient(7% 6% at 34% 66%, var(--glass-field-spark), transparent 60%);
 }
+:root[data-hub2="on"] body::before { --glass-drawing: none; } /* a season's drawing rides the softer layer only (5b) */
 :root[data-hub2="on"] body::after { opacity: .6; }
 
 /* THE FIELD HAS TO CLEAR TWO BACKGROUNDS, NOT ONE, and the second is the
@@ -864,7 +868,7 @@
 }
 :root[data-hub2="on"] :is(.pub-menu-panel, .pub-sidebar) :is(.pub-menu-item, .pub-side-item).active,
 :root[data-hub2="on"] .dir-app :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active {
-  background: color-mix(in srgb, var(--hub2-plum) 18%, var(--glass-floatbar));
+  background: var(--side-active, color-mix(in srgb, var(--hub2-plum) 18%, var(--glass-floatbar)));
   color: var(--hub2-ink);
   font-weight: 700;
 }
@@ -1202,6 +1206,110 @@
 :root[data-hub2="on"] .dir-app .dir-header-brand > div { min-width: 0; }
 
 /* ══════════════════════════════════════════════════════════════
+   5b. A season, or a person's own colours, IN the glass (#season-glass)
+   ══════════════════════════════════════════════════════════════
+
+   Grant, 2026-12-22: "I want the glassy new look to include the various
+   season colors and backgrounds we created... while still keeping the new
+   glassy look." Until then the look threw a season away: the glass bar and
+   the glass menu painted over its colours, the field covered its tint, and
+   its drawing was switched off, so eleven seasons looked the same.
+
+   THE SEASON IS THE LIGHT, THE GLASS STAYS THE GLASS. look.ts paints a
+   season and a person's own "Colors & background" picks through the same
+   values, so everything here serves both:
+   - the drifting field takes its two big lobes' HUE from the top bar (its
+     neon, when it has one) and the menu. Lightness and chroma stay this
+     file's own measured numbers, so no season can darken the page past the
+     contrast ceiling in section 1;
+   - the season's drawing rides on the field's second layer, which is already
+     at 60%: that is its wash (#clear-cards, a drawing is texture and never
+     competes with a card), so it is laid once in dark too. It drifts with
+     that layer, no motion of its own, and every card, bar and menu frosts
+     it;
+   - the header is the same 92% glass in the season's colour;
+   - the menu is a pane of the season's own coloured glass, with the ink that
+     reads on it.
+   Each shell reads its OWN side's values (--look-* / --dir-look-*), as the
+   two sides are stored apart (#look-staff). With no season and no picks,
+   none of these properties exists and every fallback above is the look as
+   it was. */
+:root[data-hub2="on"][data-pub-look-header]:not(:has(.dir-app)) {
+  --glass-bar-tint: var(--look-header);
+  --glass-hue-a: var(--look-glow);
+  --glass-hue-a-dark: oklch(from var(--look-glow) 0.5 0.1 h / .24);
+}
+:root[data-hub2="on"][data-dir-look-header]:has(.dir-app) {
+  --glass-bar-tint: var(--dir-look-header);
+  --glass-hue-a: var(--dir-look-glow);
+  --glass-hue-a-dark: oklch(from var(--dir-look-glow) 0.5 0.1 h / .24);
+}
+:root[data-hub2="on"][data-pub-look-side]:not(:has(.dir-app)) {
+  --glass-hue-b: var(--look-side);
+  --glass-hue-b-dark: oklch(from var(--look-side) 0.5 0.1 h / .22);
+}
+:root[data-hub2="on"][data-dir-look-side]:has(.dir-app) {
+  --glass-hue-b: var(--dir-look-side);
+  --glass-hue-b-dark: oklch(from var(--dir-look-side) 0.5 0.1 h / .22);
+}
+:root[data-hub2="on"][data-pub-season]:not(:has(.dir-app)) { --glass-drawing: var(--look-drawing); }
+:root[data-hub2="on"][data-dir-season]:has(.dir-app) { --glass-drawing: var(--dir-look-drawing); }
+
+/* A drawing, the season's or a pattern somebody picked, passes under the small
+   grey words, so they take one step toward the ink while there is one
+   (measured: 4.36:1 light and 4.0:1 dark without this). */
+:root[data-hub2="on"]:is([data-pub-season], [data-pub-look-bg]),
+:root[data-hub2="on"]:is([data-pub-season], [data-pub-look-bg])[data-pub-theme='dark'] { --pub-muted: color-mix(in srgb, var(--hub2-muted) 72%, var(--hub2-ink)); }
+:root[data-hub2="on"]:is([data-dir-season], [data-dir-look-bg]) .dir-app,
+:root[data-hub2="on"]:is([data-dir-season], [data-dir-look-bg]) .dir-app[data-dir-theme="dark"] { --dir-text-muted: color-mix(in srgb, var(--hub2-muted) 72%, var(--hub2-ink)); }
+/* The staff header's second line faded its gold Director Panel tag into the
+   bar at 75%; on a season's darker bar that cost the tag its contrast. The
+   words fade, the tag does not. */
+:root[data-hub2="on"][data-dir-look-header] .dir-app .dir-header-sub { opacity: 1; color: color-mix(in srgb, white 78%, transparent); }
+
+/* The menu. One pane, two recipes, picked by the colour's own lightness
+   (data-*-look-tone):
+   - a DARK colour (Nutcracker's crimson) carries light words in both themes,
+     so the backdrop is dimmed instead of lifted. A NEON one is denser: its
+     words are a colour, not white, and have less contrast to spend;
+   - a LIGHT colour (Autumn's cream) carries dark words on a light page. On a
+     dark page it is a breath of its hue over the dark glass, with the dark
+     theme's own ink: a cream slab in a dark room is not glass. */
+:root[data-hub2="on"][data-pub-look-side] :is(.pub-menu-panel, .pub-sidebar) { --side: var(--look-side); --side-words: var(--look-side-words); --side-alpha: 72%; --side-dim: .5; }
+:root[data-hub2="on"][data-dir-look-side] .dir-app :is(.dir-menu-panel, .dir-rail) { --side: var(--dir-look-side); --side-words: var(--dir-look-side-words); --side-alpha: 72%; --side-dim: .5; }
+:root[data-hub2="on"][data-pub-look-tone='neon'] :is(.pub-menu-panel, .pub-sidebar),
+:root[data-hub2="on"][data-dir-look-tone='neon'] .dir-app :is(.dir-menu-panel, .dir-rail) { --side-alpha: 80%; --side-dim: .4; }
+
+:root[data-hub2="on"][data-pub-look-tone='light'] :is(.pub-menu-panel, .pub-sidebar),
+:root[data-hub2="on"][data-dir-look-tone='light'] .dir-app :is(.dir-menu-panel, .dir-rail) {
+  --side-breath: oklch(from var(--side) 0.45 0.07 h / .3);
+  background: linear-gradient(var(--side-breath), var(--side-breath)), var(--glass-chrome);
+}
+:root[data-hub2="on"]:is([data-pub-look-tone='dark'], [data-pub-look-tone='neon']) :is(.pub-menu-panel, .pub-sidebar),
+:root[data-hub2="on"]:is([data-dir-look-tone='dark'], [data-dir-look-tone='neon']) .dir-app :is(.dir-menu-panel, .dir-rail),
+:root[data-hub2="on"][data-pub-look-tone='light']:not([data-pub-theme='dark']) :is(.pub-menu-panel, .pub-sidebar),
+:root[data-hub2="on"][data-dir-look-tone='light'] .dir-app:not([data-dir-theme="dark"]) :is(.dir-menu-panel, .dir-rail) {
+  --side-quiet: color-mix(in srgb, var(--side-words) 88%, transparent);
+  --side-lift: color-mix(in srgb, var(--side-words) 8%, transparent);
+  --glass-line: color-mix(in srgb, var(--side-words) 16%, transparent);
+  --side-active: color-mix(in srgb, var(--side-words) 12%, transparent);
+  background: color-mix(in srgb, var(--side) var(--glass-side-alpha, var(--side-alpha)), transparent);
+  color: var(--side-words);
+  --hub2-ink: var(--side-words);
+  --pub-ink: var(--side-words); --pub-text: var(--side-words); --pub-muted: var(--side-quiet);
+  --pub-accent: var(--side-words); --pub-purple: var(--side-words); --pub-accent-soft: var(--side-active);
+  --pub-surface: var(--side-lift); --pub-bg: var(--side-lift); --pub-border: var(--glass-line);
+  --dir-text: var(--side-words); --dir-text-muted: var(--side-quiet);
+  --dir-primary: var(--side-words); --dir-blue: var(--side-words); --dir-blue-text: var(--side-words);
+  --dir-surface: var(--side-lift); --dir-surface-2: var(--side-lift); --dir-bg: var(--side-lift); --dir-border: var(--glass-line);
+}
+:root[data-hub2="on"]:is([data-pub-look-tone='dark'], [data-pub-look-tone='neon']) :is(.pub-menu-panel, .pub-sidebar),
+:root[data-hub2="on"]:is([data-dir-look-tone='dark'], [data-dir-look-tone='neon']) .dir-app :is(.dir-menu-panel, .dir-rail) {
+  -webkit-backdrop-filter: var(--glass-side-fx, blur(var(--hub2-glass-chrome-blur, 0px)) saturate(190%) brightness(var(--side-dim)));
+  backdrop-filter: var(--glass-side-fx, blur(var(--hub2-glass-chrome-blur, 0px)) saturate(190%) brightness(var(--side-dim)));
+}
+
+/* ══════════════════════════════════════════════════════════════
    6. The three ways off, all landing on a solid panel
    ══════════════════════════════════════════════════════════════ */
 
@@ -1218,7 +1326,9 @@
     --glass-panel: var(--hub2-surface);
     --glass-chrome: var(--hub2-surface);
     --glass-hero: var(--hub2-surface);
-    --glass-bar: var(--pub-accent);
+    --glass-bar: var(--glass-bar-tint, var(--pub-accent));
+    --glass-side-alpha: 100%;
+    --glass-side-fx: none;
     --glass-chrome-fx: none;
     --glass-hero-fx: none;
     --glass-panel-fx: none;
@@ -1249,7 +1359,8 @@
     --glass-panel: var(--hub2-surface);
     --glass-chrome: var(--hub2-surface);
     --glass-hero: var(--hub2-surface);
-    --glass-bar: var(--pub-accent);
+    --glass-bar: var(--glass-bar-tint, var(--pub-accent));
+    --glass-side-alpha: 100%;
   }
 }
 

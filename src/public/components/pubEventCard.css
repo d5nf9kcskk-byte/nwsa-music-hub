@@ -66,7 +66,9 @@
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 800;
-  color: var(--pub-gold-text, #7a5c00);
+  /* The cream fill is fixed, so the words are too: the dark theme's pale gold
+     read 1.5:1 on it. */
+  color: #7a5c00;
   background: #fdf6e3;
   border: 1px solid #e5d5a3;
   border-radius: 999px;
