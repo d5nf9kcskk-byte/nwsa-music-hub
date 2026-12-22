@@ -45,7 +45,8 @@
     "reader": "on",
     "standalone": true,
     "bannerDrafter": false,
-    "googleConfirm": false
+    "googleConfirm": false,
+    "passwordSignIn": false
   },
   "program": {
     "missionStatement": "",

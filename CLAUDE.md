@@ -19,6 +19,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/signups-forms.md` | Sign-ups and Forms, the signed official PDF, the open-sign-up roster intake, field trip arrivals and pick-ups | the Forms screen, public form pages, PDF stamping, chaperone shell |
 | `.claude/rules/grades-assignments.md` | The quarter grades and district report, playing-exam rubric, online tests, the current term, posting an assignment | the Gradebook, Assignments, exam and quiz code |
 | `.claude/rules/ask.md` | Ask, the search that answers a typed question: when it may answer, what it reads, the chips, who is asking | the public search, `src/public/ask`, `src/shared/ask`, `src/director/ask` |
+| `.claude/rules/password-sign-in.md` | Staff email and password sign-in, built and switched off: who a password is honoured for, the emailed link, its limits, the school and AISO apart | the sign-in screen, the Directors screen, the password functions, the rules files |
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
@@ -464,7 +465,8 @@ are permanently part of the roster."
 The Directors list names people by address. The server records, on each
 entry, which sign-in account is that person's: `googleSub` (Google's own id
 for them), `boundUid` (the one Hub sign-in account that goes with it),
-`boundAt`, and `passwordSet` (for #password-sign-in; always false here).
+`boundAt`, `passwordSet`, and `staffPassword` (the last two are
+#password-sign-in's; this step always writes `passwordSet` false).
 
 - **Only `bindGoogle` writes the record** (`functions/src/googleBinding.ts`),
   and only from the token GOOGLE signs at a real Google sign-in
@@ -525,8 +527,9 @@ for them), `boundUid` (the one Hub sign-in account that goes with it),
   `firestore.rules`, `storage.rules`, and `functions/src/staffToken.ts`. A
   Google sign-in is honoured only when the session is on the account the
   entry names (`boundUid`) and that account has the entry's Google identity
-  (`googleSub`); anything that is not a Google sign-in is refused; a new way
-  of signing in gets a clause on purpose or gets nothing. Every gate calls
+  (`googleSub`). A password sign-in has an arm of its own (#password-sign-in
+  for staff, #member-sign-in for AISO's players); anything else is refused; a
+  new way of signing in gets a clause on purpose or gets nothing. Every gate calls
   it: `signedIn()` and `verifiedSelf()` in `firestore.rules` (the only two
   places that file reads a token for access; every role helper goes through
   `hasRole()`, which asks `signedIn()` first), the five staff helpers in
@@ -545,7 +548,8 @@ for them), `boundUid` (the one Hub sign-in account that goes with it),
   for a demo project. And turning it on or off is one write, instant and
   reversible, with no rules deploy. The bound clause comes first in the
   rule, so a bound person never costs a read of the switch. Even with the
-  switch OFF, a sign-in that is not Google's is refused on a listed address.
+  switch OFF, a sign-in that is not Google's is refused on a listed address
+  unless it is a password on the account its entry records.
 - **"Confirmed" has ONE meaning**: the entry names an account (`boundUid`)
   and either a Google identity (`googleSub`) or `passwordSet === true`. The
   switch script (`isConfirmed` there) and the Directors screen

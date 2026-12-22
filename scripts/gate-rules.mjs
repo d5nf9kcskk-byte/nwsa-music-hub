@@ -487,6 +487,10 @@ else if (READER === 'read-only') {
   if (to.split(open).length !== 2) throw new Error('gate-rules (#reader-addon): readerOpen() not found once');
   firestoreRoles.push([from, to.replace(open, open.replace('return true;', 'return false; // features.reader is "read-only"')), n]);
 }
+// (#password-sign-in) The school's staff kind of password, switched off
+// there, is not in AISO's rules at all: in a personnel org a password counts
+// on a member entry only, and staff keep Google (#member-sign-in).
+firestoreRoles.push(["(d.get('staffPassword', false) == true || isMemberEntry(d))", 'isMemberEntry(d)', 1]);
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {
     const got = s.split(from).length - 1;
@@ -733,6 +737,7 @@ else if (READER === 'read-only') {
   const shut = up => up.replace('request.auth != null', 'false // features.reader is "read-only"\n        && request.auth != null');
   storageRoles.push([from, to.replace(LIBRARY_UPLOAD, shut(LIBRARY_UPLOAD)).replace(AUDIO_UPLOAD, shut(AUDIO_UPLOAD)).replace(PICTURE_UPLOAD, shut(PICTURE_UPLOAD)), n]);
 }
+storageRoles.push(["(d.get('staffPassword', false) == true || d.get('roles', []) == ['member'])", "d.get('roles', []) == ['member']", 1]);
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {
     const got = s.split(from).length - 1;

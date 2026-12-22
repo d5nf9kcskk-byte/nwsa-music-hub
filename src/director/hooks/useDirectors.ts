@@ -62,7 +62,7 @@ export {
  * (#google-binding). The server writes them; nothing here may, and the rules
  * refuse it. `addDirector` and "Reset" are the only places that name them.
  */
-export const BINDING_KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet'] as const;
+export const BINDING_KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'] as const;
 
 /**
  * Has the server recorded this person's sign-in account? An account on
@@ -97,6 +97,8 @@ export interface Director {
   boundAt?: number;
   /** The server has set a password on that account, by the Hub's emailed link (#password-sign-in). */
   passwordSet?: boolean;
+  /** The school's server marked this STAFF entry's password (#password-sign-in); the rules' staff arm asks for it. */
+  staffPassword?: boolean;
   /** Applied-teacher only: instrument(s) they teach, e.g. ["Violin"]. */
   instruments?: string[];
   /** Applied-teacher only: students they give private lessons to. An Owner/Director

@@ -48,18 +48,28 @@ export const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
  */
 declare const __ORG_PERSONNEL__: boolean;
 const appCheckSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
-if (!__ORG_PERSONNEL__ && app && appCheckSiteKey) {
-  void (async () => {
+/**
+ * App Check once it is up, or null when there is no site key (or it failed
+ * to start). Exported for the one caller that has to send a token by hand:
+ * the password setup function, which refuses a request without one
+ * (#password-sign-in, src/director/passwordSetupClient.ts).
+ */
+export const appCheckReady: Promise<AppCheck | null> = !(app && appCheckSiteKey)
+  ? Promise.resolve(null)
+  : (async () => {
     try {
       const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
       // A debug token lets localhost and CI count as "real browser" while
       // testing; it is only honoured for tokens registered in the console.
-      const debugToken = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
+      // On a personnel build, on the dev server only: a token set by mistake in
+      // a deploy's environment never reaches the built site there, where it
+      // would switch App Check off.
+      const debugToken = __ORG_PERSONNEL__ && !import.meta.env.DEV ? undefined : import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
       if (debugToken) {
         (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string })
           .FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
       }
-      initializeAppCheck(app, {
+      return initializeAppCheck(app, {
         provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
         isTokenAutoRefreshEnabled: true,
       });
@@ -67,37 +77,9 @@ if (!__ORG_PERSONNEL__ && app && appCheckSiteKey) {
       // A failed App Check init must never take the app down with it: with
       // enforcement off it changes nothing, and with enforcement on the
       // failure surfaces as a permission error on the write itself.
+      return null;
     }
   })();
-}
-
-/**
- * (#member-sign-in, personnel builds) The same App Check start as above, kept
- * as a promise, for the one caller that sends a token by hand: the
- * passwordSetup function refuses a request without one
- * (src/director/passwordSetupClient.ts, from PR #244). Null in the school's
- * build, which starts App Check above exactly as before.
- */
-export const appCheckReady: Promise<AppCheck | null> | null = __ORG_PERSONNEL__ && app && appCheckSiteKey
-  ? (async () => {
-      try {
-        const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
-        // Dev server only: a token set by mistake in a deploy's environment
-        // never reaches the built site, where it would switch App Check off.
-        const debugToken = import.meta.env.DEV ? import.meta.env.VITE_APPCHECK_DEBUG_TOKEN : undefined;
-        if (debugToken) {
-          (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string })
-            .FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
-        }
-        return initializeAppCheck(app, {
-          provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
-          isTokenAutoRefreshEnabled: true,
-        });
-      } catch {
-        return null;
-      }
-    })()
-  : null;
 
 // ignoreUndefinedProperties: forms build save objects with optional fields set
 // to `undefined` (e.g. composer || undefined). Without this, Firestore rejects

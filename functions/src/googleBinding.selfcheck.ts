@@ -61,7 +61,7 @@ function harness(opts: { user?: BindUser | null; entries?: Record<string, Record
     async getEntry(email) {
       log.push(`list ${email}`);
       const e = entries.get(email);
-      return e ? { googleSub: e.googleSub as string | undefined, boundUid: e.boundUid as string | undefined } : null;
+      return e ? { googleSub: e.googleSub as string | undefined, boundUid: e.boundUid as string | undefined, staffPassword: e.passwordSet === true && e.staffPassword === true } : null;
     },
     async replaceAccount(spec) {
       log.push(`replace ${spec.alsoDelete} ${spec.google.uid}`);
@@ -138,6 +138,25 @@ for (const [label, google] of [
   const core = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'googleBinding.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
   check(!/emailVerified(?!\))/.test(core.replace(/google\.emailVerified/g, '')) && !/email_verified ===|email_verified !==/.test(core) && !/providerData/.test(core),
     'bindGoogle reads "verified" from Google\'s token and from nowhere else');
+}
+
+// ── A record made with a password alone is not replaced by a Google sign-in ─
+{
+  const h = harness({ entries: { [EMAIL]: { roles: ['director'], boundUid: 'password-account', boundAt: 5, passwordSet: true, staffPassword: true } } });
+  check(await bindGoogle(h.deps, claims(), saysGoogle()) === 'other-account', 'an entry with a password record and no Google identity: "other-account"');
+  const e = h.entries.get(EMAIL)!;
+  check(!h.log.some(l => /^(replace|tie)/.test(l)) && e.googleSub === undefined && e.boundUid === 'password-account' && e.passwordSet === true,
+    'no account is replaced and the record is exactly as it was');
+  const onIt = harness({ user: googleUser({ uid: 'password-account' }), entries: { [EMAIL]: { roles: ['director'], boundUid: 'password-account', boundAt: 5, passwordSet: true, staffPassword: true } } });
+  check(await bindGoogle(onIt.deps, claims({ uid: 'password-account' }), saysGoogle()) === 'other-account' && !onIt.log.some(l => /^(replace|tie)/.test(l)),
+    'the same when the Google sign-in is on the recorded account itself');
+  const reset = harness({ entries: { [EMAIL]: { roles: ['director'] } } });
+  check(await bindGoogle(reset.deps, claims(), saysGoogle()) === 'again', 'once the Owner has reset the record, a Google sign-in is confirmed as usual');
+  const off = harness({ entries: { [EMAIL]: { roles: ['director'], boundUid: 'x', passwordSet: false, staffPassword: true } } });
+  check(await bindGoogle(off.deps, claims(), saysGoogle()) === 'again', 'a record with the password mark off is not held back');
+  // (#member-sign-in) A player's entry never carries the staff mark, and is confirmed as it always was.
+  const player = harness({ entries: { [EMAIL]: { roles: ['member'], boundUid: 'password-account', boundAt: 5, passwordSet: true } } });
+  check(await bindGoogle(player.deps, claims(), saysGoogle()) === 'again', 'a player with a password is not held back');
 }
 
 // ── Other kinds of sign-in ──────────────────────────────────────────────────
@@ -455,8 +474,12 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   check(/verifyGoogleIdToken\(token, \{ keys: await googleKeys\(false\), projectNumber: number, now: Date\.now\(\) \}\)/.test(storeRaw)
     && storeRaw.includes("const KEYS_URL = 'https://www.googleapis.com/oauth2/v3/certs';") && /numeric-project-id/.test(storeRaw),
   'the deployed check uses Google\'s published keys and this project\'s own number');
+  check(/staffPassword: snap\.get\('passwordSet'\) === true && snap\.get\('staffPassword'\) === true \}/.test(readFileSync(resolve(here, 'googleBindingStore.ts'), 'utf8')), 'the store reads the staff mark only beside a password in use');
   const core = noComments(readFileSync(resolve(here, 'googleBinding.ts'), 'utf8'));
   check(!/boundUid: uid|tie\(email, google\.sub, uid|tie\(email, entry\.googleSub, uid/.test(core), 'bindGoogle never records the account the caller arrived on');
+  check(core.includes("if (!entry.googleSub && entry.staffPassword === true) return 'other-account';")
+    && core.indexOf("if (!entry.googleSub && entry.staffPassword === true) return 'other-account';") < core.indexOf('deps.replaceAccount('),
+  'a staff record made with a password alone is answered "other-account" before any account is replaced');
   check(core.indexOf('deps.verifyGoogle(') < core.indexOf('deps.lock(') && core.indexOf('deps.lock(') < core.indexOf('deps.getUser('), 'Google\'s token is checked before the claim is taken, and the account is looked at only under it');
   // Nothing in the token check can be switched off from outside: the two files that do it read no environment variable.
   for (const file of ['googleBindingStore.ts', 'googleIdToken.ts']) {
@@ -474,6 +497,7 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   const lines = (f: string) => readFileSync(resolve(repo, f), 'utf8').split('\n').filter(l => !l.trim().startsWith('#')).join('\n');
   const deployFunctions = lines('.github/workflows/deploy-functions.yml');
   check(/functions:bindGoogle\b/.test(deployFunctions), 'bindGoogle is in the deploy list');
+  check(/functions:passwordSetup\b/.test(deployFunctions), 'and so is passwordSetup (#password-sign-in)');
   // The checks themselves stay wired in: no run would notice if these two lines went.
   check(/\n +npm --prefix functions run selfcheck\n/.test(deployFunctions), 'the functions deploy still runs the self-check chain first');
   const deployRules = lines('.github/workflows/deploy-rules.yml');
@@ -482,7 +506,7 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   check(/\n {2}rules-checks:\n {4}uses: \.\/\.github\/workflows\/rules-checks\.yml\n/.test(deployFunctions) && /\n {2}deploy:\n {4}needs: rules-checks\n/.test(deployFunctions),
     'and so does the functions deploy');
   const rulesChecks = lines('.github/workflows/rules-checks.yml');
-  check(/"node scripts\/google-binding\.emulator-proof\.mjs"/.test(rulesChecks) && /"node scripts\/rules-verdicts\.emulator-check\.mjs visitor"/.test(rulesChecks),
+  check(/"node scripts\/google-binding\.emulator-proof\.mjs"/.test(rulesChecks) && /"node scripts\/password-sign-in\.emulator-proof\.mjs"/.test(rulesChecks) && /"node scripts\/rules-verdicts\.emulator-check\.mjs visitor"/.test(rulesChecks),
     'and the rules checks still ask the real rules on the emulators');
   // The server's notes for the Owner: read by the Owner, written by no browser.
   const allRules = readFileSync(resolve(repo, 'firestore.rules'), 'utf8');
@@ -502,9 +526,11 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
     const at2 = rules.indexOf(`function ${name}(`);
     return at2 < 0 ? '' : squash(rules.slice(at2, rules.indexOf('\n    }', at2)));
   };
-  const KEYS = "['googleSub', 'boundUid', 'boundAt', 'passwordSet']";
+  const KEYS = "['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']";
   check(fn('bindingKept') === `function bindingKept() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(${KEYS});`,
     'bindingKept: none of the record\'s fields is touched');
+  check(readFileSync(resolve(repo, 'src/director/hooks/useDirectors.ts'), 'utf8').includes(`export const BINDING_KEYS = ${KEYS} as const;`),
+    'the app carries the same fields along when a listed address is added again');
   check(fn('bindingOnlyRemoved') === `function bindingOnlyRemoved() { return !request.resource.data.diff(resource.data).addedKeys().hasAny(${KEYS}) && !request.resource.data.diff(resource.data).changedKeys().hasAny(${KEYS});`,
     'bindingOnlyRemoved: fields may go, none may appear or change');
   check(fn('bindingGuard') === 'function bindingGuard(email) { return bindingKept() || (bindingOnlyRemoved() && isOwner() && request.auth.token.email != email);',
@@ -519,7 +545,7 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   check((rules.match(/match \/directors\//g) ?? []).length === 1, 'and exactly one place that matches an entry');
   check(!/match \/signInLocks/.test(rules), 'no rule matches the one-at-a-time claims: they are the server\'s alone');
   const selfList = fn('directorEditAllowed').match(/hasOnly\(\[([^\]]*)\]\)/)?.[1] ?? 'googleSub';
-  check(!/googleSub|boundUid|boundAt|passwordSet/.test(selfList), 'the self-service key list does not name the record');
+  check(!/googleSub|boundUid|boundAt|passwordSet|staffPassword/.test(selfList), 'the self-service key list does not name the record');
 
   // The hand tool that writes one field refuses the places the server keeps for itself.
   const tool = readFileSync(resolve(repo, 'scripts/set-doc-field.mjs'), 'utf8');

@@ -103,7 +103,8 @@
     "reader": "on",
     "bannerDrafter": false,
     "googleConfirm": true,
-    "sendLater": true
+    "sendLater": true,
+    "passwordSignIn": false
   },
   "program": {
     "missionStatement": "",

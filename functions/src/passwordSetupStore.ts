@@ -7,6 +7,7 @@
  * Server-only places, none of which any client may write (and only the
  * first of which a client may even read, on its own entry):
  *   directors/{email}.boundUid / .boundAt / .passwordSet   the record
+ *     (+ .staffPassword on a staff entry, the school only)
  *   passwordSetup/{sha256 of the token}                    a link not yet used
  *   passwordSetupLimits/{hashed key}                       the rate-limit counters
  *   memberMailCaps/{day} and /{day}_asked                  the Hub's one daily mail count
@@ -15,7 +16,7 @@
  * (signInLocks, entryLock.ts).
  */
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
-import { isInvite, mailRoom, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
+import { STAFF_LINK_LIMIT, isInvite, limitKey, mailRoom, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
 import { markRow } from './memberRows.ts';
@@ -40,18 +41,26 @@ export async function rowTaken(db: Firestore, tx: Transaction, email: string, pe
   return row.docs.some(d => d.id !== email && isMemberEntry(d.data()) && typeof d.get('boundUid') === 'string' && !!d.get('boundUid'));
 }
 
+/**
+ * `entries` says which kind of Directors entry the password steps may see,
+ * and nothing else does. 'member' (the default, a personnel org's functions,
+ * #member-sign-in): member entries only; staff keep Google. 'staff' (the
+ * school's functions, #password-sign-in): staff entries only, never a
+ * member's. An entry of the other kind is handed over as "not listed", so no
+ * link is ever sent to, or used on, it.
+ */
 export function passwordSetupStore(
   db: Firestore, auth: SetupAuth, org: { publicUrl: string; appName: string },
+  entries: 'member' | 'staff' = 'member',
 ): SetupDeps {
-  return {
+  const store: SetupDeps = {
     auth,
+    entries,
     lock: entryLock(db),
     async getDirector(email) {
-      // Members only (#member-sign-in): a staff entry is never handed to the
-      // password steps, so no link is ever sent to, or used on, a staff
-      // address. Staff keep Google.
       const d = (await db.doc(`directors/${email}`).get()).data();
-      return isMemberEntry(d) ? d : undefined;
+      if (!d) return undefined;
+      return isMemberEntry(d) === (entries === 'member') ? d : undefined;
     },
     async bind(email, uid, now) {
       // update(), never set(): this must not be able to put anyone ON the list.
@@ -67,6 +76,13 @@ export function passwordSetupStore(
       return db.runTransaction(async tx => {
         const me = await tx.get(ref);
         if (!me.exists) return false;
+        // (#password-sign-in) A staff entry has no roster row. It also carries `staffPassword`, the mark the
+        // rules' staff arm asks for (firestore.rules isBoundPassword).
+        if (entries === 'staff') {
+          if (isMemberEntry(me.data())) return false;
+          tx.update(ref, { boundUid: uid, boundAt: now, passwordSet: true, staffPassword: true });
+          return true;
+        }
         if (await rowTaken(db, tx, email, me.get('personnelId'))) return false;
         // The row has had a sign-in: from here only the Owner adds another entry for it, and at its first
         // mark the row's other unused entries go (memberRows.ts).
@@ -110,6 +126,8 @@ export function passwordSetupStore(
       await db.collection('mail').add({ ...mail, expireAt: new Date(Date.now() + MAIL_TTL_MS) });
     },
     async takeMail(kind) {
+      // The school keeps no daily mail count: its staff links have hourly caps of their own.
+      if (entries === 'staff') return kind === 'notice' || store.allow(limitKey('all', `staff-${kind}`), STAFF_LINK_LIMIT.max, STAFF_LINK_LIMIT.windowMs);
       // The Hub's one daily mail count, and asking's own share of it, read
       // and written in ONE transaction: two sends at once cannot both take
       // the last place.
@@ -132,6 +150,7 @@ export function passwordSetupStore(
       });
     },
     async alertOffice(mail, day) {
+      if (entries === 'staff') return; // its words are the players' office's
       // One doc id per day, so a second ask finds it queued. Counted in the
       // Hub's one daily mail count, up to the office's line like its other
       // alerts, and written with the count in ONE transaction.
@@ -164,4 +183,5 @@ export function passwordSetupStore(
     publicUrl: org.publicUrl,
     appName: org.appName,
   };
+  return store;
 }

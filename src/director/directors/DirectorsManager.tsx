@@ -27,11 +27,17 @@ import { studentMatchesQuery } from '../studentSearch';
 import '../signups/signups.css';
 import { GroupPicker } from '../components/GroupPicker';
 import { splitAssigned, withClasses, withPerforming } from './assignedSlices';
+import { ORG } from '../../org';
+import { auth } from '../firebaseAuth';
+import { ownerSendPasswordLink } from '../passwordSetupClient';
 import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
 declare const __ORG_PERSONNEL__: boolean;
+
+/** Staff passwords beside Google (#password-sign-in): off everywhere today, and never in a personnel build. */
+const PASSWORD_SIGN_IN = !__ORG_PERSONNEL__ && ORG.features.passwordSignIn;
 
 /** Human-readable label for each logged action slug. Falls back to the raw
  *  slug so a newly-added action still shows something before this map is
@@ -110,7 +116,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
     if (!window.confirm(
       `Reset the Google account on file for ${d.name || d.email}?\n\n`
       + 'Do this if they now sign in with a different Google account. '
-      + 'The Hub offers them a one-tap "Confirm" the next time they open it.',
+      + 'The Hub offers them a one-tap "Confirm" the next time they open it.'
+      + (!__ORG_PERSONNEL__ && d.staffPassword ? ' Their password is removed too; they can set it again from the sign-in screen.' : ''),
     )) return;
     setBusy(true);
     try {
@@ -135,6 +142,39 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
       : 'nothing changed';
     return ` Last run (${when}): ${what}.`;
   })();
+
+  // (#password-sign-in) Take away one person's password. Their Google
+  // sign-in is untouched, and they can set a password again by link.
+  async function handleRemovePassword(d: Director) {
+    if (!window.confirm(
+      `Remove the password for ${d.name || d.email}?\n\n`
+      + 'They can still sign in with Google, and can set a new password from the sign-in screen.',
+    )) return;
+    setBusy(true);
+    try {
+      await updateDirector(d.email, { passwordSet: undefined, staffPassword: undefined });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // (#password-sign-in) Have the Hub email one person their password link.
+  // For someone who says no link arrives: an inbox gets only a few a day
+  // when asked from the sign-in screen, and this one does not count there.
+  async function handleSendPasswordLink(d: Director) {
+    if (!window.confirm(
+      `Email a password link to ${d.name || d.email}?\n\n`
+      + 'It goes to their own inbox and works once, for an hour. Nothing changes unless they use it.',
+    )) return;
+    setBusy(true);
+    try {
+      const idToken = await auth?.currentUser?.getIdToken();
+      const answer = idToken ? await ownerSendPasswordLink(idToken, d.email) : { ok: false, message: 'Sign in again, then try.' };
+      window.alert(answer.ok ? `Sent to ${d.email}.` : (answer.message || 'That did not reach the Hub. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (!isOwner) {
     // Defense in depth: DirectorApp already hides the nav entry that opens
@@ -302,6 +342,36 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                     </>
                   )}
                 </div>
+                {!__ORG_PERSONNEL__ && d.staffPassword && d.passwordSet && (
+                  <div className="dir-ens-sub">
+                    Has a password
+                    {!isSelf && (
+                      <>
+                        {' · '}
+                        <button
+                          type="button"
+                          className="dir-tie-reset"
+                          disabled={busy}
+                          onClick={() => handleRemovePassword(d)}
+                        >
+                          Remove password
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {PASSWORD_SIGN_IN && (
+                  <div className="dir-ens-sub">
+                    <button
+                      type="button"
+                      className="dir-tie-reset"
+                      disabled={busy}
+                      onClick={() => handleSendPasswordLink(d)}
+                    >
+                      Email them a password link
+                    </button>
+                  </div>
+                )}
               </div>
               {confirmRemove === d.email ? (__ORG_PERSONNEL__ ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, maxWidth: 260 }}>
@@ -603,7 +673,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
       <div className="dir-page-body">
         {!director && (
           <div className="dir-field">
-            <label className="dir-label">Google sign-in email</label>
+            <label className="dir-label">{PASSWORD_SIGN_IN ? 'Sign-in email' : 'Google sign-in email'}</label>
             <input className="dir-input" type="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
           </div>
         )}

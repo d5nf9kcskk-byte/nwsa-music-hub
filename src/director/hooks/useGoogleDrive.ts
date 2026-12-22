@@ -1,9 +1,43 @@
 import { useState, useCallback } from 'react';
-import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  signInWithPopup, GoogleAuthProvider, getAuth, initializeAuth, inMemoryPersistence,
+  browserPopupRedirectResolver, signOut,
+} from 'firebase/auth';
+import type { Auth } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
+import { drivePopupApart, putBackSignIns } from '../driveSignIn';
 import { ORG } from '../../org';
 
 declare const __ORG_PERSONNEL__: boolean;
+
+/**
+ * Where the Drive pop-up signs in (#password-sign-in).
+ *
+ * The pop-up is a Google SIGN-IN that also asks for Drive access. On the
+ * Hub's own sign-in, picking a Google account there makes that account the
+ * signed-in one. For someone the Hub knows by Google that is the same
+ * person, and it is left exactly as it always was. For someone it knows by
+ * password alone, it would swap them out for whatever Google account they
+ * picked, usually one that is not on the Directors list, mid-edit.
+ *
+ * So those people get the pop-up on a second, throwaway sign-in that lives
+ * in memory only: it hands back the Drive token, anything it did to the
+ * accounts is put back (driveSignIn.ts), it is signed out again, and the Hub's
+ * own sign-in never changes. Everything here is synchronous on
+ * purpose: nothing may be awaited before the pop-up opens.
+ */
+const DRIVE_APP = 'drive-connect';
+function popupAuthFor(main: Auth): Auth {
+  // A personnel org's staff sign in with Google only, so there it is always the old path.
+  if (__ORG_PERSONNEL__ || !drivePopupApart(main.currentUser)) return main;
+  const existing = getApps().find(a => a.name === DRIVE_APP);
+  if (existing) return getAuth(existing);
+  return initializeAuth(initializeApp(main.app.options, DRIVE_APP), {
+    persistence: inMemoryPersistence,
+    popupRedirectResolver: browserPopupRedirectResolver,
+  });
+}
 
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 // ponytail: hardcoded NWSA fallback until we know the Firebase SA
@@ -50,8 +84,14 @@ export function useGoogleDrive() {
     provider.addScope(DRIVE_FILE_SCOPE);
     let token: string | null = null;
     try {
-      const result = await signInWithPopup(auth, provider);
+      const hubUid = auth.currentUser.uid;
+      const popupAuth = popupAuthFor(auth);
+      const result = await signInWithPopup(popupAuth, provider);
       token = GoogleAuthProvider.credentialFromResult(result)?.accessToken ?? null;
+      // The throwaway sign-in has done its job; the token is what we keep.
+      if (popupAuth !== auth) {
+        void putBackSignIns(result, hubUid).catch(() => {}).then(() => signOut(popupAuth)).catch(() => {});
+      }
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
