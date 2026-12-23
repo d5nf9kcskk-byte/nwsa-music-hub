@@ -54,7 +54,10 @@ Both fixed here; the rules that keep them fixed:
   on the All-Ensembles tab. What differs per surface is class names and icon
   sizes, and that lives in the `RAIL` / `DRAWER` skins — **never a class name
   written into the markup**, which would hand one surface the other's styling
-  with nobody able to see it. Library is always expanded on BOTH surfaces
+  with nobody able to see it. Since Dec 2026 the school's whole menu is one
+  component, `quiet/DirMenu.tsx`, with People, Library, Groups and Setup as
+  folds (#quiet-pages); what follows about Library is the personnel builds'.
+  Library is always expanded on BOTH surfaces
   (Oct 2026): the rail used to fold it shut while the phone kept it open, and
   a director moving between iPad and phone had to relearn where every
   Library screen lived. Same list, same order, same open/closed state — the

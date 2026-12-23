@@ -81,3 +81,15 @@
 .dir-setup-row p.dir-setup-said { color: var(--dir-text); }
 .dir-setup-row p.dir-setup-error { color: var(--dir-danger); }
 .dir-setup-done { font-size: 14px; font-weight: 700; color: var(--dir-text-muted); }
+
+/* ── The menu's folds (DirMenu) ── */
+:is(.dir-rail, .dir-menu-panel) .dir-fold { flex: none; }
+:is(.dir-rail, .dir-menu-panel) .dir-fold-head { padding: 12px; color: inherit; font-size: 14.5px; font-weight: 600; }
+.dir-menu-panel .dir-fold-head { padding: 15px 14px; font-size: 16px; color: var(--dir-text); }
+:is(.dir-rail, .dir-menu-panel) .dir-fold-body { padding: 0 0 6px 12px; }
+/* Closed on the page you are on: the title is lit, as its row would be. */
+.dir-fold:not([open]) > .dir-fold-head[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 9px; }
+.dir-fold-head > .dir-nav-badge { float: right; }
+/* Each row inside shows its own count once the fold is open. */
+.dir-fold[open] > .dir-fold-head > .dir-nav-badge { display: none; }
+@media (hover: hover) { :is(.dir-rail, .dir-menu-panel) .dir-fold-head:not([aria-current]):hover { background: var(--dir-bg); border-radius: 9px; } }

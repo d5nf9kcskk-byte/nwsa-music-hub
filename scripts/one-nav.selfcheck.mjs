@@ -151,6 +151,104 @@ assert(
   + '  them silently gets the other\'s styling. Put it in the two skins instead.',
 );
 
+// The school's whole menu is ONE component, src/director/quiet/DirMenu.tsx
+// (#quiet-pages): seven rows, then People, Library, Groups and Setup as folds.
+// The rail and the phone menu each draw it once, so a row cannot be in one and
+// not in the other. What is left to pin is that nobody writes a row beside it,
+// that every page is still in it, and what may never be folded away.
+const menu = readFileSync(new URL('../src/director/quiet/DirMenu.tsx', import.meta.url), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+const menuUses = [...shell.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/<DirMenu\b[\s\S]*?\/>\}?\n/g)].map(m => m[0]);
+assert(
+  menuUses.length === 2 && menuUses.every(u => u.includes('{...menu}')) && menuUses.filter(u => /\brail\b/.test(u)).length === 1,
+  'the rail and the phone menu must each draw <DirMenu {...menu}> once, from the same list (DirectorApp.tsx)',
+);
+// Drawn, not only written down somewhere: each line below is in the menu once.
+// A row added, moved or put behind a condition changes this list on purpose.
+const DRAWN = [
+  '{top.map(i => page(i))}',
+  '{folds.map(f => fold(f.head, f.items.map(i => i.id), f.items.map(i => page(i, hint(i.id)))))}',
+  "{fold('Groups', ['ensembles', 'classes', 'college', 'ensembleHub'], groups.map(g => (",
+  '<DirNavGroup key={g.key} group={g} rail={rail} tab={tab} activeEnsembleId={ensembleId} go={go} />',
+  "{fold('Setup', ['setup', 'directors'], <>",
+  "{page({ id: 'setup', label: 'Setup and tools', Icon: Wrench }, hint('setup'))}",
+  "{owner && page({ id: 'directors', label: 'Directors', Icon: ShieldCheck }, hint('directors'))}",
+  "{row('QR Kit', QrCode, onQr)}",
+  "{row('Start guide (all audiences)', HelpCircle, () => visit('/start?staff=1'))}",
+  '<a className={cls} href={DIRECTOR_FEEDBACK_FORM_URL} target="_blank" rel="noreferrer" onClick={onLeave}>',
+  '<MessageSquarePlus size={size} /> Suggest a change',
+  '<InstallAppButton rail={rail} />',
+  '<AppVersionRow rail={rail} />',
+  "{owner && row('Chaperone view', Bus, onChaperone)}",
+  '{owner && <Hub2PreviewToggle rail={rail} />}',
+  "{row('View public site', ExternalLink, () => visit('/'))}",
+  '<PushAlertsButton rail={rail} onOpen={onAlerts} />',
+];
+const drawn = menu.slice(menu.lastIndexOf('return (')).split('\n').map(l => l.trim())
+  .filter(l => l && !/^(return \(|\);|<>|<\/>|<\/a>|\}|<\/>\)\}|\)\)\)\})$/.test(l));
+assert(
+  drawn.join('\n') === DRAWN.join('\n'),
+  'DirMenu.tsx no longer draws exactly the rows listed here. If you meant it, change the list in this file too. First difference:\n    '
+    + (drawn.find((l, i) => l !== DRAWN[i]) ?? `missing ${DRAWN[drawn.length]}`),
+);
+// Its lists: Who's Out is the school's row under People and AISO's own on top.
+const WHOS = `[{ id: 'whosOut' as const, label: "Who's Out", Icon: UserX }]`;
+for (const [line, why] of [
+  [`...(__ORG_PERSONNEL__ ? ${WHOS} : []),`, "Who's Out on top is AISO's alone; the school keeps seven rows"],
+  [`...(__ORG_PERSONNEL__ ? [] : ${WHOS}),`, "Who's Out is the school's first row under People"],
+  ['    : navGroups(showMyLessons);', 'My Lessons is added for a director who also teaches'],
+  ["items.splice(lessonsIdx + 1, 0, { id: 'myLessons', label: 'My Lessons', Icon: GraduationCap });", 'My Lessons sits under All Lessons'],
+  ['top: NAV_TOP, folds: shellNavGroups, groups: groupAccordions, tab,', 'the menu is given the whole of each list'],
+]) assert(shell.split(line).length === 2, `DirectorApp.tsx: expected this once, ${line.trim()} (${why})`);
+assert(
+  /const rows = \(\s*<>\s*<button\s+className=\{`\$\{skin\.item\} \$\{tab === all\.tab/.test(groupSrc)
+    && groupSrc.includes("<Fold title={label} current={headActive} startOpen={group.key === 'ensembles'} open={headActive && `${tab}|${activeEnsembleId ?? ''}`}>{rows}</Fold>"),
+  'DirNavGroup.tsx: a group opens with its "All ..." row, and its fold opens for the page you are on',
+);
+const quietCss = readFileSync(new URL('../src/director/quiet/quiet.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+assert(
+  [...quietCss.matchAll(/([^{}]*\.dir-nav-badge[^{}]*)\{[^}]*(?:display: none|visibility|opacity)/g)].map(m => m[1].trim()).join() === '.dir-fold[open] > .dir-fold-head > .dir-nav-badge',
+  'quiet.css: a fold hides its count only while it is open',
+);
+for (const label of ['View public site', 'Start guide', 'Suggest a change', 'Setup and tools</', 'Chaperone view', 'PushAlertsButton']) {
+  assert(!shell.includes(label), `DirectorApp.tsx writes "${label}" itself. A menu row belongs in DirMenu.tsx, where both menus get it.`);
+  assert(menu.includes(label.replace('</', '')), `"${label.replace('</', '')}" is in neither menu any more (DirMenu.tsx).`);
+}
+// Every page the school can open has a row. Two are reached another way: a
+// group's own page (its row is the group) and My Lessons (only for a director
+// who also teaches, added by navGroups).
+const listOf = (from, to) => {
+  const a = shell.indexOf(from);
+  assert(a !== -1, `could not find \`${from}\` in DirectorApp.tsx`);
+  return shell.slice(a, shell.indexOf(to, a));
+};
+const topRows = [...listOf('const NAV_TOP: NavItem[] = [', '\n];').matchAll(/^ {2}\{ id: '(\w+)'/gm)].map(m => m[1]);
+assert(
+  topRows.join() === 'today,roll,requests,schedule,scheduleChanges,scheduleSwap,rotations',
+  `the menu opens with seven rows, in this order: Today, Take Roll, Requests, Calendar, Move a Student, Change a Day, Rotations. Found: ${topRows.join(', ')}`,
+);
+const inMenu = new Set([
+  ...topRows,
+  ...[...listOf('const NAV_GROUPS:', '\n];').matchAll(/\bid: '(\w+)'/g)].map(m => m[1]),
+  ...[...listOf('const groupAccordions:', '\n  ];').matchAll(/all: \{ tab: '(\w+)'/g)].map(m => m[1]),
+  ...[...menu.matchAll(/page\(\{ id: '(\w+)'/g)].map(m => m[1]),
+  'ensembleHub', 'myLessons',
+]);
+assert(shell.includes("{ id: 'myLessons', label: 'My Lessons'"), 'My Lessons has no row for a director who also teaches');
+const pages = [...listOf('const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [', '];').matchAll(/'(\w+)'/g)].map(m => m[1]);
+const lost = pages.filter(p => !inMenu.has(p));
+assert(pages.length > 25 && lost.length === 0, `no menu row opens: ${lost.join(', ')} (of ${pages.length} pages)`);
+// The four folds. Each one adds up the counts inside it and opens for the page
+// you are on; Phone alerts is outside them, since it also turns alerts off.
+assert(
+  /current=\{holds\.includes\(tab\)\} open=\{holds\.includes\(tab\) && here\} badge=\{badge\(holds\.reduce\(\(n, id\) => n \+ count\(id\), 0\)\)\}/.test(menu),
+  'a menu fold opens for the page you are on, and shows the sum of the counts inside it while it is closed',
+);
+assert(
+  /<\/>\)\}\s*\{row\('View public site'/.test(menu),
+  'View public site and Phone alerts come after the folds, never inside one',
+);
+
 // One orchestra (personnel orgs): no Ensembles list of one, but the screen
 // keeps a plain row in Library on both surfaces (the one shellNavGroups list
 // they both map), so a second orchestra can still be added. Folds away in the
@@ -171,5 +269,5 @@ assert(
 
 console.log(
   `one-nav self-check OK — public nav: ${inDrawer.size} labels identical in both navs;`
-  + ' director nav: one renderer, two skins',
+  + ` director nav: one menu, ${pages.length} pages, all reachable`,
 );
