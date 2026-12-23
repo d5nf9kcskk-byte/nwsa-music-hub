@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pins the staff side's quiet pages (#quiet-pages, .claude/rules/quiet-pages.md).
+ * Pins the quiet pages, staff side and public side (#quiet-pages, .claude/rules/quiet-pages.md).
  *
  * A page gets loud one button and one paragraph at a time, and no one of them
  * looks wrong in a diff. So the parts and the promises are pinned here as
@@ -206,10 +206,68 @@ check(/await seedExtraSchedule\(\)/.test(setup) && /warn="Write every choir rehe
 check(/@media \(min-width: 1024px\) \{[\s\S]*?\.dir-app > \.dir-classroom-tabs \{ grid-row: 2 \/ 4; grid-column: 1;/.test(css),
   'quiet.css: a small shell\'s tabs need their own grid row at 1024px and up, or they push the header down.');
 
+// ── 5b. The public side: Home, a student's page and the menu ──
+const PUB = 'src/public';
+const pubFold = code(`${PUB}/components/PubFold.tsx`);
+const pubCss = read(`${PUB}/quietPublic.css`).replace(/\/\*[\s\S]*?\*\//g, '');
+check(/<details ref=\{ref\} id=\{id\} className="pub-fold"/.test(pubFold) && !/\.open = false|<details[^>]*\sopen=/.test(pubFold) && pubFold.includes('<div className="pub-fold-body">{children}</div>'),
+  'PubFold.tsx: the browser\'s own <details>, its children always mounted, and only a person closes it.');
+check(pubFold.includes('if (hash !== `#${id}` || !ref.current) return;\n    ref.current.open = true;'),
+  'PubFold.tsx: a link to `#id` opens the fold. Next due, Ask and the check-in page link to things inside one.');
+check(!/transition|animation|@keyframes|view-transition/.test(pubCss), 'quietPublic.css: no motion. A fold opens at once.');
+check(/\.pub-fold-head \{[^}]*display: list-item;[^}]*list-style: disclosure-closed inside;[^}]*min-height: 44px;/.test(pubCss),
+  'quietPublic.css: the fold\'s arrow is the browser\'s own, on the left, and the row is 44px tall.');
+
+const PUB_NEVER = /<(CheckinStrip|SignupAlert|PubAnnouncements|StatusStrips|AlertGroupSections|ConcertDayBanner|FamilyAlertsButton|HomeNow|NowNext|NextDue)\b|pub-alert-banner|sched\.notYou|role="alert"|pub-next-concert/;
+const pubScreens = readdirSync(join(ROOT, PUB), { recursive: true })
+  .map(String).filter(f => f.endsWith('.tsx') && !f.endsWith('PubFold.tsx')).map(f => `${PUB}/${f}`);
+/** Each fold on a page: its id, its opening tag and what is inside it. */
+const pubFolds = s => [...s.matchAll(/\n( *)(?:\{[^\n]*)?<PubFold\b([\s\S]*?)<\/PubFold>/g)].map(m => m[2]);
+const ids = {};
+for (const f of pubScreens) {
+  const s = code(f);
+  const folds = pubFolds(s);
+  check(s.split('<PubFold').length - 1 === folds.length, `${f}: a <PubFold> this check cannot read.`);
+  for (const inside of folds) {
+    const hit = inside.match(PUB_NEVER);
+    check(!hit, `${f}: ${hit?.[0]} is inside a fold. It has to stay in sight.`);
+    check(/^\s*id=("[^"]+"|\{\w+\})/.test(inside) && /\ssays=\{/.test(inside), `${f}: a fold needs an id and \`says\`, the first thing inside it.`);
+    (ids[f] ??= []).push(inside.match(/id=(?:"([^"]+)"|\{(\w+)\})/)?.slice(1).find(Boolean));
+  }
+}
+const home = code(`${PUB}/PublicHome.tsx`);
+const mine = code(`${PUB}/PublicSchedule.tsx`);
+check(ids[`${PUB}/PublicHome.tsx`]?.join() === 'coming-up,groups,more', 'PublicHome.tsx: three folds, in this order: Coming up, Ensembles and classes, More.');
+check(ids[`${PUB}/PublicSchedule.tsx`]?.join() === 'lessons,ASSIGNMENTS_ANCHOR,parts,coming-up,concerts,more',
+  'PublicSchedule.tsx: the folds are Lessons, Assignments, Practice and parts, Coming up, Concert count, More.');
+// What each page moved into a fold is still drawn there, once.
+for (const [f, s, parts] of [
+  ['PublicHome.tsx', home, ['{todayList}', '{comingUp}', '{groupLinks}', '{quickLinks}', 'to="/ensembles"', 'to="/classes"', 'to="/college"']],
+  ['PublicSchedule.tsx', mine, ['<LessonTimes lessons={lessonsUpcoming}', '<AssignmentCard', '<PracticeCard', '{myParts.map(', "'calendar' : 'list'", '<PubSelect', '<StudentMonth', '<ConcertTally', '<PlannedAbsenceButton', '<SubscribeButton']],
+]) for (const p of parts) check(pubFolds(s).filter(x => x.includes(p)).length === 1, `${f}: ${p} should be inside exactly one fold.`);
+const order = (s, ...parts) => { const at = parts.map(p => s.lastIndexOf(p)); return at.every((x, i) => x > (i ? at[i - 1] : 0)); };
+check(order(home, '<PubAnnouncements', '<AskField', '<SignupAlert', '<HomeNow', '<FamilyAlertsButton', '<Link to={nextConcert ?', '<PubFold'),
+  'PublicHome.tsx: announcements, Ask, forms owed, the Now card, phone alerts, the next concert, then the folds.');
+check(order(mine, 'sched.notYou', '<PubAnnouncements', '<CheckinStrip', '<SignupAlert', '<NowNext', '<NextDue', '{todayItems.map(', "title: t('sched.changes')", '{myTimes.map(', '<PubFold id="more"'),
+  'PublicSchedule.tsx: the name and "Not you?", announcements, check-in, forms owed, now and next, today, changes ahead, booked times, then the folds.');
+// Home may not read the whole roster for one student's card (spec 3.6).
+const homeNow = code(`${PUB}/components/HomeNow.tsx`);
+for (const [f, s] of [['PublicHome.tsx', home], ['HomeNow.tsx', homeNow]]) {
+  check(!/useStudentsPublic|usePublicOverrides|useStudents\b|useLessons\b/.test(s), `${f}: a Home visit reads one student's record and their own pull-outs, never the whole roster.`);
+}
+check(homeNow.includes('useOneStudent(') && homeNow.includes('studentDay('), 'HomeNow.tsx: the answer comes from studentDay(), as on the student\'s own page.');
+check(/__ORG_PERSONNEL__ \? \(\s*<>\s*\{todayList\}[\s\S]*?\{quickLinks\}\s*\{comingUp\}\s*\{groupLinks\}\s*<\/>\s*\) : \(/.test(home),
+  'PublicHome.tsx: a personnel build keeps its own order, with nothing folded.');
+// Everything that links to a part of a student's page links to a fold that is there.
+const anchors = [...code('src/shared/ask/answer.ts').match(/student: \([^\n]*/)[0].matchAll(/'([\w-]+)'/g)].map(m => m[1]);
+check(anchors.length === 3 && anchors.every(a => ids[`${PUB}/PublicSchedule.tsx`].includes(a)), `answer.ts: Ask links to a fold the student's page does not have (${anchors.join(', ')}).`);
+check(code(`${PUB}/PublicCheckin.tsx`).includes('/student/${student.id}#concerts') && code(`${PUB}/components/NextDue.tsx`).includes('hash: ASSIGNMENTS_ANCHOR'),
+  'The check-in page and Next due link to the fold, so what they name is open when the page is.');
+
 // ── 6. The school's alone ──
 const vite = read('vite.config.ts');
-check(/ORG\.features\.personnel \? \[[^\]]*quietPages\(\)/.test(vite) && vite.includes("id.endsWith('/src/director/quiet/quiet.css') ? '' : null"),
-  'vite.config.ts: a personnel build reads quiet.css as an empty file.');
+check(/ORG\.features\.personnel \? \[[^\]]*quietPages\(\)/.test(vite) && vite.includes("/\\/src\\/(director\\/quiet\\/quiet|public\\/quietPublic)\\.css$/.test(id) ? '' : null"),
+  'vite.config.ts: a personnel build reads quiet.css and quietPublic.css as empty files.');
 
 if (failures.length) {
   console.error(`quiet-pages self-check FAILED:\n- ${failures.join('\n- ')}`);

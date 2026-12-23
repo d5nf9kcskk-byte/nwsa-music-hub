@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, where } from 'firebase/firestore';
 import { db } from '../../director/firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import type { Student, RosterOverride } from '../../director/types';
@@ -73,3 +73,49 @@ export function usePublicOverrides() {
   // Fixtures are derived, not set in the effect (see useSeatingCharts).
   return { overrides: !db && FIXTURES_ON && PUBLIC_STUDENT_INFO ? FIXTURE_ROSTER_OVERRIDES : overrides, loading };
 }
+
+/**
+ * One saved student: their own public record and the pull-outs filed for them
+ * (#quiet-pages). Two small reads, so a visit to Home never loads the whole
+ * roster. `studentDay()` gives the same answer from these as from everyone's
+ * (#student-day). `student` stays undefined when the record is gone or could
+ * not be read, and `loading` until the server itself has answered: with no
+ * signal the empty answer is only this device's, and it proves nothing.
+ */
+export function useOneStudent(id: string) {
+  const [student, setStudent] = useState<Student>();
+  const [overrides, setOverrides] = useState<RosterOverride[]>();
+  const [failed, setFailed] = useState(false);
+  const enabled = PUBLIC_STUDENT_INFO && !!db;
+
+  useEffect(() => {
+    if (!enabled || !db) return;
+    const fail = (source: string) => () => { noteLoadError(source); setFailed(true); };
+    const fromServer = { includeMetadataChanges: true };
+    const stop = [
+      onSnapshot(doc(db, 'studentsPublic', id), fromServer, snap => {
+        if (!snap.exists()) { if (!snap.metadata.fromCache) setFailed(true); return; }
+        const data = snap.data();
+        noteLoadOk('studentsPublic');
+        setStudent({ id: snap.id, ...data, status: data.status ?? 'Active' } as Student);
+      }, fail('studentsPublic')),
+      onSnapshot(query(collection(db, 'rosterOverridesPublic'), where('studentId', '==', id)), fromServer, snap => {
+        if (snap.empty && snap.metadata.fromCache) return;
+        noteLoadOk('rosterOverridesPublic');
+        setOverrides(snap.docs.map(d => ({ id: d.id, ...d.data() } as RosterOverride)));
+      }, fail('rosterOverridesPublic')),
+    ];
+    return () => stop.forEach(f => f());
+  }, [enabled, id]);
+
+  if (!enabled) {
+    const show = FIXTURES_ON && PUBLIC_STUDENT_INFO;
+    return {
+      student: show ? FIXTURE_STUDENTS.find(s => s.id === id) : undefined,
+      overrides: show ? FIXTURE_ROSTER_OVERRIDES : NO_OVERRIDES,
+      loading: false,
+    };
+  }
+  return { student: failed ? undefined : student, overrides: overrides ?? NO_OVERRIDES, loading: !failed && (!student || !overrides) };
+}
+const NO_OVERRIDES: RosterOverride[] = [];

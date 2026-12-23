@@ -409,7 +409,7 @@ function quietPages(): Plugin {
   return {
     name: 'quiet-pages-school-only',
     enforce: 'pre',
-    load: id => (id.endsWith('/src/director/quiet/quiet.css') ? '' : null),
+    load: id => (/\/src\/(director\/quiet\/quiet|public\/quietPublic)\.css$/.test(id) ? '' : null),
   };
 }
 

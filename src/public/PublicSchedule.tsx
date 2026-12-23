@@ -39,7 +39,13 @@ import { t, useLang, getLang } from '../shared/i18n';
 import { dailyPun, instrumentQuip, say, yesThatsYouLine } from '../shared/whimsy';
 import { useEggCheer, useTapN } from '../shared/useEggCheer';
 import { NoteBurst } from '../shared/NoteBurst';
-import { fmtDayHeader, fmtMonthYear, weekdayInitials } from '../shared/dates';
+import { fmtDayHeader, fmtMonthYear, fmtShortDate, formatLang, weekdayInitials } from '../shared/dates';
+import { changeNoteFor } from '../shared/changeNoteEs';
+import { AlertGroupSections } from '../shared/AlertGroupSections';
+import type { PublicLesson } from '../shared/publicLesson';
+import { publicMoreLabels } from './alertGroupTitle';
+import { eventLabel } from './eventLabel';
+import { PubFold } from './components/PubFold';
 import type { CalendarEvent } from '../director/types';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { linkAttrs } from '../shared/richTextParse';
@@ -177,6 +183,21 @@ export function PublicSchedule() {
     return result;
   }, [student, mySchedule, pieces, myPiecesByEvent]);
 
+  // What is off or changed after today, soonest first. Today's own cards say it.
+  const changes = [
+    ...mySchedule.filter(x => x.event.date > today && (x.event.status === 'Cancelled' || x.event.changeNote)).map(({ event: e }) => ({
+      key: e.id, date: e.date, off: e.status === 'Cancelled', to: `/event/${e.id}`,
+      name: eventLabel(e, ensembleMap), when: eventWhen(e),
+      what: e.status === 'Cancelled' ? t('alert.cancelled') : changeNoteFor(e, formatLang()),
+    })),
+    ...lessonsUpcoming.filter(l => l.status === 'Cancelled').map(l => ({
+      key: l.id, date: l.date!, off: true, to: '#lessons',
+      name: t('sched.lesson'), when: lessonWhen(l), what: t('alert.cancelled'),
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const nextLesson = lessonsUpcoming.find(l => l.status !== 'Cancelled');
+  const nextUp = mySchedule.find(x => x.event.date > today && x.event.status !== 'Cancelled');
+
   if (!PUBLIC_STUDENT_INFO) {
     return (
       <div className="pub-page">
@@ -245,11 +266,10 @@ export function PublicSchedule() {
       <SignupAlert student={student} />
 
       {/* Order (#clear-cards, iPhone check 2026-10-27): after the
-          announcements, what this page is FOR. Today and what's next, then
-          this student's practice, times and work, then the full schedule;
-          the tools (subscribe, report an absence, concert count) sit below
-          the day instead of above it. */}
-      <NowNext items={mySchedule} />
+          announcements, what this page is FOR: now, next and today, in the
+          open. The rest folds, with the tools (concert count, report an
+          absence, subscribe) last (#quiet-pages). */}
+      <NowNext day={day} slots={myTimes} ensembleMap={ensembleMap} />
       <NextDue items={myAssignments} today={today} />
 
       {/* Hidden delight (#easter-eggs): a line for your own instrument, one a day. */}
@@ -292,11 +312,24 @@ export function PublicSchedule() {
         </>
       )}
 
-      {/* Personal calendar feed — the one subscription that follows THIS student. */}
-      <SubscribeButton studentId={student.id} label={t('sched.subscribeMine', { name: firstName(student.name) })} />
-      <PlannedAbsenceButton student={student} />
-
-      <PracticeCard student={student} schedule={mySchedule} piecesById={piecesById} assignments={myAssignments} charts={charts} />
+      {/* A change further ahead stays in sight. Its row is also inside Coming up
+          or Your lessons, and those are folded (#quiet-pages). */}
+      {changes.length > 0 && (
+        <div className={`pub-alert-banner pub-changes ${changes.some(c => c.off) ? '' : 'changed'}`}>
+          <AlertGroupSections
+            groups={[{ key: 'mine', title: t('sched.changes'), items: changes }]}
+            headingClassName="pub-alert-title"
+            sectionClassName="pub-alert-group pub-alert-group-in-banner"
+            labels={publicMoreLabels()}
+            renderItem={c => (
+              <Link key={c.key} to={c.to} className="pub-alert-row">
+                <span><strong>{c.name}</strong> · {c.when} · {c.what}</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+          />
+        </div>
+      )}
 
       {myTimes.length > 0 && (
         <>
@@ -323,100 +356,120 @@ export function PublicSchedule() {
         </>
       )}
 
-      {/* Private-lesson times (#applied). Above assignments on purpose: this
-          is a place to be at a time, and the student has to plan around it. */}
-      <LessonTimes lessons={lessonsUpcoming} studentName={student.name} heading />
+      {/* Folded, each saying its first item (#quiet-pages). A link to `#lessons`,
+          `#your-assignments`, `#concerts` or `#more` opens that fold. */}
+      {lessonsUpcoming.length > 0 && (
+        <PubFold id="lessons" title={t('sched.yourLessons')} says={nextLesson && lessonWhen(nextLesson)}>
+          <LessonTimes lessons={lessonsUpcoming} studentName={student.name} />
+        </PubFold>
+      )}
 
       {myAssignments.length > 0 && (
-        <>
-          <h2 id={ASSIGNMENTS_ANCHOR} className="pub-section-title pub-assign-anchor">{t('sched.yourAssignments')}</h2>
+        <PubFold id={ASSIGNMENTS_ANCHOR} title={t('sched.yourAssignments')} says={`${myAssignments[0].title}, ${fmtShortDate(myAssignments[0].dueDate)}`}>
           {/* Summary only — the exam form, the music, and the recorder are
               all on the assignment's own page now, so this row no longer
               nests a link inside a link. */}
           {myAssignments.map(a => (
             <AssignmentCard key={a.id} assignment={a} ensembles={ensembles} />
           ))}
-        </>
+        </PubFold>
       )}
+
+      {/* Draws nothing at all when neither part has anything (quietPublic.css). */}
+      <PubFold id="parts" title={t('sched.practiceParts')} says={myParts[0]?.piece.title ?? mySchedule.flatMap(x => x.pieces)[0]?.title}>
+        <PracticeCard student={student} schedule={mySchedule} piecesById={piecesById} assignments={myAssignments} charts={charts} />
+        {myParts.length > 0 && (
+          <>
+            <h3 className="pub-section-title">{t('sched.yourParts')}</h3>
+            <div className="pub-card">
+              {myParts.map(({ piece, partUrl, eventTitles }) => (
+                <div key={piece.id} className="pub-mypart-row">
+                  <div className="pub-mypart-info">
+                    <Link to={`/piece/${piece.id}`} className="pub-mypart-title">{piece.title}</Link>
+                    {eventTitles.length > 0 && (
+                      <div className="pub-mypart-events">{eventTitles.join(', ')}</div>
+                    )}
+                  </div>
+                  <a className="pub-mypart-btn" {...linkAttrs(partUrl)}>
+                    {t('sched.part')} <ExternalLink size={12} />
+                  </a>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </PubFold>
+
+      <PubFold id="coming-up" title={t('home.comingUp')} says={nextUp ? `${eventLabel(nextUp.event, ensembleMap)}, ${eventWhen(nextUp.event)}` : t('cal.noUpcomingMine')}>
+        <div className="pub-section-row">
+          <button
+            className="pub-view-toggle"
+            onClick={() => setView(v => v === 'list' ? 'calendar' : 'list')}
+          >
+            {view === 'list'
+              ? <><Grid3x3 size={13} /> {t('cal.calendarView')}</>
+              : <><LayoutList size={13} /> {t('cal.listView')}</>}
+          </button>
+        </div>
+
+        {/* Type filter — a compact dropdown; resets to All every visit so nothing stays hidden */}
+        <div className="pub-filter-selects">
+          <PubSelect
+            value={filter}
+            onChange={v => setFilter(v as TypeFilter)}
+            ariaLabel={t('cal.filterByType')}
+            options={FILTERS.map(f => ({ value: f.key, label: t(f.labelKey) }))}
+          />
+        </div>
+
+        {view === 'calendar' ? (
+          <StudentMonth
+            items={mySchedule.filter(x => matchesFilter(x.event, filter))}
+            assignments={myAssignments}
+            ensembleMap={ensembleMap}
+            piecesById={piecesById}
+            studentInstrument={student.instrument}
+            myPiecesByEvent={myPiecesByEvent}
+            onMonth={ensureMonth}
+          />
+        ) : upcomingItems.length === 0 ? (
+          <div className="pub-muted">
+            {filter === 'all' ? t('cal.noUpcomingMine') : t('cal.noneInCategory')}
+          </div>
+        ) : (
+          <>
+            {(showAllUpcoming ? upcomingItems : upcomingItems.slice(0, 20)).map(({ event: e, exp }) => (
+              <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} studentInstrument={student.instrument} ensembleIds={exp.ensembleIds} isSub={exp.isSub} attendanceOnly={exp.attendanceOnly} onlyPieceIds={myPiecesByEvent[e.id]} showDate showNotes />
+            ))}
+            {!showAllUpcoming && upcomingItems.length > 20 && (
+              <button className="pub-view-toggle" style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAllUpcoming(true)}>
+                {t('cal.showAllUpcoming', { count: upcomingItems.length })}
+              </button>
+            )}
+          </>
+        )}
+      </PubFold>
 
       {/* Their own concert count (#concert-checkin). Asks for the school email
           they check in with — attendance is staff-only data, so this page must
           not become a way to read a classmate's record. */}
-      <ConcertTally student={student} />
+      <PubFold id="concerts" title={t('sched.concertCount')} says={t('sched.concertCountSays')}>
+        <ConcertTally student={student} />
+      </PubFold>
 
-      <div className="pub-section-row">
-        <h2 className="pub-section-title">{t('sched.yourSchedule')}</h2>
-        <button
-          className="pub-view-toggle"
-          onClick={() => setView(v => v === 'list' ? 'calendar' : 'list')}
-        >
-          {view === 'list'
-            ? <><Grid3x3 size={13} /> {t('cal.calendarView')}</>
-            : <><LayoutList size={13} /> {t('cal.listView')}</>}
-        </button>
-      </div>
+      <PubFold id="more" title={t('nav.more')} says={t('sched.moreSays')}>
+        <PlannedAbsenceButton student={student} />
+        {/* Personal calendar feed — the one subscription that follows THIS student. */}
+        <SubscribeButton studentId={student.id} label={t('sched.subscribeMine', { name: firstName(student.name) })} />
+      </PubFold>
 
-      {/* Type filter — a compact dropdown; resets to All every visit so nothing stays hidden */}
-      <div className="pub-filter-selects">
-        <PubSelect
-          value={filter}
-          onChange={v => setFilter(v as TypeFilter)}
-          ariaLabel={t('cal.filterByType')}
-          options={FILTERS.map(f => ({ value: f.key, label: t(f.labelKey) }))}
-        />
-      </div>
-
-      {view === 'calendar' ? (
-        <StudentMonth
-          items={mySchedule.filter(x => matchesFilter(x.event, filter))}
-          assignments={myAssignments}
-          ensembleMap={ensembleMap}
-          piecesById={piecesById}
-          studentInstrument={student.instrument}
-          myPiecesByEvent={myPiecesByEvent}
-          onMonth={ensureMonth}
-        />
-      ) : upcomingItems.length === 0 ? (
-        <div className="pub-muted">
-          {filter === 'all' ? t('cal.noUpcomingMine') : t('cal.noneInCategory')}
-        </div>
-      ) : (
-        <>
-          {(showAllUpcoming ? upcomingItems : upcomingItems.slice(0, 20)).map(({ event: e, exp }) => (
-            <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} studentInstrument={student.instrument} ensembleIds={exp.ensembleIds} isSub={exp.isSub} attendanceOnly={exp.attendanceOnly} onlyPieceIds={myPiecesByEvent[e.id]} showDate showNotes />
-          ))}
-          {!showAllUpcoming && upcomingItems.length > 20 && (
-            <button className="pub-view-toggle" style={{ width: '100%', justifyContent: 'center' }} onClick={() => setShowAllUpcoming(true)}>
-              {t('cal.showAllUpcoming', { count: upcomingItems.length })}
-            </button>
-          )}
-        </>
-      )}
-
-      {myParts.length > 0 && (
-        <>
-          <h2 className="pub-section-title">{t('sched.yourParts')}</h2>
-          <div className="pub-card">
-            {myParts.map(({ piece, partUrl, eventTitles }) => (
-              <div key={piece.id} className="pub-mypart-row">
-                <div className="pub-mypart-info">
-                  <Link to={`/piece/${piece.id}`} className="pub-mypart-title">{piece.title}</Link>
-                  {eventTitles.length > 0 && (
-                    <div className="pub-mypart-events">{eventTitles.join(', ')}</div>
-                  )}
-                </div>
-                <a className="pub-mypart-btn" {...linkAttrs(partUrl)}>
-                  {t('sched.part')} <ExternalLink size={12} />
-                </a>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
       <NoteBurst cheer={cheer} />
     </div>
   );
 }
+
+const eventWhen = (e: CalendarEvent) => [fmtShortDate(e.date), formatTime(e.startTime)].filter(Boolean).join(', ');
+const lessonWhen = (l: PublicLesson) => [fmtShortDate(l.date!), formatTime(l.startTime)].filter(Boolean).join(', ');
 
 /** Personal month calendar: dots on days with this student's events; tap a day for details. */
 function StudentMonth({ items, assignments, ensembleMap, piecesById, studentInstrument, myPiecesByEvent, onMonth }: {

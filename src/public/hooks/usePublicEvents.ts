@@ -37,7 +37,7 @@ export function usePublicEvents() {
     to: addDays(todayStr(), WINDOW_AHEAD_DAYS),
   }));
   const { events: windowed, loading } = useEvents(liveWindow);
-  const { events: sparse } = useEvents(SPARSE_FILTER);
+  const { events: sparse, loading: concertsLoading } = useEvents(SPARSE_FILTER);
 
   // Date slices pulled on demand, plus the bounds they cover. The ref is the
   // watermark so a repeated request (re-render, swipe back and forth) is free.
@@ -79,5 +79,5 @@ export function usePublicEvents() {
     return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
   }, [extra, sparse, windowed]);
 
-  return { events, loading, ensureMonth };
+  return { events, loading, concertsLoading, ensureMonth };
 }

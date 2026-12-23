@@ -109,6 +109,11 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'home.ourEnsembles':          { en: 'Our ensembles',                      es: 'Nuestros ensambles' },
   'home.repertoireByEnsemble':  { en: 'Repertoire by ensemble',             es: 'Repertorio por ensamble' },
   'home.findMySchedule':        { en: 'Find My Schedule',                   es: 'Buscar mi horario' },
+  'home.comingUp':             { en: 'Coming up',                          es: 'Próximamente' },
+  'home.groups':               { en: 'Ensembles and classes',              es: 'Ensambles y clases' },
+  'home.nextConcert':          { en: 'Next concert',                       es: 'Próximo concierto' },
+  'home.noConcert':            { en: 'None posted yet',                    es: 'Todavía no hay ninguno publicado' },
+  'home.changedCount':         { en: '{n} changed',                        es: '{n} con cambios' },
   'home.fullCalendar':          { en: 'Full calendar',                      es: 'Calendario completo' },
   'home.noEventsToday':         { en: 'No rehearsals or events scheduled today.', es: 'Hoy no hay ensayos ni eventos programados.' },
   'home.studentSchedule':       { en: "{name}'s schedule",                  es: 'Horario de {name}' },
@@ -300,6 +305,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'now.next':     { en: 'NEXT', es: 'PRÓXIMO' },
   'now.label':    { en: 'Now',  es: 'Ahora' },
   'now.startsIn': { en: 'starts in {mins} min', es: 'empieza en {mins} min' },
+  'now.callIn':   { en: 'call in {mins} min',   es: 'llegada en {mins} min' },
 
   // ── Event cards (shared) ────────────────────────────────────────────────
   'card.allDay':             { en: 'All day',             es: 'Todo el día' },
@@ -398,6 +404,11 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'season.showingOnly': { en: 'Showing: {name} only.', es: 'Mostrando solo: {name}.' },
 
   // ── My Schedule page ────────────────────────────────────────────────────
+  'sched.practiceParts':  { en: 'Practice and parts',         es: 'Práctica y partituras' },
+  'sched.concertCount':   { en: 'Concert count',              es: 'Cuenta de conciertos' },
+  'sched.concertCountSays': { en: 'How many you have done',    es: 'Cuántos llevas' },
+  'sched.moreSays':       { en: 'Report an absence, subscribe to this calendar', es: 'Avisar una ausencia, suscribirse a este calendario' },
+  'sched.changes':        { en: 'Changes to your schedule',   es: 'Cambios en tu horario' },
   'sched.yourParts':      { en: 'Your parts',                 es: 'Tus partituras' },
   'sched.plannedAbsence': { en: 'Report a planned absence',   es: 'Avisar una ausencia planificada' },
   'sched.studentNotFound':{ en: 'Student not found.',         es: 'No encontramos a ese estudiante.' },

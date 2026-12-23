@@ -1,9 +1,10 @@
 import { ShareButton } from '../shared/ShareButton';
 import './uiUpdates.css';
 import './pubShell.css';
-import { useState, useEffect, useReducer } from 'react';
+import './quietPublic.css';
+import { useState, useEffect, useReducer, type ReactNode } from 'react';
 import { Outlet, NavLink, Link, ScrollRestoration, useLocation } from 'react-router';
-import { Home, CalendarDays, Users, Music, UserSearch, Megaphone, ClipboardCheck, Menu, X, ChevronDown, UserCircle, Ticket, HelpCircle, Search, MapPinned, FolderOpen, Mail, ClipboardSignature, ScanLine, CalendarX, BookOpen, GraduationCap, Copy, Armchair } from 'lucide-react';
+import { Home, CalendarDays, Users, Music, UserSearch, Megaphone, ClipboardCheck, Menu, X, ChevronDown, UserCircle, Ticket, HelpCircle, Search, MapPinned, FolderOpen, Mail, ClipboardSignature, ScanLine, CalendarX, BookOpen, GraduationCap, Copy, Armchair, type LucideIcon } from 'lucide-react';
 import { NavLink as RRNavLink } from 'react-router';
 import { GlobalAlerts } from './components/GlobalAlerts';
 import { StatusStrips } from '../shared/StatusStrips';
@@ -117,12 +118,39 @@ function ensembleIdFromPath(pathname: string): string | null {
   return m ? m[1] : null;
 }
 
-function ExpandChevron({ open }: { open: boolean }) {
+/**
+ * A group that folds in the menu: Ensembles, Classes, College, Resources and
+ * Help. The phone drawer and the desktop rail both draw THIS, so a group
+ * cannot fold on one and not on the other (#one-nav). `rail` picks the class
+ * names and the icons, nothing else.
+ *
+ * `says` is what is inside, on the closed row (#quiet-pages): nobody can guess
+ * that Forms is under Resources.
+ */
+function NavGroup({ rail, label, Icon, says, open, onToggle, children }: {
+  rail: boolean;
+  label: string;
+  Icon: LucideIcon;
+  says?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const turn = { transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' };
   return (
-    <ChevronDown
-      size={15}
-      style={{ marginLeft: 'auto', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }}
-    />
+    <>
+      <button
+        type={rail ? 'button' : undefined}
+        className={rail ? 'pub-side-head pub-side-expand' : 'pub-menu-item pub-menu-expand'}
+        onClick={onToggle}
+        aria-expanded={open}
+      >
+        {!rail && <Icon size={18} />}
+        {!__ORG_PERSONNEL__ && says && !open ? <span className="pub-nav-says">{label} <small>{says}</small></span> : label}
+        <ChevronDown size={rail ? 14 : 15} style={rail ? turn : { marginLeft: 'auto', ...turn }} />
+      </button>
+      {open && children}
+    </>
   );
 }
 
@@ -207,18 +235,9 @@ export function PublicLayout() {
   // never saw the words until they opened a 39-item list and scrolled past
   // every orchestra; the rail had no Help heading at all. A group somebody is
   // told to look for has to be a row they can see, at every width.
-  const [ensemblesOpen, setEnsemblesOpen] = useState(false);
-  const [classesOpen, setClassesOpen] = useState(false);
-  const [collegeOpen, setCollegeOpen] = useState(false);
-  const [resourcesOpen, setResourcesOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  // Sidebar section expands (desktop) — separate from hamburger so phone
-  // expand state doesn't fight the always-visible rail.
-  const [sideEnsOpen, setSideEnsOpen] = useState(false);
-  const [sideClassesOpen, setSideClassesOpen] = useState(false);
-  const [sideCollegeOpen, setSideCollegeOpen] = useState(false);
-  const [sideResourcesOpen, setSideResourcesOpen] = useState(false);
-  const [sideHelpOpen, setSideHelpOpen] = useState(false);
+  // Which ones are open, by "drawer <group>" and "rail <group>": the two are
+  // apart so a phone's taps don't fight the always-visible rail.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const { ensembles } = useEnsembles();
   // Classes list under their own heading, never among the orchestras
   // (#classes). Same order field, two headings.
@@ -252,13 +271,19 @@ export function PublicLayout() {
   // open when active). Manual toggles still win until the route changes.
   // Drawer and rail open the SAME group for the same route — a class page
   // opens Classes, not Ensembles, on both.
+  const here = inPerforming || onEnsemblesIndex ? 'ensembles'
+    : inClasses || onClassesIndex ? 'classes'
+      : inCollege || onCollegeIndex ? 'college'
+        : onResources ? 'resources' : onHelp ? 'help' : null;
   useEffect(() => {
-    if (inPerforming || onEnsemblesIndex) { setEnsemblesOpen(true); setSideEnsOpen(true); }
-    if (inClasses || onClassesIndex) { setClassesOpen(true); setSideClassesOpen(true); }
-    if (inCollege || onCollegeIndex) { setCollegeOpen(true); setSideCollegeOpen(true); }
-    if (onResources) { setResourcesOpen(true); setSideResourcesOpen(true); }
-    if (onHelp) { setHelpOpen(true); setSideHelpOpen(true); }
-  }, [pathname, onEnsemblesIndex, onClassesIndex, onCollegeIndex, onResources, onHelp, inPerforming, inClasses, inCollege]);
+    if (here) setOpenGroups(o => ({ ...o, [`drawer ${here}`]: true, [`rail ${here}`]: true }));
+  }, [pathname, here]);
+  /** What NavGroup needs to know about one group on one of the two menus. */
+  const group = (menu: 'drawer' | 'rail', id: string) => {
+    const key = `${menu} ${id}`;
+    return { rail: menu === 'rail', open: !!openGroups[key], onToggle: () => setOpenGroups(o => ({ ...o, [key]: !o[key] })) };
+  };
+  const inResources = RESOURCES.map(r => t(r.label)).join(', ');
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -329,113 +354,62 @@ export function PublicLayout() {
 
             {/* A personnel org with one orchestra has no list to open (the
                 sidebar below asks the same). */}
-            {__ORG_PERSONNEL__ && navPerforming.length <= 1 ? null : <button
-              className="pub-menu-item pub-menu-expand"
-              onClick={() => setEnsemblesOpen(o => !o)}
-              aria-expanded={ensemblesOpen}
-            >
-              <Users size={18} />
-              {t('nav.ensembles')}
-              <ExpandChevron open={ensemblesOpen} />
-            </button>}
-            {__ORG_PERSONNEL__ && navPerforming.length <= 1 ? null : ensemblesOpen && (
-              <>
+            {__ORG_PERSONNEL__ && navPerforming.length <= 1 ? null : (
+              <NavGroup {...group('drawer', 'ensembles')} label={t('nav.ensembles')} Icon={Users}>
                 <EnsembleSubLinks items={navPerforming} onNavigate={closeMenu} />
                 <AllGroupsLink to="/ensembles" label="nav.allEnsembles" onNavigate={closeMenu} />
-              </>
+              </NavGroup>
             )}
 
             {navClasses.length > 0 && (
-              <>
-                <button
-                  className="pub-menu-item pub-menu-expand"
-                  onClick={() => setClassesOpen(o => !o)}
-                  aria-expanded={classesOpen}
-                >
-                  <BookOpen size={18} />
-                  {t('docs.classes')}
-                  <ExpandChevron open={classesOpen} />
-                </button>
-                {classesOpen && (
-                  <>
-                    <EnsembleSubLinks items={navClasses} onNavigate={closeMenu} />
-                    <AllGroupsLink to="/classes" label="nav.allClasses" onNavigate={closeMenu} />
-                  </>
-                )}
-              </>
+              <NavGroup {...group('drawer', 'classes')} label={t('docs.classes')} Icon={BookOpen}>
+                <EnsembleSubLinks items={navClasses} onNavigate={closeMenu} />
+                <AllGroupsLink to="/classes" label="nav.allClasses" onNavigate={closeMenu} />
+              </NavGroup>
             )}
 
             {(navCollegeEns.length > 0 || navCollegeCls.length > 0) && (
-              <>
-                <button
-                  className="pub-menu-item pub-menu-expand"
-                  onClick={() => setCollegeOpen(o => !o)}
-                  aria-expanded={collegeOpen}
-                >
-                  <GraduationCap size={18} />
-                  {t('nav.college')}
-                  <ExpandChevron open={collegeOpen} />
-                </button>
-                {collegeOpen && (
-                  <>
-                    {navCollegeEns.length > 0 && (
-                      <div className="pub-menu-subhead">{t('nav.collegeEnsembles')}</div>
-                    )}
-                    <EnsembleSubLinks items={navCollegeEns} onNavigate={closeMenu} />
-                    {navCollegeCls.length > 0 && (
-                      <div className="pub-menu-subhead">{t('nav.collegeClasses')}</div>
-                    )}
-                    <EnsembleSubLinks items={navCollegeCls} onNavigate={closeMenu} />
-                    <AllGroupsLink to="/college" label="nav.allCollege" onNavigate={closeMenu} />
-                  </>
+              <NavGroup {...group('drawer', 'college')} label={t('nav.college')} Icon={GraduationCap}>
+                {navCollegeEns.length > 0 && (
+                  <div className="pub-menu-subhead">{t('nav.collegeEnsembles')}</div>
                 )}
-              </>
+                <EnsembleSubLinks items={navCollegeEns} onNavigate={closeMenu} />
+                {navCollegeCls.length > 0 && (
+                  <div className="pub-menu-subhead">{t('nav.collegeClasses')}</div>
+                )}
+                <EnsembleSubLinks items={navCollegeCls} onNavigate={closeMenu} />
+                <AllGroupsLink to="/college" label="nav.allCollege" onNavigate={closeMenu} />
+              </NavGroup>
             )}
 
-            <button
-              className="pub-menu-item pub-menu-expand"
-              onClick={() => setResourcesOpen(o => !o)}
-              aria-expanded={resourcesOpen}
-            >
-              <FolderOpen size={18} />
-              {t('nav.resources')}
-              <ExpandChevron open={resourcesOpen} />
-            </button>
-            {resourcesOpen && RESOURCES.map(({ to, label, Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
-              >
-                <Icon size={16} />
-                {t(label)}
-              </NavLink>
-            ))}
+            <NavGroup {...group('drawer', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
+              {RESOURCES.map(({ to, label, Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
+                  onClick={closeMenu}
+                >
+                  <Icon size={16} />
+                  {t(label)}
+                </NavLink>
+              ))}
+            </NavGroup>
 
             {/* Help holds the start guide alone, and that guide is written for
                 students, parents and school staff: no Help group, here or in
                 the rail, for an adult orchestra. */}
             {!__ORG_PERSONNEL__ && (
-              <button
-                className="pub-menu-item pub-menu-expand"
-                onClick={() => setHelpOpen(o => !o)}
-                aria-expanded={helpOpen}
-              >
-                <HelpCircle size={18} />
-                {t('nav.help')}
-                <ExpandChevron open={helpOpen} />
-              </button>
-            )}
-            {!__ORG_PERSONNEL__ && helpOpen && (
-              <NavLink
-                to="/start"
-                className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
-              >
-                <HelpCircle size={16} />
-                {t('nav.startHere')}
-              </NavLink>
+              <NavGroup {...group('drawer', 'help')} label={t('nav.help')} Icon={HelpCircle}>
+                <NavLink
+                  to="/start"
+                  className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
+                  onClick={closeMenu}
+                >
+                  <HelpCircle size={16} />
+                  {t('nav.startHere')}
+                </NavLink>
+              </NavGroup>
             )}
 
             <div className="pub-menu-divider" />
@@ -469,100 +443,45 @@ export function PublicLayout() {
             ))}
 
             {navPerforming.length > (__ORG_PERSONNEL__ ? 1 : 0) && (
-              <>
-                <button
-                  type="button"
-                  className="pub-side-head pub-side-expand"
-                  onClick={() => setSideEnsOpen(o => !o)}
-                  aria-expanded={sideEnsOpen}
-                >
-                  {t('nav.ensembles')}
-                  <ChevronDown size={14} style={{ transform: sideEnsOpen ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
-                </button>
-                {sideEnsOpen && (
-                  <>
-                    <SideEnsembleLinks items={navPerforming} />
-                    <SideAllGroupsLink to="/ensembles" label="nav.allEnsembles" />
-                  </>
-                )}
-              </>
+              <NavGroup {...group('rail', 'ensembles')} label={t('nav.ensembles')} Icon={Users}>
+                <SideEnsembleLinks items={navPerforming} />
+                <SideAllGroupsLink to="/ensembles" label="nav.allEnsembles" />
+              </NavGroup>
             )}
             {navClasses.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  className="pub-side-head pub-side-expand"
-                  onClick={() => setSideClassesOpen(o => !o)}
-                  aria-expanded={sideClassesOpen}
-                >
-                  {t('docs.classes')}
-                  <ChevronDown size={14} style={{ transform: sideClassesOpen ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
-                </button>
-                {sideClassesOpen && (
-                  <>
-                    <SideEnsembleLinks items={navClasses} />
-                    <SideAllGroupsLink to="/classes" label="nav.allClasses" />
-                  </>
-                )}
-              </>
+              <NavGroup {...group('rail', 'classes')} label={t('docs.classes')} Icon={BookOpen}>
+                <SideEnsembleLinks items={navClasses} />
+                <SideAllGroupsLink to="/classes" label="nav.allClasses" />
+              </NavGroup>
             )}
             {(navCollegeEns.length > 0 || navCollegeCls.length > 0) && (
-              <>
-                <button
-                  type="button"
-                  className="pub-side-head pub-side-expand"
-                  onClick={() => setSideCollegeOpen(o => !o)}
-                  aria-expanded={sideCollegeOpen}
-                >
-                  {t('nav.college')}
-                  <ChevronDown size={14} style={{ transform: sideCollegeOpen ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
-                </button>
-                {sideCollegeOpen && (
-                  <>
-                    {navCollegeEns.length > 0 && (
-                      <div className="pub-side-subhead">{t('nav.collegeEnsembles')}</div>
-                    )}
-                    <SideEnsembleLinks items={navCollegeEns} />
-                    {navCollegeCls.length > 0 && (
-                      <div className="pub-side-subhead">{t('nav.collegeClasses')}</div>
-                    )}
-                    <SideEnsembleLinks items={navCollegeCls} />
-                    <SideAllGroupsLink to="/college" label="nav.allCollege" />
-                  </>
+              <NavGroup {...group('rail', 'college')} label={t('nav.college')} Icon={GraduationCap}>
+                {navCollegeEns.length > 0 && (
+                  <div className="pub-side-subhead">{t('nav.collegeEnsembles')}</div>
                 )}
-              </>
+                <SideEnsembleLinks items={navCollegeEns} />
+                {navCollegeCls.length > 0 && (
+                  <div className="pub-side-subhead">{t('nav.collegeClasses')}</div>
+                )}
+                <SideEnsembleLinks items={navCollegeCls} />
+                <SideAllGroupsLink to="/college" label="nav.allCollege" />
+              </NavGroup>
             )}
 
-            <button
-              type="button"
-              className="pub-side-head pub-side-expand"
-              onClick={() => setSideResourcesOpen(o => !o)}
-              aria-expanded={sideResourcesOpen}
-            >
-              {t('nav.resources')}
-              <ChevronDown size={14} style={{ transform: sideResourcesOpen ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
-            </button>
-            {sideResourcesOpen && RESOURCES.map(({ to, label, Icon }) => (
-              <NavLink key={to} to={to} className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
-                <Icon size={18} />{t(label)}
-              </NavLink>
-            ))}
+            <NavGroup {...group('rail', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
+              {RESOURCES.map(({ to, label, Icon }) => (
+                <NavLink key={to} to={to} className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
+                  <Icon size={18} />{t(label)}
+                </NavLink>
+              ))}
+            </NavGroup>
 
             {!__ORG_PERSONNEL__ && (
-              <button
-                type="button"
-                className="pub-side-head pub-side-expand"
-                onClick={() => setSideHelpOpen(o => !o)}
-                aria-expanded={sideHelpOpen}
-              >
-                {t('nav.help')}
-                <ChevronDown size={14} style={{ transform: sideHelpOpen ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
-              </button>
-            )}
-            {!__ORG_PERSONNEL__ && sideHelpOpen && (
-              <NavLink to="/start" className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
-                <HelpCircle size={18} />{t('nav.startHere')}
-              </NavLink>
+              <NavGroup {...group('rail', 'help')} label={t('nav.help')} Icon={HelpCircle}>
+                <NavLink to="/start" className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
+                  <HelpCircle size={18} />{t('nav.startHere')}
+                </NavLink>
+              </NavGroup>
             )}
           </nav>
 

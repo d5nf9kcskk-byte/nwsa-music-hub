@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Home, a student's page and the menu (#quiet-pages). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-public',
+    date: '2026-12-22',
+    title: 'A shorter Home, and your day at the top',
+    audience: 'public' as const,
+    expires: '2027-01-19',
+    bullets: [
+      'Save your name once and Home shows where you should be now and what is next. A family with more than one student gets a card for each. The next concert is always on Home too.',
+      'The rest of Home is in three rows you tap to open: Coming up, Ensembles and classes, and More. Today for the whole school is under Coming up once a name is saved.',
+      'On your own page, lessons, assignments, practice and parts, coming up and your concert count are rows you tap to open. Each one says what is first inside it.',
+      'Report a planned absence and Subscribe are now under More, at the bottom of your own page.',
+      'A cancelled or changed rehearsal, check-in and forms to fill out are never folded away.',
+    ],
+  }]),
   // Ask (#ask; Grant, 2026-12-22). The school's search only.
   ...(__ORG_PERSONNEL__ ? [] : [{
     id: '2026-12-22-ask',

@@ -1,0 +1,61 @@
+/* Quiet pages, the public side (#quiet-pages): the fold, the Now card, the
+   next concert row and the menu's groups. School builds only: vite.config.ts
+   (quietPages) empties this file in a personnel build. No motion here. */
+
+/* ── Fold ── */
+/* The row is the card, not the <details>: a glass card inside a glass card
+   goes flat (#glass), and what is inside brings its own cards. */
+.pub-fold { margin: 12px 0; scroll-margin-top: 80px; }
+/* The browser's own arrow, on the left. A flex summary would lose it. */
+.pub-fold-head {
+  display: list-item;
+  list-style: disclosure-closed inside;
+  min-height: 44px;
+  padding: 12px 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pub-fold[open] > .pub-fold-head { list-style-type: disclosure-open; margin-bottom: 12px; }
+.pub-fold-head > h2 { display: inline; margin: 0; font-size: 15px; font-weight: 700; }
+.pub-fold-says { margin-left: 6px; font-size: 14px; color: var(--pub-muted); }
+.pub-fold[open] > .pub-fold-head > .pub-fold-says { display: none; }
+.pub-fold-body > :first-child { margin-top: 0; }
+/* A fold with nothing to show is not a row that opens on nothing. */
+.pub-fold:has(> .pub-fold-body:empty) { display: none; }
+/* Paper has nothing to tap. */
+@media print { .pub-fold::details-content { content-visibility: visible; } }
+
+/* ── Now and next ── */
+.pub-now { margin: 12px 0; padding: 4px 14px; }
+.pub-now > h2 { margin: 0; font-size: 16px; }
+.pub-now > h2 > a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--pub-ink); text-decoration: none; }
+.pub-now > .pub-nownext { flex-wrap: wrap; min-height: 44px; margin: 0; padding: 10px 0; border: 0; border-radius: 0; background: none; }
+.pub-now > * + .pub-nownext { border-top: 1px solid var(--pub-border); }
+/* nowNext.css paints this one pale green in dark mode too, under white words. */
+.pub-now > .pub-nownext.now { background: none; border-color: var(--pub-border); }
+.pub-now > .pub-nownext > .pub-nownext-body { flex: 1 1 0; overflow-wrap: anywhere; }
+/* Now is filled and the rest are outlined: the word says which, not a colour. */
+.pub-now > .pub-nownext:not(.now) > .pub-nownext-tag { background: none; color: var(--pub-ink); box-shadow: inset 0 0 0 1.5px currentColor; }
+.pub-now > .pub-nownext.now > .pub-nownext-tag { background: var(--pub-accent); }
+.pub-now-bar { flex: 0 0 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--pub-border); color: var(--pub-accent); }
+.pub-now-bar::-webkit-progress-bar { background: var(--pub-border); }
+.pub-now-bar::-webkit-progress-value { background: var(--pub-accent); }
+.pub-now-bar::-moz-progress-bar { background: var(--pub-accent); }
+
+/* ── A student's page ── */
+.pub-changes { margin-top: 12px; }
+.pub-changes .pub-alert-row > span { flex: 1 1 0; min-width: 0; }
+
+/* ── Home ── */
+.pub-next-concert { margin: 12px 0; }
+.pub-next-concert > svg:first-child { flex: none; color: var(--pub-accent); }
+.pub-next-concert small { display: block; font-size: 12px; font-weight: 700; color: var(--pub-muted); }
+.pub-quick-row { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: var(--pub-accent); }
+
+/* ── The menu's groups ── */
+.pub-nav-says { min-width: 0; }
+.pub-nav-says + svg { flex: none; }
+.pub-nav-says > small {
+  display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--pub-muted);
+}
