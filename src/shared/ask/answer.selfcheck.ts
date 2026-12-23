@@ -1862,6 +1862,14 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
     ['You play in Paper Moon ({2026-10-15}). You are required to attend Paper Moon ({2026-10-16}).', ['event:o1', 'event:o2!aud', 'page:requiredConcerts', 'page:concertTally']]);
   eq('32. the next concert, not required, says which night', say(q('required', { when: 'next' }), [], { ...opera({}, { attendanceEnsembleIds: ['cham'] }), events: opera({}, { attendanceEnsembleIds: ['cham'] }).events.filter(e => e.type !== 'Concert' || e.title === 'Paper Moon') }).sentence,
     'No group is listed as required to attend Paper Moon ({2026-10-15}).');
+  eq('32. one night of two, asked about by its day, says which', say(q('required', { when: 'date:10-15', ...MOON }), [], opera({}, { attendanceEnsembleIds: ['cham'] })).sentence,
+    'No group is listed as required to attend Paper Moon ({2026-10-15}).');
+  // A matinee and an evening: the day alone does not tell them apart.
+  const matinee = (second: object) => opera({ startTime: '14:00', location: 'Room 9' }, { date: '2026-10-15', startTime: '19:00', ...second });
+  eq('32. two shows in one day, both theirs', say(q('required', MOON), ['ada'], matinee({})).sentence,
+    'You play in Paper Moon ({2026-10-15} <14:00>). You play in Paper Moon ({2026-10-15} <19:00>).');
+  eq('32. two shows in one day, the later one required', say(q('required', MOON), [], matinee({ attendanceEnsembleIds: ['cham'] })).sentence,
+    'Some groups are required to attend Paper Moon ({2026-10-15} <19:00>).');
   // Only concerts were looked at, and the group rehearses that day.
   eq('32. no required concert is not "not on your schedule"', say(q('required', { when: 'tomorrow', ...named(SYM) }), ['ada']).sentence, 'No concert for Symphony Orchestra is on your schedule tomorrow.');
   eq('32. the same with nobody saved', say(q('required', { when: 'tomorrow', ...named(SYM) }), []).sentence, 'No concert for Symphony Orchestra is on the calendar tomorrow.');

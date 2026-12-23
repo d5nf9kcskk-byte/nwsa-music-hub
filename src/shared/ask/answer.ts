@@ -726,9 +726,12 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
       .filter(p => !group || pieceEnsembleIds(p).length === 0 || pieceEnsembleIds(p).includes(group.id)),
   }));
   /** A concert's title, with its day when the title has other nights: what is
-   *  said of one of them must not read as said of them all. */
-  const nightName = (e: CalendarEvent) => (data.events.some(x => x !== e && x.type === 'Concert' && same(x.title, e.title) && !behind(x))
-    ? `${titleOf(e)} (${dayOf(e.date)})` : titleOf(e));
+   *  said of one of them must not read as said of them all. A matinee and an
+   *  evening share the day, so those take the hour as well. */
+  const nightName = (e: CalendarEvent) => {
+    const others = data.events.filter(x => x !== e && x.type === 'Concert' && same(x.title, e.title) && !behind(x));
+    return others.length > 0 ? `${titleOf(e)} (${line(undefined, e.date, others.some(x => x.date === e.date) ? e.startTime : undefined)})` : titleOf(e);
+  };
   /** What a concert on the calendar is to this student: playing, in the
    *  audience, or not on their schedule. */
   const relate = (me: AskStudent, i: Entry): Entry =>
@@ -1138,7 +1141,7 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
         // Of a title with several nights, any one of them can be required.
         const some = asked.filter(i => hasAudienceRequirement(i.event!));
         return some.length > 0 ? ok(L.reqSome(nightName(some[0].event!)), [...some.map(i => eventCard(i)), all], true)
-          : ok(L.reqNobody(concert ? titleOf(concert) : nightName(asked[0].event!)), cards, true);
+          : ok(L.reqNobody(concert && !ahead.some(hasAudienceRequirement) ? titleOf(concert) : nightName(asked[0].event!)), cards, true);
       }
       return ok(sentences(...asked.slice(0, 3).map(i => {
         const t = nightName(i.event!);
