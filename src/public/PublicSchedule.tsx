@@ -74,7 +74,7 @@ export function PublicSchedule() {
   const { id = '' } = useParams();
   const { ensembles } = useEnsembles();
   const { students, loading: studentsLoading } = useStudentsPublic();
-  const { events, ensureMonth } = usePublicEvents();
+  const { events, loading, concertsLoading, known, ensureMonth } = usePublicEvents();
   const { overrides } = usePublicOverrides();
   const { announcements } = useAnnouncements();
   const now = useMinuteTick(); // scheduled posts appear the minute they go live
@@ -115,6 +115,8 @@ export function PublicSchedule() {
     [id, today, now, students, events, overrides, ensembles, pieces, charts, assignments, signupForms, myBookings, myLessons],
   );
   const mySchedule = day.events;
+  // Said in place of "nothing", which only a list that is really here can say.
+  const notHere = loading || concertsLoading ? t('misc.loading') : known ? undefined : t('home.notLoaded');
 
   const todayItems = mySchedule.filter(x => x.event.date === today);
   const todayNowIdx = nowLineIndex(todayItems.map(x => x.event), today, nowHM);
@@ -299,7 +301,7 @@ export function PublicSchedule() {
           they have nothing on. */}
       {todayItems.length === 0 && lessonsToday.length === 0 ? (
         <EmptyState icon={<CalendarX size={24} />}>
-          {t('sched.nothingToday')} {say(dailyPun('my-sched'), getLang())}
+          {notHere ?? <>{t('sched.nothingToday')} {say(dailyPun('my-sched'), getLang())}</>}
         </EmptyState>
       ) : (
         <>
@@ -404,7 +406,7 @@ export function PublicSchedule() {
         )}
       </PubFold>}
 
-      <PubFold id="coming-up" title={t('home.comingUp')} says={nextUp ? `${eventLabel(nextUp.event, ensembleMap)}, ${eventWhen(nextUp.event)}` : t('cal.noUpcomingMine')}>
+      <PubFold id="coming-up" title={t('home.comingUp')} says={nextUp ? `${eventLabel(nextUp.event, ensembleMap)}, ${eventWhen(nextUp.event)}` : notHere ?? t('cal.noUpcomingMine')}>
         <div className="pub-section-row">
           <button
             className="pub-view-toggle"
@@ -438,7 +440,7 @@ export function PublicSchedule() {
           />
         ) : upcomingItems.length === 0 ? (
           <div className="pub-muted">
-            {filter === 'all' ? t('cal.noUpcomingMine') : t('cal.noneInCategory')}
+            {notHere ?? t(filter === 'all' ? 'cal.noUpcomingMine' : 'cal.noneInCategory')}
           </div>
         ) : (
           <>

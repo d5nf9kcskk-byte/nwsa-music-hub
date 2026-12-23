@@ -48,7 +48,8 @@ export function PubFold({ id, title, says, badge, children }: {
     return stop;
   }, [hash, id, key, goingBack, here]);
   return (
-    <details ref={ref} id={id} className="pub-fold" onToggle={e => { left.set(here, e.currentTarget.open); }}>
+    // Keyed: going from one student's page to another's is a new fold.
+    <details key={here} ref={ref} id={id} className="pub-fold" onToggle={e => { left.set(here, e.currentTarget.open); }}>
       {/* The spaces are for a screen reader, which reads this as one line. */}
       <summary className="pub-card pub-fold-head">
         <h2>{title}</h2>

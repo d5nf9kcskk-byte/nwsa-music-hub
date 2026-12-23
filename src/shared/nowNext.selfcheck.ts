@@ -10,7 +10,7 @@ const ev = (id: string, date: string, startTime?: string, endTime?: string, more
   ({ event: { id, type: 'Rehearsal', status: 'Scheduled', ensembleIds: ['a'], date, startTime, endTime, ...more }, exp, pieces: [], booked: [] }) as unknown as StudentDayEvent;
 const slot = (id: string, date: string, startMin: number, endMin: number) =>
   ({ booking: { id }, form: { id: 'f' }, label: id, def: { date, startMin, endMin } }) as unknown as BookedSlot;
-const id = (i?: NowItem) => i && (i.event?.event.id ?? i.lesson?.id ?? i.slot?.booking.id);
+const id = (i?: NowItem) => i && (i.slot?.booking.id ?? i.event?.event.id ?? i.lesson?.id);
 const ids = (r: ReturnType<typeof nowNext>) => [id(r.now), id(r.next)];
 
 const rehearsal = ev('reh', TODAY, '13:00', '15:00');
@@ -53,6 +53,17 @@ assert.deepEqual(ids(nowNext(two, [], TODAY, at(13, 40))), ['one', 'two']);
 // The rehearsal ends with the lesson: nothing to go back to.
 assert.deepEqual(ids(nowNext({ events: [rehearsal, later], lessons: [{ id: 'les', date: TODAY, startTime: '14:30', endTime: '15:00' }] }, [], TODAY, at(14, 40))), ['les', 'later']);
 
+// Nor is a rehearsal the lesson covers next, though it has yet to begin.
+const covers = { events: [ev('reh', TODAY, '14:30', '15:45'), thursday], lessons: [{ id: 'les', date: TODAY, startTime: '14:00', endTime: '15:45' }] };
+assert.deepEqual(ids(nowNext(covers, [], TODAY, at(14, 20))), ['les', 'thu']);
+// A sectional inside a rehearsal: the rest of the rehearsal is next here too.
+const inside = { events: [ev('reh', TODAY, '13:00', '15:45'), ev('sec', TODAY, '14:00', '14:45'), thursday], lessons: [] };
+assert.deepEqual(ids(nowNext(inside, [], TODAY, at(13, 30))), ['reh', 'sec']);
+assert.deepEqual(ids(nowNext(inside, [], TODAY, at(14, 10))), ['sec', 'reh']);
+// So is one with no end posted that begins with the lesson.
+const noEnd = { events: [ev('reh', TODAY, '14:00'), thursday], lessons: [{ id: 'les', date: TODAY, startTime: '14:00', endTime: '14:30' }] };
+assert.deepEqual(ids(nowNext(noEnd, [], TODAY, at(14, 10))), ['les', 'reh']);
+
 // No end posted: on until something else is, with no bar, and not again when that is over.
 const open = { events: [ev('gig', TODAY, '18:00'), ev('after', TODAY, '20:00', '21:00')], lessons: [] };
 assert.deepEqual(ids(nowNext(open, [], TODAY, at(19))), ['gig', 'after']);
@@ -72,11 +83,22 @@ const audience = ev('con', TODAY, '19:00', '21:00', { type: 'Concert', callTime:
 assert.deepEqual(ids(nowNext({ events: [audience], lessons: [] }, [], TODAY, at(18, 10))), [undefined, 'con']);
 assert.equal(callOf(ev('con', TODAY, '19:00', undefined, { type: 'Concert', callTime: '' })), undefined);
 
-// A booked time counts, and a master class slot is not listed twice.
+// A booked time counts. At a master class the student's own time is where to be, with the class's name and room.
 const booked = nowNext(day, [slot('hearing', TODAY, at(15, 15), at(15, 30))], TODAY, at(15, 5));
 assert.deepEqual(ids(booked), [undefined, 'hearing']);
 const master = { ...ev('master', TODAY, '15:00', '17:00'), booked: [{ name: 'n', startMin: at(15, 20), source: 'booking' as const }] };
-assert.deepEqual(ids(nowNext({ events: [master], lessons: [] }, [slot('mine', TODAY, at(15, 20), at(15, 40))], TODAY, at(15, 25))), ['master', undefined]);
+const mine = [slot('mine', TODAY, at(15, 20), at(15, 40))];
+assert.deepEqual(ids(nowNext({ events: [master], lessons: [] }, mine, TODAY, at(15, 5))), ['master', 'mine']);
+const playing = nowNext({ events: [master], lessons: [] }, mine, TODAY, at(15, 25));
+assert.deepEqual([...ids(playing), playing.now?.event?.event.id], ['mine', 'master', 'master']);
+// A rehearsal at the same hours does not hide it, whichever is listed first.
+const clash = ev('reh', TODAY, '15:00', '17:00');
+for (const events of [[master, clash], [clash, master]]) {
+  assert.equal(id(nowNext({ events, lessons: [] }, mine, TODAY, at(15, 10)).next), 'mine');
+  assert.equal(id(nowNext({ events, lessons: [] }, mine, TODAY, at(15, 25)).now), 'mine');
+}
+// No class, no time at it.
+assert.equal(nowNext({ events: [{ ...master, event: { ...master.event, status: 'Cancelled' } } as StudentDayEvent], lessons: [] }, mine, TODAY, at(15, 10)).next, undefined);
 // One typed by hand has no day to be on.
 assert.equal(nowNext({ events: [], lessons: [] }, [{ ...slot('typed', TODAY, 0, 0), def: null }], TODAY, at(9)).next, undefined);
 

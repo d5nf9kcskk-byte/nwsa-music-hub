@@ -52,13 +52,15 @@ function useEventList(filter: EventFilter, source: string) {
       : query(col, where('date', '>=', filter.from), where('date', '<=', filter.to));
     let first = true;
     // Firestore says "the server agrees" only to a listener that asks for it.
-    return onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    const stop = onSnapshot(q, { includeMetadataChanges: true }, snap => {
       const same = !first && snap.docChanges().length === 0;
       first = false;
       const events = same ? undefined : snap.docs.map(d => normalizeEvent({ id: d.id, ...d.data() } as CalendarEvent));
       setList(prev => ({ events: events ?? prev.events, loading: false, known: prev.known || !snap.empty || !snap.metadata.fromCache }));
       noteLoadOk(source);
     }, () => { noteLoadError(source); setList(prev => ({ ...prev, loading: false })); });
+    // The strip about this list goes when the page that wanted it does.
+    return () => { stop(); noteLoadOk(source); };
   }, [filter, source]);
   return list;
 }
@@ -68,8 +70,8 @@ export function usePublicEvents() {
     from: addDays(todayStr(), -WINDOW_BACK_DAYS),
     to: addDays(todayStr(), WINDOW_AHEAD_DAYS),
   }));
-  const { events: windowed, loading, known: daysKnown } = useEventList(liveWindow, 'events');
-  const { events: sparse, loading: concertsLoading, known: concertsKnown } = useEventList(SPARSE_FILTER, 'concerts');
+  const { events: windowed, loading, known: daysKnown } = useEventList(liveWindow, 'publicDays');
+  const { events: sparse, loading: concertsLoading, known: concertsKnown } = useEventList(SPARSE_FILTER, 'publicConcerts');
 
   // Date slices pulled on demand, plus the bounds they cover. The ref is the
   // watermark so a repeated request (re-render, swipe back and forth) is free.

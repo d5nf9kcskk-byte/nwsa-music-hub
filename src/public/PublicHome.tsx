@@ -128,10 +128,13 @@ export function PublicHome() {
   const nextConcert = events
     .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today && !(e.endTime && isPast(e)))
     .sort(byDateTime)[0];
+  // Today's whole list is in the open for nobody saved, or when no card has
+  // anything to say. Else it is first under Coming up.
+  const todayOpen = savedStudents.every(s => blanks[s.id]) && (savedStudents.length === 0 || known || todayEvents.length > 0);
   // What the closed fold says: the first thing in it still to come, and how many
-  // changed. With a name saved, today's whole list is in there first.
+  // changed.
   const ahead = [...upcomingRehearsals, ...upcomingClasses, ...upcomingConcerts, ...upcomingEvents];
-  const firstUp = (savedStudents.length > 0 && todayEvents.find(e => e.status !== 'Cancelled' && !isPast(e))) || [...ahead].sort(byDateTime)[0];
+  const firstUp = (!todayOpen && todayEvents.find(e => e.status !== 'Cancelled' && !isPast(e))) || [...ahead].sort(byDateTime)[0];
   const changedAhead = ahead.filter(e => e.changeNote).length;
   const firstGroup = orderedEnsembles[0] ?? orderedCollege[0];
 
@@ -342,7 +345,7 @@ export function PublicHome() {
                   ensembles={ensembles} ensembleMap={ensembleMap} now={now} onBlank={onBlank}
                 />
               ))}
-              {savedStudents.every(s => blanks[s.id]) && (known || todayEvents.length > 0) && todayList}
+              {todayOpen && todayList}
               <Link to="/lookup" className="pub-quick-row">
                 <UserSearch size={18} aria-hidden="true" /> {t('home.findSomeoneElse')}
               </Link>
@@ -373,13 +376,13 @@ export function PublicHome() {
             <ChevronRight size={15} className="pub-upcoming-chev" aria-hidden="true" />
           </Link>
 
-          {(savedStudents.length > 0 || firstUp || upcomingAssignments.length > 0) && (
+          {(!todayOpen || firstUp || upcomingAssignments.length > 0) && (
             <PubFold
               id="coming-up" title={t('home.comingUp')}
               says={firstUp ? `${label(firstUp)}, ${whenOf(firstUp, today)}` : upcomingAssignments[0]?.title}
               badge={changedAhead > 0 && <span className="pub-changed-tag">{t('home.changedCount', { n: changedAhead })}</span>}
             >
-              {savedStudents.length > 0 && <><h2 className="pub-section-title">{t('cal.today')}</h2>{todayList}</>}
+              {!todayOpen && <><h2 className="pub-section-title">{t('cal.today')}</h2>{todayList}</>}
               {comingUp}
             </PubFold>
           )}

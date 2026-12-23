@@ -53,7 +53,9 @@ export function HomeNow({ saved, events, loading, known, ensembles, ensembleMap,
       <Link to={`/student/${saved.id}`}>{t('home.studentSchedule', { name: firstName(saved.name) })} <ChevronRight size={16} aria-hidden="true" /></Link>
     </h2>
   );
-  const waiting = loading || recordLoading || lessonsLoading || bookingsLoading || formsLoading;
+  // With no calendar there is nothing to wait for: on wifi that is up but goes
+  // nowhere, the record never comes.
+  const waiting = loading || (known && (recordLoading || lessonsLoading || bookingsLoading || formsLoading));
   const blank = !waiting && (!known || student?.status !== 'Active');
   useEffect(() => onBlank(saved.id, blank), [onBlank, saved.id, blank]);
   if (waiting) {

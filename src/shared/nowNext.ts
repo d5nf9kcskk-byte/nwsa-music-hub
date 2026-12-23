@@ -14,7 +14,8 @@ import type { PublicLesson } from './publicLesson.ts';
 import type { BookedSlot } from './signupBooking.ts';
 
 export interface NowItem {
-  /** Its event, lesson or booked time: exactly one of the three. */
+  /** Its event, lesson or booked time. A master class slot has its event too,
+   *  for the name and the room; its times are the slot's. */
   event?: StudentDayEvent;
   lesson?: PublicLesson;
   slot?: BookedSlot;
@@ -42,6 +43,11 @@ export function callOf({ event, exp }: StudentDayEvent): number | undefined {
   return call !== null && (start === null || call < start) ? call : undefined;
 }
 
+/** Theirs alone: a lesson or a time they booked, not something their group has. */
+const own = (i: NowItem) => !!(i.lesson || i.slot);
+/** When it ends, or undefined when no end (or one past midnight) is posted. */
+const endOf = (i: NowItem) => (i.end !== undefined && i.end > i.at! ? i.end : undefined);
+
 export function nowNext(
   day: Pick<StudentDay, 'events' | 'lessons'>,
   slots: BookedSlot[],
@@ -57,30 +63,32 @@ export function nowNext(
     ...day.lessons.filter(l => l.date && l.status !== 'Cancelled').map((l): NowItem => ({
       lesson: l, date: l.date!, at: min(l.startTime), end: min(l.endTime),
     })),
-    // A master class slot is already there as its event.
-    ...slots.filter(s => s.def && !day.events.some(x => x.event.date === s.def!.date
-      && x.booked.some(b => b.startMin === s.def!.startMin))).map((s): NowItem => ({
+    ...slots.filter(s => s.def).map((s): NowItem => ({
+      event: day.events.find(x => x.event.date === s.def!.date && x.booked.some(b => b.startMin === s.def!.startMin)),
       slot: s, date: s.def!.date, at: s.def!.startMin, end: s.def!.endMin,
-    })),
+    })).filter(i => i.event?.event.status !== 'Cancelled'),
   // At the same minute their own lesson or booked time comes before the rehearsal
   // it takes them out of, which stays on the list (#student-day).
-  ].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 1440) - (b.at ?? 1440) || Number(!!a.event) - Number(!!b.event));
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 1440) - (b.at ?? 1440) || Number(own(b)) - Number(own(a)));
 
   const todays = items.filter(i => i.date === today);
   const begun = todays.filter(i => i.at !== undefined && i.at <= minute);
   // With no end posted, it is on until something else begins.
-  const on = begun.filter(i => i.end === undefined || i.end <= i.at! ? !begun.some(o => o.at! > i.at!) : minute < i.end);
+  const on = begun.filter(i => endOf(i) === undefined ? !begun.some(o => o.at! > i.at!) : minute < i.end!);
   // Their own lesson or booked time wins over a rehearsal, whichever began
   // first. Of two alike, the one that began last.
-  const now = on.filter(i => !i.event).pop() ?? on.at(-1);
-  const ahead = items.find(i => i.date > today || (i.date === today && i.at !== undefined && i.at > minute));
-  // After a lesson inside a rehearsal comes the rest of that rehearsal, unless
-  // something else begins by then.
-  const rest = now && !now.event && now.end !== undefined ? on.filter(i => i.event && i.end !== undefined && i.end > now.end!).pop() : undefined;
-  const next = rest && !(ahead?.date === today && ahead.at! <= now!.end!) ? rest : ahead;
+  const now = on.filter(own).pop() ?? on.at(-1);
+  const until = now && endOf(now);
+  // A rehearsal that is over by the time their lesson ends is not next.
+  const covered = (i: NowItem) => own(now!) && !own(i) && (endOf(i) ?? 1440) <= until!;
+  const ahead = items.find(i => i.date > today || (i.date === today && i.at !== undefined && i.at > minute && !(until !== undefined && covered(i))));
+  // After a lesson or a sectional inside a rehearsal comes the rest of that
+  // rehearsal, unless something else begins by then.
+  const rest = until === undefined ? undefined : on.filter(i => i !== now && (endOf(i) ?? 1440) > until).pop();
+  const next = rest && !(ahead?.date === today && ahead.at! <= until!) ? rest : ahead;
   return {
     now,
-    done: now?.end !== undefined && now.end > now.at! ? (minute - now.at!) / (now.end - now.at!) : undefined,
+    done: until !== undefined ? (minute - now!.at!) / (until - now!.at!) : undefined,
     untimed: todays.filter(i => i.at === undefined),
     next,
   };

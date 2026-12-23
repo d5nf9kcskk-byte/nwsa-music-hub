@@ -46,7 +46,7 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
     const place = e?.location ?? lesson?.location;
     return (
       <Link
-        key={e?.id ?? lesson?.id ?? slot!.booking.id}
+        key={slot?.booking.id ?? e?.id ?? lesson!.id}
         to={e ? `/event/${e.id}` : lesson ? `/student/${lesson.studentId}${item.date > today ? '#lessons' : ''}` : formPath(slot!.form.id)}
         className={`pub-now-row ${current ? 'now' : ''}`}
       >
@@ -56,8 +56,9 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
           {item.date !== today && <> · {fmtShortDate(item.date)}</>}
           {call !== undefined && <> · {t('card.call')} {formatTime(formatClock24(call))}</>}
           {' · '}
-          {e ? (e.startTime ? formatTimeRange(e.startTime, e.endTime) : t(e.type === 'Event' ? 'card.allDay' : 'card.timeTba'))
-            : lesson ? formatTimeRange(lesson.startTime, lesson.endTime) : formatTimeRange(formatClock24(slot!.def!.startMin), formatClock24(slot!.def!.endMin))}
+          {slot ? formatTimeRange(formatClock24(slot.def!.startMin), formatClock24(slot.def!.endMin))
+            : e ? (e.startTime ? formatTimeRange(e.startTime, e.endTime) : t(e.type === 'Event' ? 'card.allDay' : 'card.timeTba'))
+              : formatTimeRange(lesson!.startTime, lesson!.endTime)}
           {place && <> · <MapPin size={12} style={{ verticalAlign: '-1px' }} aria-hidden="true" /> {place}</>}
           {mine?.exp.attendanceOnly && <> · {t('card.attendanceRequired')}</>}
           {e?.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}

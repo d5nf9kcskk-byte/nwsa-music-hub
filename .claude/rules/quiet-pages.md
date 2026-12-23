@@ -113,7 +113,8 @@ A page gets loud one button and one paragraph at a time. So:
   never the roster, and answers through `studentDay()` and `nowNext()`
   (`src/shared/nowNext.ts`), as the student's own page does. A lesson or
   booked time wins over a rehearsal it overlaps, whichever starts first, and the
-  rest of that rehearsal is next. An event with no end time is on until
+  rest of that rehearsal is next. A booked master class time is an item of its
+  own, with the class's name and room. An event with no end time is on until
   something else starts, and not again after that.
 - **"None posted" and "nothing coming up" are said only from a list the server
   confirmed** (`known` in `usePublicEvents`). With no signal Firestore hands over
