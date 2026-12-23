@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
 import { AttendanceView } from './AttendanceView';
 import { TrackerView } from './TrackerView';
+import { DirBack } from '../quiet/DirPageHead';
 
 type Mode = 'roll' | 'tracker';
 
@@ -20,10 +20,7 @@ export function AttendanceTab({ initialEnsembleId, initialDate, initialEventId, 
         ? <AttendanceView initialEnsembleId={initialEnsembleId} initialDate={initialDate} initialEventId={initialEventId} onNavigate={onNavigate} onTracker={() => setMode('tracker')} />
         : (
           <>
-            <div className="dir-quiet-top">
-              <button type="button" className="dir-day-back dir-back" onClick={() => setMode('roll')}><ChevronLeft size={18} /> Take Roll</button>
-              <h2 className="dir-back-title">Tracker</h2>
-            </div>
+            <DirBack to="Take Roll" title="Tracker" onBack={() => setMode('roll')} />
             <TrackerView onNavigate={onNavigate} />
           </>
         )}

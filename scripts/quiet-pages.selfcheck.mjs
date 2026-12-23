@@ -94,18 +94,32 @@ for (const f of screens) {
   }
 }
 const cal = code(`${DIR}/schedule/ScheduleView.tsx`);
-check(cal.includes('lead={groupFilter}') && /const filterSays = \[\s*\.\.\.SCHED_TYPE_OPTIONS\.filter[^\n]*\n\s*\.\.\.ATTENDANCE_OPTIONS\.filter[^\n]*\n\s*\.\.\.COLLEGE_PRESETS\.filter/.test(cal),
+check(cal.includes('<Fold title="Filter" says={filterSays}>') && cal.includes('lead={groupFilter}') && /const filterSays = \[\s*\.\.\.SCHED_TYPE_OPTIONS\.filter[^\n]*\n\s*\.\.\.ATTENDANCE_OPTIONS\.filter[^\n]*\n\s*\.\.\.COLLEGE_PRESETS\.filter/.test(cal),
   'ScheduleView.tsx: the group picker is on the page, and the closed Filter names the types, the required or optional pick and the college preset.');
 const roster = code(`${DIR}/roster/RosterView.tsx`);
 check(/lead=\{students\.length > 0 && \(\s*<input/.test(roster) && roster.includes("says={[VIEW_LABEL[view], sort === 'scoreOrder' && 'Score order']"),
   'RosterView.tsx: search is on the page, and the closed View names the list and the order that are on.');
+check(roster.indexOf('<EnsembleFilter') > 0 && roster.indexOf('<EnsembleFilter') < roster.indexOf('<Fold title="View"') && roster.split('<EnsembleFilter').length === 2,
+  'RosterView.tsx: the group picker is on the page, above the View fold.');
+for (const [f, src, names] of [['ScheduleView', cal, ['List view', 'Month view', 'Quick Add', 'Import a calendar file']], ['RosterView', roster, ['Who’s out', 'Import a roster file', 'Locations', 'Ensembles', 'Repertoire']]]) {
+  for (const w of names) check(moreLists(src).join().includes(`<MoreRow label="${w}"`), `${f}.tsx: ${w} is not under More.`);
+}
+check(moreLists(cal).join().includes('<FilteredCalendarSubscribe') && ['Subscribe', 'Changes only'].every(w => code(`${DIR}/components/FilteredCalendarSubscribe.tsx`).includes(`<MoreRow label="${w}"`)),
+  'ScheduleView.tsx: Subscribe and Changes only are under More.');
+check(cal.split('<MyCalendarFeedPanel').length === 2, 'ScheduleView.tsx: My calendar opens in one place, the school\'s More list.');
 check(roster.includes('<button type="button" className="dir-open-title">{lastFirst(student.name)}</button>'), 'RosterView.tsx: a student row opens from the keyboard (#keyboard-rows).');
 check(code(`${DIR}/requests/RequestsView.tsx`).includes("says={`${scope === 'mine' ? 'My groups' : 'Everyone’s'}, ${KIND_LABEL[kind]}`}"),
   'RequestsView.tsx: the closed Filter always says whose requests these are. "My groups" is on from the start.');
 const rollList = code(`${DIR}/attendance/AttendanceView.tsx`);
-check(rollList.includes('{periods.length === 0 && anyGroup}') && /\{periods\.length > 0 && <div className="dir-more-field">/.test(rollList),
+check(rollList.includes('{periods.length === 0 && !eventsLoading && anyGroup}') && /\{\(periods\.length > 0 \|\| eventsLoading\) && <div className="dir-more-field">/.test(rollList),
   'AttendanceView.tsx: on a day with nothing scheduled, "any ensemble" is on the page and not under More.');
-check(rollList.includes('{onTracker && <MoreRow label="Tracker"'), 'AttendanceView.tsx: the Tracker is reached from More.');
+const rollTab = code(`${DIR}/attendance/AttendanceTab.tsx`);
+check(rollList.includes('const trackerRow = onTracker && <MoreRow label="Tracker"') && moreLists(rollList).filter(m => m.includes('{trackerRow}')).length === 2
+  && rollTab.includes("onTracker={() => setMode('tracker')}") && rollTab.includes('<DirBack to="Take Roll" title="Tracker" onBack={() => setMode(\'roll\')} />'),
+  'Take Roll: the Tracker is under More, with no ensembles too, and has a way back.');
+check(moreLists(rollList).join().includes('<MoreRow label="List"') && rollList.includes('<DirBack to="One day" title="List"'), 'AttendanceView.tsx: the List is under More and has a way back.');
+check(/heading\.current\?\.focus\(/.test(head) && /onClick=\{\(\) => \{ cameBack = true; onBack\(\); \}\}/.test(head) && /if \(!cameBack\) return;\s*cameBack = false;\s*box\.current\?\.querySelector\('summary'\)\?\.focus\(/.test(head),
+  'DirPageHead.tsx: a view that takes the page\'s place moves the keyboard to its title, and back to More.');
 
 // ── 5. Set-up tools live on Setup and tools ──
 const SEEDS = /\b(seedCalendar|seedSchoolCalendar|seedExtraSchedule|seedAcademicClasses|seedMasterclasses|seedCollegeProgram|importContactsFile)\(/g;

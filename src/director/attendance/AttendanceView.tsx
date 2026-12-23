@@ -17,7 +17,7 @@ import { QuickExcusalSheet } from '../schedule-changes/ConcertExcusal';
 import { StudentCard } from './StudentCard';
 import { StudentDetail } from '../roster/StudentDetail';
 import { SortToggle } from '../components/SortToggle';
-import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { lastFirst, lastName } from '../../shared/personName';
 import { rosterRecipients, rosterNumbers } from '../rosterEmail';
@@ -124,13 +124,26 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
   }, [initialEnsembleId, initialEventId, eventsLoading, periods.length]);
 
   if (ensLoading) return <div className="dir-loading">Loading…</div>;
+  const trackerRow = onTracker && <MoreRow label="Tracker" note="Absences and lateness, by student" Icon={BarChart3} onClick={onTracker} />;
   if (ensembles.length === 0) {
     return (
-      <div className="dir-empty">
-        <Users size={40} />
-        <h3>No ensembles yet</h3>
-        <p>Add ensembles and students in the Roster tab first.</p>
-      </div>
+      <>
+        {onTracker && (
+          <div className="dir-quiet-top">
+            <DirPageHead
+              title="Take Roll"
+              more={<>
+                {trackerRow}
+              </>}
+            />
+          </div>
+        )}
+        <div className="dir-empty">
+          <Users size={40} />
+          <h3>No ensembles yet</h3>
+          <p>Add ensembles and students in the Roster tab first.</p>
+        </div>
+      </>
     );
   }
 
@@ -182,21 +195,16 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
 
   return (
     <div>
-      {level1View === 'list' && (
-        <div className="dir-quiet-top">
-          <button type="button" className="dir-day-back dir-back" onClick={() => setLevel1View('day')}><ChevronLeft size={18} /> One day</button>
-          <h2 className="dir-back-title">List</h2>
-        </div>
-      )}
+      {level1View === 'list' && <DirBack to="One day" title="List" onBack={() => setLevel1View('day')} />}
       {level1View === 'day' ? (
       <>
       <div className="dir-quiet-top">
         <DirPageHead
           title="Take Roll"
           more={<>
-            {periods.length > 0 && <div className="dir-more-field"><span>Take roll for any ensemble</span>{anyGroup}</div>}
+            {(periods.length > 0 || eventsLoading) && <div className="dir-more-field"><span>Take roll for any ensemble</span>{anyGroup}</div>}
             <MoreRow label="List" note="The last three weeks and what is ahead, with who took each roll" Icon={LayoutList} onClick={() => setLevel1View('list')} />
-            {onTracker && <MoreRow label="Tracker" note="Absences and lateness, by student" Icon={BarChart3} onClick={onTracker} />}
+            {trackerRow}
             {onNavigate && <MoreRow label="Move a student" note="Subs and pull-outs" Icon={UserCog} onClick={() => onNavigate('scheduleChanges')} />}
           </>}
         />
@@ -269,7 +277,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
         </div>
       )}
 
-      {periods.length === 0 && anyGroup}
+      {periods.length === 0 && !eventsLoading && anyGroup}
       </>
       ) : (
         <div style={{ padding: '0 16px' }}>

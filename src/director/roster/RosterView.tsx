@@ -135,7 +135,7 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
             {onNavigate && (
               <MoreRow label="Import a roster file" note="On Setup and tools, with the contacts file" Icon={Upload} onClick={() => onNavigate('setup')} />
             )}
-            <MoreRow label="Locations" note="Rooms and halls, with their addresses" Icon={MapPinned} onClick={() => setManagingLocations(true)} />
+            <MoreRow label="Locations" note="Rooms and halls, with plain names and directions" Icon={MapPinned} onClick={() => setManagingLocations(true)} />
             <MoreRow label="Ensembles" note="Names, colors and the order of the list" Icon={SlidersHorizontal} onClick={() => setManagingEnsembles(true)} />
             <MoreRow label="Repertoire" note="The music library" Icon={Music} onClick={() => setManagingRepertoire(true)} />
           </>}

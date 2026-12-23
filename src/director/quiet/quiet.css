@@ -59,6 +59,10 @@
 /* A screen whose root has no side gutter of its own. */
 .dir-quiet-top { padding: 8px 16px 4px; }
 .dir-quiet-top .dir-multi-filter, .dir-quiet-top .dir-filter-presets, .dir-quiet-top .dir-tabs, .dir-quiet-top .dir-ens-filter { padding-inline: 0; }
+.dir-back-title:focus { outline: none; }
+/* A name that is a button: its focus ring is not cut off, and a long one still ends in "…". */
+.dir-roster-name:has(> .dir-open-title) { overflow: visible; }
+.dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dir-back { min-height: 44px; }
 .dir-back-title { display: inline-block; margin: 0 0 0 12px; font-size: 16px; font-weight: 700; vertical-align: middle; }
 .dir-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 12px; }
