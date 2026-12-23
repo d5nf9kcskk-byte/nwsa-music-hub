@@ -11,8 +11,7 @@ import { formatClock24, type BookedSlot } from '../../shared/signupBooking';
 import type { StudentDay } from '../../shared/studentDay';
 import { t, useLang } from '../../shared/i18n';
 import { eventLabel } from '../eventLabel';
-import { usePastDimming } from './NowLine';
-import './nowNext.css';
+import { usePastDimming } from './usePastDimming';
 import '../quietPublic.css';
 
 /**
@@ -49,10 +48,10 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
       <Link
         key={e?.id ?? lesson?.id ?? slot!.booking.id}
         to={e ? `/event/${e.id}` : lesson ? `/student/${lesson.studentId}${item.date > today ? '#lessons' : ''}` : formPath(slot!.form.id)}
-        className={`pub-nownext ${current ? 'now' : ''}`}
+        className={`pub-now-row ${current ? 'now' : ''}`}
       >
         <span className="pub-nownext-tag">{tag}</span>
-        <span className="pub-nownext-body">
+        <span className="pub-now-body">
           <strong>{e ? eventLabel(mine.exp.ensembleIds.length ? { ...e, ensembleIds: mine.exp.ensembleIds } : e, ensembleMap) : lesson ? lessonName(lesson.instrument) : slot!.form.title}</strong>
           {item.date !== today && <> · {fmtShortDate(item.date)}</>}
           {call !== undefined && <> · {t('card.call')} {formatTime(formatClock24(call))}</>}
@@ -63,7 +62,7 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
           {mine?.exp.attendanceOnly && <> · {t('card.attendanceRequired')}</>}
           {e?.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
           {until > 0 && until <= 90 && (
-            <em className="pub-nownext-count"> · {t(call !== undefined ? 'now.callIn' : 'now.startsIn', { mins: until })}</em>
+            <em className="pub-now-count"> · {t(call !== undefined ? 'now.callIn' : 'now.startsIn', { mins: until })}</em>
           )}
         </span>
         {current && done !== undefined && <progress className="pub-now-bar" value={done} aria-hidden="true" />}
@@ -78,12 +77,12 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
       {untimed.map(i => row(i, t('cal.today')))}
       {next && row(next, t('now.next'))}
       {off.map(l => (
-        <div key={l.id} className="pub-nownext">
+        <div key={l.id} className="pub-now-row">
           <span className="pub-cancelled-tag">{t('card.cancelled')}</span>
-          <span className="pub-nownext-body"><strong>{lessonName(l.instrument)}</strong> · {formatTimeRange(l.startTime, l.endTime)}</span>
+          <span className="pub-now-body"><strong>{lessonName(l.instrument)}</strong> · {formatTimeRange(l.startTime, l.endTime)}</span>
         </div>
       ))}
-      {nothing && <p className="pub-nownext">{t('cal.noUpcomingMine')}</p>}
+      {nothing && <p className="pub-now-row">{t('cal.noUpcomingMine')}</p>}
     </section>
   );
 }

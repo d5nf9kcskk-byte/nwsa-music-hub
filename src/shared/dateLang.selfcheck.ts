@@ -179,7 +179,7 @@ console.log('8. the NOW line reads the org clock, today and now alike');
   const at = new Date(Date.UTC(2026, 11, 12, 3, 39));
   const c = orgClock('America/New_York', at);
   check(`org clock at 03:39 UTC Dec 12 is "${c.today} ${c.now}" in New York`, c.today === '2026-12-11' && c.now === '22:39');
-  const line = readFileSync(new URL('../public/components/NowLine.tsx', import.meta.url), 'utf8');
+  const line = readFileSync(new URL('../public/components/usePastDimming.ts', import.meta.url), 'utf8');
   check('usePastDimming takes today and now from orgClock(ORG.timezone)',
     /const \{ today, now: nowHM \} = orgClock\(ORG\.timezone\);/.test(line) && !/todayStr\(|getHours\(/.test(line));
   const cal = readFileSync(new URL('../public/PublicCalendar.tsx', import.meta.url), 'utf8');

@@ -12,7 +12,7 @@ import { PubAnnouncements } from './components/PubAnnouncements';
 import { SkeletonCards, EmptyState } from './components/PageHeader';
 import { HomeNow } from './components/HomeNow';
 import { PubFold } from './components/PubFold';
-import { usePastDimming } from './components/NowLine';
+import { usePastDimming } from './components/usePastDimming';
 import { eventLabel } from './eventLabel';
 import { getIdentity, onIdentityChange } from '../shared/identity';
 import { t, useLang, getLang } from '../shared/i18n';

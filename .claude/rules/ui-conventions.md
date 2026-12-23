@@ -279,7 +279,7 @@ These change the school site and AISO alike, on purpose.
   cause (`signOutMessage()`); a kept copy only when removing it was tried and
   failed.
 - **Today and now on the public calendar and a student's schedule** come from
-  `orgClock(ORG.timezone)` (`usePastDimming()` in `NowLine.tsx`) everywhere on
+  `orgClock(ORG.timezone)` (`usePastDimming()`) everywhere on
   those pages, never the device clock.
 - **A print window that is blocked says so** (`print.blocked`) on every build,
   and never prints the screen behind it.

@@ -1,3 +1,6 @@
+/* The .pub-nownext rules below draw nothing since the Now card moved to
+   quietPublic.css (#quiet-pages). They stay so AISO's stylesheet, which this
+   file is part of, does not change. */
 .pub-nownext {
   display: flex; align-items: center; gap: 10px;
   margin-bottom: 12px; padding: 12px 14px;

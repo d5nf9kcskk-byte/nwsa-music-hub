@@ -10,7 +10,7 @@ import { resolveBookedSlots, upcomingBookedSlots } from '../../shared/signupBook
 import { studentDay } from '../../shared/studentDay';
 import { useStudentLessons } from '../hooks/usePublicLessons';
 import { useOneStudent } from '../hooks/usePublicRoster';
-import { usePastDimming } from './NowLine';
+import { usePastDimming } from './usePastDimming';
 import { NowNext } from './NowNext';
 import { SkeletonCards } from './PageHeader';
 
