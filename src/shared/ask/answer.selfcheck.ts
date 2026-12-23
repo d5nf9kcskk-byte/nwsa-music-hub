@@ -307,7 +307,8 @@ for (const i of ['none', 'staffWhosOut', 'staffContact', 'staffRoster'] as AskIn
     for (const m of t.t.matchAll(/\{([^}]+)\}/g)) {
       for (const about of m[1].split('|').flatMap(w => (MACROS[w] ?? w).split('|'))) {
         words++;
-        const got = ask(q(t.intent, { about, ...(t.when ? { when: t.when } : {}) }), ['ada']);
+        // Without "Winter Preview", which may be the winter concert and may not.
+        const got = ask(q(t.intent, { about, ...(t.when ? { when: t.when } : {}) }), ['ada'], {}, { ...data, events: events.filter(e => e.id !== 'c3') });
         check(`1. "${about}" in a "${t.intent}" template is a word answer.ts has decided about`,
           got.sentence !== 'I do not have an answer for that.' && !!got.showing, `${got.state}: ${got.sentence}`);
       }
@@ -470,7 +471,9 @@ const CASES: Case[] = [
     'Autumn Showcase, {2026-10-31} <18:00>, Main Hall.', ['event:cs', 'page:concerts'], { now: at('2026-10-18', '10:00') }],
   ['a cancelled concert by name', q('concert', named(concert('cx', 'Dropped Concert'))), [], 'answered',
     'Dropped Concert, {2026-10-24}: Cancelled.', ['event:cx', 'page:concerts']],
-  ['concert, a season word', q('concert', { about: 'winter' }), ['ada'], 'notUnderstood', NOT_HELD, []],
+  // "Winter Preview" is on the calendar, and does not say it is a concert.
+  ['concert, a season word', q('concert', { about: 'winter' }), ['ada'], 'notUnderstood', NONE, []],
+  ['concert, a season with none', q('concert', { about: 'summer' }), ['ada'], 'notUnderstood', NOT_HELD, []],
   /* The day sheet. Call time and dress are a performer's. */
   ['call time', q('callTime', { when: 'next' }), ['ada'], 'answered', 'Call time for Fall Concert: {2026-10-10} <18:00>.', ['event:c1']],
   ['call time, for the one he plays', q('callTime', { when: 'next' }), ['ben'], 'answered', 'Call time for Chamber Night: {2026-10-17} <18:30>.', ['event:c2']],
@@ -1383,7 +1386,8 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
     ['nothing more tonight', q('myDay', { when: 'tonight', ...named(SYM) }), { now: at('2026-10-13', '23:00') },
       'Nothing more for Symphony Orchestra tonight.', 'No queda nada de Symphony Orchestra esta noche.'],
     ['no concert to give a call time for', q('callTime', { when: 'thisWeek', ...named(CHAM) }), {},
-      'No concert for Chamber Players is on your schedule this week.', 'No hay ningún concierto de Chamber Players en tu horario esta semana.'],
+      'No concert for Chamber Players is on your schedule this week. Chamber Players: 3 things this week. First: {2026-10-07} <13:00>, Room 9.',
+      'No hay ningún concierto de Chamber Players en tu horario esta semana. Chamber Players: 3 cosas esta semana. Primero: el {2026-10-07} <13:00>, Room 9.'],
     ['what is required', q('required', named(SYM)), {},
       'Symphony Orchestra: 3 concerts to play, 0 to attend.', 'Symphony Orchestra: 3 conciertos para tocar, 0 para asistir.'],
   ];
@@ -1840,12 +1844,29 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   // "The winter concert" is the one whose title says so.
   const FALL = 'Fall Concert, {2026-10-10} <19:00>, Main Hall.';
   for (const about of ['fall', 'autumn', 'otono']) eq(`32. the ${about} concert`, both(say(q('concert', { about }), ['ada'])), [FALL, ['event:c1', 'page:concerts']]);
-  eq('32. a season in a title that is not its concert', say(q('concert', { about: 'spring' }), ['ada'], events2(ev('rite', '2026-10-20', 'Concert', ['sym'], { title: 'The Rite of Spring' }))).sentence, NOT_HELD);
+  eq('32. a season in a title that is not its concert', say(q('concert', { about: 'spring' }), ['ada'], events2(ev('rite', '2026-10-20', 'Concert', ['sym'], { title: 'The Rite of Spring' }))).sentence, NONE);
 
   // Another group's night is not theirs. The title is: their own is later.
   const shared = events2(ev('o1', '2026-10-15', 'Concert', ['cham'], { title: 'Paper Moon', startTime: '19:00' }), ev('o2', '2026-10-16', 'Concert', ['sym'], { title: 'Paper Moon', startTime: '20:00', callTime: '18:30' }));
   eq('32. the night that is theirs', say(q('callTime', MOON), ['ada'], shared).sentence, 'Call time for Paper Moon: {2026-10-16} <18:30>.');
   eq('32. asked about the other night, only that night is not theirs', say(q('callTime', { when: 'date:10-15', ...MOON }), ['ada'], shared).sentence, 'Paper Moon, {2026-10-15} is not on your schedule.');
+
+  eq('32. when is it: theirs, with the other night only as a card', both(say(q('concert', MOON), ['ada'], shared)),
+    ['Paper Moon, {2026-10-16} <20:00>.', ['event:o2', 'event:o1', 'page:concerts']]);
+  eq('32. where is it: theirs', say(q('where', MOON), ['ada'], { ...shared, events: shared.events.map(e => (e.id === 'o2' ? { ...e, location: 'Main Hall' } : e)) }).sentence, 'Paper Moon, {2026-10-16} <20:00>, Main Hall.');
+  eq('32. what to wear, on one night of two, says which', say(q('dress', MOON), [], opera({ dress: 'Red.' }, { dress: 'Black.' })).sentence, 'What to wear for Paper Moon, {2026-10-15}: Red.');
+  // Required on the second night alone. "No group is required" would be false.
+  eq('32. required on one night of two', both(say(q('required', MOON), [], opera({}, { attendanceEnsembleIds: ['cham'] }))),
+    ['Some groups are required to attend Paper Moon, {2026-10-16}.', ['event:o2', 'page:requiredConcerts']]);
+  // Only concerts were looked at, and the group rehearses that day.
+  eq('32. no required concert is not "not on your schedule"', say(q('required', { when: 'tomorrow', ...named(SYM) }), ['ada']).sentence, 'No concert for Symphony Orchestra is on your schedule tomorrow.');
+  eq('32. the same with nobody saved', say(q('required', { when: 'tomorrow', ...named(SYM) }), []).sentence, 'No concert for Symphony Orchestra is on the calendar tomorrow.');
+  // A hall and a day: that day, and not the hall's next concert.
+  const hall = events2(ev('h1', '2026-10-20', 'Concert', ['sym'], { title: 'Pops', startTime: '18:00', location: 'Gusman Hall', ...OFF }),
+    ev('h2', '2026-10-21', 'Concert', ['cham'], { title: 'Reeds', startTime: '17:30', location: 'Gusman Hall', attendanceEnsembleIds: ['sym'] }));
+  const GUSMAN: AskName = { kind: 'venue', name: 'Gusman Hall' };
+  eq('32. a hall and a day', say(q('callTime', { when: 'date:10-21', ...named(GUSMAN) }), ['ada'], hall).sentence, 'You are in the audience: Reeds, {2026-10-21} <17:30>, Gusman Hall.');
+  eq('32. a hall and a day it is empty', say(q('concert', { when: 'date:10-22', ...named(GUSMAN) }), ['ada'], hall).sentence, 'No concert for Gusman Hall is on your schedule {2026-10-22}.');
 
   // A lesson is on and the rehearsal is off.
   const offRehearsal = { ...noon(), events: events.map(e => (e.id === 'r1' ? { ...e, ...OFF } : e)) };
@@ -1884,6 +1905,7 @@ let days33 = 0;
   const intents = ['myDay', 'where', 'cancelled', 'playing', 'callTime', 'dress', 'pickup', 'concert', 'required'] as const;
   const readings = (['today', 'tonight', 'tomorrow', 'next', 'thisWeek', undefined] as const).flatMap(when => [
     ...intents.map(intent => ({ intent, ...(when ? { when } : {}) })), { intent: 'cancelled' as const, ...(when ? { when } : {}), about: 'concert' },
+    ...intents.map(intent => ({ intent, ...(when ? { when } : {}), ...named(SYM) })),
   ]) as AskReading[];
   const wrong = new Map<string, string>();
   for (let mix = 1; mix < 1 << names.length; mix++) {
@@ -1891,20 +1913,21 @@ let days33 = 0;
     const d = { ...data, events: [], lessons: [] } as unknown as AskData;
     on.forEach(k => k.put(d));
     const has = (f: (k: typeof on[number]) => unknown) => on.some(f);
-    for (const r of readings) {
+    for (const r of readings) for (const saved of r.match ? [['ada'], []] : [['ada']]) {
       const now = r.when === 'today' || r.when === 'tonight' ? at(D, '08:00') : at('2026-10-13', '10:00');
-      const { sentence: s } = ask(q(r.intent, r), ['ada'], { now }, d);
+      const { sentence: s } = ask(q(r.intent, r), saved, { now }, d);
       days33++;
-      // What the question looks at: the evening's things, or the concerts.
-      const seen = (k: typeof on[number]) => (r.when !== 'tonight' || k.eve) && (!r.about || k.con);
-      const bad = /Nothing (?:more )?is on your schedule/.test(s) && has(seen) ? 'nothing on the schedule'
-        : /No concert/.test(s) && has(k => k.con) ? 'no concert'
+      // What the question looks at: the evening's things, the concerts, or
+      // what the group named is part of.
+      const group = (k: typeof on[number]) => !r.match || ![KINDS.lesson, KINDS.lessonOff, KINDS.attends, KINDS.attendsOff].includes(k);
+      const seen = (k: typeof on[number]) => group(k) && (r.when !== 'tonight' || k.eve) && (!r.about || r.match || k.con);
+      const bad = /Nothing (?:more )?is on (?:your schedule|the calendar)|is not on your schedule|^Nothing more/.test(s) && has(seen) ? 'nothing on the schedule'
+        : /No concert/.test(s) && !/required to attend/.test(s) && has(k => k.con && group(k)) ? 'no concert'
           : /Nothing is cancelled/.test(s) && r.when && r.when !== 'next' && has(k => seen(k) && k.off) ? 'nothing cancelled'
-            : /is not on your schedule/.test(s) ? 'not on your schedule'
-              : /^You are in the audience/.test(s) && (mix & 0b110000) ? 'only in the audience'
-                : (r.intent === 'where' || r.intent === 'myDay') && r.when !== 'tonight' && has(k => k === KINDS.lesson) && has(k => k === KINDS.rehearsalOff)
-                  && !(mix & 0b1010100) && !s.includes('Cancelled') ? 'a rehearsal that is off left out' : '';
-      if (bad) wrong.set(`${bad}: ${r.intent}/${r.when ?? '-'}${r.about ? `/${r.about}` : ''}`, `${names.filter((_, i) => mix >> i & 1).join(' + ')} => ${s}`);
+            : /^You are in the audience/.test(s) && (mix & 0b110000) ? 'only in the audience'
+              : (r.intent === 'where' || r.intent === 'myDay') && !r.match && r.when !== 'tonight' && has(k => k === KINDS.lesson) && has(k => k === KINDS.rehearsalOff)
+                && !(mix & 0b1010100) && !s.includes('Cancelled') ? 'a rehearsal that is off left out' : '';
+      if (bad) wrong.set(`${bad}: ${r.intent}/${r.when ?? '-'}${r.about ? `/${r.about}` : ''}${saved.length ? '' : '/nobody saved'}`, `${names.filter((_, i) => mix >> i & 1).join(' + ')} => ${s}`);
     }
   }
   for (const [what, where] of wrong) check(`33. ${what}`, false, where);
