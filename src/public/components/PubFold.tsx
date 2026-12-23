@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import '../quietPublic.css';
 
-/** Folds a person left open, by address, until the Hub is closed. Going into a
- *  concert from an open list and back again must not shut the list. */
-const leftOpen = new Set<string>();
+/** How a person left each fold, by address, until the Hub is closed. Going into
+ *  a concert from an open list and back again must not shut the list, nor open
+ *  one they had closed. */
+const left = new Map<string, boolean>();
 
 /**
  * A fold-down section on a public page (#quiet-pages): the browser's own
@@ -28,16 +29,26 @@ export function PubFold({ id, title, says, badge, children }: {
   const { pathname, hash, key } = useLocation();
   const goingBack = useNavigationType() === 'POP';
   const here = `${pathname}#${id}`;
-  useLayoutEffect(() => { if (leftOpen.has(here) && ref.current) ref.current.open = true; }, [here]);
-  // `key` is new on every tap, so the same link works twice. Going Back to a
-  // fold that was left open keeps the place the person had scrolled to.
+  useLayoutEffect(() => { if (left.get(here) && ref.current) ref.current.open = true; }, [here]);
+  // `key` is new on every tap, so the same link works twice. Going Back finds the
+  // fold, and the place on the page, as the person left them.
   useEffect(() => {
-    if (hash !== `#${id}` || !ref.current) return;
-    ref.current.open = true;
-    if (!goingBack || !leftOpen.has(here)) ref.current.scrollIntoView();
+    const fold = ref.current;
+    if (hash !== `#${id}` || !fold || (goingBack && left.has(here))) return;
+    fold.open = true;
+    fold.scrollIntoView();
+    // What is above it may still be loading and push it down (an iPhone does not
+    // hold the place). Stay on it until the person moves, four seconds at most.
+    const stay = new ResizeObserver(() => fold.scrollIntoView());
+    stay.observe(fold.parentElement!);
+    const moves = ['pointerdown', 'wheel', 'keydown'];
+    const stop = () => { stay.disconnect(); clearTimeout(timer); moves.forEach(m => removeEventListener(m, stop, true)); };
+    const timer = setTimeout(stop, 4000);
+    moves.forEach(m => addEventListener(m, stop, true));
+    return stop;
   }, [hash, id, key, goingBack, here]);
   return (
-    <details ref={ref} id={id} className="pub-fold" onToggle={e => { leftOpen[e.currentTarget.open ? 'add' : 'delete'](here); }}>
+    <details ref={ref} id={id} className="pub-fold" onToggle={e => { left.set(here, e.currentTarget.open); }}>
       {/* The spaces are for a screen reader, which reads this as one line. */}
       <summary className="pub-card pub-fold-head">
         <h2>{title}</h2>

@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useMemo, useState, useEffect, useReducer, useRef } from 'react';
 import { Link } from 'react-router';
 import { CalendarDays, UserSearch, Megaphone, Music, ChevronRight, Ticket, HelpCircle, Music2, AlertTriangle, LogIn, Users, BookOpen, GraduationCap } from 'lucide-react';
 import { useEnsembles } from '../director/hooks/useEnsembles';
@@ -45,7 +45,7 @@ const LOOKAHEAD_DAYS = 14;
 export function PublicHome() {
   useLang(); // re-render headings on EN/ES switch
   const { ensembles } = useEnsembles();
-  const { events, loading, concertsLoading } = usePublicEvents();
+  const { events, loading, concertsLoading, known } = usePublicEvents();
   const { announcements } = useAnnouncements();
   const now = useMinuteTick(); // scheduled posts appear the minute they go live
   const { assignments } = useAssignments();
@@ -68,6 +68,10 @@ export function PublicHome() {
   const [, bump] = useReducer(x => x + 1, 0);
   useEffect(() => onIdentityChange(bump), []);
   const savedStudents = getIdentity().students;
+  // Cards with nothing to say (HomeNow). When that is all of them, today's list
+  // is drawn in the open instead.
+  const [blanks, setBlanks] = useState<Record<string, boolean>>({});
+  const onBlank = useCallback((id: string, blank: boolean) => setBlanks(b => !!b[id] === blank ? b : { ...b, [id]: blank }), []);
 
   // The school's page goes by the org's clock, as the Now card on it does.
   const { today: orgToday, isPast } = usePastDimming();
@@ -120,12 +124,14 @@ export function PublicHome() {
   const orderedEnsembles = highSchoolEnsembles([...ensembles].sort((a, b) => a.order - b.order));
   const orderedCollege = collegeEnsembles([...ensembles].sort((a, b) => a.order - b.order));
 
+  // Tonight's stays until its posted end, or all evening when none is posted.
   const nextConcert = events
-    .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today && !isPast(e))
+    .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today && !(e.endTime && isPast(e)))
     .sort(byDateTime)[0];
-  // What the closed fold says: the first thing in it, and how many changed.
+  // What the closed fold says: the first thing in it still to come, and how many
+  // changed. With a name saved, today's whole list is in there first.
   const ahead = [...upcomingRehearsals, ...upcomingClasses, ...upcomingConcerts, ...upcomingEvents];
-  const firstUp = [...ahead].sort(byDateTime)[0];
+  const firstUp = (savedStudents.length > 0 && todayEvents.find(e => e.status !== 'Cancelled' && !isPast(e))) || [...ahead].sort(byDateTime)[0];
   const changedAhead = ahead.filter(e => e.changeNote).length;
   const firstGroup = orderedEnsembles[0] ?? orderedCollege[0];
 
@@ -133,6 +139,8 @@ export function PublicHome() {
   // under the other; the school folds all but the first (#quiet-pages).
   const todayList = loading ? (
       <SkeletonCards n={3} />
+    ) : !__ORG_PERSONNEL__ && !known && todayEvents.length === 0 ? (
+      <p className="pub-card pub-muted">{t('home.notLoaded')}</p>
     ) : todayEvents.length === 0 ? (
       <EmptyState icon={<CalendarDays size={26} />}>
         {t('home.noEventsToday')} {say(dailyPun('home'), getLang())}
@@ -330,11 +338,11 @@ export function PublicHome() {
             <>
               {savedStudents.map(s => (
                 <HomeNow
-                  key={s.id} saved={s} events={events} loading={loading || concertsLoading}
-                  ensembles={ensembles} ensembleMap={ensembleMap} now={now}
-                  otherwise={savedStudents.length === 1 ? todayList : null}
+                  key={s.id} saved={s} events={events} loading={loading || concertsLoading} known={known}
+                  ensembles={ensembles} ensembleMap={ensembleMap} now={now} onBlank={onBlank}
                 />
               ))}
+              {savedStudents.every(s => blanks[s.id]) && (known || todayEvents.length > 0) && todayList}
               <Link to="/lookup" className="pub-quick-row">
                 <UserSearch size={18} aria-hidden="true" /> {t('home.findSomeoneElse')}
               </Link>
@@ -360,7 +368,7 @@ export function PublicHome() {
                 {label(nextConcert)}
                 <span className="pub-upcoming-time"> · {whenOf(nextConcert, today)}</span>
                 {nextConcert.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
-              </> : concertsLoading ? t('misc.loading') : t('home.noConcert')}
+              </> : t(concertsLoading ? 'misc.loading' : known ? 'home.noConcert' : 'home.notLoaded')}
             </span>
             <ChevronRight size={15} className="pub-upcoming-chev" aria-hidden="true" />
           </Link>

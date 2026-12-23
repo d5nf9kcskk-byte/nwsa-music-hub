@@ -20,8 +20,6 @@
 .pub-fold-says { margin-left: 6px; font-size: 14px; color: var(--pub-muted); }
 .pub-fold[open] > .pub-fold-head > .pub-fold-says { display: none; }
 .pub-fold-body > :first-child { margin-top: 0; }
-/* A fold with nothing to show is not a row that opens on nothing. */
-.pub-fold:has(> .pub-fold-body:empty) { display: none; }
 /* Paper has nothing to tap. */
 @media print { .pub-fold::details-content { content-visibility: visible; } }
 

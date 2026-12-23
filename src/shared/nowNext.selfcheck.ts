@@ -30,17 +30,35 @@ assert.deepEqual(nowNext({ events: [], lessons: [] }, [], TODAY, at(9)), { now: 
 const off = nowNext({ events: [ev('x', TODAY, '13:00', '15:00', { status: 'Cancelled' }), thursday], lessons: [{ id: 'l', date: TODAY, startTime: '16:00', status: 'Cancelled' }] }, [], TODAY, at(13, 30));
 assert.deepEqual(ids(off), [undefined, 'thu']);
 
-// A lesson in the middle of a rehearsal wins while it lasts, then the rehearsal is back.
+// A lesson in the middle of a rehearsal wins while it lasts, and the rest of the rehearsal is next.
 const pulled = { events: [rehearsal], lessons: [{ id: 'les', date: TODAY, startTime: '14:00', endTime: '14:30' }] };
 assert.deepEqual(ids(nowNext(pulled, [], TODAY, at(13, 30))), ['reh', 'les']);
-assert.deepEqual(ids(nowNext(pulled, [], TODAY, at(14, 10))), ['les', undefined]);
+assert.deepEqual(ids(nowNext(pulled, [], TODAY, at(14, 10))), ['les', 'reh']);
 assert.deepEqual(ids(nowNext(pulled, [], TODAY, at(14, 40))), ['reh', undefined]);
 
-// No end posted: on until something else is, with no bar.
+// They begin together: the lesson is where to go, before and after the bell. A booked time too.
+const together = { events: [ev('reh', TODAY, '14:30', '15:45'), thursday], lessons: [{ id: 'les', date: TODAY, startTime: '14:30', endTime: '15:15' }] };
+assert.deepEqual(ids(nowNext(together, [], TODAY, at(14, 25))), [undefined, 'les']);
+assert.deepEqual(ids(nowNext(together, [], TODAY, at(14, 30))), ['les', 'reh']);
+assert.deepEqual(ids(nowNext(together, [], TODAY, at(15, 15))), ['reh', 'thu']);
+assert.deepEqual(ids(nowNext({ events: together.events, lessons: [] }, [slot('hearing', TODAY, at(14, 30), at(14, 45))], TODAY, at(14, 20))), [undefined, 'hearing']);
+// A lesson that runs into a rehearsal is not over when the rehearsal begins.
+const into = { events: [ev('reh', TODAY, '14:30', '15:45')], lessons: [{ id: 'les', date: TODAY, startTime: '14:00', endTime: '14:45' }] };
+assert.deepEqual(ids(nowNext(into, [], TODAY, at(14, 20))), ['les', 'reh']);
+assert.deepEqual(ids(nowNext(into, [], TODAY, at(14, 35))), ['les', 'reh']);
+assert.deepEqual(ids(nowNext(into, [], TODAY, at(14, 45))), ['reh', undefined]);
+// Something else by the time the lesson ends comes before the rest of the rehearsal.
+const two = { events: [rehearsal], lessons: [{ id: 'one', date: TODAY, startTime: '13:30', endTime: '14:00' }, { id: 'two', date: TODAY, startTime: '14:00', endTime: '14:30' }] };
+assert.deepEqual(ids(nowNext(two, [], TODAY, at(13, 40))), ['one', 'two']);
+// The rehearsal ends with the lesson: nothing to go back to.
+assert.deepEqual(ids(nowNext({ events: [rehearsal, later], lessons: [{ id: 'les', date: TODAY, startTime: '14:30', endTime: '15:00' }] }, [], TODAY, at(14, 40))), ['les', 'later']);
+
+// No end posted: on until something else is, with no bar, and not again when that is over.
 const open = { events: [ev('gig', TODAY, '18:00'), ev('after', TODAY, '20:00', '21:00')], lessons: [] };
 assert.deepEqual(ids(nowNext(open, [], TODAY, at(19))), ['gig', 'after']);
 assert.equal(nowNext(open, [], TODAY, at(19)).done, undefined);
 assert.deepEqual(ids(nowNext(open, [], TODAY, at(20, 5))), ['after', undefined]);
+assert.deepEqual(ids(nowNext(open, [], TODAY, at(21, 30))), [undefined, undefined]);
 
 // No time posted: said about today, never as now; on a later day it can be next.
 const tba = nowNext({ events: [ev('tba', TODAY), ev('tba2', '2027-01-13')], lessons: [] }, [], TODAY, at(9));

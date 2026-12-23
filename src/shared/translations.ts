@@ -113,6 +113,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'home.groups':               { en: 'Ensembles and classes',              es: 'Ensambles y clases' },
   'home.nextConcert':          { en: 'Next concert',                       es: 'Próximo concierto' },
   'home.noConcert':            { en: 'None posted yet',                    es: 'Todavía no hay ninguno publicado' },
+  'home.noSchedule':           { en: 'There is no schedule to show right now.', es: 'No hay un horario para mostrar ahora.' },
+  'home.notLoaded':            { en: 'Could not load this. Check your connection.', es: 'No se pudo cargar. Revisa tu conexión.' },
   'home.changedCount':         { en: '{n} changed',                        es: '{n} con cambios' },
   'home.fullCalendar':          { en: 'Full calendar',                      es: 'Calendario completo' },
   'home.noEventsToday':         { en: 'No rehearsals or events scheduled today.', es: 'Hoy no hay ensayos ni eventos programados.' },

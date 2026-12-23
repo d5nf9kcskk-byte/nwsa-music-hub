@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import type { CalendarEvent, Ensemble } from '../../director/types';
@@ -21,17 +21,20 @@ import { SkeletonCards } from './PageHeader';
  *
  * The groups saved on the phone are not used for it. They are a snapshot and
  * would miss a pull-out, a sub-in or a booked master class. When the record is
- * gone, no longer active or cannot be read, the card says nothing about the
- * day and `otherwise` (today's whole list) is drawn instead.
+ * gone, no longer active or cannot be read, or the calendar did not load, the
+ * card says so in one line and `onBlank` tells Home, which draws today's
+ * whole list when no card has anything to say.
  */
-export function HomeNow({ saved, events, loading, ensembles, ensembleMap, now, otherwise }: {
+export function HomeNow({ saved, events, loading, known, ensembles, ensembleMap, now, onBlank }: {
   saved: SavedStudent;
   events: CalendarEvent[];
   loading: boolean;
+  /** The calendar is really here (usePublicEvents). */
+  known: boolean;
   ensembles: Ensemble[];
   ensembleMap: Record<string, Ensemble>;
   now: number;
-  otherwise: ReactNode;
+  onBlank: (id: string, blank: boolean) => void;
 }) {
   useLang();
   const { today } = usePastDimming();
@@ -50,9 +53,12 @@ export function HomeNow({ saved, events, loading, ensembles, ensembleMap, now, o
       <Link to={`/student/${saved.id}`}>{t('home.studentSchedule', { name: firstName(saved.name) })} <ChevronRight size={16} aria-hidden="true" /></Link>
     </h2>
   );
-  if (loading || recordLoading || lessonsLoading || bookingsLoading || formsLoading) {
+  const waiting = loading || recordLoading || lessonsLoading || bookingsLoading || formsLoading;
+  const blank = !waiting && (!known || student?.status !== 'Active');
+  useEffect(() => onBlank(saved.id, blank), [onBlank, saved.id, blank]);
+  if (waiting) {
     return <><section className="pub-card pub-now">{heading}</section><SkeletonCards n={1} /></>;
   }
-  if (student?.status !== 'Active') return <><section className="pub-card pub-now">{heading}</section>{otherwise}</>;
+  if (blank) return <section className="pub-card pub-now">{heading}<p className="pub-now-row">{t(known ? 'home.noSchedule' : 'home.notLoaded')}</p></section>;
   return <NowNext day={day} slots={slots} ensembleMap={ensembleMap} heading={heading} />;
 }

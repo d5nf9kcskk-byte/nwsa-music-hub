@@ -62,13 +62,22 @@ export function nowNext(
       && x.booked.some(b => b.startMin === s.def!.startMin))).map((s): NowItem => ({
       slot: s, date: s.def!.date, at: s.def!.startMin, end: s.def!.endMin,
     })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 1440) - (b.at ?? 1440));
+  // At the same minute their own lesson or booked time comes before the rehearsal
+  // it takes them out of, which stays on the list (#student-day).
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? 1440) - (b.at ?? 1440) || Number(!!a.event) - Number(!!b.event));
 
   const todays = items.filter(i => i.date === today);
-  // The one that began last: a lesson in the middle of a rehearsal is where
-  // the student should be. With no end posted, it is on until something else is.
-  const now = todays.filter(i => i.at !== undefined && i.at <= minute && (i.end === undefined || i.end <= i.at || minute < i.end)).pop();
-  const next = items.find(i => i.date > today || (i.date === today && i.at !== undefined && i.at > minute));
+  const begun = todays.filter(i => i.at !== undefined && i.at <= minute);
+  // With no end posted, it is on until something else begins.
+  const on = begun.filter(i => i.end === undefined || i.end <= i.at! ? !begun.some(o => o.at! > i.at!) : minute < i.end);
+  // Their own lesson or booked time wins over a rehearsal, whichever began
+  // first. Of two alike, the one that began last.
+  const now = on.filter(i => !i.event).pop() ?? on.at(-1);
+  const ahead = items.find(i => i.date > today || (i.date === today && i.at !== undefined && i.at > minute));
+  // After a lesson inside a rehearsal comes the rest of that rehearsal, unless
+  // something else begins by then.
+  const rest = now && !now.event && now.end !== undefined ? on.filter(i => i.event && i.end !== undefined && i.end > now.end!).pop() : undefined;
+  const next = rest && !(ahead?.date === today && ahead.at! <= now!.end!) ? rest : ahead;
   return {
     now,
     done: now?.end !== undefined && now.end > now.at! ? (minute - now.at!) / (now.end - now.at!) : undefined,

@@ -28,7 +28,7 @@ import { useStudentLessons } from './hooks/usePublicLessons';
 import { LessonTimes } from './components/LessonTimes';
 import { resolveBookedSlots, upcomingBookedSlots, slotCalendarEvent } from '../shared/signupBooking';
 import { AddToCalendarButton } from './components/AddToCalendar';
-import { toDateStr, parseDate, formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
+import { addDays, toDateStr, parseDate, formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
 import { PubEventCard } from './components/PubEventCard';
 import { PubSelect } from './components/PubSelect';
 import { PubAnnouncements } from './components/PubAnnouncements';
@@ -197,6 +197,9 @@ export function PublicSchedule() {
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const nextLesson = lessonsUpcoming.find(l => l.status !== 'Cancelled');
+  // The first thing under Practice and parts: this week's music, an exam, a part.
+  const firstPart = mySchedule.filter(x => x.event.date <= addDays(today, 7)).flatMap(x => x.pieces)[0]
+    ?? myAssignments.find(a => a.dueDate <= addDays(today, 14)) ?? myParts[0]?.piece;
   const nextUp = mySchedule.find(x => x.event.date > today && x.event.status !== 'Cancelled');
 
   if (!PUBLIC_STUDENT_INFO) {
@@ -319,6 +322,7 @@ export function PublicSchedule() {
         <div className={`pub-alert-banner pub-changes ${changes.some(c => c.off) ? '' : 'changed'}`}>
           <AlertGroupSections
             groups={[{ key: 'mine', title: t('sched.changes'), items: changes }]}
+            preview={changes.length}
             headingClassName="pub-alert-title"
             sectionClassName="pub-alert-group pub-alert-group-in-banner"
             labels={publicMoreLabels()}
@@ -376,9 +380,8 @@ export function PublicSchedule() {
         </PubFold>
       )}
 
-      {/* Draws nothing at all when neither part has anything (quietPublic.css). */}
-      <PubFold id="parts" title={t('sched.practiceParts')} says={myParts[0]?.piece.title ?? mySchedule.flatMap(x => x.pieces)[0]?.title}>
-        <PracticeCard student={student} schedule={mySchedule} piecesById={piecesById} assignments={myAssignments} charts={charts} />
+      {firstPart && <PubFold id="parts" title={t('sched.practiceParts')} says={firstPart.title}>
+        <PracticeCard today={today} student={student} schedule={mySchedule} piecesById={piecesById} assignments={myAssignments} charts={charts} />
         {myParts.length > 0 && (
           <>
             <h3 className="pub-section-title">{t('sched.yourParts')}</h3>
@@ -399,7 +402,7 @@ export function PublicSchedule() {
             </div>
           </>
         )}
-      </PubFold>
+      </PubFold>}
 
       <PubFold id="coming-up" title={t('home.comingUp')} says={nextUp ? `${eventLabel(nextUp.event, ensembleMap)}, ${eventWhen(nextUp.event)}` : t('cal.noUpcomingMine')}>
         <div className="pub-section-row">
