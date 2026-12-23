@@ -44,8 +44,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-15',
     bullets: [
-      'New Event and Edit Event show the type, group, title, date, times and location. The rest is in rows you tap to open: Repeats, Individual performers, Audience and credit, Concert day, Program, Status and change note, and Notes. Each closed row says what is set inside it.',
-      'On a concert, Concert day and Program are open from the start. On a cancelled or changed event, Status is open.',
+      'New Event and Edit Event show the type, group, date, times and location, and the title when the event has one. The rest is in rows you tap to open: Repeats, Individual performers, Audience and credit, Concert day, Program, Status and change note, and Notes. Each closed row says what is set inside it.',
+      'On a concert, Concert day and Program are open from the start. On an event that was cancelled or changed, Status is open.',
       'Gradebook: Copy is at the top. Filling empty boxes, adding a column and adding a penalty are under More. The steps are under How this works.',
       'Forms: when you open a form, Edit form, Close now, Email everyone, Copy names, CSV and the signed forms are under More.',
       'Change a Day opens on today. Month and List are under More. The ready-made changes are under Quick options, which opens by itself when the day is closed or already has changes.',

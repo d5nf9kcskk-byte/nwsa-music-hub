@@ -1,12 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import { backToHead, cameBackNow } from './backToHead';
 import { Fold } from './Fold';
 
 interface PageAction { label: string; Icon: LucideIcon; onClick: () => void; disabled?: boolean }
-
-/** "Back" was pressed in a view that had taken the page's place (DirBack). The
- *  page may load before its head is there, so the head itself looks. */
-let cameBack = false;
 
 /**
  * The top of a staff page (#quiet-pages): its title, ONE main button at most,
@@ -29,9 +26,7 @@ export function DirPageHead({ title, main, lead, more }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!cameBack) return;
-    cameBack = false;
-    box.current?.querySelector('summary')?.focus({ preventScroll: true });
+    if (cameBackNow()) box.current?.querySelector('summary')?.focus({ preventScroll: true });
   }, []);
   return (
     <div className="dir-page-head" ref={box}>
@@ -69,7 +64,7 @@ export function DirBack({ to, title, onBack }: { to: string; title: string; onBa
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   return (
     <div className="dir-quiet-top">
-      <button type="button" className="dir-day-back dir-back" onClick={() => { cameBack = true; onBack(); }}><ChevronLeft size={18} /> {to}</button>
+      <button type="button" className="dir-day-back dir-back" onClick={() => { backToHead(); onBack(); }}><ChevronLeft size={18} /> {to}</button>
       <h1 className="dir-back-title" ref={heading} tabIndex={-1}>{title}</h1>
     </div>
   );

@@ -21,6 +21,7 @@ import type { Campus } from '../campusCalendar';
 import type { CalendarEvent, Ensemble, RosterOverride } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { backdropClose } from '../../shared/backdropClose';
+import { backToHead } from '../quiet/backToHead';
 import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { Fold } from '../quiet/Fold';
 
@@ -513,6 +514,8 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
     </div>
   );
 
+  const pickDay = (d: string) => { backToHead(); setDate(d); setView('day'); };
+
   return (
     <div className="dir-tab-page">
       {view === 'day' ? (
@@ -521,7 +524,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             title="Change a Day"
             more={<>
               <MoreRow label="Month" note="Pick the day from a month" Icon={Grid3x3} onClick={() => setView('month')} />
-              <MoreRow label="List" note="Every day with a rehearsal or a concert" Icon={List} onClick={() => setView('list')} />
+              <MoreRow label="List" note="Every day with something on it" Icon={List} onClick={() => setView('list')} />
               <MoreRow label="Move a Student" note="One student, not a whole block" Icon={UserCog} onClick={() => onNavigate('scheduleChanges', { date })} />
             </>}
           />
@@ -531,9 +534,9 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       )}
 
       {view === 'month' ? (
-        <SwapMonth date={date} events={events} ensembleMap={ensembleMap} onPick={d => { setDate(d); setView('day'); }} />
+        <SwapMonth date={date} events={events} ensembleMap={ensembleMap} onPick={pickDay} />
       ) : view === 'list' ? (
-        <SwapList events={events} ensembleMap={ensembleMap} onPick={d => { setDate(d); setView('day'); }} />
+        <SwapList events={events} ensembleMap={ensembleMap} onPick={pickDay} />
       ) : (
       <>
       <div className="dir-cal-nav">
@@ -588,7 +591,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
           </div>
           {typedError && (
             <div className="dir-sc-error" role="alert">
-              ⚠ {typedError} Or use Quick options below, or Change on a block.
+              ⚠ {typedError}{dayEvents.length > 0 && ' Or use Quick options below, or Change on a block.'}
             </div>
           )}
         </form>

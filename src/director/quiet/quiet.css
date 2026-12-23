@@ -65,6 +65,8 @@
 .dir-roster-name:has(> .dir-open-title) { overflow: visible; }
 .dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dir-gradebook > .dir-page-head { margin-bottom: 12px; }
+.dir-page-head > .dir-btn ~ .dir-fold .dir-more { padding-top: 8px; }
+.dir-signup-share + .dir-tool-btn { margin-bottom: 10px; }
 .dir-back { min-height: 44px; }
 .dir-back-title { display: inline-block; margin: 0 0 0 12px; font-size: 16px; font-weight: 700; vertical-align: middle; }
 .dir-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 12px; }
@@ -86,7 +88,13 @@ a.dir-more-row { text-decoration: none; }
 /* ── In the event form ── */
 .dir-drawer-body > .dir-fold > .dir-fold-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 12px; }
 .dir-drawer-body > .dir-fold { border-top: 1px solid var(--dir-border); margin-bottom: -14px; }
-.dir-drawer-body > .dir-fold + :not(.dir-fold) { padding-top: 14px; border-top: 1px solid var(--dir-border); }
+.dir-drawer-body > .dir-fold + :not(.dir-fold, .dir-btn) { padding-top: 14px; border-top: 1px solid var(--dir-border); }
+.dir-drawer-body > .dir-fold + .dir-btn { margin-top: 14px; }
+/* .dir-btn grows in a row. In this column it filled a tall screen with a red Delete. */
+.dir-drawer-body > .dir-btn { flex: none; }
+
+/* Paper gets the page, not its buttons. */
+@media print { .dir-page-head, .dir-gradebook > .dir-fold, .gb-copied { display: none !important; } }
 
 /* ── Tips and the small shells' one line ── */
 .dir-tip { display: block; margin-bottom: 8px; }

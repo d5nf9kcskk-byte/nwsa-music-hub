@@ -41,7 +41,9 @@ A page gets loud one button and one paragraph at a time. So:
   fold (#quiet-forms). Title, date, times, location, the group picker, the save
   error and Delete stay outside. A new field goes in the fold it belongs to,
   and that fold's line in `says` names it. Status opens itself when the event
-  is not Scheduled, has a note, or asks about the urgent post. AISO's form
+  is not Scheduled, was changed, has a note, or asks about the urgent post. The
+  check-in's settings are in Audience and credit, which is open while the
+  check-in is on; "the check-in window" below is the strip on the day itself. AISO's form
   keeps every field in the open: `SchoolFold` is only its children there. A
   form with every fold closed must save what it saved with them open.
 - **Change a Day opens on a day**, not on the month. Quick options is open when

@@ -20,6 +20,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { whenQueued } from '../writeStatus';
 import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
 import { SENIOR_GRADE, gradeExcusedFromAudience, seniorsExcused } from '../../shared/audienceExcusal';
+import { displayName } from '../../shared/personName';
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import { studentMatchesQuery } from '../studentSearch';
 import { useAnnouncements } from '../hooks/useAnnouncements';
@@ -416,22 +417,36 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
 
   // What each closed fold says is set inside it (#quiet-pages).
   const names = (list: string[]) => list.slice(0, 3).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
-  const nameOf = (id: string) => (students.find(s => s.id === id) ?? ensembles.find(e => e.id === id))?.name ?? id;
+  const studentName = (id: string) => { const s = students.find(x => x.id === id); return s ? displayName(s.name) : 'someone'; };
+  const groupName = (id: string) => ensembles.find(e => e.id === id)?.name ?? 'a group';
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const says = {
     repeats: repeatDays.length === 0 ? 'No'
       : [...repeatDays].sort().map(d => WEEKDAY_LABELS[d]).join(', ') + (repeatUntil
         ? ` until ${parseDate(repeatUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${repeatDates.length} meeting${repeatDates.length === 1 ? '' : 's'}`
         : ', no end date yet'),
-    performers: names([...(form.studentIds ?? []).map(nameOf), ...(form.guestPerformers ?? [])]),
+    performers: names([...(form.studentIds ?? []).map(studentName), ...(form.guestPerformers ?? [])]),
     audience: [
       form.concertAttendance === 'required' ? 'Required' : form.concertAttendance === 'optional' ? 'Optional' : 'Not tracked',
-      form.checkin?.enabled && 'check-in on',
-      (form.attendanceEnsembleIds ?? []).length > 0 && `must attend: ${names(form.attendanceEnsembleIds!.map(nameOf))}`,
+      form.checkin?.enabled && `check-in on${form.checkin.opensMinutesBefore == null ? '' : `, opens ${form.checkin.opensMinutesBefore} minutes before`}`,
+      (form.attendanceEnsembleIds ?? []).length > 0 && `must attend: ${names(form.attendanceEnsembleIds!.map(groupName))}${seniorsExcused(form) ? ' (seniors excused)' : ''}`,
       (form.attendanceStudentIds ?? []).length > 0 && `${form.attendanceStudentIds!.length} by name`,
     ].filter(Boolean).join(', '),
-    day: [form.callTime && `Call ${formatTime(form.callTime)}`, form.dress].filter(Boolean).join(', '),
-    program: [(form.pieceIds ?? []).length > 0 && `${form.pieceIds!.length} piece${form.pieceIds!.length === 1 ? '' : 's'}`, form.repertoire].filter(Boolean).join(', '),
-    status: [form.status === 'Scheduled' ? '' : form.status, form.changeNote].filter(Boolean).join(', ') || 'Scheduled',
+    day: [
+      form.callTime && `Call ${formatTime(form.callTime)}`,
+      form.pickupTime && `pickup ${formatTime(form.pickupTime)}`,
+      form.dress,
+      Object.entries(form.equipment ?? {}).some(([k, v]) => k !== 'tally' && v != null && v !== false) && 'equipment',
+      form.slot && 'our slot',
+      ((form.partBooks ?? []).length > 0 || form.partBooksSharedUrl) && 'part books',
+    ].filter(Boolean).join(', '),
+    program: [
+      (form.pieceIds ?? []).length > 0 && plural(form.pieceIds!.length, 'piece'),
+      form.repertoire,
+      (form.seatingChartIds ?? []).length > 0 && plural(form.seatingChartIds!.length, 'seating chart'),
+    ].filter(Boolean).join(', '),
+    status: [form.status === 'Scheduled' ? '' : form.status, form.changeNote === form.status ? '' : form.changeNote].filter(Boolean).join(', ')
+      || (event?.changeFrom ? 'Changed' : 'Scheduled'),
     notes: richTextToPlain(form.notes ?? '').replace(/\s+/g, ' ').slice(0, 80),
   };
   /** The box under Status that posts or takes down the cancellation's post. */
@@ -1516,7 +1531,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             </SchoolFold>
           )}
 
-          <SchoolFold title="Status and change note" says={says.status} open={form.status !== 'Scheduled' || !!form.changeNote || asksAboutPost}>
+          <SchoolFold title="Status and change note" says={says.status} open={form.status !== 'Scheduled' || !!form.changeNote || !!event?.changeFrom || asksAboutPost}>
           <div className="dir-field">
             <label className="dir-label">Status</label>
             <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as EventStatus)}>
