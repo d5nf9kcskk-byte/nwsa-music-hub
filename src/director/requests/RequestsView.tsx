@@ -16,6 +16,7 @@ import { todayStr, formatTimeRange, takesRoll } from '../utils';
 import { ABSENCE_CATEGORY_LABEL, type PlannedAbsence } from '../types';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { Fold } from '../quiet/Fold';
 
 /**
  * Requests (#requests): every request a student sends a director, in ONE list
@@ -33,6 +34,7 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
 type Scope = 'mine' | 'all';
 type Show = 'waiting' | 'answered';
 type Kind = 'all' | 'absence' | 'copy';
+const KIND_LABEL: Record<Kind, string> = { all: 'All', absence: 'Absences', copy: 'Copies' };
 
 type Item =
   | { kind: 'absence'; id: string; at: number; waiting: boolean; a: PlannedAbsence }
@@ -278,19 +280,25 @@ export function RequestsView() {
 
   return (
     <div className="dir-messages">
-      <div className="dir-messages-toolbar" style={{ flexWrap: 'wrap' }}>
-        <button className={tab(scope === 'mine')} onClick={() => setScope('mine')}><Inbox size={15} /> My groups</button>
-        <button className={tab(scope === 'all')} onClick={() => setScope('all')}><Users size={15} /> Everyone's</button>
-        <span style={{ width: 12 }} />
-        <button className={tab(show === 'waiting')} onClick={() => setShow('waiting')}>
+      <div className="dir-messages-toolbar">
+        <button className={tab(show === 'waiting')} aria-pressed={show === 'waiting'} onClick={() => setShow('waiting')}>
           Waiting{waitingCount > 0 ? ` (${waitingCount})` : ''}
         </button>
-        <button className={tab(show === 'answered')} onClick={() => setShow('answered')}>Answered &amp; past</button>
-        <span style={{ width: 12 }} />
-        <button className={tab(kind === 'all')} onClick={() => setKind('all')}>All</button>
-        <button className={tab(kind === 'absence')} onClick={() => setKind('absence')}><CalendarX size={15} /> Absences</button>
-        <button className={tab(kind === 'copy')} onClick={() => setKind('copy')}><Copy size={15} /> Copies</button>
+        <button className={tab(show === 'answered')} aria-pressed={show === 'answered'} onClick={() => setShow('answered')}>Answered &amp; past</button>
       </div>
+      {/* Always says what is set: "My groups" is on from the start, and hides
+          other people's requests. */}
+      <Fold title="Filter" says={`${scope === 'mine' ? 'My groups' : 'Everyone’s'}, ${KIND_LABEL[kind]}`}>
+        <div className="dir-messages-toolbar" role="group" aria-label="Whose requests">
+          <button className={tab(scope === 'mine')} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}><Inbox size={15} /> My groups</button>
+          <button className={tab(scope === 'all')} aria-pressed={scope === 'all'} onClick={() => setScope('all')}><Users size={15} /> Everyone's</button>
+        </div>
+        <div className="dir-messages-toolbar" role="group" aria-label="Which kind">
+          <button className={tab(kind === 'all')} aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All</button>
+          <button className={tab(kind === 'absence')} aria-pressed={kind === 'absence'} onClick={() => setKind('absence')}><CalendarX size={15} /> Absences</button>
+          <button className={tab(kind === 'copy')} aria-pressed={kind === 'copy'} onClick={() => setKind('copy')}><Copy size={15} /> Copies</button>
+        </div>
+      </Fold>
 
       {shown.length === 0 && (
         <div className="dir-messages-empty">

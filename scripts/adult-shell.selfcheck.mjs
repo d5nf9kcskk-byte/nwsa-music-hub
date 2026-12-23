@@ -110,7 +110,15 @@ assert(entry.includes("const signingOut = new URLSearchParams(useLocation().sear
 
 // One ensemble, nothing to filter: no ensemble menu on either calendar.
 const ONE_ENSEMBLE = '{__ORG_PERSONNEL__ && musicEnsembles(ensembles).length < 2 ? null : <FilterMenu';
-for (const [file, label] of [['../src/public/PublicCalendar.tsx', "allLabel={t('nav.allEnsembles')}"], ['../src/director/schedule/ScheduleView.tsx', 'allLabel="All ensembles"']]) {
+{
+  // The staff calendar's picker is one const, used twice: under this condition
+  // for a personnel org, and in the page head for the school (#quiet-pages).
+  const src = read('../src/director/schedule/ScheduleView.tsx');
+  assert(/\{__ORG_PERSONNEL__ && \(\s*<div className="dir-multi-filter">[\s\S]{0,300}?\{musicEnsembles\(ensembles\)\.length < 2 \? null : groupFilter\}/.test(src)
+    && src.split('groupFilter').length === 4 && src.includes('lead={groupFilter}'),
+    'ScheduleView.tsx must drop its ensemble filter when a personnel org has one ensemble.');
+}
+for (const [file, label] of [['../src/public/PublicCalendar.tsx', "allLabel={t('nav.allEnsembles')}"]]) {
   const src = read(file);
   const at = src.indexOf(label);
   assert(at > 0 && src.lastIndexOf(ONE_ENSEMBLE, at) > src.lastIndexOf('/>', at),

@@ -5,7 +5,7 @@ import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
-import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus } from 'lucide-react';
+import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
@@ -16,7 +16,7 @@ import { ClassroomTeacherApp } from './classroom/ClassroomTeacherApp';
 import { ChaperoneApp } from './chaperone/ChaperoneApp';
 import { DirectorSearch } from './components/DirectorSearch';
 import { InstallAppButton } from './components/InstallAppButton';
-import { PushAlertsButton, PushAlertsPanel } from './components/PushAlertsPanel';
+import { PushAlertsPanel } from './components/PushAlertsPanel';
 import { AppVersionRow } from './components/AppVersionRow';
 import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
 import { WriteTray } from './components/WriteTray';
@@ -33,11 +33,14 @@ import { batonInHandLine } from '../shared/whimsy';
 import '../shared/whatsNew.css';
 import '../shared/concertDayBanner.css';
 import { WhatsNewBanner } from '../shared/WhatsNewBanner';
-import { DIRECTOR_FEEDBACK_FORM_URL } from './feedbackForm';
 import { useUrgentRelaySweep } from './announcements/urgentRelay';
 import { AttendanceTab } from './attendance/AttendanceTab';
 import { RosterView } from './roster/RosterView';
 import { WhosOutView } from './roster/WhosOutView';
+import { SetupView } from './setup/SetupView';
+import { Tip } from './quiet/Tip';
+import { DirMenu } from './quiet/DirMenu';
+import './quiet/quiet.css';
 import { ScheduleView } from './schedule/ScheduleView';
 import { ScheduleChangeView } from './schedule-changes/ScheduleChangeView';
 import { ScheduleSwapView } from './schedule/ScheduleSwapView';
@@ -116,10 +119,10 @@ const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : nul
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
- * Phase 4). Frequency-ordered: the daily loop (Today, Take Roll, Calendar,
- * Who's Out) sits at top level; everything else is grouped. This also fixes
- * a long-standing defect — Who's Out and Subs & Pull-outs were valid tabs
- * with no menu entry anywhere.
+ * Phase 4). Frequency-ordered: the daily loop sits at top level; everything
+ * else is grouped. On a school build <DirMenu> draws them, with the groups as
+ * folds (#quiet-pages). This also fixes a long-standing defect — Who's Out and
+ * Subs & Pull-outs were valid tabs with no menu entry anywhere.
  */
 type NavItem = { id: DirTab; label: string; Icon: typeof ClipboardList };
 const NAV_TOP: NavItem[] = [
@@ -140,12 +143,14 @@ const NAV_TOP: NavItem[] = [
   // The standing-rotation reference point (two-doors §4, Phase 4d) — kept
   // beside Move a Student, whose "Every week…" verb it backs.
   { id: 'rotations',       label: 'Rotations',      Icon: Repeat        },
-  { id: 'whosOut',  label: "Who's Out", Icon: UserX         },
+  // The school keeps it under People (#quiet-pages).
+  ...(__ORG_PERSONNEL__ ? [{ id: 'whosOut' as const, label: "Who's Out", Icon: UserX }] : []),
 ];
 const NAV_GROUPS: { head: string; items: NavItem[] }[] = [
   {
     head: 'People',
     items: [
+      ...(__ORG_PERSONNEL__ ? [] : [{ id: 'whosOut' as const, label: "Who's Out", Icon: UserX }]),
       // Ensembles / Classes / College are NOT here (#one-nav). They were, and
       // they went to the very same tabs as the group accordions' "All
       // Ensembles" / "All Classes" / "College Hub" rows — two differently
@@ -236,7 +241,7 @@ const TAB_TITLES: Record<DirTab, string> = {
   roster:          'Roster',
   lessons:         'All Lessons',
   myLessons:       'My Lessons',
-  schedule:        __ORG_PERSONNEL__ ? 'Calendar' : 'Schedule',
+  schedule:        'Calendar',
   scheduleChanges: 'Move a Student',
   scheduleSwap:    'Change a Day',
   rotations:       'Rotations',
@@ -261,12 +266,13 @@ const TAB_TITLES: Record<DirTab, string> = {
   approvals:       'Approvals',
   personnel:       'Personnel',
   directors:       __ORG_PERSONNEL__ ? 'Admins' : 'Directors',
+  setup:           'Setup and tools',
 };
 
 const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [
   'today', 'roll', 'lessons', 'myLessons', 'schedule', 'scheduleChanges', 'repertoire', 'documents',
   'notes', 'assignments', 'announcements', 'readAloud', 'ensembleHub', 'ensembles', 'classes', 'college', 'whosOut', 'scheduleSwap', 'rotations',
-  'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors',
+  'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors', 'setup',
   // The roster URL segment follows the org kind too (#personnel), so a
   // school build has no /director/personnel route and an adult build no
   // /director/roster \u2014 an off-org deep link falls back to Today.
@@ -288,7 +294,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     whosOut: 'Every late, absent and excused mark at a call. Switch Day and Month to spot patterns.',
   } : {}),
   scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
-  scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted.',
+  scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted. Start from the student, or from a day.',
   rotations:       'Every standing weekly rotation in one place \u2014 who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
   ensembles:       'Create ensembles, add students to their rosters, and open any ensemble\u2019s hub \u2014 schedule, roll, repertoire, and documents.',
   classes:         'Theory, history, vocal lit, and master classes \u2014 each with its own roster, roll, assignments, announcements, and documents.',
@@ -422,6 +428,7 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
 export default function DirectorApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // AISO's lists only: the school's are folds, which keep their own (Fold.tsx).
   const [ensemblesOpen, setEnsemblesOpen] = useState(false);
   const [classesOpen, setClassesOpen] = useState(false);
   const [collegeOpen, setCollegeOpen] = useState(false);
@@ -470,12 +477,13 @@ export default function DirectorApp() {
   const requestCount =
     copyRequests.filter(r => r.status === 'new' && requestMine([r.ensembleId])).length
     + absenceRequests.filter(a => absenceAwaiting(a, todayForCount) && requestMine(a.ensembleIds)).length;
+  const navCount = (id: DirTab) => (id === 'messages' ? newMsgCount : id === 'approvals' ? approvalCount : id === 'requests' ? requestCount : 0);
   // ONE badge per screen, the same in the rail and the phone drawer (#one-nav).
   const navBadge = (id: DirTab) => {
     // Personnel orgs: unread player threads count here too (#messages).
     if (__ORG_PERSONNEL__ && id === 'requests' && MemberRequestsBadge && isStaffShell) return <Suspense fallback={null}><MemberRequestsBadge /></Suspense>;
     if (__ORG_PERSONNEL__ && id === 'messages' && OfficeNavBadge && isStaffShell) return <Suspense fallback={null}><OfficeNavBadge extra={newMsgCount} /></Suspense>;
-    const n = id === 'messages' ? newMsgCount : id === 'approvals' ? approvalCount : id === 'requests' ? requestCount : 0;
+    const n = navCount(id);
     return n > 0 ? <span className="dir-nav-badge">{n}</span> : null;
   };
   // Owner-only Directors screen (#roles): everyone else — including every
@@ -602,6 +610,13 @@ export default function DirectorApp() {
     }]),
   ];
 
+  // What the rail and the phone menu have in common, which is all but how
+  // each one closes (#one-nav). School builds; AISO's rows are written below.
+  const menu = {
+    top: NAV_TOP, folds: shellNavGroups, groups: groupAccordions, tab, ensembleId: intent.ensembleId,
+    count: navCount, hint: (id: DirTab) => TAB_HINTS[id], owner: isOwner, go, visit: (path: string) => navigate(path),
+  };
+
   // Auto-open the accordion that owns the current tab (lists default closed).
   useEffect(() => {
     if (tab === 'ensembles' || inHsEnsemble) setEnsemblesOpen(true);
@@ -653,17 +668,15 @@ export default function DirectorApp() {
         // them — but leaving the attribute off keeps every selector behaving
         // exactly as it did before Auto existed.
         <div className="dir-app" data-dir-theme={dark ? 'dark' : undefined}>
-          {/* Back-end marker: an unmistakable dark strip + gold rule, always on
-              top, so the director always knows this is the editing side. */}
-          <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
+          {/* A dark strip that names the Office. The school has the gold chip in
+              the header instead (#quiet-pages), and its five taps with it. */}
+          {__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
             <span className="dir-panel-banner-dot" />
-            <span>{__ORG_PERSONNEL__ ? panelName(me) : 'Director Panel'}</span>
+            <span>{panelName(me)}</span>
             <span className="dir-panel-banner-sub">
-              {__ORG_PERSONNEL__
-                ? '· editing area. Players see what you set here.'
-                : '· editing area — the student side shows what you set here'}
+              {'· editing area. Players see what you set here.'}
             </span>
-          </div>
+          </div> : null}
           {/* The first Tab stop, so a keyboard user can pass the menu. Focus
               goes to the screen itself, the one scroller. */}
           <SkipToMain />
@@ -674,83 +687,54 @@ export default function DirectorApp() {
               <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} />
               <span className="dir-rail-brand-name">{ORG.appName}</span>
               {/* AISO: the dark strip above already names the panel; once is enough. */}
-              {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>}
+              {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>}
             </div>
             <nav aria-label={__ORG_PERSONNEL__ ? 'Admin navigation' : 'Director navigation'} style={{ display: 'contents' }}>
-              {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
-                <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
-                  <Icon size={18} /> {label}{navBadge(id)}
-                </button>
-              ))}
-              {/* Library is always open here, as it is in the phone drawer: one
-                  arrangement at every width, so moving between phone and iPad
-                  never means relearning where a screen lives (#one-nav). */}
-              {shellNavGroups.map(g => (
-                <div key={g.head} style={{ display: 'contents' }}>
-                  <div className="dir-rail-head">{g.head}</div>
-                  {g.items.map(({ id, label, Icon }) => (
-                    <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} title={__ORG_PERSONNEL__ ? undefined : TAB_HINTS[id]}>
-                      <Icon size={18} /> {label}
-                      {navBadge(id)}
-                    </button>
-                  ))}
-                </div>
-              ))}
-              {groupAccordions.map(g => (
-                <DirNavGroup key={g.key} group={g} rail tab={tab} activeEnsembleId={intent.ensembleId} go={go} />
-              ))}
+              {__ORG_PERSONNEL__ ? (<>
+                {NAV_TOP.filter(i => scopedTab(me, i.id) === i.id).map(({ id, label, Icon }) => (
+                  <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
+                    <Icon size={18} /> {label}{navBadge(id)}
+                  </button>
+                ))}
+                {/* Library is always open here, as it is in the phone drawer: one
+                    arrangement at every width, so moving between phone and iPad
+                    never means relearning where a screen lives (#one-nav). */}
+                {shellNavGroups.map(g => (
+                  <div key={g.head} style={{ display: 'contents' }}>
+                    <div className="dir-rail-head">{g.head}</div>
+                    {g.items.map(({ id, label, Icon }) => (
+                      <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
+                        <Icon size={18} /> {label}
+                        {navBadge(id)}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                {groupAccordions.map(g => (
+                  <DirNavGroup key={g.key} group={g} rail tab={tab} activeEnsembleId={intent.ensembleId} go={go} />
+                ))}
+              </>) : <DirMenu {...menu} rail onQr={() => setQrOpen(true)} onChaperone={() => setAsChaperone(true)} />}
             </nav>
             <div className="dir-rail-bottom">
-              {/* The form behind this is the school's own, and the start guide
-                  below is written for students, parents and school staff, so a
-                  personnel org gets neither row, here or in the drawer. */}
-              {!__ORG_PERSONNEL__ && (
-                <a
-                  className="dir-rail-item"
-                  href={DIRECTOR_FEEDBACK_FORM_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MessageSquarePlus size={18} /> Suggest a change
-                </a>
-              )}
-              <button className="dir-rail-item" onClick={() => setQrOpen(true)}>
-                <QrCode size={18} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}
-              </button>
-              {isOwner && (
-                <button className={`dir-rail-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
-                  <ShieldCheck size={18} />{__ORG_PERSONNEL__ ? ' Admins' : ' Directors'}
+              {/* A school's rows are all in DirMenu above. AISO has no public
+                  site, start guide or suggestion form, so it gets none of them. */}
+              {__ORG_PERSONNEL__ && (<>
+                <button className="dir-rail-item" onClick={() => setQrOpen(true)}>
+                  <QrCode size={18} /> QR kit
                 </button>
-              )}
-              {/* AISO has no public site: '/' is the members' sign-in page. */}
-              {!__ORG_PERSONNEL__ && (
-              <button className="dir-rail-item" onClick={() => navigate('/')}>
-                <ExternalLink size={18} /> View public site
-              </button>
-              )}
-              {/* These three were in the phone drawer ONLY, and dirShell.css
-                  hides the hamburger that opens it at ≥1024px — so a director
-                  on a laptop could not reach the start guide, could not install
-                  the app, and had no way to see which version they were running
-                  (#one-nav). */}
-              {!__ORG_PERSONNEL__ && (
-                <button className="dir-rail-item" onClick={() => navigate('/start?staff=1')}>
-                  <HelpCircle size={18} /> Start guide (all audiences)
-                </button>
-              )}
-              {/* My library (#reader-library) is a menu row, not a header icon (Grant, 2026-12-14).
-                  A ternary on an existing child, so the school build is unchanged. The row decides who has one. */}
-              {__ORG_PERSONNEL__ && LibraryButton && me ? (
-                <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} rail /></Suspense><InstallAppButton rail /></>
-              ) : <InstallAppButton rail />}
-              <PushAlertsButton rail />
-              <AppVersionRow rail />
-              {isOwner && !__ORG_PERSONNEL__ && (
-                <button className="dir-rail-item" onClick={() => setAsChaperone(true)}>
-                  <Bus size={18} /> Chaperone view
-                </button>
-              )}
-              {isOwner && <Hub2PreviewToggle rail />}
+                {isOwner && (
+                  <button className={`dir-rail-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
+                    <ShieldCheck size={18} /> Admins
+                  </button>
+                )}
+                {/* My library (#reader-library) is a menu row, not a header icon (Grant, 2026-12-14).
+                    The row decides who has one. */}
+                {__ORG_PERSONNEL__ && LibraryButton && me ? (
+                  <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} rail /></Suspense><InstallAppButton rail /></>
+                ) : <InstallAppButton rail />}
+                <AppVersionRow rail />
+                {isOwner && <Hub2PreviewToggle rail />}
+              </>)}
               <div className="dir-rail-whats-new">
                 <WhatsNewBanner audience="staff" />
               </div>
@@ -769,7 +753,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>} {ORG.appName}
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} {ORG.appName}
                 </div>
               </div>
             </div>
@@ -805,7 +789,7 @@ export default function DirectorApp() {
           <main id="main" className="dir-content" tabIndex={-1}>
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
-            {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
+            {TAB_HINTS[tab] && (__ORG_PERSONNEL__ ? <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div> : tab === 'today' || tab === 'myLessons' ? null : <Tip>{TAB_HINTS[tab]}</Tip>)}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
             {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}
@@ -815,6 +799,7 @@ export default function DirectorApp() {
             {tab === 'lessons'         && <LessonsView onNavigate={go} />}
             {tab === 'myLessons'       && <MyLessonsView />}
             {tab === 'whosOut'         && !__ORG_PERSONNEL__ && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
+            {tab === 'setup'           && !__ORG_PERSONNEL__ && <SetupView />}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}
@@ -906,83 +891,62 @@ export default function DirectorApp() {
                   </button>
                 </AccountRow>
 
-                {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    className={`dir-menu-item ${tab === id ? 'active' : ''}`}
-                    onClick={() => go(id)}
-                    aria-current={tab === id ? 'page' : undefined}
-                  >
-                    <Icon size={19} /> {label}{navBadge(id)}
+                {__ORG_PERSONNEL__ ? (<>
+                  {NAV_TOP.filter(i => scopedTab(me, i.id) === i.id).map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      className={`dir-menu-item ${tab === id ? 'active' : ''}`}
+                      onClick={() => go(id)}
+                      aria-current={tab === id ? 'page' : undefined}
+                    >
+                      <Icon size={19} /> {label}{navBadge(id)}
+                    </button>
+                  ))}
+                  {shellNavGroups.map(g => (
+                    <div key={g.head}>
+                      <div className="dir-menu-group-head">{g.head}</div>
+                      {g.items.map(({ id, label, Icon }) => (
+                        <button
+                          key={id}
+                          className={`dir-menu-item ${tab === id ? 'active' : ''}`}
+                          onClick={() => go(id)}
+                          aria-current={tab === id ? 'page' : undefined}
+                          title={TAB_HINTS[id]}
+                        >
+                          <Icon size={19} /> {label}
+                          {navBadge(id)}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                  {groupAccordions.map(g => (
+                    <DirNavGroup key={g.key} group={g} tab={tab} activeEnsembleId={intent.ensembleId} go={go} />
+                  ))}
+
+                  <div className="dir-menu-divider" />
+
+                  <button className="dir-menu-item" onClick={() => { setQrOpen(true); setMenuOpen(false); }}>
+                    <QrCode size={19} /> QR kit
                   </button>
-                ))}
-                {shellNavGroups.map(g => (
-                  <div key={g.head}>
-                    <div className="dir-menu-group-head">{g.head}</div>
-                    {g.items.map(({ id, label, Icon }) => (
-                      <button
-                        key={id}
-                        className={`dir-menu-item ${tab === id ? 'active' : ''}`}
-                        onClick={() => go(id)}
-                        aria-current={tab === id ? 'page' : undefined}
-                        title={TAB_HINTS[id]}
-                      >
-                        <Icon size={19} /> {label}
-                        {navBadge(id)}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-                {groupAccordions.map(g => (
-                  <DirNavGroup key={g.key} group={g} tab={tab} activeEnsembleId={intent.ensembleId} go={go} />
-                ))}
-
-                <div className="dir-menu-divider" />
-
-                {!__ORG_PERSONNEL__ && (
-                  <a
-                    className="dir-menu-item"
-                    href={DIRECTOR_FEEDBACK_FORM_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <MessageSquarePlus size={19} /> Suggest a change
-                  </a>
+                  {isOwner && (
+                    <button className={`dir-menu-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
+                      <ShieldCheck size={19} /> Admins
+                    </button>
+                  )}
+                  {__ORG_PERSONNEL__ && LibraryButton && me ? (
+                    <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} onOpen={() => setMenuOpen(false)} /></Suspense><InstallAppButton /></>
+                  ) : <InstallAppButton />}
+                  <AppVersionRow />
+                  {isOwner && <Hub2PreviewToggle />}
+                </>) : (
+                  <DirMenu
+                    {...menu}
+                    onQr={() => { setQrOpen(true); setMenuOpen(false); }}
+                    onAlerts={() => { setPushOpen(true); setMenuOpen(false); }}
+                    onChaperone={() => { setAsChaperone(true); setMenuOpen(false); }}
+                    onLeave={() => setMenuOpen(false)}
+                  />
                 )}
-
-                <button className="dir-menu-item" onClick={() => { setQrOpen(true); setMenuOpen(false); }}>
-                  <QrCode size={19} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}
-                </button>
-
-                {isOwner && (
-                  <button className={`dir-menu-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
-                    <ShieldCheck size={19} />{__ORG_PERSONNEL__ ? ' Admins' : ' Directors'}
-                  </button>
-                )}
-
-                {/* AISO has no public site: '/' is the members' sign-in page. */}
-                {!__ORG_PERSONNEL__ && (
-                <button className="dir-menu-item" onClick={() => navigate('/')}>
-                  <ExternalLink size={19} /> View public site
-                </button>
-                )}
-                {!__ORG_PERSONNEL__ && (
-                  <button className="dir-menu-item" onClick={() => navigate('/start?staff=1')}>
-                    <HelpCircle size={19} /> Start guide (all audiences)
-                  </button>
-                )}
-                {__ORG_PERSONNEL__ && LibraryButton && me ? (
-                  <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} onOpen={() => setMenuOpen(false)} /></Suspense><InstallAppButton /></>
-                ) : <InstallAppButton />}
-                <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />
-                <AppVersionRow />
-                {isOwner && !__ORG_PERSONNEL__ && (
-                  <button className="dir-menu-item" onClick={() => { setAsChaperone(true); setMenuOpen(false); }}>
-                    <Bus size={19} /> Chaperone view
-                  </button>
-                )}
-                {isOwner && <Hub2PreviewToggle />}
 
                 <div className="dir-menu-divider" />
                 <div className="dir-menu-whats-new">

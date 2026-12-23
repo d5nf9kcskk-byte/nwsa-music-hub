@@ -16,6 +16,8 @@ import { eventIcon } from '../groupIcon';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { SortToggle } from '../components/SortToggle';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { Fold } from '../quiet/Fold';
 import type { DirNavigate } from '../types-nav';
 import type { Student, Ensemble, RosterOverride, CalendarEvent } from '../types';
 import { studentMatchesQuery } from '../studentSearch';
@@ -109,26 +111,28 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
       && e.ensembleIds.some(id => ensembleMap[id] && !isClassGroup(ensembleMap[id])))
     .sort((a, b) => (a.startTime ?? '99').localeCompare(b.startTime ?? '99'));
   const dateEvent = dateEventId ? eventsById[dateEventId] : null;
+  const sortFold = (
+    <Fold title="Sort" says={sort === 'scoreOrder' ? 'Score order' : 'Last name'}>
+      <SortToggle value={sort} onChange={setSort} />
+    </Fold>
+  );
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
-        <CalendarClock size={18} />
-        {mode === 'student' ? 'Pick a student to change their schedule.' : 'Pick a day, then a rehearsal, then the student.'}
-      </div>
-      {onNavigate && (
-        <div className="dir-field-hint" style={{ margin: '0 16px' }}>
-          Changing a whole block’s time or room?{' '}
-          <button className="dir-inline-link" onClick={() => onNavigate('scheduleSwap', mode === 'date' ? { date: dateSel } : undefined)}>
-            Change a Day
-          </button>
-        </div>
-      )}
-
-      {/* Direction: start from a student, or start from a date on the schedule */}
-      <div className="dir-mode-toggle" style={{ margin: '6px 16px 8px' }}>
-        <button className={`dir-segment-btn ${mode === 'student' ? 'active' : ''}`} onClick={() => setMode('student')}>By student</button>
-        <button className={`dir-segment-btn ${mode === 'date' ? 'active' : ''}`} onClick={() => setMode('date')}>By date</button>
+      <div className="dir-quiet-top">
+        <DirPageHead
+          title="Move a Student"
+          lead={
+            // Direction: start from a student, or start from a date on the schedule
+            <div className="dir-mode-toggle">
+              <button className={`dir-segment-btn ${mode === 'student' ? 'active' : ''}`} onClick={() => setMode('student')}>By student</button>
+              <button className={`dir-segment-btn ${mode === 'date' ? 'active' : ''}`} onClick={() => setMode('date')}>By date</button>
+            </div>
+          }
+          more={onNavigate && (
+            <MoreRow label="Change a Day" note="A whole block’s time or room" Icon={CalendarClock} onClick={() => onNavigate('scheduleSwap', mode === 'date' ? { date: dateSel } : undefined)} />
+          )}
+        />
       </div>
 
       {mode === 'student' ? (
@@ -145,9 +149,7 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
 
           {/* Jump straight to one ensemble's assigned roster */}
           <EnsembleFilter ensembles={ensembles} value={ensembleId} onChange={setEnsembleId} allLabel="All students" />
-          <div style={{ padding: '2px 16px 8px' }}>
-            <SortToggle value={sort} onChange={setSort} />
-          </div>
+          <div style={{ padding: '0 16px' }}>{sortFold}</div>
 
           <div className="dir-page-body">
             {list.length === 0 ? (
@@ -209,6 +211,7 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
               <button className="dir-drawer-back" onClick={() => setDateEventId(null)} style={{ marginBottom: 8 }}>
                 <ChevronLeft size={18} /> All of {parseDate(dateSel).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
               </button>
+              {sortFold}
               {dateEvent.ensembleIds.filter(eid => ensembleMap[eid] && !isClassGroup(ensembleMap[eid])).map(eid => {
                 const roster = sortStudents(
                   resolveRoster(students, overrides, { ensembleId: eid, date: dateSel, eventsById }).map(r => r.student),
@@ -227,9 +230,6 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
                         </button>
                       ) : (ensembleMap[eid]?.name ?? 'Ensemble')}
                       {' '}— expected roster ({roster.length})
-                    </div>
-                    <div style={{ padding: '0 0 8px' }}>
-                      <SortToggle value={sort} onChange={setSort} />
                     </div>
                     {roster.map(s => (
                       <button

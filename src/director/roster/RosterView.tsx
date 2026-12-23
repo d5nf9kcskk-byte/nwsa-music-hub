@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { UserPlus, Users, SlidersHorizontal, Music, MapPinned, CalendarX, FileSpreadsheet, GraduationCap } from 'lucide-react';
+import { UserPlus, Users, SlidersHorizontal, Music, MapPinned, CalendarX, GraduationCap, Upload } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useAllAttendance } from '../hooks/useAttendance';
@@ -14,12 +14,15 @@ import { RosterImport } from './RosterImport';
 import { ensembleColor } from '../utils';
 import { studentMatchesQuery } from '../studentSearch';
 import { EnsembleFilter } from '../components/EnsembleFilter';
-import { importContactsFile } from '../contactsImport';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { SortToggle } from '../components/SortToggle';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { Fold } from '../quiet/Fold';
 import { RosterEmailBar } from './RosterEmailBar';
 import { lastFirst } from '../../shared/personName';
 import type { Student } from '../types';
+
+const VIEW_LABEL = { '': '', seniors: 'Seniors', missing: 'Missing info', archived: 'Archived' };
 
 export function RosterView({ initialEnsembleId = '', initialStudentId, initialSelectAll, onNavigate }: { initialEnsembleId?: string; initialStudentId?: string; initialSelectAll?: boolean; onNavigate?: import('../types-nav').DirNavigate }) {
   const { ensembles, loading: ensemblesLoading } = useEnsembles();
@@ -113,52 +116,49 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
 
   return (
     <div>
-      <div className="dir-filter-bar">
-        {students.length > 0 && (
-          <input
-            className="dir-input"
-            placeholder="Search name, instrument, or grade…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+      <div className="dir-quiet-top">
+        <DirPageHead
+          title="Roster"
+          lead={students.length > 0 && (
+            <input
+              className="dir-input"
+              placeholder="Search name, instrument, or grade…"
+              aria-label="Search the roster"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          )}
+          more={<>
+            {onNavigate && (
+              <MoreRow label="Who’s out" note="Everyone out today, by group" Icon={CalendarX} onClick={() => onNavigate('whosOut', { ensembleId: filterEnsembleId || undefined })} />
+            )}
+            {onNavigate && (
+              <MoreRow label="Import a roster file" note="On Setup and tools, with the contacts file" Icon={Upload} onClick={() => onNavigate('setup')} />
+            )}
+            <MoreRow label="Locations" note="Rooms and halls, with plain names and directions" Icon={MapPinned} onClick={() => setManagingLocations(true)} />
+            <MoreRow label="Ensembles" note="Names, colors and the order of the list" Icon={SlidersHorizontal} onClick={() => setManagingEnsembles(true)} />
+            <MoreRow label="Repertoire" note="The music library" Icon={Music} onClick={() => setManagingRepertoire(true)} />
+          </>}
+        />
+        {ensembles.length > 0 && students.length > 0 && (
+          <>
+            <EnsembleFilter ensembles={ensembles} value={filterEnsembleId} onChange={setFilterEnsembleId} />
+            <Fold title="View" says={[VIEW_LABEL[view], sort === 'scoreOrder' && 'Score order'].filter(Boolean).join(', ')}>
+              <div className="dir-tabs">
+                {(['seniors', 'missing', 'archived'] as const).map(v => (
+                  <button key={v} className={`dir-tab dir-tab-view ${view === v ? 'active' : ''}`} aria-pressed={view === v} onClick={() => setView(cur => cur === v ? '' : v)}>
+                    {VIEW_LABEL[v]}
+                  </button>
+                ))}
+              </div>
+              <SortToggle value={sort} onChange={setSort} />
+            </Fold>
+          </>
         )}
-        {onNavigate && (
-          <button className="dir-tool-btn" onClick={() => onNavigate('whosOut', { ensembleId: filterEnsembleId || undefined })}>
-            <CalendarX size={15} /> Who’s out
-          </button>
-        )}
-        <button className="dir-tool-btn" onClick={() => setManagingEnsembles(true)}>
-          <SlidersHorizontal size={15} /> Ensembles
-        </button>
-        <button className="dir-tool-btn" onClick={() => setManagingRepertoire(true)}>
-          <Music size={15} /> Repertoire
-        </button>
-        <button className="dir-tool-btn" onClick={() => setManagingLocations(true)}>
-          <MapPinned size={15} /> Locations
-        </button>
-        <button className="dir-tool-btn" onClick={() => setImporting(true)}>
-          <FileSpreadsheet size={15} /> Import
-        </button>
       </div>
 
-      {/* Show only my ensemble(s): filter chips + sort */}
       {ensembles.length > 0 && students.length > 0 && (
         <>
-          <EnsembleFilter ensembles={ensembles} value={filterEnsembleId} onChange={setFilterEnsembleId} />
-          <div className="dir-tabs">
-            <button className={`dir-tab dir-tab-view ${view === 'seniors' ? 'active' : ''}`} onClick={() => setView(v => v === 'seniors' ? '' : 'seniors')}>
-              Seniors
-            </button>
-            <button className={`dir-tab dir-tab-view ${view === 'missing' ? 'active' : ''}`} onClick={() => setView(v => v === 'missing' ? '' : 'missing')}>
-              Missing info
-            </button>
-            <button className={`dir-tab dir-tab-view ${view === 'archived' ? 'active' : ''}`} onClick={() => setView(v => v === 'archived' ? '' : 'archived')}>
-              Archived
-            </button>
-          </div>
-          <div style={{ padding: '2px 16px 6px' }}>
-            <SortToggle value={sort} onChange={setSort} />
-          </div>
           {view === 'seniors' && (
             <RotateOutSeniors
               seniors={students.filter(s => s.status === 'Active' && (s.grade ?? '').startsWith('12'))}
@@ -258,8 +258,6 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
         onClear={() => setSelectedIds(new Set())}
       />
 
-      <ContactsImportPanel students={students} />
-
       {/* The email bar is fixed to the same corner, and "add a student" is not
           what anyone is doing mid-selection — so the FAB stands down while
           students are ticked rather than sitting on top of the bar. */}
@@ -310,54 +308,6 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
     </div>
   );
 }
-/**
- * Collapsed panel to load the private contacts file (#privacy): student
- * email, guardians & details live outside the repo and go straight into the
- * auth-only `contacts` collection. Non-destructive — it only fills in
- * contact info for students already on the roster.
- */
-function ContactsImportPanel({ students }: { students: Student[] }) {
-  const [open, setOpen] = useState(false);
-  const [contactsMsg, setContactsMsg] = useState('');
-
-  async function onContactsFile(file: File | undefined) {
-    if (!file) return;
-    setContactsMsg('Importing contacts…');
-    try {
-      const validIds = new Set(students.map(s => s.id));
-      const count = await importContactsFile(JSON.parse(await file.text()), validIds);
-      setContactsMsg(`Imported contact info for ${count} students.`);
-    } catch (e) {
-      setContactsMsg(`Contacts import failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-
-  return (
-    <div className="dir-roster-group" style={{ marginTop: 28, opacity: open ? 1 : 0.75 }}>
-      <button
-        className="dir-roster-group-header"
-        style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
-        onClick={() => setOpen(o => !o)}
-        aria-expanded={open}
-      >
-        Load contacts file {open ? '\u25be' : '\u25b8'}
-      </button>
-      {open && (
-        <div style={{ padding: '10px 14px', fontSize: 13.5, display: 'grid', gap: 10 }}>
-          <label style={{ display: 'grid', gap: 4 }}>
-            <span>
-              <strong>Load contacts</strong> (private JSON \u2014 student email, guardians &amp; details; never committed to the repo).
-              {' '}Safe on its own: it only fills in contact info \u2014 it does <em>not</em> reset or wipe anything.
-            </span>
-            <input type="file" accept=".json,application/json" onChange={e => onContactsFile(e.target.files?.[0])} />
-          </label>
-          {contactsMsg && <div role="status" style={{ fontSize: 12.5 }}>{contactsMsg}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * One-tap "rotate out last year's seniors" (shown only on the Seniors view).
  * Marks every active 12th-grader Graduated: they stay in the roster archive
@@ -429,7 +379,8 @@ function StudentRow({ student, absences, checked, onToggle, onEdit }: {
       />
       <div className={`dir-status-dot ${student.status}`} />
       <div className="dir-roster-info">
-        <div className="dir-roster-name">{lastFirst(student.name)}</div>
+        {/* The keyboard's way in; its click reaches the row (#keyboard-rows). */}
+        <div className="dir-roster-name"><button type="button" className="dir-open-title">{lastFirst(student.name)}</button></div>
         <div className="dir-roster-detail">
           {[student.instrument, student.section, student.grade].filter(Boolean).join(' · ')}
           {student.status !== 'Active' && ` · ${student.archivedLabel || student.status}`}

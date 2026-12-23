@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Tip } from '../quiet/Tip';
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
 import { Plus, Trash2, Pencil, MapPin, AlertTriangle, Search, ChevronLeft, Mail, CalendarOff } from 'lucide-react';
 import { db } from '../firebase';
@@ -637,12 +638,12 @@ export function MyLessonsView() {
   // ── Student list ───────────────────────────────────────────────────
   return (
     <div className="dir-tab-page">
-      <div className="dir-page-hint" style={{ marginTop: 4 }}>
+      <Tip>
         Open a student to see their lesson log. After each lesson, add a line,
         fill the grade and comments, then have the student type their initials
         on this device. Nothing is emailed on its own — once a line is finished
         you can send that lesson’s summary to the family, one line at a time.
-      </div>
+      </Tip>
 
       {mail && (
         <MailBanner

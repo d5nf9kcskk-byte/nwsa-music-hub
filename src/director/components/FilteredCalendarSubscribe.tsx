@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MoreRow } from '../quiet/DirPageHead';
 import { Bell, CalendarPlus, Check, Copy, Download, RefreshCw, X } from 'lucide-react';
 import { changesFeedUrl, viewFeedUrl, webcalUrl } from '../../public/feedUrl';
 import { splitDuplicatesSchoolWide, splitViewFeeds, useFeedReady } from '../../public/feedReady';
@@ -142,12 +143,8 @@ export function FilteredCalendarSubscribe({
 
   return (
     <>
-      <button type="button" className="dir-tool-btn" onClick={() => openSheet('filter')} title="Subscribe to the calendar with the filters shown">
-        <Bell size={15} /> Subscribe
-      </button>
-      <button type="button" className="dir-tool-btn" onClick={() => openSheet('changes')} title="Subscribe to cancellations and schedule changes only">
-        <Bell size={15} /> Changes only
-      </button>
+      <MoreRow label="Subscribe" note="This calendar, with the filters shown, in your phone's calendar" Icon={Bell} onClick={() => openSheet('filter')} />
+      <MoreRow label="Changes only" note="Subscribe to cancellations and schedule changes, nothing else" Icon={Bell} onClick={() => openSheet('changes')} />
 
       {sheet && (
         <div className="dir-subw-overlay" onClick={() => setSheet(null)}>

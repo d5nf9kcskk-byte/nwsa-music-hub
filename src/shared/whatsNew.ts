@@ -49,6 +49,67 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'It answers only from what is posted here. When it does not know, it says so. Nothing you type is saved or sent anywhere.',
     ],
   }]),
+  // The event form and four more (#quiet-forms). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-forms',
+    date: '2026-12-22',
+    title: 'A shorter event form, and fewer buttons on four more pages',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'New Event and Edit Event show the type, group, date, times and location, and the title when the event has one. The rest is in rows you tap to open: Repeats, Individual performers, Audience and credit, Concert day, Program, Status and change note, and Notes. Each closed row says what is set inside it.',
+      'On a concert, Concert day and Program are open from the start. On an event that was cancelled or changed, Status is open.',
+      'Gradebook: Copy is at the top. Filling empty boxes, adding a column and adding a penalty are under More. The steps are under How this works.',
+      'Forms: when you open a form, Edit form, Close now, Email everyone, Copy names, CSV and the signed forms are under More.',
+      'Change a Day opens on today. Month and List are under More. The ready-made changes are under Quick options, which opens by itself when the day is closed or already has changes.',
+      'Move a Student: the order of the names is under Sort.',
+    ],
+  }]),
+  // The daily screens (#quiet-pages). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-daily',
+    date: '2026-12-22',
+    title: 'Fewer buttons on Calendar, Roster, Requests and Take Roll',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Each of these pages keeps what you use every day in sight, and puts the rest under More, Filter or View.',
+      'Calendar and Concerts: List view, Quick Add, Subscribe, Changes only and My calendar are under More. The type, required or optional, and college filters are under Filter, which tells you what is set while it is closed.',
+      "Roster: Who's Out, Ensembles, Repertoire and Locations are under More. Seniors, Missing info, Archived and the sort order are under View.",
+      'Take Roll: the day and its rehearsals come first. Taking roll for any other ensemble, the List, the Tracker and Move a Student are under More.',
+      'Requests: Waiting and Answered stay on top. My groups or everyone’s, and absences or copies, are under Filter.',
+      'The Subscribe window is solid now, so the page no longer shows through its words.',
+    ],
+  }]),
+  // The director's menu (#quiet-pages). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-menu',
+    date: '2026-12-22',
+    title: 'A shorter menu',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'The director menu now opens with the seven pages used most: Today, Take Roll, Requests, Calendar, Move a Student, Change a Day and Rotations.',
+      'Most of the rest is in four rows that fold down: People, Library, Groups and Setup. Tap one to open it. The one holding the page you are on is already open. View public site and Phone alerts are below them.',
+      "Who's Out is under People. QR Kit, the Start guide, Suggest a change, Install app and the app version are under Setup. All Ensembles, Classes and College are under Groups.",
+      'A number on a closed row adds up what is waiting inside it. No page is gone, and saved links still work. The menu is the same on a phone and on a computer.',
+    ],
+  }]),
+  // Quiet pages (#quiet-pages; Grant, 2026-11-10: "I can barely understand
+  // what all of these buttons are for"). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-pages',
+    date: '2026-12-22',
+    title: 'Quieter staff pages',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'The dark Director Panel strip at the top is gone. The gold label at the top still tells you which side of the Hub you are on.',
+      'The line that explains each page is now a tip. Tap Hide tips and they all go away on that device. Display (the sliders button) brings them back.',
+      `There is a new page in the menu, Setup and tools. The buttons you use once a year moved there: ${ORG.features.calendarSeed ? 'setting up the season, the class and college programs and the string master classes, and ' : ''}loading a roster, a calendar or a contacts file.`,
+      'Classes and College each have one main button at the top. Edit / Reorder and New College Ensemble are under More.',
+    ],
+  }]),
   // The seasons, in the glass (#season-glass; Grant, 2026-12-22). Only where the org has seasons.
   ...(ORG.personalize?.seasons ? [{
     id: '2026-12-22-season-glass',

@@ -10,6 +10,8 @@ import type { DirNavigate } from '../types-nav';
 import './seasonChecklist.css';
 import { backdropClose } from '../../shared/backdropClose';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * New-term checklist (#47): the error-prone mid-August setup, computed LIVE
  * from Firestore so "done" means actually done — with one-tap jumps and a
@@ -41,8 +43,8 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
       done: futureEvents > 10,
       label: 'Season calendar loaded',
       detail: futureEvents > 10 ? `${futureEvents} upcoming events on the calendar` : 'Fewer than 10 upcoming events — load or import the season',
-      action: () => onNavigate('schedule'),
-      actionLabel: 'Open Schedule',
+      action: () => onNavigate(__ORG_PERSONNEL__ ? 'schedule' : 'setup'),
+      actionLabel: __ORG_PERSONNEL__ ? 'Open Schedule' : 'Open Setup and tools',
     },
     {
       done: seniors.length === 0,
@@ -63,7 +65,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
     {
       done: missingContacts < Math.max(3, activeCount * 0.2),
       label: 'Contact info entered',
-      detail: `${activeCount - missingContacts}/${activeCount} active students have contacts`,
+      detail: `${activeCount - missingContacts}/${activeCount} active students have contacts${__ORG_PERSONNEL__ ? '' : '. Setup and tools loads them from a file.'}`,
       action: () => onNavigate('roster'),
       actionLabel: 'Open Roster',
     },

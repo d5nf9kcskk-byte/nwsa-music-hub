@@ -400,6 +400,19 @@ function orgStatics(): Plugin {
   };
 }
 
+/**
+ * Quiet pages (#quiet-pages) are the school's. A stylesheet import cannot be
+ * folded out on __ORG_PERSONNEL__, so a personnel build reads this one as an
+ * empty file and its CSS does not move.
+ */
+function quietPages(): Plugin {
+  return {
+    name: 'quiet-pages-school-only',
+    enforce: 'pre',
+    load: id => (id.endsWith('/src/director/quiet/quiet.css') ? '' : null),
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Auth domain for the CSP frame-src/connect-src entries. loadEnv covers
   // .env.local; process.env covers CI (deploy.yml sets the VITE_* secrets).
@@ -469,7 +482,7 @@ export default defineConfig(({ mode }) => {
     react(),
     orgStatics(),
     ...(READER_BUILT ? [pdfjsWasm()] : []),
-    ...(ORG.features.personnel ? [fontPreload()] : []),
+    ...(ORG.features.personnel ? [fontPreload(), quietPages()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled

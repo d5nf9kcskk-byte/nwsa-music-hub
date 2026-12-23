@@ -54,7 +54,10 @@ Both fixed here; the rules that keep them fixed:
   on the All-Ensembles tab. What differs per surface is class names and icon
   sizes, and that lives in the `RAIL` / `DRAWER` skins — **never a class name
   written into the markup**, which would hand one surface the other's styling
-  with nobody able to see it. Library is always expanded on BOTH surfaces
+  with nobody able to see it. Since Dec 2026 the school's whole menu is one
+  component, `quiet/DirMenu.tsx`, with People, Library, Groups and Setup as
+  folds (#quiet-pages); what follows about Library is the personnel builds'.
+  Library is always expanded on BOTH surfaces
   (Oct 2026): the rail used to fold it shut while the phone kept it open, and
   a director moving between iPad and phone had to relearn where every
   Library screen lived. Same list, same order, same open/closed state — the
@@ -232,7 +235,8 @@ These change the school site and AISO alike, on purpose.
   `hub2.selfcheck.ts` §7.
 - **Drawers never start under the chrome**: a phone sheet is capped at
   `100dvh - 104px`; at 1024px and up the pane starts at `--dir-bar-h` (the
-  black bar, a fixed 31px plus the notch). Pinned in `hub2.selfcheck.ts` §8.
+  black bar, a fixed 31px plus the notch). A school build has no bar since
+  #quiet-pages: 73px, and the notch alone (`quiet.css`). Pinned in `hub2.selfcheck.ts` §8.
 - **Solid floating panels** (`solidFloats()` in `hub2Tokens.ts`) are written
   with the tokens only for an org whose `hub2.glass.panelBlur` is 0.
   `hub2Glass.css` carries no copy, so an org whose panels blur cannot change.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Gavel, ChevronUp, ChevronDown, X, ArrowDownWideNarrow } from 'lucide-react';
+import { Plus, ChevronUp, ChevronDown, X, ArrowDownWideNarrow } from 'lucide-react';
 import { useJuries } from '../hooks/useJuries';
 import { useStudents } from '../hooks/useStudents';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -30,14 +30,6 @@ export function JuriesView() {
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
-        <Gavel size={18} />
-        <span>
-          Somewhere to organize juries as they firm up. Add one now with just a name, and fill in
-          the date, room, panel, and running order whenever each is decided — nothing here is required.
-        </span>
-      </div>
-
       <div className="dir-page-body">
         <button className="dir-btn dir-btn-primary" onClick={() => setEditing('new')}>
           <Plus size={16} style={{ verticalAlign: '-3px' }} /> New Jury

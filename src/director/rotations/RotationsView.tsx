@@ -171,14 +171,6 @@ export function RotationsView() {
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
-        <Repeat size={18} />
-        Every student on a standing weekly rotation, in one place.
-      </div>
-      <div className="dir-field-hint" style={{ margin: '0 16px 8px' }}>
-        Rotations cover rehearsals only — on a concert day they play with whichever ensemble is on stage.
-      </div>
-
       <div className="dir-page-body">
         {error && <div className="dir-sc-error">⚠ {error}</div>}
         {active.length === 0 ? (

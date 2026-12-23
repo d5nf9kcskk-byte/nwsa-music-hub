@@ -1,0 +1,130 @@
+/* Quiet pages (#quiet-pages): the fold, the page head, the tips, and Setup and
+   tools. School builds only: vite.config.ts (quietPages) empties this file in
+   a personnel build. No motion here: a fold opens at once. */
+
+/* The dark strip above the header used to clear the notch. */
+.dir-app > .dir-header { padding-top: env(safe-area-inset-top); }
+.dir-app { --dir-bar-h: env(safe-area-inset-top); }
+@media (min-width: 1024px) {
+  .dir-app > .dir-rail { padding-top: calc(12px + env(safe-area-inset-top)); }
+  /* The rail wears the gold chip here; on a phone the header does. */
+  .dir-app:has(> .dir-rail) .dir-header-sub .dir-panel-tag { display: none; }
+  /* A small shell's tabs are the left column. The strip used to fill row 1 and
+     push them beside the header. (!important: their padding is inline.) */
+  .dir-app > .dir-classroom-tabs { grid-row: 2 / 4; grid-column: 1; align-content: flex-start; padding-top: calc(8px + env(safe-area-inset-top)) !important; }
+}
+/* director.css stops a phone's sheet below the header AND the strip (31px). */
+@media (max-width: 1023.98px) and (min-height: 501px) {
+  .dir-drawer-overlay:not(.dir-drawer-full) > .dir-drawer {
+    max-height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9), calc(100dvh - 73px - env(safe-area-inset-top))) + var(--vv-pad, 0px));
+  }
+}
+
+/* ── Fold ── */
+.dir-fold { min-width: 0; }
+/* The browser's own arrow, on the left. A flex summary would lose it. */
+.dir-fold-head {
+  display: list-item;
+  list-style: disclosure-closed inside;
+  min-height: 44px;
+  padding: 12px 4px;
+  line-height: 20px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--dir-text);
+  cursor: pointer;
+}
+.dir-fold[open] > .dir-fold-head { list-style-type: disclosure-open; }
+.dir-fold-says { margin-left: 8px; font-weight: 500; color: var(--dir-text-muted); overflow-wrap: anywhere; }
+.dir-fold[open] > .dir-fold-head > .dir-fold-says { display: none; }
+.dir-fold-body { padding: 0 0 8px; }
+
+/* ── The top of a page ── */
+/* More sits at the right of the main button's row and its list opens below, so
+   the word stays under the finger that pressed it. */
+.dir-page-head { display: grid; }
+.dir-page-head > :is(.dir-btn, .dir-page-lead, .dir-fold) { grid-area: 1 / 1; min-width: 0; }
+.dir-page-h1 {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.dir-page-head > .dir-btn { position: relative; z-index: 1; place-self: start; max-width: calc(100% - 88px); padding: 8px 20px; }
+.dir-page-head > .dir-fold > .dir-fold-head { width: max-content; margin-left: auto; }
+/* The picker or the search box, one line high. Above the fold, whose box starts on the same line. */
+.dir-page-lead { position: relative; z-index: 2; place-self: start; display: flex; align-items: center; gap: 8px; height: 44px; width: calc(100% - 88px); }
+.dir-page-lead > .dir-ens-filter { flex: 1; min-width: 0; padding: 0; margin: 0; }
+.dir-page-lead > .dir-mode-toggle { margin: 0; }
+.dir-page-lead > .dir-input { flex: 0 1 420px; min-width: 0; margin: 0; }
+/* Subscribe's sheet was clear glass with no blur, so the page read through its words. */
+.dir-subw-sheet { background: var(--hub2-surface, var(--dir-surface)); }
+/* A screen whose root has no side gutter of its own. */
+.dir-quiet-top { padding: 8px 16px 4px; }
+.dir-quiet-top .dir-multi-filter, .dir-quiet-top .dir-filter-presets, .dir-quiet-top .dir-tabs, .dir-quiet-top .dir-ens-filter { padding-inline: 0; }
+.dir-back-title:focus { outline: none; }
+/* A name that is a button: its focus ring is not cut off, and a long one still ends in "…". */
+.dir-roster-name:has(> .dir-open-title) { overflow: visible; }
+.dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-gradebook > .dir-page-head { margin-bottom: 12px; }
+.dir-page-head > .dir-btn ~ .dir-fold .dir-more { padding-top: 8px; }
+.dir-signup-share + .dir-tool-btn { margin-bottom: 10px; }
+.dir-back { min-height: 44px; }
+.dir-back-title { display: inline-block; margin: 0 0 0 12px; font-size: 16px; font-weight: 700; vertical-align: middle; }
+.dir-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 12px; }
+.dir-more-row {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 48px; padding: 8px 10px; border: 0; border-radius: var(--dir-radius-sm);
+  background: none; color: var(--dir-text); font: inherit; font-size: 14px; font-weight: 650;
+  text-align: left; cursor: pointer;
+}
+.dir-more-row:disabled { opacity: 0.5; cursor: default; }
+a.dir-more-row { text-decoration: none; }
+.dir-more-row > svg { flex: none; color: var(--dir-primary); }
+.dir-more-row small { display: block; font-size: 12.5px; font-weight: 450; color: var(--dir-text-muted); }
+.dir-more-wide { grid-column: 1 / -1; }
+.dir-more-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 10px; font-size: 14px; font-weight: 650; }
+.dir-more-field > .dir-ens-filter { flex: 1 1 200px; padding: 0; margin: 0; }
+@media (hover: hover) { .dir-more-row:not(:disabled):hover { background: color-mix(in srgb, var(--dir-text) 7%, transparent); } }
+
+/* ── In the event form ── */
+.dir-drawer-body > .dir-fold > .dir-fold-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 12px; }
+.dir-drawer-body > .dir-fold { border-top: 1px solid var(--dir-border); margin-bottom: -14px; }
+.dir-drawer-body > .dir-fold + :not(.dir-fold, .dir-btn) { padding-top: 14px; border-top: 1px solid var(--dir-border); }
+.dir-drawer-body > .dir-fold + .dir-btn { margin-top: 14px; }
+/* .dir-btn grows in a row. In this column it filled a tall screen with a red Delete. */
+.dir-drawer-body > .dir-btn { flex: none; }
+
+/* Paper gets the page, not its buttons. */
+@media print { .dir-page-head, .dir-gradebook > .dir-fold, .gb-copied { display: none !important; } }
+
+/* ── Tips and the small shells' one line ── */
+.dir-tip { display: block; margin-bottom: 8px; }
+.dir-tip > .dir-inline-link { margin-left: 8px; padding: 4px 0; white-space: nowrap; }
+.dir-scope { margin: 0; padding: 10px 16px 8px; font-size: 13.5px; line-height: 1.45; color: var(--dir-text-muted); }
+
+/* ── Setup and tools ── */
+.dir-setup { display: grid; }
+.dir-setup > .dir-section-title { margin: 8px 0 10px; }
+.dir-setup-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 14px 0; border-top: 1px solid var(--dir-border);
+}
+.dir-setup-row > div { flex: 1 1 200px; min-width: 0; }
+.dir-setup-row p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--dir-text-muted); }
+.dir-setup-row > .dir-btn { flex: none; min-width: 108px; }
+.dir-setup-row p:empty { margin: 0; }
+.dir-setup-row p[role="status"]:focus { outline: none; }
+.dir-setup-row p.dir-setup-said { color: var(--dir-text); }
+.dir-setup-row p.dir-setup-error { color: var(--dir-danger); }
+.dir-setup-done { font-size: 14px; font-weight: 700; color: var(--dir-text-muted); }
+
+/* ── The menu's folds (DirMenu) ── */
+:is(.dir-rail, .dir-menu-panel) .dir-fold { flex: none; }
+:is(.dir-rail, .dir-menu-panel) .dir-fold-head { padding: 12px; color: inherit; font-size: 14.5px; font-weight: 600; }
+.dir-menu-panel .dir-fold-head { padding: 15px 14px; font-size: 16px; color: var(--dir-text); }
+:is(.dir-rail, .dir-menu-panel) .dir-fold-body { padding: 0 0 6px 12px; }
+/* Closed on the page you are on: the title is lit, as its row would be. */
+.dir-fold:not([open]) > .dir-fold-head[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 9px; }
+.dir-fold-head > .dir-nav-badge { float: right; }
+/* Each row inside shows its own count once the fold is open. */
+.dir-fold[open] > .dir-fold-head > .dir-nav-badge { display: none; }
+@media (hover: hover) { :is(.dir-rail, .dir-menu-panel) .dir-fold-head:not([aria-current]):hover { background: var(--dir-bg); border-radius: 9px; } }

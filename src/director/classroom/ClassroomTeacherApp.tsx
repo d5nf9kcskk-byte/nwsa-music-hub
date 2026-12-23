@@ -37,11 +37,6 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
   return (
     <div className="dir-app">
       <SkipToMain />
-      <div className="dir-panel-banner no-print" role="note">
-        <span className="dir-panel-banner-dot" />
-        <span>Classroom Teacher</span>
-        <span className="dir-panel-banner-sub">· your class sections only</span>
-      </div>
 
       <header className="dir-header">
         <div className="dir-header-brand">
@@ -81,6 +76,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
       </nav>
 
       <main id="main" className="dir-content" tabIndex={-1}>
+        <p className="dir-scope no-print">Your class sections only.</p>
         <StatusStrips />
         {allowed.length === 0 ? (
           <div className="dir-empty">

@@ -132,7 +132,7 @@ export function absorbedEventIds(
 
 /**
  * What a seed may CREATE: the college groups and class meetings that do not
- * exist yet. The ONE decision behind the in-app "Add college program" button,
+ * exist yet. The ONE decision behind the in-app "College program" set-up,
  * `scripts/seed-college.mjs` (its default run) and the "Missing" list of
  * scripts/prune-college-sessions.mjs.
  *
