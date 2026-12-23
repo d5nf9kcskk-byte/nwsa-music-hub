@@ -38,12 +38,12 @@
 .pub-now-count { color: var(--pub-accent); font-style: normal; font-weight: 800; }
 /* Now is filled and the rest are outlined: the word says which, not a colour.
    The tag keeps the name uiUpdates.css has in its dark list for white on teal. */
-.pub-now-row > .pub-nownext-tag {
+.pub-nownext-tag {
   flex-shrink: 0; padding: 3px 9px; border-radius: 8px;
-  background: none; color: var(--pub-ink); box-shadow: inset 0 0 0 1.5px currentColor;
+  background: var(--pub-accent); color: #fff;
   font-size: 11px; font-weight: 900; letter-spacing: 0.06em;
 }
-.pub-now-row.now > .pub-nownext-tag { background: var(--pub-accent); color: #fff; box-shadow: none; }
+.pub-now-row:not(.now) > .pub-nownext-tag { background: none; color: var(--pub-ink); box-shadow: inset 0 0 0 1.5px currentColor; }
 .pub-now-bar { flex: 0 0 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--pub-border); color: var(--pub-accent); }
 .pub-now-bar::-webkit-progress-bar { background: var(--pub-border); }
 .pub-now-bar::-webkit-progress-value { background: var(--pub-accent); }
