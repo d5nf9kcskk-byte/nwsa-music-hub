@@ -1,7 +1,6 @@
 /**
  * Ask, the answering half (#ask): a reading of the question in, an answer
- * OBJECT out. Data, not JSX and not HTML. The overlay that draws it does not
- * exist yet, so nothing imports this.
+ * OBJECT out. Data, not JSX and not HTML. src/public/ask/AskPanel.tsx draws it.
  * Design: docs/superpowers/specs/2026-11-11-hub2-integrated-design.md, 3.2,
  * 3.4, 3.6 and 3.7.
  *
@@ -322,6 +321,14 @@ export const ASK_CARD_WORDS = {
   'sched.lesson': { en: 'Private lesson', es: 'Clase particular' },
 } as const;
 
+/** One season, however it is said: "fall" is "autumn", and "invierno" is
+ *  the "Winter Concert" on the calendar. */
+const SEASON_WORDS: readonly (readonly string[])[] = [
+  ['winter', 'invierno'], ['spring', 'primavera'], ['fall', 'autumn', 'otono'], ['summer', 'verano'],
+  ['holiday', 'fiestas'], ['christmas', 'navidad'],
+];
+const CONCERT_WORDS: readonly string[] = `${MACROS.CON}|${MACROS.CONS}`.split('|');
+
 /** The words a public template can hand back as what the question is about,
  *  by INTENT: "sectional" on my day, "finals" on school, "teacher" on who.
  *  `about` is believed only when it is one of the words that intent's own
@@ -516,10 +523,13 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     // The forms page lists open forms only, and never one that is by invitation.
     forms: (data.forms ?? []).filter(f => signupIsOpen(f, today, now) && signupShowsInIndex(f)),
   };
-  const found = <T extends { id: string }>(kind: AskName['kind'], list: readonly T[] | undefined, nameOf: (x: T) => string | undefined) =>
-    (match?.kind === kind
-      ? (list ?? []).find(x => x.id === match.id) ?? (list ?? []).find(x => same(nameOf(x), match.name))
-      : undefined);
+  // By its id, else by its title when one record alone has it: of two with one
+  // title there is no telling which was meant.
+  const found = <T extends { id: string }>(kind: AskName['kind'], list: readonly T[] | undefined, nameOf: (x: T) => string | undefined) => {
+    if (match?.kind !== kind) return undefined;
+    const titled = (list ?? []).filter(x => same(nameOf(x), match.name));
+    return (list ?? []).find(x => x.id === match.id) ?? (titled.length === 1 ? titled[0] : undefined);
+  };
   const byTime = (a: { date: string; startTime?: string }, b: { date: string; startTime?: string }) =>
     a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99');
   const isLive = (x: { status?: string }) => x.status !== 'Cancelled';
@@ -607,6 +617,14 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
    *  questions, so a range that starts today takes it in. */
   const carried = (e: CalendarEvent, r: Range) => r.from === today && e.date === yesterday && !behind(e);
   const eventsIn = (r: Range = range) => data.events.filter(e => inRange(e.date, r) || carried(e, r));
+  /** Every date of the concert that was named. One title can be two nights of
+   *  an opera, and an answer about the first alone would hide that the second
+   *  is cancelled. With a day in the question, that day's; else all still ahead. */
+  const ahead = concert ? titled.filter(e => e === concert || (e.type === 'Concert' && !behind(e))) : [];
+  const nights = (() => {
+    const asked = when && when !== 'next' ? ahead.filter(e => inRange(e.date)) : [];
+    return asked.length > 0 ? asked : ahead;
+  })();
 
   /** Reaches the evening: starts at five or later, or is still running after
    *  five. It is a fact about the thing, not about the hour it is asked, so a
@@ -627,8 +645,17 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const on = ahead.find(i => i.live);
     return on ? [on] : ahead.slice(0, 1);
   };
+  const isNext = !when || when === 'next';
+  /** The next one as the calendar has it, cancelled or not: a question about
+   *  whether it is still on must never skip the one that is off. A lesson that
+   *  comes first is given with the event after it, because "is my next
+   *  rehearsal cancelled" and "is the next one still on" are one reading. */
+  const nextUp = (list: Entry[]) => {
+    const ahead = list.filter(i => !over(i));
+    return ahead[0]?.lesson ? [ahead[0], ...ahead.filter(i => i.event).slice(0, 1)] : ahead.slice(0, 1);
+  };
   /** The entries a date word leaves: tonight's, the next one, or all of them. */
-  const window = (list: Entry[]) => (when === 'tonight' ? list.filter(tonight) : !when || when === 'next' ? nextOf(list) : list);
+  const window = (list: Entry[]) => (when === 'tonight' ? list.filter(tonight) : isNext ? nextOf(list) : list);
 
   /** The cards' own words, so a sentence and the card under it agree. */
   const cancelledWord = ASK_CARD_WORDS['card.cancelled'][opts.lang];
@@ -688,6 +715,9 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
       date: l.date!, startTime: l.startTime, endTime: l.endTime, location: l.location,
       live: isLive(l), status: l.status, lesson: l, pieces: [], attendanceOnly: false, ensembleIds: [],
     }));
+  /** A student's own day with their lessons in it, as their page shows it.
+   *  Without them "nothing" would be said over a day with a lesson. */
+  const withLessons = (me: AskStudent, list: Entry[]) => (group || concert ? list : [...list, ...myLessons(me)].sort(byTime));
   const open = (list: CalendarEvent[]): Entry[] => [...list].sort(byTime).map(event => ({
     date: event.date, startTime: event.startTime, endTime: event.endTime, location: event.location,
     live: isLive(event), status: event.status, event,
@@ -695,6 +725,13 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     pieces: eventPieces(event, piecesById)
       .filter(p => !group || pieceEnsembleIds(p).length === 0 || pieceEnsembleIds(p).includes(group.id)),
   }));
+  /** A concert's title, with its day when the title has other nights: what is
+   *  said of one of them must not read as said of them all. A matinee and an
+   *  evening share the day, so those take the hour as well. */
+  const nightName = (e: CalendarEvent) => {
+    const others = data.events.filter(x => x !== e && x.type === 'Concert' && same(x.title, e.title) && !behind(x));
+    return others.length > 0 ? `${titleOf(e)} (${line(undefined, e.date, others.some(x => x.date === e.date) ? e.startTime : undefined)})` : titleOf(e);
+  };
   /** What a concert on the calendar is to this student: playing, in the
    *  audience, or not on their schedule. */
   const relate = (me: AskStudent, i: Entry): Entry =>
@@ -703,7 +740,7 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
    *  saved student's own day: it never replaces it. undefined = a "my"
    *  question and nobody is asking. */
   const scope = (me: AskStudent | undefined, r: Range = range): Entry[] | undefined => {
-    if (concert) return open([concert]);
+    if (concert) return open(nights);
     if (group) {
       // Theirs THROUGH that group, and of its music only that group's: a
       // student in two groups asking what one of them plays is not handed
@@ -732,6 +769,9 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
   /** A group named in the question is named in the answer: the sentence
    *  must not read as if it spoke for the student's whole schedule. */
   const groupName = group?.name;
+  /** Whatever narrowed the question. "No concert is on your schedule" is not
+   *  true of a student with one elsewhere, when a hall was what was asked. */
+  const narrowed = groupName ?? place ?? piece?.title;
 
   /* ── About me ─────────────────────────────────────────────────────── */
 
@@ -743,49 +783,70 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
       const route = opts.features?.campusMap ? `/map${room.mapAnchor ? `#${room.mapAnchor}` : ''}` : undefined;
       return ok(L.room(room.room, room.label, room.directions?.trim()), route ? [{ kind: 'place', id: room.room, route }] : [], true);
     }
-    let all = scope(me);
+    let all = concert ? own(concerts(me)) : scope(me);
     if (!all) return 'who';
     const general = !me || !!concert;
+    let about = groupName;
     if (word) {
-      if (/^(?:sectional|seccional)/.test(word)) all = all.filter(i => i.event!.type === 'Sectional');
-      else if (/^masterclass/.test(word)) all = all.filter(i => i.event!.ensembleIds.some(id => masterIds.has(id)));
-      else return null;
-    } else if (me && !group && !concert && !needRoom) {
-      // The student's page shows lessons in the day, so the day has them too.
-      all = [...all, ...myLessons(me)].sort(byTime);
-    }
+      if (/^(?:sectional|seccional)/.test(word)) {
+        about = L.sectional;
+        all = all.filter(i => i.event!.type === 'Sectional');
+      } else if (/^masterclass/.test(word)) {
+        about = L.masterClass;
+        all = all.filter(i => i.event!.ensembleIds.some(id => masterIds.has(id)));
+      } else return null;
+    } else if (me) all = withLessons(me, all);
     const list = concert ? all : window(all);
     const card = cardFor(me);
     if (list.length === 0) {
       // Something was on today (or this evening), and it is over.
       const gone = when === 'tonight' ? all.filter(wasTonight) : range.from === today && oneDay ? all.filter(i => i.live) : [];
-      return gone.length > 0 ? ok(L.noMore(days, groupName), gone.map(card), general) : emptyDay(me);
+      if (gone.length > 0) return ok(L.noMore(days, about), gone.map(card), general);
+      return word && about ? ok(L.notOnMine(about, days), [], general) : emptyDay(me);
     }
     const cards = list.map(card);
     const on = list.filter(i => i.live);
     if (on.length === 0) return ok(statuses(list), cards, general);
     const lead = concert ? on[0] : on.find(i => !over(i));
-    if (!lead) return ok(L.noMore(days, groupName), cards, general);
+    if (!lead) return ok(L.noMore(days, about), cards, general);
     // "Are we in Room 2210 today": where we are, which says it either way.
     if (place) return ok(lineOf(on.find(i => !over(i) && same(i.location, place)) ?? lead), cards, general);
-    if (needRoom) return lead.location?.trim() ? ok(lineOf(lead), cards, general) : notYet(L.noRoom(lineOf(lead)), cards, general);
-    const said = on.length > 1 ? L.things(on.length, countDays, lineOf(lead, !oneDay, groupName), range.from === today && oneDay, groupName) : lineOf(lead);
-    return ok(lead.attendanceOnly ? sentences(said, L.audience) : said, cards, general);
+    // "Where is rehearsal" and "where am I next" are one reading, and so are
+    // "when is my next rehearsal" and "what do I have next". A lesson that
+    // comes first is said, and the event after it as well.
+    const then = lead.lesson && (needRoom || isNext) ? (when === 'tonight' ? list : all).find(i => i.event && i.live && !over(i)) : undefined;
+    const both = then ? [lead, then] : [lead];
+    // Only lessons are on, and the rehearsal is off: that is said as well.
+    const events = (isNext ? all : list).filter(i => i.event && !over(i));
+    const off = lead.lesson && !events.some(i => i.live) ? events[0] : undefined;
+    const tail = off ? statuses([off]) : '';
+    for (const i of [then, off]) if (i && !list.includes(i)) cards.push(card(i));
+    if (needRoom) {
+      const has = (i: Entry) => !!i.location?.trim();
+      return (both.some(has) ? ok : notYet)(sentences(...both.map(i => (has(i) ? lineOf(i) : L.noRoom(lineOf(i)))), tail), cards, general);
+    }
+    const said = on.length === 1 ? sentences(...both.map(i => lineOf(i)), tail)
+      : concert ? L.concerts(on.length, '', lineOf(lead))
+        : sentences(L.things(on.length, countDays, lineOf(lead, !oneDay, groupName), range.from === today && oneDay, groupName), tail);
+    return ok(both.some(i => i.attendanceOnly) ? sentences(said, L.audience) : said, cards, general);
   };
 
   const cancelled = (me: AskStudent | undefined): Result => {
-    const all = scope(me);
+    // "Is the concert cancelled" is about the concert, not about today.
+    let all = word ? concerts(me) : scope(me);
     if (!all) return 'who';
-    const list = concert ? all : window(all);
-    if (list.length === 0) return emptyDay(me);
+    if (me && !word) all = withLessons(me, all);
+    const list = concert ? all : isNext ? nextUp(all) : window(all);
     const general = !me || !!concert;
+    if (list.length === 0) return word ? ok(L.noConcert(!general, days), [], general) : emptyDay(me);
     // What changed is the stored status and the director's note. The note
     // stays on the card; the sentence names the event, and says "Cancelled"
     // when that is its status.
-    const changed = list.filter(i => !i.live || !!noteOf(i.event!));
-    return changed.length === 0
-      ? ok(L.noChange(days, groupName), list.map(i => eventCard(i)), general)
-      : ok(statuses(changed), changed.map(i => eventCard(i)), general);
+    const changed = list.filter(i => !i.live || (!!i.event && !!noteOf(i.event)));
+    if (changed.length > 0) return ok(statuses(changed), changed.map(cardFor(me)), general);
+    // Said of what was looked at: one concert, or the next thing, is not "nothing".
+    const looked = concert || isNext || word ? list.map(i => lineOf(i)).join('; ') : groupName;
+    return ok(L.noChange(concert || isNext || word ? '' : days, looked), list.map(cardFor(me)), general);
   };
 
   /** What are we playing. With a day: that day's rehearsals. With none, or
@@ -804,19 +865,24 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     if (program) {
       // A concert by name is the same for everybody, until a student is
       // saved: then it is what THEY play on it, or that they only attend.
-      const next = concert
-        ? (me ? relate(me, all[0]) : all[0])
-        : all.find(i => i.live && !over(i) && !i.attendanceOnly && i.event!.type === 'Concert');
-      if (!next) return ok(L.noConcert(!general, '', groupName), group ? [groupCard(group)] : [], general);
+      const named = concert ? plays(concerts(me)) : [];
+      const next = named.find(i => i.live) ?? named[0] ?? theOne(all);
+      if (!next) return ok(L.noConcert(!general, '', narrowed), group ? [groupCard(group)] : [], general);
       const cards = [eventCard(next), ...next.pieces.map(p => pieceCard(p))];
       if (!next.live) return ok(statuses([next]), [eventCard(next)], general);
-      if (next.absent) return ok(L.notOnSchedule(titleOf(next.event!)), [eventCard(next)], general);
+      if (next.absent) return ok(L.notOnSchedule(nightName(next.event!)), [eventCard(next)], general);
       if (next.attendanceOnly) return ok(L.inAudience(lineOf(next)), [eventCard(next)], general);
-      return music(next) ? ok(say(next), cards, general) : notYet(L.noProgram(titleOf(next.event!)), cards, general);
+      return music(next) ? ok(say(next), cards, general) : notYet(L.noProgram(nightName(next.event!)), cards, general);
     }
 
     const list = window(all);
-    if (list.length === 0) return emptyDay(me);
+    if (list.length === 0) {
+      if (place) return ok(L.noneFor(place, days), [], true);
+      // A lesson has no music to list, and a day with one is not an empty day.
+      const taught = me && !group ? window(myLessons(me)) : [];
+      const left = taught.filter(i => !over(i));
+      return taught.length > 0 ? ok(left.length > 0 ? statuses(left) : L.noMore(days), taught.map(cardFor(me))) : emptyDay(me);
+    }
     const cards = list.map(i => eventCard(i));
     const theirs = list.filter(i => i.live && !i.attendanceOnly);
     // What is still to come, when anything is: a rehearsal that ended this
@@ -827,10 +893,11 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
       return ok(say(listed[0]), [...cards, ...unique(listed.flatMap(i => i.pieces)).map(p => pieceCard(p))], general);
     }
     // Something is on the day, and none of it is theirs to play: say what is
-    // there. A concert they attend, or a rehearsal that is off.
+    // there. What they would have played is off, or they only attend.
     if (playable.length === 0) {
+      const off = list.filter(i => !i.live && !i.attendanceOnly);
       const attends = list.find(i => i.live && i.attendanceOnly);
-      return ok(attends ? L.inAudience(lineOf(attends)) : statuses(list), cards, general);
+      return ok(attends ? sentences(off.length > 0 ? statuses(off) : '', L.inAudience(lineOf(attends))) : statuses(list), cards, general);
     }
     // Nothing posted. Then, labelled, that group's next concert and the
     // pieces that are that group's on it.
@@ -839,7 +906,9 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const ahead = me && !place
       ? mine(me, { from: today })
       : open(data.events.filter(e => e.date >= today && e.ensembleIds.some(id => groups.has(id))));
-    const next = ahead.find(i => i.event!.type === 'Concert' && i.live && !over(i) && !i.attendanceOnly
+    // Never one that comes before the rehearsal: tonight's concert is not what
+    // tomorrow's rehearsal prepares for.
+    const next = ahead.find(i => i.event!.type === 'Concert' && i.live && !over(i) && !i.attendanceOnly && byTime(i, target) > 0
       && i.ensembleIds.some(id => groups.has(id)));
     const prep = (next?.pieces ?? []).filter(p => pieceEnsembleIds(p).length === 0 || pieceEnsembleIds(p).some(id => groups.has(id)));
     const blank = list.length > 1 ? L.noMusicFor(lineOf(target)) : L.noMusic;
@@ -949,7 +1018,7 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
    *  group, hall or piece is named: then those, each marked with what it is
    *  to that student. With nobody saved, the school's. */
   const concerts = (me: AskStudent | undefined): Entry[] => {
-    if (concert) return open([concert]).map(i => (me ? relate(me, i) : i));
+    if (concert) return open(nights).map(i => (me ? relate(me, i) : i));
     const pool = place ? data.events.filter(e => e.date >= today && same(e.location, place))
       : group ? eventsIn().filter(e => e.ensembleIds.includes(group.id))
         : undefined;
@@ -959,22 +1028,52 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     if (piece) list = list.filter(i => eventPieces(i.event!, piecesById).some(p => p.id === piece.id));
     return pool && me ? list.map(i => relate(me, i)) : list;
   };
+  /** Theirs, out of concerts looked up by a name, a hall, a group or a piece,
+   *  or all of them when none is. One title can be one group's night and
+   *  another's, so the first on the calendar must never speak for a student
+   *  who is in the second. */
+  const own = (list: Entry[]) => (list.some(i => !i.absent) ? list.filter(i => !i.absent) : list);
+  /** The same for a performer's question: the ones they play, when they play any. */
+  const plays = (list: Entry[]) => {
+    const theirs = own(list);
+    return theirs.some(i => !i.attendanceOnly) ? theirs.filter(i => !i.attendanceOnly) : theirs;
+  };
+  /** The one concert a performer's question is about: one they play that is
+   *  on, else one they play that is off, else one they attend. Whatever is
+   *  left out here is a "No concert" said over a concert. */
+  const theOne = (list: Entry[]) => {
+    const ahead = list.filter(i => i.event!.type === 'Concert' && !over(i));
+    return ahead.find(i => i.live && !i.attendanceOnly) ?? ahead.find(i => !i.attendanceOnly) ?? ahead.find(i => i.live) ?? ahead[0];
+  };
   /** The concerts still to come that the date word leaves. */
   const coming = (me: AskStudent | undefined) => {
     const all = concerts(me);
     if (concert) return all;
-    return !when || when === 'next' || place ? all.filter(i => !behind(i.event!)) : window(all);
+    return isNext ? all.filter(i => !behind(i.event!)) : window(place ? all.filter(i => inRange(i.date)) : all);
   };
 
   const concertAnswer = (me: AskStudent | undefined): Result => {
-    // "The winter concert": no record says which concert that is.
-    if (word) return 'notHeld';
     const general = !me;
-    const all = coming(me);
-    const list = (when === 'next' || place) && !concert ? nextOf(all) : all;
+    let all = coming(me);
+    if (word) {
+      // "The winter concert": the one whose title says both words. With none,
+      // no record says which concert that is.
+      const season = SEASON_WORDS.find(words => words.includes(word)) ?? [];
+      const says = (e: CalendarEvent, words: readonly string[]) => normalizeText(e.title ?? '').split(/[^a-z]+/).some(w => words.includes(w));
+      all = open(data.events.filter(e => e.type === 'Concert' && !behind(e) && says(e, season) && says(e, CONCERT_WORDS)))
+        .map(i => (me ? relate(me, i) : i));
+      // "Winter Gala" may be what was meant, and may not: no answer, and the
+      // ordinary results show it.
+      if (all.length === 0) return data.events.some(e => e.type === 'Concert' && !behind(e) && says(e, season)) ? null : 'notHeld';
+    }
+    // Of a name's nights, the student's own are the answer. The others follow
+    // as cards.
+    const others = concert || word ? all.filter(i => !own(all).includes(i)) : [];
+    if (concert || word) all = own(all);
+    const list = (when === 'next' || (place && !when)) && !concert ? nextOf(all) : all;
     const season = page('concerts', '/concerts');
-    if (list.length === 0) return ok(L.noConcert(!general, days, groupName), [season], general);
-    const cards = [...list.map(i => eventCard(i)), season];
+    if (list.length === 0) return ok(L.noConcert(!general, days, narrowed), [season], general);
+    const cards = [...list.map(i => eventCard(i)), ...others.map(i => eventCard(i)), season];
     const on = list.filter(i => i.live);
     if (on.length === 0) return ok(statuses(list), cards, general);
     const said = on.length > 1 ? L.concerts(on.length, countDays, lineOf(on[0], true, groupName), groupName) : lineOf(on[0]);
@@ -991,24 +1090,37 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const named = !!(concert || place || group || piece);
     // A pickup still ahead of a concert that has ended is the players'. To
     // somebody who sat in its audience, that concert is over.
-    const next = all.find(i => i.live && !(i.attendanceOnly && over(i)) && (named || what === 'pickup' || !i.attendanceOnly));
+    const theirs = (what === 'pickup' ? own(all) : named ? plays(all) : all.filter(i => !i.attendanceOnly))
+      .filter(i => !(i.attendanceOnly && over(i)));
+    const next = theirs.find(i => i.live);
     if (!next) {
       if (concert && over(concert)) return null;
-      const off = all.find(i => !i.live);
-      return off && named ? ok(statuses([off]), [eventCard(off)], general) : ok(L.noConcert(!general, days, groupName), [], general);
+      // None they play that is on. One that is off, or one they sit in the
+      // audience for, is the answer, and "No concert" would deny it.
+      const other = theirs[0] ?? theOne(all);
+      const no = !other ? L.noConcert(!general, days, narrowed) : other.live ? L.inAudience(lineOf(other)) : statuses([other]);
+      const alone = () => ok(no, other ? [eventCard(other)] : [], general);
+      // "What time do I have to be there tomorrow", on a rehearsal day.
+      const day = what === 'call' && days && !concert && !place && !piece && !opts.generalOnly ? schedule(me, false) : null;
+      if (!day || typeof day === 'string') return other ? alone() : day ?? alone();
+      if (!day.cards.some(c => c.kind === 'event' || c.kind === 'lesson')) return day;
+      if (day.sentence === end(L.noMore(days, groupName))) return alone();
+      // The day says it all when nothing on it is off but still to come.
+      return !other ? { ...day, sentence: sentences(no, day.sentence) }
+        : other.live || day.sentence.includes(no) ? day : { ...day, sentence: sentences(no, day.sentence) };
     }
     const e = next.event!;
     const cards = [eventCard(next)];
-    const t = titleOf(e);
-    if (next.absent) return ok(L.notOnSchedule(t), cards);
+    const t = nightName(e);
+    if (next.absent) return ok(L.notOnSchedule(nightName(next.event!)), cards);
     if (next.attendanceOnly && what !== 'pickup') return ok(L.inAudience(lineOf(next)), cards);
     if (what === 'call') {
-      return e.callTime ? ok(L.call(t, line(undefined, e.date, e.callTime)), cards, general) : notYet(L.noCall(t), cards, general);
+      return e.callTime ? ok(L.call(titleOf(e), line(undefined, e.date, e.callTime)), cards, general) : notYet(L.noCall(t), cards, general);
     }
     if (what === 'dress') return e.dress?.trim() ? ok(L.dress(t, e.dress.trim()), cards, general) : notYet(L.noDress(t), cards, general);
     // Pickup is for whoever played. Somebody in the audience leaves when it ends.
-    if (e.pickupTime && !next.attendanceOnly) return ok(L.pickup(t, clockLine(e, e.pickupTime)), cards, general);
-    return e.endTime ? ok(L.ends(t, clockLine(e, e.endTime)), cards, general) : notYet(L.noPickup(t), cards, general);
+    if (e.pickupTime && !next.attendanceOnly) return ok(L.pickup(titleOf(e), clockLine(e, e.pickupTime)), cards, general);
+    return e.endTime ? ok(L.ends(titleOf(e), clockLine(e, e.endTime)), cards, general) : notYet(L.noPickup(t), cards, general);
   };
 
   const required = (me: AskStudent | undefined): Result => {
@@ -1017,14 +1129,24 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     // The count of concerts attended is behind a school email: only a link.
     const tally = me ? [page('concertTally', ASK_ROUTES.student(me.id))] : [];
     // One concert: named, or "the next concert".
-    const one = concert ? concerts(me)[0] : when === 'next' ? coming(me).find(i => i.live) : undefined;
-    if (one) {
-      const t = titleOf(one.event!);
-      const cards = [eventCard(one), all, ...tally];
+    const next = concert || when === 'next' ? own(coming(me)) : [];
+    const on = next.filter(i => i.live);
+    // Every night of a title that is theirs, or the one that comes next.
+    const asked = concert ? (on.length > 0 ? on : next.slice(0, 1)) : on.slice(0, 1);
+    if (asked.length > 0) {
+      const cards = [...asked.map(i => eventCard(i)), all, ...tally];
       // A cancelled concert is required of nobody.
-      if (!one.live) return ok(statuses([one]), cards, !me);
-      if (!me) return ok(hasAudienceRequirement(one.event!) ? L.reqSome(t) : L.reqNobody(t), cards, true);
-      return ok(one.absent ? L.notOnSchedule(t) : one.attendanceOnly ? L.reqAttend(t) : L.reqPlay(t), cards);
+      if (on.length === 0) return ok(statuses(asked), cards, !me);
+      if (!me) {
+        // Of a title with several nights, any one of them can be required.
+        const some = asked.filter(i => hasAudienceRequirement(i.event!));
+        return some.length > 0 ? ok(L.reqSome(nightName(some[0].event!)), [...some.map(i => eventCard(i)), all], true)
+          : ok(L.reqNobody(concert && !ahead.some(hasAudienceRequirement) ? titleOf(concert) : nightName(asked[0].event!)), cards, true);
+      }
+      return ok(sentences(...asked.slice(0, 3).map(i => {
+        const t = nightName(i.event!);
+        return i.absent ? L.notOnSchedule(t) : i.attendanceOnly ? L.reqAttend(t) : L.reqPlay(t);
+      })), cards);
     }
     // The concerts in the days asked that are still on. Never a cancelled one.
     const pool = eventsIn().filter(e => e.type === 'Concert' && isLive(e) && !over(e));
@@ -1039,11 +1161,18 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
       const attends = requiredAudienceEvents(pool, group.id);
       const list = [...plays.map(event => ({ event, attendanceOnly: false })), ...attends.map(event => ({ event, attendanceOnly: true }))]
         .sort((a, b) => byTime(a.event, b.event));
-      return ok(list.length > 0 ? L.reqGroup(group.name, plays.length, attends.length) : L.noneFor(group.name, days),
+      const off = open(eventsIn().filter(e => e.type === 'Concert' && !isLive(e) && !over(e) && e.ensembleIds.includes(group.id)));
+      if (list.length === 0 && off.length > 0) return ok(statuses(off), [...off.map(i => eventCard(i)), groupCard(group), all], true);
+      return ok(list.length > 0 ? L.reqGroup(group.name, plays.length, attends.length) : L.noConcert(false, days, group.name),
         [...list.map(i => eventCard(i)), groupCard(group), all], true);
     }
     const list = mine(me).filter(i => i.event!.type === 'Concert' && i.live && !over(i) && (!group || i.ensembleIds.includes(group.id)));
-    if (list.length === 0) return group ? emptyDay(me) : ok(L.noConcert(true, days), [all, ...tally]);
+    if (list.length === 0) {
+      const off = mine(me).filter(i => i.event!.type === 'Concert' && !i.live && !over(i) && (!group || i.ensembleIds.includes(group.id)));
+      if (off.length > 0) return ok(statuses(off), [...off.map(i => eventCard(i)), all, ...tally]);
+      // Only concerts were looked at: the group may well rehearse that day.
+      return ok(L.noConcert(true, days, groupName), [...(group ? [groupCard(group)] : []), all, ...tally]);
+    }
     const audience = list.filter(i => i.attendanceOnly).length;
     // With a group named, the count is that group's, and says so.
     return ok(
@@ -1057,13 +1186,14 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
    *  does not say whether a concert or a rehearsal was meant, so only a
    *  concert asked for by name is answered. */
   const duration = (): Result => {
-    if (!concert) return 'notHeld';
-    const cards = [eventCard({ event: concert, attendanceOnly: false })];
-    const t = titleOf(concert);
-    if (!concert.startTime) return notYet(L.noTimes(t), cards, true);
-    const starts = line(undefined, concert.date, concert.startTime);
-    return concert.endTime
-      ? ok(L.startsEnds(t, starts, use.time(concert.endTime)), cards, true)
+    const night = nights.find(isLive) ?? concert;
+    if (!night) return 'notHeld';
+    const cards = [eventCard({ event: night, attendanceOnly: false })];
+    const t = titleOf(night);
+    if (!night.startTime) return notYet(L.noTimes(t), cards, true);
+    const starts = line(undefined, night.date, night.startTime);
+    return night.endTime
+      ? ok(L.startsEnds(t, starts, use.time(night.endTime)), cards, true)
       : notYet(L.startsOnly(t, starts), cards, true);
   };
 
@@ -1124,7 +1254,8 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     const list = [...use.visibleAnnouncements(data.announcements ?? [], today, me ? me.ensembleIds : 'all', now)]
       .sort((a, b) => stamp(b) - stamp(a));
     const all = page('announcements', '/announcements');
-    if (list.length === 0) return ok(L.noNews, [all], !me);
+    // Home shows every group's posts, so "none" about hers says it is hers.
+    if (list.length === 0) return ok(me ? L.noNewsMine : L.noNews, [all], !me);
     return ok(
       L.news(list.length, list[0].title),
       [...list.slice(0, 5).map((a): AskCard => ({ kind: 'announcement', id: a.id, route: '/announcements' })), all], !me,
@@ -1176,8 +1307,11 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
   const first = run(people[0]);
   if (first === null) return none();
 
+  // A named concert is answered on its own date. A day it is not on is not
+  // shown above the answer.
+  const onDay = !concert || nights.some(e => inRange(e.date));
   const showing: AskShowing = {
-    intent, ...(when ? { when } : {}), from: range.from, ...(range.to ? { to: range.to } : {}),
+    intent, ...(when && onDay ? { when } : {}), from: range.from, ...(range.to && onDay ? { to: range.to } : {}),
     ...(thing ? { thing } : {}), ...(guessed ? { guessed: true as const } : {}),
   };
   if (first === 'who') {
@@ -1249,6 +1383,8 @@ const EN = {
   noneAll: (days: string) => `Nothing is on the calendar${sp(days)}`,
   noneFor: (group: string, days: string) => `Nothing is on the calendar for ${group}${sp(days)}`,
   notOnMine: (group: string, days: string) => `${group} is not on your schedule${sp(days)}`,
+  sectional: 'Sectional',
+  masterClass: 'Master class',
   notOnSchedule: (title: string) => `${title} is not on your schedule`,
   noRoom: (x: string) => `No room is listed for ${x} yet`,
   room: (room: string, label: string, directions?: string) => sentences(`${room}: ${label}`, directions ?? ''),
@@ -1316,6 +1452,7 @@ const EN = {
   piece: (title: string, by?: string) => (by ? `${title}, by ${by}` : title),
   news: (n: number, title: string) => (n === 1 ? `1 announcement: ${title}` : sentences(`${n} announcements`, `Newest: ${title}`)),
   noNews: 'No announcements right now',
+  noNewsMine: 'No announcements for your groups right now',
   documentsWord: 'Documents',
   onPage: (what: string, name: string) => `${what} are on the ${name} page`,
   goTo: (name: string) => `Use the ${name} page`,
@@ -1354,6 +1491,8 @@ const ES: typeof EN = {
   noneAll: days => `No hay nada en el calendario${sp(days)}`,
   noneFor: (group, days) => `No hay nada en el calendario de ${group}${sp(days)}`,
   notOnMine: (group, days) => `${group} no está en tu horario${sp(days)}`,
+  sectional: 'Seccional',
+  masterClass: 'Clase magistral',
   notOnSchedule: title => `${title} no está en tu horario`,
   noRoom: x => `Todavía no hay salón para ${x}`,
   room: (room, label, directions) => sentences(`${room}: ${label}`, directions ?? ''),
@@ -1419,6 +1558,7 @@ const ES: typeof EN = {
   piece: (title, by) => (by ? `${title}, de ${by}` : title),
   news: (n, title) => (n === 1 ? `1 anuncio: ${title}` : sentences(`${n} anuncios`, `El más reciente: ${title}`)),
   noNews: 'No hay anuncios por ahora',
+  noNewsMine: 'No hay anuncios para tus ensambles por ahora',
   documentsWord: 'Los documentos',
   onPage: (what, name) => `${what} están en la página ${name}`,
   goTo: name => `Usa la página ${name}`,

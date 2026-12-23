@@ -7,49 +7,14 @@ import { sortStudents, lastName, type StudentSort } from '../director/scoreOrder
 import { t, useLang } from '../shared/i18n';
 import { PageHeader } from './components/PageHeader';
 import { getIdentity, rememberStudent, forgetStudent, forgetAll, setParentMode } from '../shared/identity';
-import { ensembleColor, ensembleDisplayName, musicEnsembles } from '../director/utils';
+import { musicEnsembles } from '../director/utils';
 import { PubEnsembleSelect } from './components/PubEnsembleSelect';
 import type { Student } from '../director/types';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { backdropClose } from '../shared/backdropClose';
 import { SendToOtherPhone } from './components/SendToOtherPhone';
-
-/** Diacritic-stripped lowercase for forgiving matching (#3): José → jose. */
-function fold(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
-/** Common nickname → formal-name stems (#3). Both directions are checked. */
-const NICKNAMES: Record<string, string[]> = {
-  alex: ['alejandro', 'alejandra', 'alexander', 'alexandra', 'alexis'],
-  tony: ['antonio', 'anthony'], toni: ['antonia'],
-  pepe: ['jose'], pancho: ['francisco'], paco: ['francisco'],
-  memo: ['guillermo'], lupe: ['guadalupe'], chuy: ['jesus'],
-  mike: ['michael', 'miguel'], nick: ['nicholas', 'nicolas'],
-  liz: ['elizabeth'], beth: ['elizabeth'], eli: ['elizabeth', 'elias', 'elijah'],
-  kate: ['katherine', 'catherine'], katie: ['katherine', 'catherine'],
-  sofi: ['sofia'], gabi: ['gabriela', 'gabriella'], gabe: ['gabriel'],
-  dani: ['daniel', 'daniela'], danny: ['daniel'],
-  javi: ['javier'], rafa: ['rafael'], nacho: ['ignacio'],
-  will: ['william'], billy: ['william'], bill: ['william'],
-  jen: ['jennifer'], jenny: ['jennifer'], jess: ['jessica'],
-  sam: ['samuel', 'samantha'], matt: ['matthew', 'mateo'],
-  chris: ['christopher', 'christian', 'cristian', 'christina', 'cristina'],
-};
-
-function matchesQuery(s: Student, q: string): boolean {
-  if (!q) return true;
-  const hay = fold(s.name) + ' ' + fold(s.preferredName ?? '');
-  if (hay.includes(q)) return true;
-  const stems = NICKNAMES[q] ?? [];
-  if (stems.some(st => hay.includes(st))) return true;
-  for (const [nick, formals] of Object.entries(NICKNAMES)) {
-    if (formals.some(f => f.startsWith(q))) {
-      if (hay.includes(nick)) return true;
-    }
-  }
-  return false;
-}
+import { IsThisYou } from './components/IsThisYou';
+import { fold, matchesQuery } from './studentMatch';
 
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -196,23 +161,10 @@ export function PublicLookup() {
       {/* "Is this you?" confirm card (#3) — prevents the two-Sofias problem */}
       {confirming && (
         <div className="pub-confirm-overlay" {...backdropClose(() => setConfirming(null))}>
-          <div className="pub-confirm-card">
-            <div className="pub-confirm-title">{identity.parentMode ? t('lookup.isThisYourStudent') : t('lookup.isThisYou')}</div>
-            <div className="pub-confirm-name">{confirming.name}</div>
-            <div className="pub-confirm-detail">
-              {[confirming.instrument, confirming.grade].filter(Boolean).join(' · ')}
-            </div>
-            <div className="pub-tag-row" style={{ justifyContent: 'center', marginTop: 8 }}>
-              {(confirming.ensembleIds ?? []).map(id => {
-                const e = ensembles.find(x => x.id === id);
-                return e ? <span key={id} className="pub-ens-tag" style={{ background: ensembleColor(e) }}>{ensembleDisplayName(e)}</span> : null;
-              })}
-            </div>
-            <div className="pub-confirm-actions">
-              <button className="pub-confirm-no" onClick={() => setConfirming(null)}>{t('lookup.noGoBack')}</button>
-              <button className="pub-confirm-yes" onClick={confirm}>{t('lookup.yesShowSchedule')}</button>
-            </div>
-          </div>
+          <IsThisYou
+            student={confirming} ensembles={ensembles} asParent={identity.parentMode}
+            yes={t('lookup.yesShowSchedule')} onYes={confirm} onNo={() => setConfirming(null)}
+          />
         </div>
       )}
     </div>

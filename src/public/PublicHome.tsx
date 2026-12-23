@@ -25,6 +25,7 @@ import { AlertGroupSections } from '../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from './alertGroupTitle';
 import { SignupAlert } from './components/SignupAlert';
 import { FamilyAlertsButton } from './components/FamilyAlertsButton';
+import { AskField } from './ask/AskField';
 import { WelcomeHubBanner } from './components/WelcomeHubBanner';
 import { PinnedHubGuide } from './components/PinnedHubGuide';
 import { showPinnedHubGuide } from './welcomeHubSchedule';
@@ -137,7 +138,8 @@ export function PublicHome() {
           tap away, long ones folded to a few lines. */}
       <PubAnnouncements items={homeAnnouncements} ensembleMap={ensembleMap} collapseAfter={2} />
 
-      <WelcomeHubBanner />
+      {/* One slot, not `&&`: a personnel build keeps no empty child (#ask). */}
+      {__ORG_PERSONNEL__ ? <WelcomeHubBanner /> : <><AskField /><WelcomeHubBanner /></>}
       {/* Open sign-ups this device hasn't answered yet (#signups) — stays at
           the top: a sign-up with a next-day deadline is the one thing on this
           page that expires. What's New lives in the public menu (PublicLayout). */}

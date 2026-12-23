@@ -18,6 +18,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/push-and-notes.md` | Same-day phone alerts (family and staff), the push service worker handler, Spanish change notes, the banner drafter | push, service-worker handler and change-note code |
 | `.claude/rules/signups-forms.md` | Sign-ups and Forms, the signed official PDF, the open-sign-up roster intake, field trip arrivals and pick-ups | the Forms screen, public form pages, PDF stamping, chaperone shell |
 | `.claude/rules/grades-assignments.md` | The quarter grades and district report, playing-exam rubric, online tests, the current term, posting an assignment | the Gradebook, Assignments, exam and quiz code |
+| `.claude/rules/ask.md` | Ask, the search that answers a typed question: when it may answer, what it reads, the chips, who is asking | the public search, `src/public/ask`, `src/shared/ask`, `src/director/ask` |
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |

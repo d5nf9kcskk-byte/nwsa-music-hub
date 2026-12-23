@@ -49,7 +49,7 @@ export interface AskTemplate {
 const INSTRUMENTS =
   'violin|viola|cello|bass|flute|oboe|clarinet|bassoon|horn|trumpet|trombone|tuba|percussion|piano|harp|guitar|' +
   'sax|saxophone|voice|chelo|contrabajo|flauta|trompeta';
-const SEASONS = 'winter|spring|fall|autumn|summer|holiday|christmas|invierno|primavera|otono|verano|navidad';
+const SEASONS = 'winter|spring|fall|autumn|summer|holiday|christmas|invierno|primavera|otono|verano|navidad|fiestas';
 const BREAKS = 'thanksgiving break|winter break|spring break|summer break|fall break|christmas break|holiday break|thanksgiving';
 
 /** Word sets. SELF is I and MY, and nothing else is ever "about me". */
@@ -243,13 +243,13 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('playing', '[what|which] order are I playing in?', 'next'),
   T('playing', 'que [tocamos|ensayamos] DATE?'),
   T('playing', 'que vamos a [tocar|ensayar] DATE?'),
-  T('playing', 'que tocamos en el concierto', 'next'),
+  T('playing', 'que tocamos en el NEXT? concierto', 'next'),
 
   /* Where. */
   T('where', 'where is THE? REH DATE?'),
   T('where', 'where are we DATE?'),
   T('where', 'where DO I have REH DATE?'),
-  T('where', 'where DO I [meet|rehearse] DATE?'),
+  T('where', 'where DO I [meet|rehearse|go] DATE?'),
   T('where', '[what|which] room DATE?'),
   T('where', '[what|which] room [is|are] [REH|I] in? DATE?'),
   T('where', '[what|which] room is GROUP in? DATE?'),
@@ -272,7 +272,13 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('cancelled', 'did GROUP [change|move|get cancelled] DATE?'),
   T('cancelled', 'has THE? REH been [cancelled|moved|changed] DATE?'),
   T('cancelled', '[any|are there any] changes DATE?'),
-  T('cancelled', 'is THE? NEXT? CON CANC DATE?'),
+  // The concert, not today: "is the concert cancelled" asked on a Monday is
+  // about the next one. `{CON}` hands the word on, so the answer knows.
+  T('cancelled', 'is THE? NEXT? {CON} CANC DATE?', 'next'),
+  T('cancelled', 'did THE? NEXT? {CON} [change|move|get cancelled|get moved] DATE?', 'next'),
+  T('cancelled', 'has THE? NEXT? {CON} been [cancelled|moved|changed] DATE?', 'next'),
+  T('cancelled', 'se cancelo [el|la]? NEXT? {CON} DATE?', 'next'),
+  T('cancelled', '[esta cancelado|esta cancelada|sigue en pie] [el|la]? NEXT? {CON} DATE?', 'next'),
   T('cancelled', 'is THE? EVENT CANC'),
   T('cancelled', 'se cancelo [el|la]? REH DATE?'),
   T('cancelled', 'hay cambios DATE?'),
@@ -354,9 +360,10 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('concert', '[address|directions] [for|of|to] THE? [EVENT|VENUE]'),
   T('concert', 'WHEN is THE? {SEASONS} CON'),
   T('concert', '{SEASONS} CON'),
+  T('concert', '[WHEN es el]? concierto de {SEASONS}'),
   T('concert', 'WHEN is KINS NEXT? CON'),
   T('concert', 'where is KINS NEXT? CON'),
-  T('concert', 'WHEN es el NEXT? concierto'),
+  T('concert', 'WHEN es el NEXT? concierto DATE?'),
   T('concert', 'donde es el NEXT? concierto'),
   T('callTime', 'call time DATE?'),
   T('callTime', 'WHEN is THE? call time? DATE?'),
@@ -379,8 +386,8 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('dress', 'what is the dress code'),
   T('dress', 'dress code'),
   T('dress', 'dress code for THE? NEXT? CON'),
-  T('dress', 'que me pongo'),
-  T('dress', 'que me pongo para el concierto'),
+  T('dress', 'que me pongo DATE?'),
+  T('dress', 'que me pongo para el NEXT? concierto'),
   T('pickup', 'WHEN is pickup DATE?'),
   T('pickup', '[when and where|WHEN] [DO|should|can] i pick up KIN'),
   T('pickup', '[when and where|WHEN] [DO|should|can] i pick up KIN after the CON'),
@@ -671,4 +678,35 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('forms', 'DO I have any? forms to [sign|turn in|fill out]'),
   T('required', '[que|cuales] conciertos son [obligatorios|requeridos]'),
   T('glossary', 'que es [un|una] TERM'),
+
+  /* ── What the chips say (src/public/ask/askStrings.ts). ───────────────
+   * A chip is tapped, not read, but somebody who saw "What am I rehearsing
+   * today?" types the same words next time. askLogic.selfcheck.ts holds
+   * every chip to being understood as itself, in both languages. */
+  T('myDay', 'what DO I have next', 'next'),
+  T('myDay', 'que [tengo|tenemos] despues', 'next'),
+  T('playing', 'what am I [playing|rehearsing|practicing|working on] DATE?'),
+  T('playing', 'what am I playing [at|for|in] THE? NEXT? CON', 'next'),
+  T('forms', 'que formularios necesito'),
+  T('callTime', 'a que hora [hay|tengo|tenemos] que llegar [al|para el] NEXT? concierto'),
+  T('pickup', 'a que hora es la recogida DATE?'),
+  T('pickup', 'a que hora es la recogida del NEXT? concierto'),
+  T('where', '[what|which] room are we in next', 'next'),
+  T('where', 'donde es lo proximo', 'next'),
+  T('cancelled', 'is the next one still on', 'next'),
+  T('cancelled', 'sigue en pie lo proximo', 'next'),
+  T('required', '[which|what] CONS are [required|mandatory] DATE'),
+  T('required', 'que conciertos son obligatorios DATE?'),
+  T('required', 'el NEXT? concierto es obligatorio'),
+  T('noSchool', 'cuando es el proximo dia sin clases', 'next'),
+  T('documents', 'donde estan los documentos'),
+  T('news', 'hay [anuncios|novedades]'),
+  T('howCheckin', 'como registro mi llegada'),
+  T('howCalendar', 'como pongo esto en mi calendario'),
+  T('howFindMe', 'como encuentro mi horario'),
+  T('parking', 'donde nos estacionamos'),
+  T('tickets', 'necesitamos boletos'),
+  T('contactStaff', 'como me comunico con la oficina'),
+  T('howCopy', 'necesito otra copia de mi [musica|parte|partitura]'),
+  T('howAlerts', 'como recibo [alertas|notificaciones]'),
 ];
