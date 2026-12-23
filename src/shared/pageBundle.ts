@@ -67,3 +67,9 @@ export function unpackPages(buf: Uint8Array): PageImage[] | null {
 
 /** Which size a screen reads from: the full one when its long edge in device pixels is more than the phone size covers. */
 export const pageSizeFor = (longEdgeDevicePx: number): PageSize => (longEdgeDevicePx > PAGE_SIZES.phone * 1.25 ? 'full' : 'phone');
+
+/** Pictures made before Dec 23 2026 with `pdftoppm -mono`: 1-bit PNGs carrying a dot screen. Nothing makes 1-bit now. */
+export function isDithered(bundle: Uint8Array): boolean {
+  const first = unpackPages(bundle)?.[0]?.bytes;
+  return !!first && first[0] === 0x89 && first[24] === 1;
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Page pictures for every posted part that has none yet (#reader-page-images;
+ * Page pictures for every posted part that has none, or old ones (#reader-page-images;
  * docs/fair-copy/reader-speed.md). Run by .github/workflows/aiso-part-pages.yml
  * after every merge to main, on GitHub's clock, and by hand. It is the
  * backfill for parts posted before the pictures existed, and the catch-up for
@@ -17,8 +17,8 @@
  */
 import { createHash } from 'node:crypto';
 import { fail, projectMismatch } from './lib/hubTool.mjs';
-import { postPageBundles } from './lib/partPages.mjs';
-import { PAGE_SIZES, isSha256, pageBundlePath } from '../src/shared/pageBundle.ts';
+import { fewGreys, hasPageBundle, postPageBundles } from './lib/partPages.mjs';
+import { PAGE_SIZES, isDithered, isSha256, packPages } from '../src/shared/pageBundle.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
 
@@ -42,6 +42,14 @@ if (process.argv.includes('--selfcheck')) {
     { memberParts: 'rubbish' }, {},
   ]);
   assert.deepEqual(got, [{ sha256: a, path: 'members/parts/p1/f.pdf' }], 'one per sha256, posted parts only');
+  const pgm = Buffer.concat([Buffer.from('P5\n5 1\n255\n'), Buffer.from([0, 90, 170, 254, 255])]);
+  for (const levels of [4, 2]) {
+    const png = fewGreys(pgm, levels);
+    assert.equal(png[24], 2, 'never a 1-bit picture: that marks the old dithered ones');
+    assert.equal(isDithered(packPages([{ w: 5, h: 1, bytes: png }])), false);
+  }
+  const old = Buffer.from(fewGreys(pgm, 2)); old[24] = 1;
+  assert.equal(isDithered(packPages([{ w: 5, h: 1, bytes: old }])), true);
   console.log('aiso-part-pages self-check: ok');
   process.exit(0);
 }
@@ -63,7 +71,7 @@ let made = 0, had = 0, skipped = 0;
 for (const { sha256, path } of parts) {
   try {
     // Every size there already: nothing to download (a size that never fits stays missing, so such a part is read each run).
-    const there = await Promise.all(Object.keys(PAGE_SIZES).map(size => bucket.file(pageBundlePath(sha256, size)).exists().then(([x]) => x)));
+    const there = await Promise.all(Object.keys(PAGE_SIZES).map(size => hasPageBundle(bucket, sha256, size)));
     if (there.every(Boolean)) { had++; continue; }
     const [bytes] = await bucket.file(path).download();
     if (createHash('sha256').update(bytes).digest('hex') !== sha256) { skipped++; continue; }

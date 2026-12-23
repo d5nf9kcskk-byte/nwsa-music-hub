@@ -28,7 +28,7 @@ import {
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
-import { isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
+import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, partWords, pieceStarts, wholePart, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
 import type { ScoreDoor } from './StudyView';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -206,7 +206,7 @@ function partPages(uid: string, path: string, sha256: string, size: PageSize): P
   const job = (async () => {
     if (!(await getPart(uid, path).catch(() => undefined))) return null;
     const kept = await getPages(uid, sha256, size).catch(() => undefined);
-    if (kept) return unpackPages(kept);
+    if (kept && !isDithered(kept)) return unpackPages(kept);
     const url = endpoint('memberPart');
     const user = auth?.currentUser;
     if (!url || !user) return null;
