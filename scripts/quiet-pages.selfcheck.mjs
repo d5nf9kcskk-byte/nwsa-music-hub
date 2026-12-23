@@ -64,8 +64,10 @@ for (const f of screens) {
   const s = code(f);
   // DirPageHead draws its `more` list in a fold, so that counts as one.
   check(s.split('more={').length - 1 === moreLists(s).length, `${f}: write more={<> on its own line and close it on the same indent, so this check can read it.`);
-  for (const inside of [...[...s.matchAll(/<Fold\b([\s\S]*?)<\/Fold>/g)].map(m => m[1]), ...moreLists(s)]) {
-    const hit = inside.match(NEVER);
+  for (const inside of [...[...s.matchAll(/<(School)?Fold\b([\s\S]*?)<\/\1Fold>/g)].map(m => m[2]), ...moreLists(s)]) {
+    // The event form's second picker, who must sit in the audience, is not the
+    // one that says whose event this is.
+    const hit = inside.replace(/<GroupPicker\s[^<]*?label="Groups required to attend"/, '').match(NEVER);
     check(!hit, `${f}: ${hit?.[0]} is inside a fold. It has to stay in sight.`);
   }
 }
@@ -81,7 +83,7 @@ for (const f of screens) {
     check(!more.includes('dir-btn-primary'), `${f}: a main button inside the More list.`);
   }
   // A drawer's own Save is fine; a second big button straight after the head is not.
-  check(!/<DirPageHead[\s\S]*?\n\s*\/>\s*<button[^>]*dir-btn-primary/.test(s) && !/<button[^>]*dir-btn-primary[^>]*>(?:(?!<button|<DirPageHead)[\s\S]){0,200}<DirPageHead/.test(s),
+  check(!/\n( *)<DirPageHead\b[\s\S]*?\n\1\/>\s*<button[^>]*dir-btn-primary/.test(s) && !/<button[^>]*dir-btn-primary[^>]*>(?:(?!<button|<DirPageHead)[\s\S]){0,200}<DirPageHead/.test(s),
     `${f}: a second main button beside the page head. Pass it as \`main\`, or put it under More.`);
 }
 
@@ -120,6 +122,40 @@ check(rollList.includes('const trackerRow = onTracker && <MoreRow label="Tracker
 check(moreLists(rollList).join().includes('<MoreRow label="List"') && rollList.includes('<DirBack to="One day" title="List"'), 'AttendanceView.tsx: the List is under More and has a way back.');
 check(/heading\.current\?\.focus\(/.test(head) && /onClick=\{\(\) => \{ cameBack = true; onBack\(\); \}\}/.test(head) && /if \(!cameBack\) return;\s*cameBack = false;\s*box\.current\?\.querySelector\('summary'\)\?\.focus\(/.test(head),
   'DirPageHead.tsx: a view that takes the page\'s place moves the keyboard to its title, and back to More.');
+
+// ── 4c. The event form, the Gradebook, a form's answers and the day changes ──
+const form = code(`${DIR}/schedule/EventForm.tsx`);
+const formFolds = [...form.matchAll(/<(?:School)?Fold title=(?:"([^"]+)"|\{[^}]*'(Program)'\}) says=\{says\.(\w+)\}( (?:open|startOpen)[^\n]*)?>\n/g)];
+check(formFolds.map(m => m[1] ?? m[2]).join() === 'Repeats,Individual performers,Audience and credit,Concert day,Program,Status and change note,Notes'
+  && form.split(/<(?:School)?Fold\b/).length === 8,
+  'EventForm.tsx: seven folds in the form\'s own order, each saying what is set inside it while it is closed.');
+const opens = Object.fromEntries(formFolds.map(m => [m[3], m[4] ?? '']));
+check(opens.repeats?.includes('repeatDays.length > 0 && repeatDates.length === 0'), 'EventForm.tsx: Repeats opens while days are picked with no end date, which would save one event only.');
+check(opens.audience?.includes('!!form.checkin?.enabled'), 'EventForm.tsx: Audience and credit is open when the check-in is on.');
+check(opens.day?.includes('startOpen') && opens.program?.includes("form.type === 'Concert'"), 'EventForm.tsx: Concert day and Program are open on a concert.');
+check(["form.status !== 'Scheduled'", '!!form.changeNote', 'asksAboutPost'].every(w => opens.status?.includes(w)),
+  'EventForm.tsx: Status opens itself on a cancelled or changed event, and when it has a question about the urgent post.');
+check(/export function SchoolFold[^]*return __ORG_PERSONNEL__ \? <>\{props\.children\}<\/> : <Fold \{\.\.\.props\} \/>;/.test(fold),
+  'Fold.tsx: on a personnel build SchoolFold is its children and nothing else.');
+// What may not be folded is outside every fold: the fields a save can refuse, and its error.
+const loose = form.replace(/<(School)?Fold\b[\s\S]*?<\/\1Fold>/g, '');
+for (const w of ['>Title</label>', '>Date *</label>', '>Start</label>', '>End</label>', '>Location</label>', 'Ensembles and classes this is for', '{saveError &&']) {
+  check(loose.includes(w), `EventForm.tsx: ${w} is inside a fold. It has to stay in sight.`);
+}
+const book = code(`${DIR}/grades/GradebookView.tsx`);
+check(/main=\{spec\.layout\s*\? \{ label: 'Copy the email'[^\n]*\n\s*: \{ label: 'Copy the table'/.test(book) && !/className="gb-(?:steps|explain)"/.test(book.replace(/<Fold title="How this works"[\s\S]*?<\/Fold>/, '')),
+  'GradebookView.tsx: Copy is the one main button, and the steps are inside "How this works".');
+const answers = code(`${DIR}/signups/SignupsView.tsx`);
+const rows = moreLists(answers).join();
+for (const w of ['Edit form', "'Reopen' : 'Close now'", 'Email everyone', 'Copy names', 'label="CSV"', 'Emergency contacts', 'Download all signed forms', 'Print / save PDF']) {
+  check(rows.includes(w), `SignupsView.tsx: ${w} is not under More on a form's page.`);
+}
+check(answers.includes('{!__ORG_PERSONNEL__ && oneMoreDay}') && !rows.includes('oneMoreDay'), 'SignupsView.tsx: "Give one more day" is on the page when a form is due, not under More.');
+const day = code(`${DIR}/schedule/ScheduleSwapView.tsx`);
+check(/<Fold title="Quick options"[\s\S]{0,300}?open=\{\(closing \|\| !!closureHint \|\| dayEvents\.some\(isChanged\)/.test(day),
+  'ScheduleSwapView.tsx: the quick options are open when a day is being closed, the calendar says it is closed, or it already has changes.');
+for (const w of ['label="Month"', 'label="List"', 'label="Move a Student"']) check(moreLists(day).join().includes(w), `ScheduleSwapView.tsx: ${w} is not under More.`);
+check(day.includes('<DirBack to="One day" title={view === \'month\' ? \'Month\' : \'List\'}'), 'ScheduleSwapView.tsx: the month and the list have a way back to the day.');
 
 // ── 5. Set-up tools live on Setup and tools ──
 const SEEDS = /\b(seedCalendar|seedSchoolCalendar|seedExtraSchedule|seedAcademicClasses|seedMasterclasses|seedCollegeProgram|importContactsFile)\(/g;

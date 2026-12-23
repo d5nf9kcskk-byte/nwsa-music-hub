@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * A fold-down row (#quiet-pages): the browser's own <details>, so it opens
@@ -45,4 +47,10 @@ export function Fold({ title, says, badge, open, startOpen, current, children }:
       <div className="dir-fold-body">{children}</div>
     </details>
   );
+}
+
+/** A fold on a screen both kinds of org use. A personnel org's fields stay out
+ *  in the open, exactly as they were. */
+export function SchoolFold(props: ComponentProps<typeof Fold>) {
+  return __ORG_PERSONNEL__ ? <>{props.children}</> : <Fold {...props} />;
 }

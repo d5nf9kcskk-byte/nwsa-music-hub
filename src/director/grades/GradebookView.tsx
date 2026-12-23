@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
+import { CircleMinus, Columns3, Copy, ListChecks } from 'lucide-react';
 import { ORG } from '../../org';
 import {
-  CONDUCT_GRADES, EFFORT_GRADES, FULL_MARKS, byLastName, commentReasons, conductValue, effortValue,
+  CONDUCT_GRADES, EFFORT_GRADES, byLastName, commentReasons, conductValue, effortValue,
   fillValueFor, gradeValue, lastFirst, planFor as resolvePlan, rowReadiness, tallyCount, type GradeCategory,
 } from '../../shared/ensembleGrades';
 import {
@@ -25,6 +26,8 @@ import { useCurrentDirector } from '../currentDirector';
 import { gradeSummary } from '../lessonGrades';
 import { todayStr } from '../utils';
 import type { CalendarEvent, Lesson, Student } from '../types';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { Fold } from '../quiet/Fold';
 import { OwnColumnForm } from './OwnColumnForm';
 import {
   TABLE_DOC, buildTable, gridRows, offKey, rosterFor, rowsToTsv, tabLabel, tableSpecs,
@@ -44,6 +47,8 @@ import './gradebook.css';
  * `src/shared/ensembleGrades.ts`, which the email and the college export read
  * too, so the screen and what is copied cannot disagree.
  */
+
+const STEPS = ['Pick the class', 'Hub grades are already in', 'Fill the judgement boxes', 'Fix the flagged rows', 'Copy the result'];
 
 const TAB_MEMORY = 'gb.lastTab';
 const readTab = () => { try { return localStorage.getItem(TAB_MEMORY) ?? ''; } catch { return ''; } };
@@ -289,6 +294,27 @@ export function GradebookView() {
 
   return (
     <div className="dir-gradebook">
+      <DirPageHead
+        title="Gradebook"
+        main={spec.layout
+          ? { label: 'Copy the email', Icon: Copy, disabled: loading, onClick: () => void copyEmail() }
+          : { label: 'Copy the table', Icon: Copy, disabled: loading, onClick: () => void copyTable() }}
+        more={<>
+          {fillable.length > 0 && (
+            <MoreRow label="Fill empty boxes with 100" Icon={ListChecks} disabled={loading} onClick={() => void fillEmpty()}
+              note={`Only ${fillable.map(c => c.label).join(', ')}. Never changes a box that already has a number.`} />
+          )}
+          <MoreRow label="Add my own column" note="A grade that is not in the Hub" Icon={Columns3} disabled={loading} onClick={() => setAdding(adding === 'grade' ? null : 'grade')} />
+          <MoreRow label="Add a penalty" note="Points off for each one you count" Icon={CircleMinus} disabled={loading} onClick={() => setAdding(adding === 'penalty' ? null : 'penalty')} />
+          {adding && (
+            <div className="dir-more-wide">
+              <OwnColumnForm mode={adding} plan={plan} onAdd={k => void addOwnColumn(k)} onCancel={() => setAdding(null)} />
+            </div>
+          )}
+        </>}
+      />
+      {copied === spec.id && <p className="gb-copied" role="status">Copied. Paste it {spec.layout ? `into the email to ${grading.email.recipientName}` : 'into your spreadsheet'}.</p>}
+
       <div className="gb-top">
         <label className="gb-field">
           <span>Quarter</span>
@@ -310,15 +336,6 @@ export function GradebookView() {
         </label>
       </div>
 
-      <ol className="gb-steps" aria-label="Where you are">
-        {['Pick the class', 'Hub grades are already in', 'Fill the judgement boxes', 'Fix the flagged rows', 'Copy the result']
-          .map((label, n) => (
-            <li key={label} className={n + 1 === step ? 'now' : n + 1 < step ? 'done' : ''} aria-current={n + 1 === step ? 'step' : undefined}>
-              <b>{n + 1}</b> {label}
-            </li>
-          ))}
-      </ol>
-
       <div className="gb-tabs">
         {[['High school', hsTabs], ['College', collegeTabs]].map(([title, list]) => (list as TableSpec[]).length > 0 && (
           <div key={title as string} className="gb-tabrow" role="tablist" aria-label={title as string}>
@@ -333,44 +350,23 @@ export function GradebookView() {
         ))}
       </div>
 
+      <Fold title="How this works" says={`Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`}>
+      <ol className="gb-steps" aria-label="Where you are">
+        {STEPS.map((label, n) => (
+          <li key={label} className={n + 1 === step ? 'now' : n + 1 < step ? 'done' : ''} aria-current={n + 1 === step ? 'step' : undefined}>
+            <b>{n + 1}</b> {label}
+          </li>
+        ))}
+      </ol>
       <p className="gb-explain">
         Grades from the Hub fill in by themselves and change when you regrade. A blank box is not graded yet and
         never counts as a zero. A number you typed over the Hub&rsquo;s is <b className="gb-typed-sample">bold with
         a dot</b>; click it to see the Hub&rsquo;s number and to undo.
         {' '}Concerts, lessons and roll count through {shortDate(span.through)}; assignment grades count whenever you enter them.
       </p>
+      </Fold>
 
       {loading && <p className="gb-loading" role="status">Loading the Hub&rsquo;s grades. The buttons wait until everything has arrived.</p>}
-
-      <div className="gb-actions">
-        {fillable.length > 0 && (
-          <button className="dir-tool-btn" disabled={loading} onClick={() => void fillEmpty()}
-            title={`Puts ${FULL_MARKS} in every empty box under ${fillable.map(c => c.label).join(', ')}. Never changes a box that already has a number.`}>
-            Fill empty boxes with 100
-          </button>
-        )}
-        <button className="dir-tool-btn" disabled={loading} onClick={() => setAdding(adding === 'grade' ? null : 'grade')}>
-          Add my own column
-        </button>
-        <button className="dir-tool-btn" disabled={loading} onClick={() => setAdding(adding === 'penalty' ? null : 'penalty')}>
-          Add a penalty
-        </button>
-        {spec.layout ? (
-          <button className="dir-tool-btn primary" disabled={loading} onClick={() => void copyEmail()}>Copy the email</button>
-        ) : (
-          <button className="dir-tool-btn primary" disabled={loading} onClick={() => void copyTable()}>Copy the table</button>
-        )}
-        {copied === spec.id && <span className="gb-copied" role="status">Copied. Paste it {spec.layout ? `into the email to ${grading.email.recipientName}` : 'into your spreadsheet'}.</span>}
-      </div>
-      {fillable.length > 0 && (
-        <p className="gb-hint">
-          &ldquo;Fill empty boxes with 100&rdquo; fills only {fillable.map(c => c.label).join(', ')}, and never overwrites a box that already has a number.
-        </p>
-      )}
-
-      {adding && (
-        <OwnColumnForm mode={adding} plan={plan} onAdd={k => void addOwnColumn(k)} onCancel={() => setAdding(null)} />
-      )}
 
       <div className="gb-scroll">
         <table className="gb-grid">

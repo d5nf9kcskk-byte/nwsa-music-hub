@@ -517,7 +517,8 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
     'every post a Hub tool deletes goes through postDeleteWrites, and a withdrawal applies only to the alert as it was read');
   assert(/void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && !/if \(__ORG_PERSONNEL__\) \{\s*void announceChange/.test(form)
-    && /\(cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)\) &&/.test(form),
+    && /const asksAboutPost = cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\);/.test(form)
+    && /open=\{[^}]*\basksAboutPost\}/.test(form) && /\{asksAboutPost && \(/.test(form),
     'every org\'s cancel records its post, and putting the event back on offers to take that post down');
   const useEv = readFileSync(new URL('../src/director/hooks/useEvents.ts', import.meta.url), 'utf8');
   assert(/data = reconcileChangeNoteEs\(data, events\.find\(x => x\.id === id\)\);/.test(useEv), 'every event update goes through reconcileChangeNoteEs');

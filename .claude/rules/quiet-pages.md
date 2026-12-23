@@ -9,6 +9,9 @@ paths:
   - "src/director/schedule/**"
   - "src/director/roster/**"
   - "src/director/requests/**"
+  - "src/director/schedule-changes/**"
+  - "src/director/grades/**"
+  - "src/director/signups/**"
   - "scripts/quiet-pages.selfcheck.mjs"
 ---
 
@@ -34,6 +37,16 @@ A page gets loud one button and one paragraph at a time. So:
   (`.dir-more-wide`), not further down the page.
 - **An empty day on Take Roll puts "any ensemble" on the page.** It is under
   More only when the day has something to take roll for.
+- **The event form keeps its fields in their old order**, each group inside a
+  fold (#quiet-forms). Title, date, times, location, the group picker, the save
+  error and Delete stay outside. A new field goes in the fold it belongs to,
+  and that fold's line in `says` names it. Status opens itself when the event
+  is not Scheduled, has a note, or asks about the urgent post. AISO's form
+  keeps every field in the open: `SchoolFold` is only its children there. A
+  form with every fold closed must save what it saved with them open.
+- **Change a Day opens on a day**, not on the month. Quick options is open when
+  somebody is closing a day, when a school calendar says the day is closed, or
+  when the day already has changes.
 - **What a page is for goes in `TAB_HINTS`**, which the shell draws as a tip
   that "Hide tips" takes away on that device (`hub.tipsHidden`). "Show tips"
   in the Display menu brings them back, in every shell that has tips. Never a

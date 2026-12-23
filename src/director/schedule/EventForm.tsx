@@ -7,7 +7,7 @@ import { useRepertoire } from '../hooks/useRepertoire';
 import { useRosterOverrides } from '../hooks/useRosterOverrides';
 import { useSeatingCharts } from '../hooks/useSeatingCharts';
 import { resolveRoster } from '../rosterResolver';
-import { EVENT_TYPES, TIME_BLOCKS, performingEnsembles, classGroups, isClassGroup, isMasterClass, parseDate, toDateStr, WEEKDAY_LABELS } from '../utils';
+import { EVENT_TYPES, TIME_BLOCKS, performingEnsembles, classGroups, isClassGroup, isMasterClass, formatTime, parseDate, toDateStr, WEEKDAY_LABELS } from '../utils';
 import { PiecePicker } from '../repertoire/PiecePicker';
 import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
@@ -46,6 +46,8 @@ import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { schoolTally } from '../../shared/equipmentRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { richTextToPlain } from '../../shared/richTextParse';
+import { Fold, SchoolFold } from '../quiet/Fold';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -412,6 +414,29 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
     return out;
   }, [event, repeatDays, repeatUntil, form.date]);
 
+  // What each closed fold says is set inside it (#quiet-pages).
+  const names = (list: string[]) => list.slice(0, 3).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
+  const nameOf = (id: string) => (students.find(s => s.id === id) ?? ensembles.find(e => e.id === id))?.name ?? id;
+  const says = {
+    repeats: repeatDays.length === 0 ? 'No'
+      : [...repeatDays].sort().map(d => WEEKDAY_LABELS[d]).join(', ') + (repeatUntil
+        ? ` until ${parseDate(repeatUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${repeatDates.length} meeting${repeatDates.length === 1 ? '' : 's'}`
+        : ', no end date yet'),
+    performers: names([...(form.studentIds ?? []).map(nameOf), ...(form.guestPerformers ?? [])]),
+    audience: [
+      form.concertAttendance === 'required' ? 'Required' : form.concertAttendance === 'optional' ? 'Optional' : 'Not tracked',
+      form.checkin?.enabled && 'check-in on',
+      (form.attendanceEnsembleIds ?? []).length > 0 && `must attend: ${names(form.attendanceEnsembleIds!.map(nameOf))}`,
+      (form.attendanceStudentIds ?? []).length > 0 && `${form.attendanceStudentIds!.length} by name`,
+    ].filter(Boolean).join(', '),
+    day: [form.callTime && `Call ${formatTime(form.callTime)}`, form.dress].filter(Boolean).join(', '),
+    program: [(form.pieceIds ?? []).length > 0 && `${form.pieceIds!.length} piece${form.pieceIds!.length === 1 ? '' : 's'}`, form.repertoire].filter(Boolean).join(', '),
+    status: [form.status === 'Scheduled' ? '' : form.status, form.changeNote].filter(Boolean).join(', ') || 'Scheduled',
+    notes: richTextToPlain(form.notes ?? '').replace(/\s+/g, ' ').slice(0, 80),
+  };
+  /** The box under Status that posts or takes down the cancellation's post. */
+  const asksAboutPost = cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements, liveEvents));
+
   const needsEnsemble = form.type === 'Rehearsal';
   const canSave = form.ensembleIds.length > 0 || (form.studentIds?.length ?? 0) > 0 || !needsEnsemble;
 
@@ -617,6 +642,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           {/* Weekly repeat — creating only. A class that meets Mon/Thu until
               December is the case this exists for; it works for any type. */}
           {!event && (
+            <SchoolFold title="Repeats" says={says.repeats} open={repeatDays.length > 0 && repeatDates.length === 0}>
             <div className="dir-field">
               <label className="dir-label">Repeats weekly</label>
               <div className="dir-checkbox-group">
@@ -653,6 +679,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </>
               )}
             </div>
+            </SchoolFold>
           )}
 
           <div className="dir-field">
@@ -701,6 +728,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </span>
               </label>
             )}
+            <SchoolFold title="Individual performers" says={says.performers} open={masterClassEvent}>
             {/* A personnel org's players are not students: no student picker.
                 It says instead when no player is called to this (#reach). A
                 ternary on an existing child, so the school build is unchanged. */}
@@ -790,9 +818,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 />
               </>
             )}
+            </SchoolFold>
           </div>
 
           {!__ORG_PERSONNEL__ && (form.type === 'Concert' || form.type === 'Event') && (
+            <Fold title="Audience and credit" says={says.audience} open={!!form.checkin?.enabled}>
             <div className="dir-field">
               <label className="dir-label">Also required to attend (not performing)</label>
               <div className="dir-field-hint">
@@ -875,13 +905,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </div>
               )}
             </div>
-          )}
 
-          {/* Concert attendance (#concert-checkin). Two independent switches:
-              whether the concert COUNTS (and toward which pot), and whether
-              the door station is collecting check-ins. A concert can be
-              required for planning without anyone being photographed. */}
-          {!__ORG_PERSONNEL__ && (form.type === 'Concert' || form.type === 'Event') && (
+            {/* Concert attendance (#concert-checkin). Two independent switches:
+                whether the concert COUNTS (and toward which pot), and whether
+                the door station is collecting check-ins. A concert can be
+                required for planning without anyone being photographed. */}
             <div className="dir-field">
               <label className="dir-label">Concert attendance</label>
               <div className="dir-field-hint">
@@ -1033,6 +1061,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </>
               )}
             </div>
+            </Fold>
           )}
 
           {/* Personnel orgs name every call: a dress, a sectional, a run-out. */}
@@ -1119,7 +1148,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
             </>
           ) : form.type === 'Concert' && (
-            <>
+            <SchoolFold title="Concert day" says={says.day} startOpen>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Concert day sheet</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
                 {__ORG_PERSONNEL__
@@ -1328,7 +1357,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   spellCheck={false}
                 />
               </div>}
-            </>
+            </SchoolFold>
           )}
 
           {/* An academic class covers a unit, not repertoire (#classes): no
@@ -1351,7 +1380,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
             </div>
           ) : (
-            <>
+            <SchoolFold title={masterClassEvent ? 'Pieces being played' : 'Program'} says={says.program} open={form.type === 'Concert' || masterClassEvent}>
               {!masterClassEvent && (
                 <div className="dir-field">
                   <label className="dir-label">Repertoire notes</label>
@@ -1484,9 +1513,10 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   )}
                 </div>
               )}
-            </>
+            </SchoolFold>
           )}
 
+          <SchoolFold title="Status and change note" says={says.status} open={form.status !== 'Scheduled' || !!form.changeNote || asksAboutPost}>
           <div className="dir-field">
             <label className="dir-label">Status</label>
             <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as EventStatus)}>
@@ -1494,7 +1524,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <option value="Completed">{__ORG_PERSONNEL__ ? 'Done' : 'Completed'}</option>
               <option value="Cancelled">Cancelled</option>
             </select>
-            {(cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements, liveEvents))) && (
+            {asksAboutPost && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
                 <input type="checkbox" className="tick" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
                 {cancellingNow ? 'Post an urgent announcement (shows a banner on the calendar)'
@@ -1520,7 +1550,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             value={form.changeNoteEs ?? ''}
             onChange={v => set('changeNoteEs', v)}
           />
+          </SchoolFold>
 
+          <SchoolFold title="Notes" says={says.notes}>
           <div className="dir-field">
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Notes'}</label>
             <RichTextArea
@@ -1529,6 +1561,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               placeholder={__ORG_PERSONNEL__ ? 'Players read these notes with the call. Keep office notes out of here.' : 'Planning notes, cancellation reason, etc.'}
             />
           </div>
+          </SchoolFold>
 
           {!__ORG_PERSONNEL__ && (form.ensembleIds.length > 0 || (form.studentIds?.length ?? 0) > 0 || (form.attendanceStudentIds?.length ?? 0) > 0) && (
             <div className="dir-expected">

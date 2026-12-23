@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ArrowLeftRight, Clock3, MapPin, XCircle, RotateCcw, Grid3x3, CalendarDays, List, UserCog, Pencil, Merge, Type } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowLeftRight, Clock3, MapPin, XCircle, RotateCcw, Grid3x3, List, UserCog, Pencil, Merge, Type } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useAnnouncements } from '../hooks/useAnnouncements';
@@ -21,6 +21,8 @@ import type { Campus } from '../campusCalendar';
 import type { CalendarEvent, Ensemble, RosterOverride } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { backdropClose } from '../../shared/backdropClose';
+import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { Fold } from '../quiet/Fold';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra has no Move a Student screen for this one to hand off to,
@@ -95,8 +97,9 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
   const [planAction, setPlanAction] = useState<DayAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // Deep-linked with a date (from the calendar / Today): open on that day.
-  const [view, setView] = useState<'day' | 'list' | 'month'>(initialDate ? 'day' : 'month');
+  // Opens on a day, today unless a link names one (#quiet-pages). The month
+  // and the list are under More.
+  const [view, setView] = useState<'day' | 'list' | 'month'>('day');
 
   const today = todayStr();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
@@ -512,17 +515,20 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-mode-toggle">
-        <button className={`dir-segment-btn ${view === 'day' ? 'active' : ''}`} onClick={() => setView('day')}>
-          <CalendarDays size={14} style={{ verticalAlign: '-2px' }} /> Day
-        </button>
-        <button className={`dir-segment-btn ${view === 'list' ? 'active' : ''}`} onClick={() => setView('list')}>
-          <List size={14} style={{ verticalAlign: '-2px' }} /> List
-        </button>
-        <button className={`dir-segment-btn ${view === 'month' ? 'active' : ''}`} onClick={() => setView('month')}>
-          <Grid3x3 size={14} style={{ verticalAlign: '-2px' }} /> Month
-        </button>
-      </div>
+      {view === 'day' ? (
+        <div className="dir-quiet-top">
+          <DirPageHead
+            title="Change a Day"
+            more={<>
+              <MoreRow label="Month" note="Pick the day from a month" Icon={Grid3x3} onClick={() => setView('month')} />
+              <MoreRow label="List" note="Every day with a rehearsal or a concert" Icon={List} onClick={() => setView('list')} />
+              <MoreRow label="Move a Student" note="One student, not a whole block" Icon={UserCog} onClick={() => onNavigate('scheduleChanges', { date })} />
+            </>}
+          />
+        </div>
+      ) : (
+        <DirBack to="One day" title={view === 'month' ? 'Month' : 'List'} onBack={() => setView('day')} />
+      )}
 
       {view === 'month' ? (
         <SwapMonth date={date} events={events} ensembleMap={ensembleMap} onPick={d => { setDate(d); setView('day'); }} />
@@ -549,25 +555,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             closed below. Closing the high school cancels that day’s private lessons too.
             You see everything before it saves, and Back to normal undoes it.
           </div>
-        ) : __ORG_PERSONNEL__ ? (
-        <div className="dir-field-hint">
-          Whole-ensemble changes for this day — pick a ready-made option below,
-          or tap <strong>Change</strong> on a block
-          to swap, combine, move time or room, or cancel.
-          Members see a red “Schedule change” banner automatically.
-        </div>
-        ) : (
-        <div className="dir-field-hint">
-          Whole-ensemble changes for this day — pick a ready-made option below,
-          or tap <strong>Change</strong> on a block
-          to swap, combine, move time or room, or cancel.
-          Families see a red “Schedule change” banner automatically.
-          {' '}Moving one student, not a whole block?{' '}
-          <button className="dir-inline-link" onClick={() => onNavigate('scheduleChanges', { date })}>
-            Move a Student
-          </button>
-        </div>
-        )}
+        ) : null}
 
         {closureHint && <div className="dir-att-summary" style={{ borderRadius: 10 }}>{closureHint}</div>}
         {!__ORG_PERSONNEL__ && strandedLessons.length > 0 && (
@@ -600,7 +588,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
           </div>
           {typedError && (
             <div className="dir-sc-error" role="alert">
-              ⚠ {typedError} Or use the buttons below, or Change on a block.
+              ⚠ {typedError} Or use Quick options below, or Change on a block.
             </div>
           )}
         </form>
@@ -640,6 +628,8 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             )}
 
             {quickOptions.length > 0 && !pick && (
+              <Fold title="Quick options" says={quickOptions.map(q => q.label).slice(0, 3).join(', ') + (quickOptions.length > 3 ? ` and ${quickOptions.length - 3} more` : '')}
+                open={(closing || !!closureHint || dayEvents.some(isChanged) || dayLessons.some(l => l.changeFrom)) && date}>
               <div className="dir-quickplan-row">
                 {quickOptions.map(q => (
                   <button
@@ -655,6 +645,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
                   </button>
                 ))}
               </div>
+              </Fold>
             )}
 
             <div className="dir-dayboard">
