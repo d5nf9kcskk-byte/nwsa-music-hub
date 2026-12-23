@@ -55,11 +55,6 @@ export function ChaperoneApp({ user, signOut, onExit }: { user: User; signOut: (
   return (
     <div className="dir-app">
       <SkipToMain />
-      <div className="dir-panel-banner no-print" role="note">
-        <span className="dir-panel-banner-dot" />
-        <span>Chaperone</span>
-        <span className="dir-panel-banner-sub">{onExit ? '· Owner viewing as a chaperone. Arrived ticks are real.' : '· field trip forms and arrivals'}</span>
-      </div>
 
       <header className="dir-header">
         <div className="dir-header-brand">
@@ -81,6 +76,7 @@ export function ChaperoneApp({ user, signOut, onExit }: { user: User; signOut: (
       </header>
 
       <main id="main" className="dir-content dir-trip-main" tabIndex={-1}>
+        <p className="dir-scope no-print">{onExit ? 'Owner viewing as a chaperone. Arrived ticks are real.' : 'Field trip forms and arrivals.'}</p>
         <StatusStrips />
         {open ? (
           <TripDetail

@@ -19,9 +19,6 @@ import { MyCalendarFeedPanel } from '../components/MyCalendarFeedPanel';
 import { FilterMenu } from '../../shared/FilterMenu';
 import type { ConcertAttendance } from '../../shared/calendarView';
 import { activeCollegePreset, collegeFilterIds, type CollegeFilterPreset } from '../../shared/collegeCalendarFilter';
-import { seedCalendar, seedSchoolCalendar, seedExtraSchedule } from '../seedCalendar';
-import { seedAcademicClasses } from '../seedAcademicClasses';
-import { seedCollegeProgram, collegeSeedSummary } from '../seedCollege';
 import { useMonthSwipe } from '../../shared/useMonthSwipe';
 import {
   todayStr, toDateStr, parseDate, addDays, formatTimeRange, ensembleColor, musicEnsembles, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR, APPT_COLOR,
@@ -36,7 +33,6 @@ import { assignmentMatchesView, eventMatchesView, normalizeView } from '../../sh
 import { Linkify } from '../components/Linkify';
 import { eventPieces, cardPieces, CARD_PIECES_SHOWN } from '../../shared/studentRepertoire';
 import { dailyPun } from '../../shared/whimsy';
-import { ORG } from '../../org';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
@@ -80,7 +76,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
    *  still something you go back and fix. */
   listIncludesPast?: boolean;
   onNavigate?: import('../types-nav').DirNavigate;
-  /** Student Assistant shell: hide seed/import/day-swap staff tools. */
+  /** Student Assistant shell: hide import/day-swap staff tools. */
   assistantMode?: boolean;
   /** When set (assistant), seed the ensemble filter to these ids. */
   allowedEnsembleIds?: string[];
@@ -134,14 +130,6 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   // "Just my things" calendar (#my-calendar) — collapsed by default; the
   // Schedule screen's job is the schedule, not a permanent settings block.
   const [myCalOpen, setMyCalOpen] = useState(false);
-  const [seedState, setSeedState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
-  const [seedError, setSeedError] = useState('');
-  const [schoolCalState, setSchoolCalState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
-  const [schoolCalError, setSchoolCalError] = useState('');
-  const [classesState, setClassesState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
-  const [classesMsg, setClassesMsg] = useState('');
-  const [collegeState, setCollegeState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
-  const [collegeMsg, setCollegeMsg] = useState('');
   // Opened on one event (a link to it): open its form once, as soon as it has
   // loaded. Adjusted during render, React's pattern for state that follows a prop.
   const [focusConsumed, setFocusConsumed] = useState(false);
@@ -151,62 +139,6 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   }
 
   useEffect(() => { recordActivity('schedule.view'); }, []);
-
-  async function handleSeed() {
-    // The seeds are the school's own data: a personnel build ships none of it.
-    if (__ORG_PERSONNEL__) return;
-    setSeedState('seeding');
-    setSeedError('');
-    try {
-      await seedCalendar();
-      setSeedState('done');
-    } catch (e) {
-      setSeedError(e instanceof Error ? e.message : String(e));
-      setSeedState('error');
-    }
-  }
-
-  async function handleSeedClasses() {
-    if (__ORG_PERSONNEL__) return;
-    setClassesState('seeding');
-    setClassesMsg('');
-    try {
-      const n = await seedExtraSchedule();
-      const r = await seedAcademicClasses();
-      setClassesMsg(`Added ${n} choir + class sessions; set up ${r.groups} class group(s), enrolled ${r.enrolled} student(s), linked ${r.linked} session(s).`);
-      setClassesState('done');
-    } catch (e) {
-      setClassesMsg(e instanceof Error ? e.message : String(e));
-      setClassesState('error');
-    }
-  }
-
-  async function handleSeedCollege() {
-    if (__ORG_PERSONNEL__) return;
-    setCollegeState('seeding');
-    setCollegeMsg('');
-    try {
-      const r = await seedCollegeProgram();
-      setCollegeMsg(collegeSeedSummary(r));
-      setCollegeState('done');
-    } catch (e) {
-      setCollegeMsg(e instanceof Error ? e.message : String(e));
-      setCollegeState('error');
-    }
-  }
-
-  async function handleSchoolCal() {
-    if (__ORG_PERSONNEL__) return;
-    setSchoolCalState('seeding');
-    setSchoolCalError('');
-    try {
-      await seedSchoolCalendar();
-      setSchoolCalState('done');
-    } catch (e) {
-      setSchoolCalError(e instanceof Error ? e.message : String(e));
-      setSchoolCalState('error');
-    }
-  }
 
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   const eventsById = useMemo(() => Object.fromEntries(events.map(e => [e.id, e])), [events]);
@@ -568,74 +500,9 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           >
             <Bell size={15} /> My calendar
           </button>}
-          {/* One-time school-calendar import: hidden once school events exist.
-              The whole seed family is NWSA-only (hardcoded MDCPS/MDC data) —
-              other orgs never see these buttons (#org-config), and a personnel
-              build does not ship them or the seed data. Assistants never
-              seed or import — those are director tools. */}
-          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && (!hasSchoolEvents || schoolCalState === 'seeding' || schoolCalState === 'error') && (
-            <button
-              className="dir-tool-btn"
-              onClick={handleSchoolCal}
-              disabled={schoolCalState === 'seeding'}
-              title="Import MDCPS + MDC 2026-27 school calendar into Schedule"
-            >
-              {schoolCalState === 'seeding' ? 'Importing…' : schoolCalState === 'error' ? '⚠ Retry' : 'Import School Cal'}
-            </button>
-          )}
-          {schoolCalState === 'error' && (
-            <span style={{ fontSize: 12, color: 'var(--dir-danger)', alignSelf: 'center' }}>
-              {schoolCalError}
-            </span>
-          )}
-          {/* One-time season seed: only offered while the calendar is empty */}
-          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length === 0 && seedState !== 'done' && (
-            <button
-              className="dir-tool-btn"
-              onClick={handleSeed}
-              disabled={seedState === 'seeding'}
-              title="Pre-load full 2026-27 NWSA rehearsal schedule + MDCPS/MDC calendar"
-            >
-              <Sparkles size={15} /> {seedState === 'seeding' ? 'Seeding…' : 'Seed 2026-27'}
-            </button>
-          )}
-          {seedState === 'error' && (
-            <span style={{ fontSize: 12, color: 'var(--dir-danger)', alignSelf: 'center' }}>
-              {seedError}
-            </span>
-          )}
-          {/* Add the theory/academic classes to an already-seeded calendar. */}
-          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length > 0 && classesState !== 'done' && (
-            <button
-              className="dir-tool-btn"
-              onClick={handleSeedClasses}
-              disabled={classesState === 'seeding'}
-              title="Add HS Choir rehearsals plus every academic class (AP Theory, Jazz Theory, Theory 9th/10th, Music History, Violin/Viola/Cello/Bass Masterclass, Vocal Lit, Vocal Forum) to the calendar for the whole year"
-            >
-              <Sparkles size={15} /> {classesState === 'seeding' ? 'Adding…' : 'Add classes & choir'}
-            </button>
-          )}
-          {(classesState === 'done' || classesState === 'error') && (
-            <span style={{ fontSize: 12, color: classesState === 'error' ? 'var(--dir-danger)' : 'inherit', alignSelf: 'center' }}>
-              {classesMsg}
-            </span>
-          )}
-          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length > 0 && collegeState !== 'done' && (
-            <button
-              className="dir-tool-btn"
-              onClick={handleSeedCollege}
-              disabled={collegeState === 'seeding'}
-              title="Adds any college group or class meeting that is missing. Nothing that already exists is changed."
-            >
-              <Sparkles size={15} /> {collegeState === 'seeding' ? 'Adding…' : 'Add college program'}
-            </button>
-          )}
-          {(collegeState === 'done' || collegeState === 'error') && (
-            <span style={{ fontSize: 12, color: collegeState === 'error' ? 'var(--dir-danger)' : 'inherit', alignSelf: 'center' }}>
-              {collegeMsg}
-            </span>
-          )}
-          {!assistantMode && (
+          {/* The set-up buttons and the file import are on Setup and tools
+              (#quiet-pages). A personnel org has no such page and keeps Import. */}
+          {__ORG_PERSONNEL__ && !assistantMode && (
             <button className="dir-tool-btn" onClick={() => setImportingIcs(true)} title="Import ICS calendar">
               <Upload size={15} /> Import
             </button>

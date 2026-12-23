@@ -238,8 +238,8 @@ MDCPS teacher-planning day even though MDC was in full session that day.
     of being deleted. Its `--selfcheck` runs in the self-checks.
   - **A college seed only ADDS WHAT IS MISSING.** `missingCollegeDocs()` in
     `collegeSchedule.ts` is the ONE decision behind `scripts/seed-college.mjs`
-    (its default), the in-app "Add college program" and "Set up college
-    program" buttons (`seedCollege.ts`), and the prune's "Missing classes"
+    (its default), the in-app "College program" set-up on Setup and tools
+    (`seedCollege.ts`), and the prune's "Missing classes"
     list: the groups and class meetings that do not exist, never one that
     does, and never one a combined block is holding (`changeFrom.absorbed`).
     That is how the March 29 classes get added after a prune. The old run

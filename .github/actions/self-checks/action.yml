@@ -525,6 +525,13 @@ runs:
       run: node scripts/one-nav.selfcheck.mjs
       shell: bash
 
+    # Quiet pages (#quiet-pages): no dark banner and no standing help on the
+    # staff side, a fold that never moves and never hides an error, one main
+    # button to a page, and the once-a-year tools on one page.
+    - name: Check the staff pages stay quiet
+      run: node scripts/quiet-pages.selfcheck.mjs
+      shell: bash
+
     # Share this page (#share): the public header carries the share control.
     - name: Check every public page can be shared
       run: node scripts/share-button.selfcheck.mjs

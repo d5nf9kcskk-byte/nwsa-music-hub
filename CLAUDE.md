@@ -20,6 +20,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/grades-assignments.md` | The quarter grades and district report, playing-exam rubric, online tests, the current term, posting an assignment | the Gradebook, Assignments, exam and quiz code |
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
+| `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
 
 **New invariants go in the rule file for the code you changed**, or in a new rule file with a `paths:` list if none fits. Never add an area section to this file: `scripts/claude-md.selfcheck.mjs` caps it (60,000 characters), caps every rule file at 38,000 (Claude Code hands a 200K-context session only the first 40,000 characters of an on-demand file), and fails a rule file with no `paths:` list, a path pattern that matches no tracked file, or a rule file this table does not list.
 
