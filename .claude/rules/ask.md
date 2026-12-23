@@ -31,14 +31,19 @@ School builds only; a personnel build's search is unchanged.
   outside it, and they load before the answer is drawn. A new intent that
   reads rehearsals goes in its `DENSE` list.
 - **"Nothing" and "not cancelled" are said only of what was looked at**
-  (`answer.selfcheck.ts` section 32). "Is the concert cancelled" is about the
+  (`answer.selfcheck.ts` sections 32 and 33; 33 asks every day question over
+  every mixture of things a day can hold, so a new kind of event goes in its
+  `KINDS`). "Is the concert cancelled" is about the
   next concert, never about today. "Is the next one still on" never skips a
   cancelled one. A student's lessons are part of every question about their
   day, so an answer never denies one, and a lesson that comes first is given
   with the rehearsal after it. A hall, a piece or a sectional that narrowed the
-  question is named in the "no".
+  question is named in the "no". Before any "No concert", look for one that is
+  cancelled or that they attend (`theOne`).
 - **One title, several records.** A concert's title covers all its dates still
-  ahead (`nights`). Two groups, pieces, assignments or forms with one title are
+  ahead (`nights`), and the student's own night answers before another
+  group's (`own`, `plays`). "The winter concert" is one whose title says both
+  words. Two groups, pieces, assignments or forms with one title are
   left out of `askNames()`: there is no telling which was meant.
 - **Four states, four sentences**: looking, no connection, nothing posted, no
   answer. Never let one stand for another.

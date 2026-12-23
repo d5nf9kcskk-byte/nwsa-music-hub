@@ -1796,7 +1796,10 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   eq('32. two nights are both said', both(say(q('concert', MOON), [], opera({}, {}))),
     ['2 concerts. Next: Paper Moon, {2026-10-15} <19:00>, Main Hall.', ['event:o1', 'event:o2', 'page:concerts']]);
   eq('32. the second night cancelled', both(say(q('cancelled', MOON), [], opera({}, OFF))), ['Paper Moon, {2026-10-16} <20:00>, Main Hall: Cancelled.', ['event:o2']]);
-  eq('32. neither', say(q('cancelled', MOON), [], opera({}, {})).sentence, 'Nothing is cancelled or changed for Paper Moon.');
+  eq('32. neither', say(q('cancelled', MOON), [], opera({}, {})).sentence,
+    'Nothing is cancelled or changed for Paper Moon, {2026-10-15} <19:00>, Main Hall; Paper Moon, {2026-10-16} <20:00>, Main Hall.');
+  eq('32. one night asked about is one night answered', say(q('cancelled', { when: 'date:10-15', ...MOON }), [], opera({}, OFF)).sentence,
+    'Nothing is cancelled or changed for Paper Moon, {2026-10-15} <19:00>, Main Hall.');
   eq('32. the first night cancelled: when is it', say(q('concert', MOON), [], opera(OFF, {})).sentence, 'Paper Moon, {2026-10-16} <20:00>, Main Hall.');
   eq('32. and its call time is the night that is on', say(q('callTime', MOON), ['ada'], opera(OFF, {})).sentence, 'Call time for Paper Moon: {2026-10-16} <18:30>.');
   eq('32. and how long is that night', say(q('duration', MOON), [], opera(OFF, { endTime: '22:00' })).sentence, 'Paper Moon: starts {2026-10-16} <20:00>, ends <22:00>.');
@@ -1833,10 +1836,106 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   eq('32. no concert in that hall, and one elsewhere', say(q('concert', named(HALL)), ['ada'], small).sentence, 'No concert for Main Hall is on your schedule.');
   eq('32. nothing in that room is not "nothing on your schedule"', say(q('playing', { when: 'today', ...named(room('Room 12')) }), ['ada']).sentence,
     'Nothing is on the calendar for Room 12 today.');
+
+  // "The winter concert" is the one whose title says so.
+  const FALL = 'Fall Concert, {2026-10-10} <19:00>, Main Hall.';
+  for (const about of ['fall', 'autumn', 'otono']) eq(`32. the ${about} concert`, both(say(q('concert', { about }), ['ada'])), [FALL, ['event:c1', 'page:concerts']]);
+  eq('32. a season in a title that is not its concert', say(q('concert', { about: 'spring' }), ['ada'], events2(ev('rite', '2026-10-20', 'Concert', ['sym'], { title: 'The Rite of Spring' }))).sentence, NOT_HELD);
+
+  // Another group's night is not theirs. The title is: their own is later.
+  const shared = events2(ev('o1', '2026-10-15', 'Concert', ['cham'], { title: 'Paper Moon', startTime: '19:00' }), ev('o2', '2026-10-16', 'Concert', ['sym'], { title: 'Paper Moon', startTime: '20:00', callTime: '18:30' }));
+  eq('32. the night that is theirs', say(q('callTime', MOON), ['ada'], shared).sentence, 'Call time for Paper Moon: {2026-10-16} <18:30>.');
+  eq('32. asked about the other night, only that night is not theirs', say(q('callTime', { when: 'date:10-15', ...MOON }), ['ada'], shared).sentence, 'Paper Moon, {2026-10-15} is not on your schedule.');
+
+  // A lesson is on and the rehearsal is off.
+  const offRehearsal = { ...noon(), events: events.map(e => (e.id === 'r1' ? { ...e, ...OFF } : e)) };
+  for (const intent of ['where', 'myDay'] as const) {
+    eq(`32. ${intent}, a lesson on and the rehearsal off`, say(q(intent, { when: 'today' }), ['ada'], offRehearsal).sentence,
+      'Private lesson, today <12:00>, Studio 3, Ms. Invented. Symphony Orchestra, today <14:10>, Room 2210: Cancelled.');
+  }
+  eq('32. a lesson that is over is not what they rehearse now', say(q('playing', { when: 'weekday:wed' }), ['ada'], data, { now: at('2026-10-07', '18:00') }).sentence,
+    'Nothing more is on your schedule {2026-10-07}.');
+
+  // The concert that evening is off. The rehearsal that morning is not.
+  const sat = events2(ev('am', '2026-10-24', 'Rehearsal', ['sym'], { startTime: '10:00', location: 'Room 2210' }), ev('gala', '2026-10-24', 'Concert', ['sym'], { title: 'Gala', startTime: '19:00', ...OFF }));
+  eq('32. a cancelled concert does not hide a rehearsal', both(say(q('callTime', { when: 'date:10-24' }), ['ada'], sat)),
+    ['Gala, {2026-10-24} <19:00>: Cancelled. Symphony Orchestra, {2026-10-24} <10:00>, Room 2210.', ['event:am', 'event:gala', 'event:cx']]);
+}
+
+/* ── 33. Every kind of day, and every question about it. ────────────────
+ * No sentence may deny what is on the student's own schedule. Eight things a
+ * day can hold, on or off, in every mixture, against every day question: the
+ * cases above were each found by hand, and this finds the next one. */
+let days33 = 0;
+{
+  const D = '2026-10-14';
+  const OFF = { status: 'Cancelled' as const };
+  const KINDS: Record<string, { off?: true; eve?: true; con?: true; put: (d: AskData) => unknown }> = {
+    lesson: { put: d => (d.lessons as unknown[]).push({ ...lessons[0], id: 'k1', date: D, startTime: '10:00', endTime: '10:30' }) },
+    lessonOff: { off: true, put: d => (d.lessons as unknown[]).push({ ...lessons[0], id: 'k2', date: D, startTime: '15:45', endTime: '16:15', ...OFF }) },
+    rehearsal: { put: d => (d.events as unknown[]).push(ev('k3', D, 'Rehearsal', ['sym'], { startTime: '14:10', endTime: '15:30' })) },
+    rehearsalOff: { off: true, put: d => (d.events as unknown[]).push(ev('k4', D, 'Rehearsal', ['sym'], { startTime: '12:00', endTime: '13:00', ...OFF })) },
+    plays: { eve: true, con: true, put: d => (d.events as unknown[]).push(ev('k5', D, 'Concert', ['sym'], { title: 'Gala', startTime: '19:00', endTime: '20:30' })) },
+    playsOff: { off: true, eve: true, con: true, put: d => (d.events as unknown[]).push(ev('k6', D, 'Concert', ['sym'], { title: 'Lark', startTime: '18:00', endTime: '19:00', ...OFF })) },
+    attends: { eve: true, con: true, put: d => (d.events as unknown[]).push(ev('k7', D, 'Concert', ['cham'], { title: 'Reeds', startTime: '17:30', endTime: '18:30', attendanceEnsembleIds: ['sym'] })) },
+    attendsOff: { off: true, eve: true, con: true, put: d => (d.events as unknown[]).push(ev('k8', D, 'Concert', ['cham'], { title: 'Brass', startTime: '20:45', endTime: '21:30', attendanceEnsembleIds: ['sym'], ...OFF })) },
+  };
+  const names = Object.keys(KINDS);
+  const intents = ['myDay', 'where', 'cancelled', 'playing', 'callTime', 'dress', 'pickup', 'concert', 'required'] as const;
+  const readings = (['today', 'tonight', 'tomorrow', 'next', 'thisWeek', undefined] as const).flatMap(when => [
+    ...intents.map(intent => ({ intent, ...(when ? { when } : {}) })), { intent: 'cancelled' as const, ...(when ? { when } : {}), about: 'concert' },
+  ]) as AskReading[];
+  const wrong = new Map<string, string>();
+  for (let mix = 1; mix < 1 << names.length; mix++) {
+    const on = names.filter((_, i) => mix >> i & 1).map(n => KINDS[n]);
+    const d = { ...data, events: [], lessons: [] } as unknown as AskData;
+    on.forEach(k => k.put(d));
+    const has = (f: (k: typeof on[number]) => unknown) => on.some(f);
+    for (const r of readings) {
+      const now = r.when === 'today' || r.when === 'tonight' ? at(D, '08:00') : at('2026-10-13', '10:00');
+      const { sentence: s } = ask(q(r.intent, r), ['ada'], { now }, d);
+      days33++;
+      // What the question looks at: the evening's things, or the concerts.
+      const seen = (k: typeof on[number]) => (r.when !== 'tonight' || k.eve) && (!r.about || k.con);
+      const bad = /Nothing (?:more )?is on your schedule/.test(s) && has(seen) ? 'nothing on the schedule'
+        : /No concert/.test(s) && has(k => k.con) ? 'no concert'
+          : /Nothing is cancelled/.test(s) && r.when && r.when !== 'next' && has(k => seen(k) && k.off) ? 'nothing cancelled'
+            : /is not on your schedule/.test(s) ? 'not on your schedule'
+              : /^You are in the audience/.test(s) && (mix & 0b110000) ? 'only in the audience'
+                : (r.intent === 'where' || r.intent === 'myDay') && r.when !== 'tonight' && has(k => k === KINDS.lesson) && has(k => k === KINDS.rehearsalOff)
+                  && !(mix & 0b1010100) && !s.includes('Cancelled') ? 'a rehearsal that is off left out' : '';
+      if (bad) wrong.set(`${bad}: ${r.intent}/${r.when ?? '-'}${r.about ? `/${r.about}` : ''}`, `${names.filter((_, i) => mix >> i & 1).join(' + ')} => ${s}`);
+    }
+  }
+  for (const [what, where] of wrong) check(`33. ${what}`, false, where);
+
+  // One title on two nights, each theirs to play, to attend, or neither.
+  const NIGHTS = ['plays', 'attends', 'neither'].flatMap(is => [false, true].map(off => ({ is, off })));
+  for (const a of NIGHTS) for (const b of NIGHTS) {
+    const night = (id: string, date: string, n: typeof a) => ev(id, date, 'Concert', [n.is === 'plays' ? 'sym' : 'cham'], {
+      title: 'Paper Moon', startTime: '19:00', endTime: '21:00', callTime: '18:00', dress: `Black for ${id}`, repertoire: 'Listed', pickupTime: '21:15',
+      ...(n.is === 'attends' ? { attendanceEnsembleIds: ['sym'] } : {}), ...(n.off ? OFF : {}),
+    });
+    const d = { ...data, events: [night('n1', '2026-10-14', a), night('n2', '2026-10-20', b)], lessons: [] } as AskData;
+    const live = (is: string) => [a, b].findIndex(n => n.is === is && !n.off);
+    const theirs = [a, b].filter(n => n.is !== 'neither');
+    for (const intent of ['callTime', 'dress', 'pickup', 'playing', 'required', 'concert', 'cancelled'] as const) {
+      const { sentence: s } = ask(q(intent, named(concert('n1', 'Paper Moon'))), ['ada'], {}, d);
+      days33++;
+      const label = `33. two nights, ${a.is}${a.off ? ' (off)' : ''} then ${b.is}${b.off ? ' (off)' : ''}, ${intent}`;
+      if (theirs.length > 0) check(`${label}: one of them is theirs`, !s.includes('is not on your schedule'), s);
+      if (intent === 'cancelled') { if (a.off || b.off) check(`${label}: the one that is off is said`, s.includes('Cancelled'), s); continue; }
+      if (!['callTime', 'dress', 'playing'].includes(intent)) continue;
+      const mine = live('plays');
+      if (mine >= 0) check(`${label}: about the night they play`, s.includes(['n1', 'n2'][mine]) || s.includes(['10-14', '10-20'][mine]), s);
+      else if (theirs.some(n => n.is === 'plays')) check(`${label}: their own night is off`, s.includes('Cancelled'), s);
+      else if (live('attends') >= 0) check(`${label}: they sit in the audience`, s.includes('You are in the audience'), s);
+    }
+  }
 }
 
 if (failures > 0) {
   console.error(`\nanswer.selfcheck: ${failures} failed`);
   process.exit(1);
 }
-console.log(`answer.selfcheck: ok (${CASES.length} cases, ${ASK_ANSWERS.length} intents, ${SWEEP.length} swept)`);
+console.log(`answer.selfcheck: ok (${CASES.length} cases, ${ASK_ANSWERS.length} intents, ${SWEEP.length} swept, ${days33} days asked about)`);

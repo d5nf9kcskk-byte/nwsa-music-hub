@@ -122,6 +122,12 @@ export const ASK_NEXT: Partial<Record<AskIntent, Said>> = {
   noSchool: { en: 'When is the next day off?', es: '¿Cuándo es el próximo día sin clases?' },
   cancelled: { en: 'Is the next one still on?', es: '¿Sigue en pie lo próximo?' },
 };
+/** The questions the parser reads about "the concert" or "the winter concert",
+ *  a word and not a record, said as somebody would say them. */
+export const ASK_OF_WORD: Partial<Record<AskIntent, Said>> = {
+  cancelled: { en: 'Is the {t} cancelled{w}?', es: '¿Se canceló el {t}{w}?' },
+  concert: { en: 'When is the {t} concert?', es: '¿Cuándo es el concierto de {t}?' },
+};
 /** The questions that mean "the next one" when no day is said (answer.ts:
  *  `window` and the concert program). Left out: `concert` and `required`,
  *  where no day means all of them. */

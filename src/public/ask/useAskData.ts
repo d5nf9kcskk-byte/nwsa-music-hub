@@ -112,7 +112,7 @@ const SCHOOL = [
   'ensembles', 'pieces', 'assignments', 'announcements', 'forms', 'charts', 'locations', 'students', 'overrides', 'season',
 ];
 const event = (r: Row) => {
-  const e = normalizeEvent(r as unknown as CalendarEvent);
+  const e = normalizeEvent({ ensembleIds: [], ...r } as unknown as CalendarEvent);
   return e.location ? { ...e, location: roomName(e.location) } : e;
 };
 

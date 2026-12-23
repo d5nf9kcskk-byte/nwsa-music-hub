@@ -213,7 +213,9 @@ for (const [r, wantEn, wantEs] of [
   [{ intent: 'callTime', when: 'next' }, 'When is call time for the next concert?', '¿A qué hora hay que llegar al próximo concierto?'],
   [{ intent: 'callTime', about: C.name, match: C }, 'Fall Concert: When is call time?', 'Fall Concert: ¿A qué hora hay que llegar?'],
   [{ intent: 'myDay', when: 'thisWeek', about: 'sectional' }, 'Sectional: What do I have this week?', 'Seccional: ¿Qué tengo esta semana?'],
-  [{ intent: 'cancelled', when: 'next', about: 'concert' }, 'Concert: Is the next one still on?', 'Concierto: ¿Sigue en pie lo próximo?'],
+  [{ intent: 'cancelled', when: 'next', about: 'concert' }, 'Is the concert cancelled?', '¿Se canceló el concierto?'],
+  [{ intent: 'cancelled', when: 'tomorrow', about: 'show' }, 'Is the show cancelled tomorrow?', '¿Se canceló el concierto mañana?'],
+  [{ intent: 'concert', about: 'winter' }, 'When is the winter concert?', '¿Cuándo es el concierto de invierno?'],
   // A concert has its own date, which is not today's.
   [{ intent: 'cancelled', when: 'today', about: C.name, match: C }, 'Fall Concert: Did anything change?', 'Fall Concert: ¿Hay cambios?'],
   [{ intent: 'cancelled', when: 'today', about: G.name, match: G }, 'Symphony Orchestra: Did anything change today?', 'Symphony Orchestra: ¿Hay cambios hoy?'],
@@ -249,6 +251,17 @@ eq('4. "next" has no days', askDays({ when: 'next', from: TODAY }, en), '');
   const bare = ASK_ANSWERS.filter(i => !['group', 'piece', 'glossary'].includes(i));
   // A chip with no `{w}` never carries a day.
   const days = (i: AskIntent) => (ASK_QUESTIONS[i]!.en.includes('{w}') ? [undefined, 'next', 'today', 'tomorrow', 'thisWeek', 'date:12-09'] as const : [undefined]);
+  // A word in place of a record: "the concert", "the winter concert".
+  const ofWord: AskReading[] = [
+    ...['concert', 'show', 'performance', 'recital'].flatMap(about => (['next', 'tomorrow', 'date:12-09'] as const).map(when => ({ intent: 'cancelled' as const, when, about }))),
+    ...['winter', 'spring', 'fall', 'autumn', 'summer', 'holiday', 'christmas'].map(about => ({ intent: 'concert' as const, about })),
+  ];
+  for (const lang of ['en', 'es'] as const) for (const r of ofWord) {
+    const label = askLabel(r, spoken(lang));
+    const got = parseAsk(label, []);
+    check('4. a chip about a word, typed, is understood as itself',
+      got.confident && got.intent === r.intent && !!got.about && (got.when ?? 'next') === (r.when ?? 'next'), `${label} ${JSON.stringify(got)}`);
+  }
   for (const lang of ['en', 'es'] as const) for (const intent of bare) for (const when of days(intent)) {
     const label = askLabel({ intent, ...(when ? { when } : {}) }, spoken(lang));
     const got = parseAsk(label, NAMES);

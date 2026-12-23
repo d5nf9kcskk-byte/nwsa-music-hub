@@ -49,7 +49,7 @@ export interface AskTemplate {
 const INSTRUMENTS =
   'violin|viola|cello|bass|flute|oboe|clarinet|bassoon|horn|trumpet|trombone|tuba|percussion|piano|harp|guitar|' +
   'sax|saxophone|voice|chelo|contrabajo|flauta|trompeta';
-const SEASONS = 'winter|spring|fall|autumn|summer|holiday|christmas|invierno|primavera|otono|verano|navidad';
+const SEASONS = 'winter|spring|fall|autumn|summer|holiday|christmas|invierno|primavera|otono|verano|navidad|fiestas';
 const BREAKS = 'thanksgiving break|winter break|spring break|summer break|fall break|christmas break|holiday break|thanksgiving';
 
 /** Word sets. SELF is I and MY, and nothing else is ever "about me". */
@@ -360,6 +360,7 @@ export const PUBLIC_TEMPLATES: AskTemplate[] = [
   T('concert', '[address|directions] [for|of|to] THE? [EVENT|VENUE]'),
   T('concert', 'WHEN is THE? {SEASONS} CON'),
   T('concert', '{SEASONS} CON'),
+  T('concert', '[WHEN es el]? concierto de {SEASONS}'),
   T('concert', 'WHEN is KINS NEXT? CON'),
   T('concert', 'where is KINS NEXT? CON'),
   T('concert', 'WHEN es el NEXT? concierto DATE?'),

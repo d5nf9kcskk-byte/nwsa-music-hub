@@ -16,7 +16,7 @@ import { signupIsOpen, signupShowsInIndex } from '../../shared/signupEligibility
 import type { Assignment, CalendarEvent, CampusLocation, Ensemble, RepertoirePiece, SignupForm } from '../../director/types.ts';
 import type { DateRange } from '../hooks/eventWindow.ts';
 import {
-  ASK_BARE_IS_NEXT, ASK_NEXT, ASK_NO_THING, ASK_PROGRAM, ASK_QUESTIONS, ASK_WHEN, ASK_WORDS_ES, type AskLang,
+  ASK_BARE_IS_NEXT, ASK_NEXT, ASK_NO_THING, ASK_OF_WORD, ASK_PROGRAM, ASK_QUESTIONS, ASK_WHEN, ASK_WORDS_ES, type AskLang,
 } from './askStrings.ts';
 
 /* ── The names ────────────────────────────────────────────────────────── */
@@ -202,6 +202,7 @@ export function askLabel(r: AskReading, c: AskWordsContext): string {
   const ofConcert = r.match?.kind === 'concert';
   const bare = !r.when || r.when === 'next';
   const said = r.intent === 'playing' && ofConcert && bare ? ASK_PROGRAM
+    : !r.match && r.about && ASK_OF_WORD[r.intent] ? ASK_OF_WORD[r.intent]
     : (r.when === 'next' || (bare && ASK_BARE_IS_NEXT.has(r.intent))) && !ofConcert ? ASK_NEXT[r.intent] ?? ASK_QUESTIONS[r.intent]
       : ASK_QUESTIONS[r.intent];
   if (!said) return '';
