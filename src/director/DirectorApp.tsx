@@ -241,7 +241,7 @@ const TAB_TITLES: Record<DirTab, string> = {
   roster:          'Roster',
   lessons:         'All Lessons',
   myLessons:       'My Lessons',
-  schedule:        __ORG_PERSONNEL__ ? 'Calendar' : 'Schedule',
+  schedule:        'Calendar',
   scheduleChanges: 'Move a Student',
   scheduleSwap:    'Change a Day',
   rotations:       'Rotations',

@@ -7,6 +7,8 @@ paths:
   - "src/director/*/*App.tsx"
   - "src/director/attendance/**"
   - "src/director/schedule/**"
+  - "src/director/roster/**"
+  - "src/director/requests/**"
   - "scripts/quiet-pages.selfcheck.mjs"
 ---
 
@@ -22,6 +24,16 @@ A page gets loud one button and one paragraph at a time. So:
   `DirPageHead` (`src/director/quiet/`) takes one `main` and a `more` list. A
   new action on a page goes in More unless it is the reason people open that
   page.
+- **The group picker or the search box goes in `lead`**, on More's own line.
+  It has to stay one line high, because More's list opens right under it. A
+  page has a `lead` or a `main`, not both.
+- **A fold over filters is called Filter or View and always has `says`**, so
+  nobody reads half a list without knowing why. Requests says "My groups, All"
+  from the start, because that hides other people's requests.
+- **A row that opens a panel shows it right there**, under the row
+  (`.dir-more-wide`), not further down the page.
+- **An empty day on Take Roll puts "any ensemble" on the page.** It is under
+  More only when the day has something to take roll for.
 - **What a page is for goes in `TAB_HINTS`**, which the shell draws as a tip
   that "Hide tips" takes away on that device (`hub.tipsHidden`). "Show tips"
   in the Display menu brings them back, in every shell that has tips. Never a

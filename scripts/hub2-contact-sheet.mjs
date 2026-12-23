@@ -75,7 +75,7 @@ const DIRECTOR = [
   // The other shells, and the event form. "#press=" is this script's own: the
   // button to press once the page is up, by its words or by a CSS class.
   '?role=owner', '?role=teacher', '?role=teacher#press=Forms', '?role=classroom', '?role=classroom#press=Assignments',
-  '?role=classroom#press=Documents', '?role=assistant', '?role=assistant#press=Schedule', '?role=assistant#press=Forms',
+  '?role=classroom#press=Documents', '?role=assistant',
   '?role=chaperone', '/roll#press=Tracker', '/schedule#press=.dir-fab', '/concerts#press=.dir-open-title',
 ].map(p => `/director${p}`);
 const ROUTES = typeof flag('routes', '') === 'string' && flag('routes', '')
@@ -218,9 +218,12 @@ async function main() {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile }, tab.s);
       await tab.go(address);
       if (press) {
-        await tab.evaluate(`(${JSON.stringify(press)}.startsWith('.')
-          ? document.querySelector(${JSON.stringify(press)})
-          : [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(press)}))?.click()`);
+        // A row under More has a second, small line; its first words are its name.
+        const hit = await tab.evaluate(`(() => { const p = ${JSON.stringify(press)};
+          const b = p.startsWith('.') ? document.querySelector(p)
+            : [...document.querySelectorAll('button')].find(b => b.textContent.trim() === p || b.querySelector('span')?.firstChild?.data === p);
+          b?.click(); return !!b; })()`);
+        if (!hit) throw new Error(`${route}: nothing on the page to press`);
         await tab.settle();
       }
       const count = await tab.evaluate(COUNT);

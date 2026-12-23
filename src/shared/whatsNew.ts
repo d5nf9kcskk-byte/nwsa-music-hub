@@ -36,6 +36,22 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The daily screens (#quiet-pages). School builds.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-22-quiet-daily',
+    date: '2026-12-22',
+    title: 'Fewer buttons on Calendar, Roster, Requests and Take Roll',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Each of these pages keeps what you use every day in sight, and puts the rest under More, Filter or View.',
+      'Calendar and Concerts: List view, Quick Add, Subscribe, Changes only and My calendar are under More. The type, required or optional, and college filters are under Filter, which tells you what is set while it is closed.',
+      "Roster: Who's Out, Ensembles, Repertoire and Locations are under More. Seniors, Missing info, Archived and the sort order are under View.",
+      'Take Roll: the day and its rehearsals come first. Taking roll for any other ensemble, the List, the Tracker and Move a Student are under More.',
+      'Requests: Waiting and Answered stay on top. My groups or everyone’s, and absences or copies, are under Filter.',
+      'The Subscribe window is solid now, so the page no longer shows through its words.',
+    ],
+  }]),
   // The director's menu (#quiet-pages). School builds.
   ...(__ORG_PERSONNEL__ ? [] : [{
     id: '2026-12-22-quiet-menu',

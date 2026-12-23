@@ -43,13 +43,28 @@
 /* More sits at the right of the main button's row and its list opens below, so
    the word stays under the finger that pressed it. */
 .dir-page-head { display: grid; }
-.dir-page-head > :is(.dir-btn, .dir-fold) { grid-area: 1 / 1; }
+.dir-page-head > :is(.dir-btn, .dir-page-lead, .dir-fold) { grid-area: 1 / 1; min-width: 0; }
 .dir-page-h1 {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .dir-page-head > .dir-btn { position: relative; z-index: 1; place-self: start; max-width: calc(100% - 88px); padding: 8px 20px; }
-.dir-page-head > .dir-btn ~ .dir-fold > .dir-fold-head { width: max-content; margin-left: auto; }
+.dir-page-head > .dir-fold > .dir-fold-head { width: max-content; margin-left: auto; }
+/* The picker or the search box, one line high. Above the fold, whose box starts on the same line. */
+.dir-page-lead { position: relative; z-index: 2; place-self: start; display: flex; align-items: center; gap: 8px; height: 44px; width: calc(100% - 88px); }
+.dir-page-lead > .dir-ens-filter { flex: 1; min-width: 0; padding: 0; margin: 0; }
+.dir-page-lead > .dir-input { flex: 0 1 420px; min-width: 0; margin: 0; }
+/* Subscribe's sheet was clear glass with no blur, so the page read through its words. */
+.dir-subw-sheet { background: var(--hub2-surface, var(--dir-surface)); }
+/* A screen whose root has no side gutter of its own. */
+.dir-quiet-top { padding: 8px 16px 4px; }
+.dir-quiet-top .dir-multi-filter, .dir-quiet-top .dir-filter-presets, .dir-quiet-top .dir-tabs, .dir-quiet-top .dir-ens-filter { padding-inline: 0; }
+.dir-back-title:focus { outline: none; }
+/* A name that is a button: its focus ring is not cut off, and a long one still ends in "…". */
+.dir-roster-name:has(> .dir-open-title) { overflow: visible; }
+.dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-back { min-height: 44px; }
+.dir-back-title { display: inline-block; margin: 0 0 0 12px; font-size: 16px; font-weight: 700; vertical-align: middle; }
 .dir-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 12px; }
 .dir-more-row {
   display: flex; align-items: center; gap: 12px;
@@ -59,6 +74,9 @@
 }
 .dir-more-row > svg { flex: none; color: var(--dir-primary); }
 .dir-more-row small { display: block; font-size: 12.5px; font-weight: 450; color: var(--dir-text-muted); }
+.dir-more-wide { grid-column: 1 / -1; }
+.dir-more-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 10px; font-size: 14px; font-weight: 650; }
+.dir-more-field > .dir-ens-filter { flex: 1 1 200px; padding: 0; margin: 0; }
 @media (hover: hover) { .dir-more-row:hover { background: color-mix(in srgb, var(--dir-text) 7%, transparent); } }
 
 /* ── Tips and the small shells' one line ── */
