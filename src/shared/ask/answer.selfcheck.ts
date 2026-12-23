@@ -1849,15 +1849,19 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   // Another group's night is not theirs. The title is: their own is later.
   const shared = events2(ev('o1', '2026-10-15', 'Concert', ['cham'], { title: 'Paper Moon', startTime: '19:00' }), ev('o2', '2026-10-16', 'Concert', ['sym'], { title: 'Paper Moon', startTime: '20:00', callTime: '18:30' }));
   eq('32. the night that is theirs', say(q('callTime', MOON), ['ada'], shared).sentence, 'Call time for Paper Moon: {2026-10-16} <18:30>.');
-  eq('32. asked about the other night, only that night is not theirs', say(q('callTime', { when: 'date:10-15', ...MOON }), ['ada'], shared).sentence, 'Paper Moon, {2026-10-15} is not on your schedule.');
+  eq('32. asked about the other night, only that night is not theirs', say(q('callTime', { when: 'date:10-15', ...MOON }), ['ada'], shared).sentence, 'Paper Moon ({2026-10-15}) is not on your schedule.');
 
   eq('32. when is it: theirs, with the other night only as a card', both(say(q('concert', MOON), ['ada'], shared)),
     ['Paper Moon, {2026-10-16} <20:00>.', ['event:o2', 'event:o1', 'page:concerts']]);
   eq('32. where is it: theirs', say(q('where', MOON), ['ada'], { ...shared, events: shared.events.map(e => (e.id === 'o2' ? { ...e, location: 'Main Hall' } : e)) }).sentence, 'Paper Moon, {2026-10-16} <20:00>, Main Hall.');
-  eq('32. what to wear, on one night of two, says which', say(q('dress', MOON), [], opera({ dress: 'Red.' }, { dress: 'Black.' })).sentence, 'What to wear for Paper Moon, {2026-10-15}: Red.');
+  eq('32. what to wear, on one night of two, says which', say(q('dress', MOON), [], opera({ dress: 'Red.' }, { dress: 'Black.' })).sentence, 'What to wear for Paper Moon ({2026-10-15}): Red.');
   // Required on the second night alone. "No group is required" would be false.
   eq('32. required on one night of two', both(say(q('required', MOON), [], opera({}, { attendanceEnsembleIds: ['cham'] }))),
-    ['Some groups are required to attend Paper Moon, {2026-10-16}.', ['event:o2', 'page:requiredConcerts']]);
+    ['Some groups are required to attend Paper Moon ({2026-10-16}).', ['event:o2', 'page:requiredConcerts']]);
+  eq('32. they play one night and must attend the other', both(say(q('required', MOON), ['ada'], opera({}, { ensembleIds: ['cham'], attendanceEnsembleIds: ['sym'] }))),
+    ['You play in Paper Moon ({2026-10-15}). You are required to attend Paper Moon ({2026-10-16}).', ['event:o1', 'event:o2!aud', 'page:requiredConcerts', 'page:concertTally']]);
+  eq('32. the next concert, not required, says which night', say(q('required', { when: 'next' }), [], { ...opera({}, { attendanceEnsembleIds: ['cham'] }), events: opera({}, { attendanceEnsembleIds: ['cham'] }).events.filter(e => e.type !== 'Concert' || e.title === 'Paper Moon') }).sentence,
+    'No group is listed as required to attend Paper Moon ({2026-10-15}).');
   // Only concerts were looked at, and the group rehearses that day.
   eq('32. no required concert is not "not on your schedule"', say(q('required', { when: 'tomorrow', ...named(SYM) }), ['ada']).sentence, 'No concert for Symphony Orchestra is on your schedule tomorrow.');
   eq('32. the same with nobody saved', say(q('required', { when: 'tomorrow', ...named(SYM) }), []).sentence, 'No concert for Symphony Orchestra is on the calendar tomorrow.');
