@@ -16,7 +16,7 @@ import { signupIsOpen, signupShowsInIndex } from '../../shared/signupEligibility
 import type { Assignment, CalendarEvent, CampusLocation, Ensemble, RepertoirePiece, SignupForm } from '../../director/types.ts';
 import type { DateRange } from '../hooks/eventWindow.ts';
 import {
-  ASK_BARE_IS_NEXT, ASK_NEXT, ASK_NO_THING, ASK_OF_WORD, ASK_PROGRAM, ASK_QUESTIONS, ASK_WHEN, ASK_WORDS_ES, type AskLang,
+  ASK_BARE_IS_NEXT, ASK_NEXT, ASK_NO_THING, ASK_OF_WORD, ASK_PROGRAM, ASK_QUESTIONS, ASK_WHEN, ASK_WORDS_EN, ASK_WORDS_ES, type AskLang,
 } from './askStrings.ts';
 
 /* ── The names ────────────────────────────────────────────────────────── */
@@ -210,7 +210,7 @@ export function askLabel(r: AskReading, c: AskWordsContext): string {
   const when = ofConcert && r.intent === 'cancelled' && r.when === 'today' ? undefined : r.when;
   const q = said[c.lang].replace('{w}', whenWords(when, c));
   const word = r.match ? r.match.name : r.about;
-  const thing = !word ? '' : r.match || c.lang === 'en' ? word : ASK_WORDS_ES[word] ?? word;
+  const thing = !word ? '' : r.match ? word : (c.lang === 'en' ? ASK_WORDS_EN : ASK_WORDS_ES)[word] ?? word;
   if (q.includes('{t}')) return q.replace('{t}', thing || ASK_NO_THING[c.lang]);
   if (!thing) return q;
   return `${thing[0].toUpperCase()}${thing.slice(1)}: ${q}`;

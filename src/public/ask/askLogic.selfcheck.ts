@@ -216,6 +216,8 @@ for (const [r, wantEn, wantEs] of [
   [{ intent: 'cancelled', when: 'next', about: 'concert' }, 'Is the concert cancelled?', '¿Se canceló el concierto?'],
   [{ intent: 'cancelled', when: 'tomorrow', about: 'show' }, 'Is the show cancelled tomorrow?', '¿Se canceló el concierto mañana?'],
   [{ intent: 'concert', about: 'winter' }, 'When is the winter concert?', '¿Cuándo es el concierto de invierno?'],
+  // Typed in Spanish on an English page, and without its ñ.
+  [{ intent: 'concert', about: 'otono' }, 'When is the fall concert?', '¿Cuándo es el concierto de otoño?'],
   // A concert has its own date, which is not today's.
   [{ intent: 'cancelled', when: 'today', about: C.name, match: C }, 'Fall Concert: Did anything change?', 'Fall Concert: ¿Hay cambios?'],
   [{ intent: 'cancelled', when: 'today', about: G.name, match: G }, 'Symphony Orchestra: Did anything change today?', 'Symphony Orchestra: ¿Hay cambios hoy?'],

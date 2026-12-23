@@ -142,6 +142,13 @@ export const ASK_WORDS_ES: Record<string, string> = {
   'study guide': 'guía de estudio', scales: 'escalas',
   teacher: 'maestro', conductor: 'director', director: 'director',
   concert: 'concierto', show: 'concierto', performance: 'concierto', recital: 'recital',
+  otono: 'otoño', navidad: 'Navidad',
+};
+/** The same the other way: a question typed in Spanish on an English page. */
+export const ASK_WORDS_EN: Record<string, string> = {
+  invierno: 'winter', primavera: 'spring', otono: 'fall', verano: 'summer', fiestas: 'holiday', navidad: 'Christmas', christmas: 'Christmas',
+  concierto: 'concert', seccional: 'sectional', examen: 'exam', vacaciones: 'break',
+  maestro: 'teacher', maestra: 'teacher', profesor: 'teacher', profesora: 'teacher',
 };
 /** What is asked about the music of one concert, by name. */
 export const ASK_PROGRAM: Said = { en: 'What am I playing?', es: '¿Qué tocamos?' };
