@@ -6,7 +6,7 @@ import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import {
   ClipboardSignature, Plus, Users, CalendarClock, Check, Copy, Download, Printer,
-  Mail, Link2, Lock, Unlock, Trash2, ChevronLeft, Sparkles, AlertTriangle, Clock, Repeat, FileText,
+  Mail, Link2, Lock, Unlock, Trash2, ChevronLeft, Sparkles, AlertTriangle, Clock, Repeat, FileText, Pencil,
 } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
@@ -53,6 +53,7 @@ import type {
 } from '../types';
 import type { Director } from '../hooks/useDirectors';
 import { ShareButton } from '../../shared/ShareButton';
+import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import './signups.css';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -481,6 +482,14 @@ function SignupDetail({
     else window.print();
   }
 
+  const downloadAnswers = () => downloadCsv(`${exportSlug(form)}-${today}.csv`, responsesToCsv(form, active));
+  /** Offered only once the deadline is today or past. */
+  const oneMoreDay = form.deadline && form.deadline <= today && !form.closed && (
+    <button className="dir-tool-btn" onClick={() => onExtend(addDays(today, 1))}>
+      <CalendarClock size={15} /> Give one more day
+    </button>
+  );
+
   const mailto = () => {
     const to = emailList(active);
     const subject = encodeURIComponent(form.title);
@@ -489,9 +498,29 @@ function SignupDetail({
 
   return (
     <div className="dir-signups">
-      <button className="dir-drawer-back" onClick={onBack}>
-        <ChevronLeft size={16} /> All forms
-      </button>
+      {__ORG_PERSONNEL__ ? (
+        <button className="dir-drawer-back" onClick={onBack}>
+          <ChevronLeft size={16} /> All forms
+        </button>
+      ) : (
+        <DirPageHead
+          title="Forms"
+          lead={<button type="button" className="dir-tool-btn dir-back" onClick={onBack}><ChevronLeft size={16} /> All forms</button>}
+          more={<>
+            <MoreRow label="Edit form" note="The questions, who it is for, the deadline" Icon={Pencil} onClick={onEdit} />
+            <MoreRow label={form.closed ? 'Reopen' : 'Close now'} note={form.closed ? 'Take answers again' : 'Stop taking answers'} Icon={form.closed ? Unlock : Lock} onClick={onToggleClosed} />
+            <MoreRow label="Email everyone" note="Everyone who answered with an email" Icon={Mail} disabled={!emailList(active)} href={mailto()} />
+            <MoreRow label={copied === 'names' ? 'Copied' : 'Copy names'} note="Everyone who answered" Icon={Copy} disabled={!active.length} onClick={() => void copy('names', namesList(active))} />
+            <MoreRow label="CSV" note="Every answer, for a spreadsheet" Icon={Download} disabled={!active.length} onClick={downloadAnswers} />
+            {form.signPdf && (form.signPdfFields ?? []).length > 0 && (
+              <MoreRow label={pdfBusy === 'contacts' ? 'Reading the forms…' : 'Emergency contacts'} note="A spreadsheet, read from the signed forms" Icon={Download} disabled={!active.length || !!pdfBusy} onClick={() => void downloadEmergencyContacts()} />
+            )}
+            {form.signPdf
+              ? <MoreRow label={pdfBusy === 'all' ? 'Gathering…' : `Download all signed forms (${signedPdfs.length})`} note="One PDF" Icon={FileText} disabled={!signedPdfs.length || !!pdfBusy} onClick={() => void downloadAllSigned()} />
+              : <MoreRow label="Print / save PDF" note="Every answer, ready to print" Icon={Printer} disabled={!active.length} onClick={printPacket} />}
+          </>}
+        />
+      )}
 
       <div className="dir-signup-detail-head">
         <div>
@@ -521,6 +550,7 @@ function SignupDetail({
         </button>
         <ShareButton className="dir-tool-btn" url={publicUrl} title={form.title} />
       </div>
+      {!__ORG_PERSONNEL__ && oneMoreDay}
       <p className="dir-signup-hint">
         {form.audienceMode === 'open'
           ? (__ORG_PERSONNEL__
@@ -531,15 +561,15 @@ function SignupDetail({
           : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
       </p>
 
-      {/* The workflow row. */}
-      <div className="dir-signups-toolbar">
+      {/* The workflow row. The school's is the More list above (#quiet-pages). */}
+      {__ORG_PERSONNEL__ && <div className="dir-signups-toolbar">
         <button className="dir-tool-btn" disabled={!active.length} onClick={() => void copy('names', namesList(active))}>
           <Copy size={15} /> {copied === 'names' ? 'Copied' : 'Copy names'}
         </button>
         <button
           className="dir-tool-btn"
           disabled={!active.length}
-          onClick={() => downloadCsv(`${exportSlug(form)}-${today}.csv`, responsesToCsv(form, active))}
+          onClick={downloadAnswers}
         >
           <Download size={15} /> CSV
         </button>
@@ -563,13 +593,9 @@ function SignupDetail({
         <button className="dir-tool-btn" onClick={onToggleClosed}>
           {form.closed ? <><Unlock size={15} /> Reopen</> : <><Lock size={15} /> Close now</>}
         </button>
-        {form.deadline && form.deadline <= today && !form.closed && (
-          <button className="dir-tool-btn" onClick={() => onExtend(addDays(today, 1))}>
-            <CalendarClock size={15} /> Give one more day
-          </button>
-        )}
+        {oneMoreDay}
         <button className="dir-tool-btn" onClick={onEdit}>Edit form</button>
-      </div>
+      </div>}
 
       {pdfError && <div className="dir-signup-warn"><AlertTriangle size={13} /> {pdfError}</div>}
       {form.signPdf && (
