@@ -130,13 +130,18 @@ service cloud.firestore {
     //     identity (`googleSub`). Once this is REQUIRED (the switch below),
     //     an entry with no record lets nobody in; the app asks the server to
     //     make the record at the next sign-in, by itself.
-    //   • An email-and-password sign-in (#member-sign-in, personnel orgs) is
-    //     honoured ONLY on a MEMBER entry (`roles == ['member']`), on the
-    //     account the server bound (`boundUid`), with `passwordSet` true (only
-    //     the personnel org's passwordSetup function writes either). Staff
-    //     keep Google: a password on a staff entry is refused. No switch on
-    //     this arm. The school has no member entries, so for the school this
-    //     arm is never true and every verdict is as before.
+    //   • An email-and-password sign-in is honoured on the account the
+    //     server bound (`boundUid`), with `passwordSet` true, on one of two
+    //     kinds of entry and no other:
+    //       - a MEMBER entry (#member-sign-in, personnel orgs:
+    //         `roles == ['member']`), written by the personnel org's
+    //         passwordSetup function;
+    //       - a STAFF entry the school's passwordSetup function marked
+    //         `staffPassword` (#password-sign-in, built and switched off:
+    //         nothing writes it until `features.passwordSignIn` is on).
+    //     A password on any other staff entry is refused, and AISO's
+    //     generated rules (scripts/gate-rules.mjs) drop the staff kind
+    //     entirely: there, staff keep Google. No switch on this arm.
     //   • Anything else (anonymous, a custom token, a provider nobody turned
     //     on deliberately) is refused. A new way of signing in gets a clause
     //     here on purpose or it gets nothing.
@@ -152,7 +157,7 @@ service cloud.firestore {
       return (request.auth.token.firebase.sign_in_provider == 'google.com'
               && (boundGoogleSignIn() || !googleTieRequired()))
         || (request.auth.token.firebase.sign_in_provider == 'password'
-            && boundMemberPasswordSignIn());
+            && boundPasswordSignIn());
     }
 
     // The switch: `serverConfig/signIn.googleTieRequired == true`. It is data
@@ -181,14 +186,18 @@ service cloud.firestore {
       return isBoundAccount(d.get('boundUid', ''))
         && isTiedGoogleId(d.get('googleSub', ''));
     }
-    // (#member-sign-in) The password arm: a member entry, its own account,
-    // a password the server set on it. When the entry also names a Google
-    // identity, the account must still have it (PR #244's test, for members).
-    function boundMemberPasswordSignIn() {
-      return exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
-        && isBoundMemberPassword(myDirectorDoc());
+    // The password arm: a member entry (#member-sign-in) or a staff entry
+    // the school's server marked (#password-sign-in), on the entry's own
+    // account, with a password the server set on it. When the entry also
+    // names a Google identity, the account must still have it: the two
+    // belong to one person. ONE short test for both kinds on purpose: every
+    // role helper asks it again, and a longer one runs some requests past
+    // the rules' 1000-expression budget. So no exists() here: signedIn() has
+    // asked already, and reading an entry that is not there is a no.
+    function boundPasswordSignIn() {
+      return isBoundPassword(myDirectorDoc());
     }
-    function isBoundMemberPassword(d) {
+    function isBoundPassword(d) {
       return isMemberEntry(d)
         && isBoundAccount(d.get('boundUid', ''))
         && d.get('passwordSet', false) == true
@@ -291,19 +300,20 @@ service cloud.firestore {
         && (isMemberEntry(resource.data) || !isMemberEntry(request.resource.data));
     }
 
-    // (#google-binding) `googleSub`, `boundUid`, `boundAt` and `passwordSet` on an
-    // entry record which sign-in account is that person's and how it may be
-    // opened. The server writes them
-    // (functions/src/googleBinding.ts) and nothing else may: no browser can
+    // (#google-binding) `googleSub`, `boundUid`, `boundAt`, `passwordSet` and
+    // `staffPassword` on an entry record which sign-in account is that
+    // person's and how it may be opened. The server writes them
+    // (googleBinding.ts and passwordSetup.ts in functions/src) and nothing
+    // else may: no browser can
     // set or alter them, the Owner's included. They may only be REMOVED, and
     // only by the Owner from someone else's entry (Reset on the Directors
     // screen), which the Hub puts right the next time that person opens it.
     function bindingKept() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingOnlyRemoved() {
-      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet'])
-        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'])
+        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingGuard(email) {
       return bindingKept()
@@ -1373,32 +1383,37 @@ service cloud.firestore {
     // no reason to hold another director's feed link, and that link carries
     // student free text and contact details. The Owner keeps full access so a
     // leaked link can always be revoked by someone.
+    //
+    // ONE rule that asks WHICH document first, then who: asked as three, a
+    // person's roles are gone through three times, and their own calendar's
+    // link runs past the 1000 expressions a request may take.
     match /feedSecrets/{doc} {
-      allow read, write: if isStaff()
-        && (doc == 'lessons'
-            || doc == 'appointments__' + request.auth.token.email
-            || isOwner());
       // An Applied Teacher's OWN appointments token (#signups). They run
       // their own sign-ups now, and this calendar is what puts the times
       // students book on their phone — without it the panel on the sign-up
       // screen is a button that always fails. Pinned to the caller's own
-      // verified email, exactly like the staff__ clause below: it can never
-      // reach another person's token, and the Owner clause above still
+      // verified email, exactly like the staff__ document below: it can never
+      // reach another person's token, and the Owner clause still
       // revokes a leaked one. NOT extended to assistants — an assistant's
       // sign-up access is a capability the Owner grants, and a separate
       // calendar carrying every response to a student's phone is not part
       // of it.
-      allow read, write: if isTeacherRole()
-        && doc == 'appointments__' + request.auth.token.email;
+      //
       // "My calendar" (#my-calendar) — every recognized role gets one, and
       // only their own. Gated on isKnownRole() rather than isStaff() ON
       // PURPOSE: an Applied Teacher, a classroom teacher, and a student
       // assistant are not staff, and they are exactly who this feed is for.
       // It widens nothing else — the doc id is pinned to the caller's own
       // verified email, so this clause can never reach another person's
-      // token, and the Owner clause above still covers revoking a leaked one.
-      allow read, write: if isKnownRole()
-        && doc == 'staff__' + request.auth.token.email;
+      // token, and the Owner clause still covers revoking a leaked one.
+      allow read, write: if doc == 'staff__' + request.auth.token.email
+        ? isKnownRole()
+        : doc == 'appointments__' + request.auth.token.email
+          ? (isStaff() || isTeacherRole())
+          : (isOwner() || (doc == 'lessons' && isStaff()));
+      // Only the Owner may list them. A list names no document, so it has a
+      // line of its own, last: whoever asks for their own is answered above.
+      allow list: if isOwner();
     }
     // Contacts: staff read/write; an Applied Teacher may READ only their
     // assigned students' contacts (family summary email after a lesson log).
@@ -2200,7 +2215,7 @@ service cloud.firestore {
       // The binding record is the server's alone (see bindingGuard above):
       // no create may carry it and every update goes through the guard.
       allow create: if (isOwner()
-        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']))
+        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']))
         || (isStaff() && memberEntryOk()
           && request.resource.data.personnelId.matches('^[^/]+$')
           && !exists(/databases/$(database)/documents/memberRows/$(request.resource.data.personnelId)));

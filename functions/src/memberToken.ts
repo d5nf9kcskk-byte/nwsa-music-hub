@@ -14,9 +14,8 @@
  *     passwordSetup.ts writes it). When the entry also names a Google
  *     identity, the account must still have it.
  *
- * staffToken.ts is deliberately NOT changed: the school's functions never
- * see a member, and a password token reaching a staff function is refused
- * there as before. That keeps the school's functions bundle byte-identical.
+ * The school's functions never see a member, and staffToken.ts never honours
+ * a member's password: a player is not staff.
  */
 import { signInHonoured, type DirectorData, type StaffClaims } from './staffToken.ts';
 
@@ -26,7 +25,7 @@ export function isMemberEntry(d: DirectorData | undefined): d is DirectorData {
   return Array.isArray(roles) && roles.length === 1 && roles[0] === 'member';
 }
 
-/** isBoundMemberPassword() from the rules files. */
+/** isBoundPassword() from the rules files, for a member entry. */
 function boundMemberPassword(claims: StaffClaims, d: DirectorData): boolean {
   const boundUid = d.boundUid;
   if (typeof boundUid !== 'string' || boundUid === '' || boundUid !== (claims.uid ?? claims.sub)) return false;

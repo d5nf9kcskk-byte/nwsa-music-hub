@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Did a rules change move anything it was not meant to? (#google-binding)
+ * Did a rules change move anything it was not meant to? (#google-binding, #password-sign-in)
  *
  * This repo keeps no rules test suite: each one so far was written for one
  * change and thrown away. This is the general-purpose one. It signs in with
  * GOOGLE as every role (owner, director, a legacy doc with no role, applied
- * teacher, classroom teacher, student assistant, chaperone), as a Google account that
- * is not listed, and as nobody, and puts the same battery of reads and
+ * teacher, classroom teacher, student assistant, chaperone), as a player (who
+ * signs in by password, #member-sign-in), as a Google account that is not
+ * listed, and as nobody, and puts the same battery of reads and
  * writes to every collection in firestore.rules and every path in
  * storage.rules. It does not judge the answers. It RECORDS them, so two
  * runs can be compared:
@@ -37,6 +38,12 @@
  *     "node scripts/rules-verdicts.emulator-check.mjs record .rules-main/verdicts-branch.json"
  *   node scripts/rules-verdicts.emulator-check.mjs compare .rules-main/verdicts-main.json .rules-main/verdicts-branch.json
  *   rm -rf .rules-main firebase.emulators.main.json
+ *
+ * SIGN_IN=password on a record run signs the staff in by PASSWORD instead, each
+ * on an account the server recorded with a password (#password-sign-in).
+ * Compared with the ordinary run on the same rules it must move nothing: how
+ * a person signed in changes nothing they may do. (A difference is usually a
+ * request that ran past the rules' 1000-expression budget.)
  *
  * A third mode judges one thing, and needs no second run:
  *
@@ -75,9 +82,10 @@ if (!visitor && (mode !== 'record' || !files[0])) {
 }
 
 const { initializeApp, deleteApp } = await import('firebase/app');
-const { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } = await import('firebase/auth');
+const { getAuth, connectAuthEmulator, signInWithCredential, signInWithEmailAndPassword, GoogleAuthProvider } = await import('firebase/auth');
 const { getStorage, connectStorageEmulator, ref, list, uploadString, getMetadata } = await import('firebase/storage');
 const { initializeApp: initializeAdminApp } = await import('firebase-admin/app');
+const { getAuth: getAdminAuth } = await import('firebase-admin/auth');
 const { getFirestore: getAdminFirestore } = await import('firebase-admin/firestore');
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-rules-verdicts';
@@ -90,7 +98,9 @@ const FS_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
 const [ST_NAME, ST_PORT] = (process.env.FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1:9199').split(':');
 process.env.FIRESTORE_EMULATOR_HOST = FS_HOST;
 const BUCKET = `${PROJECT}.appspot.com`;
-const adminDb = getAdminFirestore(initializeAdminApp({ projectId: PROJECT }));
+process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH_HOST;
+const adminApp = initializeAdminApp({ projectId: PROJECT });
+const adminDb = getAdminFirestore(adminApp);
 
 // ── Who asks ────────────────────────────────────────────────────────────────
 const PEOPLE = {
@@ -101,10 +111,13 @@ const PEOPLE = {
   classroom: { roles: ['classroom'], assignedEnsembleIds: ['ens-1'] },
   assistant: { roles: ['assistant'], assignedEnsembleIds: ['ens-1'], assistantCapabilities: ['schedule', 'repertoire', 'signups', 'announcements'] },
   chaperone: { roles: ['chaperone'] }, // view-only: field trip forms (#chaperone)
+  player: { roles: ['member'], personnelId: 'own-player' }, // by password, always (#member-sign-in)
   unlisted: null, // a real Google account that nobody added
   nobody: undefined, // not signed in
 };
 const emailOf = who => `${who}@school.test`;
+const staffByPassword = !visitor && process.env.SIGN_IN === 'password';
+const byPassword = who => who === 'player' || (staffByPassword && !!PEOPLE[who]);
 
 // ── What they ask for ───────────────────────────────────────────────────────
 // Every top-level collection the rules name, read straight from the file the
@@ -152,7 +165,9 @@ for (const who of Object.keys(PEOPLE)) {
   const auth = getAuth(app);
   connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
   const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email: emailOf(who), email_verified: true }));
-  const { user } = await signInWithCredential(auth, cred);
+  const { user: first } = await signInWithCredential(auth, cred);
+  if (byPassword(who)) await getAdminAuth(adminApp).updateUser(first.uid, { password: 'made up pass 1' });
+  const { user } = byPassword(who) ? await signInWithEmailAndPassword(auth, emailOf(who), 'made up pass 1') : { user: first };
   session[who].token = await user.getIdToken();
   session[who].uid = user.uid;
 }
@@ -168,6 +183,7 @@ for (const [who, data] of Object.entries(PEOPLE)) {
   if (data) {
     await adminDb.doc(`directors/${emailOf(who)}`).set({
       email: emailOf(who), ...data, ...(tie ? { googleSub: `google-${who}`, boundUid: session[who].uid, boundAt: 1 } : {}),
+      ...(tie && byPassword(who) ? { passwordSet: true, ...(who === 'player' ? {} : { staffPassword: true }) } : {}),
     });
   }
 }
@@ -192,6 +208,26 @@ for (const who of Object.keys(PEOPLE)) {
   const email = emailOf(who);
   const { app, token } = session[who];
   const note = (op, target, status) => { verdicts[`${who} | ${op} | ${target}`] = status; };
+
+  // A private calendar's link is one document a person, named by their address (#my-calendar).
+  for (const [target, id] of [
+    ['lessons', 'lessons'],
+    ['staff__own', `staff__${email}`], ['appointments__own', `appointments__${email}`],
+    ['staff__other', 'staff__somebody@school.test'], ['appointments__other', 'appointments__somebody@school.test'],
+  ]) {
+    note('create', `feedSecrets/${target}`, await rest('PATCH', `/feedSecrets/${id}`, token, doc({ token: 'made up' })));
+    await adminDb.doc(`feedSecrets/${id}`).set({ token: 'made up' });
+    note('get', `feedSecrets/${target}`, await rest('GET', `/feedSecrets/${id}`, token));
+    note('query by name', `feedSecrets/${target}`, await rest('POST', ':runQuery', token, {
+      structuredQuery: {
+        from: [{ collectionId: 'feedSecrets' }],
+        where: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'EQUAL', value: { referenceValue: `projects/${PROJECT}/databases/(default)/documents/feedSecrets/${id}` } } },
+      },
+    }));
+    note('update', `feedSecrets/${target}`, await rest('PATCH', `/feedSecrets/${id}`, token, doc({ token: 'made up 2' })));
+    note('delete', `feedSecrets/${target}`, await rest('DELETE', `/feedSecrets/${id}`, token));
+    await adminDb.doc(`feedSecrets/${id}`).delete();
+  }
 
   for (const col of COLLECTIONS) {
     if (col === 'directors') {
