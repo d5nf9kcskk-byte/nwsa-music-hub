@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Music, Target, Check } from 'lucide-react';
 import type { CalendarEvent, RepertoirePiece, Assignment, Student, SeatingChart } from '../../director/types';
 import { studentEventPieces, type PlayingOn } from '../../shared/studentRepertoire';
-import { todayStr, findPartForInstrument, addDays } from '../../director/utils';
+import { findPartForInstrument, addDays } from '../../director/utils';
 import { t, useLang, getLang } from '../../shared/i18n';
 import { practiceCompleteLine } from '../../shared/whimsy';
 import { fmtShortDate } from '../../shared/dates';
@@ -15,7 +15,8 @@ import { linkAttrs } from '../../shared/richTextParse';
  * student's next rehearsals with upcoming exam deadlines. Check-off is local
  * to the device (localStorage) — a personal practice list, not a grade.
  */
-export function PracticeCard({ student, schedule, piecesById, assignments, charts }: {
+export function PracticeCard({ today, student, schedule, piecesById, assignments, charts }: {
+  today: string;
   student: Student;
   schedule: { event: CalendarEvent; exp: PlayingOn }[];
   charts: SeatingChart[];
@@ -23,7 +24,6 @@ export function PracticeCard({ student, schedule, piecesById, assignments, chart
   assignments: Assignment[];
 }) {
   useLang();
-  const today = todayStr();
   const horizon = addDays(today, 7);
   const storageKey = `nwsa.practice.${student.id}`;
   const [done, setDone] = useState<Record<string, boolean>>(() => {

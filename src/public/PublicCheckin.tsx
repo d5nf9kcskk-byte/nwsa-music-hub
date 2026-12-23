@@ -251,7 +251,7 @@ export function PublicCheckin() {
               </button>
             )}
             {student && (
-              <Link className="pub-btn-ghost" to={`/student/${student.id}`}>{t('ci.myCount')}</Link>
+              <Link className="pub-btn-ghost" to={`/student/${student.id}#concerts`}>{t('ci.myCount')}</Link>
             )}
             <Link className="pub-btn-ghost" to={`/event/${event.id}`}>{t('ci.backToConcert')}</Link>
           </div>

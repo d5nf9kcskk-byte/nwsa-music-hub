@@ -92,6 +92,18 @@ const railMapsNavTop = /NAV_TOP\.map\(/.test(rail);
 assert(railMapsNavTop, 'the desktop rail must map NAV_TOP, not hand-write the top destinations');
 assert(/NAV_TOP\.map\(/.test(drawer), 'the phone drawer must map NAV_TOP, not hand-write the top destinations');
 
+// Each group (Ensembles, Classes, College, Resources, Help) is drawn by the one
+// NavGroup, so a group cannot open, or say what is inside it, on one menu only.
+const uses = s => [...s.matchAll(/<NavGroup \{\.\.\.group\('(drawer|rail)', '(\w+)'\)\}([^>]*)>/g)].map(m => [m[1], `${m[2]}${m[3]}`]);
+for (const [what, tree] of [['drawer', drawer], ['rail', rail]]) {
+  assert(uses(tree).every(([menu]) => menu === what) && uses(tree).length === 5, `the ${what} should draw five groups, each with group('${what}', ...)`);
+  assert(!/pub-(menu|side)-expand/.test(tree), `the ${what} writes a group's heading itself. It belongs in NavGroup.`);
+}
+assert(
+  uses(drawer).map(u => u[1]).join() === uses(rail).map(u => u[1]).join() && uses(rail).some(u => u[1].includes("resources") && u[1].includes('says={inResources}')),
+  'the two public menus draw their groups differently, or Resources no longer says what is inside it',
+);
+
 // ── The director shell ────────────────────────────────────────────────────
 //
 // Same disease, same file shape: DirectorApp.tsx wrote its Ensembles /
@@ -262,7 +274,7 @@ assert(
 // The public site asks the same on both of its navs: the drawer's heading and
 // its list, and the rail's heading. Each condition folds to the school's own.
 assert(
-  (src.match(/\{__ORG_PERSONNEL__ && navPerforming\.length <= 1 \? null : /g) || []).length === 2
+  (src.match(/\{__ORG_PERSONNEL__ && navPerforming\.length <= 1 \? null : /g) || []).length === 1
     && /\{navPerforming\.length > \(__ORG_PERSONNEL__ \? 1 : 0\) && \(/.test(src),
   'with one orchestra, the public drawer and rail must both drop the Ensembles list (PublicLayout.tsx)',
 );

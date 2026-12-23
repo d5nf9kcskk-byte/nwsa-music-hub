@@ -58,49 +58,44 @@ function whenLabel(lesson: PublicLesson): string {
   return [day, time].filter(Boolean).join(' · ');
 }
 
-export function LessonTimes({ lessons, studentName, heading }: {
+export function LessonTimes({ lessons, studentName }: {
   lessons: PublicLesson[];
   studentName?: string;
-  /** Omit on the "today" strip, where the day header already says when. */
-  heading?: boolean;
 }) {
   useLang();
   if (lessons.length === 0) return null;
 
   return (
-    <>
-      {heading && <h2 className="pub-section-title">{t('sched.yourLessons')}</h2>}
-      <div className="pub-card pub-booked-times">
-        {lessons.map(l => {
-          const ev = lessonCalendarEvent(l, studentName);
-          const cancelled = l.status === 'Cancelled';
-          return (
-            <div key={l.id} className="pub-booked-time">
-              <div className="pub-booked-time-info">
-                <span className="pub-booked-time-title">
-                  <GraduationCap size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} aria-hidden="true" />
-                  {lessonTitle(l, undefined)}
-                  {l.teacherName ? ` ${t('sched.lessonWith', { teacher: l.teacherName })}` : ''}
-                  {/* Said in words rather than only struck through: a
-                      cancelled lesson is the one a student must not show up
-                      for, and strikethrough alone does not survive a screen
-                      reader or a bright hallway. */}
-                  {cancelled && <> — <strong>{t('card.cancelled')}</strong></>}
-                </span>
-                <div className="pub-booked-time-when">
-                  {whenLabel(l)}
-                  {l.location && (
-                    <>
-                      <MapPin size={13} aria-hidden="true" /> {l.location}
-                    </>
-                  )}
-                </div>
+    <div className="pub-card pub-booked-times">
+      {lessons.map(l => {
+        const ev = lessonCalendarEvent(l, studentName);
+        const cancelled = l.status === 'Cancelled';
+        return (
+          <div key={l.id} className="pub-booked-time">
+            <div className="pub-booked-time-info">
+              <span className="pub-booked-time-title">
+                <GraduationCap size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} aria-hidden="true" />
+                {lessonTitle(l, undefined)}
+                {l.teacherName ? ` ${t('sched.lessonWith', { teacher: l.teacherName })}` : ''}
+                {/* Said in words rather than only struck through: a
+                    cancelled lesson is the one a student must not show up
+                    for, and strikethrough alone does not survive a screen
+                    reader or a bright hallway. */}
+                {cancelled && <> — <strong>{t('card.cancelled')}</strong></>}
+              </span>
+              <div className="pub-booked-time-when">
+                {whenLabel(l)}
+                {l.location && (
+                  <>
+                    <MapPin size={13} aria-hidden="true" /> {l.location}
+                  </>
+                )}
               </div>
-              {ev && !cancelled && <AddToCalendarButton event={ev} />}
             </div>
-          );
-        })}
-      </div>
-    </>
+            {ev && !cancelled && <AddToCalendarButton event={ev} />}
+          </div>
+        );
+      })}
+    </div>
   );
 }

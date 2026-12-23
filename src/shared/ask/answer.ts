@@ -290,7 +290,8 @@ export const ASK_ROUTES = {
   event: (id: string) => `/event/${id}`,
   piece: (id: string) => `/piece/${id}`,
   group: (id: string) => `/ensemble/${id}`,
-  student: (id: string) => `/student/${id}`,
+  /** `fold` opens that section of the student's page (PublicSchedule.tsx). */
+  student: (id: string, fold?: 'lessons' | 'concerts' | 'more') => `/student/${id}${fold ? `#${fold}` : ''}`,
   assignment: (id: string) => `/assignments/${id}`,
 } as const;
 
@@ -686,7 +687,7 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
   };
   const cardFor = (me: AskStudent | undefined) => (i: Entry): AskCard => (i.event || !me || !i.lesson
     ? eventCard(i)
-    : { kind: 'lesson', id: i.lesson.id, route: ASK_ROUTES.student(me.id), ...(i.lesson.status ? { status: i.lesson.status } : {}) });
+    : { kind: 'lesson', id: i.lesson.id, route: ASK_ROUTES.student(me.id, (i.lesson.date ?? '') > today ? 'lessons' : undefined), ...(i.lesson.status ? { status: i.lesson.status } : {}) });
   const pieceCard = (p: RepertoirePiece, label?: 'preparingFor'): AskCard =>
     ({ kind: 'piece', id: p.id, route: ASK_ROUTES.piece(p.id), ...(label ? { label } : {}) });
   const groupCard = (g: { id: string }): AskCard => ({ kind: 'group', id: g.id, route: ASK_ROUTES.group(g.id) });
@@ -1127,7 +1128,7 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     if (word) return 'notHeld';
     const all = page('requiredConcerts', '/required-concerts');
     // The count of concerts attended is behind a school email: only a link.
-    const tally = me ? [page('concertTally', ASK_ROUTES.student(me.id))] : [];
+    const tally = me ? [page('concertTally', ASK_ROUTES.student(me.id, 'concerts'))] : [];
     // One concert: named, or "the next concert".
     const next = concert || when === 'next' ? own(coming(me)) : [];
     const on = next.filter(i => i.live);
@@ -1277,10 +1278,10 @@ export function answerAsk(parse: AskParse, data: AskData, opts: AskOptions): Ask
     howAbsence: () => (opts.features?.absenceReport ? door(L.goTo(P('nav.absence')), page('absence', '/absence')) : 'notHeld'),
     howSubmit: () => door(L.howSubmit(P('nav.assignments')), page('assignments', '/assignments')),
     howCheckin: me => (me
-      ? ok(L.goTo(P('nav.checkin')), [page('checkin', '/checkin'), page('concertTally', ASK_ROUTES.student(me.id))])
+      ? ok(L.goTo(P('nav.checkin')), [page('checkin', '/checkin'), page('concertTally', ASK_ROUTES.student(me.id, 'concerts'))])
       : door(L.goTo(P('nav.checkin')), page('checkin', '/checkin'))),
     howCalendar: me => (me
-      ? ok(L.howCalendar(P('nav.mySchedule')), [page('mySchedule', ASK_ROUTES.student(me.id)), page('calendar', '/calendar')])
+      ? ok(L.howCalendar(P('nav.mySchedule')), [page('mySchedule', ASK_ROUTES.student(me.id, 'more')), page('calendar', '/calendar')])
       : door(L.howCalendar(P('nav.calendar')), page('calendar', '/calendar'))),
     howCopy: () => door(L.goTo(P('nav.copies')), page('copies', '/copies')),
     howAlerts: () => door(L.howAlerts(P('nav.startHere')), page('start', '/start')),

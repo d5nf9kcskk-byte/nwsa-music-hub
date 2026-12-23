@@ -958,7 +958,7 @@ check('the sweep really ran', SWEEP.length === ASK_ANSWERS.length * WHENS.length
   for (const r of [q('required'), q('howCheckin')]) {
     const got = ask(r, ['ada']);
     const tally = got.cards.find(c => c.kind === 'page' && c.id === 'concertTally');
-    check(`12. ${r.intent}: the count is a link to the student's own page`, tally?.route === '/student/ada');
+    check(`12. ${r.intent}: the count is a link to the fold it is in on the student's own page`, tally?.route === '/student/ada#concerts');
     check(`12. ${r.intent}: with nobody saved there is no such link`, !cardsOf(ask(r, [])).includes('page:concertTally'));
   }
   const code = read('src/shared/ask/answer.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');

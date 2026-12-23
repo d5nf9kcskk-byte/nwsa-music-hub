@@ -1,54 +1,93 @@
-import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { MapPin } from 'lucide-react';
-import type { CalendarEvent } from '../../director/types';
-import { todayStr, formatTimeRange } from '../../director/utils';
-import { t, tType, useLang } from '../../shared/i18n';
-import './nowNext.css';
+import type { Ensemble } from '../../director/types';
+import { formatTime, formatTimeRange } from '../../director/utils';
+import { clockToMinutes } from '../../shared/eventPerformers';
+import { fmtShortDate } from '../../shared/dates';
+import { formPath } from '../../shared/formLink';
+import { callOf, nowNext, type NowItem } from '../../shared/nowNext';
+import { formatClock24, type BookedSlot } from '../../shared/signupBooking';
+import type { StudentDay } from '../../shared/studentDay';
+import { t, useLang } from '../../shared/i18n';
+import { eventLabel } from '../eventLabel';
+import { usePastDimming } from './usePastDimming';
+import '../quietPublic.css';
 
 /**
- * Now/Next banner (#8): "where am I supposed to be right now?" answered in one
- * pinned card. Recomputes every 30s so "starts in 12 min" stays honest.
+ * The Now and next card (#8, #quiet-pages): "where am I supposed to be right
+ * now?" in one place, on Home and at the top of a student's page. What it
+ * picks is `src/shared/nowNext.ts`. It follows the org's clock and looks again
+ * every 30 seconds; the bar takes its new length at once, with no motion.
+ *
+ * With `heading` (Home) it always says something. Without one (the student's
+ * page, where Today follows) it draws nothing when there is nothing ahead.
  */
-export function NowNext({ items }: { items: { event: CalendarEvent }[] }) {
+export function NowNext({ day, slots, ensembleMap, heading }: {
+  day: Pick<StudentDay, 'events' | 'lessons'>;
+  slots: BookedSlot[];
+  ensembleMap: Record<string, Ensemble>;
+  heading?: ReactNode;
+}) {
   useLang();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick(x => x + 1), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  const { today, nowHM, isPast } = usePastDimming();
+  const minute = clockToMinutes(nowHM) ?? 0;
+  const { now, done, untimed, next } = nowNext(day, slots, today, minute);
+  // Home's red strip covers cancelled events. It cannot see a lesson.
+  const off = heading ? day.lessons.filter(l => l.status === 'Cancelled' && l.date === today && !isPast({ ...l, date: today })) : [];
+  const nothing = !now && !next && untimed.length === 0;
+  if (nothing && !heading) return null;
 
-  const today = todayStr();
-  const now = new Date();
-  const nowHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-  const todays = items
-    .filter(x => x.event.date === today && x.event.status !== 'Cancelled' && x.event.startTime)
-    .sort((a, b) => (a.event.startTime ?? '').localeCompare(b.event.startTime ?? ''));
-
-  const current = todays.find(x => (x.event.startTime ?? '') <= nowHM && nowHM < (x.event.endTime ?? '23:59'));
-  const next = todays.find(x => (x.event.startTime ?? '') > nowHM);
-  const pick = current ?? next;
-  if (!pick) return null;
-
-  const e = pick.event;
-  const minsUntil = (() => {
-    if (current) return null;
-    const [h, m] = (e.startTime ?? '0:0').split(':').map(Number);
-    return h * 60 + m - (now.getHours() * 60 + now.getMinutes());
-  })();
+  const row = (item: NowItem, tag: string, current = false) => {
+    const { event: mine, lesson, slot } = item;
+    const e = mine?.event;
+    const call = mine && callOf(mine);
+    const until = item.date === today && item.at !== undefined ? item.at - minute : 0;
+    const place = e?.location ?? lesson?.location;
+    return (
+      <Link
+        key={slot?.booking.id ?? e?.id ?? lesson!.id}
+        to={e ? `/event/${e.id}` : lesson ? `/student/${lesson.studentId}${item.date > today ? '#lessons' : ''}` : formPath(slot!.form.id)}
+        className={`pub-now-row ${current ? 'now' : ''}`}
+      >
+        <span className="pub-nownext-tag">{tag}</span>
+        <span className="pub-now-body">
+          <strong>{e ? eventLabel(mine.exp.ensembleIds.length ? { ...e, ensembleIds: mine.exp.ensembleIds } : e, ensembleMap) : lesson ? lessonName(lesson.instrument) : slot!.form.title}</strong>
+          {item.date !== today && <> · {fmtShortDate(item.date)}</>}
+          {call !== undefined && <> · {t('card.call')} {formatTime(formatClock24(call))}</>}
+          {' · '}
+          {slot ? formatTimeRange(formatClock24(slot.def!.startMin), formatClock24(slot.def!.endMin))
+            : e ? (e.startTime ? formatTimeRange(e.startTime, e.endTime) : t(e.type === 'Event' ? 'card.allDay' : 'card.timeTba'))
+              : formatTimeRange(lesson!.startTime, lesson!.endTime)}
+          {place && <> · <MapPin size={12} style={{ verticalAlign: '-1px' }} aria-hidden="true" /> {place}</>}
+          {mine?.exp.attendanceOnly && <> · {t('card.attendanceRequired')}</>}
+          {e?.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
+          {until > 0 && until <= 90 && (
+            <em className="pub-now-count"> · {t(call !== undefined ? 'now.callIn' : 'now.startsIn', { mins: until })}</em>
+          )}
+        </span>
+        {current && done !== undefined && <progress className="pub-now-bar" value={done} aria-hidden="true" />}
+      </Link>
+    );
+  };
 
   return (
-    <Link to={`/event/${e.id}`} className={`pub-nownext ${current ? 'now' : ''}`}>
-      <span className="pub-nownext-tag">{current ? t('now.now') : t('now.next')}</span>
-      <span className="pub-nownext-body">
-        <strong>{e.title || tType(e.type)}</strong>
-        {' · '}{formatTimeRange(e.startTime, e.endTime)}
-        {e.location && <> · <MapPin size={12} style={{ verticalAlign: '-1px' }} /> {e.location}</>}
-        {minsUntil !== null && minsUntil > 0 && minsUntil <= 90 && (
-          <em className="pub-nownext-count"> — {t('now.startsIn', { mins: minsUntil })}</em>
-        )}
-      </span>
-    </Link>
+    <section className="pub-card pub-now">
+      {heading}
+      {now && row(now, t('now.now'), true)}
+      {untimed.map(i => row(i, t('cal.today')))}
+      {next && row(next, t('now.next'))}
+      {off.map(l => (
+        <div key={l.id} className="pub-now-row">
+          <span className="pub-cancelled-tag">{t('card.cancelled')}</span>
+          <span className="pub-now-body"><strong>{lessonName(l.instrument)}</strong> · {formatTimeRange(l.startTime, l.endTime)}</span>
+        </div>
+      ))}
+      {nothing && <p className="pub-now-row">{t('cal.noUpcomingMine')}</p>}
+    </section>
   );
+}
+
+function lessonName(instrument?: string): string {
+  return instrument ? t('sched.lessonWithInstrument', { instrument }) : t('sched.lesson');
 }

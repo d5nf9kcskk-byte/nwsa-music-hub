@@ -78,8 +78,8 @@ const STUDENT_QA: QA[] = [
     q: 'I have to miss a rehearsal — what do I do?',
     a: (
       <>
-        Open <Link to="/lookup">{LABELS.mySchedule}</Link> and use{' '}
-        <strong>“{LABELS.plannedAbsence}”</strong>. Your director sees it right on the
+        Open <Link to="/lookup">{LABELS.mySchedule}</Link>, tap <strong>More</strong>{' '}
+        at the bottom, and use <strong>“{LABELS.plannedAbsence}”</strong>. Your director sees it right on the
         roll screen for that day, so you don’t get marked as a no-show.
       </>
     ),
@@ -88,8 +88,9 @@ const STUDENT_QA: QA[] = [
     q: 'Can I get the schedule on my phone’s calendar?',
     a: (
       <>
-        Yes — open the <Link to="/calendar">{LABELS.calendar}</Link> (or your own
-        schedule page) and tap <strong>Subscribe</strong>. Your phone’s calendar app
+        Yes — open the <Link to="/calendar">{LABELS.calendar}</Link> (or{' '}
+        <strong>More</strong> on your own schedule page) and tap{' '}
+        <strong>Subscribe</strong>. Your phone’s calendar app
         stays up to date automatically.
       </>
     ),
@@ -159,8 +160,9 @@ const PARENT_QA: QA[] = [
     q: 'My student will be absent — who do I tell?',
     a: (
       <>
-        Use <strong>“{LABELS.plannedAbsence}”</strong> on your student’s schedule page
-        (start at <Link to="/lookup">{LABELS.mySchedule}</Link>). The director sees it
+        Use <strong>“{LABELS.plannedAbsence}”</strong>, under <strong>More</strong> on
+        your student’s schedule page (start at{' '}
+        <Link to="/lookup">{LABELS.mySchedule}</Link>). The director sees it
         when taking roll.
       </>
     ),
@@ -180,8 +182,8 @@ const PARENT_QA: QA[] = [
     a: (
       <>
         Yes — tap <strong>Subscribe</strong> on the{' '}
-        <Link to="/calendar">{LABELS.calendar}</Link> page (or on your student’s
-        schedule page for just their events).
+        <Link to="/calendar">{LABELS.calendar}</Link> page (or under{' '}
+        <strong>More</strong> on your student’s schedule page for just their events).
       </>
     ),
   },

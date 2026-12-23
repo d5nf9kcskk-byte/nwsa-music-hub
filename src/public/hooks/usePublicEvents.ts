@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../director/firebase';
-import { useEvents, normalizeEvent, type EventFilter } from '../../director/hooks/useEvents';
+import { normalizeEvent, type EventFilter } from '../../director/hooks/useEvents';
+import { FIXTURES_ON, FIXTURE_EVENTS } from '../../director/hooks/fixtures';
+import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { addDays, todayStr } from '../../director/utils';
 import type { CalendarEvent } from '../../director/types';
 import { missingSlices, monthRange, widen, type DateRange } from './eventWindow';
@@ -31,13 +33,45 @@ export const WINDOW_AHEAD_DAYS = 45;
 
 const SPARSE_FILTER: EventFilter = { types: ['Concert', 'Event'] };
 
+/**
+ * One of the two lists, live. `known` is false while all there is to go by is an
+ * empty answer the server did not give: with no signal Firestore hands over an
+ * empty list and calls it loaded, and nobody may be told "nothing is coming up"
+ * from that. Each list reports its own failure, so one that loads does not
+ * take the other's error strip away.
+ */
+function useEventList(filter: EventFilter, source: string) {
+  const [list, setList] = useState<{ events: CalendarEvent[]; loading: boolean; known: boolean }>(() => ({
+    events: !db && FIXTURES_ON ? FIXTURE_EVENTS.map(normalizeEvent) : [], loading: !!db, known: !db,
+  }));
+  useEffect(() => {
+    if (!db) return;
+    const col = collection(db, 'events');
+    const q = 'types' in filter
+      ? query(col, where('type', 'in', filter.types))
+      : query(col, where('date', '>=', filter.from), where('date', '<=', filter.to));
+    let first = true;
+    // Firestore says "the server agrees" only to a listener that asks for it.
+    const stop = onSnapshot(q, { includeMetadataChanges: true }, snap => {
+      const same = !first && snap.docChanges().length === 0;
+      first = false;
+      const events = same ? undefined : snap.docs.map(d => normalizeEvent({ id: d.id, ...d.data() } as CalendarEvent));
+      setList(prev => ({ events: events ?? prev.events, loading: false, known: prev.known || !snap.empty || !snap.metadata.fromCache }));
+      noteLoadOk(source);
+    }, () => { noteLoadError(source); setList(prev => ({ ...prev, loading: false })); });
+    // The strip about this list goes when the page that wanted it does.
+    return () => { stop(); noteLoadOk(source); };
+  }, [filter, source]);
+  return list;
+}
+
 export function usePublicEvents() {
   const [liveWindow] = useState<DateRange>(() => ({
     from: addDays(todayStr(), -WINDOW_BACK_DAYS),
     to: addDays(todayStr(), WINDOW_AHEAD_DAYS),
   }));
-  const { events: windowed, loading } = useEvents(liveWindow);
-  const { events: sparse } = useEvents(SPARSE_FILTER);
+  const { events: windowed, loading, known: daysKnown } = useEventList(liveWindow, 'publicDays');
+  const { events: sparse, loading: concertsLoading, known: concertsKnown } = useEventList(SPARSE_FILTER, 'publicConcerts');
 
   // Date slices pulled on demand, plus the bounds they cover. The ref is the
   // watermark so a repeated request (re-render, swipe back and forth) is free.
@@ -79,5 +113,5 @@ export function usePublicEvents() {
     return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
   }, [extra, sparse, windowed]);
 
-  return { events, loading, ensureMonth };
+  return { events, loading, concertsLoading, known: daysKnown && concertsKnown, ensureMonth };
 }

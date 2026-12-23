@@ -46,6 +46,10 @@ Both fixed here; the rules that keep them fixed:
   `RESOURCES` have never drifted. Everything typed out twice has. When a row
   legitimately needs a different skin per surface, that is a prop on ONE
   component (`<AppVersionRow rail />`), never a second copy.
+- **The public menu's groups are ONE component too**, `NavGroup` in
+  `PublicLayout.tsx` (Dec 2026, #quiet-pages): Ensembles, Classes, College,
+  Resources and Help open the same way on the drawer and the rail. Resources
+  says what is inside it while it is closed.
 - **The director's Ensembles / Classes / College accordions are ONE component**
   — `src/director/DirNavGroup.tsx`, rendered by the rail and the drawer over
   the single `groupAccordions` spec in `DirectorApp.tsx`. Written twice, they
@@ -194,11 +198,11 @@ so every section was bare text on the season's bats. Rules for every screen:
   (`PublicSchedule.tsx`, iPhone check 2026-10-27; announcements moved first
   2026-12-19, #announcements-first). On a real student it started five
   screens down, under the concert-count form, the subscribe/absence buttons
-  and every announcement printed in full. Order now: the student's name,
-  announcements (urgent first, `collapseAfter={2}`, as Home), check-in,
-  forms owed, Now/Next, Today, subscribe/absence, practice, times,
-  assignments, concert count, the full schedule. Keep the day above the
-  tools.
+  and every announcement printed in full. Order now (#quiet-pages): the
+  student's name, announcements (urgent first, `collapseAfter={2}`, as Home),
+  check-in, forms owed, Now/Next, Today, changes ahead, booked times, then the
+  folds: Lessons, Assignments, Practice and parts, Coming up, Concert count,
+  More (report an absence, subscribe). Keep the day above the tools.
 - **Announcements come first on every first screen** (#announcements-first;
   Grant, 2026-12-19: "announcements should show up at the very top of the
   page for every single person in the organization"). Staff Today, the
@@ -275,7 +279,7 @@ These change the school site and AISO alike, on purpose.
   cause (`signOutMessage()`); a kept copy only when removing it was tried and
   failed.
 - **Today and now on the public calendar and a student's schedule** come from
-  `orgClock(ORG.timezone)` (`usePastDimming()` in `NowLine.tsx`) everywhere on
+  `orgClock(ORG.timezone)` (`usePastDimming()`) everywhere on
   those pages, never the device clock.
 - **A print window that is blocked says so** (`print.blocked`) on every build,
   and never prints the screen behind it.

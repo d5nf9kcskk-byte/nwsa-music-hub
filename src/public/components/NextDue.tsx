@@ -1,10 +1,11 @@
+import { Link } from 'react-router';
 import { ClipboardList } from 'lucide-react';
 import type { Assignment } from '../../director/types';
 import { t, useLang } from '../../shared/i18n';
 import { fmtShortDate } from '../../shared/dates';
 import './nowNext.css';
 
-/** Anchor on the "Your assignments" heading this line points at. */
+/** The "Your assignments" fold this line points at, and opens. */
 export const ASSIGNMENTS_ANCHOR = 'your-assignments';
 
 /**
@@ -29,7 +30,7 @@ export function NextDue({ items, today }: { items: Pick<Assignment, 'id' | 'titl
   const when = first.dueDate === today ? t('cal.today') : fmtShortDate(first.dueDate);
 
   return (
-    <a href={`#${ASSIGNMENTS_ANCHOR}`} className="pub-nextdue">
+    <Link to={{ hash: ASSIGNMENTS_ANCHOR }} className="pub-nextdue">
       <span className="pub-nextdue-tag">
         <ClipboardList size={13} aria-hidden="true" /> {t('sched.nextDue')}
       </span>
@@ -38,6 +39,6 @@ export function NextDue({ items, today }: { items: Pick<Assignment, 'id' | 'titl
         {' · '}{when}
         {more > 0 && <em className="pub-nextdue-more"> {t('sched.nextDueMore', { n: more })}</em>}
       </span>
-    </a>
+    </Link>
   );
 }

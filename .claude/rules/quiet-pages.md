@@ -12,6 +12,14 @@ paths:
   - "src/director/schedule-changes/**"
   - "src/director/grades/**"
   - "src/director/signups/**"
+  - "src/public/quietPublic.css"
+  - "src/public/PublicHome.tsx"
+  - "src/public/PublicSchedule.tsx"
+  - "src/public/PublicLayout.tsx"
+  - "src/public/components/PubFold.tsx"
+  - "src/public/components/HomeNow.tsx"
+  - "src/public/components/NowNext.tsx"
+  - "src/shared/nowNext.ts"
   - "scripts/quiet-pages.selfcheck.mjs"
 ---
 
@@ -83,7 +91,8 @@ A page gets loud one button and one paragraph at a time. So:
   (teacher, classroom, assistant, chaperone) has one line under its tabs that
   says what it covers (`.dir-scope`).
 - **Personnel builds keep their own.** AISO still has the banner and the plain
-  hint line. `quietPages()` in `vite.config.ts` empties `quiet.css` there, and
+  hint line. `quietPages()` in `vite.config.ts` empties `quiet.css` and
+  `quietPublic.css` there, and
   a shared screen gates the change with `__ORG_PERSONNEL__`. Never put these
   styles in `director.css`, `dirShell.css`, `uiUpdates.css` or
   `hub2Staff.css`: the reader ships those files.
@@ -92,6 +101,36 @@ A page gets loud one button and one paragraph at a time. So:
   between its header and `<main>` needs a grid row of its own, or it takes row
   1 and pushes the header down. Look at the small shells at 1280, not only on
   a phone.
+
+## The public side
+
+- **Home**: announcements, Ask, the alert strips and forms owed, then one card
+  per saved student with what is on now and next (`HomeNow`), or today's list
+  when nobody is saved; always the next concert; then the folds Coming up,
+  Ensembles and classes, More. When no card has anything to say (the record is
+  gone, not Active, or did not load), today's list is back in the open.
+- **The card reads one student and their own pull-outs** (`useOneStudent`),
+  never the roster, and answers through `studentDay()` and `nowNext()`
+  (`src/shared/nowNext.ts`), as the student's own page does. A lesson or
+  booked time wins over a rehearsal it overlaps, whichever starts first, and the
+  rest of that rehearsal is next. A booked master class time is an item of its
+  own, with the class's name and room. An event with no end time is on until
+  something else starts, and not again after that.
+- **"None posted" and "nothing coming up" are said only from a list the server
+  confirmed** (`known` in `usePublicEvents`). With no signal Firestore hands over
+  an empty list and calls it loaded; Home says it could not load instead.
+- **`PubFold` is the public fold**, a `<details>` like the staff's. `says` is
+  the first thing inside. A link to `#id` opens it: Next due, Ask
+  (`ASK_ROUTES.student(id, fold)`) and the check-in page use that, so renaming
+  an id means changing them. Coming back finds each fold as the person left
+  it, open or closed, until the Hub is closed.
+- **Never inside one:** the list above, plus future changes to a student's own
+  schedule (`sched.changes`) and the times they booked. A fold with nothing in
+  it is not drawn.
+- **AISO draws the same `PublicHome` and `PublicLayout`** in its own order,
+  with nothing folded. `quietPublic.css` is empty there, so new public styles
+  go in it and never in `public.css`, `hub2Public.css`, `pubShell.css` or
+  `nowNext.css`.
 
 `scripts/quiet-pages.selfcheck.mjs` pins the parts and what each screen may not
 bring back. It reads source text, so it cannot see a crowded page: count the

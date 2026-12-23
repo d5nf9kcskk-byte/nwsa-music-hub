@@ -791,6 +791,10 @@ runs:
       run: node src/shared/studentDay.selfcheck.ts
       shell: bash
 
+    - name: Check now and next
+      run: node src/shared/nowNext.selfcheck.ts
+      shell: bash
+
     # Each listed person is tied to their own Google account (#google-binding).
     # The server step that records it, the fresh account it makes, and the
     # Directors rules that let no browser write the record. It reads
