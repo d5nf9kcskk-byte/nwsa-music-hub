@@ -107,17 +107,22 @@ A page gets loud one button and one paragraph at a time. So:
 - **Home**: announcements, Ask, the alert strips and forms owed, then one card
   per saved student with what is on now and next (`HomeNow`), or today's list
   when nobody is saved; always the next concert; then the folds Coming up,
-  Ensembles and classes, More. With one saved student whose record is gone,
-  today's list comes back in the card's place.
+  Ensembles and classes, More. When no card has anything to say (the record is
+  gone, not Active, or did not load), today's list is back in the open.
 - **The card reads one student and their own pull-outs** (`useOneStudent`),
   never the roster, and answers through `studentDay()` and `nowNext()`
-  (`src/shared/nowNext.ts`), as the student's own page does. A lesson inside a
-  rehearsal wins. An event with no end time is on until something else starts.
+  (`src/shared/nowNext.ts`), as the student's own page does. A lesson or
+  booked time wins over a rehearsal it overlaps, whichever starts first, and the
+  rest of that rehearsal is next. An event with no end time is on until
+  something else starts, and not again after that.
+- **"None posted" and "nothing coming up" are said only from a list the server
+  confirmed** (`known` in `usePublicEvents`). With no signal Firestore hands over
+  an empty list and calls it loaded; Home says it could not load instead.
 - **`PubFold` is the public fold**, a `<details>` like the staff's. `says` is
   the first thing inside. A link to `#id` opens it: Next due, Ask
   (`ASK_ROUTES.student(id, fold)`) and the check-in page use that, so renaming
-  an id means changing them. One a person opened is open again when they come
-  back, until the Hub is closed.
+  an id means changing them. Coming back finds each fold as the person left
+  it, open or closed, until the Hub is closed.
 - **Never inside one:** the list above, plus future changes to a student's own
   schedule (`sched.changes`) and the times they booked. A fold with nothing in
   it is not drawn.
