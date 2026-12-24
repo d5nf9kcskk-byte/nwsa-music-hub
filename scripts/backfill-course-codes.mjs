@@ -15,8 +15,7 @@
  * `ORG.terms`, which is the MDCPS calendar — an MDC course's fall ends Dec 11
  * rather than Dec 19 — and derived the CURRENT term at that, so all sixteen
  * classes printed the same string. It cannot come from the group's own
- * meetings either: `collegeClassEventDocs()` generates every college class
- * across the whole year with no term filter.
+ * meetings either: those are generated from the term.
  *
  * It exists as its own script rather than "just re-run seed-college" because
  * that seed rewrites every class SESSION event with `set()` and no merge: a

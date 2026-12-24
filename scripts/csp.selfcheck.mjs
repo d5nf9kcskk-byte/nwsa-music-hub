@@ -310,7 +310,7 @@ if (standaloneShipped) {
 // there) and two panels a personnel org has no server for (phone alerts,
 // the private "My calendar" link) were folded out too.
 if (personnelShipped) {
-  const SCHOOL = /new world|fillmore|freedom tower|@mdc\.edu|mymdc|gilman|mounger|gasior|fleischman|epstein|cambage|cowler|marcano|juan pe(n|ñ)a/i;
+  const SCHOOL = /new world|fillmore|freedom tower|@mdc\.edu|mymdc|gilman|mounger|gasior|fleischman|epstein|camb(age|idge)|cowler|marcano|juan pe(n|ñ)a/i;
   // Case-sensitive on purpose: lowercase nwsa and mdcps are code names
   // (storage keys, cache names, campus ids), not words anyone reads.
   const SCHOOL_WORDS = /MDCPS|Miami Dade|NWSA/;
