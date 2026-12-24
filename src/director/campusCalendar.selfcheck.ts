@@ -250,10 +250,27 @@ assert(generated.length > 0 && generated.every(isCollegeSessionDay),
   'every generated college meeting is on a day the college is in session');
 eq(generated.filter(d => d > '2027-04-30').length, 0, 'nothing is generated after April 30, 2027');
 eq(generated.filter(d => d === '2027-03-04').length, 0, 'nothing is generated on March 4, 2027');
-eq(collegeClassEventDocs().filter(d => d.data.date === '2027-03-29').length, 9,
-  'the nine Monday classes are generated on March 29, 2027');
+eq(collegeClassEventDocs().filter(d => d.data.date === '2027-03-29').length, 7,
+  'the seven Monday classes of the spring are generated on March 29, 2027');
 eq(collegeClassEventDocs().filter(d => d.data.date === '2027-04-30').length, 1,
   'the one Friday class (Opera Workshop) meets on April 30, 2027');
+
+// Each class is generated only in the semester it runs. The spring once held
+// the fall's sixteen classes again, because nothing read `term`.
+const perClass = (from: string, to: string) => {
+  const n = new Map<string, number>();
+  for (const { data } of collegeClassEventDocs())
+    if (data.date >= from && data.date <= to) n.set(data.title!, (n.get(data.title!) ?? 0) + 1);
+  return n;
+};
+const fall = perClass('2026-08-24', '2026-12-31');
+const spring = perClass('2027-01-01', '2027-04-30');
+eq([fall.size, spring.size].join(), '16,17', 'sixteen classes run in fall 2026 and seventeen in spring 2027');
+eq([...spring.keys()].filter(t => fall.has(t)).sort().join(), 'College Forum,Opera Workshop / Theater',
+  'only Opera Workshop and College Forum run in both semesters');
+// 14 Mondays, 16 Tuesdays, 16 Wednesdays, 15 Thursdays and 16 Fridays.
+eq([spring.get('Class Piano 2'), spring.get('Music Theory 2'), spring.get('College Forum'), spring.get('Opera Workshop / Theater')].join(),
+  '30,31,16,46', 'spring meetings per class: Mon/Wed 30, Tue/Thu 31, Wed 16, Mon/Wed/Fri 46');
 
 // Thrown, not process.exit()'d: this file is compiled by tsconfig.app.json,
 // which has no node types, and every other self-check under src/ fails the

@@ -2,7 +2,7 @@
  * College calendar session generation — no Firebase. Shared by the in-app
  * seed (seedCollege.ts) and the admin script (scripts/seed-college.mjs).
  */
-import { COLLEGE_CLASSES, COLLEGE_ENSEMBLES, COLLEGE_TERM } from './collegeClasses.ts';
+import { COLLEGE_CLASSES, COLLEGE_ENSEMBLES, COLLEGE_TERM, SPRING_TERM } from './collegeClasses.ts';
 import type { CollegeClassSpec } from './collegeClasses.ts';
 import { MDC_NO_SCHOOL, MDC_YEAR } from '../shared/academicCalendars.ts';
 
@@ -33,6 +33,14 @@ export function isCollegeSessionDay(dateStr: string): boolean {
   if (dateStr >= '2027-03-22' && dateStr <= '2027-03-28') return false;
   if (dateStr > MDC_YEAR.to) return false;
   return true;
+}
+
+/** Does this class meet on this date: the college is in session, and it is a
+ *  semester the class's own `term` names. The one test for the generator and
+ *  for scripts/prune-college-sessions.mjs. */
+export function classMeetsOn(cls: CollegeClassSpec, dateStr: string): boolean {
+  return isCollegeSessionDay(dateStr)
+    && (cls.term ?? COLLEGE_TERM).includes(dateStr < '2027-01-01' ? COLLEGE_TERM : SPRING_TERM);
 }
 
 // The generators walk MDC's own year, first day of fall to last day of spring.
@@ -81,9 +89,8 @@ export function collegeClassEventDocs(): { id: string; data: CollegeSeedEventDat
     const dow = d.getUTCDay();
     if (dow === 0 || dow === 6) continue;
     const dateStr = d.toISOString().slice(0, 10);
-    if (!isCollegeSessionDay(dateStr)) continue;
     for (const cls of COLLEGE_CLASSES) {
-      if (!cls.days.includes(dow)) continue;
+      if (!cls.days.includes(dow) || !classMeetsOn(cls, dateStr)) continue;
       docs.push(collegeClassSession(cls, dateStr));
     }
   }

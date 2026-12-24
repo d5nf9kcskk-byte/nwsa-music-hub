@@ -1,8 +1,8 @@
 name: Prune College Sessions
 
 # Removes generated college class meetings and College Chamber Orchestra
-# rehearsals that sit on days Miami Dade College holds no classes
-# (#college-hs-calendar-deps). The code once ended the college's spring term
+# rehearsals that sit on days Miami Dade College holds no classes, or in a
+# semester the class does not run (#college-hs-calendar-deps). The code once ended the college's spring term
 # on the high school's last day (June 3, 2027) instead of April 30, and left
 # March 4 (MDC's Employee Retreat) as a class day, so the generators wrote
 # meetings on all of those days. Everything the tool does and refuses is

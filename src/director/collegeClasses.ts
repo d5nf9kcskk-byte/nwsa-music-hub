@@ -1,5 +1,6 @@
 /**
- * NWSA college / dual-enrollment music classes (Fall 2026 schedule).
+ * NWSA college / dual-enrollment music classes, Fall 2026 and Spring 2027
+ * (the music department's printed schedule for each semester).
  * ONE list for group creation and calendar seeding. Teacher names ride on
  * `conductorName` so the class page shows who teaches even when that person
  * has no Hub login. Basic Conducting is intentionally omitted (not offered).
@@ -17,20 +18,23 @@ export interface CollegeClassSpec {
   order: number;
   /** Instructor — stored as conductorName on the group. */
   teacher: string;
-  /** Overrides COLLEGE_TERM for a course that does not run this semester. */
+  /** Overrides COLLEGE_TERM: SPRING_TERM for a spring course, BOTH_TERMS for
+   *  one that runs all year. Decides which semester its meetings are in. */
   term?: string;
 }
 
 /**
- * The semester this list describes, stored on each group as `Ensemble.term`.
+ * The semester a class runs unless its spec says otherwise, stored on each
+ * group as `Ensemble.term`.
  *
  * It has to be SAID rather than worked out. `ORG.terms` is the MDCPS calendar
  * (its term ids carry the district's grading periods), while these courses run
- * on MDC's — and `collegeClassEventDocs()` generates every class across the
- * whole year with no term filter, so every one of them has meetings in both
- * semesters and no derivation could tell a fall course from a spring one.
+ * on MDC's. `collegeClassEventDocs()` reads it too: a class is generated only
+ * in a semester its term names.
  */
 export const COLLEGE_TERM = 'Fall 2026';
+export const SPRING_TERM = 'Spring 2027';
+export const BOTH_TERMS = `${COLLEGE_TERM} and ${SPRING_TERM}`;
 
 // A personnel build (an adult orchestra, not a school) ships none of the
 // school's people. `typeof` because scripts and self-checks load this file
@@ -47,11 +51,11 @@ export const COLLEGE_CLASSES: CollegeClassSpec[] = ADULT ? [] : [
     room: 'Room 4214', start: '09:00', end: '09:50', days: [1, 3], order: 62, teacher: 'Ron Cowler' },
   { id: 'class-college-sightsing-1', title: 'Sight Singing & Ear Training 1', courseCode: 'MUT 1241',
     room: 'Room 4204', start: '09:00', end: '09:50', days: [1, 3], order: 63, teacher: 'Susan Epstein' },
-  { id: 'class-college-opera-workshop', title: 'Opera Workshop / Theater', courseCode: 'MUO 1501 / MUO 3652',
+  { id: 'class-college-opera-workshop', title: 'Opera Workshop / Theater', courseCode: 'MUO 1501 / MUO 3652', term: BOTH_TERMS,
     room: 'Room 4302', start: '10:00', end: '12:00', days: [1, 3, 5], order: 64, teacher: 'Sarah Cambage' },
   { id: 'class-college-string-pedagogy', title: 'String Pedagogy', courseCode: 'MVS 4640',
     room: 'Room 4309', start: '10:30', end: '11:45', days: [1, 3], order: 65, teacher: 'Grant Gilman' },
-  { id: 'class-college-forum', title: 'College Forum',
+  { id: 'class-college-forum', title: 'College Forum', term: BOTH_TERMS,
     room: 'Room 4204', start: '12:00', end: '13:00', days: [3], order: 66, teacher: 'Sarah Cambage' },
   { id: 'class-college-opera-history', title: 'History and Literature of the Opera', courseCode: 'MUL 4662',
     room: 'Room 4309', start: '13:00', end: '14:15', days: [1, 3], order: 67, teacher: 'Richard Fleischman' },
@@ -71,6 +75,38 @@ export const COLLEGE_CLASSES: CollegeClassSpec[] = ADULT ? [] : [
     room: 'Room 4210', start: '11:15', end: '12:05', days: [2, 4], order: 74, teacher: 'Sarah Cambage' },
   { id: 'class-college-french-singers', title: 'French for Singers', courseCode: 'MUS 3225',
     room: 'Room 4210', start: '13:10', end: '14:25', days: [2, 4], order: 75, teacher: 'Sarah Cambage' },
+  // Spring 2027. University Orchestra and College Chamber Orchestra are on the
+  // printed schedule too; they are rehearsals of the ensembles, not classes.
+  { id: 'class-college-piano-2', title: 'Class Piano 2', courseCode: 'MVK 1112', term: SPRING_TERM,
+    room: 'Room 4214', start: '08:00', end: '08:50', days: [1, 3], order: 80, teacher: 'Ron Cowler' },
+  { id: 'class-college-sightsing-4', title: 'Sight Singing & Ear Training 4', courseCode: 'MUT 2247', term: SPRING_TERM,
+    room: 'Room 4204', start: '08:00', end: '08:50', days: [1, 3], order: 81, teacher: 'Susan Epstein' },
+  { id: 'class-college-piano-4', title: 'Class Piano 4', courseCode: 'MVK 2122', term: SPRING_TERM,
+    room: 'Room 4214', start: '09:00', end: '09:50', days: [1, 3], order: 82, teacher: 'Ron Cowler' },
+  { id: 'class-college-sightsing-2', title: 'Sight Singing & Ear Training 2', courseCode: 'MUT 1242', term: SPRING_TERM,
+    room: 'Room 4204', start: '09:00', end: '09:50', days: [1, 3], order: 83, teacher: 'Susan Epstein' },
+  { id: 'class-college-mozart', title: 'Music of Mozart', courseCode: 'MUL 4802', term: SPRING_TERM,
+    room: 'Room 4309', start: '13:00', end: '14:15', days: [1, 3], order: 84, teacher: 'Richard Fleischman' },
+  { id: 'class-college-symphonic-lit', title: 'Symphonic Literature', courseCode: 'MUL 4500', term: SPRING_TERM,
+    room: 'Room 4302', start: '14:30', end: '15:45', days: [1, 3], order: 85, teacher: 'Richard Fleischman' },
+  { id: 'class-college-arranging', title: 'Arranging', courseCode: 'MUT 3321', term: SPRING_TERM,
+    room: 'Room 4103', start: '08:00', end: '08:50', days: [2, 4], order: 86, teacher: 'Grant Gilman' },
+  { id: 'class-college-theory-2', title: 'Music Theory 2', courseCode: 'MUT 1112', term: SPRING_TERM,
+    room: 'Room 4204', start: '08:25', end: '09:40', days: [2, 4], order: 87, teacher: 'Jim Gasior' },
+  { id: 'class-college-theory-4', title: 'Music Theory 4', courseCode: 'MUT 2117', term: SPRING_TERM,
+    room: 'Room 4204', start: '09:50', end: '11:05', days: [2, 4], order: 88, teacher: 'Susan Epstein' },
+  { id: 'class-college-midi-2', title: 'MIDI Electronic Music 2', courseCode: 'MUM 2624C', term: SPRING_TERM,
+    room: 'Room 4214', start: '09:50', end: '10:40', days: [2, 4], order: 89, teacher: 'Albornoz' },
+  { id: 'class-college-survey-history-2', title: 'Survey Music History 2', courseCode: 'MUH 3212', term: SPRING_TERM,
+    room: 'Room 4309', start: '09:50', end: '11:05', days: [2, 4], order: 90, teacher: 'Grant Gilman' },
+  { id: 'class-college-diction-2', title: 'Diction / Singing 2', courseCode: 'MUS 1241', term: SPRING_TERM,
+    room: 'Room 4210', start: '11:15', end: '12:05', days: [2, 4], order: 91, teacher: 'Sarah Cambidge' },
+  { id: 'class-college-tonal-counterpoint', title: 'Tonal Counterpoint', courseCode: 'MUT 4421', term: SPRING_TERM,
+    room: 'Room 4204', start: '11:15', end: '12:30', days: [2, 4], order: 92, teacher: 'Susan Epstein' },
+  { id: 'class-college-german-singers', title: 'German for Singers', courseCode: 'MUS 4235', term: SPRING_TERM,
+    room: 'Room 4210', start: '13:10', end: '14:25', days: [2, 4], order: 93, teacher: 'Sarah Cambidge' },
+  { id: 'class-college-actors-workshop-1', title: 'Actors Workshop 1', courseCode: 'TPP 4920', term: SPRING_TERM,
+    room: 'Room 5904', start: '16:00', end: '17:15', days: [2, 4], order: 94, teacher: 'Randolph' },
 ];
 
 export interface CollegeEnsembleSpec {

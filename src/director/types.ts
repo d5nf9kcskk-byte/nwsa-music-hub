@@ -144,12 +144,11 @@ export interface Ensemble {
    * now", not "when does this course run", so every class printed the same
    * thing and a spring-only course read "Fall 2026" all autumn.
    *
-   * Nor can it be read off the group's own meetings: `collegeClassEventDocs()`
-   * generates every college class from 2026-08-24 to 2027-06-03 with no term
-   * filter, so all sixteen span both semesters and would answer identically.
-   * A fall course and a spring course differ only because somebody says so,
-   * which is what this field is. Absent = say nothing, which is right for
-   * every high-school ensemble.
+   * Nor is it read off the group's own meetings: those are generated FROM the
+   * term (`classMeetsOn()` in collegeSchedule.ts), so a fall course and a
+   * spring course differ only because somebody says so, which is what this
+   * field is. A course that runs all year says "Fall 2026 and Spring 2027".
+   * Absent = say nothing, which is right for every high-school ensemble.
    */
   term?: string;
   /** Assigned staff contact — synced from director assignments for the public site. */

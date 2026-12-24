@@ -3,14 +3,16 @@
  * prune-college-sessions.mjs
  *
  * Removes generated college meetings that sit on days Miami Dade College
- * holds no classes (#college-hs-calendar-deps). Run from the *Prune College
- * Sessions* workflow, or by hand.
+ * holds no classes, or in a semester the class does not run
+ * (#college-hs-calendar-deps). Run from the *Prune College Sessions*
+ * workflow, or by hand.
  *
  * WHY. Until 2026-11-12 the code ended the college's spring term on June 3,
  * 2027 (the high school's last day) and left March 4 (MDC's Employee
  * Retreat) as a class day. The real term ends April 30. The generators wrote
  * college classes and College Chamber Orchestra rehearsals on all of those
  * days. Fixing the generator does not remove what it already wrote.
+ * Until 2026-12-24 it also wrote every fall class into the spring.
  *
  * PREVIEW BY DEFAULT. With no flags it reads the public calendar and prints
  * what it would remove. It deletes only with `--apply` AND the service
@@ -29,7 +31,8 @@
  *     for a class in COLLEGE_CLASSES, or the College Chamber Orchestra's
  *     `reh-<date>-college-chamber-orchestra-1430`;
  *   - every group on it is a college group (COLLEGE_GROUP_IDS);
- *   - its date is not a college session day (`isCollegeSessionDay`);
+ *   - its date is not a college session day (`isCollegeSessionDay`), or it
+ *     is in a semester that class does not run (`classMeetsOn`);
  *   - its date is inside the 2026-2027 window the generators cover.
  *
  * WHAT IT REFUSES. A meeting that matches but that a person has touched is a
@@ -69,7 +72,7 @@ import { fileURLToPath } from 'node:url';
 import { APPLY, DEFAULT_PROJECT, UPDATE_TIME, connect, projectMismatch } from './lib/hubTool.mjs';
 import { COLLEGE_CLASSES, COLLEGE_ENSEMBLES, COLLEGE_GROUP_IDS } from '../src/director/collegeClasses.ts';
 import {
-  isCollegeSessionDay, collegeClassSession, collegeClassEventDocs, collegeChamberRehearsalPatches,
+  isCollegeSessionDay, classMeetsOn, collegeClassSession, collegeClassEventDocs, collegeChamberRehearsalPatches,
   absorbedEventIds, missingCollegeDocs,
 } from '../src/director/collegeSchedule.ts';
 
@@ -96,7 +99,7 @@ function generated(id) {
     const session = collegeClassSession(cls, date);
     if (session.id !== id) return null; // the clock in the id must be the class's own
     return {
-      date, title: cls.title,
+      date, title: cls.title, meetsOn: d => classMeetsOn(cls, d),
       allowed: Object.fromEntries(Object.entries(session.data).map(([k, v]) => [k, [v]])),
     };
   }
@@ -105,7 +108,7 @@ function generated(id) {
   const ens = COLLEGE_ENSEMBLES.find(e => e.id === groupId && 'meetingDays' in e);
   if (!ens || clock !== ens.defaultStartTime.replace(':', '') || !ens.meetingDays.includes(weekday(date))) return null;
   return {
-    date, title: `${ens.name} (rehearsal)`,
+    date, title: `${ens.name} (rehearsal)`, meetsOn: isCollegeSessionDay,
     allowed: {
       type: ['Rehearsal'], ensembleIds: [[ens.id]], date: [date],
       startTime: [ens.defaultStartTime], endTime: [ens.defaultEndTime], status: ['Scheduled'],
@@ -168,7 +171,7 @@ export function planPrune(events, { overrideEventIds = new Set(), today }) {
     if (!Array.isArray(ids) || ids.length === 0 || !ids.every(id => COLLEGE_GROUP_IDS.has(id))) continue;
     const date = typeof e.date === 'string' ? e.date : gen.date;
     if (date < WINDOW.from || date > WINDOW.to) continue;
-    if (isCollegeSessionDay(date) || isCollegeSessionDay(gen.date)) continue;
+    if (gen.meetsOn(date) || gen.meetsOn(gen.date)) continue;
     const why = refusals(e, gen, { overrideEventIds, today });
     if (why.length) refused.push({ id: e.id, date: gen.date, title: gen.title, why });
     else remove.push({ id: e.id, date: gen.date, title: gen.title, updateTime: e[UPDATE_TIME] });
@@ -211,8 +214,8 @@ async function selfcheck() {
     failures++;
   };
   const today = '2026-11-12';
-  const piano = CLASS_BY_ID.get('class-college-piano-1'); // Mon and Wed, 08:00
-  const theory = CLASS_BY_ID.get('class-college-theory-1'); // Tue and Thu
+  const piano = CLASS_BY_ID.get('class-college-piano-2'); // spring, Mon and Wed, 08:00
+  const theory = CLASS_BY_ID.get('class-college-theory-2'); // spring, Tue and Thu
   const cls = (spec, date, extra = {}) => {
     const s = collegeClassSession(spec, date);
     return { id: s.id, ...s.data, ...extra };
@@ -240,6 +243,16 @@ async function selfcheck() {
     '1. a meeting after fall finals is removed, and a January rehearsal is kept');
   eq(removed([reh('2027-05-06', { location: '' }), reh('2027-05-13', { location: undefined })]).length, 2,
     '1. a rehearsal with no room yet is still the generator\'s own');
+
+  // 1b. A fall class has no meetings in the spring. A class that runs all
+  //     year keeps both, and a touched meeting is still never removed.
+  const fallOnly = CLASS_BY_ID.get('class-college-piano-1');
+  const allYear = CLASS_BY_ID.get('class-college-forum');
+  const leftover = cls(fallOnly, '2027-03-03');
+  eq(removed([leftover, cls(fallOnly, '2026-12-02'), cls(allYear, '2026-12-02'), cls(allYear, '2027-03-03'), ordinary]), [leftover.id],
+    '1b. a fall class is removed from the spring and kept in the fall; an all-year class keeps both');
+  eq(removed([cls(piano, '2026-12-02')]), [cls(piano, '2026-12-02').id], '1b. a spring class is removed from the fall');
+  eq(reasons({ ...leftover, changeNote: 'x' }), ['it has a change note'], '1b. a touched one is refused, with the reason');
 
   // 2. Not ours: the id, the group or the window says so. Skipped in silence.
   const notOurs = [
@@ -312,7 +325,7 @@ async function selfcheck() {
   const noMar29 = all.filter(e => e.date !== '2027-03-29');
   eq(plan(noMar29).missing.map(m => m.date).filter((d, i, a) => a.indexOf(d) === i), ['2027-03-29'],
     '4. a calendar with no March 29 classes reports that date');
-  eq(plan(noMar29).missing.length, 9, '4. nine Monday classes are missing on March 29');
+  eq(plan(noMar29).missing.length, 7, '4. seven Monday classes are missing on March 29');
   const gone = all[0];
   const host = { ...all[1], changeFrom: { absorbed: [{ id: gone.id }] } };
   const p4 = plan([host, ...all.slice(2)]);
@@ -363,7 +376,7 @@ async function selfcheck() {
   eq(fresh.sessions.some(s => s.id.startsWith('reh-')), false, '7. it never creates a rehearsal or a room patch');
   const lacking = missingCollegeDocs({ ...everything, eventIds: new Set(noMar29.map(e => e.id)) });
   eq([lacking.groups.length, lacking.sessions.map(s => s.data.date).every(d => d === '2027-03-29'), lacking.sessions.length],
-    [0, true, 9], '7. with March 29 absent it creates those nine and nothing else');
+    [0, true, 7], '7. with March 29 absent it creates those seven and nothing else');
   eq(missingCollegeDocs({ ...everything, eventIds: new Set(all.slice(1).map(e => e.id)), absorbed: new Set([gone.id]) }).sessions.length, 0,
     '7. a meeting a combined block is holding is not created again');
   eq([...absorbedEventIds([host, after, { changeFrom: null }])], [gone.id], '7. absorbed ids are read from changeFrom.absorbed');
@@ -416,7 +429,7 @@ async function main() {
 
   console.log(`Read ${events.length} events. ${overrideEventIds.size} of them are named by a roster move. Today is ${today}.`);
 
-  console.log(`\nTo remove: ${remove.length} generated college meeting(s) on ${tally(remove, 'date').length} day(s) the college holds no classes.`);
+  console.log(`\nTo remove: ${remove.length} generated college meeting(s) on ${tally(remove, 'date').length} day(s) when the class does not meet (no classes at the college, or not its semester).`);
   if (remove.length) {
     console.log('  By date:');
     printTally(remove, 'date');

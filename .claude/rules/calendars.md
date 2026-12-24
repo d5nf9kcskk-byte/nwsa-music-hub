@@ -228,7 +228,8 @@ MDCPS teacher-planning day even though MDC was in full session that day.
   - **`scripts/prune-college-sessions.mjs` (*Prune College Sessions*
     workflow) removes them.** Preview by default; it deletes only with
     `--apply` and the service account. It removes a generated college meeting
-    on a day the college holds no classes, and refuses any that a person has
+    on a day the college holds no classes or in a semester the class does not
+    run, and refuses any that a person has
     touched (roll, a change note, a cancel, an edit, a roster move) or that
     has already happened. It reads `events` and the event id field of
     `rosterOverridesPublic` and nothing else. It runs only against the
@@ -236,6 +237,17 @@ MDCPS teacher-planning day even though MDC was in full session that day.
     (`UPDATE_TIME` in `scripts/lib/hubTool.mjs`), so a meeting somebody
     cancels or edits between the read and the delete fails its batch instead
     of being deleted. Its `--selfcheck` runs in the self-checks.
+  - **A class meets only in the semester its `term` names** (Dec 24, 2026).
+    `classMeetsOn()` in `collegeSchedule.ts` is the one test, read by the
+    generator and by the prune. Before it, nothing read `term`, so the fall's
+    sixteen classes were generated again across the spring (426 meetings of
+    fourteen fall-only classes). `COLLEGE_CLASSES` holds both semesters:
+    a fall class says nothing (`COLLEGE_TERM`), a spring one `SPRING_TERM`,
+    and Opera Workshop and College Forum `BOTH_TERMS`. A new semester's
+    classes are NEW entries with new ids. Never rename or re-date an old one:
+    its group holds that semester's roster, documents and grades. University
+    Orchestra is on the printed schedule but is the Symphony Orchestra's
+    rehearsals on the Hub, so it has no class entry.
   - **A college seed only ADDS WHAT IS MISSING.** `missingCollegeDocs()` in
     `collegeSchedule.ts` is the ONE decision behind `scripts/seed-college.mjs`
     (its default), the in-app "College program" set-up on Setup and tools
