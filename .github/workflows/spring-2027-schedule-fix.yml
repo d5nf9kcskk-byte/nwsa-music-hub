@@ -1,9 +1,9 @@
 name: Spring 2027 Schedule Fix
 
-# One-off. Makes the calendar match the printed Spring 2027 schedule: the
-# teacher's name on Opera Workshop and College Forum, and University Orchestra
-# (the Symphony's Tuesday and Thursday rehearsals) at 1:00 to 2:15. See the top
-# of scripts/spring-2027-schedule-fix.mjs. Quiet: no banner and no alert.
+# One-off. The teacher's name on Opera Workshop and College Forum, and
+# University Orchestra (the Symphony's Tuesday and Thursday rehearsals) back at
+# 1:10 to 2:25. See the top of scripts/spring-2027-schedule-fix.mjs. Quiet: no
+# banner and no alert.
 #
 # PREVIEW BY DEFAULT. Reads and prints public calendar data only.
 on:
