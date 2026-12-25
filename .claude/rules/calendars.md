@@ -248,6 +248,11 @@ MDCPS teacher-planning day even though MDC was in full session that day.
     its group holds that semester's roster, documents and grades. University
     Orchestra is on the printed schedule but is the Symphony Orchestra's
     rehearsals on the Hub, so it has no class entry.
+    In spring 2027 the schedule moved it to 1:00 to 2:15 (Tue and Thu,
+    Jan 4 to Apr 30). `scripts/spring-2027-schedule-fix.mjs` moved those
+    rehearsals quietly. Their doc ids still end in `-1310`, and from May the
+    Symphony is back at 1:10. The printed schedule decides times, rooms and
+    teachers for college classes (Grant, Dec 25, 2026).
   - **A college seed only ADDS WHAT IS MISSING.** `missingCollegeDocs()` in
     `collegeSchedule.ts` is the ONE decision behind `scripts/seed-college.mjs`
     (its default), the in-app "College program" set-up on Setup and tools
