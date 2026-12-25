@@ -1,0 +1,38 @@
+name: Spring 2027 Schedule Fix
+
+# One-off. Makes the calendar match the printed Spring 2027 schedule: the
+# teacher's name on Opera Workshop and College Forum, and University Orchestra
+# (the Symphony's Tuesday and Thursday rehearsals) at 1:00 to 2:15. See the top
+# of scripts/spring-2027-schedule-fix.mjs. Quiet: no banner and no alert.
+#
+# PREVIEW BY DEFAULT. Reads and prints public calendar data only.
+on:
+  workflow_dispatch:
+    inputs:
+      apply: { description: 'Write the changes (unticked = preview only)', required: false, type: boolean, default: false }
+
+permissions:
+  contents: read
+
+# One Hub-tool run at a time, shared with the other Hub tools.
+concurrency:
+  group: hub-tools
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check the rules offline
+        run: node scripts/spring-2027-schedule-fix.mjs --selfcheck
+      - name: ${{ inputs.apply && 'Apply' || 'Preview' }}
+        env:
+          TZ: America/New_York
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/spring-2027-schedule-fix.mjs ${{ inputs.apply && '--apply' || '' }}
