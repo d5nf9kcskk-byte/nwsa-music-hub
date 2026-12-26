@@ -30,6 +30,7 @@ import { DIRECTOR_FEEDBACK_FORM_URL } from '../feedbackForm';
 import { groupScheduleAlerts } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { ORG } from '../../org';
+import { forSections } from '../../shared/postAudience';
 import { backdropClose } from '../../shared/backdropClose';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
@@ -208,7 +209,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
                   {a.priority === 'urgent' ? <span className="dir-today-tag cancelled">Urgent</span> : a.priority === 'important' ? <span className="dir-today-tag changed">Important</span> : null}</div>
                 {a.body && <ClampedText className="dir-announce-body"><NotesText text={a.body} /></ClampedText>}
                 <div className="dir-ens-sub">
-                  {a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide'}
+                  {(__ORG_PERSONNEL__ ? forSections(a) : '') || (a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide')}
                 </div>
               </div>
               <button

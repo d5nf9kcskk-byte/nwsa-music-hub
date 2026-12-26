@@ -17,6 +17,7 @@ import { usePersonnel } from '../hooks/usePersonnel';
 import { formatDate, formatTimeRange, todayStr, pieceEnsembleIds } from '../utils';
 import { rankMatches } from '../../shared/fuzzy';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { forSections } from '../../shared/postAudience';
 import type { CalendarEvent, Ensemble, Personnel, RosterOverride, Student } from '../types';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. In a
@@ -322,7 +323,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
         items: anns.map(a => ({
           key: `ann-${a.id}`,
           label: a.title,
-          sub: a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide',
+          sub: (__ORG_PERSONNEL__ ? forSections(a) : '') || (a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide'),
           onSelect: () => onNavigate ? goTab('announcements') : go('/announcements'),
         })),
       });

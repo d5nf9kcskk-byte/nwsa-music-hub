@@ -11,6 +11,7 @@ import { fmtPostedDate } from '../../shared/dates';
 import { linkAttrs } from '../../shared/richTextParse';
 import { LinkChips } from './LinkChips';
 import { useMinuteTick } from '../../director/hooks/useAnnouncements';
+import { forSections } from '../../shared/postAudience';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 
 /** A post counts as new for this long after it went up. */
@@ -80,7 +81,10 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
                   {ensembleDisplayName(ens)}
                 </Link>
               )}
-              {showEnsembleTag && a.ensembleId === null && (
+              {/* A personnel org's post may be for some sections (#announce-push): it says which. */}
+              {__ORG_PERSONNEL__ && forSections(a) ? (
+                <span className="pub-announce-tag pub-announce-tag-all">{forSections(a)}</span>
+              ) : showEnsembleTag && a.ensembleId === null && (
                 <span className="pub-announce-tag pub-announce-tag-all">{t('announce.all')}</span>
               )}
             </div>

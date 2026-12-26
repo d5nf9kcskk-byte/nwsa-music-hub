@@ -43,12 +43,14 @@ import { firestore, runWith } from 'firebase-functions/v1';
 import { FieldValue, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { displayName } from '../../src/shared/personName.ts';
-import { MEMBER_CONTRACT_STATUSES, callsUntil, contractLabel, contractNotice, orgClock } from '../../src/shared/memberView.ts';
-import { nextConcert, playersCalled } from '../../src/director/personnel/personnelOrder.ts';
+import { MEMBER_CONTRACT_STATUSES, contractLabel, contractNotice } from '../../src/shared/memberView.ts';
+import { playersCalled } from '../../src/director/personnel/personnelOrder.ts';
 import { sectionDoublers } from '../../src/director/personnel/doubling.ts';
 import type { CalendarEvent } from '../../src/director/types.ts';
 import { mailVerdict } from './mailStatus.ts';
 import { playerEnded } from './memberToken.ts';
+import { alertDuePosts } from './announcementPush.ts';
+import { callWindow, nextDoubles } from './rosterReach.ts';
 import {
   MAIL_LINE, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
   greetingName, hubLink, isDocId, isStaffEntry, memberMailError, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
@@ -112,13 +114,6 @@ async function refuse(ref: FirebaseFirestore.DocumentReference, reason: string) 
   await ref.update({ status: 'refused', reason, processedAt: Date.now(), expireAt: expireIn(RECORD_TTL_MS) });
 }
 
-/** The calendar the player page reads (today to callsUntil), as calledIds wants it. */
-async function callWindow(db: Firestore): Promise<CalendarEvent[]> {
-  const { today } = orgClock(ORG.timezone);
-  const snap = await db.collection('events').where('date', '>=', today).where('date', '<=', callsUntil(today)).get();
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
-}
-
 /**
  * Who a request reaches past the roster's own fields: a call's players
  * (`playersCalled`, the player page's answer, subs included), or a section's
@@ -135,10 +130,7 @@ async function reachBeyondRoster(db: Firestore, req: BroadcastRequest): Promise<
     return { also: playersCalled(contracts, call, [...evs, call]), callName: contractLabel({ eventIds: [call.id] }, [call]) };
   }
   if (req.audience === 'section') {
-    const next = nextConcert(await callWindow(db), orgClock(ORG.timezone).today);
-    if (!next) return { also: new Set() };
-    const doubles = (await db.doc(`concertPersonnel/${next.id}`).get()).get('doubles');
-    return { also: sectionDoublers(Array.isArray(doubles) ? doubles : [], req.section ?? '') };
+    return { also: sectionDoublers(await nextDoubles(db, await callWindow(db)), req.section ?? '') };
   }
   return { also: new Set() };
 }
@@ -241,7 +233,8 @@ export async function sendDue(db: Firestore, now: number): Promise<number> {
 }
 
 /**
- * The minute's sweep for messages to players set to send later. One at a time.
+ * The minute's sweep for messages to players set to send later, and for the
+ * phone alerts of announcements set to go up later (announcementPush.ts). One at a time.
  * Exported only while the org's `features.sendLater` is on: a scheduled
  * function in a deploy fails EVERY function unless Cloud Scheduler is on in
  * the project and the deploying account may use it (#385). Off, this is
@@ -251,6 +244,10 @@ export const memberMailScheduled = (ORG.features as { sendLater?: boolean }).sen
   ? runWith({ maxInstances: 1, timeoutSeconds: 300 }).pubsub
     .schedule('every 1 minutes')
     .onRun(async () => {
+      // Announcements whose post time has come alert phones here too
+      // (#announce-push), first: a full day's mail must not hold them up.
+      try { await alertDuePosts(getFirestore(), Date.now()); }
+      catch (err) { console.error('alertDuePosts failed:', errCode(err)); }
       try { await sendDue(getFirestore(), Date.now()); }
       catch (err) { console.error('memberMailScheduled failed:', errCode(err)); }
     })

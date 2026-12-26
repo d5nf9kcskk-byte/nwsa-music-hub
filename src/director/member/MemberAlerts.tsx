@@ -19,8 +19,9 @@ const ERROR: Record<string, string> = {
 const NO_SIGNAL = 'That did not reach the Hub. Check your connection and try again.';
 
 /**
- * Alerts on this phone (#player-push): a same-day change or cancellation of a
- * call of the player's buzzes this phone with the office's note. The push
+ * Alerts on this phone (#player-push): a new announcement for this player
+ * (#announce-push), and a same-day change or cancellation of a call of theirs,
+ * buzz this phone. The push
  * client loads when this card does, and the messaging SDK on a tap or when
  * alerts are already on here (memberPush.ts). No button until the push client
  * has said what this phone can do, and "on" only once the record has been put
@@ -57,7 +58,7 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
     try {
       await turnOnMemberAlerts(personnelId);
       setOn(true);
-      setMsg({ ok: true, text: 'Alerts are on. A change to one of your calls today will buzz this phone.' });
+      setMsg({ ok: true, text: 'Alerts are on. A new announcement, or a change to one of your calls today, will buzz this phone.' });
     } catch (err) {
       setMsg({ ok: false, text: ERROR[err instanceof Error ? err.message : ''] ?? NO_SIGNAL });
     } finally {
@@ -81,7 +82,7 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
   return (
     <section aria-labelledby="m-alerts">
       <h3 id="m-alerts"><Bell size={16} aria-hidden /> Alerts on this phone</h3>
-      <p style={mutedStyle}>When one of your calls today is changed or cancelled, this phone buzzes with the office&rsquo;s note.</p>
+      <p style={mutedStyle}>This phone buzzes when the office posts an announcement for you, and when one of your calls today is changed or cancelled.</p>
       {support && support !== 'ok' && <p style={{ fontSize: 'var(--m-15)', margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
         {on === null ? null : on ? (

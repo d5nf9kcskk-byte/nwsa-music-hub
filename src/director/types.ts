@@ -804,6 +804,10 @@ export interface Announcement {
   ensembleId: string | null; // null = school-wide
   title: string;
   body?: string;
+  /** Personnel orgs only (#announce-push): the roster sections whose phones
+   *  the alert goes to, by name. Absent = everyone. Everyone can still read
+   *  the post. Names of sections only, never of players. */
+  sections?: string[];
   /** info = plain card · important = colored border · urgent = site-wide banner (#19) */
   priority?: AnnouncementPriority;
   createdAt: number;         // Date.now() — for ordering

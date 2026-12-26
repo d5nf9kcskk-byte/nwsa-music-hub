@@ -7,6 +7,7 @@ import { formatDate, todayStr } from '../utils';
 import { printViaPopup } from '../../shared/printPopup';
 import './printableUpdates.css';
 import { ORG } from '../../org';
+import { forSections } from '../../shared/postAudience';
 import { richTextToPlain } from '../../shared/richTextParse';
 import { backdropClose } from '../../shared/backdropClose';
 
@@ -104,7 +105,7 @@ export function PrintableUpdates({ onClose }: { onClose: () => void }) {
                       {a.title}
                       {a.priority === 'urgent' && <span className="dir-print-tag dir-print-tag-urgent">URGENT</span>}
                     </span>
-                    <span className="dir-print-item-ens">{ensembleName(a.ensembleId)}</span>
+                    <span className="dir-print-item-ens">{__ORG_PERSONNEL__ ? forSections(a) || ensembleName(a.ensembleId) : ensembleName(a.ensembleId)}</span>
                   </div>
                   {a.body && <div className="dir-print-item-note">{richTextToPlain(a.body, SITE)}</div>}
                   {/* This sheet is a text bulletin taped to a door, so an

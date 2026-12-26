@@ -23,7 +23,7 @@ import { useMinuteTick } from '../hooks/useAnnouncements';
 import { WhenCard, SendWhen } from '../components/WhenFields';
 import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel, sendQuestion,
+  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel, sendQuestion,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
@@ -234,7 +234,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     const next = nextConcert(ahead, today);
     return sectionDoublers(next ? concertDocs.find(d => d.id === next.id)?.doubles : [], section);
   }, [audience, call, contracts, ahead, today, concertDocs, section]);
-  const sections = useMemo(() => [...new Set(personnel.filter(p => p.status === 'Contracted' && p.section).map(p => p.section as string))].sort(), [personnel]);
+  const sections = useMemo(() => contractedSections(personnel), [personnel]);
   const reach = useMemo(
     () => previewReach({ audience, section, personnelId, eventId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email, also),
     [audience, section, personnelId, eventId, personnel, contacts, also]);

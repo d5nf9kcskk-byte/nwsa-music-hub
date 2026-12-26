@@ -26,6 +26,7 @@ import {
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
+import { forSections } from '../../shared/postAudience';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -2026,7 +2027,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 
   check(requestRowId('r1') === 'm-req-r1' && /<div key=\{r\.id\} id=\{requestRowId\(r\.id\)\} className="dir-member-req-row"/.test(reqSrc),
     'each request row has its own address');
-  check(/\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus \{ outline: 2px solid/.test(css), 'the row a part request lands on is outlined');
+  check(/\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus, \.dir-member-row\[id\^="m-ann-"\]:focus \{ outline: 2px solid/.test(css), 'the row a part request lands on is outlined');
 }
 
 // ── The office's posts (#office-posts): for everyone or the player's own
@@ -2043,6 +2044,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-row\.dir-member-post-urgent \{[^}]*border-left: 4px solid var\(--member-warn\);[^}]*background: color-mix\(in srgb, var\(--member-warn\) 12%, transparent\);/.test(css)
     && /'Urgent'|>Urgent</.test(app) && />Important</.test(app),
     'an urgent post looks urgent (the warning stripe and tint, and its Urgent mark); Important keeps its mark');
+  // The post a phone alert was about (#announce-push): its own address, opened even from under "Show N more".
+  check(/<div key=\{a\.id\} id=\{`m-ann-\$\{a\.id\}`\}/.test(app) && playerHashTarget('#m-ann-Ab_1-x') === 'm-ann-Ab_1-x'
+    && /if \(posts\.some\(a => `m-ann-\$\{a\.id\}` === id\)\) setAllPosts\(true\);\s*return false;/.test(app) && /\/\^m-\(piece\|ann\)-\/\.test\(id\)\) showRow\(id\)/.test(app),
+    'a tapped alert lands on its post');
+  check(forSections({}) === '' && forSections({ sections: ['Violin I'] }) === 'For Violin I' && forSections({ sections: ['A', 'B', 'C'] }) === 'For A, B and C'
+    && forSections({ sections: 'Violin I' as unknown as string[] }) === 'For Violin I' && forSections({ sections: ['Viola', ''] }) === 'For Viola'
+    && /\{forSections\(a\) && <span style=\{quietChip\}>/.test(app), 'a post for some sections says which, and is still shown to everyone');
+  const alerts = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'), privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
+  check(/buzzes when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
   const todo = readFileSync(new URL('./PlayerTodo.tsx', import.meta.url), 'utf8');
   check(!/urgent/.test(todo.slice(todo.indexOf('export function PlayerTodo'))) && !/m-news/.test(todo),
     'To do lists no post: an urgent post leads the page under Announcements, never a second copy');
@@ -2375,7 +2385,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(playerLinkFor('/repertoire') === '/director#m-parts' && playerLinkFor('/piece/abc') === `/director#${pieceRowId('abc')}`
     && playerLinkFor('/calendar') === null && playerLinkFor('/piece/a/b') === null, 'Repertoire and a piece send a player to My parts and that piece\'s row');
   check(app.includes('const id = playerHashTarget(hash);\n    if (!id || !menuReady) return;') && app.includes("navigate({ search, hash: '' }, { replace: true });")
-    && app.includes("if (id.startsWith('m-piece-')) showRow(id); else goTo(id);"),
+    && app.includes('if (/^m-(piece|ann)-/.test(id)) showRow(id); else goTo(id);'),
     'the player page goes to a linked section once drawn (a piece row opens), then drops the hash');
   const gate = readFileSync(new URL('../../public/MembersGate.tsx', import.meta.url), 'utf8');
   check(gate.includes("if (mine && (!user || playerUid === user.uid)) return <Navigate to={mine} replace />;")

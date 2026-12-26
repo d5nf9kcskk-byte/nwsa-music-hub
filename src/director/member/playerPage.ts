@@ -86,20 +86,7 @@ export function pageContractCalls<E extends CalendarEvent>(
   return { calls, note };
 }
 
-/** The orchestras whose office posts reach a player (#office-posts): their
- *  roster row's, their live contracts', and their calls'. A post for
- *  everyone (no orchestra) reaches every player through visibleAnnouncements. */
-export function playerEnsembleIds(
-  person: Pick<Personnel, 'ensembleIds'> | null | undefined,
-  contracts: readonly Pick<Contract, 'status' | 'ensembleIds'>[],
-  calls: readonly Pick<CalendarEvent, 'ensembleIds'>[],
-): string[] {
-  return [...new Set([
-    ...(person?.ensembleIds ?? []),
-    ...contracts.filter(c => c.status !== 'Void').flatMap(c => c.ensembleIds ?? []),
-    ...calls.flatMap(e => e.ensembleIds ?? []),
-  ])];
-}
+export { playerEnsembleIds } from '../personnel/personnelOrder';
 
 /** A call still on that the office changed: a note, or a different day, time
  *  or place. The player page marks it "Updated" and shows only how it stands

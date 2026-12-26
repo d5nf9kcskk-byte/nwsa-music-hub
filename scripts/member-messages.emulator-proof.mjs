@@ -289,5 +289,86 @@ await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP });
 await msg('cam', 'm1', { from: 'staff', text: 'Hi Cam', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_cam_m1') && (await db.doc('threads/cam').get()).exists, 'at the daily cap a nudge is skipped, the message still lands');
 
+// ── A new announcement alerts phones, once (#announce-push). Firebase Cloud
+// Messaging is a fake that remembers what it was handed; nothing is sent ──
+{
+  const { alertDuePosts, closePost, postMade } = await import('../functions/src/announcementPush.ts');
+  const now = Date.now(), min = 60_000, dayMs = 86_400_000;
+  for (const id of ['ana', 'fay', 'ben', 'dee', 'eli']) await db.doc(`pushSubscriptions/s_${id}`).set({ token: `t_${id}`, personnelId: id, createdAt: 1, updatedAt: 1 });
+  await db.doc('pushSubscriptions/s_ana2').set({ token: 't_ana2', personnelId: 'ana', createdAt: 1, updatedAt: 1 });
+  let out = [];
+  const fcm = {
+    send: async ms => { out.push(...ms); return ms.map(m => (m.token === 't_fay' ? { success: false, error: { code: 'messaging/registration-token-not-registered' } } : { success: true })); },
+    deleteSubscription: async id => { await db.doc(`pushSubscriptions/${id}`).delete(); },
+  };
+  const got = () => { const t = out.map(m => m.token.slice(2)).sort().join(); out = []; return t; };
+  const ref = id => db.doc(`announcements/${id}`);
+  const post = async (id, fields = {}, at = now) => { await ref(id).set({ title: `Post ${id}`, ensembleId: null, priority: 'info', pinned: false, createdAt: now, ...fields }); await postMade(db, id, at, fcm); };
+  const sweep = async at => { await alertDuePosts(db, at, fcm); };
+  const state = async id => (await db.doc(`pushSent/ann_${id}`).get()).get('state');
+
+  await post('all', { body: 'Bring **both** mutes.' });
+  const first = out[0];
+  say(got() === 'ana,ana2,ben,dee,fay', 'a post for everyone reaches every device of every player but the archived one');
+  say(JSON.stringify(first).includes('Bring both mutes.') && JSON.stringify(first).includes('/director#m-ann-all') && first.webpush.headers.TTL === '86400', 'it carries the plain words and the post\'s address, for a day at most');
+  say(!(await db.doc('pushSubscriptions/s_fay').get()).exists, 'a phone that is gone is forgotten');
+  await postMade(db, 'all', now, fcm); await sweep(now);
+  say(got() === '' && await state('all') === 'sent', 'the same create again, and the sweep, send nothing more');
+  await Promise.all([1, 2, 3].map(async () => { await ref('race').set({ title: 'R', ensembleId: null, createdAt: now }); await postMade(db, 'race', now, fcm); }));
+  say(got() === 'ana,ana2,ben,dee', 'three deliveries of one create at the same moment send once');
+
+  await post('vln', { sections: ['Violin I'] });
+  say(got() === 'ana,ana2,dee', 'a section post reaches the section and its extra seat on the next concert, nobody else');
+  await post('orch', { ensembleId: 'orch' });
+  say(got() === 'ben,dee', 'an orchestra\'s post reaches the players whose page shows it');
+
+  await post('later', { publishAt: now + 10 * min });
+  await sweep(now + 9 * min);
+  say(got() === '' && await state('later') === 'waiting', 'a post set for later waits');
+  await ref('later').update({ title: 'Edited', sections: ['Cello'] });
+  await sweep(now + 10 * min);
+  const late = out[0];
+  say(late && JSON.stringify(late).includes('Edited') && got() === 'ben', 'at its time it alerts, as it reads then, to who it is for then');
+  await sweep(now + 11 * min);
+  say(got() === '', 'once');
+  for (const [id, change] of [['arch', { archivedAt: now }], ['exp', { expiresAt: now + 5 * min }]]) {
+    await post(id, { publishAt: now + 10 * min }); await ref(id).update(change); await sweep(now + 10 * min);
+    say(got() === '' && await state(id) === 'closed', `a waiting post that is ${id === 'arch' ? 'archived' : 'expired'} first alerts nobody`);
+  }
+  await post('del', { publishAt: now + 10 * min }); await ref('del').delete(); await closePost(db, 'del'); await sweep(now + 10 * min);
+  say(got() === '' && await state('del') === 'gone', 'a waiting post deleted first alerts nobody');
+  await post('undo', { publishAt: now + 10 * min }); await ref('undo').delete(); await sweep(now + min); await closePost(db, 'undo');
+  await post('undo', { publishAt: now + 10 * min }); await sweep(now + 10 * min);
+  say(got() === 'ana,ana2,ben,dee', 'one put back by Undo still alerts at its time, even when the sweep saw it missing before the delete was heard');
+  await post('missed', { publishAt: now + 10 * min }); await sweep(now + 10 * min + dayMs);
+  say(got() === '' && await state('missed') === 'closed', 'one the sweep missed for a day is not announced late');
+  await post('twice', { publishAt: now + min }); await Promise.all([sweep(now + min), sweep(now + min), sweep(now + min)]);
+  say(got() === 'ana,ana2,ben,dee', 'three sweeps at the same moment send once');
+  await post('sooner', { publishAt: now + dayMs }); await ref('sooner').update({ publishAt: null }); await sweep(now + min);
+  say(got() === 'ana,ana2,ben,dee', 'a waiting post changed to Post now alerts at the next sweep');
+
+  await ref('old').set({ title: 'Old', ensembleId: null, createdAt: Date.UTC(2026, 10, 1) });
+  await postMade(db, 'old', now, fcm);
+  say(got() === '', 'a post from before alerts shipped never alerts, even made again');
+  await ref('between').set({ title: 'Up before the deploy', ensembleId: null, createdAt: now }); // no trigger yet
+  await ref('between').delete(); await closePost(db, 'between');
+  await post('between'); await sweep(now);
+  say(got() === '', 'nor one that was up at the deploy, deleted, and put back by Undo');
+
+  const real = db.collection.bind(db);
+  // Archived while the roster is being read, after the first look at the post.
+  await ref('mid').set({ title: 'Mid', ensembleId: null, createdAt: now });
+  db.collection = name => (name === 'personnel' ? { get: async () => { await ref('mid').update({ archivedAt: now }); return real(name).get(); } } : real(name));
+  await postMade(db, 'mid', now, fcm); db.collection = real;
+  say(got() === '' && await state('mid') === 'closed', 'a post archived in the middle of it alerts nobody');
+  db.collection = name => { if (name === 'contracts') throw new Error('unavailable'); return real(name); };
+  const err = console.error; console.error = () => {};
+  await post('retry');
+  console.error = err; db.collection = real;
+  say(got() === '' && await state('retry') === 'waiting', 'a roster that cannot be read leaves the post waiting');
+  await sweep(now + min);
+  say(got() === 'ana,ana2,ben,dee' && await state('retry') === 'sent', 'and the next sweep sends it');
+}
+
 console.log(failed ? `${failed} FAILED` : 'all pass');
 process.exit(failed ? 1 : 0);

@@ -385,7 +385,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-req-open:disabled { cursor: progress; }
 .dir-member-req-go { flex: 0 0 auto; color: var(--dir-primary); }
 /* Where a part request lands: outlined while it has focus. */
-.dir-member-req-row:focus, .dir-member-row[id^="m-piece-"]:focus { outline: 2px solid var(--dir-primary); outline-offset: 4px; border-radius: var(--m-box); }
+.dir-member-req-row:focus, .dir-member-row[id^="m-piece-"]:focus, .dir-member-row[id^="m-ann-"]:focus { outline: 2px solid var(--dir-primary); outline-offset: 4px; border-radius: var(--m-box); }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */

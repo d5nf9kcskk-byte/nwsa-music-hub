@@ -15,6 +15,7 @@ import { staffForGroupPage } from '../groupStaff';
 import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import type { DirNavigate } from '../types-nav';
+import { forSections } from '../../shared/postAudience';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's hub keeps the calendar, the music and the paperwork; the
@@ -167,7 +168,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   className="dir-today-alert"
                   onClick={() => onNavigate('announcements', { announcementId: a.id })}
                 >
-                  <span className="dir-alert-scope">{a.ensembleId == null ? 'Everyone' : ensemble.name}</span>
+                  <span className="dir-alert-scope">{(__ORG_PERSONNEL__ ? forSections(a) : '') || (a.ensembleId == null ? 'Everyone' : ensemble.name)}</span>
                   {' '}{a.title}{a.body ? ` — ${preview(a.body, 80)}` : ''}
                 </button>
               )}

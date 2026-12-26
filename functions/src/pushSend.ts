@@ -62,8 +62,8 @@ export function toMessage(token: string, p: PushPayload, icon: string): FcmMessa
   };
 }
 
-async function sendAll(
-  deps: PushDeps,
+export async function sendAll(
+  deps: Pick<PushDeps, 'send' | 'deleteSubscription' | 'icon'>,
   targets: { id: string; token: string; payload: PushPayload }[],
 ): Promise<{ sent: number; failed: number; removed: number }> {
   let sent = 0;
