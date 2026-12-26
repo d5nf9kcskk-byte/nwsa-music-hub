@@ -11,6 +11,7 @@ import { useAllAttendance } from '../hooks/useAttendance';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { SeasonChecklist } from './SeasonChecklist';
+import { Christmas } from './Christmas';
 import { QrKitView } from '../qr/QrKitView';
 import { useAssignments } from '../hooks/useAssignments';
 import { resolveRoster } from '../rosterResolver';
@@ -176,6 +177,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
   return (
     <div className="dir-tab-page">
       <div className="dir-today-hero">
+        <Christmas />
         <div className="dir-today-date">{dateLabel}</div>
         {__ORG_PERSONNEL__ ? (
           <h1 className="dir-today-title" style={{ margin: 0 }}><Music size={20} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Today at {ORG.orgShortName}</h1>
