@@ -16,7 +16,8 @@
  *     else: no name, no pay, never another player's change.
  */
 import { handleEventChange, sendTestAlert, type FcmMessage, type PushDeps, type SendResult } from './pushSend.ts';
-import { memberDevices, playersCalled } from './memberPush.ts';
+import { ALERTS_SINCE, memberDevices, playersCalled, postPayload, postReach, postStep, type Roster } from './memberPush.ts';
+import { planRecipients } from './memberMail.ts';
 import type { PushEventLike, PushSubscriptionDoc } from '../../src/shared/pushAlerts.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
@@ -246,6 +247,63 @@ const cancelled = {
     'personnelIndex.ts: pushOnEventChange sends through handleEventChange with the players\' reach');
   check(/playersCalled\(/.test(src) && /memberDevices\(/.test(src) && /callsUntil\(today\)/.test(src),
     "the players' reach is calledIds over the player page's own window");
+}
+
+/* A new announcement (#announce-push): who its alert reaches, when it goes,
+   and what it says. The sending itself, once only, is proved on the emulator
+   (scripts/member-messages.emulator-proof.mjs). */
+{
+  const day = 86_400_000, now = ALERTS_SINCE + 30 * day, today = '2027-01-25';
+  const person = (id: string, section: string, status = 'Contracted', ensembleIds: string[] = []) => ({ id, data: { name: `Name ${id}`, section, status, ensembleIds } });
+  const roster: Roster = {
+    people: [person('ana', 'Violin I'), person('bo', 'violin i '), person('cy', 'Cello', 'Contracted', ['chamber']), person('sub', 'Viola', 'SubList'), person('sub2', 'Violin I', 'SubList'), person('gone', 'Violin I', 'Inactive', ['chamber'])],
+    contracts: [
+      { personnelId: 'ana', status: 'Signed', ensembleIds: ['chamber'], eventIds: [] }, { personnelId: 'bo', status: 'Draft', ensembleIds: ['chamber'], eventIds: ['k'] },
+      { personnelId: 'sub', status: 'Sent', eventIds: ['k'] },
+    ],
+    window: [{ id: 'k', type: 'Concert', date: '2027-02-01', status: 'Scheduled', ensembleIds: ['chamber'] } as unknown as CalendarEvent],
+    doubles: [{ personnelId: 'sub', n: 2, section: 'VIOLIN I' }, { personnelId: 'cy', n: 2, section: 'Viola' }, { personnelId: 'gone', n: 2, section: 'Viola' }] as Roster['doubles'],
+  };
+  const who = (post: Parameters<typeof postReach>[0]) => [...postReach(post, roster)].sort().join();
+  check(who({ ensembleId: null }) === 'ana,bo,cy,sub,sub2', `a post for nobody in particular reaches everyone but the archived player (${who({ ensembleId: null })})`);
+  check(who({ sections: ['Violin I'] }) === 'ana,bo,sub', `a section: its contracted players and its extra seat, nobody else (${who({ sections: ['Violin I'] })})`);
+  check(who({ sections: ['Violin I', 'Viola'] }) === 'ana,bo,cy,sub', `two sections reach both (${who({ sections: ['Violin I', 'Viola'] })})`);
+  check(who({ sections: ['Tuba'] }) === '' && who({ sections: [' '] }) === '', 'a section with nobody in it, or a blank one, reaches nobody, never everyone');
+  check(who({ sections: 'Violin I' as unknown as string[] }) === 'ana,bo,sub', 'a script that wrote one name instead of a list is read as that section');
+  check(who({ ensembleId: 'chamber' }) === 'ana,cy,sub', `an orchestra: by roster row, live contract and call, as the page shows it; a Draft counts for nothing (${who({ ensembleId: 'chamber' })})`);
+  check(who({ ensembleId: 'chamber', sections: ['Violin I'] }) === 'ana,sub', 'both: only the players in both');
+  for (const section of ['Violin I', 'Viola', 'Cello']) {
+    const extra = new Set(roster.doubles.filter(d => d.section?.trim().toLowerCase() === section.toLowerCase()).map(d => d.personnelId));
+    const mail = planRecipients({ audience: 'section', section }, roster.people, id => `${id}@x.test`, extra).send.map(s => s.personnelId).sort().join();
+    check(mail === who({ sections: [section] }), `${section}: the alert and Write to players reach the same people (${mail})`);
+  }
+
+  const post = { title: 'T', createdAt: now };
+  const step = (p: object, waited = false) => postStep({ ...post, ...p }, now, today, waited);
+  check(step({}) === 'send' && step({ createdAt: undefined }) === 'send', 'a new post alerts, one a script made with no createdAt too');
+  check(step({ createdAt: ALERTS_SINCE - 1 }) === 'never', 'a post from before alerts shipped never does');
+  check(step({ publishAt: now + 1 }) === 'wait' && step({ publishAt: now + 1 }, true) === 'wait' && step({ publishAt: now }, true) === 'send', 'a later post waits for its time');
+  check(step({ archivedAt: 1 }) === 'never' && step({ expiresAt: now }) === 'never' && step({ expiresOn: '2027-01-24' }) === 'never' && step({ publishAt: now + 1, archivedAt: 1 }, true) === 'never', 'archived or expired: never');
+  check(step({ publishAt: now - day }, true) === 'never' && step({ publishAt: now - day }) === 'send', 'a waiting post the sweep missed for a day is too late; a new one dated back is up now');
+
+  const p = postPayload('p1', { title: ' Bowings ', body: '**Bars 4** to\n- 9, see [the part](/piece/x)' }, 'https://hub.test/');
+  check(p.title === 'Bowings' && p.body === 'Bars 4 to 9, see the part', `the title and the message in plain words, no markup and no address (${p.body})`);
+  check(p.url === 'https://hub.test/director#m-ann-p1' && p.tag === 'ann-p1', 'a tap opens the post on the player page');
+  const long = postPayload('p2', { title: 'T', body: '🎻'.repeat(400), eventId: 'e9' }, 'https://hub.test');
+  check([...long.body].length === 151 && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(long.body), 'a long message is cut, never inside an emoji');
+  check(long.tag === 'change-e9', "a change's banner shares the change alert's tag");
+  check(postPayload('p3', { title: 'T' }, 'https://hub.test').body === '', 'no message, no body');
+
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./announcementPush.ts', import.meta.url), 'utf8');
+  const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  check(/\.document\('announcements\/\{postId\}'\)\s*\.onCreate\(/.test(code) && !/onUpdate|onWrite/.test(code), 'only a new post is watched, never an edit');
+  check((code.match(/console\.\w+\([^;]*;/g) ?? []).every(l => /^console\.error\('\w+ failed:', errCode\(err\)\);$/.test(l)), 'its logs carry an error code and nothing else');
+  check(!/collection\('mail|memberMailQueue|personnelContacts/.test(code), 'and it sends no email and reads no address');
+  check(/export \{ announcementPosted, announcementRemoved \} from '\.\/announcementPush\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), "exported, so AISO's deploy ships them");
+  check(!/announcementP/.test(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')), "and the school's functions have none of it");
+  const sweep = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
+  check(/\.onRun\(async \(\) => \{\s*(?:\/\/[^\n]*\n\s*)*try \{ await alertDuePosts\(getFirestore\(\), Date\.now\(\)\); \}\s*catch[^\n]*\n\s*try \{ await sendDue\(/.test(sweep), "the minute's sweep alerts due posts, and neither job stops the other");
 }
 
 if (failures > 0) {

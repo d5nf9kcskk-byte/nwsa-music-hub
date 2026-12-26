@@ -100,6 +100,11 @@ export const linkOk = (url: string) => /^https:\/\/[^\s]+$/.test(url) && url.len
 const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const addressOk = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? '').trim());
 
+/** The sections a message or an announcement's phone alert can go to: every
+ *  section with a contracted player in it. */
+export const contractedSections = (people: readonly { status?: string; section?: string }[]): string[] =>
+  [...new Set(people.flatMap(p => (p.status === 'Contracted' && p.section ? [p.section] : [])))].sort();
+
 /** The same answer the function will give (memberMail.ts planRecipients), before
  *  the press. `also` is the same set the function works out from the calendar:
  *  a call's players, or a section's extra seats on the next concert. */

@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // A post alerts phones (#announce-push; Grant, 2026-12-26). AISO only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-26-announce-push',
+    personnel: true,
+    date: '2026-12-26',
+    title: 'Announcements now buzz your phone',
+    audience: 'both' as const,
+    expires: '2027-01-25',
+    bullets: [
+      'When the office posts an announcement, phones with alerts turned on get it right away. Tap the alert to read the post.',
+      'A post can be for one or more sections, such as Violin I. Only those players get the alert, and everyone can still read it.',
+      'To turn alerts on, go to your own page in the Hub and find Alerts on this phone.',
+      'Edits to a post do not buzz anyone again.',
+    ],
+  }] : []),
   // Home, a student's page and the menu (#quiet-pages). School builds.
   ...(__ORG_PERSONNEL__ ? [] : [{
     id: '2026-12-22-quiet-public',

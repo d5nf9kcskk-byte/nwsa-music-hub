@@ -1,3 +1,4 @@
+import { forSections } from '../../shared/postAudience';
 import { announcementPreview as preview } from '../../shared/announcementPreview';
 import { Link } from 'react-router';
 import { AlertTriangle, Siren } from 'lucide-react';
@@ -55,7 +56,7 @@ export function EnsembleAlerts({
           return (
             <Link key={a.id} to="/announcements" className="pub-ens-alert-row urgent">
               <span className={`pub-ens-alert-scope ${everyone ? 'everyone' : 'ensemble'}`}>
-                {everyone ? t('alert.scopeEveryone') : ensembleName}
+                {(__ORG_PERSONNEL__ ? forSections(a) : '') || (everyone ? t('alert.scopeEveryone') : ensembleName)}
               </span>
               <span className="pub-ens-alert-body">
                 <Siren size={14} /> <strong>{a.title}</strong>

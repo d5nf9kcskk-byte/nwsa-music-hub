@@ -51,6 +51,10 @@
  *   pushOnEventChange  phone alerts to PLAYERS for a same-day change to a
  *                   service that calls them (#player-push, memberPush.ts):
  *                   the school's sender with the players' reach.
+ *   announcementPosted / announcementRemoved  a phone alert for a new
+ *                   announcement, to the players it is for, once
+ *                   (announcementPush.ts, #announce-push). One set to go up
+ *                   later alerts from memberMailScheduled.
  *   pushTestAlert   the school's staff test alert (#push), re-exported
  *                   unchanged from index.ts. Staff have no Phone alerts door
  *                   on a personnel build, so nothing calls it today.
@@ -67,7 +71,6 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { getStorage } from 'firebase-admin/storage';
-import { getMessaging } from 'firebase-admin/messaging';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
@@ -90,6 +93,7 @@ import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
+import { fcm } from './announcementPush.ts';
 import type { PushEventLike } from '../../src/shared/pushAlerts.ts';
 import type { CalendarEvent } from '../../src/director/types.ts';
 
@@ -102,6 +106,8 @@ export { pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
 // the office's own alert when a player writes or files a request.
 export { memberMailSend, memberMailScheduled, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail } from './memberMessages.ts';
+// A phone alert for every new announcement (#announce-push).
+export { announcementPosted, announcementRemoved } from './announcementPush.ts';
 
 /**
  * Phone alerts for players (#player-push; Grant, 2026-12-11). Staff change or
@@ -156,13 +162,7 @@ function memberPushDeps(eventId: string, after: PushEventLike): PushDeps {
         throw err;
       }
     },
-    async send(messages) {
-      const res = await getMessaging().sendEach(messages);
-      return res.responses.map(r => ({ success: r.success, error: r.error ? { code: r.error.code } : undefined }));
-    },
-    async deleteSubscription(id) {
-      await db.doc(`pushSubscriptions/${id}`).delete();
-    },
+    ...fcm(db),
     timeZone: ORG.timezone,
     publicUrl: ORG.publicUrl,
     icon: ORG.icons.icon192,

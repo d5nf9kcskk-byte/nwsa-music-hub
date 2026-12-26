@@ -4,6 +4,9 @@ paths:
   - "functions/src/memberMail*.ts"
   - "functions/src/memberMessages.ts"
   - "functions/src/memberPush.ts"
+  - "functions/src/announcementPush.ts"
+  - "functions/src/rosterReach.ts"
+  - "src/shared/postAudience.ts"
   - "src/director/announcements/**"
 ---
 
@@ -127,6 +130,34 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `pushSend.selfcheck.ts`, `csp.selfcheck.mjs` and
   `aiso-roles.emulator-check.mjs`. Staff still have no Phone alerts door on a
   personnel build. The FCM v1 API state is line 14 of *AISO console settings*.
+- **Every new announcement alerts phones, once** (#announce-push; Grant,
+  2026-12-26: "any post should push to the people it applies to if specified.
+  If not specified, it should push to everyone"; and a ping is never an
+  email). `functions/src/announcementPush.ts`. Any priority, whoever wrote the
+  doc: the trigger is `announcements` onCreate, NEVER onUpdate, so an edit,
+  pin, archive or restore cannot alert again. `pushSent/ann_<post id>` is the
+  one record (`waiting`, `sent`, `closed`), moved to `sent` in a transaction
+  before anything goes out. A post set for later waits, and
+  `memberMailScheduled` (`alertDuePosts`, every minute) alerts when it goes
+  up, reading the post as it is then: archived, expired, deleted, or over a
+  day late alerts nobody. Without `features.sendLater` a later post never
+  alerts. A post from before this shipped never alerts: it has no create, and
+  `ALERTS_SINCE` with `announcementRemoved` covers one deleted and put back by
+  Undo (the same doc made again).
+- **Who a post's alert reaches** is `postReach()` (`functions/src/memberPush.ts`): no audience, every player on
+  the roster but an archived one; `Announcement.sections` (section NAMES
+  only, the collection is read by everyone signed in), whoever `inSection()`
+  in `memberMail.ts` says, the same answer as Write to players, extra seats on
+  the next concert included; `ensembleId`, `playerEnsembleIds()`, the page's
+  own answer. The audience limits the alert, never the reading: the post shows
+  "For Violin I" (`forSections()` in `src/shared/postAudience.ts`) and stays
+  open to all. The form's picker is `announcements/AnnounceAlert.tsx` (lazy,
+  personnel only), a row of the When block. The alert is the title and up to
+  150 characters of plain text, and opens `/director#m-ann-<id>`, the post on
+  the player's page. A change's banner (`eventId`) uses the change alert's
+  tag, so the phone shows one of the two. Pinned in
+  `functions/src/pushSend.selfcheck.ts`, `playerPage.selfcheck.ts`,
+  `drafts.selfcheck.ts` and `member-messages.emulator-proof.mjs`.
 - **A player on Google counts only on the tied account** (review,
   2026-12-08): `memberGoogleTied()` in `isMember()` / `isMemberOf()`, the
   member functions' own test (`memberToken.ts`), with or without the

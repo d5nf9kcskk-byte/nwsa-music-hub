@@ -20,6 +20,7 @@ import { ClampedText } from '../../shared/ClampedText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
 import { ShareButton } from '../../shared/ShareButton';
+import { forSections } from '../../shared/postAudience';
 import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
 import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -1252,14 +1253,19 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const byHand = () => { pinned.current = false; aiming.current?.(); };
 
   // A link to a place on this page (#player-links, src/shared/playerLinks.ts):
-  // an office post's "/director#m-parts", or a piece's row. Once the place is
+  // an office post's "/director#m-parts", a piece's row, or the post a phone
+  // alert was about (#m-ann-<id>, #announce-push). Once the place is
   // drawn, go there, then drop the hash so Back stays Back. Tried for a few
   // seconds while the page fills in; a place this player has none of is dropped.
   const { hash, search } = useLocation();
   const navigate = useNavigate();
   const arrive = useEffectEvent((id: string) => {
-    if (!document.getElementById(id)) return false;
-    if (id.startsWith('m-piece-')) showRow(id); else goTo(id);
+    if (!document.getElementById(id)) {
+      // An alert's post under "Show N more" (#announce-push): show them all, and the next try finds it.
+      if (posts.some(a => `m-ann-${a.id}` === id)) setAllPosts(true);
+      return false;
+    }
+    if (/^m-(piece|ann)-/.test(id)) showRow(id); else goTo(id);
     return true;
   });
   useEffect(() => {
@@ -1348,12 +1354,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 {(allPosts ? posts : posts.slice(0, 2)).map(a => {
                   const files = [...announcementPictures(a), ...announcementDownloads(a)];
                   return (
-                    <div key={a.id} className={a.priority === 'urgent' ? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'}>
+                    <div key={a.id} id={`m-ann-${a.id}`} className={a.priority === 'urgent' ? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'}>
                       <div>
                         <div className="dir-member-row-title">
                           {a.title}
                           {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
                             : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
+                          {forSections(a) && <span style={quietChip}>{forSections(a)}</span>}
                         </div>
                         {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
                         {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}

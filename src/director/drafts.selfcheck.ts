@@ -61,6 +61,17 @@ assert(/emailAll\?: boolean;/.test(ann.slice(ann.indexOf('interface AnnFields'),
   && form.includes('const draftJson = JSON.stringify(__ORG_PERSONNEL__ ? { ...draftFields, emailAll: emailAll![0] } : draftFields);')
   && form.includes('const emailAll = __ORG_PERSONNEL__ ? useState(start.emailAll === true) : undefined;'), 'the draft carries the email box');
 
+// Whose phones the alert goes to (#announce-push): in the draft, in what
+// counts as a change, and in the save, where nobody picked means no field.
+assert(ann.includes("...(__ORG_PERSONNEL__ ? { sections: a?.sections ?? [] } : {}),")
+  && (form.match(/downTime, \.\.\.\(__ORG_PERSONNEL__ \? \{ sections: alertTo!\[0\] \} : \{\}\) \};/g) ?? []).length === 2
+  && form.includes('const alertTo = __ORG_PERSONNEL__ ? useState<string[]>(start.sections ?? []) : undefined;')
+  && form.includes('...(__ORG_PERSONNEL__ ? { sections: alertTo![0].length ? alertTo![0] : undefined } : {}),'), 'the draft and the save carry the sections');
+const alertRow = readFileSync(new URL('./announcements/AnnounceAlert.tsx', import.meta.url), 'utf8');
+assert(alertRow.includes('contractedSections(personnel)') && readFileSync(new URL('./office/OfficeView.tsx', import.meta.url), 'utf8').includes('contractedSections(personnel)'),
+  'the form offers the sections Write to players offers');
+assert(/Everyone can still read the post\./.test(alertRow) && /saving it sends no new alert/.test(alertRow), 'and says that the sections limit the alert, not the reading');
+
 const office = readFileSync(new URL('./office/OfficeView.tsx', import.meta.url), 'utf8');
 assert(office.includes("putDraft('broadcast', owner, draftId, d)")
   && office.includes("if (ok) { dropDraft('broadcast', owner, draftId); load(null); onSent(); }")

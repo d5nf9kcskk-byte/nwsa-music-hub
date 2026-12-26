@@ -167,7 +167,7 @@ const status = src.slice(src.indexOf('export const memberMailStatus'), src.index
 assert(status.includes('memberMailError(') && !status.includes('plainMailError') && status.includes("FieldValue.increment(1)") && status.includes('FieldValue.increment(-1)'),
   "a failed mail reads in the office's words, and the request's sent and failed counts follow each verdict");
 const reach = src.slice(src.indexOf('async function reachBeyondRoster'), src.indexOf('export const memberMailSend'));
-assert(reach.includes('playersCalled(contracts, call, [...evs, call])') && reach.includes('nextConcert(await callWindow(db)') && reach.includes('sectionDoublers('),
+assert(reach.includes('playersCalled(contracts, call, [...evs, call])') && reach.includes('nextDoubles(db, await callWindow(db))') && reach.includes('sectionDoublers('),
   'a call reaches playersCalled over the players\' own window; a section, its extra seats on the next concert');
 assert(reach.includes('callName: contractLabel({ eventIds: [call.id] }, [call])') && src.includes('callName: reach.callName,'), "a call's email names the call in the words of its contract email");
 assert(src.includes("state: 'shared', with: s.with"), 'a shared address writes its row');

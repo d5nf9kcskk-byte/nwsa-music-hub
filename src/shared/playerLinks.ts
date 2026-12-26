@@ -5,7 +5,8 @@
  * parts, contract and pay, rehearsals.
  *
  * The address is `/director#<section id>`; the ids are MemberApp's menu ids
- * (and `m-piece-<id>`, pieceRowId in member/playerPage.ts). MemberApp reads
+ * (and `m-piece-<id>`, pieceRowId in member/playerPage.ts; `m-ann-<id>`, the
+ * post a phone alert opens, functions/src/announcementPush.ts). MemberApp reads
  * the hash once its page has drawn, scrolls there, and drops the hash.
  * MembersGate sends a player who opens /repertoire or /piece/<id> to the
  * same place (`playerLinkFor`), so links posted before this work too.

@@ -32,6 +32,7 @@ import { draftAge } from '../assignments/assignmentDraft';
 import { DraftsList } from '../components/DraftsList';
 import { WhenCard, SendWhen, ExpireWhen } from '../components/WhenFields';
 import { ORG } from '../../org';
+import { forSections } from '../../shared/postAudience';
 import {
   deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
 } from '../../shared/whenPick';
@@ -41,6 +42,8 @@ declare const __ORG_PERSONNEL__: boolean;
 /** "Also email everyone" (#announce-email): personnel orgs only, so a school
  *  build folds this to null and ships none of it. */
 const AnnounceEmail = __ORG_PERSONNEL__ ? lazy(() => import('./AnnounceEmail')) : null;
+/** Whose phones the alert goes to (#announce-push): the same. */
+const AnnounceAlert = __ORG_PERSONNEL__ ? lazy(() => import('./AnnounceAlert')) : null;
 
 /** What the announcement form holds, as a draft keeps it (#drafts). */
 interface AnnFields {
@@ -49,6 +52,8 @@ interface AnnFields {
   ensembleId: string | null;
   /** "Also email everyone" is ticked (#announce-email, personnel orgs only). */
   emailAll?: boolean;
+  /** The sections the phone alert is for; none = everyone (#announce-push, personnel orgs only). */
+  sections?: string[];
   pinned: boolean;
   links: AnnouncementLink[];
   images: Attachment[];
@@ -95,6 +100,7 @@ function fieldsOf(a: Announcement | null): AnnFields {
     expireOn: !!down,
     downDate: down?.date ?? '',
     downTime: down?.time ?? '',
+    ...(__ORG_PERSONNEL__ ? { sections: a?.sections ?? [] } : {}),
   };
 }
 
@@ -322,7 +328,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     {isOwner && a.createdBy && (
                       <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
                     )}
-                    {ensembleName(a.ensembleId)}
+                    {__ORG_PERSONNEL__ ? forSections(a) || ensembleName(a.ensembleId) : ensembleName(a.ensembleId)}
                     {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
                       : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                     {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
@@ -451,6 +457,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   /* eslint-disable react-hooks/rules-of-hooks */
   const emailAll = __ORG_PERSONNEL__ ? useState(start.emailAll === true) : undefined;
   const emailStep = __ORG_PERSONNEL__ ? useRef<AnnounceEmailHandle>(null) : undefined;
+  // Whose phones the alert goes to (#announce-push), the same way.
+  const alertTo = __ORG_PERSONNEL__ ? useState<string[]>(start.sections ?? []) : undefined;
   /* eslint-enable react-hooks/rules-of-hooks */
 
   /** Later prefills tomorrow at 8:00 AM so the boxes are never blank; Now
@@ -513,7 +521,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // list on the Announcements screen carries on from it. A form put back to
   // the post as saved keeps no draft. One draft per posted announcement
   // (`edit-<id>`), a new id for each new one.
-  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, scheduleOn, publishDate, publishTime, expireOn, downDate, downTime };
+  const draftFields: AnnFields = { title, body, ensembleId, pinned, links, images, files, priority, scheduleOn, publishDate, publishTime, expireOn, downDate, downTime, ...(__ORG_PERSONNEL__ ? { sections: alertTo![0] } : {}) };
   const dirty = formChanged(draftFields, base);
   const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
   const editId = announcement?.id;
@@ -528,7 +536,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // Escape, Back, ×, a tap outside and the footer's Back go through `leave`.
   // With the draft kept there is nothing to ask; without a signed-in address
   // to keep it under, every way out still asks first.
-  const fields = { title, body, ensembleId, pinned, links, images, files, priority, publishAt: scheduledPreview, expireOn, downDate, downTime };
+  const fields = { title, body, ensembleId, pinned, links, images, files, priority, publishAt: scheduledPreview, expireOn, downDate, downTime, ...(__ORG_PERSONNEL__ ? { sections: alertTo![0] } : {}) };
   const [opened] = useState(fields);
   const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
@@ -581,6 +589,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
         ...(downChanged ? { expiresAt: comesDown, expiresOn: undefined } : {}),
         publishAt: scheduledPreview,
         createdAt: announcement?.createdAt ?? Date.now(),
+        ...(__ORG_PERSONNEL__ ? { sections: alertTo![0].length ? alertTo![0] : undefined } : {}),
       });
       // Only a post that saved is emailed, once it has its id.
       if (__ORG_PERSONNEL__ && mail) void save.then(id => { if (id) mail(id); }, () => {});
@@ -783,9 +792,11 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
               on={expireOn} date={downDate} time={downTime}
               onOn={tickExpire} onDate={setDownDate} onTime={setDownTime} onUpFor={upFor}
             />
-            {/* "Also email everyone" (#announce-email), the block's third row, personnel builds only. */}
-            {__ORG_PERSONNEL__ && AnnounceEmail ? (
+            {/* Whose phones the alert goes to (#announce-push), then "Also email everyone" (#announce-email): the
+                block's third and fourth rows, personnel builds only. */}
+            {__ORG_PERSONNEL__ && AnnounceEmail && AnnounceAlert ? (
               <Suspense fallback={null}>
+                <AnnounceAlert sections={alertTo![0]} onChange={alertTo![1]} isUp={isUp} />
                 <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null}
                   at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft} />
               </Suspense>

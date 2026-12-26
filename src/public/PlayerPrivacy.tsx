@@ -48,7 +48,7 @@ export default function PlayerPrivacy() {
               <li>If you lead page turns on a part: your name, the page you are on and when you turned to it. It is deleted when you stop leading or close the part. One left behind, by a phone that closed without a word, is offered to nobody after two hours and is deleted by a cleanup after a concert.</li>
               <li>A recording you attach to a piece of your own library: the audio file as you added it. Add only a recording you may keep a copy of. It is saved on your phone like the piece, and signing out deletes it from the phone.</li>
               <li>The tuner listens through your microphone only while it is open. The sound is not recorded and never leaves your phone or tablet.</li>
-              <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
+              <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a new announcement, or a same-day change to one of your calls, can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
             <h2 className="pub-section-title">Who sees it</h2>

@@ -152,7 +152,7 @@ export const ADULT_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ && import.meta.en
 export const ADULT_ANNOUNCEMENTS: Announcement[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   {
     id: 'fx-ann-schedule', ensembleId: null, title: "New Year's Concert: the schedule is posted",
-    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Your calls are on your page in the Hub, and Alerts on this phone tells you of a same-day change.',
+    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Your calls are on your page in the Hub, and Alerts on this phone tells you of a new announcement or a same-day change.',
     priority: 'important', pinned: true, createdAt: ago(3),
     links: [{ label: "New Year's Concert", url: '/event/fx-new-years-concert' }],
   },
@@ -162,7 +162,7 @@ export const ADULT_ANNOUNCEMENTS: Announcement[] = __ORG_PERSONNEL__ && import.m
     priority: 'info', createdAt: ago(1),
   },
   {
-    id: 'fx-ann-dress', ensembleId: null, title: 'Concert dress',
+    id: 'fx-ann-dress', ensembleId: null, sections: ['Violin I', 'Violin II'], title: 'Concert dress',
     body: 'Concert black, head to toe: long sleeves, black shoes and black socks. No fragrance on stage.',
     priority: 'info', createdAt: ago(2),
   },

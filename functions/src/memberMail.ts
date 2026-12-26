@@ -119,6 +119,17 @@ export interface Plan {
 const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 /**
+ * Is this player in a section, for a message to it? A Contracted player whose
+ * roster row says so, or anyone still playing (a SubList player too) with an
+ * extra seat there on the next concert (`extra`, sectionDoublers). The one
+ * answer: Write to players and an announcement's phone alert both ask it.
+ */
+export function inSection(p: Person, section: unknown, extra: ReadonlySet<string>): boolean {
+  if (p.data.status === 'Contracted') return extra.has(p.id) || same(p.data.section, section);
+  return p.data.status === 'SubList' && extra.has(p.id);
+}
+
+/**
  * Who a request reaches: ROSTER people only (a `personnel` row), the stored
  * address, one mail per person. `all` and `section` mean Contracted players;
  * `person` may name a SubList player too. Inactive people are never mailed.
@@ -144,9 +155,8 @@ export function planRecipients(
     if (!isDocId(p.id)) return false;
     if (req.audience === 'person') return p.id === req.personnelId && playing;
     if (req.audience === 'call') return also.has(p.id) && playing;
-    if (req.audience === 'section' && also.has(p.id) && playing) return true;
-    if (status !== 'Contracted') return false;
-    return req.audience === 'all' || same(p.data.section, req.section);
+    if (req.audience === 'section') return inSection(p, req.section, also);
+    return req.audience === 'all' && status === 'Contracted';
   }).slice(0, MAX_RECIPIENTS);
   const plan: Plan = { send: [], skipped: [], shared: [] };
   const seen = new Map<string, string>();

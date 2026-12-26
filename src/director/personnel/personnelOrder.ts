@@ -71,6 +71,22 @@ export function playersCalled<C extends { status?: unknown }>(contracts: readonl
   return calledIds(seen, service, events);
 }
 
+/** The orchestras whose office posts reach a player (#office-posts): their
+ *  roster row's, their live contracts', and their calls'. A post for
+ *  everyone (no orchestra) reaches every player through visibleAnnouncements.
+ *  The phone alert for a post asks the same question (announcementPush.ts). */
+export function playerEnsembleIds(
+  person: Pick<Personnel, 'ensembleIds'> | null | undefined,
+  contracts: readonly Pick<Contract, 'status' | 'ensembleIds'>[],
+  calls: readonly Pick<CalendarEvent, 'ensembleIds'>[],
+): string[] {
+  return [...new Set([
+    ...(person?.ensembleIds ?? []),
+    ...contracts.filter(c => c.status !== 'Void').flatMap(c => c.ensembleIds ?? []),
+    ...calls.flatMap(e => e.ensembleIds ?? []),
+  ])];
+}
+
 /** The next concert not cancelled, from `today` on (earliest date, then
  *  start time): the concert whose extra seats (#doubling) a section message
  *  also reaches. */
