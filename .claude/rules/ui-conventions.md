@@ -465,7 +465,8 @@ block's shape by `whenPick.selfcheck.ts`.
   `undefined` (the loader skips it) and Write to players shows no Later.
   Turning it on: enable the Cloud Scheduler API on the project, give the
   deploy account Cloud Scheduler Admin, set the flag, deploy functions, then
-  the site. Announcements need none of this.
+  the site. Announcements go up without any of this, but the phone alert for
+  one set to go up later needs it (#announce-push).
 
 ## Text boxes grow (Dec 2026, #grow-boxes)
 
