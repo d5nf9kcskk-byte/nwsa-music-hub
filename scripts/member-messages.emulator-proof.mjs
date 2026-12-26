@@ -336,7 +336,10 @@ say(!(await mailIds()).includes('nudge_cam_m1') && (await db.doc('threads/cam').
     say(got() === '' && await state(id) === 'closed', `a waiting post that is ${id === 'arch' ? 'archived' : 'expired'} first alerts nobody`);
   }
   await post('del', { publishAt: now + 10 * min }); await ref('del').delete(); await closePost(db, 'del'); await sweep(now + 10 * min);
-  say(got() === '' && await state('del') === undefined, 'a waiting post deleted first alerts nobody');
+  say(got() === '' && await state('del') === 'gone', 'a waiting post deleted first alerts nobody');
+  await post('undo', { publishAt: now + 10 * min }); await ref('undo').delete(); await sweep(now + min); await closePost(db, 'undo');
+  await post('undo', { publishAt: now + 10 * min }); await sweep(now + 10 * min);
+  say(got() === 'ana,ana2,ben,dee', 'one put back by Undo still alerts at its time, even when the sweep saw it missing before the delete was heard');
   await post('missed', { publishAt: now + 10 * min }); await sweep(now + 10 * min + dayMs);
   say(got() === '' && await state('missed') === 'closed', 'one the sweep missed for a day is not announced late');
   await post('twice', { publishAt: now + min }); await Promise.all([sweep(now + min), sweep(now + min), sweep(now + min)]);

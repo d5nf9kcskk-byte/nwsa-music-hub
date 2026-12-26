@@ -101,9 +101,9 @@ export function postReach(post: Pick<Post, 'ensembleId' | 'sections'>, r: Roster
  *  opens the post on the player's own page. A schedule change's banner shares
  *  the change alert's tag, so the lock screen holds one of them, not two. */
 export function postPayload(id: string, post: Post, publicUrl: string): PushPayload {
-  const words = parseRichText(post.body ?? '').map(b => b.segments.map(s => s.text).join('')).join(' ').replace(/\s+/g, ' ').trim();
+  const words = parseRichText(String(post.body ?? '')).map(b => b.segments.map(s => s.text).join('')).join(' ').replace(/\s+/g, ' ').trim();
   return {
-    title: cut((post.title ?? '').trim(), TITLE_MAX) || 'New announcement',
+    title: cut(String(post.title ?? '').trim(), TITLE_MAX) || 'New announcement',
     body: cut(words, BODY_MAX),
     url: `${hubLink(publicUrl)}#m-ann-${encodeURIComponent(id)}`,
     tag: post.eventId ? `change-${post.eventId}` : `ann-${id}`,

@@ -2049,6 +2049,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /if \(posts\.some\(a => `m-ann-\$\{a\.id\}` === id\)\) setAllPosts\(true\);\s*return false;/.test(app) && /\/\^m-\(piece\|ann\)-\/\.test\(id\)\) showRow\(id\)/.test(app),
     'a tapped alert lands on its post');
   check(forSections({}) === '' && forSections({ sections: ['Violin I'] }) === 'For Violin I' && forSections({ sections: ['A', 'B', 'C'] }) === 'For A, B and C'
+    && forSections({ sections: 'Violin I' as unknown as string[] }) === 'For Violin I' && forSections({ sections: ['Viola', ''] }) === 'For Viola'
     && /\{forSections\(a\) && <span style=\{quietChip\}>/.test(app), 'a post for some sections says which, and is still shown to everyone');
   const alerts = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'), privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/buzzes when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');

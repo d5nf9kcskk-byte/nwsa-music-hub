@@ -32,7 +32,7 @@ import { draftAge } from '../assignments/assignmentDraft';
 import { DraftsList } from '../components/DraftsList';
 import { WhenCard, SendWhen, ExpireWhen } from '../components/WhenFields';
 import { ORG } from '../../org';
-import { forSections } from '../../shared/postAudience';
+import { forSections, postSections } from '../../shared/postAudience';
 import {
   deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
 } from '../../shared/whenPick';
@@ -100,7 +100,7 @@ function fieldsOf(a: Announcement | null): AnnFields {
     expireOn: !!down,
     downDate: down?.date ?? '',
     downTime: down?.time ?? '',
-    ...(__ORG_PERSONNEL__ ? { sections: a?.sections ?? [] } : {}),
+    ...(__ORG_PERSONNEL__ ? { sections: postSections(a ?? {}) } : {}),
   };
 }
 
@@ -328,7 +328,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     {isOwner && a.createdBy && (
                       <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
                     )}
-                    {__ORG_PERSONNEL__ ? forSections(a) || ensembleName(a.ensembleId) : ensembleName(a.ensembleId)}
+                    {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join(' · ') : ensembleName(a.ensembleId)}
                     {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
                       : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                     {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
@@ -796,7 +796,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
                 block's third and fourth rows, personnel builds only. */}
             {__ORG_PERSONNEL__ && AnnounceEmail && AnnounceAlert ? (
               <Suspense fallback={null}>
-                <AnnounceAlert sections={alertTo![0]} onChange={alertTo![1]} isUp={isUp} />
+                <AnnounceAlert sections={alertTo![0]} onChange={alertTo![1]} isUp={isUp}
+                  group={ensembles.find(e => e.id === ensembleId)?.name} />
                 <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null}
                   at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft} />
               </Suspense>

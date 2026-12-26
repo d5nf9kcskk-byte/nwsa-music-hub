@@ -136,7 +136,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   email). `functions/src/announcementPush.ts`. Any priority, whoever wrote the
   doc: the trigger is `announcements` onCreate, NEVER onUpdate, so an edit,
   pin, archive or restore cannot alert again. `pushSent/ann_<post id>` is the
-  one record (`waiting`, `sent`, `closed`), moved to `sent` in a transaction
+  one record (`waiting`, `sent`, `closed`, or `gone` for one deleted before
+  it alerted, which Undo starts again), moved to `sent` in a transaction
   before anything goes out. A post set for later waits, and
   `memberMailScheduled` (`alertDuePosts`, every minute) alerts when it goes
   up, reading the post as it is then: archived, expired, deleted, or over a

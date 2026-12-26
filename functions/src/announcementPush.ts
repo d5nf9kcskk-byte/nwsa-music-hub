@@ -12,7 +12,8 @@
  *                        by memberMailScheduled (memberMessages.ts).
  *
  * ONCE PER POST. `pushSent/ann_<post id>` is the only record: 'waiting' (its
- * time has not come), 'sent', or 'closed' (it will never alert). It is moved
+ * time has not come), 'sent', 'closed' (it will never alert), or 'gone'
+ * (deleted before it alerted; it may if Undo brings it back). It is moved
  * to 'sent' in a transaction BEFORE anything goes out, so a retried trigger or
  * a second sweep finds it taken. Only a create is watched, never an update, so
  * an edit, a pin, an archive or a restore cannot alert again, and a post that
@@ -84,10 +85,12 @@ export async function alertPost(db: Firestore, id: string, waited: boolean, now:
 
   const post = await db.runTransaction(async tx => {
     const [mark, cur] = await tx.getAll(markOf(db, id), ref);
-    if (waited ? mark.get('state') !== 'waiting' : mark.exists) return null;
+    const state = mark.get('state');
+    if (waited ? state !== 'waiting' : mark.exists && state !== 'gone') return null;
     if (!cur.exists) {
-      // Deleted while it waited: forget it, so Undo starts it waiting again.
-      if (waited) tx.delete(mark.ref);
+      // Deleted before it alerted. Kept as 'gone', not forgotten, so a late
+      // announcementRemoved does not close it and Undo starts it again.
+      tx.set(mark.ref, { state: 'gone', at: FieldValue.serverTimestamp() });
       return null;
     }
     const data = cur.data() as Post;

@@ -292,6 +292,7 @@ const cancelled = {
   const long = postPayload('p2', { title: 'T', body: '🎻'.repeat(400), eventId: 'e9' }, 'https://hub.test');
   check([...long.body].length === 151 && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(long.body), 'a long message is cut, never inside an emoji');
   check(long.tag === 'change-e9', "a change's banner shares the change alert's tag");
+  check(postPayload('p4', { title: 7 as unknown as string }, 'https://hub.test').title === '7', 'a title that is not text does not lose the alert');
   check(postPayload('p3', { title: 'T' }, 'https://hub.test').body === '', 'no message, no body');
 
   const { readFileSync } = await import('node:fs');
