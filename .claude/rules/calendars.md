@@ -250,9 +250,12 @@ MDCPS teacher-planning day even though MDC was in full session that day.
     rehearsals on the Hub, so it has no class entry.
     It meets Tue and Thu 1:10 to 2:25 all year. The printed Spring 2027
     schedule says 1:00 to 2:15, and that is WRONG (Grant, Dec 25, 2026:
-    "It's 1:10 to 2:25"). Never change it to match the page. For everything
-    else, the printed schedule decides times, rooms and teachers for college
-    classes (Grant, the same day).
+    "It's 1:10 to 2:25"). Never change it to match the page.
+    Symphonic Literature (MUL 4500) has NO ROOM on purpose. The page says
+    4302, and Grant said on Dec 26, 2026 that it should not be there and to
+    leave the room blank for now. Never fill it in from the page; wait for
+    him to name a room. For everything else, the printed schedule decides
+    times, rooms and teachers for college classes (Grant, Dec 25).
   - **A college seed only ADDS WHAT IS MISSING.** `missingCollegeDocs()` in
     `collegeSchedule.ts` is the ONE decision behind `scripts/seed-college.mjs`
     (its default), the in-app "College program" set-up on Setup and tools

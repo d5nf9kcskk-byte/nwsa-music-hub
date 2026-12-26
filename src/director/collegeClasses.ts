@@ -87,8 +87,9 @@ export const COLLEGE_CLASSES: CollegeClassSpec[] = ADULT ? [] : [
     room: 'Room 4204', start: '09:00', end: '09:50', days: [1, 3], order: 83, teacher: 'Susan Epstein' },
   { id: 'class-college-mozart', title: 'Music of Mozart', courseCode: 'MUL 4802', term: SPRING_TERM,
     room: 'Room 4309', start: '13:00', end: '14:15', days: [1, 3], order: 84, teacher: 'Richard Fleischman' },
+  // Room left blank on purpose (Grant, Dec 26, 2026). The printed schedule says 4302; it does not meet there.
   { id: 'class-college-symphonic-lit', title: 'Symphonic Literature', courseCode: 'MUL 4500', term: SPRING_TERM,
-    room: 'Room 4302', start: '14:30', end: '15:45', days: [1, 3], order: 85, teacher: 'Richard Fleischman' },
+    room: '', start: '14:30', end: '15:45', days: [1, 3], order: 85, teacher: 'Richard Fleischman' },
   { id: 'class-college-arranging', title: 'Arranging', courseCode: 'MUT 3321', term: SPRING_TERM,
     room: 'Room 4103', start: '08:00', end: '08:50', days: [2, 4], order: 86, teacher: 'Grant Gilman' },
   { id: 'class-college-theory-2', title: 'Music Theory 2', courseCode: 'MUT 1112', term: SPRING_TERM,
