@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-29',
     bullets: [
-      'When you mark your music, the tools float over the page. Drag them by Move and let go, or give them a push and they slide to that edge.',
+      'When you mark your music, the tools float over the page. Drag them up or down by Move and let go, or give them a push and they slide to the top or bottom.',
       'The bar under the page is gone while you mark, so you see more music.',
       'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
     ],

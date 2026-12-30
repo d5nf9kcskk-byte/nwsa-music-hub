@@ -841,29 +841,30 @@ Newzik's toolbar can be dragged out of the way; so can the Hub's (Grant,
 up. It never docks into a strip under the page, and while marking there is no
 such strip: the page has that room, and the page number moves to the top bar.
 
-- **The grip.** The bar's first button, Move (six dots). Drag it anywhere over
-  the page. Let go slowly, or hold still first, and it stays there.
+- **The grip.** The bar's first button, Move (six dots). Drag it up or down the
+  page. Let go slowly, or hold still first, and it stays exactly there. It goes
+  up and down only and sits in the middle, as Newzik's does. (Until 2026-12-30
+  it could also stand on the left or right side.)
 - **The throw (#reader-throw).** Let go while moving, with a finger or the
-  Pencil, and the bar carries on in that direction all the way to the edge
-  (Grant: "It should slide all the way down there in a very Apple way"). The
-  line between the two is about 240 points a second (`BAR_THROW`). A throw
-  within about 20 degrees of straight goes straight. On a phone the flat bar is
-  as wide as the screen, so it goes up and down only. Catch it in mid-slide and
-  it stops under the finger. A finger that slides off the screen, or that the
-  system takes, has let go like any other. With reduced motion it is at the
-  edge at once.
-- **How the slide moves.** One spring with no bounce, 0.235 seconds, the same
-  however hard the throw: measured frame by frame from Newzik's own toolbar on
-  an iPad (three throws of about 1,215 points, each within 2.5 to 5.2 points of
-  it all the way). It never passes the edge. The numbers are in `GLIDE`, at the
-  top of `glide.ts`, which knows nothing about the bar and can move any other
-  thing on the page.
-- **A tap on Move** (or Enter or Space) opens its menu: Top, Bottom, Left and
-  Right. On a side the bar stands up, one tool under another. The arrow keys on
-  Move move it 16 points (Shift: 64), never the page. Escape shuts the menu and
-  puts the focus back on Move. A tap, a drag or a choice tapped in the menu
-  never leaves the focus on Move, so a page-turn pedal (which sends the arrow
-  keys) always turns the page.
+  Pencil, and the bar carries on in that direction all the way to the top or the
+  bottom (Grant: "It should slide all the way down there in a very Apple way").
+  The line between the two is 500 points a second over the last tenth of a
+  second (`BAR_THROW`; in the recordings Newzik threw at 1,440 and not at 120).
+  Catch it in mid-slide and it stops under the finger. A finger that slides off
+  the screen, or that the system takes, has let go like any other. With reduced
+  motion it is at the edge at once.
+- **How the slide moves.** A third of a second whatever the distance and however
+  hard the throw: half way in 0.064 seconds, nine tenths in 0.148, with no
+  bounce. Measured frame by frame from five throws of Newzik's own toolbar (183
+  to 1,215 points), twice over. It is one CSS transition in `readerMotion.css`,
+  the reader's one motion sheet. `glide.ts` starts and stops it, knows nothing
+  about the bar, and can move any other thing on the page.
+- **A tap on Move** (or Enter or Space) opens its menu: Top and Bottom. The up
+  and down keys on Move move it 16 points (Shift: 64), never the page; left and
+  right still turn the page. Escape shuts the menu and puts the focus back on
+  Move. A tap, a drag or a choice tapped in the menu never leaves the focus on
+  Move, so a page-turn pedal (which may send the arrow keys) always turns the
+  page.
 - **Only the tools move.** A pen or a finger on Move never draws, turns or moves
   the page. One pointer moves the bar (captured by the grip); a second one on it
   is let be. When Done (or concert mode) ends marking in the middle of a drag,
@@ -871,23 +872,24 @@ such strip: the page has that room, and the page number moves to the top bar.
   does not move it, and a stamp let go on it is not put on the page under it.
   While it is being moved, another touch on the page does nothing.
 - **Always on screen.** The bar stays wholly inside the page's area, clear of
-  the notch and the home bar (`env(safe-area-inset-*)`), and scrolls when it is
-  longer than the room. Its place is kept as a share of the free room, so a bar
+  the notch and the home bar (`env(safe-area-inset-*)`), and scrolls sideways when
+  it is wider than the room. Its place is kept as a share of the free room, so a bar
   on an edge is on that edge after the device turns. An arrow key, a turned
-  device or a new grab ends a slide first. It lies over the page arrows, so an
+  device or a new grab ends a slide first; a device turned under the finger
+  keeps the bar in the room there is now. It lies over the page arrows, so an
   arrow never covers Move, and under the panels that hang from the top (File,
   Changes, the practice tools).
 - **Panels open on the roomier side.** Color, the stamps, Shapes, Select's
-  actions and Move's menu open above or below the bar, or beside it when it
-  stands, and are out of sight while it moves. A panel taller than its room
+  actions and Move's menu open above or below the bar, and are out of sight
+  while it moves. A panel taller than its room
   scrolls. On a short screen (a phone on its side) the stamps open whole at the
   bottom of the screen, over the bar; picking one shuts them.
 - **Kept on this device**, in one key (`hub.partReader.bar`, version 2). Any
   other version, the docked places of version 1 included, is read as the
   bottom, where the bar starts. Nothing goes to the Hub.
 
-The arithmetic is `barArea`, `barAt`, `barLand`, `barFloat`, `barRoom` and
-`barSpotOf` in `markings.ts`; `placeTools` in `PartReader.tsx` writes the
+The arithmetic is `barArea`, `barAt`, `barLand`, `barPlace`, `barRoom` and
+`barPlaceOf` in `markings.ts`; `placeTools` in `PartReader.tsx` writes the
 place straight onto the page, so a drag never renders the reader again.
 `markings.selfcheck.ts` pins both, and `hub2.selfcheck.ts` pins the slide.
 
@@ -895,10 +897,13 @@ place straight onto the page, so a drag never renders the reader again.
 
 - **Two fingers** tapped anywhere on the music open the marking tools, as Mark
   does and for whoever has Mark. The same tap closes them, as Done does.
+  They open with the pen or the highlighter, whichever was last in hand.
 - **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
-  are Undo. It is dropped if the page is touched meanwhile.
-  With a panel open (Color, the stamps), a touch on the page shuts the panel
-  first, as it always has; the next two-finger tap puts the tools away.
+  are Undo. The second tap counts if it begins in that time. Any other touch, a
+  key or a pedal in that time calls the closing off: the player is still at work.
+  With a panel open (Color, the stamps), a touch on the page shuts the panel and
+  does nothing else, however many fingers it has; the next two-finger tap puts
+  the tools away.
 - **Three fingers** tapped open Crop, wherever its row in the menu is offered
   (Grant: "a tap of three fingers on the screen should bring up the crop
   feature"). While marking, the tools are put away first.

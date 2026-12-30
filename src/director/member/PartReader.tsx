@@ -965,7 +965,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [auto, setAuto] = useState(false);
   /** How far through its time the page on screen (`key`) is, as a share: where a start, or a change of pace, carries on from. */
   const autoAt = useRef({ key: '', k: 0 });
-  /** The touch that stopped automatic turns: its other fingers do nothing either. */
+  /** The touch that stopped automatic turns, or shut a panel: its other fingers do nothing either. */
   const hushed = useRef(false);
   /** Up while automatic turns make their own turn: every other turn stops them. */
   const autoTurn = useRef(false);
