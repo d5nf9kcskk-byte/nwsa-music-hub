@@ -211,6 +211,8 @@
   top: 0;
   z-index: 2;
 }
+/* In a drawer it sticks past the drawer's own 16px, or names show above it. */
+.dir-drawer-body .dir-svc-att-summary { top: -16px; }
 .dir-svc-att-row {
   display: flex;
   align-items: center;
@@ -327,6 +329,15 @@
   .pm-tile { display: flex; align-items: baseline; gap: 4px; padding: 0; background: none; border: 0; box-shadow: none; }
   .pm-tile b { font-size: 15px; }
   .pm { padding-bottom: 120px; }
+  /* The bar over ticked rows covered a small phone (#phone-office): an open question scrolls inside it, and on the
+     smallest its buttons share one row that slides. The round Add button is not there, so neither is its room. */
+  .pm:has(.pers-bar) { padding-bottom: 0; }
+  .pers-bar { max-height: 60dvh; overflow-y: auto; }
+  .pers-bar > * { flex-shrink: 0; } /* or the sliding row of buttons gives up all its height to the question */
+}
+@media (max-width: 359.98px) {
+  .pers-bar-actions:not([role]) { flex-wrap: nowrap; overflow-x: auto; }
+  .pers-bar-actions:not([role]) > * { flex: none; }
 }
 .pm-filterbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pm-search { flex: 1 1 220px; max-width: 360px; }
@@ -418,7 +429,9 @@ span.pm-fill { cursor: default; }
 
 /* The player card: a side panel on wide screens, a sheet on a phone. */
 .pc-drawer { display: flex; flex-direction: column; }
-.pc-head { display: flex; gap: 12px; align-items: flex-start; padding: 6px 16px 4px; }
+.pc-head { display: flex; gap: 12px; align-items: flex-start; padding: 6px 72px 4px 16px; }
+/* The × stays at the card's corner however far the card scrolls. */
+.pc-drawer > .dir-drawer-close { position: sticky; top: 8px; z-index: 3; align-self: flex-end; flex-shrink: 0; margin: 8px 16px -52px 0; }
 .pc-avatar {
   width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
   background: var(--dir-blue); color: #fff; font-weight: 700;
@@ -440,7 +453,8 @@ span.pm-fill { cursor: default; }
 .pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pc-pill.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
 .pc-pill.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
-.pc-tabs { padding: 0 12px; }
+.pc-tabs { flex-shrink: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 8px 72px 8px 12px; }
+.pc-tabs > * { flex-shrink: 0; }
 .pc-staff { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); }
 .pc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 .pc-field { display: grid; gap: 4px; position: relative; }
@@ -448,6 +462,7 @@ span.pm-fill { cursor: default; }
 .pc-field-err { font-size: 13px; color: var(--dir-absent); }
 .pc-check { display: flex; gap: 8px; align-items: center; font-size: 15px; min-height: 36px; }
 .pc-block { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm); }
+.pc-block > .dir-tool-btn { justify-self: start; }
 .pc-block-title { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; }
 .pc-note { margin: 0; font-size: 13px; color: var(--dir-text-muted); }
 /* A player's phone, one tap to dial (#tech-averse). */
@@ -485,18 +500,8 @@ span.pm-fill { cursor: default; }
 .pm-skip:focus { position: static; justify-self: start; font: inherit; font-size: 13px; }
 
 /* Parts view (#part-assignment) */
-.pm-parts-label { min-width: 88px; font-weight: 700; font-size: 15px; }
 .pm-parts-composer { font-weight: 400; color: var(--dir-text-muted); font-size: 13px; }
 .pm-parts-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--dir-radius-sm); background: var(--dir-late-bg); }
-.pm-parts .pm-row { min-width: 0; }
-.pm-parts .pm-name { white-space: normal; overflow: visible; }
-.pm-parts .pm-row-btn { align-items: baseline; }
-/* The sheet that picks who plays a chair: a filter box, then names that wrap
-   rather than lose their seat behind an ellipsis. */
-.pm-parts-filter { width: 100%; margin: 4px 0 8px; }
-.pm-parts-count { display: block; font-size: 13px; font-weight: 500; color: var(--dir-text-muted); }
-.pm-parts-err { margin: 0; padding: 8px 16px 0; }
-.pm-parts-sheet .pm-name { white-space: normal; overflow: visible; }
 /* Pieces first, each opens downward (#parts-accordion). A <details> is not a
    reliable grid container in every engine, so it is a block with spacing. */
 .pm-parts-list { display: grid; gap: 10px; max-width: 760px; }
@@ -520,14 +525,17 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 
 /* The card sheet keeps one height on a phone, so the tab row does not jump between tabs. */
 @media (max-width: 1023px) {
-  .pc-drawer { height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9)) + var(--vv-pad, 0px)); }
-  .pc-drawer .pc-body { flex: 1 1 auto; }
+  .pc-drawer { height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9)) + var(--vv-pad, 0px)); overflow-y: auto; }
+  /* The whole card scrolls and only the tabs stay: with the name, chairs and pills held above it, an open tab had 32px
+     on a small iPhone (#phone-office). */
+  .pc-drawer > * { flex-shrink: 0; }
+  .pc-drawer .pc-body { flex: 1 0 auto; overflow: visible; }
+  .pc-drawer .pc-tabs { position: sticky; top: 0; z-index: 2; background: var(--hub2-surface, var(--dir-surface)); }
+  /* Solid, with a clear ring: the tabs slide under it. Outranks the look's see-through × (hub2Staff.css, 0,4,0). */
+  :root .dir-app .pc-drawer.dir-drawer > .dir-drawer-close { background: var(--hub2-bg, var(--dir-bg)); box-shadow: 0 0 0 8px var(--hub2-surface, var(--dir-surface)); }
 }
 /* "staff" on the selected (filled) Pay tab. */
 .pc-tabs .active .pc-staff { color: rgba(255, 255, 255, 0.85); }
-/* A chair printed in a shared book names the book on its own line. */
-.pm-parts-book { display: block; font-weight: 400; font-size: 13px; color: var(--dir-text-muted); }
-
 /* A typed signature on a contract, in its self-hosted script face
    (ContractSheet.tsx imports it). Two classes, so it wins over the
    sign-up sheet's own script stack whatever order the chunks load in. */
@@ -537,6 +545,7 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 }
 .pc-only-here { margin-top: 6px; }
 .pers-roll-stamp { margin-top: 14px; }
+.dir-field-hint + .dir-contract-actions { margin-top: 8px; }
 
 /* Phone layout (Dec 2026). The More details button wraps rather than widening
    the card; on the narrowest phones the contract's money columns wrap rather
@@ -551,6 +560,8 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .pm-tools-toggle { display: none; }
 @media (max-width: 599px) {
   .pm-tools-toggle { display: inline-flex; }
+  .pm-concert { flex: 1 1 100%; }
+  .pm-search { max-width: none; }
   .pm-tools:not(.open), .pm-tiles:not(.open), .pm-sheet.pm-folded { display: none; }
   .pm-filterbar .pm-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .pm-filterbar .pm-chip { flex: 0 0 auto; }

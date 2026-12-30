@@ -461,7 +461,12 @@ function staffPages(path: string, sha256: string, size: PageSize): Promise<PageI
 }
 
 async function staffFetch(part: HubPart): Promise<Uint8Array> {
-  if (!storage) throw new Error('no storage');
+  if (!storage) {
+    // The fixture build's sample stands in for Storage, as it does on the player page: without it no preview could open
+    // a posted part as the office, and the Assign panel shipped cut off on a phone (#one-chair-editor).
+    if (import.meta.env.VITE_FIXTURES) return (await import('../hooks/fixturePartPdf')).fixturePartPdf(part.label, part.piece);
+    throw new Error('no storage');
+  }
   return new Uint8Array(await (await getBlob(storageRef(storage, part.path))).arrayBuffer());
 }
 

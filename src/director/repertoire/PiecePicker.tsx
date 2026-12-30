@@ -350,9 +350,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
           <Search size={13} className="dir-piece-search-icon" />
           <input
             className="dir-piece-search-input"
-            placeholder={ensembleIds.length
-              ? 'Search this ensemble, or any orchestra piece…'
-              : 'Search pieces to add…'}
+            placeholder="Search pieces to add…"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
