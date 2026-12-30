@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+/**
+ * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
+ * scripts/reader-sounds-harness.html: real presses, real keys, made-up sound. By hand, under a minute.
+ *
+ *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *
+ * Without --url it starts its own dev server. Not an iPad: whether a tap may start a sound
+ * that had to be fetched first is Safari's to say.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const shots = arg('--shots'), port = 5300 + Math.floor(Math.random() * 500), base = arg('--url') ?? `http://localhost:${port}`;
+const dir = mkdtempSync(join(tmpdir(), 'sounds-')), sleep = ms => new Promise(r => setTimeout(r, ms));
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', '--autoplay-policy=user-gesture-required', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+let id = 0, buf = '';
+const wait = new Map(), subs = [];
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); } });
+const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+async function open(query, w = 834, h = 1194, touch = false) {
+  // A browser context each, so no page shares another's takes, and each stays in front.
+  const { result: { browserContextId } } = await raw('Target.createBrowserContext');
+  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
+  const send = (m, params) => raw(m, params, sessionId), errors = [], asked = [];
+  let answer = { accept: true };
+  subs.push(m => {
+    if (m.sessionId !== sessionId) return;
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Page.javascriptDialogOpening') { asked.push(m.params.message); void send('Page.handleJavaScriptDialog', answer); }
+  });
+  await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+  await send('Page.navigate', { url: `${base}/scripts/reader-sounds-harness.html?${query}` });
+  const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } console.log(`     waited in vain for ${what}`); return false; };
+  const at = name => ev(`(() => { const e = [...document.querySelectorAll('button, input, summary')].find(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.x, r.width]; })()`);
+  const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const tap = async name => {
+    const a = await at(name);
+    if (!a) { check(false, `there is a button ${name}`); return; }
+    if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a[0], y: a[1] }] }); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    else { await mouse('mousePressed', a[0], a[1]); await mouse('mouseReleased', a[0], a[1]); }
+    await sleep(80);
+  };
+  const key = async k => { const text = k === ' ' ? ' ' : k === 'Enter' ? '\r' : undefined; await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: { Escape: 27, ArrowRight: 39, ' ': 32, Enter: 13, Tab: 9 }[k], text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); await sleep(50); };
+  const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  await until('window.t && document.querySelector(".dir-reader-bar")', 40_000);
+  return { ev, until, at, tap, key, mouse, shot, send, errors, asked, say: a => { answer = a; }, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+}
+const SECONDS = `(() => { const [m, s] = document.querySelector('.dir-reader-time > span').textContent.split(':').map(Number); return m * 60 + s; })()`;
+const HAS = name => `[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+const FOCUS = `document.activeElement?.className ?? ''`;
+
+const plays = async () => {
+  const g = await open('');
+  await g.until(HAS('Play Largo'));
+  check(await g.ev(`!document.querySelector('.dir-reader-time') && document.querySelector('.dir-reader-bar [aria-label=Play]').disabled`), 'nothing loaded: no timeline, and Play is pale');
+  await g.tap('Play Largo');
+  check(await g.until(HAS('Pause Largo')) && await g.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '01:15'`), 'a tap on a row plays it, and the bar has its whole length');
+  const draws = await g.ev('t.draws'), marks = await g.ev(`new Promise(r => { let n = 0; const o = new MutationObserver(() => n++); o.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); setTimeout(() => { o.disconnect(); r(n); }, 3000); })`);
+  check(await g.ev('t.draws') === draws, 'three seconds of playing draw the reader not once');
+  check(marks <= 4, `and change the page at most once a second (${marks} times in 3 s)`);
+  await g.tap('Close Recordings');
+  await sleep(300);
+  check(await g.ev(`!document.querySelector('[data-tool=sounds]') && document.querySelector('.dir-reader-bar [aria-label=Pause]') !== null`), 'the list shut, it plays on');
+  const [x, y, left, wide] = await g.at('Place in');
+  await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', left + wide * 0.8, y);
+  const held = await g.ev(SECONDS);
+  await g.mouse('mouseReleased', left + wide * 0.8, y);
+  await sleep(200);
+  const landed = await g.ev(SECONDS);
+  check(held > 55 && landed >= held && landed < held + 3, `the timeline dragged to 0:${held}: the sound is there when it is let go (0:${landed})`);
+  check(/dir-part-reader/.test(await g.ev(FOCUS)), 'and the reader has the keys again, so a pedal turns');
+  await g.tap('Repeat'); await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', left + wide - 14, y); await g.mouse('mouseReleased', left + wide - 14, y);
+  check(await g.until(`${SECONDS} < 5 && document.querySelector('.dir-reader-bar [aria-label=Pause]')`, 9000), 'with Repeat on, the end goes back to the start and on');
+  await g.ev(`t.setPiece('part/2')`); await sleep(100);
+  check(await g.ev(HAS('Pause')), 'turning to another piece stops nothing');
+  await g.ev('t.setOn(false)'); await sleep(100);
+  check(await g.ev(`!document.querySelector('.dir-reader-bar') && navigator.mediaSession.metadata === null`), 'taken away (concert mode): no bar and no sound');
+  await g.ev('t.setOn(true)');
+  check(await g.until(`document.querySelector('.dir-reader-bar [aria-label=Play]')?.disabled`), 'and nothing starts by itself when it is back');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+};
+const edits = async () => {
+  const g = await open('');
+  await g.until(HAS('Play Take'));
+  await g.tap('Play Take');
+  check(await g.until(`document.querySelector('.dir-reader-time > span:last-child')?.textContent === '00:05'`) && await g.ev(SECONDS) < 2, 'a take plays from where its music starts: 5 seconds of an 8 second file');
+  await g.tap('More for Take');
+  g.say({ accept: true, promptText: 'My best one' }); await g.tap('Rename');
+  check(await g.until(HAS('Pause My best one')) || await g.until(HAS('Play My best one')), 'a take is renamed');
+  g.say({ accept: false }); await g.tap('More for My best one'); await g.tap('Delete');
+  check(/only on this device/.test(g.asked.at(-1)) && await g.ev(HAS('More for My best one')), 'delete asks first, says nothing brings a take back, and No keeps it');
+  g.say({ accept: true }); await g.tap('Delete');
+  check(await g.until(`!${HAS('More for My best one')} && !document.querySelector('.dir-reader-time')`) && await g.ev(`t.listTakes('harness').then(l => l.length)`) === 0, 'Yes deletes it, and it stops');
+  await g.tap('More for Largo');
+  g.say({ accept: true, promptText: '  Largo   again ' }); await g.tap('Rename');
+  check(await g.until(HAS('Play Largo again')), 'a recording is renamed');
+  await g.tap('On your other pieces');
+  check(await g.until(`document.querySelector('details[open]')?.innerText.includes('Danzón No. 2')`), 'the other pieces\' recordings are there, each with its piece');
+  await g.tap('More for Danzón'); await g.tap('Delete');
+  check(await g.until(`!document.querySelector('details')`) && /all your devices/.test(g.asked.at(-1)), 'and can be deleted from here');
+  // Two good files and one that is not sound, picked together.
+  await g.ev(`(() => { const d = new DataTransfer(); d.items.add(new File([t.tone(3)], '01_Allegro.wav')); d.items.add(new File(['this is only some text'], 'notes.mp3')); d.items.add(new File([t.tone(3)], '02 Scherzo.wav')); const i = document.querySelector('input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  check(await g.until(`${HAS('Play 01 Allegro')} && ${HAS('Play 02 Scherzo')}`) && /notes\.mp3: That file is not an MP3/.test(await g.ev(`document.querySelector('[role=alert]')?.textContent ?? ''`)), 'several added at once: the two good ones are in, and the bad one is said by name');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+};
+const keys = async () => {
+  const g = await open('video&show=', 1194, 834);
+  await g.tap('Recordings');
+  check(await g.until(`document.activeElement?.matches('[data-tool=sounds] > *')`), 'the card opens with the keys on itself, not on a button');
+  await g.tap('More for Largo');
+  check(await g.until(`document.activeElement?.matches('[data-tool=sounds] > *')`), 'a press inside gives them back to it');
+  await g.key('Escape');
+  check(await g.ev(`t.listTakes && !document.querySelector('[data-tool=sounds]:not([data-closing])')`) && await g.ev(`document.activeElement !== document.body`), 'Escape shuts it, and the keys are on the reader or its button');
+  await g.tap('Recordings'); await g.tap('Play Watch the bowings');
+  check(await g.until(`document.querySelector('.dir-reader-bar [aria-label=Pause]') && document.querySelector('.dir-reader-time > span:last-child').textContent === '03:20'`) && await g.ev(`!${HAS('Speed and pitch')}`), 'a video drives the same bar, with no pitch offered');
+  await g.tap('Play Largo');
+  check(await g.until(HAS('Pause Largo')) && await g.ev('t.closed'), 'one sound at a time: a recording shuts the video');
+  await g.tap('Speed and pitch');
+  check(await g.until(`document.querySelector('[data-tool=sounds]')?.getAttribute('aria-label') !== '' && document.body.innerText.includes('Transposition')`), 'speed and pitch opens over the list');
+  await g.tap('Rate: less'); await g.tap('Rate: less');
+  check(await g.until(`document.querySelector('.dir-reader-pitch output').textContent === '0.90x'`), 'and slows it');
+  await g.tap('Semitones: more'); await sleep(1500);
+  const a = await g.ev(SECONDS); await sleep(2200);
+  check(await g.ev(SECONDS) > a && await g.ev(`!document.querySelector('[role=alert]')`), 'a half step up, it plays on');
+  await g.shot('speed-1194');
+  // By keyboard alone: arrows on the timeline move it at once.
+  await g.ev(`document.querySelector('.dir-reader-time input').focus()`);
+  const b = await g.ev(SECONDS); for (let i = 0; i < 10; i++) await g.key('ArrowRight');
+  check(await g.ev(SECONDS) >= b + 9 && await g.ev(`document.activeElement.type === 'range'`), 'the arrow keys move the timeline, and it keeps the keys');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+};
+const looks = async () => {
+  for (const [w, h, touch, more = ''] of [[834, 1194], [1194, 834], [744, 1133], [375, 812, true], [320, 568, true], [834, 1194, false, '&theme=dark']]) {
+    const g = await open(`video${more}`, w, h, touch);
+    await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await g.tap('More for Take');
+    const out = await g.ev(`[...document.querySelectorAll('[data-tool=sounds] *, .dir-reader-bar *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.matches('input[type=file]') && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className || e.tagName).slice(0, 4).join()`);
+    const small = await g.ev(`[...document.querySelectorAll('[data-tool=sounds] button, .dir-reader-bar button')].filter(b => { const r = b.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(b => b.getAttribute('aria-label') ?? b.textContent).join()`);
+    const under = await g.ev(`document.querySelector('[data-tool=sounds] > *').getBoundingClientRect().bottom <= document.querySelector('.dir-part-reader-foot').getBoundingClientRect().top + 1`);
+    check(!out && !small && under, `${w} by ${h}${more}: all of it on the screen, every button 44 px, the card above the foot ${out} ${small}`);
+    await g.shot(`list-${w}x${h}${more ? '-dark' : ''}`);
+    await g.done();
+  }
+  const g = await open('piece=&locked');
+  await g.until(`document.querySelector('.dir-reader-sounds details')`);
+  check(await g.ev(`document.body.innerText.includes('no music on it') && !${HAS('Add recordings')}`), 'a TACET page in a read-only reader: no list of its own, nothing to add, the others still reached');
+  await g.tap('On your other pieces'); await g.tap('More for Largo');
+  check(await g.ev(`!${HAS('Rename')} && ${HAS('Delete')}`), 'read-only: a recording can be deleted, not renamed');
+  await g.done();
+};
+
+try {
+  for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
+  // One page first, so the dev server has built what the others ask for.
+  await (await open('empty')).done();
+  await Promise.all([plays(), edits(), keys(), looks()]);
+} catch (e) { check(false, String(e?.stack ?? e)); }
+await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
+if (server) process.kill(-server.pid);
+rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+console.log(failed ? `${failed} failed` : 'reader-sounds browser check: ok');
+process.exit(failed ? 1 : 0);
