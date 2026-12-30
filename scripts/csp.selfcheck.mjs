@@ -136,6 +136,8 @@ if (readerShipped) {
   requires('worker-src', "'self'", 'The parts reader runs pdf.js in a worker from assets/.');
   const extra = directives['worker-src'].filter(v => v !== "'self'");
   if (extra.length) fail(`worker-src must be exactly 'self', got extra: ${extra.join(' ')}`);
+  // The pitch of a recording (#reader-takes): Signalsmith Stretch compiles its own WebAssembly in the audio thread.
+  requires('script-src', "'wasm-unsafe-eval'", 'Changing the pitch of a recording runs WebAssembly in an audio worklet; refused, the pitch never changes and nothing says why.');
 } else if (directives['worker-src']) {
   fail('worker-src is set but no parts reader was built: a school org\'s policy must not change');
 }
@@ -355,6 +357,21 @@ if (!directives["base-uri"]?.includes("'self'")) fail("base-uri must stay 'self'
 if (directives['script-src']?.includes("'unsafe-inline'")) {
   fail("script-src must NOT allow 'unsafe-inline' — the inline boot scripts are allowed by sha256 hash");
 }
+// WebAssembly for the reader's pitch (#reader-takes) is not a door for script: never the full 'unsafe-eval', and
+// nothing at all on a build without the reader (the school's policy stays byte-identical).
+if (/'unsafe-eval'/.test(policy)) fail("the policy must never allow 'unsafe-eval'");
+if (!readerShipped && policy.includes('wasm-unsafe-eval')) fail("'wasm-unsafe-eval' is for builds with the parts reader only");
+// The iPad sound test (#reader-takes, sound-test.html): AISO's build only, in no index and in no phone's offline copy,
+// and YouTube's frame is allowed on that page alone.
+const SOUND_TEST = new URL('../dist/sound-test.html', import.meta.url);
+if (existsSync(SOUND_TEST)) {
+  const page = readFileSync(SOUND_TEST, 'utf8');
+  if (!playerPageShipped) fail('sound-test.html shipped on a build that is not AISO\'s');
+  if (!/frame-src [^;"]*https:\/\/www\.youtube\.com/.test(page)) fail('the sound test\'s policy refuses the YouTube frame it is there to try');
+  if (!page.includes('noindex')) fail('sound-test.html must say noindex');
+  if (readFileSync(new URL('../dist/sw.js', import.meta.url), 'utf8').includes('sound-test')) fail('sound-test.html is in the offline copy every player downloads');
+}
+if (directives['frame-src']?.some(v => v.includes('youtube'))) fail('YouTube is allowed on the app itself: only the sound test may frame it today');
 if (!directives['script-src']?.some(v => v.startsWith("'sha256-"))) {
   fail('script-src must carry the sha256 hashes of the inline boot scripts');
 }

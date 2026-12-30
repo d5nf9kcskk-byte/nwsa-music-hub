@@ -400,6 +400,18 @@ const firestoreRoles = [
           && request.resource.data.hire is bool;
         allow create, delete: if false;
       }
+      // Recordings with any piece (#reader-recordings): the owner's alone.
+      // Only the memberLibrary function makes or removes one (the quota, and
+      // the Storage rule reads a pending one as an upload's ticket); the
+      // owner may change its name and nothing else.
+      match /recordings/{id} {
+        allow read: if markOwner(owner);
+        allow update: if readerOpen() && markOwner(owner)
+          && resource.data.state == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && request.resource.data.name is string && request.resource.data.name.trim().size() > 0 && request.resource.data.name.size() <= 200;
+        allow create, delete: if false;
+      }
       match /setlists/{id} {
         allow read: if markOwner(owner);
         allow delete: if readerOpen() && markOwner(owner);
@@ -689,6 +701,32 @@ const storageRoles = [
         && libraryAudioTicket(owner, file);
       allow update, delete: if false;
     }
+    // (#reader-recordings; docs/reader-longtail.md) The sound of a member's
+    // recordings, as many a piece as they like, at
+    // members/recordings/<owner>/<the recording's id>. The same shape again:
+    // the owner GETS it; nobody lists, changes or deletes it; an upload is let
+    // in only onto its own pending row, which memberLibrary wrote after it
+    // counted the same quota. Proved in library-audio.emulator-check.mjs.
+    function recordingTicket(owner, file) {
+      let t = firestore.get(/databases/(default)/documents/library/$(owner)/recordings/$(file)).data;
+      return t.state == 'pending'
+        && t.uid == request.auth.uid
+        && request.time.toMillis() < t.exp
+        && request.resource.size <= t.size;
+    }
+    match /members/recordings/{owner}/{file} {
+      allow get: if libraryOwner(owner);
+      allow list: if false;
+      allow create: if resource == null
+        && request.auth != null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType in ['audio/mpeg', 'audio/mp4', 'audio/wav']
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == "inline; filename*=utf-8''" + file)
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == 'identity')
+        && recordingTicket(owner, file);
+      allow update, delete: if false;
+    }
     // (#reader-pictures; docs/reader-markings.md) The pictures on a member's
     // own marks, a snippet of a printed page or a photo, at
     // members/markImages/<owner>/<id>. The owner reads and writes their own
@@ -721,21 +759,21 @@ const storageRoles = [
 // its files are not served; read-only, they are read and nothing new is taken.
 const LIBRARY_UPLOAD = `      allow create: if request.auth != null
         && resource == null`;
-// The audio beside a piece (#reader-longtail) is taken, and refused read-only, the same way.
+// The audio beside a piece (#reader-longtail) and a recording (#reader-recordings) are taken, and refused read-only, the same way.
 const AUDIO_UPLOAD = `      allow create: if resource == null
         && request.auth != null`;
 // ...and so are the pictures on a member's marks (#reader-pictures).
 const PICTURE_UPLOAD = `      allow create: if request.auth != null
         && request.resource.contentType == 'image/jpeg'`;
 if (!storageRoles.at(-1)[1].includes('match /members/library/{owner}/{file}') || storageRoles.at(-1)[1].split(LIBRARY_UPLOAD).length !== 2
-  || storageRoles.at(-1)[1].split(AUDIO_UPLOAD).length !== 2 || storageRoles.at(-1)[1].split(PICTURE_UPLOAD).length !== 2) {
+  || storageRoles.at(-1)[1].split(AUDIO_UPLOAD).length !== 3 || storageRoles.at(-1)[1].split(PICTURE_UPLOAD).length !== 2) {
   throw new Error('gate-rules (#reader-library): the library is no longer the last Storage substitution, or its upload rule moved');
 }
 if (READER === 'off') storageRoles.pop();
 else if (READER === 'read-only') {
   const [from, to, n] = storageRoles.pop();
   const shut = up => up.replace('request.auth != null', 'false // features.reader is "read-only"\n        && request.auth != null');
-  storageRoles.push([from, to.replace(LIBRARY_UPLOAD, shut(LIBRARY_UPLOAD)).replace(AUDIO_UPLOAD, shut(AUDIO_UPLOAD)).replace(PICTURE_UPLOAD, shut(PICTURE_UPLOAD)), n]);
+  storageRoles.push([from, to.replace(LIBRARY_UPLOAD, shut(LIBRARY_UPLOAD)).replaceAll(AUDIO_UPLOAD, shut(AUDIO_UPLOAD)).replace(PICTURE_UPLOAD, shut(PICTURE_UPLOAD)), n]);
 }
 storageRoles.push(["(d.get('staffPassword', false) == true || d.get('roles', []) == ['member'])", "d.get('roles', []) == ['member']", 1]);
 function aisoStorageRoles(s) {

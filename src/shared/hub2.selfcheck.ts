@@ -469,6 +469,17 @@ let ambientLoops = 0;
     assert.match(reader, /canvas\.animate\(\[\{ transform: `translateX\(\$\{dx\}px\)`, opacity: 0\.55 \}, \{ transform: 'none', opacity: 1 \}\], \{ duration: TURN_MS/, 'PartReader.tsx: the turn slide is transform and opacity on the page canvas only');
     assert.equal((reader.match(/\.animate\(/g) ?? []).length, 1, 'PartReader.tsx: the turn slide is its one animation');
     assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts', 'PartReader.tsx'].sort(), 'the dissolve, the liquid tap and the reader turn are the only Web Animations in src/');
+    // And the slide of a thing thrown across the reader (#reader-throw; Grant, 2026-12-30: "if I throw it... it needs to keep
+    // going in that direction... in a very Apple way"): one transition, of the transform alone, in the reader's one motion
+    // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.
+    const motion = strip(read('../director/member/readerMotion.css'));
+    assert.deepEqual([...motion.matchAll(/(?<![\w-])((?:animation|transition)(?:-[a-z-]+)?)\s*:\s*([\w-]+)/g)].map(m => `${m[1]}: ${m[2]}`),
+      ['transition: transform', 'transition-timing-function: linear', 'transition: none'], 'readerMotion.css: the slide is one transition of the transform, and nothing else moves');
+    assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: one transition is all of it');
+    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\] \{ transition: none; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
+    assert.match(read('../director/member/PartReader.tsx'), /import '\.\/readerMotion\.css';/, 'PartReader.tsx loads its own motion sheet');
+    const slide = strip(read('../director/member/glide.ts'));
+    assert.ok(/el\.setAttribute\('data-glide', ''\);\s*el\.style\.transform = '';/.test(slide) && !/^\s*import /m.test(slide) && !/setTimeout|requestAnimationFrame/.test(slide), 'glide.ts: turns that transition on, with no clock of its own and no imports');
   }
   const mover = scripts.find(([n]) => n === MOVER)?.[1];
   assert.ok(mover, `${MOVER} must exist: it is the page dissolve`);

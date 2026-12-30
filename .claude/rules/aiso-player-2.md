@@ -75,8 +75,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   instant... no delay whatsoever, with a slight bit of animation"). Each view
   (a page, with the half-turned next page or the page beside it in score view)
   is drawn ONCE off screen into a kept bitmap at the current fit
-  (`viewCache`, keyed by page and half; the cache is dropped whole when size,
-  zoom, trim, width or score view change, and the old page stays up until the
+  (`viewCache`, keyed by page and half; the cache is dropped whole when the reader's
+  own size, trim, width or score view change, never for the bars, marking or zoom
+  (#reader-still, `aiso-reader-touch.md`), and the old page stays up until the
   new one is drawn). A turn paints a kept view in a layout effect, with no
   wait; the page in view is drawn first, then its neighbours both ways, then
   the rest of the piece, one at a time, until `VIEW_CACHE_PX` (40 million
@@ -90,8 +91,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
   `playerPage.selfcheck.ts`.
   **Bars hide by themselves; a page scrubber** (#reader-bars-auto, #reader-scrubber; Grant, 2026-12-20, after Newzik).
-  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`, so the page
-  re-fits to the whole area); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
+  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
+  under them does not move, #reader-still); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
   marking, in finger mode, concert mode or with a panel open (`quiet` in PartReader). The foot has no padding beyond the
   safe area. With the bars, `PageScrubber.tsx`, the reader's ONE strip of pages (the old sheet behind the page number is
   gone; the page number types a page), shows every page as small pictures over the foot, piece starts and bookmarks
@@ -101,7 +102,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
   drawn. While zoomed, side taps and swipes do not turn; keys read down the
-  page, then turn. A phone sideways (area wider than tall and under 400px
+  page, then turn. A phone sideways (reader wider than tall and under 500px
   tall, `SHORT_AREA`) fits the page width and scrolls. The stage captures
   each pointer (lift, cancel and lost hold all end it; a new primary pointer
   clears the rest), so side taps are read by position in `end`, and the side
@@ -126,13 +127,13 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   **A player's own marks on a part** (#reader-markings, Dec 2026; spec in
   `docs/reader-markings.md`). The reader takes `marks` (`ReaderMarks`: owner
   id + which part each reader page is); without it the reader is view-only,
-  as before. Nothing to save, and NO TIMER anywhere in it: the tool strip
-  (one row in the FOOTER: pen, highlighter, eraser, stamps, text,
+  as before. Nothing to save, and NO TIMER in it but the 400 ms a closing two-finger tap waits and the half second new bars let a tap through: the tool strip
+  (one bar floating over the page: pen, highlighter, eraser, stamps, text,
   white-out, and Color, whose panel holds the colours and line sizes;
   page arrows the Pencil can tap) stays until Done; the tool in hand and
   Undo are always in the header, and Redo beside Undo while marking. An
-  Apple Pencil always writes and opens
-  nothing. **Pen or finger is `pointerRole()` in `member/markings.ts`**
+  Apple Pencil's first line starts marking
+  (#reader-pencil). **Pen or finger is `pointerRole()` in `member/markings.ts`**
   (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark
   because a stored Pencil flag said this device used one): with Mark on,
   one finger writes until a stylus has been on the page in THIS reading;
@@ -147,11 +148,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   values are for the iPad test). Finger writing is the framed mode
   (`fingerMode`: a framed page and a large Done; Done, a pedal press, a
   page arrow or closing ends it). Pinned in `markings.selfcheck.ts`. THE
-  STRIP MOVES (#reader-toolbar): its Move grip, in the foot (never on the page,
-  so it never draws or turns), drags it anywhere over the page or docks it top,
-  left or right (bottom is the foot); `barDrop`, `barAt` and `barRoom` in
-  `markings.ts` are the one answer, `placeTools` writes it onto the page with no
-  render a frame, and the place is one versioned key, `hub.partReader.bar`. STAMPS
+  TOOLS FLOAT, always (#reader-toolbar, #reader-throw, #reader-taps):
+  `.claude/rules/aiso-reader-touch.md`. STAMPS
   (#reader-stamps, #reader-stamp-tray: 155 in `STAMPS`, `member/stamps.ts`,
   GENERATED by `scripts/gen-stamps.cjs` from Bravura's outlines, SIL OFL,
   licence `public/bravura-OFL.txt` in the personnel orgs' `assets` only) are
@@ -321,8 +319,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
   Settings live per device in `member/readerSettings.ts` (one localStorage
-  key, `hub.partReader.settings`, zero imports): Sepia, Direct Annotation
-  Mode (a Pencil writes without Mark), Turn pages with fingers, Next piece
+  key, `hub.partReader.settings`, zero imports): Sepia, "Pencil writes
+  when it touches the page" (#reader-pencil), Turn pages with fingers, Next piece
   after last page, Show next piece title, and the pedal mode (`pedalBy`:
   arrows, Page Up/Down or both; one press is still one page), Show
   miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
@@ -344,12 +342,13 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   are remembered in `localStorage` only. The tuner asks for the microphone
   ONLY when the player opens it, never with the reader, lets it go when it
   closes, and records and sends nothing; the privacy page says so, so do
-  not add a recorder or an upload to it. Erased marks
+  not add a recorder or an upload to it (a player's own takes have their
+  own recorder, #reader-takes). Erased marks
   (`ReaderErased.tsx`, `erasedStrokes` in `markings.ts`) are the
   tombstones Phase 1 already keeps: Bring back removes the tombstone as
   Undo does, stores nothing new, and is offered only where the reader may
   write (`WRITES`). Face-gesture turns, a desk layer, "which pages
-  differ", recording a rehearsal, interactive scores, publisher rental
+  differ", sending a recording made here, interactive scores, publisher rental
   delivery and a native wrapper are NOT built; the spec says why, so read
   it before proposing one again.
   **Turn together** (synced page turns, `ReaderTurns.tsx`, `turns.ts`):
@@ -371,8 +370,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   agrees). Only the owner reads it; the office's screens do not show it;
   a sent piece NEVER carries it (the privacy page says so). It goes with
   its piece (`remove()`, not `gone()`, which `library.selfcheck.ts`
-  pins). Recording a rehearsal is NOT built: it would hold every other
-  musician's playing. Proof: `scripts/library-audio.emulator-check.mjs`.
+  pins). A take made in the reader never goes this way: it stays on the
+  device (#reader-takes, `aiso-reader-takes.md`). Proof: `scripts/library-audio.emulator-check.mjs`.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`; the Hub

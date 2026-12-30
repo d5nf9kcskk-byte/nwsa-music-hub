@@ -6,13 +6,14 @@ and `docs/reader-addon.md`. This page says what each Phase 5 item does, what
 data it adds, and which items are left out and why. AISO only. The school's
 build and rules do not change.
 
-Everything here is loaded only when a player opens it, from a **Tools**
-button at the foot of the reader. It follows the reader add-on's state
-(`features.reader`): `off` has no reader and none of this; `read-only` has
-the metronome, the tuner, automatic turns and audio playback, and nothing
-that writes (no leading turns, no bringing a mark back, no attaching audio).
-Nothing here shows in concert mode, and entering concert mode stops the
-metronome, the tuner and automatic turns.
+Everything here is one chunk, loaded only when a player first uses it. The
+metronome and the tuner have their own buttons at the foot of the reader, and
+the metronome a switch beside its button (#reader-foot-tools). It follows the
+reader add-on's state (`features.reader`): `off` has no reader and none of
+this; `read-only` has the metronome, the tuner, automatic turns and audio
+playback, and nothing that writes (no leading turns, no bringing a mark back,
+no attaching audio). Nothing here shows in concert mode, and entering concert
+mode stops the metronome, the tuner and automatic turns.
 
 ## What is built
 
@@ -24,28 +25,57 @@ metronome, the tuner and automatic turns.
 | Synced page turns | Firestore | one small doc while a player leads |
 | Erased marks | the marks already kept | nothing new |
 | Audio with a piece | the player's own library | one audio file a piece |
+| Recordings with any piece (no screen yet) | the player's own list | as many as they like, inside the library's quota |
 
 ### Metronome
 
-30 to 240 beats a minute, 1 to 12 beats in a bar with the first one marked,
-and tap tempo. Clicks are scheduled on the Web Audio clock, a little ahead,
-so they do not drift when the page is busy. A dot beats with it for a player
-with the sound off. It stops when the reader closes, when the Hub goes to
-the background, and in concert mode. The tempo and beats are remembered on
-the device (`localStorage`); the Hub's servers are told nothing.
+A card that grows from its button and closes back into it. 5 to 360 beats a
+minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
+with the first one marked and accented, up to four clicks inside a beat,
+volume, and seven sounds made in code. A switch starts and stops it, and it
+keeps going with the card shut. Clicks are scheduled on the Web Audio clock, a
+little ahead, so they do not drift when the page is busy. Under 30 a minute
+the tempo cannot be tapped (taps further apart than that start over): type it.
+
+**The beat you can see**: Audible, Visible or Both, Audible to start. A green
+frame 10 px thick with square corners round the screen, cut on and off with no
+fade, for 0.14 s or half a beat where that is shorter. One frame for every
+beat. It sits beside the tools' box, not in it, so it shows with the card
+shut. Nothing of it shows in concert mode or in print, and it goes with the
+click when the reader closes or the Hub goes to the background.
+
+The tempo, beats, sound, volume and the choice above are remembered on the
+device (`localStorage`); the Hub's servers are told nothing.
+
+**Count-in** (1 to 4 bars, off by default) is the clock part only:
+`countIn()` in `member/practice.ts`, for playback and recording to call.
+Nothing calls it yet, so there is no control.
+
+**What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
+(`bpm`), or both. A tempo with no `go` leaves the click as it is.
 
 ### Tuner
 
-Shows the note being played and how many cents sharp or flat it is, against
-an A the player sets (415 to 466 Hz, 440 to start). It can also sound that A.
-The pitch is found on the device from the microphone (autocorrelation, in
-`member/practice.ts`, pure code with a self-check).
+A card with two tabs and a settings page.
 
-The microphone is asked for **only when the player opens the tuner**, never
-with the reader, and it is let go when the tuner closes. The sound is not
-recorded, kept or sent anywhere: it never leaves the page's memory. The
-tuner says so beside its Start button. A refusal shows how to allow it and
-leaves the reference A working.
+- **Tuner**: the note, its hertz and a cents ruler, green when in tune and red
+  when not, always with the words beside the colour. Listening starts with the
+  tab. The Listen button stays for a device that left the sound asleep.
+- **Pitch Pipe**: a wheel of notes, an octave down or up (2 to 6), play and
+  stop. The tone stops when the card closes or the Tuner tab opens.
+- **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
+  440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
+  transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
+  tone, one of four waves.
+
+The pitch is found on the device from the microphone (autocorrelation, through a
+Fourier transform so that it does not hold up the pen, in `member/practice.ts`,
+pure code with a self-check). The microphone is asked
+for **only when the player opens the tuner**, never with the reader, and it is
+let go when the tab, the card or the reader closes, or the Hub goes to the
+background. The sound is not recorded, kept or sent anywhere: it never leaves
+the page's memory. The tuner says so under its button. A refusal shows how to
+allow it and leaves the pitch pipe working.
 
 ### Automatic page turns
 
@@ -191,6 +221,73 @@ a rehearsal holds every other musician's playing and talk, and would put it
 on the Hub's servers without their knowledge. That is new privacy exposure
 for people who did not choose it. A player who has a recording they may
 keep can attach the file.
+
+**Changed on 2026-12-30: a player may record their own playing** (Grant asked
+for it). The reason above was the server: a take would sit on the Hub's
+servers. A take now never leaves the device that made it. It is kept in a
+database of its own on the device, under the account that made it, and nothing
+in the reader can send it. The privacy page must say so, and ask for
+your own playing only, before a button appears. So a recording still never reaches the Hub, and that is the part
+of this decision that stands. See `docs/reader-takes.md`.
+
+### Recordings with any piece (#reader-recordings)
+
+The data, the server and the rules are built; the reader has no screen for
+them yet, so nothing a player sees has changed. "Audio with a piece" above
+stays as it is: the standalone reader and the reader's Recording box use it.
+
+One private list a person. A row names its **piece**, never its file, so the
+concert's book, a single part, the score and Repertoire all find the same
+rows, and a replaced part keeps them.
+
+```
+library/{owner}/recordings/{id}      { piece, title, kind, name, video?, state, size, type?, at }
+members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
+```
+
+- `piece` is `pieceKeyOf(path)` in `src/shared/libraryAudio.ts`:
+  `part/<repertoire card id>` for a posted part or score, `lib/<file id>` for
+  a piece of one's own library, and '' for a TACET page, which takes none.
+- `kind` is `file` or `youtube`. A take a person records with the microphone
+  is not here: it stays on their device and never reaches the Hub, and the
+  server refuses that kind. `name` is what the person typed or
+  confirmed. A title YouTube gives is never stored; the row holds the video's
+  id. `title` is the piece's own, for the list of recordings on other pieces.
+- `memberLibrary` has three ops. `recBegin` counts the quota in one
+  transaction over pieces, their audio and recordings, and writes a pending
+  row, which is the upload's ticket (a YouTube row is ready at once).
+  `recCommit` looks at the uploaded bytes as `audioCommit` does. `recDelete`
+  takes the row and the sound at once. An id is never used twice, so the id
+  is the ticket's name.
+- Limits: 25 MB a file, 500 recordings a person, and the library's 500 MB
+  for everything together.
+- The owner reads their rows and may change `name`, nothing else. Nobody
+  else reads them, the Owner included. Sound: the owner gets, nobody lists,
+  changes or deletes, and a create lands only on its own pending row.
+- Deleting a piece of one's own library deletes the recordings kept with it.
+  They go before the piece's own record does, so a delete that dies half way is
+  finished by the next sweep, and a piece being deleted takes no new one.
+  A sent piece never carries any. A repertoire card made again is a new
+  piece, and starts with none.
+- Someone who is both staff and a player has two lists, as they have two
+  libraries.
+- Read-only add-on state: they play and can be deleted; none is added or
+  renamed. Off: no rule.
+- The sweep keeps what a row names and takes sound that no row names. The
+  sound has a folder of its own, so a sweep from before this change (an old
+  functions bundle, or a rollback) never looks at it.
+- The after-concert cleanup deletes them with the rest of the library.
+- The client half is in `member/audioStore.ts` (`watchRecordings`,
+  `addRecording`, `addVideo`, `fetchRecording`, `renameRecording`,
+  `deleteRecording`). A copy is kept on the device under
+  `members/recordings/` in the parts' store and goes at sign-out.
+- Before players get a screen for it, the privacy page needs new sentences,
+  the library screen's "used" figure must count recordings, and its question
+  before a piece is deleted must say that the recordings go too.
+
+**Order for landing it:** merge; deploy the AISO functions; let the rules
+deploy; only then publish a site that can upload. Proof:
+`scripts/library-audio.emulator-check.mjs`.
 
 ## Looked at again, and not built
 

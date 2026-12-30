@@ -1,0 +1,29 @@
+/* A player's own takes (#reader-takes): the recorder and the speed and pitch
+   card, in the box the reader's tools use (readerTools.css). Nothing moves. */
+.dir-reader-rec, .dir-reader-pitch { --rd-rec: #c62828; }
+[data-pub-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch), [data-dir-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch) { --rd-rec: #ff8a80; }
+.dir-reader-rec-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
+.dir-reader-rec-now > .dir-reader-tool-big { text-align: left; color: var(--rd-rec); }
+.dir-reader-rec-now > .dir-reader-tool-big[data-count] { flex: 1; text-align: center; font-size: 64px; }
+/* The record button: a filled circle in a ring; stop, a square in the same ring. Shape, not colour alone. */
+.dir-reader-rec-go { width: 68px; height: 68px; display: grid; place-items: center; padding: 0; border: 3px solid var(--rd-rec); border-radius: 50%; background: none; cursor: pointer; }
+.dir-reader-rec-go > i { width: 50px; height: 50px; border-radius: 50%; background: var(--rd-rec); }
+.dir-reader-rec-go[data-on] > i { width: 28px; height: 28px; border-radius: 6px; }
+.dir-reader-rec-go:disabled { opacity: 0.4; cursor: default; }
+.dir-reader-rec-now > .dir-reader-tool-go { min-width: 132px; min-height: 48px; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dir-reader-rec-play { display: flex; align-items: center; gap: 8px; }
+.dir-reader-rec-play > button { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--dir-border); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.dir-reader-rec-play > .dir-reader-slider { flex: 1; min-width: 0; }
+.dir-reader-rec-play > span { flex: none; font-size: var(--m-13, 13px); font-variant-numeric: tabular-nums; }
+.dir-reader-rec-rows { display: grid; }
+.dir-reader-rec-rows > button { min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border: 0; border-top: 1px solid var(--dir-border); background: none; color: var(--rd-accent); font: inherit; font-size: var(--m-16, 16px); font-weight: 700; text-align: left; cursor: pointer; }
+.dir-reader-rec-rows > .dir-reader-rec-drop { color: var(--rd-rec); }
+.dir-reader-pitch-head { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--dir-border); padding-top: 4px; }
+.dir-reader-pitch-head:first-child { border-top: 0; padding-top: 0; }
+.dir-reader-pitch-head > button { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.dir-reader-pitch-head > button:disabled { opacity: 0.4; cursor: default; }
+.dir-reader-pitch-line { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 0 8px; }
+.dir-reader-pitch-line > span { grid-column: 1 / 3; }
+.dir-reader-pitch-line > output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dir-reader-pitch-line > button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dir-border); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.dir-reader-pitch-line > button:disabled { opacity: 0.35; cursor: default; }

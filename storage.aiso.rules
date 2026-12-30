@@ -522,6 +522,32 @@ service firebase.storage {
         && libraryAudioTicket(owner, file);
       allow update, delete: if false;
     }
+    // (#reader-recordings; docs/reader-longtail.md) The sound of a member's
+    // recordings, as many a piece as they like, at
+    // members/recordings/<owner>/<the recording's id>. The same shape again:
+    // the owner GETS it; nobody lists, changes or deletes it; an upload is let
+    // in only onto its own pending row, which memberLibrary wrote after it
+    // counted the same quota. Proved in library-audio.emulator-check.mjs.
+    function recordingTicket(owner, file) {
+      let t = firestore.get(/databases/(default)/documents/library/$(owner)/recordings/$(file)).data;
+      return t.state == 'pending'
+        && t.uid == request.auth.uid
+        && request.time.toMillis() < t.exp
+        && request.resource.size <= t.size;
+    }
+    match /members/recordings/{owner}/{file} {
+      allow get: if libraryOwner(owner);
+      allow list: if false;
+      allow create: if resource == null
+        && request.auth != null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType in ['audio/mpeg', 'audio/mp4', 'audio/wav']
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == "inline; filename*=utf-8''" + file)
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == 'identity')
+        && recordingTicket(owner, file);
+      allow update, delete: if false;
+    }
     // (#reader-pictures; docs/reader-markings.md) The pictures on a member's
     // own marks, a snippet of a printed page or a photo, at
     // members/markImages/<owner>/<id>. The owner reads and writes their own

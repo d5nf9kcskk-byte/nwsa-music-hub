@@ -46,6 +46,8 @@ const READER_BUILT = READER !== 'off';
  * src/reader/ReaderApp.tsx when this is true, and to the Hub otherwise.
  */
 const STANDALONE = ORG.features.standalone === true;
+/** The iPad sound test (#reader-takes): one page, AISO's build only, linked from nowhere. Deleting sound-test.html takes it out. */
+const SOUND_TEST = ORG_ID === 'aiso' && existsSync(resolve(ROOT, 'sound-test.html'));
 if (STANDALONE && !READER_BUILT) throw new Error('features.standalone needs features.reader "on" or "read-only": it is the reader alone');
 
 /**
@@ -66,7 +68,8 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
-      handler(html) {
+      handler(html, ctx) {
+        const soundTest = ctx.path === '/sound-test.html';
         const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
           m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`,
         );
@@ -82,7 +85,12 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
           // visitor as unverified, and switching to enforce on that evidence
           // locks the whole school out. Same trap as connect-src and
           // media-src below, one directive up.
-          `script-src 'self' https://apis.google.com ${RECAPTCHA.join(' ')} ${hashes.join(' ')}`,
+          // 'wasm-unsafe-eval': the reader's pitch worklet (#reader-takes) compiles
+          // its own WebAssembly in the page's audio thread, which has no policy of
+          // its own (pdf.js's worker does). It allows WebAssembly and no script.
+          // Without it the pitch does not change and nothing says why. Reader
+          // builds only: the school's policy is byte-identical.
+          `script-src 'self' https://apis.google.com ${RECAPTCHA.join(' ')} ${[...(reader ? ["'wasm-unsafe-eval'"] : []), ...hashes].join(' ')}`,
           // React style attributes need unsafe-inline; no external styles.
           "style-src 'self' 'unsafe-inline'",
           // googleusercontent: Google-account avatars in the director header.
@@ -156,6 +164,8 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             // The parts reader's Print (personnel orgs only) loads the part,
             // already in memory, into a hidden frame as a blob: URL.
             ...(personnel ? ['blob:'] : []),
+            // The iPad sound test's YouTube try, on that page alone.
+            ...(soundTest ? ['https://www.youtube.com'] : []),
           ].join(' '),
           // The parts reader (#parts-reader, personnel orgs only) runs pdf.js in
           // a worker from the app's own assets/ and nothing else: no blob:, no
@@ -441,6 +451,7 @@ export default defineConfig(({ mode }) => {
   // lets it leave them, and everything only they reach, out of the reader.
   // Every other build gets no option at all, so its bytes cannot move.
   ...(STANDALONE ? { build: { rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /\/src\/public\/[^?]*\.tsx?$/, sideEffects: false }] } } } } : {}),
+  ...(SOUND_TEST ? { build: { rolldownOptions: { input: { index: resolve(ROOT, 'index.html'), soundTest: resolve(ROOT, 'sound-test.html') } } } } : {}),
   define: {
     // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
     // left out here and adding a file to it changes no bundle.
@@ -527,6 +538,9 @@ export default defineConfig(({ mode }) => {
           // someone taps "Turn on alerts". Precaching them would make every
           // visitor download what only the opted-in few use.
           'assets/fcmLazy-*', 'assets/pushClient-*',
+          // The iPad sound test, and what only it uses today. The reader's own
+          // recorder takes the last line out when it ships, to work offline.
+          ...(SOUND_TEST ? ['sound-test.html', 'assets/soundTest-*', 'assets/SignalsmithStretch-*'] : []),
           'assets/PdfSigner-*', 'assets/emergencyContacts-*',
           // A player's part book stamps its tacet pages with it, offline too.
           ...(ORG.features.personnel ? [] : ['assets/pdfStamp-*']),

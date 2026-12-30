@@ -184,6 +184,109 @@ after opening a part is still too slow; that is the one wait left.
 5. Take `marks` out of the music draw's dependencies.
 6. A backfill run makes images for every part already posted.
 
+## The still page (2026-12-30, #reader-still)
+
+Grant, on his iPad: marking, turning and "everything else" very slow, and words
+above the page lit up while he drew. "They show exactly what page it is right
+away, no hesitation."
+
+The pen's own code was fast (1.5 to 1.9 ms a frame at any length of line). What
+was slow ran under it: each time the bars or the marking tools came or went,
+the page area changed size, so every kept page was thrown away and drawn again,
+for seconds, on the thread the pen uses. Leaving marking did it twice.
+
+And it never ended on a long part. Drawing ahead stopped only when one page alone
+was over the memory cap, so each turn of a 40-page part drew all the pages that
+do not fit again, one after another, for as long as the part was open: 73 to 79
+drawings in the 4 seconds after a turn (Chrome, 834 x 1194). Now it is 2
+(`worth`, `keep`), and where few pages fit the next page is always one of them.
+
+What changed:
+
+- The page lies across the whole reader, under the bars. Pages are drawn for the
+  reader's own size (`drawBox`) and laid out by style in the room there is
+  (`roomOf`), so bars, marking, concert mode and zoom draw nothing again. Only a
+  new size of the reader itself (rotation, a window drag), trim, crop, fit width
+  or two pages do.
+- Zoomed in, a turn shows the kept page at once and the sharp one after it.
+- Nothing is drawn ahead with a hand on the page, or for `CALM_MS` after a mark.
+- The stroke in hand is painted once a frame; a touch no longer renders the
+  whole reader twice.
+- The strip of small page pictures is one layer (`will-change`). Each picture was
+  put over the page again at every frame of a line drawn while the bars were up.
+- No word of the reader can be selected, which is what lit up under the pen.
+
+A second review, by four reviewers who had only the diff, tried marks in every
+layout (trim, crop, two pages, half turns, a score beside, a book of several
+parts, zoomed, turned, a stroke in hand while the bars came and went): none
+landed, moved or was saved in the wrong place. It found these, all mended
+(before, now):
+
+- A device turned and turned back at once stayed drawn for the wrong size: 7 of 12, now 0
+  (React held back 40 ms, as on a busy iPad).
+- The same part opened again while zoomed showed an empty page for a moment: 16 of 20, now 0
+  (the PDF worker held back 60 ms).
+- *Close the toolbar after* could end marking under a finger or a writing pen.
+- A turn back on a large phone with half turns waited 60 to 66 ms (at a quarter of the speed), now 0.
+- The browser's own Print put a page on 2 or 3 sheets, now 1.
+- Older faults: a pedal pressed while a part opens again sent the player to page 1; the first
+  pencil stroke on a device could get a kink where the note above it makes room; quick
+  turns were lost where a scroll bar takes room.
+
+Left alone: with a finger resting on the page nothing is drawn ahead, so a pedal
+may wait for one page to be drawn. With half turns and room for two views only (a phone
+about 540 points wide or more), each whole page after a half is drawn at the turn. In the Music Library the browser's own Print
+still prints the library; the reader's Print button is right.
+
+Measured in Safari 27.2 in the iPad Simulator (834 x 1078, a 12-page scan), the
+same page before and after:
+
+| step | pages drawn again | work goes on for | late frames |
+|---|---|---|---|
+| marking starts | 24, now 0 | 1,827 ms, now 20 | 22, now 0 |
+| marking ends | 48, now 0 | 5,056 ms, now 30 | 46, now 0 |
+| bars come back | 24, now 0 | 2,399 ms, now 327 | 23, now 0 |
+| a long line (400 frames) | | | 7, now 0 |
+| a line drawn at once after Done (40 frames) | | | 23 to 26, now 0 or 1 |
+
+The highlight was made to happen in the same Simulator on the old build (a hold
+and a slide by the line above the page) and does not happen on the new one. Not
+measured on a real iPad. While marking on an iPad held sideways, and in concert
+mode there, the kept page is shown a little smaller by the browser rather than
+drawn again.
+
+## The newer tools beside the still page (2026-12-30, #reader-still)
+
+The question: does the marking bar, the metronome, the tuner, the piano, the
+recorder, playback or the recordings list bring the slowness back? None of them
+draws a page again, changes the page's size, or slows a turn. Four did work the
+pen's thread did not need, and that is gone.
+
+Measured with each one open or running, and again after it was shut: Safari 27.2
+in the iPad Simulator (834 x 1078) and headless Chrome 159 (834 x 1194), a 12-page
+scan, and the piano and the tuner on a 40-page one. The piano, the recorder and
+the list have no button yet, so a local page put them over the real reader. In
+every case: 0 pages drawn again when marking starts or ends, when the bars come
+back, and in the 4 seconds after a turn; first ink in 32 ms; the turned page
+painted in 1 to 3 ms. In a line of 240 frames in the Simulator at most 1 frame was
+late (28 to 37 ms), with a tool open and with none, on the final base (PR 528 in,
+the Mac's load under 25).
+
+| tool | before | now |
+|---|---|---|
+| Tuner listening, while a Pencil writes: its timers (Simulator) | 30 to 33 ms a second | 0.2 to 2.0 |
+| the same: all scripts (Chrome; 10 with no tool open) | 51 ms a second | 15 |
+| Piano played while a Pencil writes: all scripts (Chrome; 10 with no tool open) | 27 ms a second | 14 |
+| Tempo slider, 100 steps: the whole reader drawn | 100 times | 0 |
+| Metronome stopped: its audio | went on running | closed |
+| Recorder's card while recording: drawn | 10 times a second | once |
+| Beat frame, marking bar moved or thrown, playback, speed and pitch, recordings list | no cost to the pen or the page | not changed |
+
+Speed and pitch keep their audio open while paused, on the browser's own audio
+thread; shutting the card closes it. Not measured on a real iPad, which is slower
+than the Mac under the Simulator. The rules a later button must keep are in
+`.claude/rules/aiso-reader-practice.md`, `-piano.md`, `-takes.md` and `-sound.md`.
+
 ## What must not break (CLAUDE.md #parts-reader, #reader-markings, #parts-guard)
 
 - Concert mode: a pedal press is one page; nothing new is shown in concert mode.

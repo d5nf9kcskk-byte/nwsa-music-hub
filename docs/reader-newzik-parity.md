@@ -32,10 +32,10 @@ Status words:
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
 | Mark on a PDF part | Have | `src/director/member/PartReader.tsx`, Mark: pen, highlighter, stamps, text, white-out, eraser. PDF only; MusicXML has its own table. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
-| Open the tools by icon, by drawing with a stylus, or by a two-finger tap | Partial | Mark opens the strip; an Apple Pencil always writes (`pointerRole` in `src/director/member/markings.ts`). Missing: a two-finger tap to open or close the tools (two fingers zoom, move or turn the page). | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
+| Open the tools by icon, by drawing with a stylus, or by a two-finger tap | Have | Mark opens the bar; an Apple Pencil's first line on the music opens it on the lift, unless switched off in Settings (#reader-pencil); a two-finger tap on the music opens the tools and closes them (#reader-taps). | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
 | No save step | Have | Each mark is written as it is made (`pageWrite`, merged by stroke id); offline marks are sent later. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
-| Toolbar can be dragged up or down | Have | The strip's Move grip drags it anywhere over the page; let go by an edge and it docks along the top, down a side, or back in the foot. Its menu docks it or resets it; arrow keys move it; it stays on screen and remembers its place on the device (#reader-toolbar). | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
-| Toolbar at the bottom of the screen | Have | The tool strip is one row in the footer. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
+| Toolbar can be dragged up or down | Have | The bar's Move grip drags it up and down over the page; thrown, it slides on to the top or bottom at Newzik's own measured pace (#reader-throw). Its menu puts it at either; the up and down keys move it; it stays on screen and remembers its place on the device (#reader-toolbar). | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
+| Toolbar at the bottom of the screen | Have | The bar starts along the bottom, floating over the page: no strip is kept for it. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
 | Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Picture is always on the tool strip (#reader-pictures), so there is nothing to show or hide. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
@@ -60,7 +60,7 @@ Status words:
 | Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Unlimited undo and a two-finger double tap for Undo (marketing only) | Have | While marking, two fingers tapped twice is Undo (#reader-trash). Undo reaches 1,000 steps while a part is open (#reader-eraser). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
-| Apple Pencil with palm rejection | Partial | A stylus always writes and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
+| Apple Pencil with palm rejection | Partial | A stylus writes (outside Mark too, unless switched off, #reader-pencil) and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger stops drawing once the Pencil is used | Have | Same rule, for as long as the part is open; never stored on the device (`pointerRole`). | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Pencil double tap or squeeze to switch tools | Not applicable | Safari gives a web page no event for a Pencil double tap, squeeze or barrel roll. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger scrolls, Pencil draws (marketing only) | Have | Once a stylus is seen, one finger drags, swipes or taps to turn and two fingers pinch. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
@@ -150,7 +150,7 @@ Hub tags each shared layer by colour and shape.
 | Recently Deleted bin, 30 days | Missing | Deleting a library piece or a setlist is final (`Library.tsx`, `Setlists.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000594748--recently-deleted-section-temporary-bin- |
 | Take a piece off the device and keep it in the cloud | Have | "Remove from this device" keeps it in the Hub; sign-out removes every copy. | https://support.newzik.com/en/support/solutions/articles/77000558975-offloading-a-piece-a-setlist-or-a-project |
 | Downloads stop when the device is full | Have | Storing stops and says the device could not store more (`Library.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000547321-newzik-ios-7-3-1-release-notes |
-| Tuner, pitch pipe and metronome on the home screen | Partial | Metronome and tuner are in the reader's Practice group (`ReaderTools.tsx`). Missing: opening them with no part open. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Tuner, pitch pipe and metronome on the home screen | Partial | Metronome and tuner have their own buttons at the foot of the reader (`ReaderTools.tsx`). Missing: opening them with no part open. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | One Add button (file, scanner, template) | Have | Add (several PDFs at once) and Scan in My library. Templates are the next row. | https://support.newzik.com/en/support/solutions/articles/77000549826-newzik-ios-7-3-2-release-notes |
 | Blank page templates | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Sync dashboard with errors per piece | Partial | Each piece and part says "On this device" only once its stored copy checks out, and a failed fetch says so on the page. Missing: one list of what has not synced and why. | https://support.newzik.com/en/support/solutions/articles/77000588150-newzik-ios-7-9-3-release-notes |
@@ -193,15 +193,15 @@ Hub tags each shared layer by colour and shape.
 | Media formats (MP3, AAC, MIDI, WAV, M4A, AIFF, FLAC, MOV, MP4, M4V) | Partial | MP3, M4A and WAV (`ReaderAudio.tsx`). Missing: MIDI, AIFF, FLAC and every video format. | https://support.newzik.com/en/support/solutions/articles/77000153302-accepted-media-file-formats |
 | Audio and video attached to a piece; rename, delete, share | Partial | One recording beside a piece of My library, replaced or deleted. Missing: more than one, video, recordings on the orchestra's parts, sharing (a sent piece never carries it, on purpose). | https://support.newzik.com/en/support/solutions/folders/77000104826 |
 | YouTube videos with a piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153327-adding-a-youtube-video-to-a-piece |
-| Record audio inside a piece | Missing | Not built: recording a rehearsal would hold other musicians' playing (`docs/reader-longtail.md`). | https://support.newzik.com/en/support/solutions/articles/77000153342-recording-audio |
-| Web recorder with count-in and metronome | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
+| Record audio inside a piece | Partial | The recorder, the store and the card are built, with no button in the reader yet. A take stays on the device that made it (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000153342-recording-audio |
+| Web recorder with count-in and metronome | Partial | A count of 3, 2, 1 before each take, with no button in the reader yet. No click under the take (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
 | Playback speed (25 to 200%) and pitch | Partial | Half, three-quarter and full speed. Missing: other speeds, and pitch. | https://support.newzik.com/en/support/solutions/articles/77000153373-adjusting-playback-speed-and-pitch-of-audio-files |
 | MIDI mixer | Missing | No MIDI playback. | https://support.newzik.com/en/support/solutions/articles/77000153388-midi-playback-mixer |
 | Count-in before playback | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
-| Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 30 to 240 BPM, 1 to 12 beats, first beat accented, tap tempo, a beat you can see, kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: tempos outside 30 to 240, 13 to 16 beats, a choice of sounds, volume, a light-only mode, sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
-| Tuner | Have | Listens only while open; A from 415 to 466 Hz (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
-| Pitch pipe | Partial | Sounds the reference A. Missing: other notes. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
-| Piano keyboard | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
+| Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 5 to 360 BPM, 1 to 16 beats, accent, tap tempo, seven sounds, volume, clicks inside the beat, and Audible, Visible or Both (a green frame round the screen), kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
+| Tuner | Have | Note, hertz and cents ruler; A from 300 to 600 Hz, transposition, 2, 5 or 10 cents; listens only while its tab is open (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Pitch pipe | Have | A wheel of twelve notes in octaves 2 to 6, four tones (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Piano keyboard | Partial | Built, not on a menu yet (`ReaderPiano.tsx`): a keyboard over the music with several fingers, sliding, sustain, octaves, key size, touch, the tuner's A and six sounds made in code. Missing: the menu row that opens it, recorded instrument sounds. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
 | Note Identifier | Missing | Needs music recognition (LiveScore). | https://support.newzik.com/en/support/solutions/articles/77000595614-identify-notes-and-chords-on-your-score-with-the-note-identifier |
 | Loop chosen bars | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
 | Start and stop playback with Space or Return | Missing | Space turns pages in the reader; the recording has its own buttons. | https://support.newzik.com/en/support/solutions/articles/77000571108-newzik-ios-7-6-0-release-notes |
@@ -348,13 +348,12 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 87, Partial 40, Missing 72, Not applicable 9 (208 rows). Updated with page snippets and pictures (#reader-pictures).
+Have 89, Partial 41, Missing 69, Not applicable 9 (208 rows). Updated with the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 
 Every Partial or Missing row in tables 1 to 4.
 
-- Open the tools by icon, by drawing with a stylus, or by a two-finger tap (Partial)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
 - Apple Pencil with palm rejection (Partial)
@@ -399,14 +398,13 @@ Every Partial or Missing row in tables 5 to 18.
 - Media formats (Partial)
 - Audio and video attached to a piece (Partial)
 - YouTube videos with a piece (Missing)
-- Record audio inside a piece (Missing)
-- Web recorder with count-in and metronome (Missing)
+- Record audio inside a piece (Partial)
+- Web recorder with count-in and metronome (Partial)
 - Playback speed and pitch (Partial)
 - MIDI mixer (Missing)
 - Count-in before playback (Missing)
 - Metronome (Partial)
-- Pitch pipe (Partial)
-- Piano keyboard (Missing)
+- Piano keyboard (Partial)
 - Note Identifier (Missing)
 - Loop chosen bars (Missing)
 - Start and stop playback with Space or Return (Missing)

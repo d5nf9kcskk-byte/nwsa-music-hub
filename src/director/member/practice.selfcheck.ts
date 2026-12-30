@@ -4,23 +4,23 @@
  *   node --experimental-strip-types src/director/member/practice.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, noteHz, noteOf, soundOf, tapTempo, writtenHz } from './practice.ts';
+import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, sayPlaying, takeClick } from './practice.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
 
 // ── Limits ──
-check(clampBpm(10) === BPM_MIN && clampBpm(999) === BPM_MAX && clampBpm(119.6) === 120 && clampBpm('x') === 60 && clampBpm(NaN) === 60, 'a tempo is held to 30 to 240, and junk is 60');
-check(clampBeats(0) === 1 && clampBeats(40) === 12 && clampBeats(undefined) === 4, 'beats in a bar are 1 to 12');
+check(BPM_MIN === 5 && BPM_MAX === 360 && clampBpm(1) === 5 && clampBpm(999) === 360 && clampBpm(119.6) === 120 && clampBpm('x') === 60 && clampBpm(NaN) === 60, 'a tempo is held to 5 to 360, and junk is 60');
+check(clampBeats(0) === 1 && clampBeats(40) === 16 && clampBeats(undefined) === 4, 'beats in a bar are 1 to 16');
 check(clampPace(1) === PACE_MIN && clampPace(1e6) === PACE_MAX && clampPace(null) === 60, 'a page is 5 to 600 seconds');
-check(clampA4(300) === A4_MIN && clampA4(500) === A4_MAX && clampA4({}) === 440, 'the A is 415 to 466, 440 to start');
+check(A4_MIN === 300 && A4_MAX === 600 && clampA4(200) === 300 && clampA4(700) === 600 && clampA4({}) === 440, 'the A is 300 to 600, 440 to start');
 
 // ── Tap tempo ──
 check(tapTempo([]) === null && tapTempo([1000]) === null, 'one tap is no tempo');
 check(tapTempo([0, 500, 1000, 1500]) === 120, 'taps half a second apart are 120');
 check(tapTempo([0, 500, 1000, 9000, 10000]) === 60, 'a long gap starts the count again');
 check(tapTempo([0, 400, 800, 1200, 2200, 3200, 4200, 5200, 6200, 7200, 8200]) === 60, 'only the last six gaps count');
-check(tapTempo([0, 10]) === BPM_MAX && tapTempo([0, 1999]) === 30, 'and the answer stays inside the limits');
+check(tapTempo([0, 10]) === BPM_MAX && tapTempo([0, 1999]) === 30, 'and the answer stays inside the limits (a 2 s gap starts over, so 30 is the slowest that can be tapped)');
 
 // ── The tuner's ear ──
 const RATE = 48000, N = 4096;
@@ -37,6 +37,24 @@ check(detectPitch(new Float32Array(N), RATE) === null && detectPitch(wave(440, [
   check(detectPitch(noise, RATE) === null, 'noise names no note');
   check(detectPitch(new Float32Array(4), RATE) === null, 'a buffer too short to hold a note names none');
 }
+{
+  // The quick sums (#reader-still) against every pair added up, which is what they stand for: the same pitch, and far sooner.
+  const plain = (buf: Float32Array): number | null => {
+    const max = buf.length >> 1, c = new Float32Array(max);
+    for (let lag = 0; lag < max; lag++) { let s = 0, m = 0; for (let i = 0; i < max; i++) { const x = buf[i], y = buf[i + lag]; s += x * y; m += x * x + y * y; } c[lag] = m ? (2 * s) / m : 0; }
+    let d = 0; while (d < max - 1 && c[d] > c[d + 1]) d++;
+    const best = Math.max(...c.subarray(d));
+    if (best < c[0] * 0.5) return null;
+    for (let i = Math.max(d, 1); i < max - 1; i++) if (c[i] >= best * 0.9 && c[i] >= c[i - 1] && c[i] >= c[i + 1]) { const a = c[i - 1], b = c[i], e = c[i + 1], bend = a - 2 * b + e; return RATE / (i + (bend ? (0.5 * (a - e)) / bend : 0)); }
+    return null;
+  };
+  // Swelling, a little noisy, two notes at once, a glide: nothing a pure tone would hide.
+  const rough = (hz: number, k: number) => Float32Array.from({ length: N }, (_, i) => (0.1 + 0.2 * i / N) * (Math.sin(2 * Math.PI * hz * i / RATE * (1 + 0.004 * k * i / N)) + 0.6 * Math.sin(4 * Math.PI * hz * i / RATE + k) + 0.2 * k * Math.sin(3.1 * hz * i / RATE)) + 0.02 * Math.sin(i * i));
+  const sounds = [28, 41, 73.4, 98, 233, 466, 988, 2093, 3900].flatMap(hz => [0, 1, 2].map(k => rough(hz, k)));
+  check(sounds.every(b => { const was = plain(b), is = detectPitch(b, RATE); return was === null || was < 25 || was > 4200 ? is === null : centsOff(is, was) < 0.05; }), 'the tuner hears what the plain sum hears, to a twentieth of a cent');
+  const best = (f: () => void) => Math.min(...Array.from({ length: 8 }, () => { const t = performance.now(); f(); return performance.now() - t; }));
+  check(best(() => sounds.forEach(plain)) > 4 * best(() => sounds.forEach(b => detectPitch(b, RATE))), 'and in under a quarter of the time: it runs eleven times a second on the thread the pen writes on');
+}
 
 // ── Note names ──
 const said = (hz: number, a4?: number) => { const n = noteOf(hz, a4); return `${n.name}${n.octave} ${n.cents}`; };
@@ -48,10 +66,73 @@ check(said(442, 442) === 'A4 0' && said(440, 442) === 'A4 -8', 'against the A th
 check(clampSub(3) === 3 && clampSub(5) === 1 && clampSub('x') === 1, 'subdivisions are 1 to 4, junk is none');
 check(clampVol(0) === 1 && clampVol(99) === 10 && clampVol(undefined) === 7, 'volume is 1 to 10');
 check(clampTranspose(-20) === -12 && clampTranspose(2) === 2 && clampTranspose('x') === 0, 'transposition is 12 either way');
-check(clampRef(0) === 36 && clampRef(69) === 69, 'the reference note is C2 to C7');
-check(soundOf('wood').id === 'wood' && soundOf('nope').id === 'click', 'an unknown sound is the click');
+check(clampRef(0) === 36 && clampRef(69) === 69 && clampRef(96) === 95, 'the reference note is C2 to B6');
+check(soundOf('wood').id === 'wood' && soundOf('nope').id === 'click' && soundOf('cowbell').id === 'cowbell', 'an unknown sound is the click');
+check(seeOf('visible') === 'visible' && seeOf('both') === 'both' && seeOf(undefined) === 'audible' && seeOf('x') === 'audible', 'the beat is heard unless the player asked to see it: nobody gets a flash unasked');
+check(clampAccuracy(2) === 2 && clampAccuracy(10) === 10 && clampAccuracy(undefined) === 5 && clampAccuracy(7) === 5, 'in tune is within 2, 5 or 10 cents, 5 to start');
+check(toneOf('square') === 'square' && toneOf('x') === 'sine', 'the pitch pipe is a sine unless another wave was chosen');
+
+// ── The green frame's time on each beat ──
+check(flashMs(5) === 140 && flashMs(108) === 140 && flashMs(214) === 140 && flashMs(247) < 122 && flashMs(360) < 84, '140 ms, or half a beat where that is shorter');
+check([5, 60, 120, 247, 360].every(b => flashMs(b) <= 30000 / b), 'so it is never lit more than half the time');
+
+// ── Count-in ──
+check(clampCountIn(undefined) === 0 && clampCountIn(9) === 4 && clampCountIn(-1) === 0, 'count-in is off to start, 4 bars at most');
+{
+  const c = countIn(2, 3, 120);
+  check(c.clicks.length === 6 && c.seconds === 3 && c.clicks.map(x => x.at).join() === '0,0.5,1,1.5,2,2.5' && c.clicks.map(x => (x.first ? 1 : 0)).join('') === '100100', 'two bars of three at 120 are six clicks over three seconds, each bar\'s first marked');
+  check(countIn(0, 4, 120).clicks.length === 0 && countIn(0, 4, 120).seconds === 0 && countIn(undefined, 4, 60).seconds === 0, 'off is no clicks and no wait');
+}
+
+// ── A number typed by hand ──
+const typed = (t: string) => { const r = typedNumber(t, A4_MIN, A4_MAX); return `${r.value} ${r.done}`; };
+check(typed('4') === 'null false' && typed('44') === 'null false' && typed('441') === '441 true', 'a pitch is taken once it is inside 300 to 600, and not before');
+check(typed('') === 'null false' && typed('4a1') === 'null false' && typed('601') === 'null false' && typed('299') === 'null false', 'and junk, or outside the limits, is refused');
+check(typedNumber('12', BPM_MIN, BPM_MAX).value === 12 && !typedNumber('12', BPM_MIN, BPM_MAX).done && typedNumber('120', BPM_MIN, BPM_MAX).done && typedNumber('36', BPM_MIN, BPM_MAX).done === false && typedNumber('37', BPM_MIN, BPM_MAX).done, 'a tempo of two digits waits while a third could follow');
+{
+  const c = firstCount(0); takeClick(c, 120, 1, 0); retime(c, 120);
+  check(c.next === 0.5, 'a change that is not of tempo moves no click');
+  retime(c, 240);
+  check(c.next === 0.25, 'a faster tempo comes in at once, measured from the last click');
+  retime(c, 60);
+  check(c.next === 0.25, 'and a slower one leaves the click already due');
+}
+{
+  const c = firstCount(0), at: string[] = [];
+  takeClick(c, 60, 2, 0);
+  for (let i = 0; i < 4; i++) { retime(c, 60); const d = takeClick(c, 60, 4, 0); at.push(`${d.at}:${d.beat}.${d.part}`); }
+  check(at.join(' ') === '0.5:0.1 1:1.0 1.25:1.1 1.5:1.2', 'new clicks a beat start on the next beat, and the beat does not shift');
+}
+check(typed('300') === '300 true' && typed('600') === '600 true' && typedNumber('5', BPM_MIN, BPM_MAX).value === BPM_MIN, 'the limits themselves are taken');
 check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) < 1e-3 && Math.abs(noteHz(69, 442) - 442) < 1e-9, 'a note number is its pitch');
 { const n = noteOf(writtenHz(466.16, 2)); check(n.name === 'C' && n.octave === 5 && Math.abs(n.cents) <= 1, 'a B♭ clarinet sounding B♭4 reads C5'); }
+
+{
+  const late = Float32Array.from({ length: 4096 }, (_, i) => (i < 2048 ? 0 : 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100)));
+  check(detectPitch(late, 44100) === null, 'silence, then a note, names nothing yet');
+}
+
+// ── #reader-still: a card open over the page leaves the thread the pen writes on alone ──
+{
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const tools = src('./ReaderTools.tsx'), piano = src('./ReaderPiano.tsx'), card = src('./RecorderCard.tsx');
+  check((tools.match(/onBpm\(/g) ?? []).length === 1 && Number(/const FOOT_MS = (\d+);/.exec(tools)?.[1]) >= 100
+    && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\); return \(\) => window\.clearTimeout\(id\); \}, \[bpm, onBpm\]/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
+  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools)
+    && /if \(document\.hidden\) \{ hush\(\); setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\); hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
+  check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /const put = [^\n]*show\(\); \};/.test(piano) && /was\.length === now\.length && was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
+  check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
+}
+
+// ── A click started while the tuner listens leaves it its microphone ──
+{
+  const s = { type: 'play-and-record' }, tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8');
+  Object.defineProperty(navigator, 'audioSession', { value: s, configurable: true });
+  sayPlaying();
+  const kept = s.type; s.type = 'auto'; sayPlaying();
+  check(kept === 'play-and-record' && s.type === 'playback' && /if \(type\) session\(type\); else sayPlaying\(\);/.test(tools), 'the click says it plays, but never over an open microphone');
+  check((tools.match(/session\('playback'\)/g) ?? []).length === 2 && /const letGo = \(\) => \{\n[^\n]*\n {4}session\('playback'\);/.test(tools), 'and only the tuner, letting go of its microphone, says it outright: the click then has its normal sound');
+}
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──
 check(!/^\s*import\s/m.test(readFileSync(new URL('./practice.ts', import.meta.url), 'utf8')), 'practice.ts imports nothing');

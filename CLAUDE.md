@@ -9,6 +9,10 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-player.md` | Player sign-in by invitation, the parts guard, the in-app reader, marks, layers, library, the player page, mail count, player privacy | the player page, the reader, member functions, generated AISO rules, org config |
 | `.claude/rules/aiso-player-2.md` | continued from the file above | the player page, the reader, member functions, generated AISO rules, org config |
 | `.claude/rules/aiso-player-3.md` | continued from the file above | the player page, the reader, member functions, generated AISO rules, org config |
+| `.claude/rules/aiso-reader-touch.md` | The reader's floating marking tools, the throw, two and three finger taps | the reader, `glide.ts`, `markings.ts`, `member.css`, `readerMotion.css` |
+| `.claude/rules/aiso-reader-sound.md` | Recordings with any piece: the list, the upload, the quota, the sweep, landing order | the reader's audio files, the library function, the after-concert cleanup |
+| `.claude/rules/aiso-reader-piano.md` | The reader's piano keyboard: its sounds, tuning, silence, and leaving the page alone | the piano's own files |
+| `.claude/rules/aiso-reader-takes.md` | A player's own recordings in the reader: the store, the recorder, speed and pitch, the iPad test page | the take files, `sound-test.html`, the takes scripts |
 | `.claude/rules/aiso-personnel.md` | Personnel by concert, contracts, payments, the two-way sheet sync, part assignment, the after-concert cleanup | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-personnel-2.md` | continued from the file above | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-messages.md` | Tracked broadcasts, office threads, mail caps, contract emails, announcement email, player phone alerts | the Messages screen, mail functions |
@@ -21,6 +25,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/ask.md` | Ask, the search that answers a typed question: when it may answer, what it reads, the chips, who is asking | the public search, `src/public/ask`, `src/shared/ask`, `src/director/ask` |
 | `.claude/rules/password-sign-in.md` | Staff email and password sign-in, built and switched off: who a password is honoured for, the emailed link, its limits, the school and AISO apart | the sign-in screen, the Directors screen, the password functions, the rules files |
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
+| `.claude/rules/aiso-reader-practice.md` | The reader's metronome, its green beat frame, the tuner and pitch pipe, their cards | `ReaderTools.tsx`, `practice.ts`, `readerTools.css` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
 

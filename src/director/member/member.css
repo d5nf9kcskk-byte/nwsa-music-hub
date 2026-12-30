@@ -886,6 +886,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   font-size: var(--m-18);
   font-weight: 800;
 }
+/* Marking: "Marking" and the page beside it (there is no foot to say it), over the layer the pen is on. */
+.dir-part-reader[data-draw] .dir-part-reader-title { grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
+.dir-part-reader[data-draw] .dir-part-reader-title > .dir-part-reader-now { grid-column: 1 / -1; }
+.dir-part-reader-at { font-size: var(--m-13); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dir-part-reader-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
 .dir-part-reader[data-draw] .dir-part-reader-title > small { color: inherit; }
 /* The middle of the top bar is a button when a tap on it does something (#reader-top-bar): in a book with pieces, the list of
@@ -958,9 +962,16 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-note { font-weight: 700; color: var(--member-warn); background: var(--rd-paper); }
 .dir-part-reader-hint { background: var(--rd-tile); color: var(--rd-ink); }
-/* "You can write on this" (#book-marks), until the pen has been found: in the page's flow under the top bar, so it covers
-   no music, tinted in the marking colour, the colour of Mark. */
+/* "You can write on this" (#book-marks), until the pen has been found: it lies over the page with the bars and
+   hides with them (#reader-still), tinted in the marking colour, the colour of Mark. */
 .dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); background: var(--rd-mark-tint); color: var(--rd-ink); }
+/* While marking, a Pencil's line may begin where a bar just came (`onBar`): the browser must not take it for a pan and cancel
+   it. The tools only where they fit: narrower, a finger scrolls them. */
+.dir-part-reader[data-draw] :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-arrow), .dir-part-reader[data-draw] :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-note) * { touch-action: none; }
+@media (min-width: 700px) { .dir-part-reader[data-draw] .dir-part-reader-tools, .dir-part-reader[data-draw] .dir-part-reader-tools * { touch-action: none; } }
+/* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
+:is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
+:is(.dir-part-reader-tip, .dir-part-reader-hint) button { pointer-events: auto; }
 .dir-part-reader-tip > svg { flex: none; color: var(--rd-accent); }
 .dir-part-reader-tip > span { flex: 1; min-width: 0; }
 .dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -968,10 +979,25 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    scrolls when the page is zoomed or fitted to its width. The reader runs
    its own gestures (touch-action: none), so a pinch zooms the part, never
    the screen. */
-.dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; -webkit-user-select: none; user-select: none; }
+.dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; }
+/* The page keeps its size when the bars come and go (#reader-still): it lies across the whole reader, under the bars, so
+   showing or hiding them, or marking, draws nothing again. The gap says what the bars leave of it, for the marking tools
+   and for a page that must clear bars that stay. Beside a score the two panes stand between the bars instead. On screen
+   only: on paper the page is an ordinary box. */
+@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }
+.dir-part-reader-room { flex: 1; min-height: 0; pointer-events: none; }
+.dir-part-reader-duo[data-on] + .dir-part-reader-room { display: none; }
+/* Marking begun by the Pencil (#reader-pencil): for a moment the bars that just came let a stroke through to the page, and
+   beside a score the panes are held where they were, under them. */
+.dir-part-reader[data-through] > :not(.dir-part-reader-duo), .dir-part-reader[data-through] > :not(.dir-part-reader-duo) * { pointer-events: none; }
+.dir-part-reader-duo[data-held] { position: relative; z-index: -1; }
+/* No word of the reader can be selected, on any part of it (#reader-still): a long or quick pen stroke on an iPad picks up
+   the nearest words it can, and the hints over the page lit up under the hand. A box to type in keeps its text. */
+.dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 /* The page arrows (#reader-arrows): small, see-through, at the middle of each side, over the page's margin as far as
-   they can be. A disabled-looking arrow at the first or last page. z-index 1: over the page, under every box that
-   opens from the foot (the stamps, the docked tools), which come after it. */
+   they can be. A disabled-looking arrow at the first or last page. z-index 1: over the page, under the marking tools and
+   every box that opens from the foot, which come after it, so an arrow never covers a grip or a Save. */
 .dir-part-reader-arrow { position: absolute; top: 50%; z-index: 1; width: 44px; height: 64px; margin-top: -32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: color-mix(in srgb, var(--dir-bg) 62%, transparent); color: var(--dir-text); opacity: 0.8; cursor: pointer; touch-action: manipulation; }
 .dir-part-reader-arrow[data-to="back"] { left: 4px; }
 .dir-part-reader-arrow[data-to="on"] { right: 4px; }
@@ -979,7 +1005,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-arrow[aria-disabled="true"] { opacity: 0.3; cursor: default; }
 @media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
 /* The surround of the page is the AISO navy (the header's colour; #reader-surround), so a sepia or cream page stands out. */
-.dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; background: var(--hub2-plum, #0e1b33); }
+.dir-part-reader-area { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; touch-action: none; background: var(--hub2-plum, #0e1b33); }
+/* The page sits in the middle, and only as far down as it must to clear what stays over it (PartReader's roomOf). */
+@media screen {
+  .dir-part-reader-area::before, .dir-part-reader-area::after { content: ''; flex: 1 0 0px; min-height: var(--rd-top, 0px); }
+  .dir-part-reader-area::after { min-height: var(--rd-bottom, 0px); }
+}
 /* Smaller than the area, the page sits in the middle; larger, it starts at
    the top left and scrolls (margin: auto, never centring the flex box,
    which would cut off the page's left side). */
@@ -989,11 +1020,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    page's own size, so they stretch with it in a pinch. Multiplied over the
    page, so the highlighter never hides a note. The page under them takes
    every pointer. */
-/* Marking: the page area wears a thin frame in the marking colour until Done (#reader-colors); a finger drawing, or a
+/* Marking: what the bars leave of the page wears a thin frame in the marking colour until Done (#reader-colors); a finger drawing, or a
    shared layer, a thicker one. --dir-primary is the marking colour inside the reader. */
-.dir-part-reader[data-draw] .dir-part-reader-area { box-shadow: inset 0 0 0 3px var(--rd-mark); }
+.dir-part-reader[data-draw] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 3px var(--rd-mark); }
 /* A finger is drawing (an explicit mode): the page area wears a frame until Done. */
-.dir-part-reader[data-finger] .dir-part-reader-area { box-shadow: inset 0 0 0 4px var(--dir-primary); }
+.dir-part-reader[data-finger] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
 /* White-out (#reader-tools): paper white over the print, under the ink, so it is NOT multiplied. */
 .dir-part-reader-loupe { position: fixed; z-index: 3; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
@@ -1004,23 +1035,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-failed > p { margin: 0 0 16px; line-height: 1.4; }
 .dir-part-reader-failed > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .dir-part-reader-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
-/* Marking: the tools' strip is tinted the marking colour, and edged in it, like the bar above. */
-.dir-part-reader[data-draw] .dir-part-reader-foot { background: var(--rd-mark-tint); color: var(--rd-ink); border-top: 3px solid var(--rd-mark); }
+/* Marking, there is no foot (#reader-toolbar; Grant, 2026-12-30: "There shouldn't be any space down there"). The kit holds
+   the tools and their panels and has no box, so the page has all the room; each of them floats over it. */
+.dir-part-reader-kit { display: contents; color: var(--rd-ink); }
 .dir-part-reader-foot > .dir-part-reader-zoom { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 .dir-part-reader-foot > button:disabled, .dir-part-reader-tools > button:disabled { opacity: 0.35; cursor: default; }
-/* The marking tools sit in the foot, where the zoom buttons were, so turning
-   draw mode on never moves the page on a tablet. A phone wraps them. */
 .dir-part-reader-foot { flex-wrap: wrap; }
-.dir-part-reader-tools { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 2px; }
-/* A phone cannot fit the tools and the page arrows on one line: tools on top, arrows under. */
-@media (max-width: 479px) {
-  .dir-part-reader-tools { order: -1; flex-basis: 100%; }
-  /* Too many tools for a narrow phone's row: it scrolls sideways rather than wrapping, centred while it fits (#reader-select). */
-  .dir-part-reader-tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .dir-part-reader-tools > :first-child { margin-left: auto; }
-  .dir-part-reader-tools > :last-child { margin-right: auto; }
-  .dir-part-reader-tools > button { flex: none; }
-}
 .dir-part-reader-tools > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
 /* A word under each marking tool (#reader-menu), so the strip is not a row of bare icons. */
 .dir-part-reader-tools > button > small { display: block; padding: 0 3px; font: inherit; font-size: var(--m-11); font-weight: 700; line-height: 1.1; white-space: nowrap; }
@@ -1076,54 +1096,53 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 @media (min-width: 480px) { .dir-part-reader-tools > button > small { font-size: var(--m-13); } }
 /* A narrow phone (375 to 400 wide): all eight tools still fit on one row, each still 44 tall. */
 @media (max-width: 400px) {
-  .dir-part-reader-tools { gap: 0; }
   .dir-part-reader-tools > button:has(> small) { min-width: 36px; }
   .dir-part-reader-tools > button > small { padding: 0 1px; }
 }
-/* The marking tools moved (#reader-toolbar, Newzik's draggable toolbar): picked up by their grip and put anywhere over
-   the page, or docked along its top, left or right (the bottom is the foot, where they start). PartReader places them
-   (placeTools): a box with an edge, wholly inside the page's stage and the screen's safe area, scrolling when longer
-   than the room. Docked on a side they stand up. No motion: they are where the pointer is. Under the panels that hang
-   over the page from the top (File, Changes, the practice tools: z-index 2), so none of those is ever hidden. */
-.dir-part-reader-tools[data-dock] { position: fixed; z-index: 1; left: 0; top: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 2px; padding: 2px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
-.dir-part-reader-tools[data-dock] > button { flex: none; }
-.dir-part-reader-tools[data-dock] > :first-child, .dir-part-reader-tools[data-dock] > :last-child { margin: 0; }
-.dir-part-reader-tools:is([data-dock="left"], [data-dock="right"]) { flex-direction: column; align-items: stretch; }
+/* The marking tools float over the page (#reader-toolbar, Newzik's draggable toolbar), at any width and either way up:
+   dragged up and down by their grip, or thrown to the top or bottom (#reader-throw, readerMotion.css). PartReader places
+   them (placeTools): one row in the marking colour, wholly inside the gap the bars leave and the screen's safe area. Wider than
+   a phone, it scrolls sideways. Over the page's arrows, and under the panels that hang over the page from the top (File,
+   Changes, the practice tools: z-index 2), so none of those is ever hidden. */
+.dir-part-reader-tools { position: fixed; z-index: 1; left: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; padding: 2px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border: 2px solid var(--rd-mark); border-radius: var(--m-box); background: var(--rd-mark-tint); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.dir-part-reader-tools > button { flex: none; }
 /* The grip: a press on it moves the tools and nothing else (no scroll, no zoom). It stays in view when the tools scroll. */
-.dir-part-reader-tools > .dir-part-reader-grip { position: sticky; left: 0; top: 0; z-index: 1; background: var(--dir-bg, #fff); touch-action: none; cursor: grab; }
+.dir-part-reader-tools > .dir-part-reader-grip { position: sticky; left: 0; z-index: 1; background: var(--rd-mark-tint); touch-action: none; cursor: grab; }
 .dir-part-reader-tools > .dir-part-reader-grip:active { cursor: grabbing; }
-/* In the foot it is square, in the foot's own colour, so a tool sliding under it does not show round its corners. */
-.dir-part-reader-tools:not([data-dock]) { scroll-padding-left: 56px; }
-.dir-part-reader-tools:not([data-dock]) > .dir-part-reader-grip:not([aria-expanded="true"]) { border-radius: 0; background: var(--rd-mark-tint); box-shadow: 6px 0 6px -2px var(--rd-mark-tint); }
-.dir-part-reader-tools > .dir-part-reader-grip[aria-expanded="true"] { border-radius: var(--m-box); background: color-mix(in srgb, currentColor 12%, var(--dir-bg, #fff)); box-shadow: inset 0 0 0 2px currentColor; }
+/* Square, in the tools' own colour and over the gap at its left, so a tool sliding under it shows nowhere round it. */
+.dir-part-reader-tools { scroll-padding-left: 56px; }
+.dir-part-reader-tools > .dir-part-reader-grip:not([aria-expanded="true"]) { border-radius: 0; box-shadow: -2px 0 var(--rd-mark-tint); }
+.dir-part-reader-tools > .dir-part-reader-grip[aria-expanded="true"] { border-radius: var(--m-box); background: color-mix(in srgb, currentColor 12%, var(--rd-mark-tint)); box-shadow: inset 0 0 0 2px currentColor; }
 /* The part of the screen clear of the notch and the home bar, measured by PartReader and never seen. */
 .dir-part-reader-safe { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); visibility: hidden; pointer-events: none; }
-/* With the tools moved, their panels (Color, the stamps, Select's actions, the grip's menu) open from them toward the
-   middle of the page (barRoom), hung from the point set on the foot and never larger than the room on that side. */
-.dir-part-reader-foot[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
-.dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
-.dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
-.dir-part-reader-foot[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
-.dir-part-reader-foot[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
-.dir-part-reader-foot[data-bar-open="right"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateY(-50%); }
-.dir-part-reader-foot[data-bar-open="left"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-100%, -50%); }
+/* The tools' panels (Color, the stamps, Select's actions, the grip's menu) open from them on the side with more room
+   (barRoom), hung from the point set on the kit and never larger than the room there. Out of sight while the tools move. */
+.dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
+.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
+.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
 /* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
-   them sideways only: there the tray opens above the foot as it always has, whole, over the tools. Picking a stamp
-   shuts it. */
+   them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it.
+   Color and the grip's menu open there too, where they have most of the screen; a touch on the page shuts them. */
 @media (max-height: 500px) {
-  .dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { position: absolute; z-index: 3; inset: auto; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+  /* The first-time help would leave no page to write on, and its button is away while marking. */
+  .dir-part-reader[data-draw] .dir-part-reader-hint { display: none; }
+  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-height: 80vh; }
 }
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
 @media (max-width: 340px) {
   .dir-part-reader-selacts > button { min-width: 38px; }
 }
 /* Shared layers (#reader-layers): the frame while a writer draws on one, whose copy the pen is on, Changes. */
-.dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
-.dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
+.dir-part-reader[data-layer="o"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #15803d; }
+.dir-part-reader[data-layer="s"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #7e22ce; }
 /* Whose copy the pen is on, under the top bar while the marking tools are open. Two choices side by side that say who
    sees the mark, the chosen one filled and ticked (never colour alone); under them one line, a band in the layer's
-   colour while the pen is on a shared layer. In the page's flow, so it covers none of the music. */
-.dir-part-reader-where { display: grid; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--dir-border); }
+   colour while the pen is on a shared layer. The page is laid out clear of it (roomOf, #reader-still). */
+.dir-part-reader-where { display: grid; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--dir-border); background: var(--rd-desk); }
 .dir-part-reader-where[data-on="o"] { --layer-ink: #15803d; }
 .dir-part-reader-where[data-on="s"] { --layer-ink: #7e22ce; }
 .dir-part-reader-where > p { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--m-13); font-weight: 700; line-height: 1.35; }
@@ -1283,7 +1302,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   /* The same where the reader opens from <body>. */
   body:has(> div > .dir-part-reader) > :not(:has(> .dir-part-reader)) { display: none; }
   .dir-part-reader { position: static; }
-  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
+  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > :is(.dir-part-reader-foot, .dir-part-reader-kit), .dir-part-reader button { display: none; }
+  .dir-part-reader > .dir-part-reader-head { display: none !important; }
+  /* The page is drawn for the whole reader, which can be taller than the paper: one page, one sheet. */
+  .dir-part-reader-page > canvas:first-child { width: auto !important; height: auto !important; max-width: 100%; max-height: 99vh; }
   /* A score to study (#study-scores) is never on paper: the browser's own Print prints a blank page. */
   .dir-part-reader[data-view-only] { display: none; }
   /* ...nor the score beside a part: Print puts the part on paper, and the part alone. */
@@ -1390,7 +1412,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The page scrubber (#reader-scrubber): small pictures of the piece's pages just over the foot, shown with the bars. A finger
    slides along it, a large picture of the page under it shows, and lifting goes there. Hidden with the bars. */
 .dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }
-.dir-part-reader-scrub { position: relative; flex: none; border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
+/* will-change: one layer for the whole strip. Without it an iPad puts each small picture over the page again at every frame of a
+   line drawn while the bars are up (#reader-still). */
+.dir-part-reader-scrub { position: relative; flex: none; will-change: transform; border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
 .dir-part-reader-scrub-row { display: flex; gap: 4px; justify-content: safe center; overflow-x: auto; padding: 4px 8px; touch-action: none; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
 .dir-part-reader-scrub-row > button { position: relative; flex: none; width: 32px; height: 42px; padding: 0; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: #fff; overflow: hidden; cursor: pointer; }
 .dir-part-reader-scrub-row > button[aria-current] { outline: 3px solid var(--rd-on); outline-offset: 0; }

@@ -82,7 +82,7 @@ import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared
 import { MAX_PART_BYTES, assignChair, grantSectionWriter, noteHanded, principalDesks, principalRows, servePages, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
-  audioBegin, audioCommit, audioRemove, pictureCommit,
+  audioBegin, audioCommit, audioRemove, pictureCommit, recBegin, recCommit, recDelete,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
 import { officeCalls } from './officeCalls.ts';
@@ -541,6 +541,10 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
  *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
  *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
+ *   recBegin  { piece, title, kind, name, size, type }  may I keep this recording with this piece? -> { id, path }
+ *             kind 'youtube' takes { video } and no size or type, and is done at once (#reader-recordings)
+ *   recCommit { id }                                 it is uploaded: check it -> { size }
+ *   recDelete { id }                                 its sound and its row (read-only too). Renaming is the owner's own write.
  *   picture { id }                                   a picture on my marks is uploaded: take its download link off (#reader-pictures)
  *   calls   { eventId }                              the office only: who that concert calls, for the reader's Assign panel
  *                                                    (#office-assign, officeCalls.ts): names and seats, never a fee or a contact
@@ -585,6 +589,9 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'audioBegin' ? await audioBegin(db, bucket, caller, body)
       : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId, body.ticket)
       : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
+      : body.op === 'recBegin' ? await recBegin(db, bucket, caller, body)
+      : body.op === 'recCommit' ? await recCommit(db, bucket, caller, body.id)
+      : body.op === 'recDelete' ? await recDelete(db, bucket, caller, body.id)
       // A picture on one's own marks (#reader-pictures), just uploaded: its download link taken off.
       : body.op === 'picture' ? await pictureCommit(bucket, caller, body.id)
       // Who a concert calls, for the reader's Assign panel (#office-assign): the office only, never a fee or a contact.

@@ -36,6 +36,48 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The Pencil starts marking (#reader-pencil; Grant, 2026-12-30). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-pencil',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Touch your music with an Apple Pencil to start marking',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'The Pencil writes as soon as it touches the page. Lift it, and the marking tools are there. If they cover the music, drag the page with a finger.',
+      'Prefer to turn pages with the Pencil? In your music, open the “…” menu, Settings, Annotations, and turn off “Pencil writes when it touches the page”.',
+      'Either way, tap the music with two fingers, once or twice, to start marking.',
+    ],
+  }] : []),
+  // The still page (#reader-still; Grant, 2026-12-30). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-still',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Your music is much quicker to mark and turn',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Marking opens and closes at once, and your pen keeps up with your hand.',
+      'The page stays still when the buttons come and go. They lie over the music and hide by themselves.',
+      'Words above the page no longer light up while you write.',
+    ],
+  }] : []),
+  // The floating marking tools, the throw and the finger taps (#reader-throw, #reader-taps). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-throw',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Throw the marking tools where you want them',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'When you mark your music, the tools float over the page. Drag them up or down by Move and let go, or give them a push and they slide to the top or bottom.',
+      'The bar under the page is gone while you mark, so you see more music.',
+      'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
+    ],
+  }] : []),
   // Two dates on each part (#part-dates; Grant, 2026-12-30). AISO only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-part-dates',

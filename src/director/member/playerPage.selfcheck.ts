@@ -839,14 +839,14 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
 check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
 // A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
-check(/wait = window\.setTimeout\(\(\) => setBox\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
+check(/wait = window\.setTimeout\(\(\) => ask\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
   && (reader.match(/\.\.\.DRAW \}\)/g) ?? []).length === 1 && (reader.match(/await paintPage\(/g) ?? []).length === 3 && /const DRAW = \{ intent: 'display', annotationMode: 0 \} as const;/.test(reader),
   'a resize stretches at once and draws once settled; music draws skip annotations');
 // Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
 // the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
-check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit\) paint\(hit\);/.test(reader)
+check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit && \(zoom === 1 \|\| !up\)\) paint\(hit\);/.test(reader)
   && /const VIEW_CACHE_PX = PHONE \? 10_000_000 : 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
-  && /for \(const \[n, h\] of ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
+  && /for \(const \[n, h\] of zoom > 1 \? \[\[page, halfOn\] as \[number, boolean\], \.\.\.ahead\(\)\] : ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n {4}const canvas = canvasRef\.current;/.test(reader),
   'a turn paints an already drawn page at once, the rest are drawn after under a cap');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
@@ -864,7 +864,7 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
@@ -875,14 +875,14 @@ check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(rea
 // Visible page arrows (#reader-arrows; Grant, 2026-12-19): in every view but concert mode, their pointer kept off the stage.
 check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page"/.test(reader)
   && /className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page"/.test(reader)
-  && /onPointerDown=\{hold\} onPointerMove=\{hold\} onPointerUp=\{hold\} onPointerCancel=\{hold\}/.test(reader) && /onPointerCancel=\{hold\} onClick=\{\(\) => arrow\(1\)\}/.test(reader) && /if \(room \|\| \(by < 0 \? page > 1 \|\| halfOn : lastOn < pages\)\) step\(by\);/.test(reader) && /className="dir-part-reader-area" onScroll=\{edges\}/.test(reader)
+  && /onPointerDown=\{hold\} onPointerMove=\{hold\} onPointerUp=\{hold\} onPointerCancel=\{hold\}/.test(reader) && /onPointerCancel=\{hold\} onClick=\{e => arrow\(e, 1\)\}/.test(reader) && /if \(room \|\| \(by < 0 \? page > 1 \|\| halfOn : lastOn < pages\)\) step\(by\);/.test(reader) && /className="dir-part-reader-area" onScroll=\{edges\}/.test(reader)
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
 check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
-check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
+check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
   'a short, wide area (a phone turned sideways) fits the page\'s width, and so does any wide area when the player asks (Fit width); anything else, the whole page');
 // View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
 check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
@@ -902,14 +902,14 @@ check(/aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.te
   'crop mode: Cancel and Done at the top, the shrink-to-grow slider between them, Reset, page arrows and the page strip; Done saves the whole page as no crop');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
-check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
+check(/if \(a && room > 1 && scrolls\(\)\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
 check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halfTurns && whole && page < pages && !spread\) setHalf\(true\);/.test(reader)
   && /const halfOn = half && !spread;/.test(reader)
-  && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
+  && /const whole = !zoomed && !!a && \(!scrolls\(\) \|\| a\.scrollHeight <= a\.clientHeight \+ 1\);/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
   && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<Row word="Half-page turn" sw=\{halfTurns\} off=\{spread\}/.test(reader),
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
@@ -919,11 +919,9 @@ check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Row word=
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings, #pen-finger): who writes is pointerRole (markings.selfcheck.ts pins Grant's four rules).
 // The reader asks it with the pointer's kind, a second touch, the Pencil seen this reading, and Mark; the hand holding the Pencil is ignored.
-check(/pointerRole\(e\.pointerType, touch && !e\.isPrimary \? 2 : 1, pencil \|\| pen, draw && !concert,/.test(reader)
-  && /const writes = !!\(WRITES && marks && ready\) && role === 'ink' && \(draw \|\| !pen \|\| rs\.direct\);/.test(reader)
-  && !/if \(pen && !draw[^\n]*setDraw\(true\);/.test(reader)
+check(/pointerRole\(e\.pointerType, touch && !e\.isPrimary \? 2 : 1, pencil \|\| inks, draw && !concert,/.test(reader)
   && /if \(role === 'none' \|\| \(touch && e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
-  'an Apple Pencil always writes, and opens nothing; a finger writes in draw mode until a Pencil has been on the page; a palm beside the Pencil does nothing');
+  'a finger writes in draw mode until a Pencil has been on the page; a palm beside the Pencil does nothing');
 // A clean tap (the research's challenge round): where a Pencil is used, a
 // finger turns or zooms only if it was short, nearly still, and no Pencil
 // was down just before. Decided on the lift (handTurns). Starting values, for the iPad test.
@@ -934,9 +932,9 @@ check(/const MOVED_PX = 10;/.test(reader) && /export const TAP_MS = 250;/.test(r
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*(\/\/[^\n]*\n\s*const rubbed = new Map<Spill, StrokePatch>\(\);\s*)?for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader)
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);/.test(reader)
   && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,600}?const back = eraseUndo\(g\);\s*if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);\s*gesture\.current = null;\s*\};/.test(reader)
-  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);\s*if \(writes\) \{[\s\S]{0,80}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
+  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);\s*if \(writes\) \{[\s\S]{0,110}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current, undefined, true, false\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
@@ -951,13 +949,13 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
 // page arrow ends it. The tool in hand and Undo are always in the header.
 check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
-  && /\.dir-part-reader\[data-finger\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
+  && /\.dir-part-reader\[data-finger\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
   && /<ToolIcon size=\{18\} aria-hidden \/>\{draw && <> <span[^\n]*>Done<\/span><\/>\}\s*<\/button>\}/.test(reader)
   // While marking the top bar is the writing bar: the page arrows, Undo and Redo, then Done. Reading, Undo shows once there is something to undo.
   && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button className="dir-tool-btn" style=\{action\} onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
   && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ const last = undo\.current\.length <= 1; undoLast\(\); if \(last\) panel\.current\?\.focus\(/.test(reader)
-  && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
+  && /setDraw\(!draw\);\s*setTool\(wrote\.current\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with a large Done; while marking the writing bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
   && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;\s*if \(db\) return setDoc\(doc\(db, path, pageDocId\(page, spill\)\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
@@ -1081,17 +1079,59 @@ check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.t
   && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => lineEnd\(s, r\.end, r\.x, r\.y\), true\);/.test(reader)
   && /if \(ending\.current && \(ending\.current\.key !== heldShown \|\| !lineShown\)\) \{ ending\.current = null; setEndAt\(null\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, lineShown\]\);/.test(reader)
-  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, wide\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
+  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, fitsWidth\(box, wide\)\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)
   && /sx: e\.clientX, sy: e\.clientY, moved: false \};\s*\};\s*const pickMove/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}\s*const \{ width, height \}/.test(reader)
   && /onPointerDown=\{e => endDown\(e, selNow, 0\)\}[^\n]*\n\s*<span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style=\{endStyle\(1\)\}\s*onPointerDown=\{e => endDown\(e, selNow, 1\)\}/.test(reader),
   'a held straight line (two points) long enough on screen shows a handle on each end, its size handle at a corner no end is at: drag an end and the other stays, one Undo; the end keeps its distance from the pointer and stays on the page; a tap or a jitter on an end or the size handle moves nothing and leaves the marks drawn; a drag ends if the marks held change or the end handles go; a dot or short dash keeps the box alone; the length on screen is the spread\'s own scale');
+// Finger taps on the music (#reader-taps; Grant, 2026-12-30): two open and shut the marking tools, three open Crop.
+{
+  const taps = reader.slice(reader.indexOf('const tapped = ('), reader.indexOf('\n  };', reader.indexOf('const tapped = (')));
+  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleMark\(\); else panel\.current\?\.focus\(\{ preventScroll: true \}\); setCropping\(true\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
+  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /const toggleMark = \(\) => \{ toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after, opened or shut');
+  check(/const twice = t0 - lastTwoTap\.current < TWO_TAP_MS;/.test(taps) && /if \(__ORG_STANDALONE__\) return;\s*if \(draw\) \{ tapTimer\.current = window\.setTimeout\(toggleMark, TWO_TAP_MS\); return; \}\s*openTap\.current = t;\s*toggleMark\(\);\s*passThrough\(TWO_TAP_MS\);/.test(taps), 'they open at once; shutting them waits for the second tap that means Undo');
+  check(/onPointerDownCapture=\{e => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(e\.isPrimary\) hushed\.current = false;/.test(reader) && /onKeyDownCapture=\{\(\) => window\.clearTimeout\(tapTimer\.current\)\}/.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);/.test(reader)
+    && /useEffect\(\(\) => \(\) => \{ window\.clearTimeout\(tapTimer\.current\); if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); \} \}, \[draw\]\);/.test(reader), 'a touch, a pinch, a key or a pedal meanwhile, or marking ended some other way, calls that off, and leaves no stamp half carried');
+  check(/if \(sheet\) \{ setSheet\(null\);[^}]*\{ e\.stopPropagation\(\); hushed\.current = true; \} \}/.test(reader) && /if \(hushed\.current\) return;/.test(reader) && /const arrow = \(e: React\.MouseEvent, by: 1 \| -1\) => \{\s*if \(e\.detail && hushed\.current\) return;/.test(reader), 'a touch that shuts a panel does nothing else: not its other fingers, nor its click on a page arrow');
+  check(/if \(e\.key === 'Escape' && cropping\) \{ e\.stopPropagation\(\); setCropping\(false\); return; \}/.test(reader), 'Escape leaves Crop, not the part');
+  check(/if \(draw\) lastTwoTap\.current = t;/.test(taps) && /const TWO_TAP_MS = 400;/.test(reader), 'the second tap of Undo has 400 ms to begin');
+  check(/g\.n = Math\.max\(g\.n, pointers\.current\.size\);/.test(reader) && /n: 2, from: new Map\(pointers\.current\), far: was\?\.kind === 'one' \? was\.moved : was\?\.kind === 'ink' && Math\.hypot\(/.test(reader), 'every finger is counted, and a first finger that had moved makes it no tap');
+  check(/if \(g\.still\) lay\(g\.z0, g\.z0, g, g\.m0, g\.m0\); else zoomAt\(live\.current\);/.test(reader) && /\[\.\.\.g\.from\.keys\(\)\]\.slice\(0, 2\)\.map\(id => pointers\.current\.get\(id\)\)/.test(reader), 'a tap leaves no zoom behind, and a pinch goes by its first two fingers');
+  check(/g\?\.kind === 'ink' && g\.touch && !e\.isPrimary && e\.timeStamp - g\.t0 < TAP_MS && \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow, \.dir-part-reader > :not\(\.dir-part-reader-duo\)'\)\) letGo\(g, e\.timeStamp\);/.test(reader), 'a two-finger tap with one finger on the tools or the bars leaves no dot');
+  check(/const wrote = useRef<'pen' \| 'hi'>\('pen'\);/.test(reader) && (reader.match(/wrote\.current = /g) ?? []).length === 1, 'marking opens with the pen or the highlighter, whichever was last in hand, and never another tool');
+  check(/if \(e\.type !== 'pointerup'\) g\.far = true;/.test(reader) && /if \(dist\(g\.from\.get\(e\.pointerId\) \?\? p, p\) > MOVED_PX\) g\.far = true;/.test(reader), 'a finger that moved, or that the system took, makes it no tap');
+  check(/WRITES && marks && !__ORG_STANDALONE__ \? ' Tap with two fingers for the marking tools, and again to put them away\.' : ''\}\{WRITES && marks && !__ORG_STANDALONE__ && rs\.direct \? ' An Apple Pencil writes when it touches the music[^']*' : ''\}\{onPart && !__ORG_STANDALONE__ \? ' Tap with three fingers to crop\.' : ''\}/.test(reader), 'Help says both taps and the Pencil, each only to who has it');
+  check(/\{pages > 0 && <span className="dir-part-reader-at">\{pageSaid\} \/ \{pCount\}<\/span>\}/.test(reader), 'the page number is in the top bar while marking, since there is no foot');
+}
+// The Pencil starts marking (#reader-pencil; Grant, 2026-12-30): its first line is kept, then the tools come, and nothing moves under the hand.
+{
+  const part = (from: string, to = '\n  };') => reader.slice(reader.indexOf(from), reader.indexOf(to, reader.indexOf(from)));
+  const taps = part('const tapped = ('), down = part('const down = (e: ReactPointerEvent, stage'), end = part('const end = (e: ReactPointerEvent)'), ink = part('const startInk = '), fit = part('const fitPage = ');
+  check(/const kept = commit\(ink\);\s*dotOn\.current = [^\n]*\n\s*(\/\/[^\n]*\n\s*)+if \(kept && e\.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__\) \{ toggleMark\(\); penOpened\.current = e\.timeStamp; palms\.current = new Set\(touches\.current\); \}\s*else if \(!draw\) letSettle\(\);/.test(end), 'the Pencil\'s first line is kept first, and only then do the marking tools come; never in concert mode');
+  check(/return !!s && !!keepMark\(/.test(reader), 'a line that was not kept (a full page) opens nothing');
+  check(/const inks = pen && !!\(WRITES && marks && ready\) && \(draw \|\| rs\.direct\);/.test(down) && /const writes = !!\(WRITES && marks && ready\) && role === 'ink' && \(!pen \|\| inks\);/.test(down) && /if \(inks && !pencil\) setPencil\(true\);/.test(down), 'switched off, a Pencil outside marking never writes, and changes nothing of what fingers do');
+  check(/if \(touch && was\?\.kind === 'one' && was\.pen\) return;/.test(down), 'a hand under a Pencil that moves the page does nothing');
+  check(/e\.pointerType === 'pen' && !g\.rub && !draw && !concert && !still\.current && panel\.current/.test(ink) && /const r = \(hold && laidIn\.current\) \|\| roomOf\(\)/.test(fit) && /if \(still\.current && \(still\.current\.w !== panel\.current\?\.clientWidth/.test(fit), 'the page is held where it is from the Pencil\'s first touch, until the device turns');
+  check(/if \(still\.current && settle && Math\.abs\(clampZoom\(z\) - zoom\) > 0\.01\) \{ letSettle\(\); fitPage\(\); \}/.test(part('const zoomAt = (')) && /if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current, undefined, true, false\);\s*pointers\.current\.clear\(\);/.test(down), 'two fingers of a resting hand never move the held page, nor does the Pencil that lands beside them');
+  check(/still\.current\.score !== scorePath\)\) letSettle\(\);/.test(fit) && /if \(still\.current\) \{ letSettle\(\); fitPage\(\); \}\s*if \(halfOn\)/.test(part('const turn = (')) && /dropLift\(g\);\s*if \(!draw\) letSettle\(\);/.test(part('const letGo = (g: Ink')), 'the score closing, a half turn and a line let go unkept let the page go');
+  check(['const turnTo = (', 'const toggleDraw = ('].every(f => part(f).includes('letSettle()')) && /if \(still\.current && Math\.abs\(dy\) > SWIPE_PX && Math\.abs\(dy\) > Math\.abs\(dx\)\) \{ letSettle\(\); fitPage\(\); return; \}/.test(end), 'a turn, a zoom, Done, or a finger that drags the page down lets it go');
+  check(/if \(draw && t0 - openTap\.current < OPEN_TWICE_MS && lastInk\.current < openTap\.current\) return;\s*if \(draw && twice\) \{ undoLast\(\); return; \}/.test(taps) && /const OPEN_TWICE_MS = 800;/.test(reader), 'a double two-finger tap from outside marking leaves marking on and undoes nothing, but Undo is there once a line was made');
+  check(/if \(gesture\.current\?\.kind === 'ink'\) passThrough\(ms\); else panel\.current\?\.removeAttribute\('data-through'\);/.test(reader) && /\.dir-part-reader\[data-through\] > :not\(\.dir-part-reader-duo\), \.dir-part-reader\[data-through\] > :not\(\.dir-part-reader-duo\) \* \{ pointer-events: none; \}/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')), 'a finger\'s tap on its way as the bars come goes through them to the page');
+  const bar = part('const onBar = (');
+  check(/ago > \(kit \? PALM_MS : WRITING_MS\)/.test(bar) && /const WRITING_MS = 2000;/.test(reader) && /down\(e, stage\);/.test(bar) && /if \(onBar\(e\)\) e\.stopPropagation\(\);/.test(reader), 'while the player is still writing, a Pencil\'s line where a bar just came is a line on the page');
+  check(/const small = !!ink\.over && ink\.xy\.every\([^\n]*<= MOVED_PX\);/.test(end) && /if \(small && \(!ink\.quick \|\| again\)\) \{[\s\S]*?if \(e\.type === 'pointerup'\) \{ if \(again\) undoLast\(\); ink\.over\?\.click\(\); \}\s*return;/.test(end) && /const again = small && dotOn\.current\?\.over === ink\.over && dotOn\.current\.step === undo\.current\.at\(-1\) && dist\([^\n]*<= 2 \* MOVED_PX;/.test(end) && /g\.quick = \(ago < TWO_TAP_MS \|\| !!t\.closest\('\.dir-part-reader-who'\)\) && dist\(inkAt\.current, [^\n]*< NEAR_PX;/.test(bar), 'its tap there presses the button and leaves no dot, unless it is the next of quick dots');
+  check(/onClickCapture=\{e => \{ if \(swallow\.current && e\.detail && e\.nativeEvent\.isTrusted\)/.test(reader) && /e\.timeStamp - penOpened\.current >= PALM_MS\) return false; palms\.current\.add\(e\.pointerId\); return true;/.test(bar) && /onPointerUpCapture=\{e => \{ touches\.current\.delete\(e\.pointerId\); swallow\.current = palms\.current\.delete\(e\.pointerId\); \}\}/.test(reader), 'one tap presses once, and a hand resting where the bars come presses nothing');
+  { const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+    check(/\[data-draw\] :is\(\.dir-part-reader-head, \.dir-part-reader-where, \.dir-part-reader-note, \.dir-part-reader-arrow\), \.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-head, \.dir-part-reader-where, \.dir-part-reader-note\) \* \{ touch-action: none; \}/.test(css) && /@media \(min-width: 700px\) \{ \.dir-part-reader\[data-draw\] \.dir-part-reader-tools, \.dir-part-reader\[data-draw\] \.dir-part-reader-tools \* \{ touch-action: none; \} \}/.test(css), 'the browser never takes a line that begins on a bar for a pan'); }
+  check(/:is\(\.dir-part-reader-tip, \.dir-part-reader-hint\) \{ pointer-events: none; \}\s*:is\(\.dir-part-reader-tip, \.dir-part-reader-hint\) button \{ pointer-events: auto; \}/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')), 'the tip that offers the Pencil does not swallow its first line');
+}
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
-  && /g\.still = e\.type === 'pointerup' && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
-  && /if \(!pointers\.current\.size\) \{\s*const tap = !!g\.still && e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS;\s*if \(tap && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
+  && /g\.still = !g\.far && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
+  && /if \(g\.still && !g\.far && e\.timeStamp - g\.t < TAP_MS\) tapped\(g\.n, g\.t0, e\.timeStamp\);\s*else lastTwoTap\.current = 0;/.test(reader)
+  && /if \(draw && twice\) \{ undoLast\(\); return; \}/.test(reader)
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);/.test(reader)
@@ -1118,9 +1158,9 @@ check(/const keptPens = \(\): SavedPen\[\] => keptJson<unknown\[\]>\(PENS_KEY, \
   check(buttons.length === 7 && buttons.every(b => /className="dir-part-reader-word">[A-Z][a-z]+</.test(b)),
     'every action on the Select bar is an icon with a word (Color, Opacity, Copy, Cut, Paste, Duplicate, Delete)');
 }
-check(/@media \(max-width: 479px\) \{[^@]*\.dir-part-reader-tools \{ flex-wrap: nowrap;[^}]*overflow-x: auto;/.test(css)
-  && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools \{ gap: 0; \}/.test(css),
-  'on a phone the tool strip is one row (it scrolls sideways if it must); at 375 wide all nine tools fit');
+check(/\.dir-part-reader-tools \{[^}]*display: inline-flex;[^}]*overflow: auto;/.test(css) && !/\.dir-part-reader-tools \{[^}]*flex-wrap: wrap/.test(css) && /\.dir-part-reader-tools > button \{ flex: none; \}/.test(css)
+  && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools > button:has\(> small\) \{ min-width: 36px; \}/.test(css),
+  'the tools are one row; wider than a phone, it scrolls sideways');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
   'the stamps\' sizes, the starred and the last used are kept on this device');
@@ -1133,13 +1173,13 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
 check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && onPaper\(s\) === wo\) drawMark\(ctx, s, decodePts\(s\.pts\), undefined, pic\)/.test(reader)
   && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind === 'ink' && g\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); return; \}\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
-  && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
+  && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);[\s\S]{0,800}?\}\s*else if \(!draw\) letSettle\(\);\s*\}\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
 check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
   && /const p = inside\(a\) && !inside\(t\) && !inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray, the bars or the moved marking tools it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*if \(s\) keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*return !!s && !!keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -1151,7 +1191,7 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.guess\?\.length && !g\.snap && !g\.straight \? g\.xy\.concat\(g\.guess\) : g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
@@ -1195,12 +1235,12 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /words=\{bookWords\(\{ scores: conducted\.has\(concert\.id\) \}\)\}/.test(app),
     'the guard and the conductor\'s page mark the same calls, and a conducted concert\'s book is a score book');
 }
-check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
+check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > :is\(\.dir-part-reader-foot, \.dir-part-reader-kit\), \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot, and the marking tools with their panels (some hold a canvas), never print');
 // Every sheet tile carries its width as well as its flex-basis (#iphone-bookmark-sheet): iPhone's WebKit sizes a sheet from the tiles' width, so with flex-basis alone the Add tile was clipped.
 check(/\.dir-part-reader-opts > button \{(?=[^}]*[;{ ]flex: 0 0 88px;)(?=[^}]*[;{ ]width: 88px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css) && /\.dir-part-reader-colors > button, \.dir-part-reader-custom \{(?=[^}]*[;{ ]flex: 0 0 56px;)(?=[^}]*[;{ ]width: 56px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css),
   'a sheet tile has its width, not only its flex-basis: WebKit clips a sheet that is sized from content alone');
-check(/setTool\(t => \(t === 'hi' \? 'hi' : 'pen'\)\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
-check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\) => \{\s*if \(g\.rub\) return;/.test(reader),
+check(/setDraw\(false\);\s*aim\('mine'\);\s*setChanges\(null\);\s*(\/\/[^\n]*\n\s*)+setTool\(wrote\.current\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
+check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\): boolean \| void => \{\s*if \(g\.rub\) return;/.test(reader),
   'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
 check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
   'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
@@ -1211,7 +1251,7 @@ check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
-  && /const stopDraw = \(\) => \{ setDraw\(false\); setTool\(t => \(t === 'sel' \|\| t === 'sh' \|\| t === 'snip' \? 'pen' : t\)\); setHeld\(null\); \};/.test(reader),
+  && /const stopDraw = \(\) => \{ letSettle\(\); aim\('mine'\); setDraw\(false\); setTool\(wrote\.current\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
 check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p\) setTacetTry\(page\); return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
@@ -1238,7 +1278,7 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
   && /useModalA11y<HTMLDivElement>\(concert \? \(\) => \{ registerOverlayClose\(\(\) => \{\}\)\(\); \} : onClose, true, \{ closeOnBack: true \}\)/.test(reader)
   && /panel\.current\?\.focus\(\);/.test(reader)
   && /\{!concert && !draw && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
-  && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
+  && /\{!concert && older\.map/.test(reader) && /\{!concert && !draw && hint && /.test(reader),
   'concert mode shows a lock and, after a tap on it, Unlock (no hidden hold); Escape and Back do not close the part; no note, hint or question');
 // Back where the player was (#reader-resume): an iPhone or iPad closes a web
 // app for its memory, mid-concert too. What is open and its page are noted
@@ -1458,7 +1498,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations|Piano/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
-  check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Direct Annotation Mode', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
+  check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Pencil writes when it touches the page', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
     && /<h3>Close the toolbar after<\/h3>/.test(menu) && /<h3>Pedal mode<\/h3>/.test(menu) && !/shock|face|synchroni/i.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))
     && /const \[rs, setRs\] = useState\(readSettings\);/.test(reader),
     'Settings has Newzik\'s four pages, kept on this device; Page turn has no shock detection, face gestures or synchronization');
@@ -1480,7 +1520,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
     && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
     'every choice in a panel is an icon and a word or two, named by its full name (the tooltip up to its colon, its word in it) and tooltipped with what it does, a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
-  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
+  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) \{ e\.stopPropagation\(\); hushed\.current = true; \} \} \}\} onPointerDown=\{down\}/.test(reader)
     && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
     'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
@@ -1593,7 +1633,7 @@ check(/ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}/.test(reader)
   && /if \(s\.grant && !\(await s\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
   'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
-check(/\n {4}aim\('mine'\);\s+if \(!draw\) tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+setDraw\(!draw\);/.test(reader)
+check(/\n {4}aim\('mine'\);\s+if \(draw\) letSettle\(\); else tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+setDraw\(!draw\);/.test(reader)
   && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
@@ -1743,7 +1783,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
   check(/\{draw && !concert \? <>\s*<span className="dir-part-reader-mode">Marking<\/span>/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
     && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
-    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
+    && /\.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking turns the top bar the marking colour, says "Marking", and frames the page');
   check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here';/.test(reader)
     && /<b>\{nowLine\}<\/b><small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
@@ -1787,17 +1827,17 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
-      && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
+      && /gesture\.current = \{ kind: 'pinch'[^;]*\};\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
     // Review of the first PR: Escape ends marking before it
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
     check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
-    const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
+    const footAt = reader.indexOf('<div ref={kitRef} className="dir-part-reader-kit">');
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
-      'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
-    check(/aria-label=\{`\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
+      'what the reader says and the page it is on are read out from outside the foot and the marking tools, so hiding the bars does not silence them');
+    check(/const pageSaid = `\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\}`;/.test(reader) && /aria-label=\{`\$\{pageSaid\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
     check(/\{!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
@@ -2241,7 +2281,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader-duo\[data-on\] \{ display: contents; \}\s*\.dir-study-pane \{ display: none; \}/.test(css)
     && /\.dir-part-reader-duo \{ display: contents; \}/.test(css),
     'Print from a part never puts the score beside it on paper, and the stage keeps its layout while no score shows');
-  check(/<div className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}>/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
+  check(/<div ref=\{duoRef\} className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}>/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
     'the reader always holds the stage in one box (no remount when the score comes and goes), and offers the score of the part on the page');
 }
 
@@ -2423,9 +2463,36 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = rs.autoHide && !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
-    && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}'),
+    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
+    && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
+    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
+  // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
+  const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));
+  check(geo.startsWith('${box.w}x${box.h}|') && !/zoom|draw|barsOff/.test(geo) && !/barsOff|\bdraw\b|roomRef|areaRef/.test(drawn.replace(/\/\*[\s\S]*?\*\//g, ''))
+      && r.includes('const next = drawBoxNow();') && r.includes('const ask = (b: Box) => { asked = b; setBox(b); };') && (r.match(/setBox\(/g) ?? []).length === 1
+      && r.includes('if (next.w === asked.w && next.h === asked.h) return;'),
+    'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
+  check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
+      && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
+      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide \|\| \(!!toolBox && !barsOff\);/.test(r) && /if \(barsStay\) \{ top = /.test(r)
+      && r.includes('(roomRef.current?.offsetHeight || a.clientHeight) * 0.85')
+      && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
+    'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
+  check(r.includes('if (dead || doc.loadingTask.destroyed)') && (r.match(/if \(!pages\) return;/g) ?? []).length === 2,
+    'a part opened again never shows an empty page, and a pedal pressed while it opens does not lose the page it opens on');
+  check(!/const startInk[\s\S]{0,400}tipDone\(\)/.test(r) && r.includes('tipDone(); // not as the pen lands'), 'nothing moves the page as the first stroke begins');
+  check(css.includes('.dir-part-reader > .dir-part-reader-head { display: none !important; }') && css.includes('.dir-part-reader-page > canvas:first-child { width: auto !important; height: auto !important; max-width: 100%; max-height: 99vh; }'), 'the browser\'s own Print puts a page on one sheet');
+  check(r.includes('const g = off(v.n, v.h); if (vk !== k0 && g >= gap)') && r.includes('return views.has(k);') && r.includes('if (!worth(n, h)) return;')
+      && r.includes('(n < page ? page - n + 0.5 : n - page) + (h && n !== page ? 1 : 0);') && r.includes('|| far > off(n, h);')
+      && r.includes('const halves = halfTurns && !spread && !fitsWidth(box, wide);'),
+    'drawing ahead ends when no more pages fit, and the next page is always one that does: a turn of a long part neither waits nor draws them all again');
+  check(r.includes('gesture.current || performance.now() - lastInk.current < CALM_MS') && !/setTouched|setPressing/.test(r) && r.includes('liveSoon();') && r.includes('pressing.current = true; //')
+      && css.includes('.dir-part-reader-scrub { position: relative; flex: none; will-change: transform;'),
+    'nothing is drawn ahead under the hand, a touch does not render the reader again, and a stroke is drawn once a frame');
+  check(css.includes('.dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')
+      && css.includes('.dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }'),
+    'no word of the reader can be selected under the pen; a box to type in keeps its text');
   check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
