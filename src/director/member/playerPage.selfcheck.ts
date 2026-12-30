@@ -1087,11 +1087,22 @@ check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.t
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}\s*const \{ width, height \}/.test(reader)
   && /onPointerDown=\{e => endDown\(e, selNow, 0\)\}[^\n]*\n\s*<span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style=\{endStyle\(1\)\}\s*onPointerDown=\{e => endDown\(e, selNow, 1\)\}/.test(reader),
   'a held straight line (two points) long enough on screen shows a handle on each end, its size handle at a corner no end is at: drag an end and the other stays, one Undo; the end keeps its distance from the pointer and stays on the page; a tap or a jitter on an end or the size handle moves nothing and leaves the marks drawn; a drag ends if the marks held change or the end handles go; a dot or short dash keeps the box alone; the length on screen is the spread\'s own scale');
+// Finger taps on the music (#reader-taps; Grant, 2026-12-30): two open and shut the marking tools, three open Crop.
+{
+  const taps = reader.slice(reader.indexOf('const tapped = (n: number, t: number) => {'), reader.indexOf('  };', reader.indexOf('const tapped = (n: number, t: number) => {')));
+  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleDraw\(\); setCropping\(true\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
+  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /panel\.current\?\.focus\(\{ preventScroll: true \}\);/.test(taps), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after');
+  check(/if \(!__ORG_STANDALONE__\) tapTimer\.current = window\.setTimeout\(\(\) => \{ if \(!gesture\.current\) toggleDraw\(\); \}, TWO_TAP_MS\);/.test(taps) && /useEffect\(\(\) => \(\) => window\.clearTimeout\(tapTimer\.current\), \[draw\]\);/.test(reader), 'shutting them waits for the second tap that means Undo, and is dropped if marking ends some other way');
+  check(/if \(e\.type !== 'pointerup'\) g\.far = true;/.test(reader) && /if \(dist\(g\.from\.get\(e\.pointerId\) \?\? p, p\) > MOVED_PX\) g\.far = true;/.test(reader), 'a finger that moved, or that the system took, makes it no tap');
+  check(/WRITES && marks && !__ORG_STANDALONE__ \? ' Tap with two fingers for the marking tools, and again to put them away\.' : ''\}\{onPart && !__ORG_STANDALONE__ \? ' Tap with three fingers to crop\.' : ''\}/.test(reader), 'Help says both taps, each only to who has it');
+  check(/\{pages > 0 && <span className="dir-part-reader-at">\{pageSaid\} \/ \{pCount\}<\/span>\}/.test(reader), 'the page number is in the top bar while marking, since there is no foot');
+}
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
-  && /g\.still = e\.type === 'pointerup' && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
-  && /if \(!pointers\.current\.size\) \{\s*const tap = !!g\.still && e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS;\s*if \(tap && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
+  && /g\.still = !g\.far && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
+  && /if \(g\.still && !g\.far && e\.timeStamp - g\.t < TAP_MS\) tapped\(g\.n, e\.timeStamp\);\s*else lastTwoTap\.current = 0;/.test(reader)
+  && /if \(draw && twice\) \{ undoLast\(\); return; \}/.test(reader)
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);/.test(reader)
@@ -1786,7 +1797,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
-      && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
+      && /gesture\.current = \{ kind: 'pinch'[^;]*\};\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
     // Review of the first PR: Escape ends marking before it
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
@@ -1796,7 +1807,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
-    check(/aria-label=\{`\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
+    check(/const pageSaid = `\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\}`;/.test(reader) && /aria-label=\{`\$\{pageSaid\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
     check(/\{!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),

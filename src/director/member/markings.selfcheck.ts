@@ -9,10 +9,11 @@ import {
   SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
-  BAR_EDGE, BAR_GAP, BAR_SNAP, BAR_VERSION, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf,
+  BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barFloat, barKeep, barKept, barLand, barRoom, barSpotOf, type BarSpot,
   IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { STAMPS } from './stamps.ts';
+import { GLIDE, glideSteps, project, trail } from './glide.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -688,7 +689,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/marks\?\.ownerId\.startsWith\('staff:'\) && <Opt Icon=\{Gauge\} word="Pen test"/.test(reader), 'the pen test is offered to the office only, not on every player\'s File panel');
 }
 
-// ── Where the marking tools sit (#reader-toolbar): picked up by the grip, docked on an edge, always wholly on screen ──
+// ── Where the marking tools sit (#reader-toolbar) and how they are thrown (#reader-throw): always floating, always wholly on screen ──
 {
   const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
   type Area = ReturnType<typeof barArea>;
@@ -701,13 +702,12 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   // A phone standing up: the home bar under the stage's foot.
   const area = barArea(box(0, 100, 390, 640), box(0, 47, 390, 763));
   const flat = { w: 300, h: 52 }, tall = { w: 56, h: 400 }, long = { w: 900, h: 52 };
-  check(same(barAt({ dock: 'top' }, area, flat), { x: area.x + (area.w - 300) / 2, y: area.y }), 'docked top: in the middle of the top edge');
-  check(same(barAt({ dock: 'left' }, area, tall), { x: area.x, y: area.y + (area.h - 400) / 2 }), 'docked left: in the middle of the left edge');
-  check(same(barAt({ dock: 'right' }, area, tall), { x: area.x + area.w - 56, y: area.y + (area.h - 400) / 2 }), 'docked right: against the right edge');
-  const mid = barAt({ dock: null, fx: 0.5, fy: 0.5 }, area, flat);
-  check(mid.x + 150 === area.x + area.w / 2 && mid.y + 26 === area.y + area.h / 2, 'floating: its middle where it was let go');
+  check(same(barAt(BAR_START, area, flat), { x: area.x + (area.w - 300) / 2, y: area.y + area.h - 52 }), 'they start floating along the bottom, in the middle');
+  check(same(barAt({ fx: 0.5, fy: 0 }, area, flat), { x: area.x + (area.w - 300) / 2, y: area.y }), 'Top: in the middle of the top edge');
+  check(same(barAt({ up: true, fx: 0, fy: 0.5 }, area, tall), { x: area.x, y: area.y + (area.h - 400) / 2 }), 'Left: standing, in the middle of the left edge');
+  check(same(barAt({ up: true, fx: 1, fy: 0.5 }, area, tall), { x: area.x + area.w - 56, y: area.y + (area.h - 400) / 2 }), 'Right: standing, against the right edge');
   // Every spot, any size, on either screen: wholly inside. A place kept on an iPad comes back on a phone on its side.
-  const spots = [{ dock: 'top' }, { dock: 'left' }, { dock: 'right' }, { dock: null, fx: 0, fy: 0 }, { dock: null, fx: 1, fy: 1 }, { dock: null, fx: 0.97, fy: 0.02 }] as const;
+  const spots: BarSpot[] = [BAR_START, { fx: 0.5, fy: 0 }, { up: true, fx: 0, fy: 0.5 }, { up: true, fx: 1, fy: 0.5 }, { fx: 0, fy: 0 }, { fx: 1, fy: 1 }, { fx: 0.97, fy: 0.02 }];
   let out = 0;
   // (The tools are never larger than the area: placeTools caps them at it, and they scroll.)
   for (const s of spots) for (const a of [area, side]) for (const z of [flat, tall, long]) {
@@ -715,85 +715,111 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     if (!inside(barAt(s, a, fit), fit, a)) out++;
   }
   check(out === 0, `every spot, on any screen, is wholly on it (${out} off)`);
-  check(same(barAt({ dock: null, fx: 0.9, fy: 0.5 }, side, long), { x: side.x, y: side.y + 0.5 * side.h - 26 }), 'tools longer than the room start at its edge (they scroll), never off it');
+  check(same(barAt({ fx: 0.9, fy: 0.5 }, side, long), { x: side.x, y: side.y + 0.5 * (side.h - 52) }), 'tools longer than the room start at its edge (they scroll), never off it');
   check(same(barKeep(-500, 5000, flat, area), { x: area.x, y: area.y + area.h - 52 }), 'dragged past the screen: held at its edge');
-  // Let go.
-  const at = { x: 40, y: 300 };
-  check(same(barDrop(area.x + 10, 400, at, flat, area), { dock: 'left' }) && same(barDrop(area.x + area.w - 10, 400, at, flat, area), { dock: 'right' }), 'let go by a side: docked on it');
-  check(same(barDrop(200, area.y + 5, at, flat, area), { dock: 'top' }), 'let go by the top: docked at the top');
-  check(barDrop(200, area.y + area.h - 5, at, flat, area) === null && barDrop(200, 820, at, flat, area) === null, 'let go by the bottom, or over the foot: back in the foot');
-  check(same(barDrop(-30, 400, at, flat, area), { dock: 'left' }), 'let go past an edge: docked on it');
-  check(same(barDrop(area.x + 10, area.y + 30, at, flat, area), { dock: 'left' }) && same(barDrop(area.x + 30, area.y + 10, at, flat, area), { dock: 'top' }), 'in a corner: the nearer edge');
-  check(barDrop(area.x + BAR_SNAP - 1, 400, at, flat, area)?.dock === 'left' && barDrop(area.x + BAR_SNAP, 400, at, flat, area)?.dock === null, 'BAR_SNAP is the line between docking and floating');
-  const wide = { w: area.w, h: 52 }, upright = { w: 56, h: area.h };
-  check(barDrop(area.x + 18, 400, at, wide, area)?.dock === null && barDrop(-30, 400, at, wide, area)?.dock === null && same(barDrop(area.x + 18, area.y + 5, at, wide, area), { dock: 'top' }),
-    'tools as wide as the screen (a phone) never dock on a side: the grip at their end is always by the left edge');
-  check(barDrop(200, area.y + 5, at, upright, area)?.dock === null && barDrop(200, area.y + area.h - 5, at, upright, area) !== null && same(barDrop(area.x + area.w - 5, 400, at, upright, area), { dock: 'right' }),
-    'tools as tall as the area dock only on a side');
-  check(barDrop(200, area.y + area.h, at, upright, area) === null && barDrop(area.x + 5, area.y + area.h + 30, at, upright, area) === null && barDrop(200, area.y + area.h + 30, at, flat, area) === null,
-    'let go over the foot: back in the foot, whatever the tools\' shape');
-  const f = barDrop(195, 420, { x: 45, y: 394 }, flat, area);
-  check(f?.dock === null && same(barAt(f, area, flat), { x: 45, y: 394 }), 'let go away from the edges: it floats exactly there');
-  check(same(barFloat(9999, -9999, flat, area), { dock: null, fx: (area.w - 150) / area.w, fy: 26 / area.h }), 'a float is where the tools are held, inside');
-  // Kept on the device: one key, versioned; anything else is the foot.
-  check([null, 'top', 3, { dock: 'top' }, { v: 2, dock: 'top' }, { v: BAR_VERSION, dock: 'bottom' }, { v: BAR_VERSION, dock: 'middle' }].every(v => barSpotOf(v) === null), 'anything this version did not write is the foot');
-  check([{ v: BAR_VERSION, dock: null, fx: NaN, fy: 0.5 }, { v: BAR_VERSION, dock: null, fx: '0.5', fy: 0.5 }, { v: BAR_VERSION, fx: 0.5, fy: 0.5 }, { v: BAR_VERSION, dock: null, fx: Infinity, fy: 0 }].every(v => barSpotOf(v) === null), 'a float that is not two numbers is the foot');
-  check(same(barSpotOf({ v: BAR_VERSION, dock: null, fx: -3, fy: 7 }), { dock: null, fx: 0, fy: 1 }), 'a float off the area is held to its edge');
+  // On an edge, they are on it whichever way the device is turned.
+  for (const [fx, fy, edge] of [[0.5, 1, 'bottom'], [0.5, 0, 'top'], [0, 0.4, 'left'], [1, 0.4, 'right']] as const) {
+    const spot = { fx, fy }, [p, q] = [area, side].map(a => barAt(spot, a, flat));
+    const off = (at: { x: number; y: number }, a: Area) => ({ top: at.y - a.y, bottom: a.y + a.h - at.y - 52, left: at.x - a.x, right: a.x + a.w - at.x - 300 })[edge];
+    check(Math.abs(off(p, area)) < 1e-9 && Math.abs(off(q, side)) < 1e-9 && barEdge(spot) === edge, `on the ${edge} edge upright and sideways, and named so`);
+  }
+  check(barEdge({ fx: 0.3, fy: 0.6 }) === '' && barEdge({ up: true, fx: 0, fy: 1 }) === 'left' && barEdge({ fx: 0, fy: 1 }) === 'bottom', 'standing tools are named by their side, others by top or bottom; in the middle by none');
+  // Let go. `at` is their corner; a speed in points a second is what a finger or the Pencil had (glide.ts).
+  const at = { x: 40, y: 300 }, top = area.y, low = area.y + area.h - 52;
+  const thrown = (x: number, y: number, z = flat, a = area, from = at) => barLand(from, project({ x, y }), z, a);
+  for (const v of [300, 800, 2000, 6000]) {
+    check(thrown(0, v).y === low && thrown(0, -v).y === top && thrown(0, v).x === at.x, `thrown down or up at ${v} points a second: all the way to that edge, straight`);
+    check(thrown(v * 0.2, v).x === at.x && thrown(v * 0.2, v).y === low, `thrown nearly straight down at ${v}: straight down`);
+  }
+  check(same(thrown(0, 2000, flat, area, { x: 40, y: top }), { x: 40, y: low }) && same(thrown(0, -2000, flat, area, { x: 40, y: low }), { x: 40, y: top }), 'from the top to the bottom, and back');
+  check([0, 60, 200].every(v => same(thrown(0, v), at) && same(thrown(v, 0), at)) && same(barLand(at, { x: 0, y: 0 }, flat, area), at), 'let go slowly, or held still: they stay where they were let go');
+  check(BAR_THROW / project({ x: 1, y: 0 }).x > 220 && BAR_THROW / project({ x: 1, y: 0 }).x < 260, 'the line between the two is about 240 points a second');
+  const slant = thrown(1000, 1000, { w: 100, h: 52 });
+  check(slant.x > at.x && inside(slant, { w: 100, h: 52 }, area) && (slant.y === low || slant.x === area.x + area.w - 100), 'thrown on a slant: on in that direction, to an edge');
+  const phone = { w: area.w, h: 52 };
+  check(same(thrown(3000, 0, phone, area, { x: area.x, y: 300 }), { x: area.x, y: 300 }) && same(thrown(1500, 900, phone, area, { x: area.x, y: 300 }), { x: area.x, y: low }), 'tools as wide as the screen (a phone) go up and down only');
+  let past = 0;
+  for (const a of [area, side]) for (const z of [flat, tall, phone]) for (let deg = 0; deg < 360; deg += 15) for (const v of [100, 500, 9000]) {
+    const fit = { w: Math.min(z.w, a.w), h: Math.min(z.h, a.h) };
+    if (!inside(thrown(v * Math.cos(deg), v * Math.sin(deg), fit, a, { x: 5000, y: -5000 }), fit, a)) past++;
+  }
+  check(past === 0, `thrown any way at any speed, they rest wholly on screen (${past} off)`);
+  // The slide (glide.ts): from where they were let go to where they rest, never past it, never back.
+  let bad = 0;
+  for (const dist of [2, 50, 400, 1200]) for (const v of [-3000, 0, 300, 2000, 90000]) {
+    const steps = glideSteps(dist, v);
+    if (steps[0] !== 1 || steps[steps.length - 1] !== 0 || steps.some((k, i) => k < 0 || k > 1 || (i > 0 && k > steps[i - 1]))) bad++;
+    if (steps.length * 8 > 500) bad++;
+  }
+  check(bad === 0, `the slide only ever goes home, with no bounce, inside half a second (${bad} do not)`);
+  check(glideSteps(1215, 0).findIndex(k => k * 1215 < 1215 * 0.01) * 8 <= 270, 'a throw the height of an iPad is all but home in about a quarter of a second, as Newzik\'s is');
+  const ev = (t: number, y: number) => ({ clientX: 0, clientY: y, timeStamp: t });
+  const t1 = trail(); for (let t = 0; t <= 200; t += 10) t1.add(ev(t, t));
+  check(Math.abs(t1.speed(200).y - 1000) < 1 && t1.speed(200 + GLIDE.windowMs + 1).y === 0 && trail().speed(5).y === 0, 'the speed is the last tenth of a second\'s; held still that long, it is none');
+  const t2 = trail(); t2.add(ev(0, 0)); t2.add(ev(0, 5));
+  check(Number.isFinite(t2.speed(0).y) && t2.speed(0).y < 400, 'two samples at one time are not a throw');
+  const f = barFloat(45, 394, flat, area);
+  check(same(Object.values(barAt(f, area, flat)).map(Math.round), [45, 394]), 'let go away from the edges: they float there');
+  check(same(barFloat(9999, -9999, flat, area), { fx: 1, fy: 0 }) && same(barFloat(0, 0, tall, { ...area, h: 400 }, true), { up: true, fx: 0, fy: 0.5 }), 'a place is held inside; with no room to move along it, the middle');
+  // Kept on the device: one key, versioned; anything else, the docked places of version 1 included, is where they start.
+  check([null, 'top', 3, { dock: 'top' }, { v: 1, dock: 'left' }, { v: 1, dock: null, fx: 0.2, fy: 0.2 }, { v: BAR_VERSION, dock: 'bottom' }, { v: BAR_VERSION, fx: NaN, fy: 0.5 }, { v: BAR_VERSION, fx: '0.5', fy: 0.5 }, { v: BAR_VERSION, fx: Infinity, fy: 0 }]
+    .every(v => same(barSpotOf(v), BAR_START)), 'anything this version did not write is where they start');
+  check(same(barSpotOf({ v: BAR_VERSION, fx: -3, fy: 7 }), { fx: 0, fy: 1 }), 'a place off the area is held to its edge');
   check(spots.every(s => same(barSpotOf(JSON.parse(JSON.stringify(barKept(s)))), s)), 'what is kept reads back the same');
-  // Panels open toward the middle, inside the area.
-  const top = barAt({ dock: 'top' }, area, flat), rt = barRoom('top', top, flat, area);
-  check(rt.open === 'down' && rt.y === top.y + 52 + BAR_GAP && rt.y + rt.h === area.y + area.h && rt.w === area.w, 'docked top: panels open under it, down to the foot');
-  const lf = barAt({ dock: 'left' }, area, tall), rl = barRoom('left', lf, tall, area);
-  check(rl.open === 'right' && rl.x === lf.x + 56 + BAR_GAP && rl.x + rl.w === area.x + area.w && rl.y === area.y + area.h / 2, 'docked left: panels open to its right');
-  const rr = barRoom('right', barAt({ dock: 'right' }, area, tall), tall, area);
-  check(rr.open === 'left' && rr.x - rr.w === area.x, 'docked right: panels open to its left');
-  const low = barAt({ dock: null, fx: 0.2, fy: 0.9 }, area, flat), high = barAt({ dock: null, fx: 0.8, fy: 0.1 }, area, flat);
-  const up = barRoom(null, low, flat, area), down = barRoom(null, high, flat, area);
-  check(up.open === 'up' && up.y === low.y - BAR_GAP && up.y - up.h === area.y && down.open === 'down', 'floating: panels open toward the middle');
-  check(up.x === area.x + area.w / 2 && down.x === up.x, 'panels hang from the middle of the area, never off a side');
-  check(barRoom('right', { x: area.x, y: area.y }, tall, area).w === 0 && barRoom('left', { x: area.x + area.w, y: area.y }, tall, area).w === 0, 'a room is never less than nothing');
+  // Panels open on the roomier side, inside the area.
+  const hi = barAt({ fx: 0.5, fy: 0 }, area, flat), rt = barRoom(undefined, hi, flat, area);
+  check(rt.open === 'down' && rt.y === hi.y + 52 + BAR_GAP && rt.y + rt.h === area.y + area.h && rt.w === area.w, 'tools at the top: panels open under them');
+  const lo = barAt(BAR_START, area, flat), rb = barRoom(undefined, lo, flat, area);
+  check(rb.open === 'up' && rb.y === lo.y - BAR_GAP && rb.y - rb.h === area.y && rb.x === area.x + area.w / 2, 'tools at the bottom: panels open above them, from the middle of the area');
+  const lf = barAt({ up: true, fx: 0, fy: 0.5 }, area, tall), rl = barRoom(true, lf, tall, area);
+  check(rl.open === 'right' && rl.x === lf.x + 56 + BAR_GAP && rl.x + rl.w === area.x + area.w && rl.y === area.y + area.h / 2, 'standing at the left: panels open to their right');
+  const rr = barRoom(true, barAt({ up: true, fx: 1, fy: 0.5 }, area, tall), tall, area);
+  check(rr.open === 'left' && rr.x - rr.w === area.x, 'standing at the right: panels open to their left');
+  check(barRoom(true, { x: area.x, y: area.y }, { w: area.w, h: 400 }, area).w === 0 && barRoom(undefined, { x: area.x, y: area.y }, { w: 300, h: area.h }, area).h === 0, 'a room is never less than nothing');
   // The reader asks these, not copies of them, and its grip moves the tools and nothing else.
   const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const code = reader.slice(reader.indexOf('function placeTools('), reader.indexOf('/** Automatic turns: seconds a page')) + reader.slice(reader.indexOf('const putBar ='), reader.indexOf('const gripKey ='))
-    + reader.slice(reader.indexOf('const barOn ='), reader.indexOf('}, [barOn]);'));
+    + reader.slice(reader.indexOf('const barOn ='), reader.indexOf('}, [barOn, stopGlide]);'));
   const keys = reader.slice(reader.indexOf('const gripKey ='), reader.indexOf('const gripKey =') + 900);
-  check(/barAt\(spot, area, size\)/.test(reader) && /barDrop\(e\.clientX, e\.clientY, got, got, got\.area\)/.test(reader) && /barRoom\(spot\.dock, p, size, area\)/.test(reader)
-    && /barSpotOf\(JSON\.parse\(localStorage\.getItem\(BAR_KEY\)/.test(reader) && /barKept\(s\)/.test(reader), 'the reader places, drops and keeps the tools with barAt, barDrop, barRoom, barSpotOf and barKept');
+  check(/barAt\(spot, got\.area, got\.size\)/.test(reader) && /land = barLand\(from, project\(v\), got\.size, got\.area\)/.test(reader) && /barRoom\(spot\.up, p, got\.size, got\.area\)/.test(reader)
+    && /barSpotOf\(JSON\.parse\(localStorage\.getItem\(BAR_KEY\)/.test(reader) && /barKept\(s\)/.test(reader), 'the reader places, throws and keeps the tools with barAt, barLand, barRoom, barSpotOf and barKept');
   const gripDownSrc = reader.slice(reader.indexOf('const gripDown ='), reader.indexOf('const gripMove ='));
   check(/^const gripDown = [^\n]*\n(\s*\/\/[^\n]*\n)*\s*e\.preventDefault\(\);/.test(gripDownSrc), 'the grip never takes the focus from a pointer, so a pedal\'s arrows still turn the page');
   check(/if \(\(e\.pointerType === 'touch' && e\.timeStamp - lastPen\.current < PALM_MS\)\s*\|\|/.test(gripDownSrc), 'a palm by the Pencil does not move the tools');
-  check(/\|\| \(held && held\.id !== e\.pointerId && e\.currentTarget\.hasPointerCapture\(held\.id\)\) \|\| e\.button !== 0 \|\| !barRef\.current\) \{ barDragged\.current = true; return; \}\s*barDragged\.current = false;\s*if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;\s*const r = barRef\.current\.getBoundingClientRect\(\);\s*e\.currentTarget\.setPointerCapture\(e\.pointerId\);/.test(gripDownSrc),
+  check(/\|\| \(held && held\.id !== e\.pointerId && e\.currentTarget\.hasPointerCapture\(held\.id\)\) \|\| e\.button !== 0 \|\| !el\) \{ barDragged\.current = true; return; \}\s*barDragged\.current = false;\s*if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;/.test(gripDownSrc)
+    && /e\.currentTarget\.setPointerCapture\(e\.pointerId\);/.test(gripDownSrc),
     'one pointer moves the tools, captured by the grip; a second pointer is let be (its click opens nothing), and a drag the grip no longer holds is over');
   check(/onClick=\{e => \{ if \(barDrag\.current\) return; if \(e\.detail > 0 && barDragged\.current\)/.test(reader), 'a click while the tools are moving opens no menu');
   check((code.match(/if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;/g) ?? []).length === 3, 'a pen on the grip counts as the Pencil for the palm rule');
   check(/if \(trayDrag\.current\) \{[^\n]*\n(\s*\/\/[^\n]*\n)*\s*if \(barDrag\.current\) return;/.test(reader), 'while the tools move, another touch on the page draws, turns and moves nothing');
-  check(/const barPick = \(e: React\.MouseEvent, s: BarSpot \| null\) => \{ putBar\(s\); if \(e\.detail === 0\) closeSheet\(\); else setSheet\(null\); \};/.test(reader)
-    && (reader.match(/onClick=\{e => barPick\(e, /g) ?? []).length === 5 && !/putBar\([^)]*\); closeSheet\(\);/.test(reader),
+  check(/const barPick = \(e: React\.MouseEvent, s: BarSpot\) => \{ putBar\(s\); if \(e\.detail === 0\) closeSheet\(\); else setSheet\(null\); \};/.test(reader)
+    && (reader.match(/onClick=\{e => barPick\(e, /g) ?? []).length === 4 && !/putBar\([^)]*\); closeSheet\(\);/.test(reader),
     'a choice tapped in the grip\'s menu leaves the focus off the grip (a pedal turns the page); from a keyboard it goes back to the grip');
   check(/screen\.orientation\?\.addEventListener\('change', again\)/.test(reader) && /screen\.orientation\?\.removeEventListener\('change', again\)/.test(reader), 'turned half round (same size, notch moved), the tools are placed again');
-  check(/const d = barDrag\.current;\s*barDrag\.current = null;\s*if \(d\?\.moved\) \{ barNow\.current = d\.was; setBar\(d\.was\); \}\s*\};\s*\}, \[barOn\]\);/.test(reader),
-    'tools gone mid-drag (Done, concert mode) leave no drag behind to block the next, and go back where they were');
-  check(/barNow\.current = s;\s*setBar\(s\);\s*(\/\/[^\n]*\n\s*)*placeTools\(barRef\.current, footRef\.current, s\);/.test(reader), 'the tools are placed the moment they are put, even when nothing renders');
+  check(/barDrag\.current = null;\s*stopGlide\(\);\s*\};\s*\}, \[barOn, stopGlide\]\);/.test(reader), 'tools gone mid-drag or mid-slide (Done, concert mode) leave neither behind');
+  check(/const caught = !!barGlide\.current, r = el\.getBoundingClientRect\(\);\s*stopGlide\(\);/.test(gripDownSrc) && /moved: caught/.test(gripDownSrc), 'caught mid-slide, the tools stop where they are on screen, and that press opens no menu');
+  check(/if \(barDrag\.current\) return;\s*stopGlide\(\);/.test(keys) && /const again = \(\) => \{ if \(barDrag\.current\) return; stopGlide\(\);/.test(reader), 'an arrow key and a turned device end the slide first');
+  check(/barNow\.current = s;\s*setBar\(s\);[\s\S]{0,600}?return placeTools\(barRef\.current, footRef\.current, s\);/.test(reader), 'the tools are placed the moment they are put, even when nothing renders');
   check(/!inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\)/.test(reader), 'a stamp let go on the tools is not put under them');
   check(/Math\.max\(area\.w, BAR_MIN\)/.test(reader) && /Math\.max\(area\.h, BAR_MIN\)/.test(reader), 'the tools never shrink below one button, so the grip stays on screen');
-  check(/\.dir-part-reader-tools\[data-dock\] \{ position: fixed; z-index: 1;/.test(css) && /\.dir-part-reader-changes-at \{[^}]*z-index: 2;/.test(css), 'moved tools lie under the panels that hang from the top (File, Changes)');
-  const shortTray = css.search(/@media \(max-height: 500px\) \{\s*\.dir-part-reader-foot\[data-bar-open\] > \.dir-part-reader-tray \{ position: absolute; z-index: 3; inset: auto; bottom: calc\(100% \+ 6px\); left: 50%; transform: translateX\(-50%\); max-width: none; max-height: none; overflow: visible; \}/);
+  check(/\.dir-part-reader-tools\[data-dock\] \{ position: fixed; z-index: 1;/.test(css) && /\.dir-part-reader-changes-at \{[^}]*z-index: 2;/.test(css), 'the tools lie under the panels that hang from the top (File, Changes)');
+  check(/\.dir-part-reader-arrow \{\s*position: absolute; top: 50%; z-index: 1;/.test(css) && reader.indexOf('className="dir-part-reader-arrow') < reader.indexOf('className="dir-part-reader-tools" role="toolbar"'), 'the tools lie over the page arrows (same layer, later in the reader), so an arrow never covers their grip');
+  check(/@media screen \{ \.dir-part-reader\[data-draw\] \.dir-part-reader-foot \{ display: contents;/.test(css) && !/data-dock=\{bar \?|dock: null/.test(reader), 'while marking there is no strip under the page: the foot has no box, and the tools always float');
+  const shortTray = css.search(/@media \(max-height: 500px\) \{\s*\.dir-part-reader-foot\[data-bar-open\] > \.dir-part-reader-tray \{ inset: auto auto calc\(6px \+ env\(safe-area-inset-bottom\)\) 50%; transform: translateX\(-50%\); max-width: none; max-height: none; overflow: visible; \}/);
   check(/\.dir-part-reader-foot\[data-bar-open\] > \.dir-part-reader-tray \{[^}]*overflow-y: auto;/.test(css) && shortTray > css.indexOf('.dir-part-reader-foot[data-bar-open="left"]'),
-    'a placed tray scrolls when its room is short, and on a short screen opens whole above the foot, as it always has');
-  check(/onPointerDown=\{gripDown\} onPointerMove=\{gripMove\} onPointerUp=\{gripUp\} onPointerCancel=\{gripCancel\} onLostPointerCapture=\{gripCancel\}/.test(reader)
-    && (code.match(/if \(!d \|\| d\.id !== e\.pointerId\) return;/g) ?? []).length === 3
-    && (code.match(/if \(!d \|\| d\.id !== e\.pointerId\) return;\s*(if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;\s*)?barDrag\.current = null;/g) ?? []).length === 2, 'a move ends on lift, cancel or lost capture, and only for the pointer that began it');
+    'a tray scrolls when its room is short, and on a short screen opens whole at the bottom of the screen');
+  check(/onPointerDown=\{gripDown\} onPointerMove=\{gripMove\} onPointerUp=\{gripUp\} onPointerCancel=\{gripUp\} onLostPointerCapture=\{gripUp\}/.test(reader)
+    && (code.match(/if \(!d \|\| d\.id !== e\.pointerId(?: \|\| !barRef\.current)?\) return;/g) ?? []).length === 2 && /if \(!d \|\| d\.id !== e\.pointerId\) return;\s*(if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;\s*)?barDrag\.current = null;/.test(code), 'a lift, a cancel and a lost hold all let go, and only for the pointer that began it');
   const foot = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">'), grip = reader.indexOf('className="dir-part-reader-grip"');
   check(foot > reader.indexOf('className="dir-part-reader-stage"') && grip > foot, 'the grip is in the foot, never on the page that draws and turns');
   check(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(keys) && /BAR_STEP \* \(e\.shiftKey \? 4 : 1\)/.test(keys), 'the arrow keys on the grip move the tools, never the page');
-  check(/\(dock && INTO_DOCK\[dock\] === e\.key\)\) return;/.test(keys) && /INTO_DOCK = \{ top: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight' \}/.test(reader), 'an arrow into the edge the tools are docked on keeps them there');
   check(/else \(\(sheet && toolsBtn\.current\) \|\| opener\)\?\.focus\(/.test(reader), 'Escape takes the focus back to the button that opened the panel (the grip, for its menu)');
   check(/<button type="button" className="dir-part-reader-grip" aria-expanded=\{sheet === 'bar'\} aria-label="Move the marking tools"/.test(reader)
-    && ['Dock top', 'Dock bottom', 'Dock left', 'Dock right', 'Reset position'].every(w => reader.includes(`tip="${w}:`)), 'the grip is a button with a name, and its menu docks on each edge and resets');
-  check(!/setTimeout|setInterval|requestAnimationFrame/.test(code + keys), 'no timer in the tools\' place: they stay where they are put');
-  const rules = css.split('\n').filter(l => /data-dock|data-bar-open|dir-part-reader-grip|dir-part-reader-safe/.test(l)).join('\n');
-  check(rules.length > 0 && !/transition|animation/.test(rules), 'no motion: the tools are where the pointer is');
+    && ['Top', 'Bottom', 'Left', 'Right'].every(w => new RegExp(`word="${w}" tip="[^"]+" on=\\{[^}]*\\} onClick=\\{e => barPick`).test(reader)), 'the grip is a button with a name, and its menu puts the tools on each edge');
+  check(!/setTimeout|setInterval|requestAnimationFrame|\.animate\(/.test(code + keys) && /glide\(el, \{ x: from\.x - rest\.x, y: from\.y - rest\.y \}, v\)/.test(code), 'the slide is glide.ts\'s own, played by the browser: no timer and no frame loop here');
+  const rules = css.split('\n').filter(l => /data-dock|data-bar-|dir-part-reader-grip|dir-part-reader-safe/.test(l)).join('\n');
+  check(rules.length > 0 && !/transition|animation/.test(rules), 'the sheet moves nothing: dragged, the tools are where the pointer is');
   check(/env\(safe-area-inset-top, 0px\) env\(safe-area-inset-right, 0px\) env\(safe-area-inset-bottom, 0px\) env\(safe-area-inset-left, 0px\)/.test(css), 'the safe area is measured from the notch and the home bar');
 }
 

@@ -32,10 +32,10 @@ Status words:
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
 | Mark on a PDF part | Have | `src/director/member/PartReader.tsx`, Mark: pen, highlighter, stamps, text, white-out, eraser. PDF only; MusicXML has its own table. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
-| Open the tools by icon, by drawing with a stylus, or by a two-finger tap | Partial | Mark opens the strip; an Apple Pencil always writes (`pointerRole` in `src/director/member/markings.ts`). Missing: a two-finger tap to open or close the tools (two fingers zoom, move or turn the page). | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
+| Open the tools by icon, by drawing with a stylus, or by a two-finger tap | Have | Mark opens the bar; an Apple Pencil always writes (`pointerRole` in `src/director/member/markings.ts`); a two-finger tap on the music opens the tools and closes them (#reader-taps). | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
 | No save step | Have | Each mark is written as it is made (`pageWrite`, merged by stroke id); offline marks are sent later. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
-| Toolbar can be dragged up or down | Have | The strip's Move grip drags it anywhere over the page; let go by an edge and it docks along the top, down a side, or back in the foot. Its menu docks it or resets it; arrow keys move it; it stays on screen and remembers its place on the device (#reader-toolbar). | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
-| Toolbar at the bottom of the screen | Have | The tool strip is one row in the footer. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
+| Toolbar can be dragged up or down | Have | The bar's Move grip drags it anywhere over the page; thrown, it slides on to the edge with Newzik's own measured speed (#reader-throw). Its menu puts it on any edge; arrow keys move it; it stays on screen and remembers its place on the device (#reader-toolbar). | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
+| Toolbar at the bottom of the screen | Have | The bar starts along the bottom, floating over the page: no strip is kept for it. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
 | Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Picture is always on the tool strip (#reader-pictures), so there is nothing to show or hide. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
@@ -348,13 +348,12 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 87, Partial 40, Missing 72, Not applicable 9 (208 rows). Updated with page snippets and pictures (#reader-pictures).
+Have 88, Partial 39, Missing 72, Not applicable 9 (208 rows). Updated with the two-finger tap (#reader-taps).
 
 ## Marking gaps
 
 Every Partial or Missing row in tables 1 to 4.
 
-- Open the tools by icon, by drawing with a stylus, or by a two-finger tap (Partial)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
 - Apple Pencil with palm rejection (Partial)

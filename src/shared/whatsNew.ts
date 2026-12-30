@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The floating marking tools, the throw and the finger taps (#reader-throw, #reader-taps). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-throw',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Throw the marking tools where you want them',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'When you mark your music, the tools float over the page. Drag them by Move and let go, or give them a push and they slide to that edge.',
+      'The bar under the page is gone while you mark, so you see more music.',
+      'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
+    ],
+  }] : []),
   // A post alerts phones (#announce-push; Grant, 2026-12-26). AISO only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-26-announce-push',

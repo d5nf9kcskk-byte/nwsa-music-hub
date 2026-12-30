@@ -72,7 +72,7 @@ Nothing to save or cancel: every stroke is saved as it is made.
   landing leaves no dot.
 - **Always in the header, in one place:** the tool in hand (its icon; a
   tap opens the tools) and Undo.
-- **The tool strip** is one row in the footer: pen, highlighter, eraser,
+- **The tool strip** is one bar floating over the page (#reader-toolbar): pen, highlighter, eraser,
   redo, three colour dots, and page arrows the Pencil can tap. It stays
   until Done; it does not fade or put itself away, and it moves only when
   the player moves it (Moving the tools, below).
@@ -265,7 +265,7 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   turn). A letter of another script (Cyrillic, Greek) goes by the key's
   place (`KeyP` and so on); punctuation and Latin letters with marks never
   pick a tool, so Dvorak, Colemak and BÉPO keep their keys.
-- **Two fingers tapped twice** while marking is Undo: in each tap both fingers
+- **Two fingers tapped twice** while marking is Undo (once closes the tools, #reader-taps): in each tap both fingers
   land within `TAP_MS` of each other and lift soon after, still, no zoom, and
   no Pencil just before (`PALM_MS`, a palm); judged when the last finger
   lifts; the two taps within `TWO_TAP_MS` (400 ms). A resting thumb is no
@@ -837,61 +837,83 @@ does about it. Colours are #reader-colors (the same file).
 ## Moving the tools (#reader-toolbar)
 
 Newzik's toolbar can be dragged out of the way; so can the Hub's (Grant,
-2026-12-19). The marking strip starts in the foot, under the page, where it
-was.
+2026-12-19). Since 2026-12-30 it always floats, on every screen and either way
+up. It never docks into a strip under the page, and while marking there is no
+such strip: the page has that room, and the page number moves to the top bar.
 
-- **The grip.** The strip's first button, Move (six dots), picks it up. Drag
-  it anywhere over the page and let go: it stays there, floating. Let go with
-  the pointer within 56 points of an edge of the page area (or past it) and it
-  docks on that edge: along the top, down the left or right side (standing
-  up, one tool under another), or back in the foot at the bottom. A side
-  counts only when the tools can move toward it: on a phone they are as wide
-  as the screen, so only the top and bottom dock them by dragging, and the
-  menu docks them on a side. Let go over the foot itself and they go home,
-  whatever their shape (tools standing down the side of a phone held sideways
-  included).
-- **A tap on Move** (or Enter or Space) opens its menu: Top, Bottom, Left,
-  Right and Reset. Bottom and Reset both put the tools back in the foot;
-  Reset also forgets the place kept. The arrow keys on Move move the tools 16
-  points (Shift: 64), never the page; an arrow into the edge they are docked
-  on leaves them there. Escape shuts the menu and puts the focus back on Move.
-  A tap or a drag never leaves the focus on Move, nor does a choice tapped in
-  its menu, so a page-turn pedal (which sends the arrow keys) always turns
-  the page.
-- **Only the tools move.** Move is in the foot, not on the page, so a pen or a
-  finger on it never draws, turns or moves the page. One pointer moves the
-  tools (captured by the grip); a second finger or pen on it is let be. A
-  drag ends when it lifts; if the system cancels it, or the grip loses it,
-  the tools go back where they were, and so they do when Done (or concert
-  mode) ends marking mid-drag. A touch just after the Pencil (a palm, by
-  `PALM_MS`) does not move them, and a stamp let go on them is not put on the
-  page under them. While the tools are being moved, another touch on the page
-  draws, turns and moves nothing, and a second press on Move opens nothing.
-- **Always on screen.** The tools stay wholly inside the page's area, clear of
-  the notch and the home bar (`env(safe-area-inset-*)`), and scroll when they
-  are longer than the room. A turned device, a resized window or Split View
-  puts them back inside, and so does turning a phone on its side half round
-  (same size, notch on the other side). A floating place is kept as a share
-  of the area, so it lands in the same part of the page on any screen. They
-  never shrink below one button, so Move stays on screen however small the
-  page gets.
-  They lie under the panels that hang from the top (File, Changes, the
-  practice tools), so none of those is ever hidden.
-- **Panels open toward the middle.** With the tools moved, Color, the stamps,
-  Shapes, Select's actions and Move's menu open from the tools toward the
-  middle of the page: under tools at the top, beside tools on a side, and for
-  floating tools on whichever side has more room. A panel taller than its
-  room scrolls. On a short screen (a phone on its side) no room beside the
-  tools holds the stamps whole, so there the tray opens above the foot as it
-  always has, over the tools; picking a stamp shuts it.
-- **Kept on this device**, in one key (`hub.partReader.bar`, versioned); a
-  place this version did not write is read as the foot. Nothing goes to the
-  Hub. No timer, no motion: the tools are where the pointer is.
+- **The grip.** The bar's first button, Move (six dots). Drag it anywhere over
+  the page. Let go slowly, or hold still first, and it stays there.
+- **The throw (#reader-throw).** Let go while moving, with a finger or the
+  Pencil, and the bar carries on in that direction all the way to the edge
+  (Grant: "It should slide all the way down there in a very Apple way"). The
+  line between the two is about 240 points a second (`BAR_THROW`). A throw
+  within about 20 degrees of straight goes straight. On a phone the flat bar is
+  as wide as the screen, so it goes up and down only. Catch it in mid-slide and
+  it stops under the finger. A finger that slides off the screen, or that the
+  system takes, has let go like any other. With reduced motion it is at the
+  edge at once.
+- **How the slide moves.** One spring with no bounce, 0.235 seconds, the same
+  however hard the throw: measured frame by frame from Newzik's own toolbar on
+  an iPad (three throws of about 1,215 points, each within 2.5 to 5.2 points of
+  it all the way). It never passes the edge. The numbers are in `GLIDE`, at the
+  top of `glide.ts`, which knows nothing about the bar and can move any other
+  thing on the page.
+- **A tap on Move** (or Enter or Space) opens its menu: Top, Bottom, Left and
+  Right. On a side the bar stands up, one tool under another. The arrow keys on
+  Move move it 16 points (Shift: 64), never the page. Escape shuts the menu and
+  puts the focus back on Move. A tap, a drag or a choice tapped in the menu
+  never leaves the focus on Move, so a page-turn pedal (which sends the arrow
+  keys) always turns the page.
+- **Only the tools move.** A pen or a finger on Move never draws, turns or moves
+  the page. One pointer moves the bar (captured by the grip); a second one on it
+  is let be. When Done (or concert mode) ends marking in the middle of a drag,
+  the place is not kept. A touch just after the Pencil (a palm, by `PALM_MS`)
+  does not move it, and a stamp let go on it is not put on the page under it.
+  While it is being moved, another touch on the page does nothing.
+- **Always on screen.** The bar stays wholly inside the page's area, clear of
+  the notch and the home bar (`env(safe-area-inset-*)`), and scrolls when it is
+  longer than the room. Its place is kept as a share of the free room, so a bar
+  on an edge is on that edge after the device turns. An arrow key, a turned
+  device or a new grab ends a slide first. It lies over the page arrows, so an
+  arrow never covers Move, and under the panels that hang from the top (File,
+  Changes, the practice tools).
+- **Panels open on the roomier side.** Color, the stamps, Shapes, Select's
+  actions and Move's menu open above or below the bar, or beside it when it
+  stands, and are out of sight while it moves. A panel taller than its room
+  scrolls. On a short screen (a phone on its side) the stamps open whole at the
+  bottom of the screen, over the bar; picking one shuts them.
+- **Kept on this device**, in one key (`hub.partReader.bar`, version 2). Any
+  other version, the docked places of version 1 included, is read as the
+  bottom, where the bar starts. Nothing goes to the Hub.
 
-The arithmetic is `barArea`, `barAt`, `barDrop`, `barFloat`, `barRoom` and
+The arithmetic is `barArea`, `barAt`, `barLand`, `barFloat`, `barRoom` and
 `barSpotOf` in `markings.ts`; `placeTools` in `PartReader.tsx` writes the
 place straight onto the page, so a drag never renders the reader again.
-`markings.selfcheck.ts` pins both.
+`markings.selfcheck.ts` pins both, and `hub2.selfcheck.ts` pins the slide.
+
+## Two and three finger taps (#reader-taps, 30 Dec 2026)
+
+- **Two fingers** tapped anywhere on the music open the marking tools, as Mark
+  does and for whoever has Mark. The same tap closes them, as Done does.
+- **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
+  are Undo. It is dropped if the page is touched meanwhile.
+- **Three fingers** tapped open Crop, wherever its row in the menu is offered
+  (Grant: "a tap of three fingers on the screen should bring up the crop
+  feature"). While marking, the tools are put away first.
+- **What counts as a tap:** all fingers down within `TAP_MS` of each other and
+  up again within `TAP_MS`, none moved, no zoom, and no Pencil just before
+  (`PALM_MS`). A pinch, a scroll, a resting hand or a finger the system takes
+  is not one. In concert mode neither tap does anything. With "Turn pages with
+  fingers" off and a Pencil in use, fingers outside Mark do nothing at all, as
+  before, so neither do these.
+- **What iPadOS does with three fingers.** Its own editing gestures (the small
+  Undo, Cut, Copy, Paste bar) act on text boxes, and a web page cannot turn them
+  off (WebKit bug 250792). The page has no text box under the music, does not
+  let its text be selected, and takes its own touches (`touch-action: none`).
+  VoiceOver and Zoom take three-finger taps for themselves; Crop's row in the
+  menu and the Mark button work there. If iPadOS takes the touches away, the tap
+  does nothing. **Not yet tried on a real iPad.**
+- Not in the standalone reader while its launch is on hold.
 
 ## Colour for the mode and the state (#reader-colors, 19 Dec 2026, Grant's request)
 
@@ -906,7 +928,7 @@ what is going on, one colour a meaning, from the org's hub2 palette:
   in a book a second line names the piece and part on the page, or says the
   page is a tacet.
 - **Marking:** the whole top bar turns the marking colour and says
-  "Marking"; Done is large and light on it. The tools' strip is tinted and
+  "Marking"; Done is large and light on it. The floating tools are tinted and
   edged in the same colour, the tool in hand is filled with it, and the page
   wears a frame in it. The marking colour is the palette's plum on one's own
   copy (navy at AISO; gold in dark, where navy would not show), and a

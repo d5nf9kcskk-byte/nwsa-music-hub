@@ -1,8 +1,8 @@
-import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
+  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -11,7 +11,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  BAR_LIFT, BAR_STEP, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf, type BarSpot, type ScreenBox,
+  BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barFloat, barKeep, barKept, barLand, barRoom, barSpotOf, BAR_START, type BarSpot, type ScreenBox,
   placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
@@ -27,6 +27,7 @@ import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
+import { trail, project, glide } from './glide';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
@@ -171,7 +172,9 @@ type Gesture =
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
       /** When the first finger went down (-Infinity: not known), and whether the first finger up ended a still, short tap. */
-      t0: number; still?: boolean }
+      t0: number; still?: boolean;
+      /** The most fingers down at once, where each came down, and whether any has moved since (then it is no tap). */
+      n: number; from: Map<number, Pt>; far: boolean }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** When it went down: a finger's erase a second finger joins at once was a two-finger tap, not an erase. */
@@ -487,6 +490,7 @@ const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+declare const __ORG_STANDALONE__: boolean;
 /**
  * Marks are written (#reader-addon). Read-only (a lapsed orchestra): every
  * kept mark and every sent layer still shows, Save and Print still carry them,
@@ -582,34 +586,30 @@ function Row({ Icon, word, sw, go, tick, open, off, onClick }: { Icon?: typeof P
 const BAR_KEY = 'hub.partReader.bar';
 /** The least room the tools are given: one 44px button and the strip's edges. */
 const BAR_MIN = 48;
-/** The arrow key that points into the edge the tools are docked on: they are already there. */
-const INTO_DOCK = { top: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight' } as const;
-const barSaid = (s: BarSpot | null) => (!s ? 'Marking tools back under the page.' : s.dock === 'top' ? 'Marking tools docked at the top.' : s.dock ? `Marking tools docked on the ${s.dock}.` : 'Marking tools moved.');
-/**
- * Puts the marking tools where their spot says (at `at` during a drag), wholly inside the page's stage and the screen's
- * safe area, and sets on the foot the room their panels open into (barRoom). Written straight onto the page, so a drag
- * never renders the reader again. No spot: back in the foot, as they start. Returns the box the tools take, or null.
- */
-function placeTools(el: HTMLElement | null, foot: HTMLElement | null, spot: BarSpot | null, at?: { x: number; y: number }): (ScreenBox & { area: ScreenBox }) | null {
+const barSaid = (s: BarSpot) => { const edge = barEdge(s); return edge ? `Marking tools at the ${edge}.` : 'Marking tools moved.'; };
+/** The room the marking tools have and their size in it: the page's stage within the screen's safe area. Never smaller than
+ *  one button, so the grip stays on screen however small the stage gets. */
+function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number; h: number } } | null {
   const reader = el?.closest('.dir-part-reader'), stage = reader?.querySelector('.dir-part-reader-stage'), safe = reader?.querySelector('.dir-part-reader-safe');
-  if (!el || !foot || !spot || !stage || !safe) {
-    for (const k of ['left', 'top', 'max-width', 'max-height']) el?.style.removeProperty(k);
-    foot?.removeAttribute('data-bar-open');
-    return null;
-  }
+  if (!el || !stage || !safe) return null;
   const box = (r: DOMRect): ScreenBox => ({ x: r.left, y: r.top, w: r.width, h: r.height });
   const area = barArea(box(stage.getBoundingClientRect()), box(safe.getBoundingClientRect()));
-  // Never smaller than one button, so the grip stays on screen however small the page's stage gets.
   el.style.maxWidth = `${Math.max(area.w, BAR_MIN)}px`;
   el.style.maxHeight = `${Math.max(area.h, BAR_MIN)}px`;
-  const r = el.getBoundingClientRect(), size = { w: r.width, h: r.height };
-  const p = at ? barKeep(at.x, at.y, size, area) : barAt(spot, area, size);
+  const r = el.getBoundingClientRect();
+  return { area, size: { w: r.width, h: r.height } };
+}
+/** Puts the marking tools where their spot says, and sets on the foot the room their panels open into (barRoom). Written
+ *  straight onto the page. No tools on screen: the foot is the reading one again. */
+function placeTools(el: HTMLElement | null, foot: HTMLElement | null, spot: BarSpot): { x: number; y: number } | null {
+  const got = toolsRoom(el);
+  if (!el || !foot || !got) { foot?.removeAttribute('data-bar-open'); return null; }
+  const p = barAt(spot, got.area, got.size), room = barRoom(spot.up, p, got.size, got.area);
   el.style.left = `${p.x}px`;
   el.style.top = `${p.y}px`;
-  const room = barRoom(spot.dock, p, size, area);
   foot.setAttribute('data-bar-open', room.open);
   for (const k of ['x', 'y', 'w', 'h'] as const) foot.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
-  return { ...p, ...size, area };
+  return p;
 }
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
 const PACE_KEY = 'hub.partReader.pace';
@@ -854,76 +854,92 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const openSheet = (s: Sheet, el: HTMLButtonElement) => { if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
-  // Where the marking tools sit (#reader-toolbar): null is the foot, where they start; else docked or floating over the
-  // page. Kept on this device. A drag moves them by hand (placeTools), and only where they are let go is rendered.
-  const [bar, setBar] = useState<BarSpot | null>(() => { try { return barSpotOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return null; } });
+  // Where the marking tools sit (#reader-toolbar): always floating over the page, kept on this device. A drag moves them by
+  // hand (their transform), and only where they come to rest is rendered.
+  const [bar, setBar] = useState<BarSpot>(() => { try { return barSpotOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return barSpotOf(null); } });
   const barRef = useRef<HTMLSpanElement>(null), footRef = useRef<HTMLDivElement>(null);
   const barNow = useRef(bar);
-  /** The one pointer moving the tools: where it went down, where the tools were, and where they are now. */
-  const barDrag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; was: BarSpot | null; moved: boolean; at?: { x: number; y: number } } | null>(null);
+  /** The one pointer moving the tools: where it went down, where the tools were then (`ox`,`oy`) and rest (`hx`,`hy`), the
+   *  room they have, where they are now (`at`), and its last tenth of a second. */
+  const barDrag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; hx: number; hy: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; at: { x: number; y: number }; trail: ReturnType<typeof trail> } | null>(null);
   /** The last press on the grip moved the tools, so the click it ends in opens no menu. */
   const barDragged = useRef(false);
-  /** The tools put somewhere new: shown, kept (the foot keeps nothing), and said. */
-  /** A choice in the grip's menu: made with a keyboard (no pointer: detail 0) the focus goes back to the grip; never after
-   *  a tap, or a pedal's arrows would move the tools instead of turning the page (the Shapes picker's rule). */
-  const barPick = (e: React.MouseEvent, s: BarSpot | null) => { putBar(s); if (e.detail === 0) closeSheet(); else setSheet(null); };
-  const putBar = (s: BarSpot | null) => {
+  /** The slide home of tools that were thrown (#reader-throw), while it runs. They rest where it ends from its first moment. */
+  const barGlide = useRef<Animation | null>(null);
+  /** The tools' panels are out of sight while the tools move. */
+  const barMoving = useCallback((on: boolean) => { footRef.current?.toggleAttribute('data-bar-moving', on); }, []);
+  const stopGlide = useCallback(() => { const g = barGlide.current; barGlide.current = null; g?.cancel(); barMoving(false); }, [barMoving]);
+  /** The tools put somewhere new: shown, kept, and said. */
+  const putBar = (s: BarSpot) => {
+    stopGlide();
     barNow.current = s;
     setBar(s);
-    // Placed now as well: a quick flick out of the foot and back can end where it began, and then nothing renders.
-    placeTools(barRef.current, footRef.current, s);
-    try { if (s) localStorage.setItem(BAR_KEY, JSON.stringify(barKept(s))); else localStorage.removeItem(BAR_KEY); } catch { /* private mode */ }
+    try { localStorage.setItem(BAR_KEY, JSON.stringify(barKept(s))); } catch { /* private mode */ }
     setSaid(barSaid(s));
+    return placeTools(barRef.current, footRef.current, s);
   };
+  /** A choice in the grip's menu: made with a keyboard (no pointer: detail 0) the focus goes back to the grip; never after
+   *  a tap, or a pedal's arrows would move the tools instead of turning the page (the Shapes picker's rule). */
+  const barPick = (e: React.MouseEvent, s: BarSpot) => { putBar(s); if (e.detail === 0) closeSheet(); else setSheet(null); };
   const gripDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     // The grip never takes the focus from a pointer (no mouse events follow): a button left focused takes a pedal's
     // arrows, and the page would not turn.
     e.preventDefault();
-    const held = barDrag.current;
+    const held = barDrag.current, el = barRef.current;
     // A palm by the Pencil (handTurns' rule: the tools can sit over the page it rests on), a second finger or pen on the
     // grip, or a mouse's other buttons are let be, and the click such a press ends in opens nothing. A drag whose pointer
     // the grip no longer holds (its lift or cancel never came) is over: this one starts afresh.
     if ((e.pointerType === 'touch' && e.timeStamp - lastPen.current < PALM_MS)
-      || (held && held.id !== e.pointerId && e.currentTarget.hasPointerCapture(held.id)) || e.button !== 0 || !barRef.current) { barDragged.current = true; return; }
+      || (held && held.id !== e.pointerId && e.currentTarget.hasPointerCapture(held.id)) || e.button !== 0 || !el) { barDragged.current = true; return; }
     barDragged.current = false;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    const r = barRef.current.getBoundingClientRect();
+    // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended.
+    const caught = !!barGlide.current, r = el.getBoundingClientRect();
+    stopGlide();
+    el.style.transform = '';
+    const got = toolsRoom(el), home = el.getBoundingClientRect();
+    if (!got) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    barDrag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, was: held?.moved ? held.was : barNow.current, moved: false };
+    const d = barDrag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, hx: home.left, hy: home.top, ...got, moved: caught, at: { x: r.left, y: r.top }, trail: trail() };
+    d.trail.add(e);
+    if (caught) { barMoving(true); el.style.transform = `translate(${d.ox - d.hx}px, ${d.oy - d.hy}px)`; }
   };
   const gripMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const d = barDrag.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (!d || d.id !== e.pointerId || !barRef.current) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    d.trail.add(e);
     if (!d.moved) {
       if (Math.hypot(dx, dy) < BAR_LIFT) return;
       d.moved = true;
-      // Lifted out of the foot: it floats while it moves (and is kept only once let go).
-      if (!d.was) { barNow.current = { dock: null, fx: 0.5, fy: 0.5 }; setBar(barNow.current); }
+      barMoving(true);
     }
-    d.at = { x: d.ox + dx, y: d.oy + dy };
-    placeTools(barRef.current, footRef.current, barNow.current, d.at);
+    d.at = barKeep(d.ox + dx, d.oy + dy, d.size, d.area);
+    barRef.current.style.transform = `translate(${d.at.x - d.hx}px, ${d.at.y - d.hy}px)`;
   };
+  /** Let go: the tools stay there, or, thrown, carry on to the edge (barLand). A finger that slides off the screen, or one
+   *  the system takes, has let go too (a lift says where; a cancel may not, so its place is not read). */
   const gripUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = barDrag.current;
+    const d = barDrag.current, el = barRef.current;
     if (!d || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     barDrag.current = null;
-    if (!d.moved) return; // a tap: its click opens the menu
+    if (!d.moved) { placeTools(el, footRef.current, barNow.current); return; } // a tap: its click opens the menu
     barDragged.current = true;
-    const got = placeTools(barRef.current, footRef.current, barNow.current, d.at);
-    putBar(got ? barDrop(e.clientX, e.clientY, got, got, got.area) : d.was);
-  };
-  /** The system took the pointer, or the grip lost it before a lift: the tools go back where they were. */
-  const gripCancel = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = barDrag.current;
-    if (!d || d.id !== e.pointerId) return;
-    barDrag.current = null;
-    if (!d.moved) return;
-    barNow.current = d.was;
-    setBar(d.was);
-    placeTools(barRef.current, footRef.current, d.was);
+    if (!el) return;
+    if (e.type === 'pointerup') d.trail.add(e);
+    el.style.transform = '';
+    // Measured again: the device may have turned under the finger.
+    const got = toolsRoom(el), v = d.trail.speed(e.timeStamp);
+    if (!got) return;
+    const from = barKeep(d.at.x, d.at.y, got.size, got.area), land = barLand(from, project(v), got.size, got.area);
+    const rest = putBar(barFloat(land.x, land.y, got.size, got.area, barNow.current.up));
+    const g = rest && glide(el, { x: from.x - rest.x, y: from.y - rest.y }, v);
+    if (!g) return;
+    barGlide.current = g;
+    barMoving(true);
+    g.onfinish = () => { if (barGlide.current === g) stopGlide(); };
   };
   const gripKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number] | undefined>)[e.key];
@@ -931,11 +947,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // On the grip the arrows move the tools, never the page: the reader's own keys (on the window) are not told.
     e.preventDefault();
     e.stopPropagation();
-    const el = barRef.current, dock = barNow.current?.dock;
-    if (!el || barDrag.current || (dock && INTO_DOCK[dock] === e.key)) return;
-    const r = el.getBoundingClientRect(), step = BAR_STEP * (e.shiftKey ? 4 : 1);
-    const got = placeTools(el, footRef.current, barNow.current ?? { dock: null, fx: 0.5, fy: 0.5 }, { x: r.left + by[0] * step, y: r.top + by[1] * step });
-    if (got) putBar(barFloat(got.x, got.y, got, got.area));
+    if (barDrag.current) return;
+    stopGlide();
+    const got = toolsRoom(barRef.current), step = BAR_STEP * (e.shiftKey ? 4 : 1);
+    if (!got) return;
+    const p = barAt(barNow.current, got.area, got.size);
+    putBar(barFloat(p.x + by[0] * step, p.y + by[1] * step, got.size, got.area, barNow.current.up));
   };
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
@@ -1038,6 +1055,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);
   /** When the last two-finger tap lifted (0: none to pair with). */
   const lastTwoTap = useRef(0);
+  /** Shuts the marking tools after a two-finger tap, unless a second one comes (Undo). */
+  const tapTimer = useRef(0);
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
   const lastUp = useRef(-Infinity);
   /** When the reader opened (set once it is on screen). */
@@ -1638,6 +1657,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
   useEffect(() => () => { window.clearTimeout(unlockTimer.current); window.clearTimeout(barsTimer.current); }, []);
+  // Marking opened or ended some other way (Done, a pedal, concert mode, closing) meanwhile: a waiting two-finger tap shuts nothing.
+  useEffect(() => () => window.clearTimeout(tapTimer.current), [draw]);
   useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
@@ -2668,10 +2689,33 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll, t: e.timeStamp,
+        n: 2, from: new Map(pointers.current), far: was?.kind === 'one' ? was.moved : was?.kind === 'ink' && Math.hypot(was.xy[was.xy.length - 2] - was.xy[0], was.xy[was.xy.length - 1] - was.xy[1]) * was.pxPerPt > MOVED_PX,
         t0: was?.kind === 'one' ? was.t : was?.kind === 'ink' ? was.t0 : -Infinity };
       lastTap.current = null;
       window.clearTimeout(barsTimer.current);
+    } else if (gesture.current?.kind === 'pinch') {
+      // A third finger: the first two still move and zoom the page. All down together and up again, it is a tap (`tapped`).
+      const g = gesture.current;
+      g.n = Math.max(g.n, pointers.current.size);
+      g.t = e.timeStamp;
+      g.from.set(e.pointerId, p);
     }
+  };
+  /** Two or three fingers tapped the page (#reader-taps). Two: the marking tools open, or shut, for whoever has the Mark
+   *  button; twice while marking is Undo (#reader-trash), so shutting waits to see whether a second tap comes, and is
+   *  forgotten if a finger or the Pencil is on the page by then. Three: Crop, wherever its row is in the menu.
+   *  Undo alone in the standalone reader, whose launch is on hold: no new ways in there yet. */
+  const tapped = (n: number, t: number) => {
+    const twice = t - lastTwoTap.current < TWO_TAP_MS;
+    lastTwoTap.current = 0;
+    window.clearTimeout(tapTimer.current);
+    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) toggleDraw(); setCropping(true); return; }
+    if (n !== 2 || !(WRITES && marks && ready)) return;
+    if (draw && twice) { undoLast(); return; }
+    if (draw) { lastTwoTap.current = t; if (!__ORG_STANDALONE__) tapTimer.current = window.setTimeout(() => { if (!gesture.current) toggleDraw(); }, TWO_TAP_MS); return; }
+    if (__ORG_STANDALONE__) return;
+    toggleDraw();
+    panel.current?.focus({ preventScroll: true });
   };
   /** Hold still to straighten (#reader-shapes): each time the pen comes to rest the clock starts again; HOLD_MS later, still
    *  there, the line becomes straight from where it began, and follows the pointer as a straight line until it lifts. */
@@ -2736,8 +2780,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current;
     if (!g || !a) return;
     if (g.kind === 'pinch') {
-      const [m, n] = [...pointers.current.values()];
-      if (n) { g.m1 = mid(m, n); lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); }
+      if (dist(g.from.get(e.pointerId) ?? p, p) > MOVED_PX) g.far = true;
+      // The two that began it, whichever others come and go: a third finger's lift must not make the page jump.
+      const [m, n] = [...g.from.keys()].slice(0, 2).map(id => pointers.current.get(id));
+      if (m && n) { g.m1 = mid(m, n); lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); }
       return;
     }
     if (g.kind !== 'one') return;
@@ -2771,21 +2817,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const g = gesture.current;
     if (g?.kind === 'pinch') {
       // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
+      if (e.type !== 'pointerup') g.far = true;
       if (pointers.current.size === 1) {
-        zoomAt(live.current);
-        // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
         const dx = g.m1.x - g.m0.x;
-        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
-        // While marking, two fingers tapped twice is Undo, as in Newzik (#reader-trash). A tap: both fingers down together
-        // (within TAP_MS), the first up within TAP_MS, still, no zoom, and no Pencil just before (a palm). Judged at the last lift.
-        g.still = e.type === 'pointerup' && g.t - g.t0 < TAP_MS && e.timeStamp - g.t < TAP_MS && Math.hypot(dx, g.m1.y - g.m0.y) < MOVED_PX
+        // A tap of two or three fingers (#reader-taps, #reader-trash): all down together (within TAP_MS), up again within
+        // TAP_MS, none moved, no zoom, and no Pencil just before (a palm). Judged at the last lift.
+        g.still = !g.far && g.t - g.t0 < TAP_MS && e.timeStamp - g.t < TAP_MS
           && Math.abs(live.current / g.z0 - 1) < 0.05 && e.timeStamp - lastPen.current >= PALM_MS;
+        if (g.still) lay(g.z0, g.z0, g, g.m0, g.m0); else zoomAt(live.current);
+        // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
+        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
       }
       if (!pointers.current.size) {
-        const tap = !!g.still && e.type === 'pointerup' && e.timeStamp - g.t < TAP_MS;
-        if (tap && draw && WRITES && marks && e.timeStamp - lastTwoTap.current < TWO_TAP_MS) { lastTwoTap.current = 0; undoLast(); }
-        else lastTwoTap.current = tap ? e.timeStamp : 0;
         gesture.current = null;
+        if (g.still && !g.far && e.timeStamp - g.t < TAP_MS) tapped(g.n, e.timeStamp);
+        else lastTwoTap.current = 0;
       }
       return;
     }
@@ -2990,13 +3036,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
   // page's stage, the tools or the window change size (a turned device, Split View), so a place that no longer fits
-  // comes back on screen. Never while a pointer is moving them.
+  // comes back on screen. Never while a pointer is moving them; a slide under way is ended, and they are already home.
   const barOn = draw && !concert && pages > 0;
-  useLayoutEffect(() => { placeTools(barRef.current, footRef.current, barOn ? barNow.current : null, barDrag.current?.at); }, [barOn, bar]);
+  useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, footRef.current, barNow.current); }, [barOn, bar]);
   useEffect(() => {
     const el = barRef.current, stage = el?.closest('.dir-part-reader')?.querySelector('.dir-part-reader-stage');
     if (!barOn || !el || !stage) return;
-    const again = () => { if (!barDrag.current?.moved) placeTools(barRef.current, footRef.current, barNow.current); };
+    const again = () => { if (barDrag.current) return; stopGlide(); placeTools(barRef.current, footRef.current, barNow.current); };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
     sizes.observe(stage);
@@ -3004,26 +3050,27 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Turned half round, a phone on its side keeps its size and moves its notch: the tools come out from under it.
     screen.orientation?.addEventListener('change', again);
     // The tools gone mid-drag (Done, concert mode) take the drag with them: the grip never hears that pointer again.
-    // A move not let go goes back where it was: only a drop is kept.
+    // A move not let go is not kept: only where they are let go is.
     return () => {
       sizes.disconnect();
       window.removeEventListener('resize', again);
       screen.orientation?.removeEventListener('change', again);
-      const d = barDrag.current;
       barDrag.current = null;
-      if (d?.moved) { barNow.current = d.was; setBar(d.was); }
+      stopGlide();
     };
-  }, [barOn]);
+  }, [barOn, stopGlide]);
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
   const markedPages = useMemo(() => new Set(bookmarks.map(b => b.at)), [bookmarks]);
   const startPages = useMemo(() => new Set(pieces.map(p => p.at)), [pieces]);
+  /** The page on screen as its number is written: "3", "3–4" side by side, "3½" half turned. */
+  const pageSaid = `${page - pFirst + 1}${lastOn > page ? `–${lastOn - pFirst + 1}` : ''}${halfOn ? '½' : ''}`;
   /** The page number: a tap asks for a page to go to (Newzik's Jump). The pictures of the pages are the miniatures bar (#reader-newzik). */
   const pill = (
     <button type="button" className="dir-part-reader-pageno" onClick={goTo}
-      aria-label={`${page - pFirst + 1}${lastOn > page ? `–${lastOn - pFirst + 1}` : ''}${halfOn ? '½' : ''} / ${pCount}. Go to a page`} title="Go to a page">
-      {page - pFirst + 1}{lastOn > page ? `–${lastOn - pFirst + 1}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pCount}</span>
+      aria-label={`${pageSaid} / ${pCount}. Go to a page`} title="Go to a page">
+      {pageSaid}<span className="dir-part-reader-of"> / {pCount}</span>
     </button>
   );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
@@ -3100,6 +3147,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-title">
           {draw && !concert ? <>
             <span className="dir-part-reader-mode">Marking</span>
+            {pages > 0 && <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>}
             <button type="button" className="dir-part-reader-now dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
               aria-label={`${pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}: writing here. Layers`} title="Layers: what the pen writes on, and which shared layers show">
               <b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={16} aria-hidden />
@@ -3390,7 +3438,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
       {/* The pen, said until it has been found (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
           here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
       {!concert && !draw && WRITES && marks && ready && markTip && (
@@ -3495,7 +3543,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
-            {page - pFirst + 1}{lastOn > page ? `–${lastOn - pFirst + 1}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
+            {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
           </span>
         ) : draw ? (<>
           {/* The page arrows are in the writing bar at the top (#reader-writing-bar). */}
@@ -3695,29 +3743,28 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </>}
             </div>
           )}
-          {/* The grip's menu (#reader-toolbar): dock the tools on an edge, or put them back in the foot, where they start. */}
+          {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. On a side they stand up. */}
           {sheet === 'bar' && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Move the marking tools">
               <div className="dir-part-reader-opts">
-                <Opt Icon={ArrowUpToLine} word="Top" tip="Dock top: along the top of the page" on={bar?.dock === 'top'} onClick={e => barPick(e, { dock: 'top' })} />
-                <Opt Icon={ArrowDownToLine} word="Bottom" tip="Dock bottom: under the page, where the tools start" on={!bar} onClick={e => barPick(e, null)} />
-                <Opt Icon={ArrowLeftToLine} word="Left" tip="Dock left: down the left side of the page" on={bar?.dock === 'left'} onClick={e => barPick(e, { dock: 'left' })} />
-                <Opt Icon={ArrowRightToLine} word="Right" tip="Dock right: down the right side of the page" on={bar?.dock === 'right'} onClick={e => barPick(e, { dock: 'right' })} />
-                <Opt Icon={RotateCcw} word="Reset" tip="Reset position: back under the page, where the tools start" off={!bar} onClick={e => barPick(e, null)} />
+                <Opt Icon={ArrowUpToLine} word="Top" tip="Along the top of the page" on={!bar.up && barEdge(bar) === 'top'} onClick={e => barPick(e, { fx: 0.5, fy: 0 })} />
+                <Opt Icon={ArrowDownToLine} word="Bottom" tip="Along the bottom of the page, where the tools start" on={!bar.up && barEdge(bar) === 'bottom'} onClick={e => barPick(e, BAR_START)} />
+                <Opt Icon={ArrowLeftToLine} word="Left" tip="Down the left side of the page" on={bar.up && barEdge(bar) === 'left'} onClick={e => barPick(e, { up: true, fx: 0, fy: 0.5 })} />
+                <Opt Icon={ArrowRightToLine} word="Right" tip="Down the right side of the page" on={bar.up && barEdge(bar) === 'right'} onClick={e => barPick(e, { up: true, fx: 1, fy: 0.5 })} />
               </div>
             </div>
           )}
           <span className="dir-part-reader-safe" aria-hidden />
-          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" data-dock={bar ? bar.dock ?? 'float' : undefined}
-            aria-orientation={bar?.dock === 'left' || bar?.dock === 'right' ? 'vertical' : undefined}>
-            {/* The grip (#reader-toolbar): drag the tools anywhere over the page, or let go by an edge to dock them there.
+          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" data-dock={bar.up ? 'up' : 'flat'}
+            aria-orientation={bar.up ? 'vertical' : undefined}>
+            {/* The grip (#reader-toolbar): drag the tools anywhere over the page, or throw them at an edge (#reader-throw).
                 A pen or a finger on it moves the tools only (it is outside the page, which draws and turns). A tap, Enter
                 or Space opens its menu; the arrow keys move the tools. */}
             <button type="button" className="dir-part-reader-grip" aria-expanded={sheet === 'bar'} aria-label="Move the marking tools"
-              title="Move the tools: drag them anywhere, or tap to dock them on an edge. The arrow keys move them too."
-              onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripCancel} onLostPointerCapture={gripCancel} onKeyDown={gripKey}
+              title="Move the tools: drag them anywhere, throw them to an edge, or tap for the edges. The arrow keys move them too."
+              onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp} onKeyDown={gripKey}
               onClick={e => { if (barDrag.current) return; if (e.detail > 0 && barDragged.current) { barDragged.current = false; return; } openSheet('bar', e.currentTarget); }}>
-              {bar?.dock === 'left' || bar?.dock === 'right' ? <GripHorizontal size={20} aria-hidden /> : <GripVertical size={20} aria-hidden />}<small>Move</small>
+              {bar.up ? <GripHorizontal size={20} aria-hidden /> : <GripVertical size={20} aria-hidden />}<small>Move</small>
             </button>
             {TOOLS.map(([id, label, Icon, word]) => (
               <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
@@ -3747,7 +3794,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
-          {pill}
         </>) : (<>
           {/* Reading, Newzik's foot (#reader-newzik): at the left the piece before and after, the setlist and help; the page
               number at the right. Icons only; each says its name in its label and tooltip. */}
