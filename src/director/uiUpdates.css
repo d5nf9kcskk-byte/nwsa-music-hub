@@ -145,25 +145,16 @@
 
 /* Generic row card (ensembles, students, pieces) */
 .dir-ens-row {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding: 12px; margin-bottom: 8px;
   background: var(--dir-surface);
   border: 1.5px solid var(--dir-border);
   border-radius: var(--dir-radius);
 }
 .dir-ens-swatch { width: 14px; height: 34px; border-radius: 5px; flex-shrink: 0; }
-.dir-ens-info { flex: 1; min-width: 0; }
+/* Buttons drop under a name that has no room beside them (320px). */
+.dir-ens-info { flex: 1 1 130px; min-width: 0; }
 .dir-ens-name { font-size: 15.5px; font-weight: 700; color: var(--dir-text); }
-/* Priority on a posted announcement's own row — text, not color alone, so
-   the list is scannable without opening each post. Info stays unmarked,
-   same "unmarked = default" convention as required/optional elsewhere. */
-.dir-ann-priority {
-  display: inline-flex; align-items: center;
-  font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em;
-  padding: 2px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px;
-}
-.dir-ann-priority.important { background: var(--dir-late-bg); color: var(--dir-late); }
-.dir-ann-priority.urgent { background: var(--dir-absent-bg); color: var(--dir-absent); }
 .dir-ens-sub { font-size: 12.5px; color: var(--dir-text-muted); margin-top: 2px; }
 /* "Reset" beside a person's confirmed Google account on the Directors screen
    (#google-binding): a text link inside the sub-line, with a finger-sized
@@ -786,9 +777,8 @@ html:has(.dir-app[data-dir-theme="dark"]),
   white-space: nowrap;
 }
 
-/* Fuller content cards: assignment description + form link, announcement body. */
-.dir-assign-card-desc,
-.dir-ann-body {
+/* Fuller content cards: assignment description + form link. */
+.dir-assign-card-desc {
   font-size: 13px;
   line-height: 1.45;
   color: var(--dir-text-muted);
@@ -960,7 +950,8 @@ html:has(.dir-app[data-dir-theme="dark"]),
 .dir-up-date { font-size: 13px; font-weight: 700; color: var(--dir-text-muted); width: 92px; flex-shrink: 0; }
 .dir-up-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dir-up-label { font-size: 14.5px; font-weight: 600; color: var(--dir-text); flex: 1; min-width: 0; }
-.dir-up-time { color: var(--dir-text-muted); font-weight: 500; font-size: 13px; }
+/* On a line of its own, whole: "7:00 PM - 9:00 PM" broke in the middle at 320px. */
+.dir-up-time { display: block; white-space: nowrap; color: var(--dir-text-muted); font-weight: 500; font-size: 13px; }
 .dir-up-chev { margin-left: auto; color: var(--dir-text-muted); flex-shrink: 0; }
 .dir-ens-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dir-ens-grid-btn {
@@ -1205,6 +1196,8 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 
 /* Keep the FAB clear of the write tray's toast strip */
 .dir-fab { z-index: 120; }
+/* It steps aside while a type list is open, or it sits on the list. */
+.dir-app:has(.dir-fm-panel) .dir-fab { visibility: hidden; }
 
 /* Header save cue driven by the in-flight write counter */
 .dir-save-cue {

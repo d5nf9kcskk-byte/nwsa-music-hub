@@ -26,6 +26,9 @@ import { scoreOrderRank } from '../scoreOrder';
  */
 const MemberApp = lazy(() => import('./MemberApp'));
 
+/** The bar's two pickers: full-size on a phone (16px, or an iPhone zooms the page), sharing a line. */
+const BAR_PICK = { flex: '1 1 130px', minWidth: 0, maxWidth: 260, minHeight: 44, padding: '0 10px', border: 0, borderRadius: 12, background: '#fff', color: '#0f172a', font: 'inherit', fontSize: 16 };
+
 type Row = Record<string, unknown>;
 const rows = <T extends { id: string }>(list: T[]) => list.map(x => ({ id: x.id, data: x as unknown as Row }));
 
@@ -93,12 +96,12 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <Eye size={16} />
         <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>
-        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ minHeight: 36, maxWidth: 260 }}>
+        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={BAR_PICK}>
           {listed.map(p => <option key={p.id} value={p.id}>{order === 'name'
             ? `${lastFirst(p.name)}${p.section ? ` (${p.section})` : ''}`
             : `${p.section ? `${p.section}: ` : ''}${lastFirst(p.name)}`}</option>)}
         </select>
-        <select value={order} onChange={e => setOrder(e.target.value as typeof order)} aria-label="Sort players" style={{ minHeight: 36 }}>
+        <select value={order} onChange={e => setOrder(e.target.value as typeof order)} aria-label="Sort players" style={BAR_PICK}>
           <option value="name">By name</option>
           <option value="instrument">By instrument, A to Z</option>
           <option value="score">By instrument, score order</option>

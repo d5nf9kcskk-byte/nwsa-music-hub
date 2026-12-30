@@ -1135,7 +1135,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             <VenueAddressInput
               value={form.venueAddress ?? ''}
               onChange={v => set('venueAddress', v)}
-              placeholder={__ORG_PERSONNEL__ ? 'Full street address only (players get directions from it)' : 'Full street address only (shows Get directions on the public page)'}
+              placeholder={__ORG_PERSONNEL__ ? 'Full street address' : 'Full street address only (shows Get directions on the public page)'}
             />
             <div className="dir-field-hint" style={{ marginTop: 4 }}>
               {__ORG_PERSONNEL__ ? 'Leave blank for rooms in your usual hall. Room numbers are not sent to Maps.' : 'Leave blank for campus rooms. Room numbers are not sent to Maps.'}
@@ -1249,7 +1249,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 })}
               </div>
               <div className="dir-field">
-                <label className="dir-checkbox-label">
+                <label className="dir-checkbox-row">
                   <input
                     type="checkbox" className="tick"
                     checked={!!form.equipment?.podium}

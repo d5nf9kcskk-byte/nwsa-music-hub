@@ -1,10 +1,10 @@
 /* Crop mode (#reader-crop): a full-screen page on a cream ground, the box drawn over it. */
 .crop-mode { position: fixed; inset: 0; z-index: var(--z-modal, 200); display: flex; flex-direction: column; background: #efe8d6; color: #1d1d1b; }
 .crop-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #f8f4e9; border-bottom: 1px solid rgba(0, 0, 0, 0.12); }
-.crop-text { background: none; border: 0; font: inherit; font-size: 16px; color: #0a6a78; padding: 8px 6px; min-width: 44px; cursor: pointer; }
+.crop-text { background: none; border: 0; font: inherit; font-size: 16px; color: #0a6a78; padding: 8px 6px; min-width: 44px; min-height: 44px; flex: none; white-space: nowrap; cursor: pointer; }
 .crop-done { margin-left: auto; font-weight: 600; }
-.crop-slide { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 380px; margin: 0 auto; }
-.crop-slide input { flex: 1; accent-color: #0a6a78; }
+.crop-slide { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 380px; margin: 0 auto; }
+.crop-slide input { flex: 1; min-width: 0; accent-color: #0a6a78; }
 .crop-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 8px; }
 .crop-arrow { flex: 0 0 auto; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 999px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; color: #1d1d1b; }
 .crop-arrow:disabled { opacity: 0.35; cursor: default; }

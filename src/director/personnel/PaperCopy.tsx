@@ -24,7 +24,7 @@ export function PaperCopy({ name, section, calls, office }: { name: string; sect
     <div className="pc-block">
       <div className="pc-block-title"><Printer size={13} /> On paper</div>
       <p className="pc-note">For a player who would rather not use the Hub, or who is stuck. Their page says to ask the office for paper.</p>
-      <div><button className="dir-btn" onClick={print}><Printer size={15} /> Print their calls</button></div>
+      <div><button className="dir-tool-btn" onClick={print}><Printer size={15} /> Print their calls</button></div>
       <p className="pc-note">
         {office ? 'Their music: open the Player view (the eye at the top of the screen), choose them, open the concert\u2019s part book and tap Print. ' : ''}
         Their contract: open it on the Pay tab and tap Print.

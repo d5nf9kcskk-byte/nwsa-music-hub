@@ -95,7 +95,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   instead of laying an opaque sheet over it, which hid the colour field.
   Text boxes on the player page and the player sign-in are 16px or larger
   (an iPhone zooms the page on a smaller one); the staff `.dir-input` is
-  shared with the school and stays 15px. Pinned in `playerPage.selfcheck.ts`.
+  shared with the school and stays 15px there; AISO's phones make it 16px
+  (#phone-office). Pinned in `playerPage.selfcheck.ts`.
   The menu strip keeps its height with its entries hidden (`aria-busy`) until
   memberHome answers or fails (`menuReady` in MemberApp). Never gate it on a
   Firestore listener: one that never answers would hide the menu. memberHome

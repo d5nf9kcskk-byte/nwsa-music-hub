@@ -120,6 +120,21 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(css, /\.dir-group-picker-names \{ white-space: normal;/, 'a group picker\'s choice reads whole');
   has(look, /@media screen and \(max-width: 374\.98px\) \{\s*:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-hamburger\.dir-header-player \{ width: 44px;/,
     'under 375px Player view is its eye alone (outranks uiUpdates.css\'s 0,5,1), so the page name has room');
+  // The phone sweep (#phone-office, Dec 30, 2026).
+  const header = /@media screen and \(min-width: 375px\) and \(max-width: 480px\) \{[^@]*\.dir-header-player > \.dir-header-word \{ width: min-content; white-space: normal;/;
+  has(look, header, 'on a phone "Player view" stands on two lines, so "Announcements" reads whole beside it');
+  has(look, /h1\.dir-header-title \{ white-space: normal;/, 'a player\'s own name at the top of their page is read whole, on two lines when it needs them');
+  for (const box of ['.dir-input:not(.pc-name *)', '.dir-select', '.dir-textarea', '.dir-linkpick-input', '.dir-rte-font', '.dir-group-picker-search'])
+    check((/\.dir-app :is\(([^{]*)\),\s*\.pub-app :is\([^{]*\) \{\s*font-size: 16px;/.exec(look)?.[1] ?? '').includes(box), `${box} is 16px on a touch screen: an iPhone zooms the page on a smaller box`);
+  has(look, /\.dir-app \.dir-assign-form-footer \{ background: var\(--hub2-surface\); \}/, 'a long form\'s Save bar is solid: the form scrolls under it');
+  check(!/\.dir-att-summary[^{]*\{[^}]*var\(--dir-surface\)/.test(look), 'the roll\'s count bar is solid, light and dark: names scroll under it');
+  has(look, /\.dir-menu-panel,[^{]*\.pub-menu-panel \{ background: color-mix\(in srgb, var\(--hub2-bg\) 9\d%/, 'the phone menu is solid: the page does not smear through it');
+  check(!/\.pm-tile|\.pc-row|\.dir-pay-row/.test(css), 'a plain line of a card (a total, a payment) gets no box of its own: it has no padding for one');
+  const shell = read('../director/director.css'), kit = read('../director/qr/qrKit.css'), card = read('../director/personnel/personnel.css');
+  check(!/\.dir-content \{[^}]*padding-bottom/.test(shell), 'no padding under the page scroller: it lifts every bar pinned to the bottom, and the page shows beneath');
+  has(kit, /\.dir-qrkit-body \{[^}]*overflow-y: auto;/, 'the QR kit\'s posters scroll; Print and Close stay');
+  has(card, /\.pc-drawer \{ height:[^}]*overflow-y: auto; \}/, 'on a phone the whole player card scrolls, not a strip under its tabs');
+  has(card, /\.pc-drawer > \.dir-drawer-close \{ position: sticky;/, 'and its × stays in reach');
   has(look, /:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-logo-chip \{ display: none; \}/, 'the staff logo yields up to 480px (it took the name\'s room at 430px)');
   has(look, /\.dir-header \.dir-display-wrap \{ position: static; \}\s*:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-display-menu \{ left: auto; right: 0; \}/,
     'on a phone the Display menu hangs from the header\'s right edge (it ran 81px off screen at 320px)');

@@ -159,14 +159,15 @@
   }
   :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-late, .late-btn):not(.active):hover { border-color: var(--hub2-sun); color: var(--dir-text); }
   :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-excused, .excused-btn):not(.active):hover { border-color: var(--hub2-ink); color: var(--dir-text); }
-  /* The count over a roll and Who's Out's day: a pale gold band, not grey. */
+  /* The count over a roll and Who's Out's day: a pale gold band, not grey. Solid: it stays put while names scroll
+     under it (#phone-office). */
   :root[data-hub2="on"] body .dir-app .dir-att-summary:not(.dir-roll-sticky-top .dir-att-summary) {
-    background: color-mix(in srgb, var(--hub2-sun) 16%, var(--dir-surface));
+    background: color-mix(in srgb, var(--hub2-sun) 16%, var(--hub2-surface));
     border: 1px solid var(--aiso-rule);
   }
   /* Gold mixed into the midnight reads grey: in dark, the card with its gold edge. */
   :root[data-hub2="on"] body .dir-app[data-dir-theme="dark"] .dir-att-summary:not(.dir-roll-sticky-top .dir-att-summary) {
-    background: var(--dir-surface);
+    background: var(--hub2-surface);
   }
 
   /* Calendar day dots: one gold, the logo's dot, instead of each event's
@@ -271,28 +272,53 @@
   }
   .dir-app :is(.dir-tab, .dir-segment-btn, .pm-chip, .pm-add, .pm-row-btn, .pm-fill,
     .dir-link-btn, .clamped-text-toggle, .dir-today-open, .dir-today-ens-chip,
-    .dir-up-row, .dir-rail-expand, .dir-select) {
+    .dir-up-row, .dir-rail-expand, .dir-select, .pc-call, .pc-check, .pm-needed, .dir-pers-contract-open,
+    .dir-tmpl-tokens summary, .dir-linkpick-fold > summary, .dir-day-btn, .dir-when-chip, .whats-new-head,
+    .pub-textsize-opt, .off-card summary.off-hint,
+    .dir-checkbox-tag, .dir-group-picker-clear, .dir-event-pieces-more, .dir-linkpick-chip,
+    .dir-section-toggle, .dir-roster-group-link) {
     min-height: 44px;
   }
+  .dir-app .dir-linkpick-chip { padding: 4px 14px; }
+  .dir-app .dir-linkpick-close { justify-content: center; }
+  /* A program's order: the grip, the × and the number you type over. */
+  .dir-app :is(.dir-piece-grip, .dir-piece-remove) { width: 40px; height: 44px; }
+  .dir-app .dir-order-num { width: 40px; height: 40px; border-radius: 20px; font-size: 16px; }
   .dir-app :is(.pm-fill, .dir-link-btn, .clamped-text-toggle, .dir-today-ens-chip) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
+  }
+  /* A box to type in is 16px, as on the player page: an iPhone zooms the page on a smaller one, and everything then
+     runs off its side (#phone-office). A player card's name box is bigger already. */
+  .dir-app :is(.dir-input:not(.pc-name *), .dir-select, .dir-textarea, .dir-sc-search-input, .dir-assign-term-select,
+    .dir-group-picker-search, .dir-piece-search-input, .dir-linkpick-input, .dir-rte-font),
+  .pub-app :is(.sf-select, .sf-textarea, .pub-absence-input, .pub-ens-select) {
+    font-size: 16px;
   }
   /* The round ones (day arrows, a drawer's ×) and the terms editor's tools. */
-  .dir-app :is(.dir-date-nav-btn, .dir-drawer-close, .dir-rte-btn) {
+  .dir-app :is(.dir-date-nav-btn, .dir-drawer-close, .dir-rte-btn, .dir-menu-close, .dir-search-close, .dir-linkpick-close,
+    .dir-ann-linkchip button, .whats-new-dismiss, .dir-swatch) {
     min-width: 44px;
     min-height: 44px;
   }
   .dir-app :is(.dir-cal-month, .dir-fm-btn, .dir-rte-font, .pers-service) {
     min-height: 44px;
   }
+  .dir-app .dir-cal-month { display: inline-flex; align-items: center; justify-content: center; }
   /* The members' pages. An event card's ensemble name is a link inside the
      title's line, so it grows to the 44px as an inline box. */
   :is(.pub-back, .pub-back-link, .pub-section-link, .pub-lang-btn, .pub-textsize, .pub-ev-ens-link) {
     min-height: 44px;
   }
   .pub-ev-ens-link { display: inline-flex; align-items: center; }
+  .pub-app :is(.whats-new-head, .pub-textsize-opt) { min-height: 44px; }
+  .pub-app :is(.clamped-text-toggle, .pub-view-toggle, .pub-season-print, .pub-daysheet-program, .pub-crumb,
+    .pub-announce-link, .pub-cal-month-btn, .pub-cal-arrow, .pub-menu-close, .pub-search-close, .whats-new-dismiss) {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  }
+  .pub-app :is(.pub-cal-arrow, .pub-menu-close, .pub-search-close, .whats-new-dismiss) { min-width: 44px; flex-shrink: 0; }
 }
 
 @media screen {
@@ -306,11 +332,29 @@
     --glass-bar: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
   }
 
+  /* The phone's menu is as solid as the player page's menu strip (92%), so the page under it, a dark header or a red
+     banner, does not smear through the words (#phone-office). A season's own menu colour still wins. */
+  :root[data-hub2="on"] body .dir-app .dir-menu-panel,
+  :root[data-hub2="on"] body .pub-menu-panel { background: color-mix(in srgb, var(--hub2-bg) 92%, transparent); }
+
   /* Drawers: a denser pane than the menu's clear glass, so a form stays
      readable wherever the blur does not paint. */
   :root[data-hub2="on"] .dir-app .dir-drawer {
-    background: color-mix(in srgb, var(--hub2-surface) 85%, transparent);
+    background: color-mix(in srgb, var(--hub2-surface) 96%, transparent);
   }
+
+  /* Three boxes on one line had cut words at 320px (a contract's rate, basis and count): they take a second line. */
+  @media (max-width: 480px) {
+    .dir-app .dir-field-row { flex-wrap: wrap; }
+    .dir-app .dir-field-row > .dir-field { flex: 1 1 140px; }
+  }
+  /* A plain list in a public card keeps its bullets inside the card. */
+  .pub-card > ul:not([class]) { padding-left: 20px; }
+  /* A long form's Save bar stays put while the form scrolls under it, so it is solid. */
+  :root[data-hub2="on"] .dir-app .dir-assign-form-footer { background: var(--hub2-surface); }
+  /* What a page is for (#phone-office): a gap under it on every page, and "Hide tips" at the end of the line. */
+  .dir-app .dir-content > .dir-page-hint { display: block; margin-bottom: 12px; }
+  .dir-tip > .dir-inline-link { margin-left: 8px; padding: 4px 0; white-space: nowrap; }
 
   /* The Home Screen tip floats over the bottom of the page. It steps aside
      where the reply box sits, and on a phone held sideways. */
@@ -347,9 +391,8 @@
 }
 
 /* The page name on a phone (Grant, 2026-12-19: "Announcements" ran into the
-   header buttons). Four buttons, Player view with its word, leave the name
-   about 70px at 390px, so it takes a smaller size and more names read whole
-   before the "…". The school's header has room for its names at 18px. */
+   header buttons). Four buttons leave the name about 130px at 390px, so it
+   takes a smaller size and every name reads whole. The school's header has room for its names at 18px. */
 @media screen and (max-width: 480px) {
   .dir-app:not(.dir-member) .dir-header-title { font-size: 15px; }
   /* The logo came back at 430px and took the name's room: "Calendar" read
@@ -362,6 +405,20 @@
 }
 @media screen and (max-width: 400px) {
   .dir-app:not(.dir-member) .dir-header-title { font-size: 14px; }
+}
+/* On a phone "Player view" stands on two short lines (#phone-office): on one line it left "Announcements",
+   "Repertoire" and "Ensembles" cut at 390px and 440px. The words stay (Grant, 2026-12-19). */
+@media screen and (min-width: 375px) and (max-width: 480px) {
+  :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player { gap: 5px; padding: 0 8px; }
+  :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player > .dir-header-word { width: min-content; white-space: normal; font-size: 12px; line-height: 1.15; text-align: left; }
+}
+/* The player page's header, the same way: the logo yields, "Sign out" stands on two lines, and a player's own name
+   is read whole, on two lines when it needs them ("Dominik Ko…" at 390px, "Do…" at 320px). With bigger words
+   (data-m-size) "Sign out" has a row of its own already and stays on one line. */
+@media screen and (max-width: 480px) {
+  :root .dir-app.dir-member > .dir-header .dir-header-mark { display: none; }
+  :root .dir-app.dir-member > .dir-header h1.dir-header-title { white-space: normal; line-height: 1.15; }
+  :root:not([data-m-size]) .dir-app.dir-member > .dir-header .dir-member-signout > span { width: min-content; white-space: normal; line-height: 1.15; text-align: left; }
 }
 /* Under 375px the name had about 18px (only "…" at 320, nothing at 280), so
    Player view shows its eye alone there; the button keeps its name for screen
@@ -436,7 +493,7 @@
 /* Four :root beat the look's `.dir-page-body > * .dir-btn { flex: 1 1 auto }`
    (six classes deep), which made Replace half the row. min-width holds the
    button the same width in its "Replacing…" state, so the row does not jump. */
-:root:root:root:root .dir-app .dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-width: 104px; min-height: 36px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
+:root:root:root:root .dir-app .dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-width: 104px; min-height: 44px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
 .dir-posted-part > .dir-field-hint { flex: 1 1 100%; }
 
 /* The public site at every width and text size (#public-fit, 2026-12-20): every
@@ -522,5 +579,5 @@
 .dir-when-alert summary::before { content: '\25B8'; width: 20px; text-align: center; color: var(--dir-text-muted); }
 .dir-when-alert details[open] > summary::before { content: '\25BE'; }
 .dir-when-alert summary::-webkit-details-marker { display: none; }
-.dir-when-alert .tick-list { max-height: 260px; }
+.dir-when-alert .tick-list { max-height: none; }
 .dir-when-alert .dir-field-hint { margin: 0 0 8px; padding-left: 34px; }

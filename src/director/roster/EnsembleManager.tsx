@@ -92,18 +92,21 @@ export function EnsembleManager({ onClose, startNew, defaultKind, defaultCollege
                 <div className="dir-ens-name">{e.name}</div>
                 {e.defaultLocation && <div className="dir-ens-sub">{e.defaultLocation}</div>}
               </div>
-              <button className="dir-icon-btn" disabled={i === 0} onClick={() => move(e, -1)} aria-label="Move up">
-                <ChevronUp size={18} />
-              </button>
-              <button className="dir-icon-btn" disabled={i === ensembles.length - 1} onClick={() => move(e, 1)} aria-label="Move down">
-                <ChevronDown size={18} />
-              </button>
-              <button className="dir-icon-btn" onClick={() => setGenerating(e)} aria-label="Generate meetings" title="Generate meetings">
-                <CalendarDays size={16} />
-              </button>
-              <button className="dir-icon-btn" onClick={() => setEditing(e)} aria-label="Edit">
-                <Pencil size={16} />
-              </button>
+              {/* One group, so on a phone all four drop under the name together. */}
+              <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
+                <button className="dir-icon-btn" disabled={i === 0} onClick={() => move(e, -1)} aria-label="Move up">
+                  <ChevronUp size={18} />
+                </button>
+                <button className="dir-icon-btn" disabled={i === ensembles.length - 1} onClick={() => move(e, 1)} aria-label="Move down">
+                  <ChevronDown size={18} />
+                </button>
+                <button className="dir-icon-btn" onClick={() => setGenerating(e)} aria-label="Generate meetings" title="Generate meetings">
+                  <CalendarDays size={16} />
+                </button>
+                <button className="dir-icon-btn" onClick={() => setEditing(e)} aria-label="Edit">
+                  <Pencil size={16} />
+                </button>
+              </div>
             </div>
           ))}
         </div>

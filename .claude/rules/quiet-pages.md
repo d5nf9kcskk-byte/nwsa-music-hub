@@ -90,8 +90,9 @@ A page gets loud one button and one paragraph at a time. So:
   header on a phone and in the side menu on a computer. A small shell
   (teacher, classroom, assistant, chaperone) has one line under its tabs that
   says what it covers (`.dir-scope`).
-- **Personnel builds keep their own.** AISO still has the banner and the plain
-  hint line. `quietPages()` in `vite.config.ts` empties `quiet.css` and
+- **Personnel builds keep their own.** AISO still has the banner. Its tips are
+  the same `Tip`, with Hide tips and Show tips (Dec 30, #phone-office; two
+  lines of style in `personnelLook.css`). `quietPages()` in `vite.config.ts` empties `quiet.css` and
   `quietPublic.css` there, and
   a shared screen gates the change with `__ORG_PERSONNEL__`. Never put these
   styles in `director.css`, `dirShell.css`, `uiUpdates.css` or

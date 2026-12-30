@@ -301,7 +301,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
             autoFocus
             value={view === 'checkin' ? checkinQ : q}
             onChange={e => (view === 'checkin' ? setCheckinQ : setQ)(e.target.value)}
-            placeholder={view === 'checkin' ? 'Find a concert…' : (__ORG_PERSONNEL__ ? 'Find a concert, document, form…' : 'Find a concert, class, document, form…')}
+            placeholder={view === 'checkin' ? 'Find a concert…' : (__ORG_PERSONNEL__ ? 'Find a page or concert' : 'Find a concert, class, document, form…')}
             aria-label={view === 'checkin' ? 'Search concerts for a check-in link' : 'Search for something to link to'}
           />
           <button className="dir-linkpick-close" onClick={onClose} aria-label="Close"><X size={17} /></button>
@@ -372,7 +372,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
             </div>
 
             {/* ── A filtered calendar: the "everything about X" link ── */}
-            <details className="dir-linkpick-fold">
+            <details className="dir-linkpick-fold" name="linkpick">
               <summary><Filter size={12} /> Link to a filtered calendar</summary>
               <div className="dir-linkpick-chips">
                 {ensembles.map(e => (
@@ -405,7 +405,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
             </details>
 
             {/* ── Anything else on the web ── */}
-            <details className="dir-linkpick-fold">
+            <details className="dir-linkpick-fold" name="linkpick">
               <summary><Link2 size={12} /> Paste a link</summary>
               <input
                 className="dir-input"

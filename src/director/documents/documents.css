@@ -4,6 +4,11 @@
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
 }
 .dir-doc-filters .dir-ens-filter { flex: 1 1 200px; }
+/* One under the other on a phone, the boxes line up. */
+@media (max-width: 480px) {
+  .dir-doc-filters .dir-ens-filter-label { flex: 0 0 72px; }
+  .dir-doc-filters .dir-ens-filter-select { max-width: none; }
+}
 
 .dir-doc-list {
   padding: 4px 12px 96px;
