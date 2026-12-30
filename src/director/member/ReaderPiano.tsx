@@ -102,7 +102,9 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
 
   const change = (p: Partial<PianoKept>) => { const v = readPiano({ ...set, ...p }); setSet(v); keep(KEPT_KEY, v); };
   const tune = (n: number) => { const v = clampA4(n); setA4(v); keep(A4_KEY, v); };
-  const put = (finger: number | string, midi: number | null) => { eng.keys.put(finger, midi); setLit(eng.keys.sounding()); };
+  /** A finger that moves on the key it holds draws nothing: every key is a button, and the pen writes on this same thread (#reader-still). */
+  const show = () => { const now = eng.keys.sounding(); setLit(was => (was.length === now.length && was.every((m, i) => m === now[i]) ? was : now)); };
+  const put = (finger: number | string, midi: number | null) => { eng.keys.put(finger, midi); show(); };
   const lock = () => { eng.keys.lock(!locked); setLocked(!locked); setLit(eng.keys.sounding()); };
 
   /* ── Fingers on the keys ── */

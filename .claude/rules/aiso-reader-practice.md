@@ -43,3 +43,7 @@ must not regress.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.
 - **On a phone the foot is two rows**: the card stands above both.
+- **Nothing here slows the pen** (#reader-still). All of it runs on the thread the pen writes on. The tuner's sums go
+  through a Fourier transform (`detectPitch`: adding every pair took 4 ms a reading on a fast Mac, eleven times a
+  second). The tempo is told to the reader once the slider rests (`FOOT_MS`), since telling it draws the whole reader.
+  A beat or a reading sets state in its own card or an attribute, never in the reader. Stop closes the click's audio.

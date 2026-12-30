@@ -44,3 +44,7 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
 - **When the reader gets its button**: take `assets/SignalsmithStretch-*` out of
   `globIgnores`, or pitch fails with no internet; nothing of it in concert mode; ask
   before sign-out deletes takes; the privacy page changes in the same pull request.
+- **It must not slow the pen or the page** (#reader-still). The recorder's clock is drawn once a second. A door mounts
+  the card only while it is open (that is what closes the microphone, the player and its audio), beside the page as the
+  other cards are, and keeps the clock, the place in the take and the slider's value out of the reader's state: each
+  of them there would draw the whole reader several times a second.

@@ -37,6 +37,24 @@ check(detectPitch(new Float32Array(N), RATE) === null && detectPitch(wave(440, [
   check(detectPitch(noise, RATE) === null, 'noise names no note');
   check(detectPitch(new Float32Array(4), RATE) === null, 'a buffer too short to hold a note names none');
 }
+{
+  // The quick sums (#reader-still) against every pair added up, which is what they stand for: the same pitch, and far sooner.
+  const plain = (buf: Float32Array): number | null => {
+    const max = buf.length >> 1, c = new Float32Array(max);
+    for (let lag = 0; lag < max; lag++) { let s = 0, m = 0; for (let i = 0; i < max; i++) { const x = buf[i], y = buf[i + lag]; s += x * y; m += x * x + y * y; } c[lag] = m ? (2 * s) / m : 0; }
+    let d = 0; while (d < max - 1 && c[d] > c[d + 1]) d++;
+    const best = Math.max(...c.subarray(d));
+    if (best < c[0] * 0.5) return null;
+    for (let i = Math.max(d, 1); i < max - 1; i++) if (c[i] >= best * 0.9 && c[i] >= c[i - 1] && c[i] >= c[i + 1]) { const a = c[i - 1], b = c[i], e = c[i + 1], bend = a - 2 * b + e; return RATE / (i + (bend ? (0.5 * (a - e)) / bend : 0)); }
+    return null;
+  };
+  // Swelling, a little noisy, two notes at once, a glide: nothing a pure tone would hide.
+  const rough = (hz: number, k: number) => Float32Array.from({ length: N }, (_, i) => (0.1 + 0.2 * i / N) * (Math.sin(2 * Math.PI * hz * i / RATE * (1 + 0.004 * k * i / N)) + 0.6 * Math.sin(4 * Math.PI * hz * i / RATE + k) + 0.2 * k * Math.sin(3.1 * hz * i / RATE)) + 0.02 * Math.sin(i * i));
+  const sounds = [28, 41, 73.4, 98, 233, 466, 988, 2093, 3900].flatMap(hz => [0, 1, 2].map(k => rough(hz, k)));
+  check(sounds.every(b => { const was = plain(b), is = detectPitch(b, RATE); return was === null || was < 25 || was > 4200 ? is === null : centsOff(is, was) < 0.05; }), 'the tuner hears what the plain sum hears, to a twentieth of a cent');
+  const best = (f: () => void) => Math.min(...Array.from({ length: 8 }, () => { const t = performance.now(); f(); return performance.now() - t; }));
+  check(best(() => sounds.forEach(plain)) > 4 * best(() => sounds.forEach(b => detectPitch(b, RATE))), 'and in under a quarter of the time: it runs eleven times a second on the thread the pen writes on');
+}
 
 // ── Note names ──
 const said = (hz: number, a4?: number) => { const n = noteOf(hz, a4); return `${n.name}${n.octave} ${n.cents}`; };
@@ -88,6 +106,16 @@ check(typedNumber('12', BPM_MIN, BPM_MAX).value === 12 && !typedNumber('12', BPM
 check(typed('300') === '300 true' && typed('600') === '600 true' && typedNumber('5', BPM_MIN, BPM_MAX).value === BPM_MIN, 'the limits themselves are taken');
 check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) < 1e-3 && Math.abs(noteHz(69, 442) - 442) < 1e-9, 'a note number is its pitch');
 { const n = noteOf(writtenHz(466.16, 2)); check(n.name === 'C' && n.octave === 5 && Math.abs(n.cents) <= 1, 'a B♭ clarinet sounding B♭4 reads C5'); }
+
+// ── #reader-still: a card open over the page leaves the thread the pen writes on alone ──
+{
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const tools = src('./ReaderTools.tsx'), piano = src('./ReaderPiano.tsx'), card = src('./RecorderCard.tsx');
+  check((tools.match(/onBpm\(/g) ?? []).length === 1 && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\)/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
+  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools), 'Stop closes the metronome\'s sound; the next start makes its own, inside the tap');
+  check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
+  check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
+}
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──
 check(!/^\s*import\s/m.test(readFileSync(new URL('./practice.ts', import.meta.url), 'utf8')), 'practice.ts imports nothing');

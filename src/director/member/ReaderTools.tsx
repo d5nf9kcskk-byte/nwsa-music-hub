@@ -41,6 +41,8 @@ const newAudio = (type: 'playback' | 'play-and-record' = 'playback'): Ctx | null
 /** How far ahead clicks are put on the audio clock, and how often more are added. */
 const AHEAD_S = 0.2;
 const EVERY_MS = 25;
+/** A new tempo is told to the reader's foot once it has held this long. */
+const FOOT_MS = 150;
 /** One click: `level` 2 is the first beat of the bar, 1 a beat, 0 a subdivision (softer). `vol` is 1 to 10. */
 function click(ctx: Ctx, at: number, level: 0 | 1 | 2, sound: string, vol: number): AudioScheduledSourceNode[] {
   const sd = soundOf(sound), hz = level === 2 ? sd.hi : sd.lo, g = ctx.createGain();
@@ -157,8 +159,11 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   const waiting = useRef(new Set<number>());
   const after = (ms: number, f: () => void) => { const id = window.setTimeout(() => { waiting.current.delete(id); f(); }, ms); waiting.current.add(id); };
   const dark = () => { for (const id of waiting.current) window.clearTimeout(id); waiting.current.clear(); lamp?.current?.removeAttribute('data-on'); };
-  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); onBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepNumber(METRO_KEY, v); };
-  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepNumber(METRO_KEY, v); };
+  // The foot shows the tempo, and telling it draws the whole reader: once the slider rests, not at each step under a finger (#reader-still).
+  useEffect(() => { const id = window.setTimeout(() => onBpm(bpm), FOOT_MS); return () => window.clearTimeout(id); }, [bpm, onBpm]);
+  // The sound goes with the click: left open, it keeps the device's audio running for as long as the part is.
+  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); void audio.current?.close().catch(() => {}); audio.current = null; };
   const run = (go: boolean) => {
     if (go) {
       audio.current ??= newAudio();
@@ -219,7 +224,7 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
     const hide = () => { if (document.hidden) { hush(); setOn(false); onRunning(false); } };
     document.addEventListener('visibilitychange', hide);
     // Closed, or taken away by concert mode: no click, and no frame left lit.
-    return () => { document.removeEventListener('visibilitychange', hide); hush(); void audio.current?.close().catch(() => {}); audio.current = null; };
+    return () => { document.removeEventListener('visibilitychange', hide); hush(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!shown) return null;

@@ -44,6 +44,8 @@ server and the rules; no screen yet.
   let the rules deploy, and only then a site that can upload.
 - The privacy page must say what is kept before players get a screen that
   adds one (#player-privacy).
+- **Listen only while the list is on screen** (#reader-still): call `watchRecordings` in the list itself, not in the
+  reader. Every answer is a new array, so rows held in the reader's state draw the whole reader each time.
 
 Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 `aiso-after-concert.mjs --selfcheck`; proved in
