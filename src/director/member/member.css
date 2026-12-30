@@ -1007,9 +1007,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-failed > p { margin: 0 0 16px; line-height: 1.4; }
 .dir-part-reader-failed > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .dir-part-reader-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
-/* Marking: there is no foot (#reader-toolbar; Grant, 2026-12-30: "There shouldn't be any space down there"). Its box is
-   gone and the page has the room; the tools in it float over the page. On screen only, or paper would print them. */
-@media screen { .dir-part-reader[data-draw] .dir-part-reader-foot { display: contents; color: var(--rd-ink); } }
+/* Marking, there is no foot (#reader-toolbar; Grant, 2026-12-30: "There shouldn't be any space down there"). The kit holds
+   the tools and their panels and has no box, so the page has all the room; each of them floats over it. */
+.dir-part-reader-kit { display: contents; color: var(--rd-ink); }
 .dir-part-reader-foot > .dir-part-reader-zoom { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 .dir-part-reader-foot > button:disabled, .dir-part-reader-tools > button:disabled { opacity: 0.35; cursor: default; }
 .dir-part-reader-foot { flex-wrap: wrap; }
@@ -1098,19 +1098,19 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The part of the screen clear of the notch and the home bar, measured by PartReader and never seen. */
 .dir-part-reader-safe { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); visibility: hidden; pointer-events: none; }
 /* The tools' panels (Color, the stamps, Select's actions, the grip's menu) open from them on the side with more room
-   (barRoom), hung from the point set on the foot and never larger than the room there. Out of sight while the tools move. */
-.dir-part-reader-foot[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }
-.dir-part-reader-foot[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
-.dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
-.dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
-.dir-part-reader-foot[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
-.dir-part-reader-foot[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
-.dir-part-reader-foot[data-bar-open="right"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateY(-50%); }
-.dir-part-reader-foot[data-bar-open="left"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-100%, -50%); }
+   (barRoom), hung from the point set on the kit and never larger than the room there. Out of sight while the tools move. */
+.dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
+.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
+.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
+.dir-part-reader-kit[data-bar-open="right"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateY(-50%); }
+.dir-part-reader-kit[data-bar-open="left"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-100%, -50%); }
 /* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
    them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it. */
 @media (max-height: 500px) {
-  .dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
 }
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
 @media (max-width: 340px) {
@@ -1280,7 +1280,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
   .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
   .dir-part-reader { position: static; }
-  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
+  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > :is(.dir-part-reader-foot, .dir-part-reader-kit), .dir-part-reader button { display: none; }
   /* A score to study (#study-scores) is never on paper: the browser's own Print prints a blank page. */
   .dir-part-reader[data-view-only] { display: none; }
   /* ...nor the score beside a part: Print puts the part on paper, and the part alone. */

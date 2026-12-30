@@ -1206,7 +1206,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /words=\{bookWords\(\{ scores: conducted\.has\(concert\.id\) \}\)\}/.test(app),
     'the guard and the conductor\'s page mark the same calls, and a conducted concert\'s book is a score book');
 }
-check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
+check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > :is\(\.dir-part-reader-foot, \.dir-part-reader-kit\), \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot, and the marking tools with their panels (some hold a canvas), never print');
 // Every sheet tile carries its width as well as its flex-basis (#iphone-bookmark-sheet): iPhone's WebKit sizes a sheet from the tiles' width, so with flex-basis alone the Add tile was clipped.
 check(/\.dir-part-reader-opts > button \{(?=[^}]*[;{ ]flex: 0 0 88px;)(?=[^}]*[;{ ]width: 88px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css) && /\.dir-part-reader-colors > button, \.dir-part-reader-custom \{(?=[^}]*[;{ ]flex: 0 0 56px;)(?=[^}]*[;{ ]width: 56px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css),
   'a sheet tile has its width, not only its flex-basis: WebKit clips a sheet that is sized from content alone');
@@ -1803,10 +1803,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
     check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
-    const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
+    const footAt = reader.indexOf('<div ref={kitRef} className="dir-part-reader-kit">');
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
-      'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
+      'what the reader says and the page it is on are read out from outside the foot and the marking tools, so hiding the bars does not silence them');
     check(/const pageSaid = `\$\{page - pFirst \+ 1\}\$\{lastOn > page \? `–\$\{lastOn - pFirst \+ 1\}` : ''\}\$\{halfOn \? '½' : ''\}`;/.test(reader) && /aria-label=\{`\$\{pageSaid\} \/ \$\{pCount\}\. Go to a page`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
     check(/\{!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)

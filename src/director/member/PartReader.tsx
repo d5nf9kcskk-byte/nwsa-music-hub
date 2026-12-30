@@ -599,16 +599,16 @@ function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number
   const r = el.getBoundingClientRect();
   return { area, size: { w: r.width, h: r.height } };
 }
-/** Puts the marking tools where their spot says, and sets on the foot the room their panels open into (barRoom). Written
- *  straight onto the page. No tools on screen: the foot is the reading one again. */
-function placeTools(el: HTMLElement | null, foot: HTMLElement | null, spot: BarSpot): { x: number; y: number } | null {
+/** Puts the marking tools where their spot says, and sets on the kit the room their panels open into (barRoom). Written
+ *  straight onto the page. */
+function placeTools(el: HTMLElement | null, kit: HTMLElement | null, spot: BarSpot): { x: number; y: number } | null {
   const got = toolsRoom(el);
-  if (!el || !foot || !got) { foot?.removeAttribute('data-bar-open'); return null; }
+  if (!el || !kit || !got) return null;
   const p = barAt(spot, got.area, got.size), room = barRoom(spot.up, p, got.size, got.area);
   el.style.left = `${p.x}px`;
   el.style.top = `${p.y}px`;
-  foot.setAttribute('data-bar-open', room.open);
-  for (const k of ['x', 'y', 'w', 'h'] as const) foot.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
+  kit.setAttribute('data-bar-open', room.open);
+  for (const k of ['x', 'y', 'w', 'h'] as const) kit.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
   return p;
 }
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
@@ -857,7 +857,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Where the marking tools sit (#reader-toolbar): always floating over the page, kept on this device. A drag moves them by
   // hand (their transform), and only where they come to rest is rendered.
   const [bar, setBar] = useState<BarSpot>(() => { try { return barSpotOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return barSpotOf(null); } });
-  const barRef = useRef<HTMLSpanElement>(null), footRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null), kitRef = useRef<HTMLDivElement>(null);
   const barNow = useRef(bar);
   /** The one pointer moving the tools: where it went down, where the tools were then (`ox`,`oy`) and rest (`hx`,`hy`), the
    *  room they have, where they are now (`at`), and its last tenth of a second. */
@@ -867,7 +867,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The slide home of tools that were thrown (#reader-throw), while it runs. They rest where it ends from its first moment. */
   const barGlide = useRef<Animation | null>(null);
   /** The tools' panels are out of sight while the tools move. */
-  const barMoving = useCallback((on: boolean) => { footRef.current?.toggleAttribute('data-bar-moving', on); }, []);
+  const barMoving = useCallback((on: boolean) => { kitRef.current?.toggleAttribute('data-bar-moving', on); }, []);
   const stopGlide = useCallback(() => { const g = barGlide.current; barGlide.current = null; g?.cancel(); barMoving(false); }, [barMoving]);
   /** The tools put somewhere new: shown, kept, and said. */
   const putBar = (s: BarSpot) => {
@@ -876,7 +876,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setBar(s);
     try { localStorage.setItem(BAR_KEY, JSON.stringify(barKept(s))); } catch { /* private mode */ }
     setSaid(barSaid(s));
-    return placeTools(barRef.current, footRef.current, s);
+    return placeTools(barRef.current, kitRef.current, s);
   };
   /** A choice in the grip's menu: made with a keyboard (no pointer: detail 0) the focus goes back to the grip; never after
    *  a tap, or a pedal's arrows would move the tools instead of turning the page (the Shapes picker's rule). */
@@ -925,7 +925,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!d || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     barDrag.current = null;
-    if (!d.moved) { placeTools(el, footRef.current, barNow.current); return; } // a tap: its click opens the menu
+    if (!d.moved) { placeTools(el, kitRef.current, barNow.current); return; } // a tap: its click opens the menu
     barDragged.current = true;
     if (!el) return;
     if (e.type === 'pointerup') d.trail.add(e);
@@ -3038,11 +3038,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // page's stage, the tools or the window change size (a turned device, Split View), so a place that no longer fits
   // comes back on screen. Never while a pointer is moving them; a slide under way is ended, and they are already home.
   const barOn = draw && !concert && pages > 0;
-  useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, footRef.current, barNow.current); }, [barOn, bar]);
+  useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, kitRef.current, barNow.current); }, [barOn, bar]);
   useEffect(() => {
     const el = barRef.current, stage = el?.closest('.dir-part-reader')?.querySelector('.dir-part-reader-stage');
     if (!barOn || !el || !stage) return;
-    const again = () => { if (barDrag.current) return; stopGlide(); placeTools(barRef.current, footRef.current, barNow.current); };
+    const again = () => { if (barDrag.current) return; stopGlide(); placeTools(barRef.current, kitRef.current, barNow.current); };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
     sizes.observe(stage);
@@ -3540,13 +3540,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
         <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
       )}
-      <div ref={footRef} className="dir-part-reader-foot">
-        {!pages ? ' ' : concert ? (
-          <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
-            {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
-          </span>
-        ) : draw ? (<>
-          {/* The page arrows are in the writing bar at the top (#reader-writing-bar). */}
+      {/* Marking, there is no foot (#reader-toolbar): the tools and their panels are the kit, a holder with no box of its own,
+          and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along. */}
+      {draw && !concert ? (
+        <div ref={kitRef} className="dir-part-reader-kit">{pages > 0 && (<>
           {/* The stamps (#reader-stamp-tray): a page each for the musician's groups, the last used and the starred, floating over
               the foot of the page so opening it moves nothing. Tap one (a pick shuts the tray, so the next touch puts it down) or
               drag it on. Its foot sizes the stamp in hand (each keeps its own size), or the stamp chosen on the page. */}
@@ -3794,7 +3791,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
-        </>) : (<>
+        </>)}</div>
+      ) : (
+      <div className="dir-part-reader-foot">
+        {!pages ? ' ' : concert ? (
+          <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
+            {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
+          </span>
+        ) : (<>
           {/* Reading, Newzik's foot (#reader-newzik): at the left the piece before and after, the setlist and help; the page
               number at the right. Icons only; each says its name in its label and tooltip. */}
           <span className="dir-part-reader-footleft">
@@ -3817,6 +3821,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
         </>)}
       </div>
+      )}
     </div>
   );
 }
