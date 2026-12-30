@@ -1129,9 +1129,9 @@ check(/const keptPens = \(\): SavedPen\[\] => keptJson<unknown\[\]>\(PENS_KEY, \
   check(buttons.length === 7 && buttons.every(b => /className="dir-part-reader-word">[A-Z][a-z]+</.test(b)),
     'every action on the Select bar is an icon with a word (Color, Opacity, Copy, Cut, Paste, Duplicate, Delete)');
 }
-check(/@media \(max-width: 479px\) \{[^@]*\.dir-part-reader-tools \{ flex-wrap: nowrap;[^}]*overflow-x: auto;/.test(css)
-  && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools \{ gap: 0; \}/.test(css),
-  'on a phone the tool strip is one row (it scrolls sideways if it must); at 375 wide all nine tools fit');
+check(/\.dir-part-reader-tools \{[^}]*display: inline-flex;[^}]*overflow: auto;/.test(css) && !/\.dir-part-reader-tools \{[^}]*flex-wrap: wrap/.test(css) && /\.dir-part-reader-tools > button \{ flex: none; \}/.test(css)
+  && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools > button:has\(> small\) \{ min-width: 36px; \}/.test(css),
+  'the tools are one row; wider than a phone, it scrolls sideways');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
   'the stamps\' sizes, the starred and the last used are kept on this device');

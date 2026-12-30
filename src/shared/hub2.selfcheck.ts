@@ -468,14 +468,18 @@ let ambientLoops = 0;
     assert.match(reader, /if \(isTurn && !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) \{/, 'PartReader.tsx: the turn slide must skip concert mode, reduced motion and Settings → Page turn → Animation off');
     assert.match(reader, /canvas\.animate\(\[\{ transform: `translateX\(\$\{dx\}px\)`, opacity: 0\.55 \}, \{ transform: 'none', opacity: 1 \}\], \{ duration: TURN_MS/, 'PartReader.tsx: the turn slide is transform and opacity on the page canvas only');
     assert.equal((reader.match(/\.animate\(/g) ?? []).length, 1, 'PartReader.tsx: the turn slide is its one animation');
+    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts', 'PartReader.tsx'].sort(), 'the dissolve, the liquid tap and the reader turn are the only Web Animations in src/');
     // And the slide of a thing thrown across the reader (#reader-throw; Grant, 2026-12-30: "if I throw it... it needs to keep
-    // going in that direction... in a very Apple way"): the marking tools. One spring, transform only, nothing for reduced
-    // motion. Only the reader (personnel orgs) uses it.
+    // going in that direction... in a very Apple way"): one transition, of the transform alone, in the reader's one motion
+    // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.
+    const motion = strip(read('../director/member/readerMotion.css'));
+    assert.deepEqual([...motion.matchAll(/(?<![\w-])((?:animation|transition)(?:-[a-z-]+)?)\s*:\s*([\w-]+)/g)].map(m => `${m[1]}: ${m[2]}`),
+      ['transition: transform', 'transition-timing-function: linear', 'transition: none'], 'readerMotion.css: the slide is one transition of the transform, and nothing else moves');
+    assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: one transition is all of it');
+    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\] \{ transition: none; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
+    assert.match(read('../director/member/PartReader.tsx'), /import '\.\/readerMotion\.css';/, 'PartReader.tsx loads its own motion sheet');
     const slide = strip(read('../director/member/glide.ts'));
-    assert.match(slide, /if \(dist < 1 \|\| window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return null;/, 'glide.ts: must do nothing for reduced motion');
-    assert.match(slide, /return el\.animate\(steps\.map\(k => \(\{ transform: `translate\(\$\{from\.x \* k\}px, \$\{from\.y \* k\}px\)` \}\)\), \{ duration:/, 'glide.ts: the slide is the transform only');
-    assert.ok((slide.match(/\.animate\(/g) ?? []).length === 1 && !/^\s*import /m.test(slide), 'glide.ts: one animation, and no imports');
-    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts', 'PartReader.tsx', 'glide.ts'].sort(), 'the dissolve, the liquid tap, the reader turn and the throw are the only Web Animations in src/');
+    assert.ok(/el\.setAttribute\('data-glide', ''\);\s*el\.style\.transform = '';/.test(slide) && !/^\s*import /m.test(slide) && !/setTimeout|requestAnimationFrame/.test(slide), 'glide.ts: turns that transition on, with no clock of its own and no imports');
   }
   const mover = scripts.find(([n]) => n === MOVER)?.[1];
   assert.ok(mover, `${MOVER} must exist: it is the page dissolve`);

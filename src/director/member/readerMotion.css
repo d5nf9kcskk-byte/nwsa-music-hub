@@ -1,0 +1,12 @@
+/* The reader's motion, all of it (#reader-throw). member.css moves nothing, and hub2.selfcheck.ts pins both.
+
+   A thing thrown across the page (glide.ts sets data-glide while it slides). Measured frame by frame from Newzik's own
+   toolbar, five throws of 183 to 1,215 points, twice over: about a third of a second whatever the distance, half way in
+   0.064 s, nine tenths in 0.148 s, from rest, with no bounce (a critically damped spring, 26.2 a second). The first line
+   is for a browser without linear(). */
+[data-glide] {
+  transition: transform 350ms cubic-bezier(.28, .45, .04, 1);
+  transition-timing-function: linear(0 0%, .032 3%, .106 6%, .234 10%, .368 14%, .492 18%, .623 23%, .727 28%, .819 34%, .882 40%, .935 48%, .970 58%, .989 70%, .997 85%, 1 100%);
+}
+/* Reduced motion: the same resting place, with no travel. */
+@media (prefers-reduced-motion: reduce) { [data-glide] { transition: none; } }

@@ -834,21 +834,17 @@ export const penRate = (t: PenTally): { points: number; events: number; paintMs:
 // ── Where the marking tools sit (#reader-toolbar, Newzik's draggable toolbar) ──
 /** A box on the screen, in CSS pixels. */
 export interface ScreenBox { x: number; y: number; w: number; h: number }
-/** Where the marking tools float over the page: `fx`,`fy` are how far along the free room they sit (0 is against the left or
- *  top edge, 1 the right or bottom), so tools on an edge stay on it when the device turns. `up`: standing, one tool under
- *  another. */
-export type BarSpot = { up?: true; fx: number; fy: number };
-/** Where they start: along the bottom of the page, in the middle. */
-export const BAR_START: BarSpot = { fx: 0.5, fy: 1 };
+// They go up and down only, in the middle across. Their place is one number, how far down the free room they sit: 0 is
+// against the top edge, 1 the bottom, so tools on an edge stay on it when the device turns.
+/** Where they start: along the bottom of the page. */
+export const BAR_START = 1;
 /** The shape the place is kept in on the device. A kept place of any other version is read as BAR_START. */
 export const BAR_VERSION = 2;
 /** The tools stay this far inside the page area. */
 export const BAR_EDGE = 4;
-/** Tools let go while moving fast enough to carry on this far (#reader-throw) are thrown: they go all the way to the edge.
- *  About 240 points a second; slower than that they stay where they were let go. */
-export const BAR_THROW = 120;
-/** A throw this close to straight up, down or sideways (about 20 degrees) goes straight. */
-const BAR_STRAIGHT = 0.36;
+/** Tools let go moving at least this fast, in points a second, are thrown (#reader-throw): they go all the way to the edge
+ *  they were headed for. Slower, they stay where they were let go. (Newzik throws at 1,440 and not at 120.) */
+export const BAR_THROW = 500;
 /** A press on the grip moves the tools only once it has gone this far; less is a tap, which opens the grip's menu. */
 export const BAR_LIFT = 6;
 /** A panel opens this far from the tools. */
@@ -862,56 +858,35 @@ export function barArea(stage: ScreenBox, safe: ScreenBox): ScreenBox {
   const r = Math.min(stage.x + stage.w, safe.x + safe.w) - BAR_EDGE, b = Math.min(stage.y + stage.h, safe.y + safe.h) - BAR_EDGE;
   return { x, y, w: Math.max(0, r - x), h: Math.max(0, b - y) };
 }
-/** One axis: `at` held so all of `size` is inside `lo`..`lo + len`. Too big to fit, it starts at `lo` and scrolls. */
-const keepIn = (at: number, lo: number, len: number, size: number) => (size >= len ? lo : Math.min(Math.max(at, lo), lo + len - size));
-/** Tools whose top left corner is put at `x`,`y`: that corner, moved so they are wholly inside the area. */
-export const barKeep = (x: number, y: number, size: { w: number; h: number }, area: ScreenBox) =>
-  ({ x: keepIn(x, area.x, area.w, size.w), y: keepIn(y, area.y, area.h, size.h) });
-/** Where the tools sit for a spot: their top left corner, always wholly inside the area. */
-export const barAt = (spot: BarSpot, area: ScreenBox, size: { w: number; h: number }) =>
-  ({ x: area.x + spot.fx * Math.max(0, area.w - size.w), y: area.y + spot.fy * Math.max(0, area.h - size.h) });
-/** The spot of tools whose top left corner is at `x`,`y`. With no room to move along an axis, the middle of it. */
-export function barFloat(x: number, y: number, size: { w: number; h: number }, area: ScreenBox, up?: true): BarSpot {
-  const part = (v: number, lo: number, free: number) => (free > 0 ? Math.round(Math.min(1, Math.max(0, (v - lo) / free)) * 1e4) / 1e4 : 0.5);
-  return { ...(up ? { up } : {}), fx: part(x, area.x, area.w - size.w), fy: part(y, area.y, area.h - size.h) };
+/** Tools whose top is put at `y`, held wholly inside the area. Too tall to fit, they start at its top and scroll. */
+export const barKeep = (y: number, size: { h: number }, area: ScreenBox) => Math.min(Math.max(y, area.y), area.y + Math.max(0, area.h - size.h));
+/** Where the tools sit for a place: their top left corner, in the middle across and wholly inside the area. */
+export const barAt = (at: number, area: ScreenBox, size: { w: number; h: number }) =>
+  ({ x: area.x + Math.max(0, area.w - size.w) / 2, y: area.y + at * Math.max(0, area.h - size.h) });
+/** The place of tools whose top is at `y`. With no room to move, where they start. */
+export function barPlace(y: number, size: { h: number }, area: ScreenBox): number {
+  const free = area.h - size.h;
+  return free > 0 ? Math.round(Math.min(1, Math.max(0, (y - area.y) / free)) * 1e4) / 1e4 : BAR_START;
 }
-/** Where tools let go at `at` come to rest: their top left corner. `carry` is how far their speed would take them (project,
- *  glide.ts). Thrown, they carry on in their own direction all the way to the edge they were thrown at, never past any
- *  edge; else they stay. A direction with no room to move in is not one: on a phone they go up and down only. */
-export function barLand(at: { x: number; y: number }, carry: { x: number; y: number }, size: { w: number; h: number }, area: ScreenBox): { x: number; y: number } {
-  let x = area.w - size.w >= BAR_STEP ? carry.x : 0, y = area.h - size.h >= BAR_STEP ? carry.y : 0;
-  if (Math.abs(x) < BAR_STRAIGHT * Math.abs(y)) x = 0;
-  if (Math.abs(y) < BAR_STRAIGHT * Math.abs(x)) y = 0;
-  const far = Math.max(Math.abs(x), Math.abs(y));
-  if (far < BAR_THROW) return barKeep(at.x, at.y, size, area);
-  const room = Math.abs(y) >= Math.abs(x) ? (y > 0 ? area.y + area.h - size.h - at.y : at.y - area.y) : x > 0 ? area.x + area.w - size.w - at.x : at.x - area.x;
-  return barKeep(at.x + (x / far) * room, at.y + (y / far) * room, size, area);
-}
-/** The edge tools at a spot rest against, in a word; '' in the middle of the page. Standing tools say their side first. */
-export function barEdge(s: BarSpot): 'top' | 'bottom' | 'left' | 'right' | '' {
-  const across = s.fx === 0 ? 'left' : s.fx === 1 ? 'right' : '', down = s.fy === 0 ? 'top' : s.fy === 1 ? 'bottom' : '';
-  return s.up ? across || down : down || across;
-}
+/** Where tools let go with their top at `y` come to rest: `speed` is the finger's or the Pencil's, down the page, in points a
+ *  second. Thrown, they carry on to the edge they were headed for; else they stay. */
+export const barLand = (y: number, speed: number, size: { h: number }, area: ScreenBox): number =>
+  barKeep(Math.abs(speed) < BAR_THROW ? y : speed > 0 ? Infinity : -Infinity, size, area);
+/** The edge tools at a place rest against, in a word; '' anywhere between. */
+export const barEdge = (at: number): 'top' | 'bottom' | '' => (at === 0 ? 'top' : at === 1 ? 'bottom' : '');
 /** A kept place read back: BAR_START for anything this version did not write (an older one could be docked in the bar under
- *  the page, which is gone). Shares off the area are held to its edge. */
-export function barSpotOf(v: unknown): BarSpot {
+ *  the page, or down a side; both are gone). */
+export function barPlaceOf(v: unknown): number {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  if (o.v !== BAR_VERSION || typeof o.fx !== 'number' || typeof o.fy !== 'number' || !Number.isFinite(o.fx) || !Number.isFinite(o.fy)) return BAR_START;
-  return { ...(o.up === true ? { up: true as const } : {}), fx: Math.min(1, Math.max(0, o.fx)), fy: Math.min(1, Math.max(0, o.fy)) };
+  return o.v === BAR_VERSION && typeof o.at === 'number' && Number.isFinite(o.at) ? Math.min(1, Math.max(0, o.at)) : BAR_START;
 }
-/** What is kept on the device for a spot. */
-export const barKept = (spot: BarSpot) => ({ v: BAR_VERSION, ...spot });
-/** The room a panel (Color, the stamps, Select's actions, the grip's menu) opens into: beside standing tools, above or
- *  below others, on whichever side has more room. `x`,`y` is the point the panel hangs from: the middle of the room's edge
- *  by the tools. */
-export function barRoom(up: boolean | undefined, at: { x: number; y: number }, size: { w: number; h: number }, area: ScreenBox): { open: 'up' | 'down' | 'left' | 'right'; x: number; y: number; w: number; h: number } {
-  const above = at.y - BAR_GAP - area.y, below = area.y + area.h - (at.y + size.h + BAR_GAP);
-  const before = at.x - BAR_GAP - area.x, after = area.x + area.w - (at.x + size.w + BAR_GAP);
-  const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
-  if (up && after >= before) return { open: 'right', x: at.x + size.w + BAR_GAP, y: cy, w: Math.max(0, after), h: area.h };
-  if (up) return { open: 'left', x: at.x - BAR_GAP, y: cy, w: Math.max(0, before), h: area.h };
-  if (below > above) return { open: 'down', x: cx, y: at.y + size.h + BAR_GAP, w: area.w, h: Math.max(0, below) };
-  return { open: 'up', x: cx, y: at.y - BAR_GAP, w: area.w, h: Math.max(0, above) };
+/** What is kept on the device for a place. */
+export const barKept = (at: number) => ({ v: BAR_VERSION, at });
+/** The room a panel (Color, the stamps, Select's actions, the grip's menu) opens into: above the tools or below them,
+ *  whichever has more. `x`,`y` is the point the panel hangs from: the middle of the room's edge by the tools. */
+export function barRoom(y: number, size: { h: number }, area: ScreenBox): { open: 'up' | 'down'; x: number; y: number; w: number; h: number } {
+  const above = y - BAR_GAP - area.y, below = area.y + area.h - (y + size.h + BAR_GAP), x = area.x + area.w / 2;
+  return below > above ? { open: 'down', x, y: y + size.h + BAR_GAP, w: area.w, h: Math.max(0, below) } : { open: 'up', x, y: y - BAR_GAP, w: area.w, h: Math.max(0, above) };
 }
 
 /** The marks were made on another copy of this part (it was replaced since). Unknown hashes never say so. */

@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayout
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
+  GripVertical, ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -11,7 +11,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barFloat, barKeep, barKept, barLand, barRoom, barSpotOf, BAR_START, type BarSpot, type ScreenBox,
+  BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
@@ -27,7 +27,8 @@ import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
-import { trail, project, glide } from './glide';
+import { glide, stopGlide, trail } from './glide';
+import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
@@ -586,7 +587,7 @@ function Row({ Icon, word, sw, go, tick, open, off, onClick }: { Icon?: typeof P
 const BAR_KEY = 'hub.partReader.bar';
 /** The least room the tools are given: one 44px button and the strip's edges. */
 const BAR_MIN = 48;
-const barSaid = (s: BarSpot) => { const edge = barEdge(s); return edge ? `Marking tools at the ${edge}.` : 'Marking tools moved.'; };
+const barSaid = (at: number) => { const edge = barEdge(at); return edge ? `Marking tools at the ${edge}.` : 'Marking tools moved.'; };
 /** The room the marking tools have and their size in it: the page's stage within the screen's safe area. Never smaller than
  *  one button, so the grip stays on screen however small the stage gets. */
 function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number; h: number } } | null {
@@ -599,17 +600,17 @@ function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number
   const r = el.getBoundingClientRect();
   return { area, size: { w: r.width, h: r.height } };
 }
-/** Puts the marking tools where their spot says, and sets on the kit the room their panels open into (barRoom). Written
- *  straight onto the page. */
-function placeTools(el: HTMLElement | null, kit: HTMLElement | null, spot: BarSpot): { x: number; y: number } | null {
+/** Puts the marking tools at their place, and sets on the kit the room their panels open into (barRoom). Written straight
+ *  onto the page. Answers where their top is, and the room. */
+function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number) {
   const got = toolsRoom(el);
   if (!el || !kit || !got) return null;
-  const p = barAt(spot, got.area, got.size), room = barRoom(spot.up, p, got.size, got.area);
+  const p = barAt(at, got.area, got.size), room = barRoom(p.y, got.size, got.area);
   el.style.left = `${p.x}px`;
   el.style.top = `${p.y}px`;
   kit.setAttribute('data-bar-open', room.open);
   for (const k of ['x', 'y', 'w', 'h'] as const) kit.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
-  return p;
+  return { home: p.y, ...got };
 }
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
 const PACE_KEY = 'hub.partReader.pace';
@@ -854,33 +855,39 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const openSheet = (s: Sheet, el: HTMLButtonElement) => { if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
-  // Where the marking tools sit (#reader-toolbar): always floating over the page, kept on this device. A drag moves them by
-  // hand (their transform), and only where they come to rest is rendered.
-  const [bar, setBar] = useState<BarSpot>(() => { try { return barSpotOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return barSpotOf(null); } });
+  // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
+  // this device. A drag moves them by hand (their transform), and only where they come to rest is rendered.
+  const [bar, setBar] = useState(() => { try { return barPlaceOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return BAR_START; } });
   const barRef = useRef<HTMLSpanElement>(null), kitRef = useRef<HTMLDivElement>(null);
   const barNow = useRef(bar);
-  /** The one pointer moving the tools: where it went down, where the tools were then (`ox`,`oy`) and rest (`hx`,`hy`), the
-   *  room they have, where they are now (`at`), and its last tenth of a second. */
-  const barDrag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; hx: number; hy: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; at: { x: number; y: number }; trail: ReturnType<typeof trail> } | null>(null);
+  /** The one pointer moving the tools: where it went down (`sy`) and is (`y`), where the tools' top was then (`oy`), is now
+   *  (`at`) and rests (`home`), the room they have, and the pointer's last tenth of a second. */
+  const barDrag = useRef<{ id: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
   /** The last press on the grip moved the tools, so the click it ends in opens no menu. */
   const barDragged = useRef(false);
-  /** The slide home of tools that were thrown (#reader-throw), while it runs. They rest where it ends from its first moment. */
-  const barGlide = useRef<Animation | null>(null);
   /** The tools' panels are out of sight while the tools move. */
   const barMoving = useCallback((on: boolean) => { kitRef.current?.toggleAttribute('data-bar-moving', on); }, []);
-  const stopGlide = useCallback(() => { const g = barGlide.current; barGlide.current = null; g?.cancel(); barMoving(false); }, [barMoving]);
+  /** A slide under way (#reader-throw) is over: the tools are where it ends. They rest there from its first moment. */
+  const barStill = useCallback(() => { stopGlide(barRef.current); barMoving(false); }, [barMoving]);
   /** The tools put somewhere new: shown, kept, and said. */
-  const putBar = (s: BarSpot) => {
-    stopGlide();
-    barNow.current = s;
-    setBar(s);
-    try { localStorage.setItem(BAR_KEY, JSON.stringify(barKept(s))); } catch { /* private mode */ }
-    setSaid(barSaid(s));
-    return placeTools(barRef.current, kitRef.current, s);
+  const putBar = (at: number) => {
+    barStill();
+    barNow.current = at;
+    setBar(at);
+    try { localStorage.setItem(BAR_KEY, JSON.stringify(barKept(at))); } catch { /* private mode */ }
+    setSaid(barSaid(at));
+    return placeTools(barRef.current, kitRef.current, at);
   };
   /** A choice in the grip's menu: made with a keyboard (no pointer: detail 0) the focus goes back to the grip; never after
    *  a tap, or a pedal's arrows would move the tools instead of turning the page (the Shapes picker's rule). */
-  const barPick = (e: React.MouseEvent, s: BarSpot) => { putBar(s); if (e.detail === 0) closeSheet(); else setSheet(null); };
+  const barPick = (e: React.MouseEvent, at: number) => { putBar(at); if (e.detail === 0) closeSheet(); else setSheet(null); };
+  /** The tools under the pointer that holds them, up and down only, as near it as the room lets them be. */
+  const barFollow = useCallback(() => {
+    const d = barDrag.current;
+    if (!d || !barRef.current) return;
+    d.at = barKeep(d.oy + d.y - d.sy, d.size, d.area);
+    barRef.current.style.transform = `translateY(${d.at - d.home}px)`;
+  }, []);
   const gripDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     // The grip never takes the focus from a pointer (no mouse events follow): a button left focused takes a pedal's
     // arrows, and the page would not turn.
@@ -894,29 +901,27 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     barDragged.current = false;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended.
-    const caught = !!barGlide.current, r = el.getBoundingClientRect();
-    stopGlide();
-    el.style.transform = '';
-    const got = toolsRoom(el), home = el.getBoundingClientRect();
+    const caught = el.hasAttribute('data-glide'), oy = el.getBoundingClientRect().top;
+    barStill();
+    const got = placeTools(el, kitRef.current, barNow.current);
     if (!got) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const d = barDrag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, hx: home.left, hy: home.top, ...got, moved: caught, at: { x: r.left, y: r.top }, trail: trail() };
+    const d = barDrag.current = { id: e.pointerId, sy: e.clientY, y: e.clientY, oy, at: oy, ...got, moved: caught, trail: trail() };
     d.trail.add(e);
-    if (caught) { barMoving(true); el.style.transform = `translate(${d.ox - d.hx}px, ${d.oy - d.hy}px)`; }
+    if (caught) { barMoving(true); barFollow(); }
   };
   const gripMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const d = barDrag.current;
-    if (!d || d.id !== e.pointerId || !barRef.current) return;
+    if (!d || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    d.y = e.clientY;
     d.trail.add(e);
     if (!d.moved) {
-      if (Math.hypot(dx, dy) < BAR_LIFT) return;
+      if (Math.abs(d.y - d.sy) < BAR_LIFT) return;
       d.moved = true;
       barMoving(true);
     }
-    d.at = barKeep(d.ox + dx, d.oy + dy, d.size, d.area);
-    barRef.current.style.transform = `translate(${d.at.x - d.hx}px, ${d.at.y - d.hy}px)`;
+    barFollow();
   };
   /** Let go: the tools stay there, or, thrown, carry on to the edge (barLand). A finger that slides off the screen, or one
    *  the system takes, has let go too (a lift says where; a cancel may not, so its place is not read). */
@@ -925,34 +930,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!d || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     barDrag.current = null;
-    if (!d.moved) { placeTools(el, kitRef.current, barNow.current); return; } // a tap: its click opens the menu
+    if (!d.moved) return; // a tap: its click opens the menu
     barDragged.current = true;
-    if (!el) return;
     if (e.type === 'pointerup') d.trail.add(e);
-    el.style.transform = '';
-    // Measured again: the device may have turned under the finger.
-    const got = toolsRoom(el), v = d.trail.speed(e.timeStamp);
-    if (!got) return;
-    const from = barKeep(d.at.x, d.at.y, got.size, got.area), land = barLand(from, project(v), got.size, got.area);
-    const rest = putBar(barFloat(land.x, land.y, got.size, got.area, barNow.current.up));
-    const g = rest && glide(el, { x: from.x - rest.x, y: from.y - rest.y }, v);
-    if (!g) return;
-    barGlide.current = g;
-    barMoving(true);
-    g.onfinish = () => { if (barGlide.current === g) stopGlide(); };
+    const rest = putBar(barPlace(barLand(d.at, d.trail.speed(e.timeStamp).y, d.size, d.area), d.size, d.area));
+    if (el && rest && glide(el, 0, d.at - rest.home)) barMoving(true);
   };
   const gripKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number] | undefined>)[e.key];
+    const by = ({ ArrowUp: -1, ArrowDown: 1 } as Record<string, number | undefined>)[e.key];
     if (!by || e.metaKey || e.ctrlKey || e.altKey) return;
-    // On the grip the arrows move the tools, never the page: the reader's own keys (on the window) are not told.
+    // On the grip up and down move the tools, never the page: the reader's own keys (on the window) are not told.
     e.preventDefault();
     e.stopPropagation();
     if (barDrag.current) return;
-    stopGlide();
-    const got = toolsRoom(barRef.current), step = BAR_STEP * (e.shiftKey ? 4 : 1);
-    if (!got) return;
-    const p = barAt(barNow.current, got.area, got.size);
-    putBar(barFloat(p.x + by[0] * step, p.y + by[1] * step, got.size, got.area, barNow.current.up));
+    const got = placeTools(barRef.current, kitRef.current, barNow.current);
+    if (got) putBar(barPlace(got.home + by * BAR_STEP * (e.shiftKey ? 4 : 1), got.size, got.area));
   };
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
@@ -3034,15 +3026,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
-  // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
+  // The marking tools on screen (#reader-toolbar): put at their place when it changes, and again whenever the
   // page's stage, the tools or the window change size (a turned device, Split View), so a place that no longer fits
-  // comes back on screen. Never while a pointer is moving them; a slide under way is ended, and they are already home.
+  // comes back on screen. A slide under way is ended, and they are already home; a pointer moving them keeps them, in the
+  // room there is now.
   const barOn = draw && !concert && pages > 0;
   useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, kitRef.current, barNow.current); }, [barOn, bar]);
   useEffect(() => {
     const el = barRef.current, stage = el?.closest('.dir-part-reader')?.querySelector('.dir-part-reader-stage');
     if (!barOn || !el || !stage) return;
-    const again = () => { if (barDrag.current) return; stopGlide(); placeTools(barRef.current, kitRef.current, barNow.current); };
+    const again = () => {
+      if (!barDrag.current) barStill();
+      const got = placeTools(barRef.current, kitRef.current, barNow.current);
+      if (barDrag.current && got) { Object.assign(barDrag.current, got); if (barDrag.current.moved) barFollow(); }
+    };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
     sizes.observe(stage);
@@ -3056,9 +3053,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       window.removeEventListener('resize', again);
       screen.orientation?.removeEventListener('change', again);
       barDrag.current = null;
-      stopGlide();
+      barStill();
     };
-  }, [barOn, stopGlide]);
+  }, [barOn, barStill, barFollow]);
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
@@ -3740,28 +3737,25 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </>}
             </div>
           )}
-          {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. On a side they stand up. */}
+          {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. */}
           {sheet === 'bar' && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Move the marking tools">
               <div className="dir-part-reader-opts">
-                <Opt Icon={ArrowUpToLine} word="Top" tip="Along the top of the page" on={!bar.up && barEdge(bar) === 'top'} onClick={e => barPick(e, { fx: 0.5, fy: 0 })} />
-                <Opt Icon={ArrowDownToLine} word="Bottom" tip="Along the bottom of the page, where the tools start" on={!bar.up && barEdge(bar) === 'bottom'} onClick={e => barPick(e, BAR_START)} />
-                <Opt Icon={ArrowLeftToLine} word="Left" tip="Down the left side of the page" on={bar.up && barEdge(bar) === 'left'} onClick={e => barPick(e, { up: true, fx: 0, fy: 0.5 })} />
-                <Opt Icon={ArrowRightToLine} word="Right" tip="Down the right side of the page" on={bar.up && barEdge(bar) === 'right'} onClick={e => barPick(e, { up: true, fx: 1, fy: 0.5 })} />
+                <Opt Icon={ArrowUpToLine} word="Top" tip="Along the top of the page" on={barEdge(bar) === 'top'} onClick={e => barPick(e, 0)} />
+                <Opt Icon={ArrowDownToLine} word="Bottom" tip="Along the bottom of the page, where the tools start" on={barEdge(bar) === 'bottom'} onClick={e => barPick(e, BAR_START)} />
               </div>
             </div>
           )}
           <span className="dir-part-reader-safe" aria-hidden />
-          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" data-dock={bar.up ? 'up' : 'flat'}
-            aria-orientation={bar.up ? 'vertical' : undefined}>
-            {/* The grip (#reader-toolbar): drag the tools anywhere over the page, or throw them at an edge (#reader-throw).
-                A pen or a finger on it moves the tools only (it is outside the page, which draws and turns). A tap, Enter
-                or Space opens its menu; the arrow keys move the tools. */}
+          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" onTransitionEnd={e => { if (e.target === e.currentTarget) barStill(); }}>
+            {/* The grip (#reader-toolbar): drag the tools up or down the page, or throw them at the top or bottom
+                (#reader-throw). A pen or a finger on it moves the tools only (it is outside the page, which draws and
+                turns). A tap, Enter or Space opens its menu; the up and down keys move the tools. */}
             <button type="button" className="dir-part-reader-grip" aria-expanded={sheet === 'bar'} aria-label="Move the marking tools"
-              title="Move the tools: drag them anywhere, throw them to an edge, or tap for the edges. The arrow keys move them too."
+              title="Move the tools: drag them up or down, throw them to the top or bottom, or tap for a menu. The up and down keys move them too."
               onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp} onKeyDown={gripKey}
               onClick={e => { if (barDrag.current) return; if (e.detail > 0 && barDragged.current) { barDragged.current = false; return; } openSheet('bar', e.currentTarget); }}>
-              {bar.up ? <GripHorizontal size={20} aria-hidden /> : <GripVertical size={20} aria-hidden />}<small>Move</small>
+              <GripVertical size={20} aria-hidden /><small>Move</small>
             </button>
             {TOOLS.map(([id, label, Icon, word]) => (
               <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
