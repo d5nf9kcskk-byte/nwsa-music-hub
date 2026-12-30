@@ -185,6 +185,8 @@ export function detectPitch(buf: Float32Array, rate: number): number | null {
   const c = new Float32Array(max);
   let first = 0;
   for (let i = 0; i < max; i++) first += buf[i] * buf[i];
+  // Silence, then sound (a microphone waking up): only the transform's own rounding is left to compare.
+  if (first < power * 1e-10) return null;
   for (let lag = 0, m = 2 * first; lag < max; lag++) {
     c[lag] = m > 0 ? (2 * pr[lag]) / size / m : 0;
     m += buf[lag + max] * buf[lag + max] - buf[lag] * buf[lag];

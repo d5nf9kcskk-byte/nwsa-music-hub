@@ -107,13 +107,20 @@ check(typed('300') === '300 true' && typed('600') === '600 true' && typedNumber(
 check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) < 1e-3 && Math.abs(noteHz(69, 442) - 442) < 1e-9, 'a note number is its pitch');
 { const n = noteOf(writtenHz(466.16, 2)); check(n.name === 'C' && n.octave === 5 && Math.abs(n.cents) <= 1, 'a B♭ clarinet sounding B♭4 reads C5'); }
 
+{
+  const late = Float32Array.from({ length: 4096 }, (_, i) => (i < 2048 ? 0 : 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100)));
+  check(detectPitch(late, 44100) === null, 'silence, then a note, names nothing yet');
+}
+
 // ── #reader-still: a card open over the page leaves the thread the pen writes on alone ──
 {
   const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const tools = src('./ReaderTools.tsx'), piano = src('./ReaderPiano.tsx'), card = src('./RecorderCard.tsx');
-  check((tools.match(/onBpm\(/g) ?? []).length === 1 && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\)/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
-  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools), 'Stop closes the metronome\'s sound; the next start makes its own, inside the tap');
-  check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
+  check((tools.match(/onBpm\(/g) ?? []).length === 1 && Number(/const FOOT_MS = (\d+);/.exec(tools)?.[1]) >= 100
+    && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\); return \(\) => window\.clearTimeout\(id\); \}, \[bpm, onBpm\]/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
+  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools)
+    && /if \(document\.hidden\) \{ hush\(\); setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\); hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
+  check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /const put = [^\n]*show\(\); \};/.test(piano) && /was\.length === now\.length && was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
   check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
 }
 
