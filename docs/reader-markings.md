@@ -56,7 +56,8 @@ Nothing to save or cancel: every stroke is saved as it is made.
      device, so a finger always writes again on the next opening. There is
      no "Write with a finger" button any more.
 - **With an Apple Pencil.** The Pencil draws the moment it touches the page,
-  with the tool in hand, and opens nothing.
+  and when it lifts from that first line the marking tools are there
+  (#reader-pencil, below). It can be switched off.
 - **A finger turns the page only on a clean tap**, where a Pencil is used. A
   web page is told nothing about palms, so a hand that lands and rests must
   not read as a tap: the touch must be short (`TAP_MS`, 250 ms), nearly
@@ -802,7 +803,7 @@ does about it. Colours are #reader-colors (the same file).
   to jump to); Mark, Bookmarks, Score, Save, Print (Share on a phone) and More on the right
   (Save and Print came out of More on 2026-12-19, #reader-file-top). Undo and Send appear
   there when they have something to do (Undo once there is a mark to undo:
-  a Pencil writes without Mark). Concert mode shows the title and the lock
+  a Pencil writes in concert mode too). Concert mode shows the title and the lock
   and nothing else, as before.
 - **The writing bar.** While marking the whole bar is the writing bar, in the
   marking colour: "Marking" over the layer the pen is on (a button: it lists
@@ -896,13 +897,60 @@ The arithmetic is `barArea`, `barAt`, `barLand`, `barPlace`, `barRoom` and
 place straight onto the page, so a drag never renders the reader again.
 `markings.selfcheck.ts` pins both, and `hub2.selfcheck.ts` pins the slide.
 
+## The Pencil starts marking (#reader-pencil, 30 Dec 2026, Grant's request)
+
+Grant: "once someone puts the pencil on the screen and it starts marking, after
+they lift it up the first time, the marking bar should show up on the screen."
+
+- **On** (Settings, Annotations, "Pencil writes when it touches the page"; the
+  default). The first line is written as before. When the Pencil lifts, the line
+  is kept, then marking is on, exactly as if Mark had been tapped. Undo takes the
+  line back.
+- **Off.** Outside marking the Pencil never writes. It drags, swipes and taps to
+  turn, and taps twice to zoom, as a finger does; the hand that holds it does
+  nothing meanwhile. While marking it writes as always.
+- **A two-finger tap, once or twice, begins marking** either way. A second tap
+  that begins within 800 ms (`OPEN_TWICE_MS`) of the one that opened the tools is
+  the same wish: it undoes nothing and shuts nothing. Later than that, or once a
+  line was made, two taps are Undo and one tap is Done, as before.
+- **The page does not move as the tools come.** Marking begun with Mark lays the
+  page clear of the bars. Begun by the Pencil, the page is held where it was
+  (`still`), from the moment the Pencil lands, because the next line is already
+  on its way. A bar may then lie over the top of the music, as it does while
+  reading. A finger that drags the page up or down, a turn or half turn, a zoom,
+  Done, the score coming or going, or a turned device lets it go, and it is laid
+  out clear of the bars. Two fingers of a resting hand do not: they change no
+  zoom. Beside a score the two panes are held too.
+- **A line that lands where a bar just came is a line on the page** (`onBar`), for
+  2 seconds after the last one on the top bars (`WRITING_MS`) and half a second
+  on the tools and the page arrows. A Pencil's tap there presses the button, at
+  once and once, with no dot left; only a dot within 400 ms and 200 points of the
+  last mark is the next dot (a row of staccato), and on the row that says who sees
+  the marks any dot that near is one, for the 2 seconds. The bars take no pan of
+  the browser's while marking (`touch-action: none`), or an iPad would cancel the
+  line as it begins; the tools only from 700 px, where they need no scrolling. A second
+  tap on the same spot takes that dot back and presses the button. A hand that was
+  resting as the tools came, or lands on them in the next half second, presses
+  nothing, whenever it lifts. After those 2 seconds a bar is
+  a bar: the player has seen it.
+- **The tip that offers the Pencil lets touches through** to the page, all but its
+  button. It lay over the music and took the very line it asked for.
+- **The pen or the highlighter is always in hand outside marking**, on the
+  player's own copy, however marking ended: by itself after a few seconds with
+  the eraser in hand, a Pencil would have rubbed out unseen, and with a shared
+  layer chosen, the first line would have lost its Undo.
+- Nothing changes in concert mode: the Pencil writes there and no bar comes. A
+  pen's eraser end opens nothing. A page with no more room opens nothing and
+  says so. Not in the standalone reader while its launch is on hold.
+- **Not yet tried on a real iPad with a real Pencil.**
+
 ## Two and three finger taps (#reader-taps, 30 Dec 2026)
 
 - **Two fingers** tapped anywhere on the music open the marking tools, as Mark
   does and for whoever has Mark. The same tap closes them, as Done does.
   They open with the pen or the highlighter, whichever was last in hand.
 - **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
-  are Undo. The second tap counts if it begins in that time. Any other touch, a
+  are Undo (once the tools have been open 800 ms, #reader-pencil). The second tap counts if it begins in that time. Any other touch, a
   key or a pedal in that time calls the closing off: the player is still at work.
   With a panel open (Color, the stamps), a touch on the page shuts the panel and
   does nothing else, however many fingers it has: tapping a page arrow then shuts

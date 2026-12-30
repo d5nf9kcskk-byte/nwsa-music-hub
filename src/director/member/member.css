@@ -964,6 +964,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* "You can write on this" (#book-marks), until the pen has been found: it lies over the page with the bars and
    hides with them (#reader-still), tinted in the marking colour, the colour of Mark. */
 .dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); background: var(--rd-mark-tint); color: var(--rd-ink); }
+/* While marking, a Pencil's line may begin where a bar just came (`onBar`): the browser must not take it for a pan and cancel
+   it. The tools only where they fit: narrower, a finger scrolls them. */
+.dir-part-reader[data-draw] :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-arrow), .dir-part-reader[data-draw] :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-note) * { touch-action: none; }
+@media (min-width: 700px) { .dir-part-reader[data-draw] .dir-part-reader-tools, .dir-part-reader[data-draw] .dir-part-reader-tools * { touch-action: none; } }
+/* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
+:is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
+:is(.dir-part-reader-tip, .dir-part-reader-hint) button { pointer-events: auto; }
 .dir-part-reader-tip > svg { flex: none; color: var(--rd-accent); }
 .dir-part-reader-tip > span { flex: 1; min-width: 0; }
 .dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -979,6 +986,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 @media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }
 .dir-part-reader-room { flex: 1; min-height: 0; pointer-events: none; }
 .dir-part-reader-duo[data-on] + .dir-part-reader-room { display: none; }
+/* Marking begun by the Pencil (#reader-pencil): for a moment the bars that just came let a stroke through to the page, and
+   beside a score the panes are held where they were, under them. */
+.dir-part-reader[data-through] > :not(.dir-part-reader-duo), .dir-part-reader[data-through] > :not(.dir-part-reader-duo) * { pointer-events: none; }
+.dir-part-reader-duo[data-held] { position: relative; z-index: -1; }
 /* No word of the reader can be selected, on any part of it (#reader-still): a long or quick pen stroke on an iPad picks up
    the nearest words it can, and the hints over the page lit up under the hand. A box to type in keeps its text. */
 .dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
