@@ -64,5 +64,9 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   (`bar`). `viewKept` lets a new time through once a second.
 - **Every recording can be found and deleted from any page**, "On your other
   pieces" included, or a person whose space is full is stuck.
-- **Rows wait for both answers** (the Hub and the device): a list that grew by a
-  row under a finger played the wrong one.
+- **Rows wait for both answers** (the Hub and the device; 1.5 s at most, since takes
+  play with no internet): a list that grew by a row under a finger played the wrong one.
+- **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
+  `null`, or a person offline is told they have no recordings.
+- **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
+  works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.

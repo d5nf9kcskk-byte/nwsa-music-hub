@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Pause, Play, Repeat } from 'lucide-react';
 import { clock } from './recorder';
+import { into } from './soundRows';
 import type { Player, PlayerView } from './takePlayer';
 import './readerSounds.css';
 
@@ -24,7 +25,7 @@ export default function PlayerBar({ name, player, view, lead, tail }: {
   const [drag, setDrag] = useState<number | null>(null);
   const held = useRef(false);
   const length = Math.max(0, view.to - view.from);
-  const at = drag ?? Math.min(length || Infinity, Math.max(0, view.at - view.from));
+  const at = drag ?? Math.min(length || Infinity, into(view));
   // A finger's press gives the keys back to the reader, so a page-turn pedal still turns. A keyboard's own press moves nothing.
   const giveBack = (el: Element) => window.setTimeout(() => el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }));
   const pressed = (e: MouseEvent) => { if (e.detail > 0) giveBack(e.currentTarget); };

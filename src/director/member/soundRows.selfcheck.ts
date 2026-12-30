@@ -1,7 +1,7 @@
 /** The reader's recordings list and player bar (#reader-recordings-list). Run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts */
 import { readFileSync } from 'node:fs';
 import type { Recording } from '../../shared/libraryAudio.ts';
-import { rowsOf, viewKept } from './soundRows.ts';
+import { into, rowsOf, viewKept } from './soundRows.ts';
 import type { PlayerView } from './takePlayer.ts';
 
 let failed = 0;
@@ -30,6 +30,8 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   const v: PlayerView = { playing: true, at: 13.1, from: 3, to: 63, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' };
   check(viewKept(v, { ...v, at: 13.9 }) === v, 'inside one second nothing is drawn again');
   check(viewKept(v, { ...v, at: 14.01 }) !== v && viewKept({ ...v, from: 3.5 }, { ...v, from: 3.5, at: 13.6 }) !== v, 'the next second is, counted from where the music starts');
+  // A take whose count-in is 3.013 s, moved a second at a time: 16.013 - 3.013 is 12.999...
+  for (let s = 0; s < 120; s++) { const a = { ...v, from: 3.013, at: 3.013 + s }, b = { ...a, at: 3.013 + s + 1 }; check(into(b) === s + 1 && viewKept(a, b) === b, `one second on from ${s} is told`); }
   for (const change of [{ playing: false }, { loop: true }, { to: 64 }, { from: 2 }, { tune: { rate: 0.5, semis: 0, cents: 0 } }, { trouble: 'sound' as const }]) check(viewKept(v, { ...v, ...change }) !== v, `a change of ${Object.keys(change)[0]} is told at once`);
 }
 {
@@ -39,6 +41,9 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');
   // The player says it itself: a second way to start a sound would forget to.
   check(/play\(\) \{[^}]*sayPlaying\(\);/.test(read('./takePlayer.ts')) && /sayPlaying\(\)/.test(read('./ReaderAudio.tsx')) && ![list, bar, read('./ReaderAudio.tsx')].some(t => /audioSession|new Audio\(/.test(t)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
+  check(/onGone=\{r => \{ if \(loaded\.current === r\.key\) stop\(\); \}\}/.test(list), 'a delete answered late stops what is loaded by then only if it is the one deleted');
+  check(/if \(s\.empty && s\.metadata\.fromCache\) \{ on\(null\); return; \}/.test(read('./audioStore.ts')) && /\{saved === null && late && <p role="alert">/.test(list), 'offline with nothing kept: "could not be read", never "you have none"');
+  check(/__ORG_STANDALONE__ \|\| away \? undefined : watchRecordings\(/.test(library) && /!known \? 'any recordings'/.test(library), 'the library listens to no recordings while the reader is open, and its question never leaves out ones it does not know of');
   check(/what === 'delete'\) \{\s*if \(!window\.confirm\(/.test(list), 'nothing is deleted without a question');
   check(/prefers-reduced-motion: reduce\) \{\s*\.dir-part-reader-changes-at\[data-tool="sounds"\] > \.dir-part-reader-changes \{ animation: none !important; \}/.test(css) && !/\.animate\(/.test(list + bar), 'reduced motion: the card is there and gone, with no travel');
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');

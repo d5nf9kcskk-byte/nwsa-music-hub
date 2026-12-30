@@ -111,8 +111,10 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
   const shown = useMemo(() => searchLibrary(ready, query), [ready, query]);
   // Recordings with any piece share the space (#reader-recordings). The standalone reader has none.
-  const [recs, setRecs] = useState<Recording[]>([]);
-  useEffect(() => (__ORG_STANDALONE__ ? undefined : watchRecordings(owner, r => { if (r) setRecs(r); })), [owner]);
+  // null: not known. Not listened to while the reader is open: every answer would draw it again (#reader-still).
+  const [known, setKnown] = useState<Recording[] | null>(null);
+  const recs = known ?? [], away = !!reading;
+  useEffect(() => (__ORG_STANDALONE__ || away ? undefined : watchRecordings(owner, r => { if (r) setKnown(r); })), [owner, away]);
   const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0) + recs.reduce((n, r) => n + r.size, 0);
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
@@ -246,7 +248,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   async function remove(f: LibraryFile) {
     const heard = recs.filter(r => r.piece === `lib/${f.id}`).length + (f.audio ? 1 : 0);
-    const gone = heard ? `The file, your marks on it and ${heard === 1 ? 'the recording' : `the ${heard} recordings`} you added to it` : 'The file and your marks on it';
+    const gone = heard || (!known && !__ORG_STANDALONE__) ? `The file, your marks on it and ${!known ? 'any recordings' : heard === 1 ? 'the recording' : `the ${heard} recordings`} you added to it` : 'The file and your marks on it';
     if (!window.confirm(`Delete “${f.title}”? ${gone} are deleted from every device. This cannot be undone.`)) return;
     setError('');
     try {

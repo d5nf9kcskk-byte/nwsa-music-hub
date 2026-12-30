@@ -34,8 +34,11 @@ export function rowsOf(piece: string, saved: readonly Recording[], takes: readon
   return { here: all.filter(r => piece && r.piece === piece), elsewhere: all.filter(r => !piece || r.piece !== piece) };
 }
 
+/** Seconds into the music. Rounded: 16.013 - 3.013 is 12.999..., and a clock that floors it stands still under the arrow keys. */
+export const into = (v: PlayerView): number => Math.max(0, Math.round((v.at - v.from) * 1000) / 1000);
+
 /** What a player says four times a second, kept only when something on screen would differ: the clock shows whole seconds, and drawing more often slows the pen (#reader-still). */
 export function viewKept(was: PlayerView, now: PlayerView): PlayerView {
   return was.playing === now.playing && was.loop === now.loop && was.tune === now.tune && was.trouble === now.trouble && was.from === now.from && was.to === now.to
-    && Math.floor(was.at - was.from) === Math.floor(now.at - now.from) ? was : now;
+    && Math.floor(into(was)) === Math.floor(into(now)) ? was : now;
 }

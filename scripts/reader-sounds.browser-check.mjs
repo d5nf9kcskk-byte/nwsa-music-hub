@@ -143,6 +143,17 @@ const keys = async () => {
   const a = await g.ev(SECONDS); await sleep(2200);
   check(await g.ev(SECONDS) > a && await g.ev(`!document.querySelector('[role=alert]')`), 'a half step up, it plays on');
   await g.shot('speed-1194');
+  // By keyboard alone, a button that goes with what it did leaves the keys in the card: on the page, Escape would shut the part.
+  await g.ev(`document.querySelector('[data-tool=sounds] .dir-reader-pill').click()`); await sleep(100); await g.tap('Recordings');
+  const press = async name => { await g.until(HAS(name)); await g.ev(`[...document.querySelectorAll('[data-tool=sounds]:not([data-closing]) button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})).focus()`); await g.key('Enter'); await sleep(250); };
+  const inCard = `!!document.activeElement.closest('[data-tool=sounds]')`;
+  g.say({ accept: true, promptText: 'Largo, faster' });
+  await press('More for Largo'); await press('Rename');
+  check(await g.ev(inCard) && await g.until(`document.querySelector('.dir-reader-bar').getAttribute('aria-label') === 'Player: Largo, faster' && navigator.mediaSession.metadata.title === 'Largo, faster'`), 'renamed by keyboard: the keys are in the card, and the bar and the lock screen have the new name');
+  await press('Play A recording'); check(await g.ev(inCard) && await g.until(HAS('Pause A recording')), 'Play by keyboard keeps the keys in the card');
+  await press('More for A recording'); await press('Delete');
+  check(await g.ev(inCard) && await g.until(`!document.querySelector('.dir-reader-time')`), 'and so does Delete, which stops what it deleted');
+  await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   // By keyboard alone: arrows on the timeline move it at once.
   await g.ev(`document.querySelector('.dir-reader-time input').focus()`);
   const b = await g.ev(SECONDS); for (let i = 0; i < 10; i++) await g.key('ArrowRight');
