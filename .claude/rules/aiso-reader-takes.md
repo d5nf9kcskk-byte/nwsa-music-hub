@@ -1,7 +1,6 @@
 ---
 paths:
   - "src/director/member/take*.ts"
-  - "src/director/member/Take*.tsx"
   - "src/director/member/useTakePlayer.ts"
   - "src/director/member/recorder.ts"
   - "src/director/member/RecorderCard.tsx"
