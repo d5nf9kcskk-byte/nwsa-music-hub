@@ -1,0 +1,133 @@
+/**
+ * A player's own takes (#reader-takes): what they recorded through this
+ * device's microphone, kept on this device and nowhere else. Nothing here, or
+ * in anything that uses it, sends a take to the Hub.
+ *
+ * Their own database, never the parts' (partStore.ts): that one is deleted
+ * whole whenever the sign-in goes null, for a moment's lost session too, and a
+ * part can be fetched again while a take cannot.
+ *
+ * A take is one small row and its pieces of sound, about two seconds each,
+ * written as they are made, so a crash or a dead battery keeps what was played
+ * until then. The row is written WITH every piece, in one transaction: no row
+ * without sound, and its length is always what is really kept. Every key
+ * starts with the signed-in account, and every read asks for one account's
+ * range only, so another player on the same device never sees them.
+ * Pinned by takes.selfcheck.ts and scripts/reader-takes.browser-check.mjs.
+ */
+export const TAKES_DB = 'hub-member-takes';
+const ROWS = 'takes';
+const SOUND = 'sound';
+
+export interface Take {
+  /** The signed-in account's id. */
+  uid: string;
+  /** Which piece it was played from: the reader's piece key. */
+  piece: string;
+  /** When recording began. With uid and piece, the take's key. */
+  at: number;
+  /** The recorder's own type, codecs and all. */
+  type: string;
+  /** Where the music starts: the count-in before it is in the file. */
+  offsetMs: number;
+  /** How much is kept, count-in included. */
+  ms: number;
+  /** The player's own name for it; without one it is called by its date and time. */
+  name?: string;
+}
+
+type Key = [string, string, number];
+/** The ONE key a take lives under. No account or no piece, no take: it could never be told whose it is. */
+export function takeKey(t: Pick<Take, 'uid' | 'piece' | 'at'>): Key {
+  if (typeof t.uid !== 'string' || !t.uid) throw new Error('no signed-in account');
+  if (typeof t.piece !== 'string' || !t.piece) throw new Error('no piece');
+  if (!Number.isFinite(t.at)) throw new Error('no time');
+  return [t.uid, t.piece, t.at];
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** "Take 30-12-2026 10:33 AM", in the device's own time. */
+export function takeName(t: Pick<Take, 'at' | 'name'>): string {
+  if (t.name) return t.name;
+  const d = new Date(t.at), h = d.getHours();
+  return `Take ${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${h % 12 || 12}:${two(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Everything under a key: an array key sorts after every string and number, so [] closes the range. */
+const under = (...k: (string | number)[]) => IDBKeyRange.bound(k, [...k, []]);
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(TAKES_DB, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore(ROWS); req.result.createObjectStore(SOUND); };
+    req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('the takes are held by another tab'));
+  });
+}
+
+/** One transaction over both stores, settled once it commits. `strict`: on the disk, not only handed to the system. */
+async function run<T>(mode: IDBTransactionMode, fn: (rows: IDBObjectStore, sound: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+  const db = await open();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const t = db.transaction([ROWS, SOUND], mode, { durability: 'strict' });
+      let req: IDBRequest<T> | void;
+      t.oncomplete = () => resolve(req ? req.result : (undefined as T));
+      t.onerror = t.onabort = () => reject(t.error ?? new Error('the takes could not be written'));
+      // Refused half way, none of it stands: a piece of sound without its row could never be found again.
+      try { req = fn(t.objectStore(ROWS), t.objectStore(SOUND)); } catch (e) { reject(e); t.abort(); }
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Piece of sound number `n`, and the row as it now stands. Writing the same one twice is harmless, so a write may be tried again.
+ *  Bytes, not a Blob: Safari has lost Blobs kept in a database. */
+export async function putSound(take: Take, n: number, bytes: ArrayBuffer): Promise<void> {
+  const key = takeKey(take);
+  await run('readwrite', (rows, sound) => { sound.put(bytes, [...key, n]); rows.put({ ...take }, key); });
+}
+
+/** One account's takes, newest first: of one piece, or of every piece. */
+export async function listTakes(uid: string, piece?: string): Promise<Take[]> {
+  if (!uid || piece === '') return [];
+  const all = await run<Take[]>('readonly', rows => rows.getAll(piece === undefined ? under(uid) : under(uid, piece)));
+  return all.sort((a, b) => b.at - a.at);
+}
+
+/** The take as one file, to play or to share. Compressed, about 1 MB a minute: never decoded here. */
+export async function takeBlob(take: Take): Promise<Blob> {
+  const parts = await run<ArrayBuffer[]>('readonly', (_, sound) => sound.getAll(under(...takeKey(take))));
+  return new Blob(parts, { type: take.type });
+}
+
+/** An empty name puts the date and time back. False: the take is gone. */
+export async function renameTake(take: Take, typed: string): Promise<boolean> {
+  const key = takeKey(take), name = typed.replace(/\s+/g, ' ').trim().slice(0, 80);
+  let there = false;
+  await run('readwrite', rows => {
+    const got = rows.get(key);
+    got.onsuccess = () => {
+      const row = got.result as Take | undefined;
+      if (!row) return;
+      there = true;
+      const next: Take = { ...row, name };
+      if (!name) delete next.name;
+      rows.put(next, key);
+    };
+  });
+  return there;
+}
+
+export async function deleteTake(take: Take): Promise<void> {
+  const key = takeKey(take);
+  await run('readwrite', (rows, sound) => { rows.delete(key); sound.delete(under(...key)); });
+}
+
+/** Every take of one account, gone (sign-out, after the player has been asked). Another account's stay. */
+export async function clearTakes(uid: string): Promise<void> {
+  if (!uid) return;
+  await run('readwrite', (rows, sound) => { rows.delete(under(uid)); sound.delete(under(uid)); });
+}

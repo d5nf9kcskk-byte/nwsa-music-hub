@@ -30,7 +30,8 @@
     "reader-icon-maskable-512.png",
     "reader-icon.svg",
     "reader-apple-touch-icon.png",
-    "bravura-OFL.txt"
+    "bravura-OFL.txt",
+    "signalsmith-stretch-LICENSE.txt"
   ],
   "themeColor": "#0B1830",
   "brand": {},

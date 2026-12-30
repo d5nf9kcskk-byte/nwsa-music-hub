@@ -1,0 +1,168 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pause, Play, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { COUNT_MS, clock, closeMic, countAt, openMic, record, type Ended, type MicTrouble, type Recording } from './recorder';
+import { deleteTake, takeName, type Take } from './takeStore';
+import type { Player } from './takePlayer';
+import { useTakePlayer } from './useTakePlayer';
+import './readerTools.css';
+import './readerTakes.css';
+
+/**
+ * The recorder's card (#reader-takes), after Newzik's: a big red button, 3-2-1,
+ * the red clock, then the take with Delete, Redo and Save. The take is kept as
+ * it is made; Save only closes, and closing any other way keeps it too.
+ * Redo keeps the old take until the new one is on the device.
+ */
+
+/** The standalone reader's words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
+const REFUSED = __ORG_STANDALONE__
+  ? 'The microphone is off for this app. Allow it in this device\'s settings, then tap Try again.'
+  : 'The microphone is off for the Hub. Allow it in this device\'s settings, then tap Try again.';
+const NONE = 'This device gives no microphone here. Close other apps that use it, then tap Try again.';
+
+const SILENT = 'No sound is coming from the microphone. Stop, check that nothing else is using it, and try again.';
+
+/** What to tell the player when it was not they who stopped it. `kept`: there is a take. */
+const endedWords = (why: Ended, kept: boolean): string => {
+  if (why === 'you') return '';
+  const what = {
+    hidden: 'Recording stopped when you left the app.',
+    cut: 'Recording stopped: a call or another app took the microphone.',
+    full: 'Recording stopped: this device would not keep any more. Free some space on it.',
+    dead: 'Recording stopped: no sound came from the microphone.',
+  }[why];
+  return `${what} ${kept ? 'What you played until then is kept.' : 'Nothing was kept.'}`;
+};
+
+type Phase = 'asking' | MicTrouble | 'ready' | 'on' | 'keeping' | 'took';
+
+export default function RecorderCard({ uid, piece, onClose, onChange, children }: {
+  uid: string;
+  piece: string;
+  onClose: () => void;
+  /** The takes on the device changed: read the list again. */
+  onChange?: () => void;
+  /** Anything to show with the finished take. */
+  children?: (player: Player) => ReactNode;
+}) {
+  const [phase, setPhase] = useState<Phase>('asking');
+  const [since, setSince] = useState(-1);
+  const [take, setTake] = useState<Take | null>(null);
+  /** The take Redo is to replace, until the new one is kept. */
+  const [old, setOld] = useState<Take | null>(null);
+  const [said, setSaid] = useState('');
+  const mic = useRef<MediaStream | null>(null);
+  const going = useRef<Recording | null>(null);
+  /** The microphone was let go because the app went out of sight: ask again on the way back. */
+  const away = useRef(false);
+  const dead = useRef(false);
+  const main = useRef<HTMLButtonElement>(null);
+  const [player, view, lost] = useTakePlayer(phase === 'took' ? take : null);
+
+  const ask = async () => {
+    setPhase('asking');
+    const got = await openMic();
+    if (typeof got === 'string') { if (!dead.current) setPhase(got); return; }
+    // The card shut, or the app left, while the device was asking.
+    if (dead.current || document.hidden || mic.current) { for (const t of got.getTracks()) t.stop(); away.current = !mic.current; return; }
+    mic.current = got;
+    setPhase('ready');
+  };
+  useEffect(() => {
+    dead.current = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the card opens by a tap, and opening it is asking for the microphone
+    void ask();
+    // Nobody's microphone is held by a page nobody is looking at. A recording stops by itself (recorder.ts).
+    const seen = () => {
+      if (document.hidden) { if (mic.current) { closeMic(mic.current); mic.current = null; away.current = true; } }
+      else if (away.current) { away.current = false; void ask(); }
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      dead.current = true;
+      document.removeEventListener('visibilitychange', seen);
+      if (going.current) going.current.stop(); else if (mic.current) closeMic(mic.current);
+      mic.current = null;
+    };
+  }, []);
+  // The button just pressed has gone: the next main one takes the focus, so the keyboard and VoiceOver are not dropped.
+  useEffect(() => { if (document.activeElement === document.body) main.current?.focus({ preventScroll: true }); }, [phase]);
+  useEffect(() => {
+    if (phase !== 'on') return;
+    const id = setInterval(() => setSince(going.current?.elapsed() ?? -1), 100);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  /** The tap itself: nothing may be awaited before `record` (recorder.ts). */
+  const go = () => {
+    const stream = mic.current;
+    if (!stream) return;
+    let r: Recording;
+    try { r = record(stream, { uid, piece }, { onSilent: () => { if (!dead.current) setSaid(SILENT); } }); } catch { closeMic(stream); mic.current = null; setPhase('none'); return; }
+    mic.current = null;
+    going.current = r;
+    setSaid('');
+    setSince(-1);
+    setPhase('on');
+    void r.done.then(async ({ take: made, why }) => {
+      going.current = null;
+      // Only a take the player ended here takes the old one's place: one cut short by a call must not cost them the good one.
+      if (made && old && why === 'you' && !dead.current) await deleteTake(old).catch(() => {});
+      if (made) onChange?.();
+      if (dead.current) return;
+      setSaid(endedWords(why, !!made));
+      if (made || old) { setTake(made ?? old); setOld(null); setPhase('took'); } else if (why === 'you') void ask(); else setPhase('none');
+    });
+  };
+  const stop = () => { setPhase('keeping'); going.current?.stop(); };
+  const redo = () => { setOld(take); setSaid(''); void ask(); };
+  const drop = async () => {
+    if (!take || !window.confirm('Delete this take? It cannot be brought back.')) return;
+    try { await deleteTake(take); } catch { setSaid('It could not be deleted. Try again.'); return; }
+    onChange?.();
+    onClose();
+  };
+
+  const from = take ? take.offsetMs / 1000 : 0, to = take ? take.ms / 1000 : 0;
+  const n = since < 0 ? countAt(0) : countAt(since);
+  return (
+    <div className="dir-reader-tool dir-reader-rec">
+      {phase === 'took' && take ? <>
+        <p className="dir-reader-tool-said">{takeName(take)}</p>
+        <div className="dir-reader-rec-play">
+          <button ref={main} type="button" disabled={!player} onClick={() => (view.playing ? player?.pause() : player?.play())} aria-label={view.playing ? 'Pause' : 'Play'}>
+            {view.playing ? <Pause size={22} aria-hidden /> : <Play size={22} aria-hidden />}
+          </button>
+          <input type="range" className="dir-reader-slider" min={from} max={to} step={0.1} value={Math.min(to, Math.max(from, view.at))} disabled={!player}
+            aria-label="Place in the take" aria-valuetext={clock((view.at - from) * 1000)} onChange={e => player?.seek(Number(e.target.value))} />
+          <span>{clock((view.at - from) * 1000)} / {clock((to - from) * 1000)}</span>
+        </div>
+        {player && children?.(player)}
+        {(lost || view.trouble === 'sound') && <p role="alert">This device could not play the take.</p>}
+        <div className="dir-reader-rec-rows">
+          <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
+          <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
+          <button type="button" onClick={onClose}><Save size={20} aria-hidden /> Save</button>
+        </div>
+      </> : <>
+        <div className="dir-reader-rec-now">
+          {/* Seen, not read out: a voice counting would be in the recording. */}
+          <span className="dir-reader-tool-big" aria-hidden data-count={(phase === 'on' && n > 0) || undefined}>
+            {phase === 'on' && n > 0 ? n : clock(phase === 'on' || phase === 'keeping' ? since - COUNT_MS : 0)}
+          </span>
+          {phase === 'on' || phase === 'keeping' || phase === 'ready' || phase === 'asking'
+            ? <button ref={main} type="button" className="dir-reader-rec-go" data-on={phase === 'on' || undefined} disabled={phase === 'keeping' || phase === 'asking'}
+                onClick={phase === 'on' ? stop : go} aria-label={phase === 'on' || phase === 'keeping' ? 'Stop recording' : 'Record'}><i aria-hidden /></button>
+            : <button ref={main} type="button" className="dir-reader-tool-go" onClick={() => { void ask(); }}>Try again</button>}
+        </div>
+        <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'none' ? (said ? '' : NONE)
+          : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>
+        {old && phase !== 'on' && phase !== 'keeping' && <div className="dir-reader-tool-row">
+          <button type="button" onClick={() => { if (mic.current) closeMic(mic.current); mic.current = null; setOld(null); setPhase('took'); }}>Keep the one I have</button>
+        </div>}
+      </>}
+      {said && <p role="alert">{said}</p>}
+    </div>
+  );
+}

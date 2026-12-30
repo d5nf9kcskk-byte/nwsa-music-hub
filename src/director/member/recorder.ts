@@ -1,0 +1,197 @@
+import { putSound, takeKey, type Take } from './takeStore.ts';
+
+/**
+ * Recording a take (#reader-takes) through this device's microphone, into
+ * takeStore.ts and nowhere else. No screen here: RecorderCard.tsx draws it.
+ *
+ * Two steps, because of an iPhone and iPad fault (WebKit 325916): a recorder
+ * started anywhere but directly inside a tap may record nothing. So the
+ * microphone is opened first (`openMic`), and `record` is called by the Record
+ * tap itself, with nothing awaited before it. The 3-2-1 runs OVER the recording,
+ * and where the music starts is kept as `offsetMs`.
+ *
+ * Each take opens the microphone afresh and lets it go at the end: after a
+ * take has been played back, a stream kept from before records an empty file
+ * (WebKit 305827), and headphones stay in their telephone sound while it is open.
+ */
+
+export const COUNT_MS = 3000;
+/** How often the recorder hands over what it has: the most a crash can lose. */
+export const EVERY_MS = 2000;
+/** The start is told a moment after the first sound, and a player breathes in before the first note: playback begins this much sooner.
+ *  ponytail: one number for every device; measure it on the iPad test page if first notes sound clipped. */
+export const LEAD_MS = 120;
+/** No sound handed over for this long: the recorder has died without saying so. */
+const DEAD_MS = 7000;
+/** How long to wait for the recorder's own goodbye before keeping what there is. Counted in ticks, not by the clock: a page put
+ *  to sleep on the way out must hear the last sound when it wakes, before it gives up waiting. */
+const BYE_TICKS = 6;
+const TICK_MS = 500;
+
+/**
+ * AAC in MP4 first: the one file Safari and Chrome both make and both play, and
+ * it opens in Files, Voice Memos and Mail. Never bare "audio/mp4" before it:
+ * Chrome's then holds Opus, which Apple's players refuse. WebM is Firefox's.
+ * '' = let the browser choose.
+ */
+export function pickTakeType(can: ((type: string) => boolean) | undefined): string {
+  return can ? ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => can(t)) ?? '' : '';
+}
+
+/** Where playback starts: the count really measured, less the lead. */
+export const offsetOf = (startedAt: number, countEndedAt: number): number => Math.max(0, Math.round(countEndedAt - startedAt - LEAD_MS));
+
+/** The number to show: 3, 2, 1, then 0 (playing). */
+export const countAt = (sinceStart: number, countMs = COUNT_MS): number => Math.max(0, Math.ceil((countMs - sinceStart) / 1000));
+
+/** 01:05, or 1:02:03. */
+export const clock = (ms: number): string => {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600);
+  return `${h ? `${h}:` : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+type Session = EventTarget & { type: string; state?: string };
+const audioSession = () => (navigator as { audioSession?: Session }).audioSession;
+/** An iPhone gives a silent microphone to a page that says it only plays; and plays through the earpiece one that says it records. */
+export const soundFor = (type: 'playback' | 'play-and-record') => { try { const s = audioSession(); if (s) s.type = type; } catch { /* older Safari */ } };
+
+export const closeMic = (stream: MediaStream | null | undefined) => { for (const t of stream?.getTracks() ?? []) t.stop(); soundFor('playback'); };
+
+export type MicTrouble = 'refused' | 'none';
+/** The microphone with the device's own clean-up off: it bends held notes and swallows quiet ones. */
+export async function openMic(): Promise<MediaStream | MicTrouble> {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return 'none';
+  soundFor('play-and-record');
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    soundFor('playback');
+    return (e as { name?: string } | null)?.name === 'NotAllowedError' ? 'refused' : 'none';
+  }
+}
+
+/** Why it ended. `hidden`: the app went out of sight. `cut`: a call, another app or the system took the microphone.
+ *  `full`: the device would not keep more. `dead`: no sound came. */
+export type Ended = 'you' | 'hidden' | 'cut' | 'full' | 'dead';
+export interface Kept { take: Take | null; why: Ended }
+export interface Recording {
+  /** Milliseconds since the recorder began, count-in included; -1 before it has. */
+  elapsed: () => number;
+  /** Stop and keep. During the count nothing has been played, so nothing is kept. */
+  stop: () => void;
+  /** Settles once everything that can be written is written. Never rejects. */
+  done: Promise<Kept>;
+}
+
+/**
+ * Did nothing at all come from the microphone? A room is never this quiet, a microphone the system has muted is.
+ * Only the first seconds are read, away from the loudspeaker's clock, so it cannot disturb the recording.
+ * "No" whenever it cannot tell: a warning that is wrong is worse than none.
+ */
+async function isDead(sound: Blob): Promise<boolean> {
+  try {
+    const d = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(await sound.arrayBuffer());
+    return d.duration > 1 && d.getChannelData(0).every(v => Math.abs(v) < 1e-5);
+  } catch { return false; }
+}
+
+/**
+ * Call it directly inside the tap, with a microphone already open. Throws if the
+ * recorder will not start. From here the stream is this recording's: it is let go at the end.
+ */
+export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { countMs = COUNT_MS, onSilent }: { countMs?: number; /** The microphone is sending nothing. It goes on recording: only the player can tell. */ onSilent?: () => void } = {}): Recording {
+  const type = pickTakeType(MediaRecorder.isTypeSupported?.bind(MediaRecorder));
+  const track = stream.getAudioTracks()[0];
+  if (!track || track.readyState !== 'live') throw new Error('the microphone is closed');
+  const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 128_000 });
+  const take: Take = { uid: to.uid, piece: to.piece, at: Date.now(), type: '', offsetMs: 0, ms: 0 };
+  takeKey(take);
+  rec.start(EVERY_MS);
+
+  let pieces = 0, opening = new Blob(), began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
+  let heard = performance.now(), n = 0;
+  let count: ReturnType<typeof setTimeout> | undefined, bye: ReturnType<typeof setInterval> | undefined;
+  /** Sound not yet on the disk, oldest first, with how long the take is by its end. A piece leaves only once written. */
+  const waiting: { sound: Blob; ms: number }[] = [];
+  let settle!: (k: Kept) => void;
+  const done = new Promise<Kept>(resolve => { settle = resolve; });
+
+  /** Write what waits, in order, each tried twice. False: the device refused, and what waits is still here. */
+  const drain = async (): Promise<boolean> => {
+    for (let w = waiting[0], tries = 0; w; w = waiting[0]) {
+      try {
+        await putSound({ ...take, ms: w.ms }, n, await w.sound.arrayBuffer());
+        take.ms = w.ms;
+        n++;
+        waiting.shift();
+        tries = 0;
+      } catch {
+        if (++tries > 1) return false;
+        await new Promise(resolve => { setTimeout(resolve, 250); });
+      }
+    }
+    return true;
+  };
+  let tail = Promise.resolve(true);
+  /** One drain at a time, one after another. */
+  const write = () => (tail = tail.then(drain));
+
+  const end = (reason: Ended) => {
+    if (ending) return;
+    ending = true;
+    why = reason;
+    clearTimeout(count);
+    let ticks = 0;
+    bye = setInterval(() => { if (++ticks > BYE_TICKS) void finish(); }, TICK_MS);
+    if (rec.state === 'inactive') return; // its own 'stop' is on the way
+    try { rec.stop(); } catch { void finish(); }
+  };
+  const finish = async () => {
+    if (over) return;
+    over = true;
+    ending = true;
+    clearTimeout(count); clearInterval(bye); clearInterval(watch);
+    document.removeEventListener('visibilitychange', hide);
+    removeEventListener('pagehide', gone);
+    audioSession()?.removeEventListener?.('statechange', session);
+    closeMic(stream);
+    if (playing && !(await write())) why = 'full';
+    settle({ take: n ? { ...take } : null, why });
+  };
+
+  rec.onstart = () => {
+    if (began || ending) return;
+    began = heard = performance.now();
+    count = setTimeout(() => {
+      if (ending) return;
+      take.offsetMs = offsetOf(began, performance.now());
+      playing = true;
+      void write();
+    }, countMs);
+  };
+  rec.ondataavailable = e => {
+    if (over || !e.data?.size) return;
+    heard = performance.now();
+    take.type ||= e.data.type || rec.mimeType || type;
+    // The first two pieces: in an MP4 the first is only its heading.
+    if (onSilent && pieces++ < 2) { opening = new Blob([opening, e.data]); if (pieces === 2) void isDead(opening).then(yes => { if (yes && !ending) onSilent(); }); }
+    waiting.push({ sound: e.data, ms: Math.round(began ? heard - began : 0) });
+    if (playing) void write().then(ok => { if (!ok) end('full'); });
+  };
+  rec.onstop = () => { if (!ending) why = 'cut'; void finish(); };
+  rec.onerror = () => end('cut');
+  track.addEventListener('mute', () => end('cut'));
+  track.addEventListener('ended', () => end('cut'));
+  // Out of sight, an iPad takes the microphone away and may close the app: stop while it can still be kept.
+  const hide = () => { if (document.hidden) end('hidden'); };
+  const gone = () => end('hidden');
+  const session = () => { if (audioSession()?.state === 'interrupted') end('cut'); };
+  document.addEventListener('visibilitychange', hide);
+  addEventListener('pagehide', gone);
+  audioSession()?.addEventListener?.('statechange', session);
+  const watch = setInterval(() => { if (performance.now() - heard > DEAD_MS) end('dead'); }, 1000);
+  // Ask the browser not to clear them when the device runs short; a refusal is fine.
+  void navigator.storage?.persist?.().catch(() => {});
+
+  return { elapsed: () => (began ? performance.now() - began : -1), stop: () => end('you'), done };
+}

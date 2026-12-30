@@ -9,6 +9,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-player.md` | Player sign-in by invitation, the parts guard, the in-app reader, marks, layers, library, the player page, mail count, player privacy | the player page, the reader, member functions, generated AISO rules, org config |
 | `.claude/rules/aiso-player-2.md` | continued from the file above | the player page, the reader, member functions, generated AISO rules, org config |
 | `.claude/rules/aiso-player-3.md` | continued from the file above | the player page, the reader, member functions, generated AISO rules, org config |
+| `.claude/rules/aiso-reader-takes.md` | A player's own recordings in the reader: the store, the recorder, speed and pitch, the iPad test page | the take files, `sound-test.html`, the takes scripts |
 | `.claude/rules/aiso-personnel.md` | Personnel by concert, contracts, payments, the two-way sheet sync, part assignment, the after-concert cleanup | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-personnel-2.md` | continued from the file above | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-messages.md` | Tracked broadcasts, office threads, mail caps, contract emails, announcement email, player phone alerts | the Messages screen, mail functions |
