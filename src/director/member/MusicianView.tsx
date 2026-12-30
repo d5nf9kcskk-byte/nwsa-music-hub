@@ -27,7 +27,7 @@ import { scoreOrderRank } from '../scoreOrder';
 const MemberApp = lazy(() => import('./MemberApp'));
 
 /** The bar's two pickers: full-size on a phone (16px, or an iPhone zooms the page), sharing a line. */
-const BAR_PICK = { flex: '1 1 130px', minWidth: 0, maxWidth: 260, minHeight: 44, padding: '0 10px', border: 0, borderRadius: 12, background: '#fff', color: '#0f172a', font: 'inherit', fontSize: 16 };
+const BAR_PICK = { flex: '2 1 110px', minWidth: 0, maxWidth: 260, minHeight: 44, padding: '0 10px', border: 0, borderRadius: 12, background: '#fff', color: '#0f172a', font: 'inherit', fontSize: 16 };
 
 type Row = Record<string, unknown>;
 const rows = <T extends { id: string }>(list: T[]) => list.map(x => ({ id: x.id, data: x as unknown as Row }));
@@ -96,7 +96,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <Eye size={16} />
         <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>
-        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={BAR_PICK}>
+        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ ...BAR_PICK, flex: '3 1 160px' }}>
           {listed.map(p => <option key={p.id} value={p.id}>{order === 'name'
             ? `${lastFirst(p.name)}${p.section ? ` (${p.section})` : ''}`
             : `${p.section ? `${p.section}: ` : ''}${lastFirst(p.name)}`}</option>)}

@@ -139,6 +139,7 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(look, /\.dir-header \.dir-display-wrap \{ position: static; \}\s*:root \.dir-app:not\(\.dir-member\) \.dir-header \.dir-display-menu \{ left: auto; right: 0; \}/,
     'on a phone the Display menu hangs from the header\'s right edge (it ran 81px off screen at 320px)');
   const pm = read('../director/personnel/personnel.css').replace(/\/\*[^]*?\*\//g, '');
+  has(pm, /\.pers-bar \{ max-height: 60dvh; overflow-y: auto; \}\s*\.pers-bar > \* \{ flex-shrink: 0; \}/, 'the bar over ticked players never covers a phone, and its buttons keep their height');
   has(pm, /\.pm-name \{ flex: 1 1 6em; overflow-wrap: break-word;/, 'a player\'s name on Personnel wraps by whole words, never an ellipsis');
   has(pm, /\.pm-row-btn \{ flex-wrap: wrap;/, 'a Personnel row\'s chips drop under the name when the row is narrow');
   check(!/\.pm-name \{[^}]*text-overflow/.test(pm), 'no ellipsis on a Personnel name (it hid "· Principal")');

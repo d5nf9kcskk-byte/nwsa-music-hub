@@ -374,7 +374,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
             <button className="off-row" aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
-                <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal' }}>
+                <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
                 </span>
               </span>

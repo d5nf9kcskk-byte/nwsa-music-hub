@@ -280,7 +280,7 @@
     min-height: 44px;
   }
   .dir-app .dir-linkpick-chip { padding: 4px 14px; }
-  .dir-app .dir-linkpick-close { justify-content: center; }
+  .dir-app :is(.dir-linkpick-close, .dir-ann-linkchip button) { justify-content: center; }
   /* A program's order: the grip, the × and the number you type over. */
   .dir-app :is(.dir-piece-grip, .dir-piece-remove) { width: 40px; height: 44px; }
   .dir-app .dir-order-num { width: 40px; height: 40px; border-radius: 20px; font-size: 16px; }
@@ -353,8 +353,10 @@
   /* A long form's Save bar stays put while the form scrolls under it, so it is solid. */
   :root[data-hub2="on"] .dir-app .dir-assign-form-footer { background: var(--hub2-surface); }
   /* What a page is for (#phone-office): a gap under it on every page, and "Hide tips" at the end of the line. */
-  .dir-app .dir-content > .dir-page-hint { display: block; margin-bottom: 12px; }
-  .dir-tip > .dir-inline-link { margin-left: 8px; padding: 4px 0; white-space: nowrap; }
+  .dir-app .dir-content > .dir-page-hint { display: block; }
+  /* These two start right under the header or the tip, whichever is above. */
+  .dir-app .dir-content > :is(.dir-messages, .dir-signups) { padding-top: 12px; }
+  .dir-tip > .dir-inline-link { margin: -9px 0; padding: 0 6px; min-height: 44px; white-space: nowrap; }
 
   /* The Home Screen tip floats over the bottom of the page. It steps aside
      where the reply box sits, and on a phone held sideways. */

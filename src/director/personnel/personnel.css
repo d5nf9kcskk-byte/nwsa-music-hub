@@ -333,6 +333,7 @@
      smallest its buttons share one row that slides. The round Add button is not there, so neither is its room. */
   .pm:has(.pers-bar) { padding-bottom: 0; }
   .pers-bar { max-height: 60dvh; overflow-y: auto; }
+  .pers-bar > * { flex-shrink: 0; } /* or the sliding row of buttons gives up all its height to the question */
 }
 @media (max-width: 359.98px) {
   .pers-bar-actions:not([role]) { flex-wrap: nowrap; overflow-x: auto; }
