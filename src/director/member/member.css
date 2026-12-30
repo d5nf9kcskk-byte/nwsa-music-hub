@@ -1286,6 +1286,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
   .dir-part-reader { position: static; }
   .dir-part-reader > :not(:has(canvas)), .dir-part-reader > :is(.dir-part-reader-foot, .dir-part-reader-kit), .dir-part-reader button { display: none; }
+  .dir-part-reader > .dir-part-reader-head { display: none !important; }
+  /* The page is drawn for the whole reader, which can be taller than the paper: one page, one sheet. */
+  .dir-part-reader-page > canvas:first-child { width: auto !important; height: auto !important; max-width: 100%; max-height: 99vh; }
   /* A score to study (#study-scores) is never on paper: the browser's own Print prints a blank page. */
   .dir-part-reader[data-view-only] { display: none; }
   /* ...nor the score beside a part: Print puts the part on paper, and the part alone. */

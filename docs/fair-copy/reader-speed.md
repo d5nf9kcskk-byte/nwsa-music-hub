@@ -216,6 +216,28 @@ What changed:
   put over the page again at every frame of a line drawn while the bars were up.
 - No word of the reader can be selected, which is what lit up under the pen.
 
+A second review, by four reviewers who had only the diff, tried marks in every
+layout (trim, crop, two pages, half turns, a score beside, a book of several
+parts, zoomed, turned, a stroke in hand while the bars came and went): none
+landed, moved or was saved in the wrong place. It found these, all mended
+(before, now):
+
+- A device turned and turned back at once stayed drawn for the wrong size: 7 of 12, now 0
+  (React held back 40 ms, as on a busy iPad).
+- The same part opened again while zoomed showed an empty page for a moment: 16 of 20, now 0
+  (the PDF worker held back 60 ms).
+- *Close the toolbar after* could end marking under a finger or a writing pen.
+- A turn back on a large phone with half turns waited 60 to 66 ms (at a quarter of the speed), now 0.
+- The browser's own Print put a page on 2 or 3 sheets, now 1.
+- Older faults: a pedal pressed while a part opens again sent the player to page 1; the first
+  pencil stroke on a device could get a kink where the note above it makes room; quick
+  turns were lost where a scroll bar takes room.
+
+Left alone: with a finger resting on the page nothing is drawn ahead, so a pedal
+may wait for one page to be drawn. With half turns and room for two views only (a phone
+about 540 points wide or more), each whole page after a half is drawn at the turn. In the Music Library the browser's own Print
+still prints the library; the reader's Print button is right.
+
 Measured in Safari 27.2 in the iPad Simulator (834 x 1078, a 12-page scan), the
 same page before and after:
 
