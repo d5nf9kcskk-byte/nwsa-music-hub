@@ -340,7 +340,8 @@ let kept;
   say(done.state === 'ready' && done.exp === undefined && done.uid === undefined && recordingOf(b.id, done)?.name === 'Reference', 'ready, with no ticket left on it, and the reader reads it');
 
   const two = await record(ana, { piece: LARGO, name: 'Slow' }, wav(), WAV);
-  const take = await record(ana, { piece: LARGO, name: 'My take', kind: 'take' }, m4a(), M4A);
+  const three = await record(ana, { piece: LARGO, name: 'Phone' }, m4a(), M4A);
+  status('a microphone take: refused, they stay on the device', await recBegin(adminDb, bucket, ana.me, { ...row, kind: 'take' }), 400);
   const video = await recBegin(adminDb, bucket, ana.me, { piece: LARGO, title: 'Largo', kind: 'youtube', name: 'A video', video: 'dQw4w9WgXcQ', size: 9999 });
   status('a YouTube video', video, 200);
   say(video.path === undefined && (await recRow('p1', video.id)).size === 0 && (await recRow('p1', video.id)).state === 'ready', '...is ready at once and takes no room');
@@ -365,7 +366,7 @@ let kept;
 
   // A new name, and nothing else.
   await expect('the member gives it a new name', 'allow', () => updateDoc(recDoc(ana, 'p1', b.id), { name: 'Karajan 1962' }));
-  for (const [what, patch] of [['size', { size: 1 }], ['piece', { piece: 'part/other' }], ['state', { state: 'pending' }], ['a ticket', { name: 'x', uid: ana.uid, exp: 9e12 }], ['an empty name', { name: '' }], ['a long name', { name: 'x'.repeat(201) }], ['a name that is no text', { name: { a: 1 } }]]) {
+  for (const [what, patch] of [['size', { size: 1 }], ['piece', { piece: 'part/other' }], ['state', { state: 'pending' }], ['a ticket', { name: 'x', uid: ana.uid, exp: 9e12 }], ['an empty name', { name: '' }], ['a name of one space', { name: ' ' }], ['a long name', { name: 'x'.repeat(201) }], ['a name that is no text', { name: { a: 1 } }]]) {
     await expect(`...and cannot change it otherwise (${what})`, 'deny', () => updateDoc(recDoc(ana, 'p1', b.id), patch));
   }
 
@@ -386,19 +387,19 @@ let kept;
   const waiting = await recBegin(adminDb, bucket, ben.me, row);
   await uploadBytes(at(ben, waiting.path), mp3(), MP3);
   await sweepAll(adminDb, bucket);
-  say(await exists(R) && await exists(two.path) && await exists(take.path) && (await recs('p1').get()).size === 4, 'the sweep keeps every recording a row names, sound and row');
+  say(await exists(R) && await exists(two.path) && await exists(three.path) && (await recs('p1').get()).size === 4, 'the sweep keeps every recording a row names, sound and row');
   say(await exists(waiting.path), '...and an upload still waiting for its check');
   say(!(await exists(orphan)) && !(await exists(alone)), '...takes sound no row names, a member\'s or nobody\'s');
   say(!(await exists(half)) && !(await recRow('p1', 'H'.repeat(20))), '...and finishes a delete that died half way');
   const year = Date.now() + 400 * 24 * 60 * 60 * 1000;
   await sweep(adminDb, bucket, 'p1', year);
   await sweep(adminDb, bucket, 'p2', year);
-  say(await exists(R) && await exists(two.path) && await exists(take.path), 'a year on, a named recording is still there');
+  say(await exists(R) && await exists(two.path) && await exists(three.path), 'a year on, a named recording is still there');
   say(!(await exists(waiting.path)) && !(await recRow('p2', waiting.id)), '...and an upload never checked in is not');
 
   // Delete: row and sound, that one only.
   status('the member deletes one', await recDelete(adminDb, bucket, ana.me, two.id), 200);
-  say(!(await exists(two.path)) && !(await recRow('p1', two.id)) && await exists(R) && await exists(take.path), '...its row and its sound are gone, the others stay');
+  say(!(await exists(two.path)) && !(await recRow('p1', two.id)) && await exists(R) && await exists(three.path), '...its row and its sound are gone, the others stay');
   await expect('...and its spent ticket lets nothing in', 'deny', () => uploadBytes(at(ana, two.path), wav(), WAV));
   status('again answers the same', await recDelete(adminDb, bucket, ana.me, two.id), 200);
   status('a path for an id: refused', await recDelete(adminDb, bucket, ana.me, '../p2/x'), 400);
@@ -417,9 +418,22 @@ let kept;
 
   // A piece of one's own library takes its recordings with it, and no other's.
   const mine = await add(ana, 'Etude 2');
-  const r = await record(ana, { piece: pieceKeyOf(mine.path), name: 'Etude take' });
+  const r = await record(ana, { piece: pieceKeyOf(mine.path), name: 'Etude file' });
   await remove(adminDb, bucket, ana.me, mine.fileId);
   say(!(await exists(r.path)) && !(await recRow('p1', r.id)) && await exists(R), 'deleting a library piece deletes its recordings, and only its');
+  const etude = { ...row, piece: pieceKeyOf(mine.path) };
+  status('a recording for a piece that is gone: refused', await recBegin(adminDb, bucket, ana.me, etude), 404);
+  status('...a video too', await recBegin(adminDb, bucket, ana.me, { ...etude, kind: 'youtube', video: 'dQw4w9WgXcQ' }), 404);
+
+  // A delete that dies before it reaches the recordings: the piece's record still says so, and the next sweep finishes it.
+  const dying = await add(ana, 'Etude 3');
+  const d = await record(ana, { piece: pieceKeyOf(dying.path), name: 'Etude 3 file' });
+  const sick = { getFiles: q => bucket.getFiles(q), file: p => (p === dying.path ? { delete: async () => { throw new Error('503'); } } : bucket.file(p)) };
+  const died = await remove(adminDb, sick, ana.me, dying.fileId).then(() => false, () => true);
+  say(died && (await recRow('p1', d.id)).state === 'ready', 'a delete that dies half way leaves the recording for now');
+  status('...the piece takes no new recording meanwhile', await recBegin(adminDb, bucket, ana.me, { ...etude, piece: pieceKeyOf(dying.path) }), 404);
+  await sweepAll(adminDb, bucket);
+  say(!(await exists(d.path)) && !(await recRow('p1', d.id)) && !(await adminDb.doc(`library/p1/files/${dying.fileId}`).get()).exists && await exists(R), '...and the next sweep finishes it, and only it');
 
   // As many as MAX_FILES a person.
   const batch = adminDb.batch();

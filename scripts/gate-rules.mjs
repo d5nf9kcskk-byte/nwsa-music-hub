@@ -409,7 +409,7 @@ const firestoreRoles = [
         allow update: if readerOpen() && markOwner(owner)
           && resource.data.state == 'ready'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200;
+          && request.resource.data.name is string && request.resource.data.name.trim().size() > 0 && request.resource.data.name.size() <= 200;
         allow create, delete: if false;
       }
       match /setlists/{id} {

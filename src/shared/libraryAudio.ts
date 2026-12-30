@@ -58,11 +58,12 @@ export const AUDIO_SPEEDS = [0.5, 0.75, 1] as const;
  * docs/reader-longtail.md): one private list a person, `library/{owner}/
  * recordings/{id}`, each row naming its PIECE, so every door to a piece (the
  * concert's book, a single part, the score, Repertoire) shows the same rows.
- * A device file's or a take's sound is one object at `recordingPath`; a
+ * A device file's sound is one object at `recordingPath`; a
  * YouTube row holds the video's id and no sound. Written only by the
  * `memberLibrary` function, but for the name, which its owner may change.
  */
-export const RECORDING_KINDS = ['file', 'take', 'youtube'] as const;
+/** A person's own microphone takes are not here: they stay on the device and never reach the Hub. */
+export const RECORDING_KINDS = ['file', 'youtube'] as const;
 export type RecordingKind = typeof RECORDING_KINDS[number];
 export const MAX_RECORDING_NAME = 200;
 /** A piece's key: `part/<repertoire card id>` or `lib/<library file id>`. */

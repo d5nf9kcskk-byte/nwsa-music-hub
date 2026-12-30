@@ -205,13 +205,15 @@ rows, and a replaced part keeps them.
 
 ```
 library/{owner}/recordings/{id}      { piece, title, kind, name, video?, state, size, type?, at }
-members/recordings/{owner}/{id}      the sound of a file or a take; a YouTube row has none
+members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 ```
 
 - `piece` is `pieceKeyOf(path)` in `src/shared/libraryAudio.ts`:
   `part/<repertoire card id>` for a posted part or score, `lib/<file id>` for
   a piece of one's own library, and '' for a TACET page, which takes none.
-- `kind` is `file`, `take` or `youtube`. `name` is what the person typed or
+- `kind` is `file` or `youtube`. A take a person records with the microphone
+  is not here: it stays on their device and never reaches the Hub, and the
+  server refuses that kind. `name` is what the person typed or
   confirmed. A title YouTube gives is never stored; the row holds the video's
   id. `title` is the piece's own, for the list of recordings on other pieces.
 - `memberLibrary` has three ops. `recBegin` counts the quota in one
@@ -226,6 +228,8 @@ members/recordings/{owner}/{id}      the sound of a file or a take; a YouTube ro
   else reads them, the Owner included. Sound: the owner gets, nobody lists,
   changes or deletes, and a create lands only on its own pending row.
 - Deleting a piece of one's own library deletes the recordings kept with it.
+  They go before the piece's own record does, so a delete that dies half way is
+  finished by the next sweep, and a piece being deleted takes no new one.
   A sent piece never carries any. A repertoire card made again is a new
   piece, and starts with none.
 - Someone who is both staff and a player has two lists, as they have two
@@ -241,7 +245,8 @@ members/recordings/{owner}/{id}      the sound of a file or a take; a YouTube ro
   `deleteRecording`). A copy is kept on the device under
   `members/recordings/` in the parts' store and goes at sign-out.
 - Before players get a screen for it, the privacy page needs new sentences,
-  and the library screen's "used" figure must count recordings.
+  the library screen's "used" figure must count recordings, and its question
+  before a piece is deleted must say that the recordings go too.
 
 **Order for landing it:** merge; deploy the AISO functions; let the rules
 deploy; only then publish a site that can upload. Proof:

@@ -123,6 +123,9 @@ const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`marking
  * and it holds no room, yet if this function dies half way the record is
  * still there to say so, and the next sweep (`exp: 0`) finishes the job.
  * Deleted first, a death here left the marks behind with nothing to name them.
+ * The recordings kept with the piece (#reader-recordings; the key is
+ * pieceKeyOf's) go while that record stands, for the same reason: a row that
+ * is still there is kept by every sweep.
  */
 export async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string): Promise<void> {
   const path = libraryPath(owner, fileId);
@@ -131,6 +134,7 @@ export async function gone(db: Firestore, bucket: LibraryBucket, owner: string, 
   await bucket.file(path).delete({ ignoreNotFound: true });
   await db.recursiveDelete(marksRef(db, owner, path));
   await bucket.file(path).delete({ ignoreNotFound: true });
+  await dropRecordings(db, bucket, owner, (await recordingsOf(db, owner).where('piece', '==', `lib/${fileId}`).get()).docs);
   await ref.delete();
 }
 
@@ -319,6 +323,11 @@ async function dropRecording(db: Firestore, bucket: LibraryBucket, owner: string
   await ref.delete();
 }
 
+/** Several, a few at a time. */
+async function dropRecordings(db: Firestore, bucket: LibraryBucket, owner: string, rows: { id: string }[], only?: (r: DocumentData) => boolean): Promise<void> {
+  for (let i = 0; i < rows.length; i += SWEEP_AT_ONCE) await Promise.all(rows.slice(i, i + SWEEP_AT_ONCE).map(d => dropRecording(db, bucket, owner, d.id, only)));
+}
+
 /**
  * The recordings' sweep: tickets never used and deletes that died half way,
  * then sound no record names. A record is written before its bytes and its id
@@ -328,7 +337,7 @@ async function dropRecording(db: Firestore, bucket: LibraryBucket, owner: string
 async function sweepRecordings(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
   const dead = (r: DocumentData) => r.state !== 'ready' && Number(r.exp) < now;
   const late = (await recordingsOf(db, owner).where('exp', '<', now).get()).docs.filter(d => dead(d.data()));
-  for (let i = 0; i < late.length; i += SWEEP_AT_ONCE) await Promise.all(late.slice(i, i + SWEEP_AT_ONCE).map(d => dropRecording(db, bucket, owner, d.id, dead)));
+  await dropRecordings(db, bucket, owner, late, dead);
   const [objects] = await bucket.getFiles({ prefix: recordingPath(owner, '') });
   if (!objects.length) return;
   const named = new Set((await recordingsOf(db, owner).select().get()).docs.map(d => d.id));
@@ -357,7 +366,9 @@ export async function recBegin(
   if (sound) await sweep(db, bucket, caller.owner, now);
   const id = newId();
   const refused = await db.runTransaction(async tx => {
-    const { ownerRef, recordings, quota, used } = await space(tx, db, caller.owner);
+    const { ownerRef, files, recordings, quota, used } = await space(tx, db, caller.owner);
+    // A piece of their own library must be there still: one being deleted takes its recordings with it, and this would be left behind.
+    if (row.piece.startsWith('lib/') && !files.docs.some(d => row.piece === `lib/${d.id}` && d.get('state') === 'ready')) return no(404, NO_PIECE);
     if (recordings.size >= MAX_FILES) return no(409, `You have ${MAX_FILES} recordings, which is the most the Hub keeps for one person. Delete one first.`);
     if (sound && used + size > quota) return no(413, `Your space is full: ${mb(used)} of ${mb(quota)} used, and this recording is ${mb(size)}. Delete something first.`);
     tx.set(ownerRef, { at: now }, { merge: true });
@@ -491,8 +502,6 @@ export async function remove(db: Firestore, bucket: LibraryBucket, caller: Libra
   // Its audio goes with it (#reader-longtail), after the record, which was also the audio's ticket. Only a piece
   // deleted here can have any: every other `gone` is of a piece that never became ready. One that lands late is the sweep's.
   await bucket.file(audioPath(caller.owner, fileId)).delete({ ignoreNotFound: true });
-  // ...and so do the recordings kept with it (#reader-recordings; the key is pieceKeyOf's).
-  for (const r of (await recordingsOf(db, caller.owner).where('piece', '==', `lib/${fileId}`).get()).docs) await dropRecording(db, bucket, caller.owner, r.id);
   return { status: 200 };
 }
 

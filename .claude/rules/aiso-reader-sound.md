@@ -20,6 +20,8 @@ server and the rules; no screen yet.
 - **Private to its owner**, the office and the Hub's Owner included. Never
   add a staff read, and never send one along with a piece. A file is given
   out with `getBlob`; a download link is taken off (`plain`, `unlink`).
+- **A microphone take never reaches the Hub.** The kinds are `file` and
+  `youtube`; takes stay on the device. Never add the kind here.
 - **Only `memberLibrary` makes or removes one** (`recBegin`, `recCommit`,
   `recDelete`). The row is the upload's ticket and its id is never used
   twice. The owner may change `name` and nothing else.

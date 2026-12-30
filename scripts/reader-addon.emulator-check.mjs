@@ -115,7 +115,7 @@ const LIB_FILE = 'library/p1/files/aaaaaaaaaaaaaaaaaaaa', LIB_LIST = 'library/p1
 const seedLibrary = async () => {
   await adminDb.doc(LIB_FILE).set({ state: 'ready', title: 'Syrinx', composer: '', tags: [], hire: false, size: 1000, at: 1 });
   await adminDb.doc(LIB_LIST).set({ name: 'Recital', items: '[]', at: 1 });
-  await adminDb.doc(LIB_REC).set({ state: 'ready', piece: 'part/pc', title: 'Largo', kind: 'take', name: 'Take 1', size: 9, type: 'audio/mp4', at: 1 });
+  await adminDb.doc(LIB_REC).set({ state: 'ready', piece: 'part/pc', title: 'Largo', kind: 'file', name: 'Reference', size: 9, type: 'audio/mp4', at: 1 });
 };
 await seedLibrary();
 // Synced page turns are the reader's too (#reader-longtail): the server handed Ana the part, the librarian leads on it, and Ana led on a piece of her own.
@@ -149,7 +149,7 @@ for (const state of ['on', 'read-only', 'off']) {
   await expect(`${state}: a player reads a piece in their own library`, read, () => getDoc(doc(ana.db, LIB_FILE)));
   await expect(`${state}: a player reads their own setlist`, read, () => getDoc(doc(ana.db, LIB_LIST)));
   await expect(`${state}: a player reads their own recording's row`, read, () => getDoc(doc(ana.db, LIB_REC)));
-  await expect(`${state}: a player renames a recording`, write, () => setDoc(doc(ana.db, LIB_REC), { name: 'Take one' }, { merge: true }));
+  await expect(`${state}: a player renames a recording`, write, () => setDoc(doc(ana.db, LIB_REC), { name: 'Slow' }, { merge: true }));
   await expect(`${state}: a player retitles a piece in their library`, write, () => setDoc(doc(ana.db, LIB_FILE), { title: 'Syrinx (flute)' }, { merge: true }));
   await expect(`${state}: a player makes a setlist`, write, () => setDoc(doc(ana.db, 'library/p1/setlists/08'), { name: 'Gig', items: '[]', at: 2 }));
   await expect(`${state}: a player changes a setlist`, write, () => setDoc(doc(ana.db, LIB_LIST), { name: 'Recital 2', items: '[]', at: 3 }));

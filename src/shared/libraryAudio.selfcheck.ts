@@ -42,7 +42,7 @@ check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path')
   const row = { piece: 'part/pc7', title: 'Largo', kind: 'file', name: '  Karajan \n 1962 ' };
   check(cleanRecording(row)?.name === 'Karajan 1962' && !('video' in cleanRecording({ ...row, video: 'dQw4w9WgXcQ' })!), 'a file row: its name on one line, and no video');
   check(cleanRecording({ ...row, name: 'x'.repeat(999) })?.name.length === MAX_RECORDING_NAME, 'a long name is cut');
-  check([null, 'x', { ...row, name: ' ' }, { ...row, kind: 'gone' }, { ...row, piece: 'pc7' }, { ...row, piece: 'part/a/b' }, { ...row, piece: 'part/' }, { ...row, kind: 'youtube' }, { ...row, kind: 'youtube', video: 'https://youtu.be/x' }].every(v => cleanRecording(v) === null),
+  check([null, 'x', { ...row, name: ' ' }, { ...row, kind: 'gone' }, { ...row, kind: 'take' }, { ...row, piece: 'pc7' }, { ...row, piece: 'part/a/b' }, { ...row, piece: 'part/' }, { ...row, kind: 'youtube' }, { ...row, kind: 'youtube', video: 'https://youtu.be/x' }].every(v => cleanRecording(v) === null),
     'no name, no such kind, no piece, or a YouTube row with no video id: refused');
   check(cleanRecording({ ...row, kind: 'youtube', video: 'dQw4w9WgXcQ', uid: 'u' })?.video === 'dQw4w9WgXcQ', 'a YouTube row holds the video\'s id');
   const stored = recordingOf('r1', { ...row, state: 'ready', size: 9, type: 'audio/mp4', at: 3, uid: 'u', exp: 1 });

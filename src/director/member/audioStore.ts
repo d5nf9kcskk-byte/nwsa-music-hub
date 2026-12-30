@@ -114,9 +114,10 @@ async function dropOthers(owner: string, ids: ReadonlySet<string>): Promise<void
   for (const p of await listParts(me, under)) if (!ids.has(p.path.slice(under.length))) await deletePart(me, p.path);
 }
 
-/** Add a file or a take to a piece. Only its first bytes are read here; the rest goes up from the file itself. Refused early, in the Hub's words, for what the Hub would refuse. */
-export async function addRecording(owner: string, row: Omit<RecordingMeta, 'video'>, sound: Blob, onProgress: (done: number) => void): Promise<string> {
+/** Add a sound file to a piece. Only its first bytes are read here; the rest goes up from the file itself. Refused early, in the Hub's words, for what the Hub would refuse. */
+export async function addRecording(owner: string, given: Omit<RecordingMeta, 'video' | 'kind'>, sound: Blob, onProgress: (done: number) => void): Promise<string> {
   if (sound.size > MAX_FILE_BYTES) throw new LibraryRefused(`That file is ${mb(sound.size)}. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
+  const row = { ...given, kind: 'file' as const };
   const type = audioKind(new Uint8Array(await sound.slice(0, 64).arrayBuffer()));
   if (!type) throw new LibraryRefused(NOT_AUDIO);
   if (fxOn) {
@@ -128,7 +129,9 @@ export async function addRecording(owner: string, row: Omit<RecordingMeta, 'vide
   }
   if (!storage) throw new Error('no storage');
   const { id } = await call<{ id: string }>('recBegin', { ...row, size: sound.size, type });
-  await putUp(recordingPath(owner, id), sound, type, onProgress);
+  // An upload that failed gives its room back at once. Not after recCommit: that may have gone through, with its answer lost.
+  try { await putUp(recordingPath(owner, id), sound, type, onProgress); }
+  catch (e) { await call('recDelete', { id }).catch(() => {}); throw e; }
   await call('recCommit', { id });
   // Kept here at once, so the first play needs no download. A full device only means it is fetched later.
   await keep(owner, id, sound).catch(() => {});
