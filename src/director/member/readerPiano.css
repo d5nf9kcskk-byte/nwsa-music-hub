@@ -1,0 +1,59 @@
+/* The reader's piano (#reader-piano). Loaded with ReaderPiano.tsx only. No motion: it appears at once, as
+   Newzik's does. The keys are a piano's own colours and the header is the Hub's navy and cream in either theme. */
+.dir-reader-piano {
+  --pi-keys: clamp(120px, 30vh, 206px);
+  --pi-h: calc(48px + var(--pi-keys) + env(safe-area-inset-bottom));
+  /* Over the page's arrows (2), under the tuner, the metronome and the menus (4). */
+  position: absolute; left: 0; right: 0; z-index: 3;
+  /* Where it was left, held on the page: never below the foot, never under the status bar. */
+  bottom: clamp(0px, var(--pi-y, 0px), calc(100% - var(--pi-h) - env(safe-area-inset-top)));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #0e1b33; color: #f4efe4;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+/* A list or panel dropped from the top bar lies over the piano, not under it. */
+.dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-changes-at { z-index: 4; }
+.dir-reader-piano button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dir-reader-piano button:focus-visible { outline: 3px solid #e2b257; outline-offset: -3px; }
+
+.dir-reader-piano-head { display: flex; align-items: center; height: 48px; padding: 0 2px; cursor: grab; }
+.dir-reader-piano-head > button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; }
+.dir-reader-piano-head > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.dir-reader-piano-head > output { min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dir-reader-piano-head > .dir-reader-piano-lock { border-radius: 50%; width: 40px; height: 40px; margin: 0 2px; background: rgb(96 165 250 / 0.22); color: #bfdbfe; }
+.dir-reader-piano-head > .dir-reader-piano-lock[aria-pressed="true"] { background: #2563eb; color: #fff; }
+.dir-reader-piano-middle { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 0 2px; }
+.dir-reader-piano-name { min-height: 36px; max-width: 100%; width: 260px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(244 239 228 / 0.16); color: inherit; font-weight: 700 !important; font-size: var(--m-13, 13px) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.dir-reader-piano-keys { position: relative; height: var(--pi-keys); background: #222; overflow: hidden; }
+.dir-reader-piano-keys > button {
+  position: absolute; top: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 8px;
+  border: 0; border-right: 1px solid #5f5f66; border-radius: 0 0 6px 6px; background: #fffdf8; color: #66666e; font-size: 13px !important;
+}
+.dir-reader-piano-keys > button[data-black] { z-index: 1; height: 62%; border: 1px solid #000; border-top: 0; border-radius: 0 0 5px 5px; background: #1b1b1f; }
+/* Pressed: darker from the top down. */
+.dir-reader-piano-keys > button[data-on] { background: linear-gradient(#8c8c93, #dcdbd8); color: #222; }
+.dir-reader-piano-keys > button[data-black][data-on] { background: linear-gradient(#000, #6b6b74); }
+
+.dir-reader-piano-card {
+  position: absolute; z-index: 2; bottom: calc(100% + 8px); box-sizing: border-box; width: min(300px, calc(100% - 16px)); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: 6px; padding: 8px 12px; border: 1px solid var(--dir-border, #8886); border-radius: 18px;
+  background: var(--rd-paper, #fffdf8); color: var(--rd-ink, #0e1b33); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); touch-action: pan-y;
+}
+.dir-reader-piano-card[data-kind="list"] { left: 50%; transform: translateX(-50%); }
+.dir-reader-piano-card[data-kind="set"] { right: 8px; }
+.dir-reader-piano-card[data-below] { bottom: auto; top: 52px; }
+.dir-reader-piano-title { display: flex; align-items: center; justify-content: center; position: relative; min-height: 44px; }
+.dir-reader-piano-title h3 { margin: 0; font-size: var(--m-16, 16px); }
+.dir-reader-piano-title > button { position: absolute; left: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: inherit; }
+.dir-reader-piano-card input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--glass-edge, #8888); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 16px; touch-action: auto; user-select: text; -webkit-user-select: text; }
+.dir-reader-piano-card ul { list-style: none; margin: 0; padding: 0; }
+.dir-reader-piano-card li > button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--dir-border, #8886); background: none; color: inherit; text-align: left; }
+.dir-reader-piano-card li > button[aria-pressed="true"] { background: rgb(128 128 128 / 0.18); font-weight: 700; }
+.dir-reader-piano-card p { margin: 4px 0; text-align: center; }
+.dir-reader-piano-step { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.dir-reader-piano-step > span { flex: 1; font-weight: 700; }
+.dir-reader-piano-step > output { font-variant-numeric: tabular-nums; }
+.dir-reader-piano-step > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; }
+.dir-reader-piano-step > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.dir-reader-piano-deaf { position: absolute; left: 0; right: 0; top: 48px; z-index: 2; margin: 0; padding: 8px; background: #0e1b33; text-align: center; }
