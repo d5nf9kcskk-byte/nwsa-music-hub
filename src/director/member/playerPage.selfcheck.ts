@@ -839,14 +839,14 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
 check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
 // A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
-check(/wait = window\.setTimeout\(\(\) => setBox\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
+check(/wait = window\.setTimeout\(\(\) => ask\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
   && (reader.match(/\.\.\.DRAW \}\)/g) ?? []).length === 1 && (reader.match(/await paintPage\(/g) ?? []).length === 3 && /const DRAW = \{ intent: 'display', annotationMode: 0 \} as const;/.test(reader),
   'a resize stretches at once and draws once settled; music draws skip annotations');
 // Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
 // the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
 check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit && \(zoom === 1 \|\| !up\)\) paint\(hit\);/.test(reader)
   && /const VIEW_CACHE_PX = PHONE \? 10_000_000 : 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
-  && /for \(const \[n, h\] of zoom > 1 \? \[\[page, halfOn\] as \[number, boolean\], \.\.\.ahead\(\)\] : ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
+  && /for \(const \[n, h\] of zoom > 1 \? \[\[page, halfOn\] as \[number, boolean\], \.\.\.ahead\(\)\] : ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n {4}const canvas = canvasRef\.current;/.test(reader),
   'a turn paints an already drawn page at once, the rest are drawn after under a cap');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
@@ -902,14 +902,14 @@ check(/aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.te
   'crop mode: Cancel and Done at the top, the shrink-to-grow slider between them, Reset, page arrows and the page strip; Done saves the whole page as no crop');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
-check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
+check(/if \(a && room > 1 && scrolls\(\)\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
 check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halfTurns && whole && page < pages && !spread\) setHalf\(true\);/.test(reader)
   && /const halfOn = half && !spread;/.test(reader)
-  && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
+  && /const whole = !zoomed && !!a && \(!scrolls\(\) \|\| a\.scrollHeight <= a\.clientHeight \+ 1\);/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
   && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<Row word="Half-page turn" sw=\{halfTurns\} off=\{spread\}/.test(reader),
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
@@ -2424,12 +2424,13 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(r.includes('export const BARS_IDLE_MS = 3000;')
     && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
-    && r.includes('const idle = useEffectEvent(() => { if (quiet) setBarsOff(true); else stopDraw(); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
+    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
   // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
   const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));
   check(geo.startsWith('${box.w}x${box.h}|') && !/zoom|draw|barsOff/.test(geo) && !/barsOff|\bdraw\b|roomRef|areaRef/.test(drawn.replace(/\/\*[\s\S]*?\*\//g, ''))
-      && r.includes('const next = drawBoxNow(), now = boxNow.current;') && (r.match(/setBox\(/g) ?? []).length === 2,
+      && r.includes('const next = drawBoxNow();') && r.includes('const ask = (b: Box) => { asked = b; setBox(b); };') && (r.match(/setBox\(/g) ?? []).length === 1
+      && r.includes('if (next.w === asked.w && next.h === asked.h) return;'),
     'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
   check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
       && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
@@ -2437,8 +2438,12 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
       && r.includes('(roomRef.current?.offsetHeight || a.clientHeight) * 0.85')
       && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
     'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
-  check(r.includes('const g = off(v.n); if (vk !== k0 && g >= gap)') && r.includes('return views.has(k);') && r.includes('if (!worth(n)) return;')
-      && r.includes('const off = (n: number) => (n < page ? page - n + 0.5 : n - page);') && r.includes('|| far > off(n);')
+  check(r.includes('if (dead || doc.loadingTask.destroyed)') && (r.match(/if \(!pages\) return;/g) ?? []).length === 2,
+    'a part opened again never shows an empty page, and a pedal pressed while it opens does not lose the page it opens on');
+  check(!/const startInk[\s\S]{0,400}tipDone\(\)/.test(r) && r.includes('tipDone(); // not as the pen lands'), 'nothing moves the page as the first stroke begins');
+  check(css.includes('.dir-part-reader > .dir-part-reader-head { display: none !important; }') && css.includes('.dir-part-reader-page > canvas:first-child { width: auto !important; height: auto !important; max-width: 100%; max-height: 99vh; }'), 'the browser\'s own Print puts a page on one sheet');
+  check(r.includes('const g = off(v.n, v.h); if (vk !== k0 && g >= gap)') && r.includes('return views.has(k);') && r.includes('if (!worth(n, h)) return;')
+      && r.includes('(n < page ? page - n + 0.5 : n - page) + (h && n !== page ? 1 : 0);') && r.includes('|| far > off(n, h);')
       && r.includes('const halves = halfTurns && !spread && !fitsWidth(box, wide);'),
     'drawing ahead ends when no more pages fit, and the next page is always one that does: a turn of a long part neither waits nor draws them all again');
   check(r.includes('gesture.current || performance.now() - lastInk.current < CALM_MS') && !/setTouched|setPressing/.test(r) && r.includes('liveSoon();') && r.includes('pressing.current = true; //')

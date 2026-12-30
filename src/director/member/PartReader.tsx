@@ -118,7 +118,7 @@ const TURN_SLIDE_PX = 24;
 /** A view's region before its marks' page reference is looked up at paint time. */
 type KeptRegion = Omit<Region, 'ref'> & { pn: number };
 /** One drawn view: its bitmap, where its pages sit and its size in points. */
-type DrawnView = { c: HTMLCanvasElement; regions: KeptRegion[]; full: Size; n: number };
+type DrawnView = { c: HTMLCanvasElement; regions: KeptRegion[]; full: Size; n: number; h: boolean };
 const SWIPE_PX = 50;
 /** A finger that moves this far is a drag or a swipe, not a tap. */
 const MOVED_PX = 10;
@@ -1030,7 +1030,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page (or spread) as last drawn, for what the screen needs to know of its size (a held line's handles). */
   const [drawnSize, setDrawnSize] = useState<Size | null>(null);
   const live = useRef(1);
-  const boxNow = useRef(box);
   // The page pictures' loader is a new function on every render of the page that opened the reader: a ref, so a draw never starts over for it.
   const pageImagesRef = useRef(pageImages);
   /** The strip's picture of a page, from the part's thumbnails (#reader-page-images); kept as a link until the reader closes. */
@@ -1049,7 +1048,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     thumbUrls.current.set(k, url);
     return url;
   };
-  useLayoutEffect(() => { boxNow.current = box; pageImagesRef.current = pageImages; });
+  useLayoutEffect(() => { pageImagesRef.current = pageImages; });
   /** Pages in view whose decoded images pdf.js keeps (#reader-speed). */
   const heldPages = useRef(new Map<number, PDFPageProxy>());
   const landAt = useRef<'top' | 'bottom' | null>(null);
@@ -1184,13 +1183,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // once; the sharp draw waits until the size has held for SETTLE_MS, so a
     // drag is one draw, not one per frame (#reader-speed).
     let wait = 0;
+    // The size last asked for, not the one last drawn: a device turned and turned back before React has caught up would
+    // stay drawn for the size it no longer has.
+    let asked: Box = { w: 0, h: 0 };
+    const ask = (b: Box) => { asked = b; setBox(b); };
     const ro = new ResizeObserver(() => {
       fitNow();
-      const next = drawBoxNow(), now = boxNow.current;
+      const next = drawBoxNow();
       clearTimeout(wait);
-      if (next.w === now.w && next.h === now.h) return;
-      if (!canvasRef.current || !pageSize.current || !now.w || !next.w || !next.h) { setBox(next); return; }
-      wait = window.setTimeout(() => setBox(next), SETTLE_MS);
+      if (next.w === asked.w && next.h === asked.h) return;
+      if (!canvasRef.current || !pageSize.current || !asked.w || !next.w || !next.h) { ask(next); return; }
+      wait = window.setTimeout(() => ask(next), SETTLE_MS);
     });
     ro.observe(el);
     ro.observe(room);
@@ -1213,6 +1216,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setTarget(t);
   };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
+    if (!pages) return; // still opening: a pedal now would lose the page it opens on
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
@@ -1224,13 +1228,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setPage(to);
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
+  /** Can the page scroll? A whole page never does, though a scroll bar that takes room (Windows) says so while it slides in. */
+  const scrolls = () => zoomed || fitsWidth(drawBox(), wide);
   /** One turn. With half-page turns on and the whole page on screen, a turn
    *  forward first lays the top half of the next page over this one; the next
    *  turn shows that page whole, and a turn back takes the half away. */
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     window.clearTimeout(barsTimer.current);
+    if (!pages) return;
     const a = areaRef.current;
-    const whole = !zoomed && !!a && a.scrollHeight <= a.clientHeight + 1;
+    const whole = !zoomed && !!a && (!scrolls() || a.scrollHeight <= a.clientHeight + 1);
     if (!autoTurn.current) setAuto(false);
     if (halfOn) { if (by > 0) turnTo(page + 1); else setHalf(false); }
     else if (by > 0 && halfTurns && whole && page < pages && !spread) setHalf(true);
@@ -1244,7 +1251,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
     // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still).
-    if (a && room > 1) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight) * 0.85));
+    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight) * 0.85));
     else turn(by);
   };
 
@@ -1864,13 +1871,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             regions = [{ pn: n + 1, size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
           } finally { letGo(q, n + 1); }
         }
-        if (dead) { off.width = off.height = 0; return null; }
-        return { c: off, regions, full, n };
+        // A document let go (the part opened again in this reader) draws nothing and says nothing: never an empty page over the good one.
+        if (dead || doc.loadingTask.destroyed) { off.width = off.height = 0; return null; }
+        return { c: off, regions, full, n, h };
       } finally { letGo(p, n); if (q2) letGo(q2, n + 1); }
     };
-    // How far off page n is: one behind counts as a little farther than one ahead, so where few pages fit (a phone on its
-    // side) the next page is the one kept.
-    const off = (n: number) => (n < page ? page - n + 0.5 : n - page);
+    // How far off a view is: a page behind counts as a little farther than one ahead, so where few fit (a phone on its
+    // side) the next page is the one kept; the half of another page as one farther, since it takes one more turn.
+    const off = (n: number, h: boolean) => (n < page ? page - n + 0.5 : n - page) + (h && n !== page ? 1 : 0);
     // Keep a drawn view; past the cap, let go of the one farthest from the page in view (never that page). False: it was
     // this one, so nothing farther is worth drawing.
     const keep = (k: string, d: DrawnView) => {
@@ -1879,7 +1887,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       for (const v of views.values()) px += v.c.width * v.c.height;
       while (px > VIEW_CACHE_PX && views.size > 1) {
         let far = '', gap = -1;
-        for (const [vk, v] of views) { const g = off(v.n); if (vk !== k0 && g >= gap) { gap = g; far = vk; } }
+        for (const [vk, v] of views) { const g = off(v.n, v.h); if (vk !== k0 && g >= gap) { gap = g; far = vk; } }
         const v = views.get(far);
         if (!v) break;
         px -= v.c.width * v.c.height;
@@ -1890,10 +1898,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     };
     // Is page n worth drawing ahead: is there room for one more, or a kept view farther off to let go for it? Without this
     // every turn of a long part drew all the pages that do not fit, over and over (#reader-still).
-    const worth = (n: number) => {
+    const worth = (n: number, h: boolean) => {
       let px = 0, far = 0;
-      for (const v of views.values()) { px += v.c.width * v.c.height; far = Math.max(far, off(v.n)); }
-      return px + px / (views.size || 1) <= VIEW_CACHE_PX || far > off(n);
+      for (const v of views.values()) { px += v.c.width * v.c.height; far = Math.max(far, off(v.n, v.h)); }
+      return px + px / (views.size || 1) <= VIEW_CACHE_PX || far > off(n, h);
     };
     const paint = (d: DrawnView) => {
       const from = shownAt.current;
@@ -1934,8 +1942,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       else if (halves && page < pages) out.push([page, true]);
       for (let i = 1; i <= pages; i++) {
         const f = page + i * by, b = page - i * by;
-        if (f <= pages) { out.push([f, false]); if (halves && f < pages) out.push([f, true]); }
+        if (f <= pages) out.push([f, false]);
         if (b >= 1) out.push([b, false]);
+        if (halves && f < pages) out.push([f, true]);
       }
       if (halfOn) out.push([page, false]);
       return out.slice(0, AHEAD_VIEWS);
@@ -1959,7 +1968,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       for (const [n, h] of zoom > 1 ? [[page, halfOn] as [number, boolean], ...ahead()] : ahead()) {
         const k = keyOf(n, h);
         if (views.has(k)) continue;
-        if (!worth(n)) return;
+        if (!worth(n, h)) return;
         // Never while a finger or the pen is on the page, nor straight after a mark: the hand comes first.
         while (!dead && (gesture.current || performance.now() - lastInk.current < CALM_MS)) await new Promise(r => setTimeout(r, CALM_MS / 2));
         if (dead) return;
@@ -2227,7 +2236,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const p = onPage(e);
     // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
     if (!p?.g.ref) { if (p) setTacetTry(page); return false; }
-    tipDone();
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
@@ -2905,6 +2913,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       clearLive();
       if (penTest) { const said = penRate(tally.current); if (said) setPenStat(said); }
       { const back = eraseUndo(ink); if (back.length) remember(back); }
+      tipDone(); // not as the pen lands: where the note takes room, the page would move under it
       lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
       if (e.type === 'pointerup' || !ink.touch) commit(ink);
@@ -3036,10 +3045,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
   const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
-  const idle = useEffectEvent(() => { if (quiet) setBarsOff(true); else stopDraw(); });
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
+  // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;

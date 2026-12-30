@@ -22,8 +22,11 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   in it. Zoomed in, a turn shows the kept page at once and the sharp one after.
 - **Nothing heavy under the hand** (#reader-still). `ahead()` waits for `CALM_MS` after a mark, and ends when no more pages
   fit (`worth`; before, each turn of a long part drew every page past the memory cap again, without end). `off` counts a
-  page behind as farther than one ahead, so where two pages fit (a phone on its side) the next one is there. A
-  stroke is painted once a frame (`liveSoon`); a touch sets a ref, never state, so it does not render the reader.
+  page behind as farther than one ahead, so where two pages fit (a phone on its side) the next one is there, and the
+  half of another page as one farther still. A stroke is painted once a frame (`liveSoon`); a touch sets a ref, never
+  state, so it does not render the reader. `idle` ends nothing (bars, marking) while a hand is down. The size watcher
+  compares with the size last ASKED for, never the one last drawn, or a device turned and turned back at once stays
+  drawn for the wrong size. Nothing may move the page as a stroke begins: the "You can write" note goes at its end.
 - **No word of the reader can be selected** (#reader-still; Grant: "it highlights some of the text above... completely
   unacceptable"), on the whole `.dir-part-reader`, not the stage alone: an iPad picks up the nearest words it can. A box
   to type in keeps its text. The turn hints are not shown while marking.

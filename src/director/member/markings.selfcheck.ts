@@ -659,8 +659,8 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
-  check(/if \(!p\?\.g\.ref\) \{[^\n]*\}\n\s*tipDone\(\);/.test(reader) && /if \(!draw\) tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
-    'the tip goes at the first mark (a Pencil with Mark off too), at Mark, or at Got it');
+  check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(!draw\) tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
+    'the tip goes at the end of the first mark (a Pencil with Mark off too), at Mark, or at Got it');
   // #reader-colors: Mark is now ALWAYS the one filled button in the marking colour (not only while the tip shows), and Done
   // the bar's light colour on the marking colour, so the way in and the way out of marking are plain.
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
