@@ -965,7 +965,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [auto, setAuto] = useState(false);
   /** How far through its time the page on screen (`key`) is, as a share: where a start, or a change of pace, carries on from. */
   const autoAt = useRef({ key: '', k: 0 });
-  /** The touch that stopped automatic turns, or shut a panel: its other fingers do nothing either. */
+  /** The touch that stopped automatic turns, shut a panel or missed the sliding tools does nothing else: not its other
+   *  fingers, nor its click on a page arrow. Over at the next first finger. */
   const hushed = useRef(false);
   /** Up while automatic turns make their own turn: every other turn stops them. */
   const autoTurn = useRef(false);
@@ -2636,11 +2637,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
     // Automatic turns: a touch on the page stops them, and does nothing else; nor do the other fingers of that touch.
     if (auto) { setAuto(false); hushed.current = true; return; }
-    if (hushed.current) { if (!e.isPrimary) return; hushed.current = false; }
+    if (hushed.current) return;
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     // Nor while the marking tools are being moved (#reader-toolbar): a palm or another finger on the page does nothing.
     if (barDrag.current) return;
+    // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
+    if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
     if (pen) { lastPen.current = e.timeStamp; if (!pencil) setPencil(true); }
     const was = gesture.current;
     const touch = e.pointerType === 'touch';
@@ -2707,7 +2710,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     lastTwoTap.current = 0;
     // The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns.
     const mark = () => { toggleDraw(); panel.current?.focus({ preventScroll: true }); };
-    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) mark(); setCropping(true); return; }
+    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) mark(); else panel.current?.focus({ preventScroll: true }); setCropping(true); return; }
     if (n !== 2 || !(WRITES && marks && ready)) return;
     if (draw && twice) { undoLast(); return; }
     if (draw) lastTwoTap.current = t;
@@ -2874,7 +2877,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
   /** The visible page arrows (#reader-arrows): one step, unless there is nowhere to go. */
   const hold = (e: ReactPointerEvent) => e.stopPropagation();
-  const arrow = (by: 1 | -1) => {
+  const arrow = (e: React.MouseEvent, by: 1 | -1) => {
+    if (e.detail && hushed.current) return;
     const a = areaRef.current;
     const room = !!a && (by < 0 ? a.scrollTop > 1 : a.scrollHeight - a.clientHeight - a.scrollTop > 1);
     if (room || (by < 0 ? page > 1 || halfOn : lastOn < pages)) step(by);
@@ -3117,11 +3121,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // which melts a COPY whose inline style it replaces with a position.
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
-      onPointerDownCapture={() => { window.clearTimeout(tapTimer.current); setPressing(true); setTouched(n => n + 1); }}
+      onPointerDownCapture={e => {
+        window.clearTimeout(tapTimer.current);
+        if (e.isPrimary) hushed.current = false;
+        // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
+        // other, and would keep a dot for it.
+        const g = gesture.current;
+        if (g?.kind === 'ink' && g.touch && !e.isPrimary && e.timeStamp - g.t0 < TAP_MS && (e.target as Element).closest('.dir-part-reader-arrow, .dir-part-reader > :not(.dir-part-reader-duo)')) letGo(g, e.timeStamp);
+        setPressing(true); setTouched(n => n + 1);
+      }}
+      onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onPointerUpCapture={() => { setPressing(false); setTouched(n => n + 1); }}
       onPointerCancelCapture={() => setPressing(false)}
       onKeyDown={e => {
         setTouched(n => n + 1);
+        // Crop is over the page, and Escape leaves it before anything under it.
+        if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
         // While marking, with nothing open over the page, Escape ends marking (the way out Close does not give while the writing bar is up).
@@ -3521,11 +3536,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             and a Pencil taps it as it taps any button. They stay when the bars hide, so a mouse always finds them. */}
         {doc && !concert && <>
           <button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page" aria-disabled={(page <= 1 && !halfOn && !edge.up) || undefined}
-            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(-1)}>
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={e => arrow(e, -1)}>
             <ChevronLeft size={26} aria-hidden />
           </button>
           <button type="button" className="dir-part-reader-arrow" data-to="on" aria-label="Next page" title="Next page" aria-disabled={(lastOn >= pages && !edge.down) || undefined}
-            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={() => arrow(1)}>
+            onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={e => arrow(e, 1)}>
             <ChevronRight size={26} aria-hidden />
           </button>
         </>}

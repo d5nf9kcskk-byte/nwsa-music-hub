@@ -13,7 +13,7 @@ import {
   IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { STAMPS } from './stamps.ts';
-import { TRAIL_MS, trail } from './glide.ts';
+import { glide, stopGlide, TRAIL_MS, trail } from './glide.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -732,6 +732,22 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(under.open === 'down' && under.y === top + 52 + BAR_GAP && under.y + under.h === area.y + area.h && under.w === area.w, 'tools at the top: panels open under them');
   check(over.open === 'up' && over.y === low - BAR_GAP && over.y - over.h === area.y && over.x === area.x + area.w / 2, 'tools at the bottom: panels open above them, from the middle of the area');
   check(barRoom(area.y, { h: area.h }, area).h === 0, 'a room is never less than nothing');
+  // The slide itself, on a stand-in for an element: `calm` is reduced motion, where the sheet starts no transition.
+  for (const calm of [false, true]) {
+    const at = new Set<string>(), path: string[] = [];
+    let run = 0;
+    const el = {
+      style: { get transform() { return path[path.length - 1] ?? ''; }, set transform(v: string) { if (at.has('data-glide') && !calm && v !== (path[path.length - 1] ?? '')) run = 1; path.push(v); } },
+      getBoundingClientRect: () => { path.push(path[path.length - 1] ?? ''); return {}; }, getAnimations: () => (run ? [{ cancel: () => { run = 0; } }] : []),
+      setAttribute: (k: string) => at.add(k), hasAttribute: (k: string) => at.has(k), removeAttribute: (k: string) => at.delete(k),
+    } as unknown as HTMLElement;
+    check(glide(el, 0, -300) === !calm && path[0] === 'translate(0px, -300px)' && el.style.transform === '' && at.has('data-glide') === !calm && run === (calm ? 0 : 1), calm ? 'reduced motion: at rest at once, and said so' : 'a slide starts where the tools were let go and goes home');
+    stopGlide(el);
+    check(!run && !at.size && el.style.transform === '', 'a slide that is stopped leaves nothing behind');
+    el.style.transform = 'translateY(9px)'; stopGlide(el);
+    check(el.style.transform === '', 'nor does a drag');
+    check(!glide(el, 0, 0.4) && !at.size, 'already there: no slide');
+  }
   // The slide (readerMotion.css) is the measured one: a spring with no bounce, 26.2 a second, from rest, over in 350 ms.
   const sheet = readFileSync(new URL('./readerMotion.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const curve = [...(/linear\(([^)]*)\)/.exec(sheet)?.[1] ?? '').matchAll(/([\d.]+)\s+([\d.]+)%/g)].map(m => [Number(m[1]), (Number(m[2]) / 100) * 0.35]);
@@ -762,6 +778,12 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const caught = el\.hasAttribute\('data-glide'\), oy = el\.getBoundingClientRect\(\)\.top;\s*barStill\(\);/.test(gripDownSrc) && /moved: caught/.test(gripDownSrc), 'caught mid-slide, the tools stop where they are on screen, and that press opens no menu');
   check(/if \(barDrag\.current\) return;/.test(keys) && /const putBar = \(at: number\) => \{\s*barStill\(\);/.test(code) && /if \(!barDrag\.current\) barStill\(\);/.test(code), 'an arrow key and a turned device end the slide first');
   check(/if \(barDrag\.current && got\) \{ Object\.assign\(barDrag\.current, got\); if \(barDrag\.current\.moved\) barFollow\(\); \}/.test(code), 'a device turned under the finger: the tools stay on the page, in the room there is now');
+  check(/if \(barDrag\.current\) return;[^\n]*\n[^\n]*\n\s*if \(!pen && barRef\.current\?\.hasAttribute\('data-glide'\)\) \{ hushed\.current = true; return; \}/.test(reader), 'a finger that reaches for the sliding tools and misses leaves no mark; the Pencil still writes');
+  check(/const barStill = useCallback\(\(\) => \{ stopGlide\(barRef\.current\); barMoving\(false\); \}, \[barMoving\]\);/.test(reader) && /if \(el && rest && glide\(el, 0, d\.at - rest\.home\)\) barMoving\(true\);/.test(code)
+    && css.includes('.dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }'), 'panels are out of sight while the tools move, and only then');
+  check(/d\.y = e\.clientY;\s*d\.trail\.add\(e\);/.test(code) && /if \(caught\) \{ barMoving\(true\); barFollow\(\); \}/.test(code), 'every move is heard by the throw, and tools caught mid-slide are held where they were caught');
+  const short = css.slice(css.indexOf('@media (max-height: 500px) {\n  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray'));
+  check(css.includes('@media (max-height: 500px) {\n  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray') && /^[^@]*?\.dir-part-reader\[data-draw\] \.dir-part-reader-hint \{ display: none; \}\n\s*\.dir-part-reader-kit\[data-bar-open\] > \.dir-part-reader-sheet \{ inset: auto auto calc\(6px \+ env\(safe-area-inset-bottom\)\) 50%; transform: translateX\(-50%\); max-height: 80vh; \}/.test(short.slice(1)), 'a phone on its side: Color has most of the screen, and the help does not take the page');
   check(/translateY\(\$\{d\.at - d\.home\}px\)/.test(code) && /glide\(el, 0, d\.at - rest\.home\)/.test(code) && !/clientX/.test(code), 'the tools go up and down only');
   check(/barNow\.current = at;\s*setBar\(at\);[\s\S]{0,600}?return placeTools\(barRef\.current, kitRef\.current, at\);/.test(reader), 'the tools are placed the moment they are put, even when nothing renders');
   check(/!inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\)/.test(reader), 'a stamp let go on the tools is not put under them');

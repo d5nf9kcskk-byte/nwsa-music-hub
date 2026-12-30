@@ -35,7 +35,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   open Crop. `tapped()` is the one place. Each does what its button does, for whoever has that button, and nothing in
   concert mode. A tap is all fingers down and up within `TAP_MS`, none moved, no zoom, no Pencil just before. Opening is
   at once. Shutting waits `TWO_TAP_MS` for the second tap that means Undo, and any touch or key calls it off: a new way
-  to act must clear `tapTimer` too. A touch that shuts a panel is hushed, its other fingers included (`hushed`). Help
+  to act must clear `tapTimer` too. A touch that shuts a panel is hushed until the next first finger, its other fingers and its
+  click on a page arrow included (`hushed`). Help
   says both taps; no pop-up does.
 - **Marking opens with the pen or the highlighter**, whichever was last in hand (`wrote`), and never another tool: with
   Direct Annotation Mode on, the Pencil writes with the tools shut and must not erase or take hold of marks.

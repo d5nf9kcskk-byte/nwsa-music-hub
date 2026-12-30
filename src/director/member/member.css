@@ -1093,9 +1093,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
 .dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
 /* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
-   them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it. */
+   them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it.
+   Color and the grip's menu open there too, where they have most of the screen; a touch on the page shuts them. */
 @media (max-height: 500px) {
   .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+  /* The first-time help would leave no page to write on, and its button is away while marking. */
+  .dir-part-reader[data-draw] .dir-part-reader-hint { display: none; }
+  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-height: 80vh; }
 }
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
 @media (max-width: 340px) {

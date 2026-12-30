@@ -870,7 +870,9 @@ such strip: the page has that room, and the page number moves to the top bar.
   is let be. When Done (or concert mode) ends marking in the middle of a drag,
   the place is not kept. A touch just after the Pencil (a palm, by `PALM_MS`)
   does not move it, and a stamp let go on it is not put on the page under it.
-  While it is being moved, another touch on the page does nothing.
+  While it is being moved, another touch on the page does nothing. While it
+  slides, a finger that reached for it and missed leaves no mark; the Pencil
+  still writes.
 - **Always on screen.** The bar stays wholly inside the page's area, clear of
   the notch and the home bar (`env(safe-area-inset-*)`), and scrolls sideways when
   it is wider than the room. Its place is kept as a share of the free room, so a bar
@@ -883,7 +885,8 @@ such strip: the page has that room, and the page number moves to the top bar.
   actions and Move's menu open above or below the bar, and are out of sight
   while it moves. A panel taller than its room
   scrolls. On a short screen (a phone on its side) the stamps open whole at the
-  bottom of the screen, over the bar; picking one shuts them.
+  bottom of the screen, over the bar; picking one shuts them. Color and Move's
+  menu open there too, and the first-time help is out of sight while marking.
 - **Kept on this device**, in one key (`hub.partReader.bar`, version 2). Any
   other version, the docked places of version 1 included, is read as the
   bottom, where the bar starts. Nothing goes to the Hub.
@@ -902,11 +905,15 @@ place straight onto the page, so a drag never renders the reader again.
   are Undo. The second tap counts if it begins in that time. Any other touch, a
   key or a pedal in that time calls the closing off: the player is still at work.
   With a panel open (Color, the stamps), a touch on the page shuts the panel and
-  does nothing else, however many fingers it has; the next two-finger tap puts
+  does nothing else, however many fingers it has: tapping a page arrow then shuts
+  the panel and turns no page. The next two-finger tap puts
   the tools away.
 - **Three fingers** tapped open Crop, wherever its row in the menu is offered
   (Grant: "a tap of three fingers on the screen should bring up the crop
-  feature"). While marking, the tools are put away first.
+  feature"). While marking, the tools are put away first. Escape leaves Crop and
+  stays in the part.
+- **One finger on the page, one on the tools or the bars** is no dot: the first
+  finger's mark is let go when both come down within `TAP_MS`.
 - **What counts as a tap:** all fingers down within `TAP_MS` of each other and
   up again within `TAP_MS`, none moved, no zoom, and no Pencil just before
   (`PALM_MS`). A pinch, a scroll, a resting hand or a finger the system takes
