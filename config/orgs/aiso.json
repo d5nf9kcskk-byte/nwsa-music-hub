@@ -34,7 +34,8 @@
     "aiso-icon-maskable-512.png",
     "aiso-icon.svg",
     "aiso-apple-touch-icon.png",
-    "bravura-OFL.txt"
+    "bravura-OFL.txt",
+    "signalsmith-stretch-LICENSE.txt"
   ],
   "buildOnlyAssets": [
     "aiso-phone-step-ios-bookmark-menu.png",

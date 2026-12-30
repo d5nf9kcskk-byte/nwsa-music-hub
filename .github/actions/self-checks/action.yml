@@ -899,6 +899,14 @@ runs:
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
       shell: bash
 
+    # A player's own takes (#reader-takes): the pitch sum, the file format,
+    # the loop and the count-in; and on a made-up device, that a take stopped
+    # by a call, a hidden app or a full disk is kept, that a crash keeps what
+    # was written, and that another account is never shown it.
+    - name: Check that a player's takes are kept, and stay theirs
+      run: node --experimental-strip-types src/director/member/takes.selfcheck.ts
+      shell: bash
+
     # Synced page turns (#reader-longtail): a lead is read without trusting
     # it, a stale one is offered to nobody, and a concert book finds the
     # leader's page where that part now sits.

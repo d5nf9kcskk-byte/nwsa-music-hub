@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- A test page for one iPad (#reader-takes), shipped with AISO's build only and linked from nowhere.
+     To take it out: delete this file and src/director/member/soundTest.ts. Nothing else names them but vite.config.ts,
+     which does nothing once this file is gone. No manifest link, on purpose: with one, Add to Home Screen would open the player page. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Sound test" />
+    <title>Sound test</title>
+    <style>
+      :root { color-scheme: light; }
+      body { margin: 0 auto; max-width: 720px; padding: calc(16px + env(safe-area-inset-top)) 16px calc(60px + env(safe-area-inset-bottom)); font: 18px/1.45 system-ui, sans-serif; color: #0e1b33; background: #fffdf8; }
+      h1 { font-size: 26px; margin: 0 0 4px; }
+      h2 { font-size: 20px; margin: 28px 0 6px; border-top: 1px solid #c9c3b4; padding-top: 16px; }
+      p { margin: 6px 0; }
+      button { min-height: 48px; margin: 4px 6px 4px 0; padding: 0 16px; border: 2px solid #0e1b33; border-radius: 12px; background: #fff; color: inherit; font: inherit; font-weight: 700; }
+      button[aria-pressed="true"] { background: #0e1b33; color: #fff; }
+      button:disabled { opacity: .4; }
+      #clock { font-size: 56px; font-weight: 800; min-height: 1.2em; font-variant-numeric: tabular-nums; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; }
+      .row > span { flex-basis: 100%; }
+      textarea { width: 100%; box-sizing: border-box; height: 260px; font: 14px/1.4 ui-monospace, monospace; }
+      #tube { position: relative; height: 240px; margin: 8px 0; }
+      #tube iframe { position: absolute; top: 0; left: 0; width: 320px; height: 200px; border: 0; }
+      #tube.moved iframe { left: auto; right: 0; top: 40px; width: 240px; height: 200px; }
+    </style>
+  </head>
+  <body>
+    <h1>Sound test</h1>
+    <p>Five minutes, on the iPad, opened from its icon on the Home Screen. Go from the top down. Nothing you record leaves this iPad.</p>
+    <main id="root"></main>
+    <script type="module" src="/src/director/member/soundTest.ts"></script>
+  </body>
+</html>

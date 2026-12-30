@@ -12,6 +12,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-reader-touch.md` | The reader's floating marking tools, the throw, two and three finger taps | the reader, `glide.ts`, `markings.ts`, `member.css`, `readerMotion.css` |
 | `.claude/rules/aiso-reader-sound.md` | Recordings with any piece: the list, the upload, the quota, the sweep, landing order | the reader's audio files, the library function, the after-concert cleanup |
 | `.claude/rules/aiso-reader-piano.md` | The reader's piano keyboard: its sounds, tuning, silence, and leaving the page alone | the piano's own files |
+| `.claude/rules/aiso-reader-takes.md` | A player's own recordings in the reader: the store, the recorder, speed and pitch, the iPad test page | the take files, `sound-test.html`, the takes scripts |
 | `.claude/rules/aiso-personnel.md` | Personnel by concert, contracts, payments, the two-way sheet sync, part assignment, the after-concert cleanup | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-personnel-2.md` | continued from the file above | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-messages.md` | Tracked broadcasts, office threads, mail caps, contract emails, announcement email, player phone alerts | the Messages screen, mail functions |

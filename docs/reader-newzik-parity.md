@@ -193,8 +193,8 @@ Hub tags each shared layer by colour and shape.
 | Media formats (MP3, AAC, MIDI, WAV, M4A, AIFF, FLAC, MOV, MP4, M4V) | Partial | MP3, M4A and WAV (`ReaderAudio.tsx`). Missing: MIDI, AIFF, FLAC and every video format. | https://support.newzik.com/en/support/solutions/articles/77000153302-accepted-media-file-formats |
 | Audio and video attached to a piece; rename, delete, share | Partial | One recording beside a piece of My library, replaced or deleted. Missing: more than one, video, recordings on the orchestra's parts, sharing (a sent piece never carries it, on purpose). | https://support.newzik.com/en/support/solutions/folders/77000104826 |
 | YouTube videos with a piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153327-adding-a-youtube-video-to-a-piece |
-| Record audio inside a piece | Missing | Not built: recording a rehearsal would hold other musicians' playing (`docs/reader-longtail.md`). | https://support.newzik.com/en/support/solutions/articles/77000153342-recording-audio |
-| Web recorder with count-in and metronome | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
+| Record audio inside a piece | Partial | The recorder, the store and the card are built, with no button in the reader yet. A take stays on the device that made it (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000153342-recording-audio |
+| Web recorder with count-in and metronome | Partial | A count of 3, 2, 1 before each take, with no button in the reader yet. No click under the take (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
 | Playback speed (25 to 200%) and pitch | Partial | Half, three-quarter and full speed. Missing: other speeds, and pitch. | https://support.newzik.com/en/support/solutions/articles/77000153373-adjusting-playback-speed-and-pitch-of-audio-files |
 | MIDI mixer | Missing | No MIDI playback. | https://support.newzik.com/en/support/solutions/articles/77000153388-midi-playback-mixer |
 | Count-in before playback | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 88, Partial 39, Missing 72, Not applicable 9 (208 rows). Updated with the two-finger tap (#reader-taps).
+Have 89, Partial 41, Missing 69, Not applicable 9 (208 rows). Updated with the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 
@@ -398,8 +398,8 @@ Every Partial or Missing row in tables 5 to 18.
 - Media formats (Partial)
 - Audio and video attached to a piece (Partial)
 - YouTube videos with a piece (Missing)
-- Record audio inside a piece (Missing)
-- Web recorder with count-in and metronome (Missing)
+- Record audio inside a piece (Partial)
+- Web recorder with count-in and metronome (Partial)
 - Playback speed and pitch (Partial)
 - MIDI mixer (Missing)
 - Count-in before playback (Missing)

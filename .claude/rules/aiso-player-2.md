@@ -342,12 +342,13 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   are remembered in `localStorage` only. The tuner asks for the microphone
   ONLY when the player opens it, never with the reader, lets it go when it
   closes, and records and sends nothing; the privacy page says so, so do
-  not add a recorder or an upload to it. Erased marks
+  not add a recorder or an upload to it (a player's own takes have their
+  own recorder, #reader-takes). Erased marks
   (`ReaderErased.tsx`, `erasedStrokes` in `markings.ts`) are the
   tombstones Phase 1 already keeps: Bring back removes the tombstone as
   Undo does, stores nothing new, and is offered only where the reader may
   write (`WRITES`). Face-gesture turns, a desk layer, "which pages
-  differ", recording a rehearsal, interactive scores, publisher rental
+  differ", sending a recording made here, interactive scores, publisher rental
   delivery and a native wrapper are NOT built; the spec says why, so read
   it before proposing one again.
   **Turn together** (synced page turns, `ReaderTurns.tsx`, `turns.ts`):
@@ -369,8 +370,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   agrees). Only the owner reads it; the office's screens do not show it;
   a sent piece NEVER carries it (the privacy page says so). It goes with
   its piece (`remove()`, not `gone()`, which `library.selfcheck.ts`
-  pins). Recording a rehearsal is NOT built: it would hold every other
-  musician's playing. Proof: `scripts/library-audio.emulator-check.mjs`.
+  pins). A take made in the reader never goes this way: it stays on the
+  device (#reader-takes, `aiso-reader-takes.md`). Proof: `scripts/library-audio.emulator-check.mjs`.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`; the Hub

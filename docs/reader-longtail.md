@@ -221,6 +221,14 @@ on the Hub's servers without their knowledge. That is new privacy exposure
 for people who did not choose it. A player who has a recording they may
 keep can attach the file.
 
+**Changed on 2026-12-30: a player may record their own playing** (Grant asked
+for it). The reason above was the server: a take would sit on the Hub's
+servers. A take now never leaves the device that made it. It is kept in a
+database of its own on the device, under the account that made it, and nothing
+in the reader can send it. The privacy page must say so, and ask for
+your own playing only, before a button appears. So a recording still never reaches the Hub, and that is the part
+of this decision that stands. See `docs/reader-takes.md`.
+
 ### Recordings with any piece (#reader-recordings)
 
 The data, the server and the rules are built; the reader has no screen for

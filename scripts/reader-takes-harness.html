@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- The recorder and the speed and pitch cards on their own (#reader-takes), for a look and for
+     scripts/reader-takes.browser-check.mjs. Never built or shipped: the dev server only, at /scripts/reader-takes-harness.html -->
+<html lang="en" data-pub-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Takes harness</title>
+  </head>
+  <body style="margin: 0">
+    <div id="root"></div>
+    <script type="module">
+      import '/src/base.css';
+      import '/src/director/director.css';
+      import '/src/director/member/memberScale.css';
+      import '/src/director/member/member.css';
+      import { createElement as h, useState, useEffect } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import * as store from '/src/director/member/takeStore.ts';
+      import * as recorder from '/src/director/member/recorder.ts';
+      import * as takePlayer from '/src/director/member/takePlayer.ts';
+      import RecorderCard from '/src/director/member/RecorderCard.tsx';
+      import PitchCard from '/src/director/member/PitchCard.tsx';
+      const q = new URLSearchParams(location.search);
+      const uid = q.get('uid') ?? 'uidA', piece = q.get('piece') ?? 'piece1';
+      window.t = { ...store, ...recorder, ...takePlayer, uid, piece };
+      function Pitch({ player }) {
+        const [tune, setTune] = useState(takePlayer.AS_PLAYED);
+        useEffect(() => { window.t.player = player; }, [player]);
+        return h(PitchCard, { tune, onTune: n => { setTune(n); player?.tune(n); } });
+      }
+      function Harness() {
+        const [open, setOpen] = useState(q.has('open'));
+        const [list, setList] = useState([]);
+        const read = () => store.listTakes(uid).then(setList);
+        useEffect(() => { void read(); }, []);
+        const box = (name, kid) => h('div', { className: 'dir-part-reader-changes', role: 'region', 'aria-label': name, style: { position: 'static', maxHeight: 'none', margin: 12 } },
+          h('div', { className: 'dir-reader-tool-head' }, h('b', null, name)), kid);
+        return h('div', { className: 'dir-app dir-member dir-part-reader', 'data-dir-theme': q.get('theme') ?? 'light', style: { position: 'static', minHeight: '100vh', display: 'block' } },
+          h('button', { type: 'button', id: 'open', onClick: () => setOpen(!open) }, open ? 'Close' : 'Open the recorder'),
+          open && box('Audio Record', h(RecorderCard, { uid, piece, onClose: () => setOpen(false), onChange: read, children: q.has('bare') ? undefined : p => h(Pitch, { player: p }) })),
+          q.has('pitch') && box('Audio', h(Pitch, {})),
+          h('ul', { id: 'list' }, list.map(t => h('li', { key: t.at }, store.takeName(t) + ' ' + recorder.clock(t.ms - t.offsetMs)))));
+      }
+      createRoot(document.getElementById('root')).render(h(Harness));
+    </script>
+  </body>
+</html>
