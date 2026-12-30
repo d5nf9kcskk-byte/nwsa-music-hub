@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
-import { A4_MAX, A4_MIN, clampA4 } from './practice';
+import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
 import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, hands, instrumentOf, keyAt, keyName, keysOf, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
 import './readerPiano.css';
 
@@ -32,7 +32,7 @@ function engine(onDeaf: () => void) {
     const A = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     // So an iPhone plays with its ring switch off (ReaderTools says the same before its click). A recording
     // session in progress is left as it is: 'playback' would take the microphone away.
-    try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s && s.type !== 'play-and-record') s.type = 'playback'; } catch { /* older Safari */ }
+    sayPlaying();
     try { ctx = A ? new A() : null; } catch { ctx = null; }
     if (ctx) out = output(ctx);
     return ctx;

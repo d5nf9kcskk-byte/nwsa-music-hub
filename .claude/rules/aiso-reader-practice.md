@@ -37,7 +37,9 @@ must not regress.
   beat. Recomputing `next` from "now" on every change doubled clicks.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
   the card or the reader closes and when the Hub goes to the background; the
-  pipe's tone stops then too. Nothing is recorded or sent: the privacy page
+  pipe's tone stops then too. Anything that starts a sound says so through
+  `sayPlaying()`, never `session('playback')`: that would silence an iPhone's
+  microphone while the tuner listens. The tuner says it when it lets go. Nothing is recorded or sent: the privacy page
   says so.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap

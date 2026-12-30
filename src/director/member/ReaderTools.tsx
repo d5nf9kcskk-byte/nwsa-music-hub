@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
-import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -32,10 +32,10 @@ type Ctx = AudioContext;
  *  has not said it is playing music, and a page that says only that may be given a silent microphone. */
 const session = (type: 'playback' | 'play-and-record') => { try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = type; } catch { /* older Safari */ } };
 /** Call it inside the tap: an iPhone keeps a context made anywhere else silent. */
-const newAudio = (type: 'playback' | 'play-and-record' = 'playback'): Ctx | null => {
+const newAudio = (type?: 'play-and-record'): Ctx | null => {
   const A = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!A) return null;
-  session(type);
+  if (type) session(type); else sayPlaying();
   try { return new A(); } catch { return null; }
 };
 /** How far ahead clicks are put on the audio clock, and how often more are added. */
@@ -168,7 +168,6 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
     if (go) {
       audio.current ??= newAudio();
       if (!audio.current) { setNote(NO_SOUND); return; }
-      session('playback');
       void audio.current.resume().catch(() => {});
       count.current = firstCount(audio.current.currentTime + 0.08);
     } else hush();

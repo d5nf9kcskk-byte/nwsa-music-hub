@@ -214,3 +214,9 @@ export function noteOf(hz: number, a4 = 440): { name: string; octave: number; ce
   const near = Math.round(midi);
   return { name: NAMES[((near % 12) + 12) % 12], octave: Math.floor(near / 12) - 1, cents: Math.round((midi - near) * 100) };
 }
+
+/**
+ * Tells an iPhone this page plays music, so it sounds with the ring switch off. Not while a microphone is open
+ * ('play-and-record'): 'playback' would take it away. Whoever opened the microphone says 'playback' when it lets go.
+ */
+export const sayPlaying = () => { try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s && s.type !== 'play-and-record') s.type = 'playback'; } catch { /* older Safari */ } };

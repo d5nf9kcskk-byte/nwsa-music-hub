@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/director/member/practice.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, takeClick } from './practice.ts';
+import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, sayPlaying, takeClick } from './practice.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -122,6 +122,16 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
     && /if \(document\.hidden\) \{ hush\(\); setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\); hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
   check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /const put = [^\n]*show\(\); \};/.test(piano) && /was\.length === now\.length && was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
   check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
+}
+
+// ── A click started while the tuner listens leaves it its microphone ──
+{
+  const s = { type: 'play-and-record' }, tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8');
+  Object.defineProperty(navigator, 'audioSession', { value: s, configurable: true });
+  sayPlaying();
+  const kept = s.type; s.type = 'auto'; sayPlaying();
+  check(kept === 'play-and-record' && s.type === 'playback' && /if \(type\) session\(type\); else sayPlaying\(\);/.test(tools), 'the click says it plays, but never over an open microphone');
+  check((tools.match(/session\('playback'\)/g) ?? []).length === 2 && /const letGo = \(\) => \{\n[^\n]*\n {4}session\('playback'\);/.test(tools), 'and only the tuner, letting go of its microphone, says it outright: the click then has its normal sound');
 }
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──
