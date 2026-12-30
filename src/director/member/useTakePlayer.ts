@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { takeBlob, type Take } from './takeStore';
-import { makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_VIEW, makePlayer, type Player, type PlayerView } from './takePlayer';
 
 /** A player for one take (#reader-takes) and what it is doing; null until its sound is read. The last answer: its sound is gone. */
 export function useTakePlayer(take: Take | null): [Player | null, PlayerView, boolean] {
   const [player, setPlayer] = useState<Player | null>(null);
-  const [view, setView] = useState<PlayerView>({ playing: false, at: 0, loop: false, trouble: '' });
+  const [view, setView] = useState<PlayerView>(NO_VIEW);
   const [lost, setLost] = useState(false);
   useEffect(() => {
     if (!take) return;
@@ -13,8 +13,9 @@ export function useTakePlayer(take: Take | null): [Player | null, PlayerView, bo
     takeBlob(take).then(b => {
       if (dead) return;
       if (!b.size) { setLost(true); return; }
-      made = makePlayer(b, take.offsetMs / 1000, take.ms / 1000, setView);
-      setView({ playing: false, at: take.offsetMs / 1000, loop: false, trouble: '' });
+      const from = take.offsetMs / 1000, to = take.ms / 1000;
+      made = makePlayer(b, from, to, setView);
+      setView({ ...NO_VIEW, at: from, from, to });
       setPlayer(made);
     }, () => { if (!dead) setLost(true); });
     return () => { dead = true; made?.close(); setPlayer(null); setLost(false); };

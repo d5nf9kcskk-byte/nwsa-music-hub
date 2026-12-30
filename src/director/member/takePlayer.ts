@@ -41,7 +41,9 @@ interface StretchNode extends AudioNode {
 }
 type Stretch = ((ctx: AudioContext, o: object) => Promise<StretchNode>) & { moduleUrl?: string };
 
-export interface PlayerView { playing: boolean; at: number; loop: boolean; trouble: '' | 'sound' | 'pitch' }
+/** Seconds, in the file's own time. `to`: 0 until its length is known. */
+export interface PlayerView { playing: boolean; at: number; from: number; to: number; loop: boolean; trouble: '' | 'sound' | 'pitch' }
+export const NO_VIEW: PlayerView = { playing: false, at: 0, from: 0, to: 0, loop: false, trouble: '' };
 export interface Player {
   /** Call these inside the tap: an iPhone lets no other play a sound. */
   play(): void;
@@ -61,14 +63,16 @@ const element = (url: string, keepPitch: boolean) => {
   return a;
 };
 
-/** `fromS` and `toS`: the part of the file that is music (a take's count-in is not). Times told and asked are the file's own. */
+/** `fromS` and `toS`: the part of the file that is music (a take's count-in is not). `toS` Infinity: to its end, whatever that is. Times told and asked are the file's own. */
 export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void): Player {
   const url = URL.createObjectURL(sound);
   const plain = element(url, true);
   let bent: HTMLAudioElement | null = null, ctx: AudioContext | null = null, node: StretchNode | null = null;
   let now = plain, t: Tune = AS_PLAYED, want = false, loop = false, closed = false, at = fromS, block = 0;
   let trouble: PlayerView['trouble'] = '';
-  const say = () => { if (!closed) tell({ playing: want, at, loop, trouble }); };
+  // A file's end is told, never stopped at: the length a browser gives an MP3 is a guess until it has been played.
+  const length = () => (Number.isFinite(toS) ? toS : Number.isFinite(plain.duration) ? plain.duration : 0);
+  const say = () => { if (!closed) tell({ playing: want, at, from: fromS, to: length(), loop, trouble }); };
 
   /** The element may not have read its file yet: then it is put in place once it has. */
   const put = (a: HTMLAudioElement, s: number) => { if (a.readyState) a.currentTime = s; };
@@ -96,9 +100,12 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
     a.ontimeupdate = a.onended = move;
     // The system stops it too: a call, headphones pulled out, another app's music. `paused`: this is told late, and by then a repeat may have started it again.
     a.onpause = () => { if (a === now && want && a.paused && !a.ended && !closed) { want = false; say(); } };
+    // And starts it: the lock screen's own Play. `!a.paused`: this too is told late.
+    a.onplay = () => { if (a === now && !want && !a.paused && !closed) { want = true; say(); } };
     a.onerror = () => { if (a === now && !closed) { want = false; trouble = 'sound'; say(); } };
   };
   listen(plain);
+  plain.ondurationchange = say;
 
   const shape = () => {
     if (!node) return;
