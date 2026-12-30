@@ -1,0 +1,412 @@
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
+import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
+import { MAX_RECORDING_NAME, cleanRecordingName } from '../../shared/libraryAudio';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { MAX_SEARCH_WORDS, agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
+import { ORG } from '../../org';
+import { db } from '../firebase';
+import { FIXTURES_ON } from '../hooks/fixtures';
+import { addVideo } from './audioStore';
+import { glide, stopGlide, trail } from './glide';
+import { LibraryRefused, call } from './libraryStore';
+import { sayPlaying } from './practice';
+import { CORNERS, CORNER_WORDS, landing, steer, type Corner, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
+import './readerYouTube.css';
+
+/**
+ * YouTube in the reader (#reader-youtube, AISO only; docs/reader-longtail.md):
+ * the search sheet, the question asked once, and the small window a video
+ * plays in. One lazy chunk behind `__ORG_YOUTUBE__`.
+ *
+ * YouTube's rules shape the window: at least 200 by 200 points, nothing over
+ * it, and no sound while it is out of sight. So it is thrown to a corner and
+ * never shrunk to a sliver, what goes wrong is said above the video and never
+ * on it, and pushed off the page it stops. The frame is one element that is
+ * never moved in the page: moved, it would load again and stop.
+ */
+
+export interface YouTubeDoor {
+  /** A kept video, ready to play in the window; `tell` as it goes. Never plays by itself. null: the person has not agreed to YouTube. */
+  open(video: string, tell: (v: VideoView) => void): Promise<VideoPlayer | null>;
+  /** The search sheet. */
+  search(): void;
+}
+
+export interface YouTubeProps {
+  ref?: Ref<YouTubeDoor>;
+  /** Whose library: a roster id or `staff:<uid>`. */
+  owner: string;
+  /** The piece on the page. `key`: pieceKeyOf; '' keeps nothing with it. */
+  piece: { key: string; title: string; composer: string };
+  /** Out of sight and stopped while true (concert mode; on a phone, an open menu), and as it was after. */
+  aside?: boolean;
+  /** The bars it never covers, in points. */
+  top?: number;
+  bottom?: number;
+  /** The room the large window takes at the top of the page; 0 while it is small, away or closed. */
+  onRoom?: (points: number) => void;
+  /** A video opened from the search is about to play: stop any other sound. */
+  onPlay?: () => void;
+}
+
+const AGREED = 'hub.youtubeAgreed';
+const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
+const STRIP = 44, LEAST = 200;
+/** A closed window's frame is let go of after this long: a list that goes from one video to the next keeps it. */
+const KEEP_MS = 30_000;
+
+const WRONG: Record<Exclude<Trouble, ''>, string> = {
+  offline: 'You are offline. YouTube needs the internet.',
+  load: 'YouTube did not load. Check your internet, then try again.',
+  owner: 'YouTube will not play this one here. Its owner may allow it only on YouTube, or it may be private or removed.',
+  gone: 'This video was removed or is private.',
+  video: 'YouTube stopped playing this video.',
+};
+
+const fxOn = FIXTURES_ON && !db;
+/** The fixtures' answers. The first is Google's own sample video; the others are nobody's. */
+const samples = (): Video[] => [
+  { id: 'M7lc1UVf-VE', title: 'A sample video that plays', channel: 'Sample channel', at: '2013-06-20', seconds: 1344, views: 1_250_000, picture: 'https://i.ytimg.com/vi/M7lc1UVf-VE/mqdefault.jpg' },
+  { id: 'xxxxxxxxxxx', title: 'A video YouTube will not play here, with a title long enough to need a second line on a phone and then some', channel: 'Another sample channel', at: '2024-11-02', seconds: 249, views: 843, picture: '' },
+  { id: 'yyyyyyyyyyy', title: 'One that hides its views', channel: 'A third channel', at: '2026-12-20', seconds: 5025, picture: '' },
+];
+async function ask(op: 'search' | 'video', body: object): Promise<Video[]> {
+  if (!fxOn) return (await call<{ videos: Video[] }>(op, body, 'youtubeSearch')).videos;
+  await new Promise(r => setTimeout(r, 400));
+  const words = (body as { words?: string }).words ?? '';
+  if (/^full$/i.test(words)) throw new LibraryRefused('You have made all your new YouTube searches for today. You can still paste a link, or look on YouTube.');
+  return op === 'video' ? [{ ...samples()[0], id: (body as { video: string }).video }] : /^nothing$/i.test(words) ? [] : samples();
+}
+const whyNot = (err: unknown) => (err instanceof LibraryRefused ? err.message : navigator.onLine ? 'That did not work. Try again in a moment.' : WRONG.offline);
+
+/** YouTube's own mark, in its own shape and colour: it names where the videos come from. */
+const Mark = () => <svg className="dir-reader-tube-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9 8h7.5v8H9z" /><path fill="#f03" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" /></svg>;
+const Out = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noopener">{children}<ExternalLink size={14} aria-hidden="true" /></a>;
+
+/** Asked once for each person on a device, before anything reaches YouTube (its terms ask for it). */
+function Agree({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+  const panel = useModalA11y<HTMLDivElement>(() => onAnswer(false), true, { closeOnBack: true });
+  return (
+    <div className="dir-reader-tube-sheet" role="dialog" aria-modal="true" aria-labelledby="tube-agree" tabIndex={-1} ref={panel}>
+      <h3 id="tube-agree">Before you use YouTube here</h3>
+      <p>The videos come from YouTube, which belongs to Google. When you search, the Hub sends YouTube your words, but not your name. When you see its pictures or play a video, YouTube learns your internet address, which video it is, and the kind of device and browser you have. It may save cookies on this device and show ads. The Hub never tells YouTube your name or your email.</p>
+      <p>By pressing “I agree”, you agree to the YouTube Terms of Service and to the Hub’s privacy page.</p>
+      <p className="dir-reader-tube-links">
+        <Out href="https://www.youtube.com/t/terms">YouTube Terms of Service</Out>
+        <Out href={`${ORG.basePath}privacy`}>What the Hub keeps about you</Out>
+        <Out href="https://policies.google.com/privacy">Google Privacy Policy</Out>
+      </p>
+      <div className="dir-reader-tube-answer">
+        <button type="button" onClick={() => onAnswer(false)}>Not now</button>
+        <button type="button" data-main="" onClick={() => onAnswer(true)}>I agree</button>
+      </div>
+    </div>
+  );
+}
+
+function Result({ v, piece, today, onPlay }: { v: Video; piece: YouTubeProps['piece']; today: string; onPlay: () => void }) {
+  const [step, setStep] = useState<'' | 'name' | 'busy' | 'kept'>('');
+  const [name, setName] = useState('');
+  const [wrong, setWrong] = useState('');
+  const keep = async (e: FormEvent) => {
+    e.preventDefault();
+    const mine = cleanRecordingName(name);
+    if (!mine) return;
+    setStep('busy'); setWrong('');
+    try { await addVideo({ piece: piece.key, title: piece.title, name: mine, video: v.id }); setStep('kept'); }
+    catch (err) { setWrong(whyNot(err)); setStep('name'); }
+  };
+  return (
+    <li>
+      <button type="button" className="dir-reader-tube-video" onClick={onPlay} aria-label={`Play ${v.title}`}>
+        <span className="dir-reader-tube-picture">{v.picture ? <img src={v.picture} alt="" loading="lazy" /> : <Play size={22} aria-hidden="true" />}</span>
+        <span>
+          <b>{v.title}</b>
+          <small>{v.channel}</small>
+          <small>{[lengthWords(v.seconds), viewWords(v.views), agoWords(v.at, today)].filter(Boolean).join(' · ')}</small>
+        </span>
+      </button>
+      {piece.key && step === '' && <button type="button" className="dir-reader-tube-add" onClick={() => setStep('name')} aria-label={`Keep ${v.title} with this piece`} title="Keep with this piece"><Plus size={22} aria-hidden="true" /></button>}
+      {(step === 'name' || step === 'busy') && (
+        <form className="dir-reader-tube-name" onSubmit={keep}>
+          <label>Your name for it<input autoFocus value={name} maxLength={MAX_RECORDING_NAME} placeholder="The recording we follow" onChange={e => setName(e.target.value)} /></label>
+          <button type="button" onClick={() => setStep('')}>Cancel</button>
+          <button type="submit" data-main="" disabled={!cleanRecordingName(name) || step === 'busy'}>{step === 'busy' ? 'Keeping…' : 'Keep'}</button>
+          {wrong && <p role="alert">{wrong}</p>}
+        </form>
+      )}
+      {step === 'kept' && <p className="dir-reader-tube-kept" role="status">Kept with this piece.</p>}
+    </li>
+  );
+}
+
+function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPlay: (id: string) => void; onClose: () => void }) {
+  const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const [text, setText] = useState(() => searchWords(`${piece.composer} ${piece.title}`));
+  const [now, setNow] = useState<{ busy?: true; wrong?: string; videos?: Video[] }>({});
+  const link = videoIn(text);
+  /** The last question asked: an answer to an earlier one is dropped. */
+  const turn = useRef(0);
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!searchWords(text) || now.busy) return;
+    if (link === '') { setNow({ wrong: 'That link does not open one video. Open the video on YouTube, then copy its link.' }); return; }
+    const mine = ++turn.current;
+    setNow({ busy: true });
+    try {
+      const videos = await (link ? ask('video', { video: link }) : ask('search', { words: searchWords(text) }));
+      if (mine === turn.current) setNow({ videos });
+    } catch (err) { if (mine === turn.current) setNow({ wrong: whyNot(err) }); }
+  };
+  useEffect(() => () => { turn.current = -1; }, []);
+  const today = new Date().toLocaleDateString('en-CA');
+  return (
+    <div className="dir-reader-tube-sheet" data-kind="search" role="dialog" aria-modal="true" aria-labelledby="tube-search" tabIndex={-1} ref={panel}>
+      <header>
+        <h3 id="tube-search"><Mark />YouTube</h3>
+        <button type="button" onClick={onClose} aria-label="Close"><X size={22} aria-hidden="true" /></button>
+      </header>
+      <form onSubmit={go} role="search">
+        <input type="search" enterKeyHint="search" value={text} maxLength={link === null ? MAX_SEARCH_WORDS : 500} aria-label="Search YouTube, or paste a link" placeholder="Search, or paste a link"
+          onChange={e => setText(e.target.value)} />
+        <button type="submit" data-main="" disabled={!searchWords(text) || now.busy}>{link === null ? 'Search' : 'Open link'}</button>
+      </form>
+      <div className="dir-reader-tube-found">
+        <p role="status">{now.busy ? 'Looking…' : now.videos && !now.videos.length ? 'Nothing found. Try other words.' : ''}</p>
+        {now.wrong && <p role="alert">{now.wrong}</p>}
+        {!!now.videos?.length && <ul>{now.videos.map(v => <Result key={v.id} v={v} piece={piece} today={today} onPlay={() => onPlay(v.id)} />)}</ul>}
+      </div>
+      <footer><Out href={link === null ? searchPage(searchWords(text)) : link ? videoPage(link) : 'https://www.youtube.com/'}>Look on YouTube</Out></footer>
+    </div>
+  );
+}
+
+const AT_REST: TubeView = { playing: false, at: 0, to: 0, loop: false, trouble: '' };
+
+export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 60, bottom = 64, onRoom, onPlay }: YouTubeProps) {
+  const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
+  const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
+  /** The video in the window. '' with a frame: closed, and its frame kept a little. */
+  const [video, setVideo] = useState('');
+  const [framed, setFramed] = useState(false);
+  const [view, setView] = useState(AT_REST);
+  const [corner, setCorner] = useState<Corner>('br');
+  const [away, setAway] = useState<'' | 'left' | 'right'>('');
+  const [big, setBig] = useState(false);
+  const [tall, setTall] = useState(0);
+  const tube = useRef<Tube | null>(null);
+  const seen = useRef(AT_REST);
+  /** Who asked for the video in the window, and is told of it. */
+  const teller = useRef<((v: VideoView) => void) | null>(null);
+  const answer = useRef<((yes: boolean) => void) | null>(null);
+  /** It was playing when it was put away: it goes on when it is back. */
+  const goOn = useRef(false);
+  const hidden = useRef(false);
+  const drop = useRef(0);
+
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  const heard = (v: TubeView) => {
+    // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
+    if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
+    seen.current = v; setView(v); tell(v);
+  };
+  const letGo = () => { clearTimeout(drop.current); tube.current?.end(); tube.current = null; setFramed(false); };
+  const shut = (byHand: boolean) => {
+    tube.current?.pause();
+    goOn.current = false;
+    if (byHand) tell({ ...seen.current, playing: false }, true);
+    teller.current = null;
+    setVideo('');
+    clearTimeout(drop.current);
+    if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
+  };
+  const back = () => { hidden.current = aside; setAway(''); if (goOn.current && !aside) { goOn.current = false; tube.current?.play(); } };
+  const play = () => { if (hidden.current) { goOn.current = true; back(); } else tube.current?.play(); };
+
+  /** The video in the window, its frame made if there is none: at once, so a play in the same tap reaches it. */
+  const start = (id: string, to: ((v: VideoView) => void) | null) => {
+    if (teller.current) tell({ ...seen.current, playing: false }, true);
+    teller.current = to;
+    clearTimeout(drop.current);
+    goOn.current = false;
+    hidden.current = aside;
+    seen.current = AT_REST;
+    flushSync(() => { setFramed(true); setVideo(id); setView(AT_REST); setAway(''); setSheet(''); });
+    tube.current ??= steer(frame.current!, v => heardNow.current(v));
+    tube.current.show(id);
+    sayPlaying();
+  };
+  const heardNow = useRef(heard);
+  useEffect(() => { heardNow.current = heard; });
+
+  /** The answer to "may YouTube be used?", asked if it never was. */
+  const mayI = () => {
+    if (agreed(owner)) return Promise.resolve(true);
+    answer.current?.(false);
+    setSheet('agree');
+    return new Promise<boolean>(done => { answer.current = done; });
+  };
+  const answered = (yes: boolean) => {
+    if (yes) { try { localStorage.setItem(AGREED, owner); } catch { /* private mode: asked again next time */ } }
+    setSheet('');
+    answer.current?.(yes);
+    answer.current = null;
+  };
+
+  useImperativeHandle(ref, () => ({
+    async open(id, to) {
+      if (!await mayI()) return null;
+      start(id, to);
+      /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
+      const mine = () => teller.current === to;
+      return {
+        play: () => { if (mine()) play(); },
+        pause: () => { if (mine()) { goOn.current = false; tube.current?.pause(); } },
+        seek: s => { if (mine()) tube.current?.seek(s); },
+        tune: t => { if (mine()) tube.current?.speed(t.rate); },
+        repeat: on => { if (mine()) tube.current?.repeat(on); },
+        close: () => { if (mine()) shut(false); },
+      };
+    },
+    // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
+    async search() { if (await mayI()) flushSync(() => setSheet('search')); },
+  }));
+
+  // Out of sight, it stops; back in sight, it goes on as it was.
+  const out = aside || sheet !== '';
+  const outNow = useRef(false);
+  useEffect(() => {
+    if (out === outNow.current) return;
+    outNow.current = out;
+    if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } hidden.current = true; return; }
+    if (away) return;
+    hidden.current = false;
+    if (goOn.current) { goOn.current = false; tube.current?.play(); }
+  }, [out, away]);
+  useEffect(() => () => { clearTimeout(drop.current); tube.current?.end(); answer.current?.(false); }, []);
+
+  // A touch on the video gives YouTube the keys, and a page-turn pedal is keys. They come back to the
+  // reader a moment later, once the touch is done; not when someone went into the video with Tab.
+  useEffect(() => {
+    let tab = 0, wait = 0;
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Tab') tab = e.timeStamp; };
+    const lost = (e: Event) => {
+      if (document.activeElement !== frame.current || !frame.current || e.timeStamp - tab < 500) return;
+      clearTimeout(wait);
+      wait = window.setTimeout(() => {
+        if (document.activeElement !== frame.current) return;
+        frame.current?.blur();
+        window.focus();
+        layer.current?.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+      }, 400);
+    };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('blur', lost);
+    return () => { clearTimeout(wait); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', lost); };
+  }, []);
+
+  // ── Moved ──
+  const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
+  const dragged = useRef(false);
+  /** Put where it rests, and slid there from where it is on the screen now. */
+  const rest = (c: Corner, to: '' | 'left' | 'right') => {
+    const el = box.current!, was = el.getBoundingClientRect();
+    stopGlide(el);
+    el.style.transform = '';
+    flushSync(() => { setCorner(c); setAway(to); });
+    const is = el.getBoundingClientRect();
+    glide(el, was.x - is.x, was.y - is.y);
+  };
+  const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    dragged.current = false;
+    const el = box.current;
+    if (big || held.current || e.button !== 0 || !el) return;
+    const from = el.getBoundingClientRect();
+    stopGlide(el);
+    const home = el.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    held.current = { id: e.pointerId, sx: e.clientX - (from.x - home.x), sy: e.clientY - (from.y - home.y), from: home, page: layer.current!.getBoundingClientRect(), moved: from.x !== home.x || from.y !== home.y, x: 0, y: 0, trail: trail() };
+    held.current.trail.add(e);
+    if (held.current.moved) move(e);
+  };
+  const move = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = held.current, el = box.current;
+    if (!d || d.id !== e.pointerId || !el) return;
+    d.trail.add(e);
+    d.x = e.clientX - d.sx;
+    // Past the sides, never past the bars.
+    d.y = Math.min(Math.max(e.clientY - d.sy, d.page.y + top - d.from.y), d.page.bottom - bottom - d.from.bottom);
+    if (!d.moved && Math.hypot(d.x, d.y) < 6) return;
+    d.moved = true;
+    // The video takes no touch while the window moves, or the finger would be lost over it.
+    el.setAttribute('data-moving', '');
+    el.style.transform = `translate(${d.x}px, ${d.y}px)`;
+  };
+  const up = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = held.current, el = box.current;
+    if (!d || d.id !== e.pointerId || !el) return;
+    held.current = null;
+    el.removeAttribute('data-moving');
+    if (!d.moved) return;
+    dragged.current = true;
+    if (e.type === 'pointerup') d.trail.add(e);
+    const l = landing({ x: d.from.x - d.page.x + d.x, y: d.from.y - d.page.y + d.y, w: d.from.width, h: d.from.height }, e.type === 'pointerup' ? d.trail.speed(e.timeStamp) : { x: 0, y: 0 }, { w: d.page.width, h: d.page.height });
+    if (l.away) { if (seen.current.playing) goOn.current = true; hidden.current = true; tube.current?.pause(); }
+    rest(l.corner, l.away);
+  };
+  const nextCorner = () => { if (dragged.current) { dragged.current = false; return; } if (!big) rest(CORNERS[(CORNERS.indexOf(corner) + 1) % CORNERS.length], ''); };
+
+  // ── Large: across the top, the page below it ──
+  const pageHeight = () => layer.current?.clientHeight ?? 0;
+  const keepTall = (h: number) => Math.round(Math.max(STRIP + LEAST, Math.min(h, (pageHeight() - top) * 0.65)));
+  const enlarge = () => { setTall(keepTall(tall || STRIP + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
+  const pull = useRef<{ id: number; y: number; h: number } | null>(null);
+  const pullKey = (e: KeyboardEvent) => {
+    const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
+    if (!by) return;
+    e.preventDefault(); e.stopPropagation();
+    setTall(keepTall(tall + by));
+  };
+  const room = video && big && !out ? tall : 0;
+  const roomNow = useRef(onRoom);
+  useEffect(() => { roomNow.current = onRoom; });
+  useEffect(() => { roomNow.current?.(room); }, [room]);
+  useEffect(() => () => roomNow.current?.(0), []);
+
+  const wrong = view.trouble && WRONG[view.trouble];
+  const Side = away === 'left' ? ChevronRight : ChevronLeft;
+  return (
+    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onClick={e => { if (sheet && e.target === e.currentTarget) { if (sheet === 'agree') answered(false); else setSheet(''); } }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${tall}px` } as React.CSSProperties}>
+      {framed && (
+        <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={corner} data-away={away || undefined} data-big={big || undefined} data-out={out || !video || undefined}
+          inert={out || !video || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }}>
+          {/* The buttons take no focus from a finger, or a pedal would press them. */}
+          <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
+            <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
+              aria-label={big ? 'YouTube' : `Move the video, now at the ${CORNER_WORDS[corner]}`} aria-disabled={big || undefined}>
+              {!big && <GripHorizontal size={20} aria-hidden="true" />}<span>The sound stops when the screen locks</span>
+            </button>
+            <button type="button" onClick={enlarge} aria-label={big ? 'Smaller' : 'Larger'} title={big ? 'Smaller' : 'Larger'}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>
+            <button type="button" onClick={() => shut(true)} aria-label="Close the video" title="Close"><X size={22} aria-hidden="true" /></button>
+          </div>
+          <div className="dir-reader-tube-wrong" role="alert">
+            {wrong && <p>{wrong} {(view.trouble === 'load' || view.trouble === 'offline') && <button type="button" onClick={() => tube.current?.again()}>Try again</button>} {view.trouble !== 'offline' && <Out href={videoPage(video)}>Open in YouTube</Out>}</p>}
+          </div>
+          <iframe ref={frame} title="YouTube video" allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
+          {big && (
+            <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={STRIP + LEAST} tabIndex={0} onKeyDown={pullKey}
+              onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall }; box.current?.setAttribute('data-moving', ''); }}
+              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setTall(keepTall(p.h + e.clientY - p.y)); }}
+              onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>
+          )}
+        </div>
+      )}
+      {video && away && !out && (
+        <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={() => { const c = corner; rest(c, ''); back(); }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
+      )}
+      {sheet === 'agree' && <Agree onAnswer={answered} />}
+      {sheet === 'search' && <Search piece={piece} onClose={() => setSheet('')} onPlay={id => { onPlay?.(); start(id, null); tube.current?.play(); }} />}
+    </div>
+  );
+}

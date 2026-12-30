@@ -1,0 +1,58 @@
+---
+paths:
+  - "src/director/member/ReaderYouTube.tsx"
+  - "src/director/member/readerYouTube.css"
+  - "src/director/member/youtubePlayer.ts"
+  - "src/director/member/youtubePlayer.selfcheck.ts"
+  - "src/director/member/youtubeTest.tsx"
+  - "youtube-test.html"
+  - "src/shared/youtube.ts"
+  - "functions/src/youtubeSearch.ts"
+  - "functions/src/youtubeSearch.selfcheck.ts"
+  - "scripts/youtube-search.emulator-check.mjs"
+---
+
+# YouTube in the reader (#reader-youtube, AISO only)
+
+Search and a small video window in the parts reader. Spec:
+`docs/reader-longtail.md`, "YouTube in the reader". A kept video is one more
+row in the piece's recordings (#reader-recordings).
+
+- **YouTube's rules shape the window, and they are not ours to bend.** At
+  least 200 by 200 points, nothing drawn over the video (errors, the grip and
+  the buttons sit above it), and no sound while it is out of sight. Never a
+  sliver that plays on, a hidden player, sound alone, or Picture in Picture.
+- **Pushed off the side it pauses; pulled back it goes on** if it was playing
+  (Grant chose this). Pushed is decided by where it is let go (`PUSHED`),
+  never by speed: a hard throw at a corner lands in the corner (`landing()`).
+- **The frame is never moved in the page tree.** Moved, a frame loads again
+  and stops. Another video goes into the same frame.
+- **No script of YouTube's runs in the Hub's page.** `steer()` sends the
+  frame messages. They are not documented, so YouTube's own buttons stay on
+  the video. Only `https://www.youtube-nocookie.com` is written to or heard.
+- **`pause()` counts as paused at once.** Told "still playing" after a pause,
+  the window would pause it again without end while it is pushed off.
+- **Asked once before anything reaches YouTube**, for each person on a device
+  (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
+  page's are Grant's to approve, and change together with what the code does.
+- **The page policy names two addresses and AISO's build alone has them**:
+  the player's `/embed/` and `https://i.ytimg.com` for the pictures.
+  `csp.selfcheck.mjs` fails AISO without them and any other build with them.
+- **The key never leaves the server** (`YOUTUBE_API_KEY`, a function secret).
+  With the secret missing the deploy fails for EVERY AISO function, so it is
+  stored first.
+- **100 searches a day is Google's limit for the whole orchestra**: 10 a
+  person, and an answer is shared for a day. A pasted link costs no search
+  and has its own limit. Search runs on Search, never while typing.
+- **What is kept**: the answer under a scrambled key with no words and no
+  person, and the day's counts. Both are deleted within about a week, under
+  YouTube's 30 days. Never store a title, a picture or a channel with a
+  recording: the name is the person's own, and its box starts empty.
+- A refusal is a 4xx: `call()` shows the words of those and no others.
+- Nothing of it shows in concert mode (`aside`), and the keys come back to the
+  reader after a touch on the video, or a page-turn pedal would stop working.
+
+Pinned in `youtubePlayer.selfcheck.ts`, `youtubeSearch.selfcheck.ts`,
+`passwordSetup.selfcheck.ts` and `csp.selfcheck.mjs`; the limits and refusals
+proved in `scripts/youtube-search.emulator-check.mjs`. To see it without the
+reader: `VITE_ORG=aiso VITE_FIXTURES=1`, then `/youtube-test.html`.

@@ -289,6 +289,33 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 deploy; only then publish a site that can upload. Proof:
 `scripts/library-audio.emulator-check.mjs`.
 
+## YouTube in the reader (#reader-youtube, AISO only)
+
+A player finds a video of the piece and plays it in a small window beside the
+music. Built and shown on `youtube-test.html`; the reader has no button for it
+yet. Rules: `.claude/rules/aiso-reader-youtube.md`.
+
+- **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
+  wide, in a corner, with a strip above it that holds the grip, Larger and
+  Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
+  Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
+  spans the top of the page and a handle sets its height; the reader is told
+  how much room it takes (`onRoom`).
+- **The reader opens it through a ref** (`YouTubeDoor`): `search()` opens the
+  sheet, `open(video, tell)` puts a kept video in the window and gives back the
+  same `Player` a take has, so one bar drives both. It answers `null` when the
+  person has not agreed to YouTube, never plays by itself, and says `closed`
+  when its own Close was pressed. It plays eight speeds and has no pitch.
+- **The search** (`functions/src/youtubeSearch.ts`): `search` with words or
+  `video` with one id, for active players and the office. Up to 25 rows, with
+  videos made for children and those that may not be shown elsewhere left out.
+- **What goes wrong is said in words** above the video: the owner does not
+  allow it, removed or private, offline, did not load. YouTube gives a removed
+  video the same number as a refused one, so those words cover both. Every one
+  but "offline" links to YouTube.
+- **Only an iPad can show** whether its sound mixes with the metronome, and how
+  a page-turn pedal does after a touch on the video.
+
 ## Looked at again, and not built
 
 - **A desk layer for stand partners.** The research's objection stands: a
