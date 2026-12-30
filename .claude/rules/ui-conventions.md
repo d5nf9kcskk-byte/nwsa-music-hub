@@ -332,10 +332,10 @@ These change the school site and AISO alike, on purpose.
   to 480px and 14px up to 400px (personnelLook.css); the school keeps 18px. No
   stylesheet may let a staff page name wrap or overflow, stop its column
   shrinking, or set another header gap. Pinned in `hub2.selfcheck.ts` 8c. The
-  same one-line rule reaches the player page's name, so a long player name
-  ends in "..." too. On AISO's office the name had only "..." at 320px and
-  nothing at 280px, so below 375px Player view is its eye alone, the logo
-  yields up to 480px, and on a phone the Display menu hangs from the header's
+  same one-line rule reaches the player page's name above 480px; on an AISO
+  phone it wraps and is read whole. On AISO's office the name had only "..." at 320px and
+  nothing at 280px, so below 375px Player view is its eye alone, from 375 to
+  480px its words stand on two lines, the logo yields up to 480px, and on a phone the Display menu hangs from the header's
   right edge (personnelLook.css). A player's name on Personnel and Messages
   wraps by words and is never cut. Pinned in `personnelStaffLook.selfcheck.ts`.
   AISO's public pages follow the same rule (#public-fit, personnelLook.css):

@@ -75,3 +75,39 @@ saves the copy first and deletes only after reading it back.
 - **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
   events, chat links. Its `--selfcheck` pins all of it.
 
+## The office on a phone (Dec 30, 2026, #phone-office, #one-chair-editor)
+
+Grant sent the Assign sheet cut off at the left of his iPhone, page arrows
+over it and Save out of reach: "the admin view is not as clean as the
+musician view. Any ux/ui improvements or changes to one part should show up
+for all!"
+
+- **One chair editor** (#one-chair-editor): `ChairRow.tsx` (its rules in
+  `chairRow.css`) is the row and the editor under it, for a principal
+  (`SectionChairs`), the reader's Assign (`OfficeParts`) and Personnel's Parts
+  tab (`PartsView`). It opens in the list, never as a sheet over it.
+- **Never open a `position: fixed` sheet inside a small scroller that has a
+  position or a z-index.** iPhone Safari paints it cropped to that scroller;
+  Chrome draws it whole, so only the iOS Simulator shows it. The parts reader
+  opens from `<body>` where the page itself sits in a scroller: the Music
+  Library, Repertoire, and the player page in Player view (`overPage`).
+- **The reader's page arrows are `z-index: 1`**: over the page, under every
+  box that opens from the foot. A new box there is never below 1.
+- **A post has one mark and one body** (`src/shared/PostText.tsx`): the player
+  page, the office's Today and Announcements all draw it.
+- **AISO's phone rules live in `personnelLook.css`, by part and not by
+  screen**: a box to type in is 16px on a touch screen (a smaller one makes an
+  iPhone zoom the page), what is tapped is 44px, a bar that stays while the
+  page scrolls under it is solid (`--hub2-surface` or `--hub2-bg`, never
+  `--dir-surface`, which is glass). A new kind of box, button or bar joins
+  those lists.
+- **On a phone the whole player card scrolls**; its tabs and its close button
+  stay. Do not put anything else above the tabs outside the scroll.
+- **`.dir-content` has no bottom padding.** The last 8px is its `::after`:
+  padding lifts every bar pinned to the bottom and the page shows beneath.
+- **At 375 to 480px "Player view" stands on two lines** beside the page name,
+  and the player page drops its logo and stacks "Sign out", so names read
+  whole.
+
+Pinned in `personnelStaffLook.selfcheck.ts`, `partAssignment.selfcheck.ts`
+9c and `playerPage.selfcheck.ts`.

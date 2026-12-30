@@ -159,8 +159,9 @@ html:has(.dir-app) body {
   flex: 1;
   min-height: 0; /* flex child must shrink so THIS is the only page scroller */
   overflow-y: auto;
-  padding-bottom: 8px;
 }
+/* The page's last 8px. As padding it lifted every bar pinned to the bottom, and the page showed under it. */
+.dir-content::after { content: ''; display: block; height: 8px; }
 
 .dir-nav {
   display: flex;
@@ -1157,11 +1158,14 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--dir-border);
 }
 
 .dir-drawer-title {
+  flex: 1;
+  min-width: 0;
   font-size: 17px;
   font-weight: 700;
 }
@@ -1267,7 +1271,8 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   min-height: 80px;
 }
 
-.dir-select {
+.dir-select,
+select.dir-input {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
@@ -1500,6 +1505,8 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   transition: opacity 0.15s;
   -webkit-tap-highlight-color: transparent;
 }
+/* A link drawn as a button centres its words, as a button does. */
+a.dir-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 
 .dir-btn-primary {
   background: var(--dir-blue);
@@ -2849,6 +2856,7 @@ a.dir-menu-item {
 .dir-ra, .dir-signups, .dir-messages, .dir-gradebook { padding-inline: 16px; }
 .dir-ra { padding-top: 12px; }
 .dir-tab-page > :is(.dir-form-section-label, .dir-empty-inline, .dir-signup-detail-head) { margin-inline: 16px; }
+.dir-tab-page > .dir-drawer-back { align-self: flex-start; margin: 12px 16px 0; }
 
 /* Empty states: a dashed panel that reads as "this box is empty", not a line
    of grey words floating on the season pattern. */

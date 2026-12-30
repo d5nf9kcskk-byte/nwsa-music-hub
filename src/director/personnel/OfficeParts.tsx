@@ -24,7 +24,7 @@ type Call = Pick<Personnel, 'id' | 'name' | 'preferredName' | 'instrument' | 'se
  * The office's Assign panel in the parts reader (#office-assign; Grant, 2026-12-19: "for conductor, personnel and
  * librarian they will also need to be able to make part assignments directly from the part reader, just as if they
  * were principal"). Personnel → a concert → Parts, for the concert the part on the page is on: every chair of every
- * piece on it, every player the concert calls, the same rows, sheet and one-chair save (savePartHolder). The piece on
+ * piece on it, every player the concert calls, the same rows, editor and one-chair save (savePartHolder). The piece on
  * the page is open first.
  *
  * The paid-roster levels (`seesPayroll`) work it out from the roster and the contracts, as the Personnel screen does.

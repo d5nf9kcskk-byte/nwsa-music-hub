@@ -2,12 +2,15 @@
 
 .dir-qrkit {
   max-height: 92dvh;
-  overflow-y: auto;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
+/* The posters scroll; Print and Close stay. */
 .dir-qrkit-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 14px;
   background: var(--dir-bg);
   display: flex;

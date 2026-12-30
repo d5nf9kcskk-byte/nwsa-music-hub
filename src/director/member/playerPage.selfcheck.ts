@@ -1919,7 +1919,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(odd.length === 0, `every font size on the player page is on the scale, in the page's unit (off it: ${odd.join(', ')})`);
   const corners = [...bare.matchAll(/border-radius: ([^;}]+)/g)].map(m => m[1].trim());
   const oddCorner = corners.filter(v => !['999px', 'var(--m-box)', 'var(--dir-radius)', '50%'].includes(v));
-  check(oddCorner.join() === '16px', `the player page's corners are a box, a pill or a panel; only the concert-night book keeps 16px (got ${oddCorner.join(', ')})`);
+  check(oddCorner.join() === '16px,0' && /> \.dir-part-reader-grip:not\(\[aria-expanded="true"\]\) \{ border-radius: 0;/.test(bare),
+    `the player page's corners are a box, a pill or a panel; only the concert-night book keeps 16px, and the reader's stuck Move button is square so no tool shows round it (got ${oddCorner.join(', ')})`);
   for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx', 'member/MemberAlerts.tsx']) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     check(!/fontSize: \d/.test(src), `${f}: no fixed pixel font size inline (use a --m- size)`);
@@ -2082,8 +2083,26 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'in Home\'s order: urgent first, then pinned, so the two shown are the two that matter most');
   check(/className=\{a\.priority === 'urgent' \? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'\}/.test(app)
     && /\.dir-member-row\.dir-member-post-urgent \{[^}]*border-left: 4px solid var\(--member-warn\);[^}]*background: color-mix\(in srgb, var\(--member-warn\) 12%, transparent\);/.test(css)
-    && /'Urgent'|>Urgent</.test(app) && />Important</.test(app),
+    && /<PostMark priority=\{a\.priority\} \/>/.test(app) && /<PostText text=\{a\.body\} className="dir-member-post-body" \/>/.test(app),
     'an urgent post looks urgent (the warning stripe and tint, and its Urgent mark); Important keeps its mark');
+  // One announcement for every role (#phone-office): the player page, the office's Today and its Announcements.
+  const post = readFileSync(new URL('../../shared/PostText.tsx', import.meta.url), 'utf8');
+  check(/dir-today-tag cancelled">Urgent</.test(post) && /dir-today-tag changed">Important</.test(post) && /<ClampedText className=\{className\}><NotesText/.test(post)
+    && ['../today/TodayView.tsx', '../announcements/AnnouncementManager.tsx'].every(f => {
+      const s = readFileSync(new URL(f, import.meta.url), 'utf8');
+      return /<PostMark priority=\{a\.priority\} \/>/.test(s) && /<PostText text=\{a\.body\} className="dir-announce-body" \/>/.test(s);
+    }), 'a post has one mark and one body, wherever it is listed');
+  // The Player view's reader opens from <body> (#phone-office): in the view's scrolling box an iPhone crops it.
+  check(/const overPage = \(reader: ReactNode\) => preview\s*\? createPortal\([\s\S]{0,240}?, document\.body\)\s*: reader;/.test(app)
+    && /\{reading && overPage\(\s*<Suspense fallback=\{null\}>\s*<PartReader key=/.test(app)
+    && /body:has\(> div > \.dir-part-reader\) > :not\(:has\(> \.dir-part-reader\)\) \{ display: none; \}/.test(css),
+    'the Player view\'s reader is drawn from the page body, whole on an iPhone, and prints alone from there');
+  // Nothing that opens from the reader's foot is under the page arrows (Grant's screenshot, 2026-12-30).
+  check(/\.dir-part-reader-arrow \{ position: absolute; top: 50%; z-index: 1;/.test(css) && /\.dir-part-reader-tray \{[^}]*z-index: [1-9]/.test(css)
+    && /\.dir-part-reader-sheet \{ position: absolute; z-index: 2;/.test(css), 'the page arrows are under the stamps, the docked tools and every sheet');
+  // With bigger words the tour's words scroll and its close button stays on screen.
+  check(/\.dir-member-tour-dock > p \{ max-height: 30vh; overflow-y: auto; \}/.test(readFileSync(new URL('./playerHelp.css', import.meta.url), 'utf8')),
+    'Show me around keeps its close button on screen at the largest words');
   // The post a phone alert was about (#announce-push): its own address, opened even from under "Show N more".
   check(/<div key=\{a\.id\} id=\{`m-ann-\$\{a\.id\}`\}/.test(app) && playerHashTarget('#m-ann-Ab_1-x') === 'm-ann-Ab_1-x'
     && /if \(posts\.some\(a => `m-ann-\$\{a\.id\}` === id\)\) setAllPosts\(true\);\s*return false;/.test(app) && /\/\^m-\(piece\|ann\)-\/\.test\(id\)\) showRow\(id\)/.test(app),
@@ -2117,7 +2136,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && between(today, "{musicHolidayOn(new Date(), 'en')}</div>\n        )}\n      </div>", '{homeAnnouncements.length > 0 && (') === ''
     && /\{homeAnnouncements\.length > 0 && \(\s*<div className="dir-page-body dir-today-announce">\s*<div className="dir-section-head">\s*<span><Megaphone size=\{14\} \/> Announcements<\/span>/.test(today),
     'staff Today: the date and title, then Announcements, before anything else');
-  check(/\{a\.priority === 'urgent' \? <span className="dir-today-tag cancelled">Urgent<\/span> : a\.priority === 'important' \? <span className="dir-today-tag changed">Important<\/span> : null\}/.test(today)
+  check(/<PostMark priority=\{a\.priority\} \/>/.test(today)
     && /homeAnnouncementOrder\(visibleAnnouncements\(announcements, today, 'all', now\)\)/.test(today),
     'staff Today: urgent first, and an urgent or important post says so');
   const home = src('../../public/PublicHome.tsx');
@@ -2336,7 +2355,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // ── A principal assigns their section's chairs on the page (#principal-assign) ──
 {
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
-  const chairs = readFileSync(new URL('./SectionChairs.tsx', import.meta.url), 'utf8');
+  // With the one chair editor it shares with the office (#one-chair-editor).
+  const chairs = readFileSync(new URL('./SectionChairs.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../personnel/ChairRow.tsx', import.meta.url), 'utf8');
   check(/const desksFor = useCallback\(\(piece: RepertoirePiece\) => \(preview \? \[\] : \(view\?\.sections \?\? \[\]\)/.test(app),
     'the chair control reads memberHome\'s own desks and is never in the staff Player view');
   const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
@@ -2355,7 +2375,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-chairs-btn \{[^}]*width: 100%;[^}]*min-height: 54px;[^}]*border: 2px solid var\(--dir-primary\)/.test(mcss),
     'the chairs open from a full-width outlined button, 54px tall, in the page\'s own colour, with plain words');
   check(!/dir-btn-secondary/.test(chairs) && (chairs.match(/className="dir-btn dir-btn-(ghost|primary)"/g) ?? []).length === 4
-    && /\.dir-member-section-chairs \.dir-btn-ghost \{ border: 2px solid var\(--glass-edge/.test(mcss),
+    && /\.chair-row \.dir-btn-ghost \{ border: 2px solid var\(--glass-edge/.test(readFileSync(new URL('../personnel/chairRow.css', import.meta.url), 'utf8')),
     'Change, Save, Back to the usual and Cancel are real buttons: Save filled, the others edged at 3:1');
   const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts\. They can choose who plays each part\./.test(privacy),

@@ -21,9 +21,8 @@ import { eventIcon } from '../groupIcon';
 import type { Announcement, CalendarEvent, Ensemble } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { Linkify } from '../components/Linkify';
-import { NotesText } from '../../public/components/NotesText';
 import { EnsembleFilter } from '../components/EnsembleFilter';
-import { ClampedText } from '../../shared/ClampedText';
+import { PostMark, PostText } from '../../shared/PostText';
 import { AnnouncementPreview } from '../announcements/AnnouncementPreview';
 import { composerBirthdaysOn, birthdayLine, musicHolidayOn } from '../../shared/whimsy';
 import { DIRECTOR_FEEDBACK_FORM_URL } from '../feedbackForm';
@@ -169,7 +168,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
       <span className="dir-up-dot" style={{ background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]) }} />
       <span className="dir-up-label">
         {eventLabel(e)}
-        {e.startTime ? <span className="dir-up-time"> · {formatTimeRange(e.startTime, e.endTime)}</span> : null}
+        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : null}
       </span>
       <ChevronRight size={15} className="dir-up-chev" />
     </button>
@@ -206,8 +205,8 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
               <div className="dir-ens-info">
                 <div className="dir-ens-name"><button type="button" className="dir-open-title">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</button>
                   {/* Urgent reads red and Important amber, as a cancelled and a changed block do. */}
-                  {a.priority === 'urgent' ? <span className="dir-today-tag cancelled">Urgent</span> : a.priority === 'important' ? <span className="dir-today-tag changed">Important</span> : null}</div>
-                {a.body && <ClampedText className="dir-announce-body"><NotesText text={a.body} /></ClampedText>}
+                  <PostMark priority={a.priority} /></div>
+                <PostText text={a.body} className="dir-announce-body" />
                 <div className="dir-ens-sub">
                   {(__ORG_PERSONNEL__ ? forSections(a) : '') || (a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide')}
                 </div>

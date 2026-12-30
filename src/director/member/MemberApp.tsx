@@ -6,7 +6,8 @@ import '../personnel/personnel.css';
 import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
-import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
@@ -17,6 +18,7 @@ import { useSignupForms } from '../hooks/useSignups';
 import { homeAnnouncementOrder, useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
 import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
+import { PostMark, PostText } from '../../shared/PostText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
 import { ShareButton } from '../../shared/ShareButton';
@@ -1294,6 +1296,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     strip.scrollTo({ left, behavior: still ? 'auto' : 'smooth' });
   }, [litId]);
 
+  // In the office's Player view this page sits in a box that scrolls, and an iPhone crops a full-screen reader to that
+  // box (#phone-office), so there it opens from <body>, as the office's own two doors open it.
+  const overPage = (reader: ReactNode) => preview
+    ? createPortal(<div className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'contents' }}>{reader}</div>, document.body)
+    : reader;
+
   return (
     // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
     // which a player has none of. Not block: .dir-app is 100dvh + overflow hidden, and only as a flex column does
@@ -1357,13 +1365,11 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     <div key={a.id} id={`m-ann-${a.id}`} className={a.priority === 'urgent' ? 'dir-member-row dir-member-post-urgent' : 'dir-member-row'}>
                       <div>
                         <div className="dir-member-row-title">
-                          {a.title}
-                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
-                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
+                          {a.title} <PostMark priority={a.priority} />
                           {forSections(a) && <span style={quietChip}>{forSections(a)}</span>}
                         </div>
                         {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
-                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
+                        <PostText text={a.body} className="dir-member-post-body" />
                         {(a.links?.length || files.length) ? (
                           <div className="dir-member-post-links">
                             {(a.links ?? []).map((l, i) => (
@@ -1731,7 +1737,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
           </main>
         </div>
       </div>
-      {reading && (
+      {reading && overPage(
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
             setlist={reading.set?.rows.map(({ part, paths, ...row }) => ({ ...row, here: paths.includes(reading.place.kind === 'part' ? reading.place.path : ''),

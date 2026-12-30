@@ -16,6 +16,8 @@
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
 }
 @media (min-width: 1024px) { .xmas-santa { width: 130px; right: 20px; } }
+/* He stands on <body>, so he showed through the frost of AISO's Player view. */
+body:has(.dir-musician-bar) > .xmas-santa { display: none; }
 .xmas-note { fill: #d4a017; font-size: 18px; font-weight: 700; }
 
 @media (prefers-reduced-motion: no-preference) {

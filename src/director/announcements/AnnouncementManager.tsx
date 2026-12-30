@@ -4,7 +4,6 @@ import { useAnnouncements, useMinuteTick, isArchived } from '../hooks/useAnnounc
 import { queueUrgentRelay, markRelayHandled } from './urgentRelay';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { ensembleColor, parseDate, musicEnsembles } from '../utils';
-import { NotesText } from '../../public/components/NotesText';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { PrintableUpdates } from './PrintableUpdates';
 import { AnnouncementPreview } from './AnnouncementPreview';
@@ -25,6 +24,7 @@ import { announcementPictures, announcementDownloads } from '../../shared/announ
 import { backdropClose } from '../../shared/backdropClose';
 import { askToClose } from '../../shared/overlayBack';
 import { ShareButton } from '../../shared/ShareButton';
+import { PostMark, PostText } from '../../shared/PostText';
 import { publicLink } from '../shareLink';
 import { formChanged } from '../schedule/formGuards';
 import { listDrafts, getDraft, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
@@ -309,14 +309,12 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
             </div>
           ) : (
             shown.map(a => (
-              <div key={a.id} className="dir-ens-row" onClick={() => setPreviewing(a)}>
+              <div key={a.id} className="dir-ens-row dir-announce-full" onClick={() => setPreviewing(a)}>
                 <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembles.find(e => e.id === a.ensembleId)) : '#64748b' }} />
                 <div className="dir-ens-info">
                   <div className="dir-ens-name">
                     {a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
-                    {a.priority === 'urgent' && <span className="dir-ann-priority urgent">🚨 Urgent</span>}
-                    {a.priority === 'important' && <span className="dir-ann-priority important">Important</span>}
-                    {a.title}
+                    {a.title} <PostMark priority={a.priority} />
                   </div>
                   <div className="dir-ens-sub">
                     {a.publishAt && a.publishAt > now && (
@@ -333,7 +331,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                       : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                     {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
-                  {a.body && <div className="dir-ann-body"><NotesText text={a.body} /></div>}
+                  <PostText text={a.body} className="dir-announce-body" />
                   {/* The list is where a director checks their own post. A
                       picture that shows only on the public site is a picture
                       they cannot proof-read from here. */}

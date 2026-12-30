@@ -123,7 +123,7 @@ for (const [file, rows] of [
   ['src/director/teacher/MyLessonsView.tsx', ['<label key={s.id} className="tick-row">']],
   ['src/director/directors/DirectorsManager.tsx', ['<label key={s.id} className="tick-row">']],
   ['src/director/personnel/ContractForm.tsx', ['<label key={e.id} className="pers-service tick-row">', '<label key={id} className="pers-service tick-row">']],
-  ['src/director/personnel/PartsView.tsx', ['className="pm-row-btn tick-row"']],
+  ['src/director/personnel/ChairRow.tsx', ['<label key={p.id} className="tick-row">']],
   ['src/director/member/Library.tsx', ['<label key={x.path} className="tick-row">']],
   ['src/director/readAloud/ReadAloudView.tsx', ['<label className="dir-ra-check tick-row">', '<label key={c.id} className="dir-ra-check tick-row">']],
   ['src/director/repertoire/RepertoireManager.tsx', ['className="dir-programmed-row tick-row"']],
@@ -132,8 +132,6 @@ for (const [file, rows] of [
   const src = read(file);
   for (const row of rows) check(src.includes(row), `${file}: a tick list's row lost its line (${row})`);
 }
-check((read('src/director/personnel/PartsView.tsx').match(/className="pm-row-btn tick-row"/g) ?? []).length === 2,
-  "PartsView: both of the part list's box rows are tick rows");
 check(/<ol className="pm-rows tick-lines">/.test(read('src/director/personnel/PersonnelManager.tsx')),
   "Personnel's section rows (a box on every player) have a line between them");
 
