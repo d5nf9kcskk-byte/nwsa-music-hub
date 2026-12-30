@@ -18,15 +18,23 @@ must not regress.
 - **The beat frame** is one element BESIDE the tools' hidden box, so it shows
   with the card shut. It is switched by the `data-on` attribute, with no
   transition: `ReaderTools` may not call `.animate(`. It is not rendered in
-  concert mode, is `display: none` in print, takes no tap, and every path that
-  stops the click also darkens it.
+  concert mode, is `display: none` in print and on the reader's closing copy
+  (`.hub2-ghost`), takes no tap, and every path that stops the click also
+  darkens it.
 - **A cue is acted on once** (`spent`). The reader keeps its last one and the
   metronome mounts afresh after concert mode, which once started the click
   again by itself.
 - **Pedals keep turning after a finger used the card.** A pointer press gives
   focus back to the card, never leaves it on a button, slider or radio (Space
-  and arrows would press it). A select keeps it until chosen; a box to type in
-  keeps it. The note wheel keeps its arrow keys to itself.
+  and arrows would press it). A select keeps it until chosen, and a pedal's
+  key pressed on one a finger opened is sent on as the card's (`PEDAL_KEYS`),
+  since the reader leaves a list its own keys. A box to type in keeps them.
+  The note wheel keeps its arrow keys to itself.
+- **A control about to go hands the card the keys first** (`toCard`): with
+  them on the page, Escape shuts the part.
+- **The click count is `practice.ts`'s** (`takeClick`, `retime`): a change
+  that is not of tempo moves no click, and new clicks a beat wait for the next
+  beat. Recomputing `next` from "now" on every change doubled clicks.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
   the card or the reader closes and when the Hub goes to the background; the
   pipe's tone stops then too. Nothing is recorded or sent: the privacy page

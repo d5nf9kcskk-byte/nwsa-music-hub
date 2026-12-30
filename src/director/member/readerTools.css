@@ -102,6 +102,8 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
 @keyframes rd-tool-in { from { transform: translateX(24px); opacity: 0; } }
 /* The beat you can see: a frame round the whole screen, cut on and off, never faded. */
 .dir-reader-flash { position: fixed; inset: 0; z-index: 2147483000; border: 10px solid rgb(48 208 81); pointer-events: none; visibility: hidden; }
+/* The copy that melts away as the reader closes is taken on a beat as it stands: no frame on it. */
+.hub2-ghost .dir-reader-flash { display: none; }
 .dir-reader-flash[data-on] { visibility: visible; }
 @media print { .dir-reader-flash { display: none; } }
 /* The tuner and the metronome open from their buttons at the foot's right (#reader-foot-right):

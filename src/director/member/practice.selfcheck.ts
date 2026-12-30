@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/director/member/practice.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz } from './practice.ts';
+import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, takeClick } from './practice.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -71,6 +71,20 @@ const typed = (t: string) => { const r = typedNumber(t, A4_MIN, A4_MAX); return 
 check(typed('4') === 'null false' && typed('44') === 'null false' && typed('441') === '441 true', 'a pitch is taken once it is inside 300 to 600, and not before');
 check(typed('') === 'null false' && typed('4a1') === 'null false' && typed('601') === 'null false' && typed('299') === 'null false', 'and junk, or outside the limits, is refused');
 check(typedNumber('12', BPM_MIN, BPM_MAX).value === 12 && !typedNumber('12', BPM_MIN, BPM_MAX).done && typedNumber('120', BPM_MIN, BPM_MAX).done && typedNumber('36', BPM_MIN, BPM_MAX).done === false && typedNumber('37', BPM_MIN, BPM_MAX).done, 'a tempo of two digits waits while a third could follow');
+{
+  const c = firstCount(0); takeClick(c, 120, 1, 0); retime(c, 120);
+  check(c.next === 0.5, 'a change that is not of tempo moves no click');
+  retime(c, 240);
+  check(c.next === 0.25, 'a faster tempo comes in at once, measured from the last click');
+  retime(c, 60);
+  check(c.next === 0.25, 'and a slower one leaves the click already due');
+}
+{
+  const c = firstCount(0), at: string[] = [];
+  takeClick(c, 60, 2, 0);
+  for (let i = 0; i < 4; i++) { retime(c, 60); const d = takeClick(c, 60, 4, 0); at.push(`${d.at}:${d.beat}.${d.part}`); }
+  check(at.join(' ') === '0.5:0.1 1:1.0 1.25:1.1 1.5:1.2', 'new clicks a beat start on the next beat, and the beat does not shift');
+}
 check(typed('300') === '300 true' && typed('600') === '600 true' && typedNumber('5', BPM_MIN, BPM_MAX).value === BPM_MIN, 'the limits themselves are taken');
 check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) < 1e-3 && Math.abs(noteHz(69, 442) - 442) < 1e-9, 'a note number is its pitch');
 { const n = noteOf(writtenHz(466.16, 2)); check(n.name === 'C' && n.octave === 5 && Math.abs(n.cents) <= 1, 'a B♭ clarinet sounding B♭4 reads C5'); }

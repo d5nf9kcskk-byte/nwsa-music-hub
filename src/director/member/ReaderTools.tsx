@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
-import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, flashMs, keptA4, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -75,12 +75,17 @@ function click(ctx: Ctx, at: number, level: 0 | 1 | 2, sound: string, vol: numbe
 /** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
 declare const __ORG_STANDALONE__: boolean;
 
+/** What a page-turn pedal can send. */
+const PEDAL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' ', 'Enter'];
 /** A card's way out takes this long (readerTools.css, rd-tool-shrink). */
 const CLOSE_MS = 180;
 
 const NO_SOUND = __ORG_STANDALONE__ ? 'This device will not let this app make a sound.' : 'This device will not let the Hub make a sound.';
 
 /** A number to type as well as step. Taken at once when no further digit could follow, else on Return or on leaving. */
+/** Puts the keys on the card a control is in: a box or button about to go would drop them on the page, where Escape shuts the part. */
+const toCard = (el: Element | null) => el?.closest<HTMLElement>('.dir-part-reader-changes')?.focus({ preventScroll: true });
+
 function NumberField({ label, value, min, max, className, onCommit }: { label: string; value: number; min: number; max: number; className: string; onCommit: (n: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const end = () => {
@@ -93,7 +98,7 @@ function NumberField({ label, value, min, max, className, onCommit }: { label: s
     <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" className={className} aria-label={label}
       aria-invalid={(draft !== null && typedNumber(draft, min, max).value === null) || undefined} value={draft ?? value}
       onFocus={e => e.currentTarget.select()} onBlur={end}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); toCard(e.currentTarget); } }}
       onChange={e => {
         const text = e.target.value.replace(/\D/g, '').slice(0, 3), t = typedNumber(text, min, max);
         if (t.done && t.value !== null) { onCommit(t.value); setDraft(null); } else setDraft(text);
@@ -144,9 +149,8 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   const audio = useRef<Ctx | null>(null);
   const taps = useRef<number[]>([]);
   const lamp = useContext(Lamp);
-  // Where the count is: the audio-clock time of the next click and which step (a beat is `sub` steps) it is. Kept across a change
-  // of tempo, so the new tempo carries on from the next step (no second click beside one already on its way, no jump back to beat one).
-  const count = useRef({ next: 0, n: 0 });
+  // Where the count is (practice.ts). Kept across a change of tempo or sound, so it carries on from the next click.
+  const count = useRef(firstCount(0));
   /** The clicks already on the audio clock, so Stop is silent at once. */
   const due = useRef<AudioScheduledSourceNode[]>([]);
   /** The dots and flashes waiting for their beat. Kept like the clicks, so a change of tempo does not lose the ones already due. */
@@ -161,7 +165,7 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
       if (!audio.current) { setNote(NO_SOUND); return; }
       session('playback');
       void audio.current.resume().catch(() => {});
-      count.current = { next: audio.current.currentTime + 0.08, n: 0 };
+      count.current = firstCount(audio.current.currentTime + 0.08);
     } else hush();
     setNote('');
     setOn(go);
@@ -181,11 +185,11 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
     const ctx = audio.current;
     if (!on || !ctx) return;
     // A faster tempo does not wait out the old one's beat (12 seconds at the slowest).
-    count.current.next = Math.min(count.current.next, ctx.currentTime + 60 / bpm / sub);
+    retime(count.current, bpm);
     const more = () => {
       const c = count.current;
       while (c.next < ctx.currentTime + AHEAD_S) {
-        const k = Math.floor(c.n / sub) % beats, inBeat = c.n % sub, at = Math.max(c.next, ctx.currentTime);
+        const { at, beat, part: inBeat } = takeClick(c, bpm, sub, ctx.currentTime), k = beat % beats;
         // Visible only: the same clock, no sound.
         if (see !== 'visible') {
           for (const o of click(ctx, at, inBeat ? 0 : k === 0 && accent ? 2 : 1, sound, vol)) {
@@ -202,8 +206,6 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
             after(flashMs(bpm), () => lamp?.current?.removeAttribute('data-on'));
           });
         }
-        c.next = at + 60 / bpm / sub;
-        c.n++;
       }
     };
     more();
@@ -331,10 +333,11 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   /** Counts each letting go: an answer to the microphone question that comes after one is let go too. */
   const turn = useRef(0);
   const letGo = () => {
+    // Here too while the question is still up, when there is no microphone to show for it.
+    session('playback');
     turn.current++;
     for (const t of mic.current?.stream.getTracks() ?? []) t.stop();
     void mic.current?.ctx.close().catch(() => {});
-    if (mic.current) session('playback');
     mic.current = null;
   };
   const hush = () => { try { out.current?.osc.stop(); } catch { /* not started */ } void out.current?.ctx.close().catch(() => {}); out.current = null; };
@@ -346,16 +349,17 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
     // Made and woken here, before the question: inside a tap where there was one. After it, an iPhone may leave it asleep.
     const ctx = newAudio('play-and-record');
     void ctx?.resume().catch(() => {});
+    let stream: MediaStream | undefined;
     try {
       // The device's own clean-up filters bend a held note: off.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (turn.current !== mine || !ctx) { for (const t of stream.getTracks()) t.stop(); void ctx?.close().catch(() => {}); if (turn.current === mine) setState('none'); return; }
       const node = ctx.createAnalyser();
       node.fftSize = 4096;
       ctx.createMediaStreamSource(stream).connect(node);
       mic.current = { ctx, stream, node };
       setState('on');
-    } catch { void ctx?.close().catch(() => {}); session('playback'); if (turn.current === mine) setState('refused'); }
+    } catch { for (const t of stream?.getTracks() ?? []) t.stop(); void ctx?.close().catch(() => {}); session('playback'); if (turn.current === mine) setState('refused'); }
   };
   // Listening starts with the tab, and the microphone is let go with it: another tab, Settings, or the card shut.
   const listening = open && tab === 'tuner' && !settings;
@@ -421,9 +425,9 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   return (
     <>
       <div className="dir-reader-head">
-        {settings ? <button type="button" className="dir-reader-pill" onClick={() => setSettings(false)} aria-label="Back to the tuner"><ChevronLeft size={20} aria-hidden /></button> : close}
+        {settings ? <button type="button" className="dir-reader-pill" onClick={e => { toCard(e.currentTarget); setSettings(false); }} aria-label="Back to the tuner"><ChevronLeft size={20} aria-hidden /></button> : close}
         <b>{settings ? 'Settings' : 'Tuner'}</b>
-        {!settings && <button type="button" className="dir-reader-pill" onClick={() => setSettings(true)}>Settings</button>}
+        {!settings && <button type="button" className="dir-reader-pill" onClick={e => { toCard(e.currentTarget); setSettings(true); }}>Settings</button>}
       </div>
       {!settings && <Seg label="Tuner or pitch pipe" value={tab} options={TABS} onPick={v => { if (v === 'tuner') { hush(); setTone(false); } setTab(v); }} />}
       {settings ? (
@@ -574,7 +578,17 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   });
   const touch = card ? {
     onPointerDown: () => { byTouch.current = true; },
-    onKeyDown: () => { byTouch.current = false; },
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      // A list a finger opened keeps the keys, and the reader leaves a list its own: a pedal's press goes on as the card's.
+      if (byTouch.current && e.target instanceof HTMLSelectElement && PEDAL_KEYS.includes(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        box.current?.focus({ preventScroll: true });
+        box.current?.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true }));
+        return;
+      }
+      byTouch.current = false;
+    },
     onPointerUp: () => { calm(); },
     onClick: (e: ReactMouseEvent) => { if (e.detail > 0) calm(); },
     onChange: () => { if (byTouch.current) calm(true); },

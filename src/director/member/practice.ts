@@ -63,6 +63,25 @@ export const toneOf = (id: unknown) => TONES.find(x => x.id === id)?.id ?? 'sine
 export const clampCountIn = (n: unknown) => held(n, 0, COUNT_IN_MAX, 0);
 /** The A kept on this device. Call it when it is needed: nothing is read at import. */
 export const keptA4 = (): number => { try { return clampA4(JSON.parse(localStorage.getItem(A4_KEY) ?? 'null')); } catch { return 440; } };
+/**
+ * Where the metronome's count is, on the audio clock: when the next click is
+ * due, when the last one was put down, the beat, the part of the beat, and how
+ * many parts the beat in hand has.
+ */
+export type Count = { next: number; last: number; beat: number; part: number; sub: number };
+export const firstCount = (at: number): Count => ({ next: at, last: Infinity, beat: 0, part: 0, sub: 1 });
+/** A faster tempo does not wait out the old one's beat. It is measured from the last click, so a change of anything else moves nothing. */
+export const retime = (c: Count, bpm: number) => { c.next = Math.min(c.next, c.last + 60 / bpm / c.sub); };
+/** The click that is due, and the count moved on past it. New clicks-a-beat wait for the next beat, so the beat never shifts. */
+export function takeClick(c: Count, bpm: number, sub: number, now: number): { at: number; beat: number; part: number } {
+  if (!c.part) c.sub = sub;
+  const due = { at: Math.max(c.next, now), beat: c.beat, part: c.part };
+  c.last = due.at;
+  c.next = due.at + 60 / bpm / c.sub;
+  c.part = (c.part + 1) % c.sub;
+  if (!c.part) c.beat++;
+  return due;
+}
 /** How long the green frame shows on a beat, ms: 140, or half a beat where that is shorter. */
 export const flashMs = (bpm: number) => Math.min(140, 30000 / bpm);
 /**
