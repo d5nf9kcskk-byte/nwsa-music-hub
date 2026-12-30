@@ -29,3 +29,8 @@ pure parts and the sounds are `member/piano.ts`, the screen is
 - **No motion**: it appears at once, so there is no reduced-motion case.
 - Not in the standalone reader: the door that opens it is gated with
   `!__ORG_STANDALONE__`.
+- **No `disabled` attribute**: a focused button that turns disabled drops focus
+  to the page, and the next Escape shuts the whole part. Use `aria-disabled`.
+- **The door that opens it must not hide the reader's bars**, and hiding them on
+  a timer waits while it is open (`quiet` in `PartReader.tsx`): either one
+  moves the music.

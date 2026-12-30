@@ -3,19 +3,22 @@
 .dir-reader-piano {
   --pi-keys: clamp(120px, 30vh, 206px);
   --pi-h: calc(48px + var(--pi-keys) + env(safe-area-inset-bottom));
-  position: absolute; left: 0; right: 0; z-index: 5;
+  /* Over the page's arrows (2), under the tuner, the metronome and the menus (4). */
+  position: absolute; left: 0; right: 0; z-index: 3;
   /* Where it was left, held on the page: never below the foot, never under the status bar. */
   bottom: clamp(0px, var(--pi-y, 0px), calc(100% - var(--pi-h) - env(safe-area-inset-top)));
   padding-bottom: env(safe-area-inset-bottom);
   background: #0e1b33; color: #f4efe4;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+/* A list or panel dropped from the top bar lies over the piano, not under it. */
+.dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-changes-at { z-index: 4; }
 .dir-reader-piano button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dir-reader-piano button:focus-visible { outline: 3px solid #e2b257; outline-offset: -3px; }
 
 .dir-reader-piano-head { display: flex; align-items: center; height: 48px; padding: 0 2px; cursor: grab; }
 .dir-reader-piano-head > button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; }
-.dir-reader-piano-head > button:disabled { opacity: 0.35; cursor: default; }
+.dir-reader-piano-head > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .dir-reader-piano-head > output { min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dir-reader-piano-head > .dir-reader-piano-lock { border-radius: 50%; width: 40px; height: 40px; margin: 0 2px; background: rgb(96 165 250 / 0.22); color: #bfdbfe; }
 .dir-reader-piano-head > .dir-reader-piano-lock[aria-pressed="true"] { background: #2563eb; color: #fff; }
@@ -52,5 +55,5 @@
 .dir-reader-piano-step > span { flex: 1; font-weight: 700; }
 .dir-reader-piano-step > output { font-variant-numeric: tabular-nums; }
 .dir-reader-piano-step > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; }
-.dir-reader-piano-step > button:disabled { opacity: 0.35; cursor: default; }
+.dir-reader-piano-step > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .dir-reader-piano-deaf { position: absolute; left: 0; right: 0; top: 48px; z-index: 2; margin: 0; padding: 8px; background: #0e1b33; text-align: center; }
