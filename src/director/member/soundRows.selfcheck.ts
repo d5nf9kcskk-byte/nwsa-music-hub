@@ -37,7 +37,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   const [reader, inList] = list.split('\nfunction List(');
   check(!!inList && inList.includes('watchRecordings(owner') && !/watchRecordings\(|watchAudio\(|listTakes\(/.test(reader), 'the Hub is listened to by the list alone, which is mounted only while it is open');
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');
-  check(/const begin = [^\n]*\n    sayPlaying\(\);\n[^\n]*\n    p\.play\(\);/.test(list) && list.split('.play()').length === 2 && /sayPlaying\(\); player\?\.play\(\)/.test(bar) && ![list, bar, read('./ReaderAudio.tsx')].some(s => /audioSession/.test(s)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
+  check(/const begin = [^\n]*\n {4}sayPlaying\(\);\n[^\n]*\n {4}p\.play\(\);/.test(list) && list.split('.play()').length === 2 && /sayPlaying\(\); player\?\.play\(\)/.test(bar) && ![list, bar, read('./ReaderAudio.tsx')].some(s => /audioSession/.test(s)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
   check(/what === 'delete'\) \{\s*if \(!window\.confirm\(/.test(list), 'nothing is deleted without a question');
   check(/prefers-reduced-motion: reduce\) \{\s*\.dir-part-reader-changes-at\[data-tool="sounds"\] > \.dir-part-reader-changes \{ animation: none !important; \}/.test(css) && !/\.animate\(/.test(list + bar), 'reduced motion: the card is there and gone, with no travel');
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');
