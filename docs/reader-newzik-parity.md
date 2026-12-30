@@ -150,7 +150,7 @@ Hub tags each shared layer by colour and shape.
 | Recently Deleted bin, 30 days | Missing | Deleting a library piece or a setlist is final (`Library.tsx`, `Setlists.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000594748--recently-deleted-section-temporary-bin- |
 | Take a piece off the device and keep it in the cloud | Have | "Remove from this device" keeps it in the Hub; sign-out removes every copy. | https://support.newzik.com/en/support/solutions/articles/77000558975-offloading-a-piece-a-setlist-or-a-project |
 | Downloads stop when the device is full | Have | Storing stops and says the device could not store more (`Library.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000547321-newzik-ios-7-3-1-release-notes |
-| Tuner, pitch pipe and metronome on the home screen | Partial | Metronome and tuner are in the reader's Practice group (`ReaderTools.tsx`). Missing: opening them with no part open. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Tuner, pitch pipe and metronome on the home screen | Partial | Metronome and tuner have their own buttons at the foot of the reader (`ReaderTools.tsx`). Missing: opening them with no part open. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | One Add button (file, scanner, template) | Have | Add (several PDFs at once) and Scan in My library. Templates are the next row. | https://support.newzik.com/en/support/solutions/articles/77000549826-newzik-ios-7-3-2-release-notes |
 | Blank page templates | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Sync dashboard with errors per piece | Partial | Each piece and part says "On this device" only once its stored copy checks out, and a failed fetch says so on the page. Missing: one list of what has not synced and why. | https://support.newzik.com/en/support/solutions/articles/77000588150-newzik-ios-7-9-3-release-notes |
@@ -198,9 +198,9 @@ Hub tags each shared layer by colour and shape.
 | Playback speed (25 to 200%) and pitch | Partial | Half, three-quarter and full speed. Missing: other speeds, and pitch. | https://support.newzik.com/en/support/solutions/articles/77000153373-adjusting-playback-speed-and-pitch-of-audio-files |
 | MIDI mixer | Missing | No MIDI playback. | https://support.newzik.com/en/support/solutions/articles/77000153388-midi-playback-mixer |
 | Count-in before playback | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
-| Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 30 to 240 BPM, 1 to 12 beats, first beat accented, tap tempo, a beat you can see, kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: tempos outside 30 to 240, 13 to 16 beats, a choice of sounds, volume, a light-only mode, sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
-| Tuner | Have | Listens only while open; A from 415 to 466 Hz (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
-| Pitch pipe | Partial | Sounds the reference A. Missing: other notes. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 5 to 360 BPM, 1 to 16 beats, accent, tap tempo, seven sounds, volume, clicks inside the beat, and Audible, Visible or Both (a green frame round the screen), kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
+| Tuner | Have | Note, hertz and cents ruler; A from 300 to 600 Hz, transposition, 2, 5 or 10 cents; listens only while its tab is open (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
+| Pitch pipe | Have | A wheel of twelve notes in octaves 2 to 6, four tones (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Piano keyboard | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
 | Note Identifier | Missing | Needs music recognition (LiveScore). | https://support.newzik.com/en/support/solutions/articles/77000595614-identify-notes-and-chords-on-your-score-with-the-note-identifier |
 | Loop chosen bars | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
@@ -404,7 +404,6 @@ Every Partial or Missing row in tables 5 to 18.
 - MIDI mixer (Missing)
 - Count-in before playback (Missing)
 - Metronome (Partial)
-- Pitch pipe (Partial)
 - Piano keyboard (Missing)
 - Note Identifier (Missing)
 - Loop chosen bars (Missing)

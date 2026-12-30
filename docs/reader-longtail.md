@@ -6,13 +6,14 @@ and `docs/reader-addon.md`. This page says what each Phase 5 item does, what
 data it adds, and which items are left out and why. AISO only. The school's
 build and rules do not change.
 
-Everything here is loaded only when a player opens it, from a **Tools**
-button at the foot of the reader. It follows the reader add-on's state
-(`features.reader`): `off` has no reader and none of this; `read-only` has
-the metronome, the tuner, automatic turns and audio playback, and nothing
-that writes (no leading turns, no bringing a mark back, no attaching audio).
-Nothing here shows in concert mode, and entering concert mode stops the
-metronome, the tuner and automatic turns.
+Everything here is one chunk, loaded only when a player first uses it. The
+metronome and the tuner have their own buttons at the foot of the reader, and
+the metronome a switch beside its button (#reader-foot-tools). It follows the
+reader add-on's state (`features.reader`): `off` has no reader and none of
+this; `read-only` has the metronome, the tuner, automatic turns and audio
+playback, and nothing that writes (no leading turns, no bringing a mark back,
+no attaching audio). Nothing here shows in concert mode, and entering concert
+mode stops the metronome, the tuner and automatic turns.
 
 ## What is built
 
@@ -28,25 +29,52 @@ metronome, the tuner and automatic turns.
 
 ### Metronome
 
-30 to 240 beats a minute, 1 to 12 beats in a bar with the first one marked,
-and tap tempo. Clicks are scheduled on the Web Audio clock, a little ahead,
-so they do not drift when the page is busy. A dot beats with it for a player
-with the sound off. It stops when the reader closes, when the Hub goes to
-the background, and in concert mode. The tempo and beats are remembered on
-the device (`localStorage`); the Hub's servers are told nothing.
+A card that grows from its button and closes back into it. 5 to 360 beats a
+minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
+with the first one marked and accented, up to four clicks inside a beat,
+volume, and seven sounds made in code. A switch starts and stops it, and it
+keeps going with the card shut. Clicks are scheduled on the Web Audio clock, a
+little ahead, so they do not drift when the page is busy. Under 30 a minute
+the tempo cannot be tapped (taps further apart than that start over): type it.
+
+**The beat you can see**: Audible, Visible or Both, Audible to start. A green
+frame 10 px thick with square corners round the screen, cut on and off with no
+fade, for 0.14 s or half a beat where that is shorter. One frame for every
+beat. It sits beside the tools' box, not in it, so it shows with the card
+shut. Nothing of it shows in concert mode or in print, and it goes with the
+click when the reader closes or the Hub goes to the background.
+
+The tempo, beats, sound, volume and the choice above are remembered on the
+device (`localStorage`); the Hub's servers are told nothing.
+
+**Count-in** (1 to 4 bars, off by default) is the clock part only:
+`countIn()` in `member/practice.ts`, for playback and recording to call.
+Nothing calls it yet, so there is no control.
+
+**What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
+(`bpm`), or both. A tempo with no `go` leaves the click as it is.
 
 ### Tuner
 
-Shows the note being played and how many cents sharp or flat it is, against
-an A the player sets (415 to 466 Hz, 440 to start). It can also sound that A.
-The pitch is found on the device from the microphone (autocorrelation, in
-`member/practice.ts`, pure code with a self-check).
+A card with two tabs and a settings page.
 
-The microphone is asked for **only when the player opens the tuner**, never
-with the reader, and it is let go when the tuner closes. The sound is not
-recorded, kept or sent anywhere: it never leaves the page's memory. The
-tuner says so beside its Start button. A refusal shows how to allow it and
-leaves the reference A working.
+- **Tuner**: the note, its hertz and a cents ruler, green when in tune and red
+  when not, always with the words beside the colour. Listening starts with the
+  tab. The Listen button stays for a device that left the sound asleep.
+- **Pitch Pipe**: a wheel of notes, an octave down or up (2 to 6), play and
+  stop. The tone stops when the card closes or the Tuner tab opens.
+- **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
+  440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
+  transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
+  tone, one of four waves.
+
+The pitch is found on the device from the microphone (autocorrelation, in
+`member/practice.ts`, pure code with a self-check). The microphone is asked
+for **only when the player opens the tuner**, never with the reader, and it is
+let go when the tab, the card or the reader closes, or the Hub goes to the
+background. The sound is not recorded, kept or sent anywhere: it never leaves
+the page's memory. The tuner says so under its button. A refusal shows how to
+allow it and leaves the pitch pipe working.
 
 ### Automatic page turns
 

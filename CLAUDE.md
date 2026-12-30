@@ -23,6 +23,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/ask.md` | Ask, the search that answers a typed question: when it may answer, what it reads, the chips, who is asking | the public search, `src/public/ask`, `src/shared/ask`, `src/director/ask` |
 | `.claude/rules/password-sign-in.md` | Staff email and password sign-in, built and switched off: who a password is honoured for, the emailed link, its limits, the school and AISO apart | the sign-in screen, the Directors screen, the password functions, the rules files |
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
+| `.claude/rules/aiso-reader-practice.md` | The reader's metronome, its green beat frame, the tuner and pitch pipe, their cards | `ReaderTools.tsx`, `practice.ts`, `readerTools.css` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
 

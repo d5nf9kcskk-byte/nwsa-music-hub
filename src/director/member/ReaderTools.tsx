@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Minus, Pause, Play, Plus, X } from 'lucide-react';
-import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SOUNDS, SUBS, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, noteHz, noteOf, soundOf, tapTempo, writtenHz } from './practice';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
+import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -9,20 +9,20 @@ import './readerTools.css';
 /**
  * The reader's practice tools (#reader-longtail, docs/reader-longtail.md):
  * a metronome, a tuner, and the controls for automatic page turns. Loaded
- * only when a player opens Tools in the reader, and taken away whole in
+ * only when a player first uses one, and taken away whole in
  * concert mode. Nothing here is told to the Hub: the tempo, the A and the
  * pace are kept on this device.
  *
- * The metronome keeps going with its box shut (the player reads while it
- * clicks); the tuner holds the microphone only while its box is open.
+ * The metronome keeps going with its card shut (the player reads while it
+ * clicks); the tuner holds the microphone only while its tab is showing.
  */
-/** A press on the foot's strip: the metronome switch (go) or the tuning fork, counted so a repeat still lands. */
-export type Cue = { n: number; what: 'metro'; go: boolean } | { n: number; what: 'tone' };
+/** What the reader asks of the metronome, counted so a repeat still lands: start or stop (`go`), a tempo (`bpm`; with no
+ *  `go` the click is left as it is), or both. Nothing sends `tone` today; the reader's `ask` still names it. */
+export type Cue = { n: number; what: 'metro'; go?: boolean; bpm?: number } | { n: number; what: 'tone' };
 export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns' | 'audio';
 const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together', audio: 'Recording' };
 
 const METRO_KEY = 'hub.partReader.metro';
-const A4_KEY = 'hub.partReader.a4';
 const TUNER_KEY = 'hub.partReader.tuner';
 const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
@@ -42,99 +42,184 @@ const newAudio = (type: 'playback' | 'play-and-record' = 'playback'): Ctx | null
 const AHEAD_S = 0.2;
 const EVERY_MS = 25;
 /** One click: `level` 2 is the first beat of the bar, 1 a beat, 0 a subdivision (softer). `vol` is 1 to 10. */
-function click(ctx: Ctx, at: number, level: 0 | 1 | 2, sound: string, vol: number): OscillatorNode {
-  const sd = soundOf(sound), o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = sd.wave;
-  o.frequency.value = level === 2 ? sd.hi : sd.lo;
+function click(ctx: Ctx, at: number, level: 0 | 1 | 2, sound: string, vol: number): AudioScheduledSourceNode[] {
+  const sd = soundOf(sound), hz = level === 2 ? sd.hi : sd.lo, g = ctx.createGain();
   const peak = (level === 2 ? 0.9 : level === 1 ? 0.6 : 0.3) * (vol / VOL_MAX) * (sd.wave === 'square' ? 0.5 : 1);
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + 0.002);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
-  o.connect(g).connect(ctx.destination);
-  o.start(at);
-  o.stop(at + 0.06);
-  return o;
+  g.connect(ctx.destination);
+  let made: AudioScheduledSourceNode[];
+  if (sd.wave === 'noise') {
+    const hiss = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.06), ctx.sampleRate), data = hiss.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(), high = ctx.createBiquadFilter();
+    src.buffer = hiss;
+    high.type = 'highpass';
+    high.frequency.value = hz;
+    src.connect(high).connect(g);
+    made = [src];
+  } else {
+    made = ('also' in sd ? [hz, hz * sd.also] : [hz]).map(f => {
+      const o = ctx.createOscillator();
+      o.type = sd.wave;
+      o.frequency.value = f;
+      o.connect(g);
+      return o;
+    });
+  }
+  for (const o of made) { o.start(at); o.stop(at + 0.06); }
+  return made;
 }
 
 /** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
 declare const __ORG_STANDALONE__: boolean;
 
+/** What a page-turn pedal can send. */
+const PEDAL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' ', 'Enter'];
+/** A card's way out takes this long (readerTools.css, rd-tool-shrink). */
+const CLOSE_MS = 180;
+
 const NO_SOUND = __ORG_STANDALONE__ ? 'This device will not let this app make a sound.' : 'This device will not let the Hub make a sound.';
 
-function Stepper({ label, value, min, max, step = 1, big, onChange }: { label: string; value: number; min: number; max: number; step?: number; big?: number; onChange: (n: number) => void }) {
+/** A number to type as well as step. Taken at once when no further digit could follow, else on Return or on leaving. */
+/** Puts the keys on the card a control is in: a box or button about to go would drop them on the page, where Escape shuts the part. */
+const toCard = (el: Element | null) => el?.closest<HTMLElement>('.dir-part-reader-changes')?.focus({ preventScroll: true });
+
+function NumberField({ label, value, min, max, className, onCommit }: { label: string; value: number; min: number; max: number; className: string; onCommit: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const end = () => {
+    if (draft === null) return;
+    const t = typedNumber(draft, min, max);
+    if (t.value !== null) onCommit(t.value);
+    setDraft(null);
+  };
+  return (
+    <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" className={className} aria-label={label}
+      aria-invalid={(draft !== null && typedNumber(draft, min, max).value === null) || undefined} value={draft ?? value}
+      onFocus={e => e.currentTarget.select()} onBlur={end}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); toCard(e.currentTarget); } }}
+      onChange={e => {
+        const text = e.target.value.replace(/\D/g, '').slice(0, 3), t = typedNumber(text, min, max);
+        if (t.done && t.value !== null) { onCommit(t.value); setDraft(null); } else setDraft(text);
+      }} />
+  );
+}
+
+function Stepper({ label, value, min, max, step = 1, big, field, onChange }: { label: string; value: number; min: number; max: number; step?: number; big?: number; field?: ReactNode; onChange: (n: number) => void }) {
   return (
     <div className="dir-reader-tool-row" role="group" aria-label={label}>
       {big && <button type="button" onClick={() => onChange(value - big)} disabled={value <= min} aria-label={`${label}: ${big} less`}>−{big}</button>}
       <button type="button" onClick={() => onChange(value - step)} disabled={value <= min} aria-label={`${label}: less`}><Minus size={20} aria-hidden /></button>
       {/* Read out: it changes only on a press, and the buttons beside it say "more" and "less", not the number. */}
-      <output className="dir-reader-tool-big" aria-live="polite">{value}</output>
+      {field ?? <output className="dir-reader-tool-big" aria-live="polite">{value}</output>}
       <button type="button" onClick={() => onChange(value + step)} disabled={value >= max} aria-label={`${label}: more`}><Plus size={20} aria-hidden /></button>
       {big && <button type="button" onClick={() => onChange(value + big)} disabled={value >= max} aria-label={`${label}: ${big} more`}>+{big}</button>}
     </div>
   );
 }
 
-type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean };
+/** One choice of a few, drawn as one bar with a thumb that slides to it: real radio buttons under it. */
+function Seg<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: readonly { id: T; name: string }[]; onPick: (v: T) => void }) {
+  const name = useId();
+  return (
+    <div className="dir-reader-seg" role="radiogroup" aria-label={label} style={{ '--n': options.length, '--i': options.findIndex(o => o.id === value) } as CSSProperties}>
+      {options.map(o => <label key={o.id}><input type="radio" name={name} checked={o.id === value} onChange={() => onPick(o.id)} /><span>{o.name}</span></label>)}
+    </div>
+  );
+}
+
+type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean; see: See };
 const keptMetro = (): MetroKept => {
   const k = keptNumber(METRO_KEY) as Partial<MetroKept> | null;
-  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false };
+  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false, see: seeOf(k?.see) };
 };
+
+/** The green frame round the screen. It lives beside the tools' box, which is hidden with its card shut; the metronome lights it. */
+const Lamp = createContext<RefObject<HTMLDivElement | null> | null>(null);
+/** A press already acted on: the reader keeps its last one, and the metronome mounts afresh after concert mode, which must not start the click again. */
+const spent = new WeakSet<Cue>();
 
 function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; cue: Cue | null }) {
   const [m, setM] = useState<MetroKept>(keptMetro);
-  const { bpm, beats, sub, sound, vol, accent } = m;
+  const { bpm, beats, sub, sound, vol, accent, see } = m;
   const [on, setOn] = useState(false);
   const [beat, setBeat] = useState(0);
   const [note, setNote] = useState('');
   const audio = useRef<Ctx | null>(null);
   const taps = useRef<number[]>([]);
-  // Where the count is: the audio-clock time of the next click and which step (a beat is `sub` steps) it is. Kept across a change
-  // of tempo, so the new tempo carries on from the next step (no second click beside one already on its way, no jump back to beat one).
-  const count = useRef({ next: 0, n: 0 });
+  const lamp = useContext(Lamp);
+  // Where the count is (practice.ts). Kept across a change of tempo or sound, so it carries on from the next click.
+  const count = useRef(firstCount(0));
   /** The clicks already on the audio clock, so Stop is silent at once. */
-  const due = useRef<OscillatorNode[]>([]);
-  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); onBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; setM(v); keepNumber(METRO_KEY, v); };
-  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; };
+  const due = useRef<AudioScheduledSourceNode[]>([]);
+  /** The dots and flashes waiting for their beat. Kept like the clicks, so a change of tempo does not lose the ones already due. */
+  const waiting = useRef(new Set<number>());
+  const after = (ms: number, f: () => void) => { const id = window.setTimeout(() => { waiting.current.delete(id); f(); }, ms); waiting.current.add(id); };
+  const dark = () => { for (const id of waiting.current) window.clearTimeout(id); waiting.current.clear(); lamp?.current?.removeAttribute('data-on'); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); onBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepNumber(METRO_KEY, v); };
+  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
   const run = (go: boolean) => {
     if (go) {
       audio.current ??= newAudio();
       if (!audio.current) { setNote(NO_SOUND); return; }
       session('playback');
       void audio.current.resume().catch(() => {});
-      count.current = { next: audio.current.currentTime + 0.08, n: 0 };
+      count.current = firstCount(audio.current.currentTime + 0.08);
     } else hush();
     setNote('');
     setOn(go);
     onRunning(go);
   };
-  // The foot's switch (a cue from the reader): start or stop, as asked.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (cue?.what === 'metro') run(cue.go); }, [cue?.n]);
+  // The reader's cue: the foot's switch (start or stop) or a tempo asked for.
+  useEffect(() => {
+    if (cue?.what !== 'metro' || spent.has(cue)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (cue.bpm !== undefined) set({ bpm: cue.bpm });
+    if (cue.go !== undefined) run(cue.go);
+    // Marked after React's second run in development, and never cancelled.
+    window.setTimeout(() => spent.add(cue), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cue?.n]);
   useEffect(() => {
     const ctx = audio.current;
     if (!on || !ctx) return;
-    const dots: number[] = [];
+    // A faster tempo does not wait out the old one's beat (12 seconds at the slowest).
+    retime(count.current, bpm);
     const more = () => {
       const c = count.current;
       while (c.next < ctx.currentTime + AHEAD_S) {
-        const k = Math.floor(c.n / sub) % beats, inBeat = c.n % sub, at = Math.max(c.next, ctx.currentTime);
-        const o = click(ctx, at, inBeat ? 0 : k === 0 && accent ? 2 : 1, sound, vol);
-        due.current.push(o);
-        o.onended = () => { due.current = due.current.filter(x => x !== o); };
-        if (!inBeat) dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (at - ctx.currentTime) * 1000)));
-        c.next = at + 60 / bpm / sub;
-        c.n++;
+        const { at, beat, part: inBeat } = takeClick(c, bpm, sub, ctx.currentTime), k = beat % beats;
+        // Visible only: the same clock, no sound.
+        if (see !== 'visible') {
+          for (const o of click(ctx, at, inBeat ? 0 : k === 0 && accent ? 2 : 1, sound, vol)) {
+            due.current.push(o);
+            o.onended = () => { due.current = due.current.filter(x => x !== o); };
+          }
+        }
+        if (!inBeat) {
+          after(Math.max(0, (at - ctx.currentTime) * 1000), () => {
+            setBeat(k);
+            // The frame: on and off with no fade, set on the element (a one-beat bar gives React nothing new to draw).
+            if (see === 'audible') return;
+            lamp?.current?.setAttribute('data-on', '');
+            after(flashMs(bpm), () => lamp?.current?.removeAttribute('data-on'));
+          });
+        }
       }
     };
     more();
     const id = window.setInterval(more, EVERY_MS);
-    return () => { window.clearInterval(id); for (const d of dots) window.clearTimeout(d); };
-  }, [on, bpm, beats, sub, sound, vol, accent]);
+    return () => window.clearInterval(id);
+    // `after` and `lamp` are the same things each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, bpm, beats, sub, sound, vol, accent, see]);
   // In the background it stops: a metronome nobody can see must not keep clicking.
   useEffect(() => {
     const hide = () => { if (document.hidden) { hush(); setOn(false); onRunning(false); } };
     document.addEventListener('visibilitychange', hide);
-    return () => { document.removeEventListener('visibilitychange', hide); void audio.current?.close().catch(() => {}); };
+    // Closed, or taken away by concert mode: no click, and no frame left lit.
+    return () => { document.removeEventListener('visibilitychange', hide); hush(); void audio.current?.close().catch(() => {}); audio.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!shown) return null;
@@ -145,40 +230,48 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   };
   return (
     <div className="dir-reader-tool dir-reader-metro">
-      <Stepper label="Beats a minute" value={bpm} min={BPM_MIN} max={BPM_MAX} big={10} onChange={n => set({ bpm: n })} />
-      <input type="range" className="dir-reader-slider" min={BPM_MIN} max={BPM_MAX} value={bpm} aria-label="Beats a minute, slider" onChange={e => set({ bpm: Number(e.target.value) })} />
-      <div className="dir-reader-tool-row" aria-hidden>
-        {Array.from({ length: beats }, (_, k) => <span key={k} className="dir-reader-beat" data-first={(k === 0 && accent) || undefined} data-on={(on && beat === k) || undefined} />)}
+      <div className="dir-reader-group dir-reader-tempo">
+        <Stepper label="Beats a minute" value={bpm} min={BPM_MIN} max={BPM_MAX} big={10} onChange={n => set({ bpm: n })}
+          field={<span className="dir-reader-bpm"><NumberField label="Beats a minute, type a number" className="dir-reader-tool-big" value={bpm} min={BPM_MIN} max={BPM_MAX} onCommit={n => set({ bpm: n })} /><small aria-hidden>BPM</small></span>} />
+        <div className="dir-reader-range">
+          <span aria-hidden>{BPM_MIN}</span>
+          <input type="range" className="dir-reader-slider" min={BPM_MIN} max={BPM_MAX} value={bpm} aria-label="Beats a minute, slider" onChange={e => set({ bpm: Number(e.target.value) })} />
+          <span aria-hidden>{BPM_MAX}</span>
+        </div>
+        <button type="button" className="dir-reader-tap" onClick={tap}>Tap tempo</button>
       </div>
-      <div className="dir-reader-tool-row">
-        <button type="button" className="dir-reader-tool-go" onClick={() => run(!on)} aria-pressed={on}>
-          {on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />} {on ? 'Stop' : 'Start'}
-        </button>
-        <button type="button" className="dir-reader-tool-word" onClick={tap}>Tap tempo</button>
-      </div>
-      <div className="dir-reader-opts">
-        <label>Beats in a bar
-          <select value={beats} onChange={e => set({ beats: Number(e.target.value) })}>
-            {Array.from({ length: BEATS_MAX }, (_, k) => <option key={k + 1} value={k + 1}>{k + 1}</option>)}
-          </select>
-        </label>
-        <label>Clicks a beat
-          <select value={sub} onChange={e => set({ sub: Number(e.target.value) })}>
-            {SUBS.map(n => <option key={n} value={n}>{n === 1 ? '1 (none)' : n === 2 ? '2 (eighths)' : n === 3 ? '3 (triplets)' : '4 (sixteenths)'}</option>)}
-          </select>
-        </label>
-        <label>Sound
+      <div className="dir-reader-group">
+        <div className="dir-reader-line">
+          <b>Metronome</b>
+          <button type="button" role="switch" aria-checked={on} aria-label="Metronome" className="dir-reader-switch" onClick={() => run(!on)}><i aria-hidden /></button>
+        </div>
+        <div className="dir-reader-beats" aria-hidden>
+          {Array.from({ length: beats }, (_, k) => <span key={k} className="dir-reader-beat" data-first={(k === 0 && accent) || undefined} data-on={(on && beat === k) || undefined} />)}
+        </div>
+        <label className="dir-reader-line">Sound
           <select value={sound} onChange={e => set({ sound: e.target.value })}>
             {SOUNDS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
-        <label>Volume
+        <div className="dir-reader-line">
+          <span aria-hidden>Beats in a bar</span>
+          <Stepper label="Beats in a bar" value={beats} min={1} max={BEATS_MAX} onChange={n => set({ beats: n })} />
+        </div>
+        <label className="dir-reader-line">Clicks a beat
+          <select value={sub} onChange={e => set({ sub: Number(e.target.value) })}>
+            {SUBS.map(n => <option key={n} value={n}>{n === 1 ? '1 (none)' : n === 2 ? '2 (eighths)' : n === 3 ? '3 (triplets)' : '4 (sixteenths)'}</option>)}
+          </select>
+        </label>
+        <label className="dir-reader-line">Accent the first beat
+          <input type="checkbox" className="tick" checked={accent} onChange={e => set({ accent: e.target.checked })} />
+        </label>
+        <label className="dir-reader-line">Volume
           <input type="range" min={1} max={VOL_MAX} value={vol} onChange={e => set({ vol: Number(e.target.value) })} />
         </label>
-        <label className="dir-reader-opts-check"><input type="checkbox" className="tick" checked={accent} onChange={e => set({ accent: e.target.checked })} /> Accent the first beat</label>
+        <Seg label="How the beat is given" value={see} options={SEES} onPick={v => set({ see: v })} />
       </div>
       {note && <p role="alert">{note}</p>}
-      {on && <p>It keeps going with this box closed. Tools, then Metronome, to stop it.</p>}
+      {on && <p>It keeps going with this card closed. The switch beside the tempo stops it.</p>}
     </div>
   );
 }
@@ -186,125 +279,222 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
 /** How often the tuner listens, and how long a note stays up after the sound stops. */
 const LISTEN_MS = 90;
 const HOLD_MS = 1500;
-const IN_TUNE = 5;
 type Mic = { ctx: Ctx; stream: MediaStream; node: AnalyserNode };
-const MIC_WORDS = 'The tuner listens through this device\'s microphone while this box is open. The sound stays on this device: it is not recorded, kept or sent.';
+const MIC_WORDS = 'The tuner listens through this device\'s microphone only while this tab is showing. The sound stays on this device: it is not recorded, kept or sent.';
 const MIC_REFUSED = __ORG_STANDALONE__
-  ? 'The microphone is off for this app. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.'
-  : 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.';
-const MIC_NONE = __ORG_STANDALONE__ ? 'This device gives this app no microphone. The A below still sounds.' : 'This device gives the Hub no microphone. The A below still sounds.';
+  ? 'The microphone is off for this app. Allow it in this device\'s settings for this site, then tap Listen again. Pitch Pipe still sounds.'
+  : 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. Pitch Pipe still sounds.';
+const MIC_NONE = __ORG_STANDALONE__ ? 'This device gives this app no microphone. Pitch Pipe still sounds.' : 'This device gives the Hub no microphone. Pitch Pipe still sounds.';
+const TABS = [{ id: 'tuner', name: 'Tuner' }, { id: 'pipe', name: 'Pitch Pipe' }] as const;
+/** The twelve notes of an octave, as the tuner names them. */
+const NOTES = Array.from({ length: 12 }, (_, k) => noteOf(noteHz(60 + k)).name);
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function Tuner({ cue }: { cue: Cue | null }) {
-  const [a4, setA4] = useState(() => clampA4(keptNumber(A4_KEY)));
-  const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
-  const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
-  const [tone, setTone] = useState(false);
-  const [kept] = useState(() => keptNumber(TUNER_KEY) as { shift?: unknown; ref?: unknown } | null);
+/** The row of notes: the one in the middle is chosen. A drag or a tap scrolls it, and it snaps to a note. It does not wrap round. */
+function Wheel({ at, onPick }: { at: number; onPick: (k: number) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const step = () => row.current?.querySelector('button')?.offsetWidth || 64;
+  // Braces, not an arrow's value: a newer browser's scrollTo answers with a promise, which an effect must not return.
+  const go = (k: number, how: ScrollBehavior) => { void row.current?.scrollTo({ left: Math.max(0, Math.min(11, k)) * step(), behavior: how }); };
+  // Where it stands when it opens; after that the scroll itself says which note is chosen.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => go(at, 'auto'), []);
+  return (
+    <div ref={row} className="dir-reader-wheel" role="slider" tabIndex={0} aria-label="Note" aria-valuemin={0} aria-valuemax={11} aria-valuenow={at} aria-valuetext={NOTES[at]}
+      onScroll={e => { const k = Math.max(0, Math.min(11, Math.round(e.currentTarget.scrollLeft / step()))); if (k !== at) onPick(k); }}
+      onKeyDown={e => {
+        const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+        if (!by) return;
+        // Its own arrows: the page must not turn with them.
+        e.preventDefault(); e.stopPropagation();
+        go(at + by, reduced() ? 'auto' : 'smooth');
+      }}>
+      {NOTES.map((name, k) => <button key={name} type="button" tabIndex={-1} aria-hidden data-on={k === at || undefined} onClick={() => go(k, reduced() ? 'auto' : 'smooth')}>{name}</button>)}
+    </div>
+  );
+}
+
+function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
+  const [kept] = useState(() => keptNumber(TUNER_KEY) as { shift?: unknown; ref?: unknown; acc?: unknown; tone?: unknown } | null);
+  const [a4, setA4] = useState(keptA4);
   const [shift, setShift] = useState(() => clampTranspose(kept?.shift));
   const [ref, setRef] = useState(() => clampRef(kept?.ref));
+  const [acc, setAcc] = useState<number>(() => clampAccuracy(kept?.acc));
+  const [wave, setWave] = useState<OscillatorType>(() => toneOf(kept?.tone));
+  const [tab, setTab] = useState<'tuner' | 'pipe'>('tuner');
+  const [settings, setSettings] = useState(false);
+  const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
+  /** The device left the sound asleep (no tap woke it): it hears nothing until Listen is tapped. */
+  const [asleep, setAsleep] = useState(false);
+  const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
+  const [tone, setTone] = useState(false);
   const mic = useRef<Mic | null>(null);
-  const out = useRef<{ ctx: Ctx; osc: OscillatorNode } | null>(null);
-  const dead = useRef(false);
+  const out = useRef<{ ctx: Ctx; osc: OscillatorNode; gain: GainNode } | null>(null);
+  /** Counts each letting go: an answer to the microphone question that comes after one is let go too. */
+  const turn = useRef(0);
   const letGo = () => {
+    // Here too while the question is still up, when there is no microphone to show for it.
+    session('playback');
+    turn.current++;
     for (const t of mic.current?.stream.getTracks() ?? []) t.stop();
     void mic.current?.ctx.close().catch(() => {});
-    if (mic.current) session('playback');
     mic.current = null;
   };
   const hush = () => { try { out.current?.osc.stop(); } catch { /* not started */ } void out.current?.ctx.close().catch(() => {}); out.current = null; };
-  // The box closes: the microphone is let go and the A stops.
-  // The Hub goes to the background: the same, so no microphone is held by a page nobody is looking at.
-  useEffect(() => {
-    dead.current = false;
-    const hide = () => { if (document.hidden) { letGo(); setState(s => (s === 'on' ? 'off' : s)); setHeard(null); } };
-    document.addEventListener('visibilitychange', hide);
-    return () => { dead.current = true; document.removeEventListener('visibilitychange', hide); letGo(); hush(); };
-  }, []);
   const listen = async () => {
-    if (state === 'on') { letGo(); setState('off'); setHeard(null); return; }
+    letGo();
+    const mine = turn.current;
     if (!navigator.mediaDevices?.getUserMedia) { setState('none'); return; }
     setState('asking');
-    // Made and woken here, inside the tap and before the question: after it, an iPhone may leave it asleep and the tuner would hear nothing.
+    // Made and woken here, before the question: inside a tap where there was one. After it, an iPhone may leave it asleep.
     const ctx = newAudio('play-and-record');
     void ctx?.resume().catch(() => {});
+    let stream: MediaStream | undefined;
     try {
       // The device's own clean-up filters bend a held note: off.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      if (dead.current || !ctx) { for (const t of stream.getTracks()) t.stop(); void ctx?.close().catch(() => {}); if (!dead.current) setState('none'); return; }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (turn.current !== mine || !ctx) { for (const t of stream.getTracks()) t.stop(); void ctx?.close().catch(() => {}); if (turn.current === mine) setState('none'); return; }
       const node = ctx.createAnalyser();
       node.fftSize = 4096;
       ctx.createMediaStreamSource(stream).connect(node);
       mic.current = { ctx, stream, node };
       setState('on');
-    } catch { void ctx?.close().catch(() => {}); session('playback'); if (!dead.current) setState('refused'); }
+    } catch { for (const t of stream?.getTracks() ?? []) t.stop(); void ctx?.close().catch(() => {}); session('playback'); if (turn.current === mine) setState('refused'); }
   };
+  // Listening starts with the tab, and the microphone is let go with it: another tab, Settings, or the card shut.
+  const listening = open && tab === 'tuner' && !settings;
+  useEffect(() => {
+    if (!listening) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void listen();
+    return () => { letGo(); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listening]);
+  // The card closes: the tone stops too.
+  useEffect(() => { if (open) return () => { hush(); setTone(false); }; }, [open]);
+  // The Hub goes to the background: the same, so no microphone is held by a page nobody is looking at.
+  useEffect(() => {
+    const hide = () => { if (document.hidden) { letGo(); hush(); setTone(false); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); } };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
   useEffect(() => {
     if (state !== 'on') return;
     const buf = new Float32Array(4096);
     const id = window.setInterval(() => {
       const m = mic.current;
       if (!m) return;
+      setAsleep(m.ctx.state !== 'running');
       m.node.getFloatTimeDomainData(buf);
       const hz = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
       setHeard(was => (hz ? { hz, at: now } : was && now - was.at > HOLD_MS ? null : was));
     }, LISTEN_MS);
     return () => window.clearInterval(id);
   }, [state]);
+  /** Stop, or wake a sleeping microphone, or start again. */
+  const press = () => {
+    if (state !== 'on') void listen();
+    else if (asleep) void mic.current?.ctx.resume().catch(() => {});
+    else { letGo(); setState('off'); setHeard(null); }
+  };
+  const loud = (w: OscillatorType) => (w === 'square' || w === 'sawtooth' ? 0.08 : 0.2);
   const sound = () => {
     if (tone) { hush(); setTone(false); return; }
     const ctx = newAudio();
     if (!ctx) return;
     void ctx.resume().catch(() => {});
-    const osc = ctx.createOscillator(), g = ctx.createGain();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = wave;
     osc.frequency.value = noteHz(ref, a4);
-    g.gain.value = 0.2;
-    osc.connect(g).connect(ctx.destination);
+    gain.gain.value = loud(wave);
+    osc.connect(gain).connect(ctx.destination);
     osc.start();
-    out.current = { ctx, osc };
+    out.current = { ctx, osc, gain };
     setTone(true);
   };
-  // The foot's tuning fork: sound the reference note (a second press stops it).
-  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
-  useEffect(() => { if (cue?.what === 'tone') sound(); }, [cue?.n]);
+  const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepNumber(TUNER_KEY, { shift, ref, acc, tone: wave, ...p });
   const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = noteHz(ref, v); };
-  const keepTuner = (sh: number, rf: number) => keepNumber(TUNER_KEY, { shift: sh, ref: rf });
-  const pickShift = (n: number) => { const v = clampTranspose(n); setShift(v); keepTuner(v, ref); };
-  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keepTuner(shift, v); if (out.current) out.current.osc.frequency.value = noteHz(v, a4); };
+  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keep({ ref: v }); if (out.current) out.current.osc.frequency.value = noteHz(v, a4); };
+  const pickWave = (id: string) => { const v = toneOf(id); setWave(v); keep({ tone: v }); if (out.current) { out.current.osc.type = v; out.current.gain.gain.value = loud(v); } };
   const n = heard ? noteOf(writtenHz(heard.hz, shift), a4) : null;
-  const refName = (() => { const r = noteOf(noteHz(ref, a4), a4); return `${r.name}${r.octave}`; })();
-  const ok = !!n && Math.abs(n.cents) <= IN_TUNE;
+  const ok = !!n && Math.abs(n.cents) <= acc;
+  const good = n ? (ok ? 'in' : 'out') : undefined;
+  const octave = Math.floor(ref / 12) - 1, inOctave = ref % 12;
+  const refName = `${NOTES[inOctave]}${octave}`;
+  const hearing = state === 'on' && !asleep;
   return (
-    <div className="dir-reader-tool dir-reader-tuner">
-      {/* Not a live region: it changes many times a second while someone plays. The line read out is the note's name and "in tune", which change far less often. */}
-      <span className="dir-reader-sr" aria-live="polite">{n ? `${n.name}${ok ? ', in tune' : ''}` : ''}</span>
-      <div className="dir-reader-tool-row">
-        <span className="dir-reader-tool-big">{n ? <>{n.name}<small>{n.octave}</small></> : '–'}</span>
+    <>
+      <div className="dir-reader-head">
+        {settings ? <button type="button" className="dir-reader-pill" onClick={e => { toCard(e.currentTarget); setSettings(false); }} aria-label="Back to the tuner"><ChevronLeft size={20} aria-hidden /></button> : close}
+        <b>{settings ? 'Settings' : 'Tuner'}</b>
+        {!settings && <button type="button" className="dir-reader-pill" onClick={e => { toCard(e.currentTarget); setSettings(true); }}>Settings</button>}
       </div>
-      <div className="dir-reader-meter" data-ok={ok || undefined} aria-hidden>
-        {n && <i style={{ left: `${50 + Math.max(-50, Math.min(50, n.cents))}%` }} />}
-      </div>
-      <p className="dir-reader-tool-said">{!n ? (state === 'on' ? 'Play a note.' : ' ') : ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`}</p>
-      <div className="dir-reader-tool-row">
-        <button type="button" className="dir-reader-tool-go" onClick={() => { void listen(); }} aria-pressed={state === 'on'} disabled={state === 'asking'}>{state === 'on' ? 'Stop listening' : 'Listen'}</button>
-      </div>
-      <p>{state === 'refused' ? MIC_REFUSED : state === 'none' ? MIC_NONE : MIC_WORDS}</p>
-      <Stepper label="A, in hertz" value={a4} min={A4_MIN} max={A4_MAX} onChange={tune} />
-      <div className="dir-reader-tool-row">
-        <button type="button" className="dir-reader-tool-word" onClick={sound} aria-pressed={tone}>{tone ? `Stop ${refName}` : `Sound ${refName}`}</button>
-      </div>
-      <div className="dir-reader-opts">
-        <label>Reference note
-          <select value={ref} onChange={e => pickRef(Number(e.target.value))}>
-            {Array.from({ length: REF_MAX - REF_MIN + 1 }, (_, k) => { const m = REF_MIN + k, r = noteOf(noteHz(m, 440), 440); return <option key={m} value={m}>{r.name}{r.octave}</option>; })}
-          </select>
-        </label>
-        <label>Instrument
-          <select value={shift} onChange={e => pickShift(Number(e.target.value))}>
-            {Array.from({ length: TRANSPOSE_MAX - TRANSPOSE_MIN + 1 }, (_, k) => { const t = TRANSPOSE_MIN + k; return <option key={t} value={t}>{t === 0 ? 'Concert pitch (C)' : t === 2 ? 'B♭ (+2)' : t === 9 ? 'E♭ alto sax (+9)' : t === 7 ? 'F horn (+7)' : t > 0 ? `+${t} semitones` : `${t} semitones`}</option>; })}
-          </select>
-        </label>
-      </div>
-    </div>
+      {!settings && <Seg label="Tuner or pitch pipe" value={tab} options={TABS} onPick={v => { if (v === 'tuner') { hush(); setTone(false); } setTab(v); }} />}
+      {settings ? (
+        <div key="settings" className="dir-reader-tool dir-reader-page">
+          <div className="dir-reader-group">
+            <label className="dir-reader-line">Standard pitch, Hz
+              <NumberField label="Standard pitch in hertz, 300 to 600" className="dir-reader-pitch" value={a4} min={A4_MIN} max={A4_MAX} onCommit={tune} />
+            </label>
+            <div className="dir-reader-tool-row">
+              {A4_PRESETS.map(v => <button key={v} type="button" aria-pressed={a4 === v} onClick={() => tune(v)}>{v}</button>)}
+            </div>
+            <p>A whole number from {A4_MIN} to {A4_MAX}.</p>
+            <label className="dir-reader-line">Transposition
+              <select value={shift} onChange={e => { const v = clampTranspose(Number(e.target.value)); setShift(v); keep({ shift: v }); }}>
+                {Array.from({ length: TRANSPOSE_MAX - TRANSPOSE_MIN + 1 }, (_, k) => { const t = TRANSPOSE_MIN + k; return <option key={t} value={t}>{t === 0 ? 'Concert pitch (C)' : t === 2 ? 'B♭ (+2)' : t === 9 ? 'E♭ alto sax (+9)' : t === 7 ? 'F horn (+7)' : t > 0 ? `+${t} semitones` : `${t} semitones`}</option>; })}
+              </select>
+            </label>
+          </div>
+          <div className="dir-reader-group">
+            <span aria-hidden>Accuracy: how near counts as in tune</span>
+            <Seg label="Accuracy" value={acc} options={ACCURACIES} onPick={v => { setAcc(v); keep({ acc: v }); }} />
+          </div>
+          <div className="dir-reader-group">
+            <label className="dir-reader-line">Pitch pipe tone
+              <select value={wave} onChange={e => pickWave(e.target.value)}>
+                {TONES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+      ) : tab === 'tuner' ? (
+        <div key="tuner" className="dir-reader-tool dir-reader-tuner">
+          {/* Not a live region: it changes many times a second while someone plays. The line read out is the note's name and "in tune", which change far less often. */}
+          <span className="dir-reader-sr" aria-live="polite">{n ? `${n.name}${ok ? ', in tune' : ''}` : ''}</span>
+          <div className="dir-reader-note" data-tune={good}>
+            <span className="dir-reader-tool-big">{n ? <>{n.name}<small>{n.octave}</small></> : '–'}</span>
+            <span className="dir-reader-hz">{heard ? `${heard.hz.toFixed(1)} Hz` : ' '}</span>
+          </div>
+          <div className="dir-reader-ruler" data-tune={good} aria-hidden>
+            {[-30, -20, -10, 0, 10, 20, 30].map(c => <span key={c} style={{ left: `${50 + c}%` }}>{Math.abs(c)}</span>)}
+            {n && <i style={{ left: `${50 + Math.max(-50, Math.min(50, n.cents))}%` }} />}
+          </div>
+          <p className="dir-reader-tool-said" data-tune={good}>{n ? (ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`) : hearing ? 'Play a note.' : state === 'on' ? 'Tap Listen to start hearing.' : ' '}</p>
+          <div className="dir-reader-tool-row">
+            <button type="button" className="dir-reader-tool-go" onClick={press} aria-pressed={hearing} disabled={state === 'asking'}>{hearing ? 'Stop listening' : 'Listen'}</button>
+          </div>
+          <p>{state === 'refused' ? MIC_REFUSED : state === 'none' ? MIC_NONE : MIC_WORDS}</p>
+        </div>
+      ) : (
+        <div key="pipe" className="dir-reader-tool dir-reader-pipe">
+          <Wheel at={inOctave} onPick={k => pickRef((octave + 1) * 12 + k)} />
+          <div className="dir-reader-tool-row" role="group" aria-label="Octave">
+            <span className="dir-reader-8v" aria-hidden>8vb</span>
+            <button type="button" onClick={() => pickRef(ref - 12)} disabled={ref - 12 < REF_MIN} aria-label="Octave down"><Minus size={20} aria-hidden /></button>
+            <output className="dir-reader-octave" aria-live="polite" aria-label={`Octave ${octave}`}>{octave}</output>
+            <button type="button" onClick={() => pickRef(ref + 12)} disabled={ref + 12 > REF_MAX} aria-label="Octave up"><Plus size={20} aria-hidden /></button>
+            <span className="dir-reader-8v" aria-hidden>8va</span>
+          </div>
+          <p className="dir-reader-tool-said">{refName} · {Math.round(noteHz(ref, a4))} Hz</p>
+          <div className="dir-reader-tool-row">
+            <button type="button" className="dir-reader-play" onClick={sound} aria-pressed={tone} aria-label={tone ? `Stop ${refName}` : `Play ${refName}`}>
+              {tone ? <Square size={24} aria-hidden fill="currentColor" /> : <Play size={28} aria-hidden fill="currentColor" />}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -325,7 +515,7 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, audio, onRunning, onBpm, cue, onClose }: {
+export default function ReaderTools({ tool: asked, auto, erased, onBring, concert, turns, audio, onRunning, onBpm, cue, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
@@ -345,24 +535,85 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
   cue: Cue | null;
   onClose: () => void;
 }) {
-  // A box that opens takes the focus (the button that opened it has just gone); the reader gives it back to Tools on close.
+  /** The metronome and the tuner are cards with their own head, grown from their button at the foot and shrunk back into it. */
+  const card = asked === 'metro' || asked === 'tuner';
+  const [last, setLast] = useState(asked);
+  if (asked && asked !== last) setLast(asked);
+  const closing = !asked && !concert && (last === 'metro' || last === 'tuner');
+  useEffect(() => {
+    if (!closing) return;
+    const id = window.setTimeout(() => setLast(null), CLOSE_MS);
+    return () => window.clearTimeout(id);
+  }, [closing]);
+  /** The box on screen: the one asked for, or the card still shrinking away. */
+  const tool = asked ?? (closing ? last : null);
+  const lamp = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const shut = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (tool) shut.current?.focus({ preventScroll: true }); }, [tool]);
+  /** What had the keys before a card opened, and whether a card was open. */
+  const from = useRef<{ el: Element | null; card: boolean }>({ el: null, card: false });
+  // A box that opens takes the focus. A card takes it itself, not its Close: a page-turn pedal that sends Space must still turn.
+  // Shut, a card gives it back to the button that opened it, or else to the reader.
+  useEffect(() => {
+    const was = from.current;
+    if (card) {
+      if (!box.current?.contains(document.activeElement)) was.el = document.activeElement;
+      was.card = true;
+      box.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (asked) shut.current?.focus({ preventScroll: true });
+    else if (was.card && !concert) {
+      const back = was.el?.isConnected && was.el !== document.body ? was.el : box.current?.closest('.dir-part-reader');
+      (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+    }
+    was.card = false;
+  }, [asked, card, concert]);
+  // Pedals keep working after a touch: a tapped slider or button would keep the keys, so the card takes them back. A box to
+  // type in keeps them until it is left, and a list until it is chosen from. A keyboard's own presses move nothing.
+  const byTouch = useRef(false);
+  const calm = (list = false) => window.setTimeout(() => {
+    const c = box.current, a = document.activeElement;
+    if (c && a && a !== c && c.contains(a) && !a.matches(list ? 'input[type="text"]' : 'select, input[type="text"]')) c.focus({ preventScroll: true });
+  });
+  const touch = card ? {
+    onPointerDown: () => { byTouch.current = true; },
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      // A list a finger opened keeps the keys, and the reader leaves a list its own: a pedal's press goes on as the card's.
+      if (byTouch.current && e.target instanceof HTMLSelectElement && PEDAL_KEYS.includes(e.key)) {
+        e.preventDefault();
+        e.stopPropagation();
+        box.current?.focus({ preventScroll: true });
+        box.current?.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true }));
+        return;
+      }
+      byTouch.current = false;
+    },
+    onPointerUp: () => { calm(); },
+    onClick: (e: ReactMouseEvent) => { if (e.detail > 0) calm(); },
+    onChange: () => { if (byTouch.current) calm(true); },
+  } : {};
+  const close = <button type="button" className="dir-reader-pill" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`}>Close</button>;
   return (
-    <div className="dir-part-reader-changes-at" hidden={!tool || concert} data-tool={tool ?? undefined}>
-      <div className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined}>
-        {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
-        {!concert && <div className="dir-reader-tool-head">
-          <b>{tool ? TOOL_NAME[tool] : ''}</b>
-          <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
-        </div>}
-        {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} cue={cue} />}
-        {tool === 'tuner' && <Tuner cue={cue} />}
-        {tool === 'auto' && <Auto auto={auto} />}
-        {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
-        {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
-        {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
+    <Lamp.Provider value={lamp}>
+      {/* The beat you can see: beside the box, so it shows with the card shut. Nothing of it in concert mode. */}
+      {!concert && <div ref={lamp} className="dir-reader-flash" aria-hidden />}
+      <div className="dir-part-reader-changes-at" hidden={!tool || concert} data-tool={tool ?? undefined} data-closing={closing || undefined} inert={closing || undefined}>
+        <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined} {...touch}>
+          {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
+          {!concert && tool === 'metro' && <div className="dir-reader-head">{close}<b>{TOOL_NAME.metro}</b></div>}
+          {!concert && tool !== 'metro' && tool !== 'tuner' && <div className="dir-reader-tool-head">
+            <b>{tool ? TOOL_NAME[tool] : ''}</b>
+            <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
+          </div>}
+          {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} cue={cue} />}
+          {tool === 'tuner' && <Tuner open={asked === 'tuner'} close={close} />}
+          {tool === 'auto' && <Auto auto={auto} />}
+          {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
+          {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
+          {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
+        </div>
       </div>
-    </div>
+    </Lamp.Provider>
   );
 }
