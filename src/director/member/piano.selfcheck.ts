@@ -86,7 +86,7 @@ const screen = src('./ReaderPiano.tsx');
 assert.match(screen, /document\.hidden\) \{ eng\.sleep\(\)/, 'silent in the background');
 assert.match(screen, /size\.disconnect\(\); eng\.close\(\); \}/, 'closing the piano stops every note');
 assert.match(screen, /const A4_KEY = 'hub\.partReader\.a4';/);
-assert.match(src('./ReaderTools.tsx'), /const A4_KEY = 'hub\.partReader\.a4';/, 'the piano and the tuner share one A');
+assert.match(src('./ReaderTools.tsx') + src('./practice.ts'), /const A4_KEY = 'hub\.partReader\.a4';/, 'the piano and the tuner share one A');
 
 assert.ok(!/\sdisabled=|:disabled/.test(screen + src('./readerPiano.css')), 'a button that goes dead keeps focus, or Escape shuts the whole part');
 assert.ok(screen.indexOf('{card && (') < screen.indexOf('<div ref={board}'), 'the open card comes before the keys for Tab and VoiceOver');
