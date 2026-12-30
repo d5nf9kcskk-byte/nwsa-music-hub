@@ -822,14 +822,14 @@ export const handTurns = (sincePen: number, held: number, moved: boolean): 'tap'
 
 // ── Pen test (#pen-test): what the page was sent while one line was drawn ──
 /** One line as the page received it: `n` pen points (the first one counted) in `events` pointer events between `t0`
- *  and `t1` (ms), `paint` ms spent drawing it as it grew, and the most points the browser offered ahead of the tip. */
-export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; ahead: number }
-/** The pen test's numbers for that line: points and events a second, and ms of drawing an event.
+ *  and `t1` (ms), `paint` ms spent drawing it as it grew in `draws` drawings, and the most points the browser offered ahead of the tip. */
+export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; draws: number; ahead: number }
+/** The pen test's numbers for that line: points and events a second, and ms a drawing.
  *  Null: a line under a quarter of a second (a dot, a flick) is too short to say. */
 export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number } | null => {
   const s = (t.t1 - t.t0) / 1000;
   return t.n < 2 || !(s >= 0.25) ? null
-    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.events, 1)) * 10) / 10, ahead: t.ahead };
+    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.draws, 1)) * 10) / 10, ahead: t.ahead };
 };
 // ── Where the marking tools sit (#reader-toolbar, Newzik's draggable toolbar) ──
 /** A box on the screen, in CSS pixels. */
@@ -840,7 +840,7 @@ export interface ScreenBox { x: number; y: number; w: number; h: number }
 export const BAR_START = 1;
 /** The shape the place is kept in on the device. A kept place of any other version is read as BAR_START. */
 export const BAR_VERSION = 2;
-/** The tools stay this far inside the page area. */
+/** The tools stay this far inside their room. */
 export const BAR_EDGE = 4;
 /** Tools let go moving at least this fast, in points a second, are thrown (#reader-throw): they go all the way to the edge
  *  they were headed for. Slower, they stay where they were let go. (Newzik throws at 1,440 and not at 120.) */
@@ -851,7 +851,7 @@ export const BAR_LIFT = 6;
 export const BAR_GAP = 6;
 /** An arrow key on the grip moves the tools this far (with Shift, four times as far). */
 export const BAR_STEP = 16;
-/** The area the tools may sit in: the page's stage within the screen's safe area (clear of the notch and the home
+/** The area the tools may sit in: the gap the bars leave (beside a score, the page's own pane) within the screen's safe area (clear of the notch and the home
  *  bar), BAR_EDGE in from each side. Never less than nothing. */
 export function barArea(stage: ScreenBox, safe: ScreenBox): ScreenBox {
   const x = Math.max(stage.x, safe.x) + BAR_EDGE, y = Math.max(stage.y, safe.y) + BAR_EDGE;

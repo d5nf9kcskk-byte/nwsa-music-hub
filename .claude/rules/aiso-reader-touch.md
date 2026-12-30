@@ -7,11 +7,26 @@ paths:
   - "src/director/member/readerMotion.css"
 ---
 
-# The reader under the fingers: the floating tools, the throw, finger taps
+# The reader under the fingers: the still page, the floating tools, the throw, finger taps
 
 New rules for how the part reader answers a hand go here. The rest of the reader is in `aiso-player-2.md`.
 How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two and three finger taps".
 
+- **The page stays still; bars and marking draw nothing again** (#reader-still; Grant, 2026-12-30: "no lag whatsoever...
+  they show exactly what page it is right away, no hesitation"). The stage lies across the whole reader UNDER the bars
+  (`position: absolute; z-index: -1`, on screen only; beside a score it stands between them). Pages are drawn for
+  `drawBox()`, the reader's own size, and laid out by CSS size in `roomOf()`. Never put the page area's size, the bars,
+  `draw` or `zoom` into what throws `viewCache` away: that redrew 24 to 48 pages under the pen each time. Bars that
+  come and go lie over the page and it does not move; it clears bars that stay (marking, concert mode, Auto-dismiss off)
+  and notes. What is in sight is `.dir-part-reader-room`, the gap between the bars: `step` scrolls by it, the tools live
+  in it. Zoomed in, a turn shows the kept page at once and the sharp one after.
+- **Nothing heavy under the hand** (#reader-still). `ahead()` waits for `CALM_MS` after a mark, and ends when no more pages
+  fit (`worth`; before, each turn of a long part drew every page past the memory cap again, without end). `off` counts a
+  page behind as farther than one ahead, so where two pages fit (a phone on its side) the next one is there. A
+  stroke is painted once a frame (`liveSoon`); a touch sets a ref, never state, so it does not render the reader.
+- **No word of the reader can be selected** (#reader-still; Grant: "it highlights some of the text above... completely
+  unacceptable"), on the whole `.dir-part-reader`, not the stage alone: an iPad picks up the nearest words it can. A box
+  to type in keeps its text. The turn hints are not shown while marking.
 - **The marking tools always float; there is no strip under the page while marking** (#reader-toolbar; Grant,
   2026-12-30: "It should not disappear and lock to the bottom taskbar. That shouldn't be there at all. There
   shouldn't be any space down there."). They and their panels live in `.dir-part-reader-kit` (`display: contents`), and

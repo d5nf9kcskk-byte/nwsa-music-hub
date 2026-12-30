@@ -499,8 +499,8 @@ Especially for someone that doesn't normally use digital parts? Also, the
 marking function being able to write to layers should also be available in
 the book that is created."
 
-**The control.** While Mark is on, a bar sits under the top bar (in the
-page's flow, so it covers no music) for anyone who has a seat on any part
+**The control.** While Mark is on, a bar sits under the top bar (the page
+is laid out clear of it) for anyone who has a seat on any part
 that is open. It holds two choices side by side, each with words about who
 sees the mark: **Only me** ("My own marks") and **Everyone with this part**
 (the layer's shape and "Orchestra layer" or "Section layer"). The chosen one

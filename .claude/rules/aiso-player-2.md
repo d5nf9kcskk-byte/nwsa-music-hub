@@ -75,8 +75,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   instant... no delay whatsoever, with a slight bit of animation"). Each view
   (a page, with the half-turned next page or the page beside it in score view)
   is drawn ONCE off screen into a kept bitmap at the current fit
-  (`viewCache`, keyed by page and half; the cache is dropped whole when size,
-  zoom, trim, width or score view change, and the old page stays up until the
+  (`viewCache`, keyed by page and half; the cache is dropped whole when the reader's
+  own size, trim, width or score view change, never for the bars, marking or zoom
+  (#reader-still, `aiso-reader-touch.md`), and the old page stays up until the
   new one is drawn). A turn paints a kept view in a layout effect, with no
   wait; the page in view is drawn first, then its neighbours both ways, then
   the rest of the piece, one at a time, until `VIEW_CACHE_PX` (40 million
@@ -90,8 +91,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
   `playerPage.selfcheck.ts`.
   **Bars hide by themselves; a page scrubber** (#reader-bars-auto, #reader-scrubber; Grant, 2026-12-20, after Newzik).
-  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`, so the page
-  re-fits to the whole area); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
+  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
+  under them does not move, #reader-still); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
   marking, in finger mode, concert mode or with a panel open (`quiet` in PartReader). The foot has no padding beyond the
   safe area. With the bars, `PageScrubber.tsx`, the reader's ONE strip of pages (the old sheet behind the page number is
   gone; the page number types a page), shows every page as small pictures over the foot, piece starts and bookmarks
@@ -101,7 +102,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
   drawn. While zoomed, side taps and swipes do not turn; keys read down the
-  page, then turn. A phone sideways (area wider than tall and under 400px
+  page, then turn. A phone sideways (reader wider than tall and under 500px
   tall, `SHORT_AREA`) fits the page width and scrolls. The stage captures
   each pointer (lift, cancel and lost hold all end it; a new primary pointer
   clears the rest), so side taps are read by position in `end`, and the side

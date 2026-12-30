@@ -818,8 +818,8 @@ does about it. Colours are #reader-colors (the same file).
   and "100 %" beside the sliders. The Color button still opens the same
   panel. Stamps and Shapes open their trays on the second tap.
 - **Tap the middle to hide the bars** (`barsOff`, `data-bars="off"`). One tap
-  on the middle third hides the top bar and the foot and the page takes the
-  screen; one more brings them back. It waits `DOUBLE_TAP_MS` first, so a
+  on the middle third hides the top bar and the foot; one more brings them
+  back. They lie over the page, which does not move or change size (#reader-still). It waits `DOUBLE_TAP_MS` first, so a
   double tap still zooms and is not mistaken for it. Never while marking,
   zoomed (a tap does nothing there, as before) or in concert mode; entering
   Mark or concert mode brings the bars back, and a pending hide is cleared.
@@ -873,7 +873,7 @@ such strip: the page has that room, and the page number moves to the top bar.
   While it is being moved, another touch on the page does nothing. While it
   slides, a finger that reached for it and missed leaves no mark; the Pencil
   still writes.
-- **Always on screen.** The bar stays wholly inside the page's area, clear of
+- **Always on screen.** The bar stays wholly inside the gap the bars leave, clear of
   the notch and the home bar (`env(safe-area-inset-*)`), and scrolls sideways when
   it is wider than the room. Its place is kept as a share of the free room, so a bar
   on an edge is on that edge after the device turns. An arrow key, a turned

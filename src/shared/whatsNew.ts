@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The still page (#reader-still; Grant, 2026-12-30). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-still',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Your music is much quicker to mark and turn',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Marking opens and closes at once, and your pen keeps up with your hand.',
+      'The page stays still when the buttons come and go. They lie over the music and hide by themselves.',
+      'Words above the page no longer light up while you write.',
+    ],
+  }] : []),
   // The floating marking tools, the throw and the finger taps (#reader-throw, #reader-taps). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-throw',

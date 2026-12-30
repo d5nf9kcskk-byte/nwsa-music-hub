@@ -844,9 +844,9 @@ check(/wait = window\.setTimeout\(\(\) => setBox\(next\), SETTLE_MS\);/.test(rea
   'a resize stretches at once and draws once settled; music draws skip annotations');
 // Instant turns (#reader-instant): each view is drawn once into a kept bitmap and a turn paints it at once;
 // the rest of the piece is drawn after, nearest first, under a pixel cap that lets go of the farthest page.
-check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit\) paint\(hit\);/.test(reader)
+check(/const hit = views\.get\(k0\);/.test(reader) && /if \(hit && \(zoom === 1 \|\| !up\)\) paint\(hit\);/.test(reader)
   && /const VIEW_CACHE_PX = PHONE \? 10_000_000 : 40_000_000;/.test(reader) && /while \(px > VIEW_CACHE_PX && views\.size > 1\)/.test(reader)
-  && /for \(const \[n, h\] of ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
+  && /for \(const \[n, h\] of zoom > 1 \? \[\[page, halfOn\] as \[number, boolean\], \.\.\.ahead\(\)\] : ahead\(\)\)/.test(reader) && /useLayoutEffect\(\(\) => \{\n    const canvas = canvasRef\.current;/.test(reader),
   'a turn paints an already drawn page at once, the rest are drawn after under a cap');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
@@ -864,7 +864,7 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
@@ -882,7 +882,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
 check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
-check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
+check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
   'a short, wide area (a phone turned sideways) fits the page\'s width, and so does any wide area when the player asks (Fit width); anything else, the whole page');
 // View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
 check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
@@ -951,7 +951,7 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
 // page arrow ends it. The tool in hand and Undo are always in the header.
 check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
-  && /\.dir-part-reader\[data-finger\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
+  && /\.dir-part-reader\[data-finger\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
   && /<ToolIcon size=\{18\} aria-hidden \/>\{draw && <> <span[^\n]*>Done<\/span><\/>\}\s*<\/button>\}/.test(reader)
   // While marking the top bar is the writing bar: the page arrows, Undo and Redo, then Done. Reading, Undo shows once there is something to undo.
   && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
@@ -1081,7 +1081,7 @@ check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.t
   && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => lineEnd\(s, r\.end, r\.x, r\.y\), true\);/.test(reader)
   && /if \(ending\.current && \(ending\.current\.key !== heldShown \|\| !lineShown\)\) \{ ending\.current = null; setEndAt\(null\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, lineShown\]\);/.test(reader)
-  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, wide\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
+  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, fitsWidth\(box, wide\)\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)
   && /sx: e\.clientX, sy: e\.clientY, moved: false \};\s*\};\s*const pickMove/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}\s*const \{ width, height \}/.test(reader)
@@ -1258,7 +1258,7 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
   && /useModalA11y<HTMLDivElement>\(concert \? \(\) => \{ registerOverlayClose\(\(\) => \{\}\)\(\); \} : onClose, true, \{ closeOnBack: true \}\)/.test(reader)
   && /panel\.current\?\.focus\(\);/.test(reader)
   && /\{!concert && !draw && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
-  && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
+  && /\{!concert && older\.map/.test(reader) && /\{!concert && !draw && hint && /.test(reader),
   'concert mode shows a lock and, after a tap on it, Unlock (no hidden hold); Escape and Back do not close the part; no note, hint or question');
 // Back where the player was (#reader-resume): an iPhone or iPad closes a web
 // app for its memory, mid-concert too. What is open and its page are noted
@@ -1762,7 +1762,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
   check(/\{draw && !concert \? <>\s*<span className="dir-part-reader-mode">Marking<\/span>/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
     && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
-    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
+    && /\.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking turns the top bar the marking colour, says "Marking", and frames the page');
   check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here';/.test(reader)
     && /<b>\{nowLine\}<\/b><small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
@@ -2422,9 +2422,31 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = rs.autoHide && !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
-    && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('setPressing(true); setTouched(n => n + 1);\n      }}'),
+    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
+    && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
+    && r.includes('const idle = useEffectEvent(() => { if (quiet) setBarsOff(true); else stopDraw(); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
+  // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
+  const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));
+  check(geo.startsWith('${box.w}x${box.h}|') && !/zoom|draw|barsOff/.test(geo) && !/barsOff|\bdraw\b|roomRef|areaRef/.test(drawn.replace(/\/\*[\s\S]*?\*\//g, ''))
+      && r.includes('const next = drawBoxNow(), now = boxNow.current;') && (r.match(/setBox\(/g) ?? []).length === 2,
+    'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
+  check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
+      && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
+      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide \|\| \(!!toolBox && !barsOff\);/.test(r) && /if \(barsStay\) \{ top = /.test(r)
+      && r.includes('(roomRef.current?.offsetHeight || a.clientHeight) * 0.85')
+      && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
+    'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
+  check(r.includes('const g = off(v.n); if (vk !== k0 && g >= gap)') && r.includes('return views.has(k);') && r.includes('if (!worth(n)) return;')
+      && r.includes('const off = (n: number) => (n < page ? page - n + 0.5 : n - page);') && r.includes('|| far > off(n);')
+      && r.includes('const halves = halfTurns && !spread && !fitsWidth(box, wide);'),
+    'drawing ahead ends when no more pages fit, and the next page is always one that does: a turn of a long part neither waits nor draws them all again');
+  check(r.includes('gesture.current || performance.now() - lastInk.current < CALM_MS') && !/setTouched|setPressing/.test(r) && r.includes('liveSoon();') && r.includes('pressing.current = true; //')
+      && css.includes('.dir-part-reader-scrub { position: relative; flex: none; will-change: transform;'),
+    'nothing is drawn ahead under the hand, a touch does not render the reader again, and a stroke is drawn once a frame');
+  check(css.includes('.dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')
+      && css.includes('.dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }'),
+    'no word of the reader can be selected under the pen; a box to type in keeps its text');
   check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');

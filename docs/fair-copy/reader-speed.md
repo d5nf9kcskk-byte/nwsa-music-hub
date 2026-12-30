@@ -184,6 +184,55 @@ after opening a part is still too slow; that is the one wait left.
 5. Take `marks` out of the music draw's dependencies.
 6. A backfill run makes images for every part already posted.
 
+## The still page (2026-12-30, #reader-still)
+
+Grant, on his iPad: marking, turning and "everything else" very slow, and words
+above the page lit up while he drew. "They show exactly what page it is right
+away, no hesitation."
+
+The pen's own code was fast (1.5 to 1.9 ms a frame at any length of line). What
+was slow ran under it: each time the bars or the marking tools came or went,
+the page area changed size, so every kept page was thrown away and drawn again,
+for seconds, on the thread the pen uses. Leaving marking did it twice.
+
+And it never ended on a long part. Drawing ahead stopped only when one page alone
+was over the memory cap, so each turn of a 40-page part drew all the pages that
+do not fit again, one after another, for as long as the part was open: 73 to 79
+drawings in the 4 seconds after a turn (Chrome, 834 x 1194). Now it is 2
+(`worth`, `keep`), and where few pages fit the next page is always one of them.
+
+What changed:
+
+- The page lies across the whole reader, under the bars. Pages are drawn for the
+  reader's own size (`drawBox`) and laid out by style in the room there is
+  (`roomOf`), so bars, marking, concert mode and zoom draw nothing again. Only a
+  new size of the reader itself (rotation, a window drag), trim, crop, fit width
+  or two pages do.
+- Zoomed in, a turn shows the kept page at once and the sharp one after it.
+- Nothing is drawn ahead with a hand on the page, or for `CALM_MS` after a mark.
+- The stroke in hand is painted once a frame; a touch no longer renders the
+  whole reader twice.
+- The strip of small page pictures is one layer (`will-change`). Each picture was
+  put over the page again at every frame of a line drawn while the bars were up.
+- No word of the reader can be selected, which is what lit up under the pen.
+
+Measured in Safari 27.2 in the iPad Simulator (834 x 1078, a 12-page scan), the
+same page before and after:
+
+| step | pages drawn again | work goes on for | late frames |
+|---|---|---|---|
+| marking starts | 24, now 0 | 1,827 ms, now 20 | 22, now 0 |
+| marking ends | 48, now 0 | 5,056 ms, now 30 | 46, now 0 |
+| bars come back | 24, now 0 | 2,399 ms, now 327 | 23, now 0 |
+| a long line (400 frames) | | | 7, now 0 |
+| a line drawn at once after Done (40 frames) | | | 23 to 26, now 0 or 1 |
+
+The highlight was made to happen in the same Simulator on the old build (a hold
+and a slide by the line above the page) and does not happen on the new one. Not
+measured on a real iPad. While marking on an iPad held sideways, and in concert
+mode there, the kept page is shown a little smaller by the browser rather than
+drawn again.
+
 ## What must not break (CLAUDE.md #parts-reader, #reader-markings, #parts-guard)
 
 - Concert mode: a pedal press is one page; nothing new is shown in concert mode.

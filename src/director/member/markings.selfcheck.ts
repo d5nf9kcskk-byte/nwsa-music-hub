@@ -673,9 +673,9 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
 
 // ── Pen test (#pen-test): a number for the ink, for the Pencil test on a real iPad (docs/fair-copy/pencil-test.md) ──
 {
-  check(same(penRate({ n: 241, events: 60, t0: 1000, t1: 2000, paint: 30, ahead: 2 }), { points: 240, events: 60, paintMs: 0.5, ahead: 2 }),
+  check(same(penRate({ n: 241, events: 120, t0: 1000, t1: 2000, paint: 30, draws: 60, ahead: 2 }), { points: 240, events: 120, paintMs: 0.5, ahead: 2 }),
     'a one-second line of 241 points in 60 events is 240 points and 60 events a second, 0.5 ms of drawing each');
-  check(penRate({ n: 1, events: 0, t0: 5, t1: 5, paint: 0, ahead: 0 }) === null && penRate({ n: 40, events: 10, t0: 0, t1: 249, paint: 1, ahead: 0 }) === null,
+  check(penRate({ n: 1, events: 0, t0: 5, t1: 5, paint: 0, draws: 0, ahead: 0 }) === null && penRate({ n: 40, events: 10, t0: 0, t1: 249, paint: 1, draws: 1, ahead: 0 }) === null,
     'a dot or a flick is too short to say: no number, and the readout keeps the line before');
   const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   check(/ink\.guess = penTest && lookAhead && !concert && plain && /.test(reader),
