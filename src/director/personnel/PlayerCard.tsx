@@ -185,6 +185,7 @@ export function PlayerCard(props: PlayerCardProps) {
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer pc-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={displayName(person.name)}>
         <div className="dir-drawer-handle" />
+        <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
         <div className="pc-head">
           <div className="pc-avatar" aria-hidden="true">{initials}</div>
           <div className="pc-who">
@@ -213,7 +214,6 @@ export function PlayerCard(props: PlayerCardProps) {
             )}
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
           </div>
-          <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
         <div className="pc-pills">

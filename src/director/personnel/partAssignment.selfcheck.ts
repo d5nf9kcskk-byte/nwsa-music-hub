@@ -141,12 +141,13 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   'the save goes through savePartChange: queued from the screen only when the device says it is offline, never for a fresh (Librarian) save');
   assert(!/unavailable|trackWrite|\.catch\(/.test(save), 'the hook never falls back to the queued write on its own');
   const view = readFileSync(new URL('./PartsView.tsx', import.meta.url), 'utf8');
-  assert(!/withPartHolders\(/.test(view) && (view.match(/\{ pieceId: (piece\.id|editing\.pieceId), label: /g) ?? []).length === 4, 'the Parts view sends one chair\'s change, never a list built from its snapshot');
-  assert(/if \(await whenQueued\(save, PART_SAVE_MS \+ 2500\) === 'queued'\) void save\.catch\(refused\);\s*setEditing\(null\);/.test(view)
-    && /catch \(e\) \{\s*setSaving\(false\);\s*setErr\(/.test(view) && /\{err && <p className="pc-field-err pm-parts-err" role="alert">\{err\}<\/p>\}/.test(view),
-  'a refused save keeps the sheet open with the reason; only an offline save closes it at once');
+  assert(!/withPartHolders\(/.test(view) && (view.match(/\{ pieceId: piece\.id, label: /g) ?? []).length === 4, 'the Parts view sends one chair\'s change, never a list built from its snapshot');
+  const editor = readFileSync(new URL('./ChairRow.tsx', import.meta.url), 'utf8');
+  assert(/if \(await whenQueued\(save, PART_SAVE_MS \+ 2500\) === 'queued'\) void save\.catch\(refused\);\s*\}\} \/>/.test(view)
+    && /await onSave\(ids\);\s*close\(\);\s*\} catch \(e\) \{\s*setMsg\(/.test(editor) && /\{msg && <p className="chair-note chair-err" role="alert">\{msg\}<\/p>\}/.test(editor),
+  'a refused save keeps the editor open with the reason; only an offline save closes it at once');
   assert((view.match(/\.catch\(refused\)/g) ?? []).length === 3, 'a refused Remove, and a queued save refused later, go to the save tray');
-  assert(/\{saving \? 'Saving…' : 'Save'\}/.test(view), 'the Save button says Saving while it waits');
+  assert(/\{busy \? 'Saving…' : 'Save'\}/.test(editor), 'the Save button says Saving while it waits');
 }
 
 // 8b. The save policy itself (savePartChange), on a fake store.
@@ -204,8 +205,9 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   assert(!sheetMatches(horn, ['Horn 4'], 'flute'), 'a word that is nowhere does not match');
 
   const view = readFileSync(new URL('./PartsView.tsx', import.meta.url), 'utf8');
-  assert(/\{sheetSeat\(p\)\}/.test(view), 'every player line on the sheet shows the seat');
-  assert(/const shown = list\.filter\(p => sheetMatches\(p, chairsOf\.get\(p\.id\) \?\? \[\], q\)\)/.test(view) && /className="dir-input pm-parts-filter"/.test(view), 'the sheet has one filter box');
+  assert(/note: \[sheetSeat\(p\), /.test(view), 'every player line in the editor shows the seat');
+  assert(/const list = useMemo\(\(\) => \[\.\.\.people\]\.sort\(bySeat\), \[people\]\);/.test(view) && /match: \(q: string\) => sheetMatches\(p, plays, q\)/.test(view)
+    && (readFileSync(new URL('./ChairRow.tsx', import.meta.url), 'utf8').match(/type="search"/g) ?? []).length === 1, 'the editor has one filter box, on the office\'s own matcher');
   // Each piece is worked out once per change to its inputs, not on every render.
   assert((view.match(/pieceParts\(/g) ?? []).length === 1
     && /const views = useMemo\(\(\) => new Map\(withParts\.map\(piece => \{\s*const v = pieceParts\(piece, people, doubles, holders\);/.test(view)
@@ -216,13 +218,29 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   'the screen hands the Parts view memoized inputs, so the memo holds across its renders');
 }
 
-// 9b. A ticked player the search hides is still saved, so the sheet's header
-// counts everyone ticked and says how many the search hides.
+// 9b. A ticked player the search hides is still saved, so the editor counts
+// everyone ticked and says how many the search hides.
 {
-  const view = readFileSync(new URL('./PartsView.tsx', import.meta.url), 'utf8');
-  assert(/const hidden = list\.filter\(p => ticked\.has\(p\.id\) && !shown\.includes\(p\)\)\.length;/.test(view)
-    && /<span className="dir-drawer-title">\{title\}<small className="pm-parts-count">\{ticked\.size\} selected\{hidden \? `, \$\{hidden\} hidden by the search` : ''\}<\/small><\/span>/.test(view),
-  'the sheet header says how many are selected, and how many of them the search hides');
+  const editor = readFileSync(new URL('./ChairRow.tsx', import.meta.url), 'utf8');
+  assert(/const hidden = ticked \? ticked\.filter\(id => !shown\.some\(p => p\.id === id\)\)\.length : 0;/.test(editor)
+    && editor.includes("{ticked.length} selected{hidden ? `, ${hidden} hidden by the search` : ''}"),
+  'the editor says how many are selected, and how many of them the search hides');
+}
+
+// 9c. ONE chair editor for a principal and the office (#one-chair-editor), and it opens in its row. The office's was a
+// full-screen drawer: opened inside the reader's Assign panel (a small box that scrolls and stacks), an iPhone cropped
+// it to that box, with Save out of reach. Chrome drew it whole, so only this can catch it coming back.
+{
+  const file = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[^]*?\*\/|\/\/.*$/gm, '');
+  for (const f of ['./PartsView.tsx', '../member/SectionChairs.tsx']) {
+    assert((file(f).match(/<ChairRow /g) ?? []).length === 1 && !/type="checkbox"/.test(file(f)), `${f}: its chairs are the shared ChairRow, with no tick list of its own`);
+  }
+  for (const f of ['./ChairRow.tsx', './PartsView.tsx', './OfficeParts.tsx', '../member/SectionChairs.tsx']) {
+    assert(!/drawer|useModalA11y|createPortal|role="dialog"|aria-modal/.test(file(f)), `${f}: shown inside a panel of the reader, so it opens no drawer or dialog there`);
+  }
+  assert(!/position:\s*(?:fixed|sticky)/.test(file('./chairRow.css')), 'chairRow.css: nothing fixed or sticky inside the reader\'s panel');
+  const css = file('../member/member.css'), z = (sel: string) => Number([...css.matchAll(new RegExp(`(?:^|\\n)\\${sel} \\{[^}]*?z-index: (\\d+)`, 'g'))].pop()?.[1]);
+  assert(z('.dir-part-reader-changes-at') > z('.dir-part-reader-arrow'), 'every panel from the reader\'s top bar lies over the page arrows');
 }
 
 // #principal-assign: a principal's chair change and the office's Parts view agree. The principal's

@@ -101,7 +101,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
             {personnel.filter(p => p.status !== 'Inactive' && !known.has(p.id)).sort((a, b) => lastFirst(a.name).localeCompare(lastFirst(b.name)))
               .map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}</option>)}
           </select>
-          <p className="off-hint">To reach many at once, <button className="dir-tool-btn" style={{ minHeight: 0, padding: '2px 8px' }} onClick={onWrite}>write to players</button> instead.</p>
+          <p className="off-hint">To reach many at once, <button className="dir-link-btn" onClick={onWrite}>write to players</button> instead.</p>
         </div>
       )}
       {threads.length === 0 && !picking && <p className="off-hint" style={{ marginTop: 12 }}>No conversations yet.</p>}
@@ -133,7 +133,8 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
       <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
-        placeholder="Write to the player. Every admin can read this conversation." empty="No messages yet." />
+        placeholder="Write to the player." empty="No messages yet." />
+      <p className="off-hint">Every admin can read this conversation.</p>
       {signedIn && <p className="off-hint">The player may get a short heads-up email, without the message itself: at most one every two hours.</p>}
     </div>
   );
@@ -373,7 +374,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
             <button className="off-row" aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
-                <span className="off-row-sub" style={{ display: 'block' }}>
+                <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
                 </span>
               </span>

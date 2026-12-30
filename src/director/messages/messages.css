@@ -39,7 +39,7 @@
 .dir-msg-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--dir-text-muted, #64748b); margin-bottom: 8px; }
 .dir-msg-text { font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; margin: 0 0 12px; }
 .dir-msg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.dir-msg-actions .dir-tool-btn { text-decoration: none; }
+.dir-msg-actions .dir-tool-btn { max-width: 100%; white-space: normal; text-decoration: none; }
 .dir-msg-delete { color: #b91c1c; }
 
 /* On a phone the topic chip (an absence's kind and date, #requests) would

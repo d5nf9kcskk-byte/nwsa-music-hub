@@ -789,7 +789,7 @@ export default function DirectorApp() {
           <main id="main" className="dir-content" tabIndex={-1}>
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
-            {TAB_HINTS[tab] && (__ORG_PERSONNEL__ ? <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div> : tab === 'today' || tab === 'myLessons' ? null : <Tip>{TAB_HINTS[tab]}</Tip>)}
+            {TAB_HINTS[tab] && tab !== 'today' && tab !== 'myLessons' && <Tip>{TAB_HINTS[tab]}</Tip>}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
             {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}

@@ -9,8 +9,6 @@ import type { PubThemeChoice } from '../public/theme';
 import { ShowTips } from './quiet/Tip';
 import '../public/components/textSize.css';
 
-declare const __ORG_PERSONNEL__: boolean;
-
 const OPTIONS: { value: PubThemeChoice; label: string; Icon: typeof Sun }[] = [
   { value: 'auto', label: 'Automatic', Icon: SunMoon },
   { value: 'light', label: 'Light', Icon: Sun },
@@ -97,7 +95,7 @@ export function StaffDisplayMenu({ choice, onChoice }: { choice?: PubThemeChoice
               <span className="pub-textsize-optlabel">Colors &amp; background</span>
             </button>
           )}
-          {!__ORG_PERSONNEL__ && <ShowTips onDone={() => setOpen(false)} />}
+          <ShowTips onDone={() => setOpen(false)} />
         </div>
       )}
       {/* Portalled into .dir-app: a sticky glass header traps a fixed overlay (see LookButton). */}

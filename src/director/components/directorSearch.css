@@ -273,6 +273,7 @@
   display: flex; align-items: center; gap: 6px;
   font-size: 13px; font-weight: 600; color: var(--dir-text-muted); cursor: pointer;
 }
+.dir-linkpick-fold > .dir-input { display: block; width: 100%; box-sizing: border-box; }
 .dir-linkpick-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .dir-linkpick-chip {
   padding: 4px 9px;

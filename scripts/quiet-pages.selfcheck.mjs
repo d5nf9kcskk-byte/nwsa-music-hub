@@ -29,7 +29,7 @@ const app = code(`${DIR}/DirectorApp.tsx`);
 const SMALL = ['teacher/TeacherApp', 'classroom/ClassroomTeacherApp', 'assistant/AssistantApp', 'chaperone/ChaperoneApp'];
 check(app.split('dir-panel-banner no-print').length === 2 && app.includes('{__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print"'),
   'DirectorApp.tsx: the dark banner is the personnel build\'s alone. The school has the gold chip in the header.');
-check(app.split('dir-page-hint').length === 2 && app.includes('(__ORG_PERSONNEL__ ? <div className="dir-page-hint no-print">'),
+check(!app.includes('dir-page-hint') && app.includes("{TAB_HINTS[tab] && tab !== 'today' && tab !== 'myLessons' && <Tip>"),
   'DirectorApp.tsx: a help paragraph is back in the shell. A line on what a page is for goes through <Tip>, which a person can hide.');
 for (const f of SMALL) {
   const s = code(`${DIR}/${f}.tsx`);
@@ -43,7 +43,7 @@ for (const f of screens) {
 // ── 2. Tips can be hidden, and brought back from every shell ──
 const tip = code(`${DIR}/quiet/Tip.tsx`);
 check(/if \(useTipsHidden\(\)\) return null;[\s\S]*Hide tips/.test(tip), 'Tip.tsx: a tip carries "Hide tips" and draws nothing once tips are hidden.');
-check(code(`${DIR}/StaffDisplayMenu.tsx`).includes('!__ORG_PERSONNEL__ && <ShowTips'), 'StaffDisplayMenu.tsx: "Show tips" is the only way back once tips are hidden.');
+check(code(`${DIR}/StaffDisplayMenu.tsx`).includes('<ShowTips onDone'), 'StaffDisplayMenu.tsx: "Show tips" is the only way back once tips are hidden.');
 
 // ── 3. Fold: the browser's own, and still ──
 const fold = code(`${DIR}/quiet/Fold.tsx`);

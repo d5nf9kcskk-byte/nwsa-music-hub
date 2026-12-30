@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The office on a phone (#phone-office, #one-chair-editor; Grant, 2026-12-30). AISO only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-phone-office',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'The office fits your phone',
+    audience: 'staff' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Assign in a part, and Parts on Personnel, now choose a player right in the list. Save is always in view.',
+      'A player card scrolls as one page, and its tabs and close button stay at the top.',
+      'Page names read whole at the top of the screen, and typing in a box no longer zooms the page.',
+      'Each page has a short tip. Tap Hide tips to put them all away, and Show tips in the Display menu to bring them back.',
+    ],
+  }] : []),
   // A post alerts phones (#announce-push; Grant, 2026-12-26). AISO only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-26-announce-push',

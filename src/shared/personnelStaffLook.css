@@ -53,7 +53,7 @@
     .dir-assign-card, .dir-signup-card, .dir-sched-cal-col, .dir-day-detail, .dir-quick-btn,
     .dir-ens-row, .dir-ens-grid-btn, .dir-up-row, .dir-sub-row, .dir-search-item,
     .dir-msg, .dir-roll-nudge, .dir-today-alert, .dir-checkin-stat, .off-card,
-    .pm-sec, .pm-tile, .pc-row, .dir-pay-row, .dir-tmpl-row
+    .pm-sec, .dir-tmpl-row
   ) {
     background-color: var(--aiso-card);
     border: 1px solid var(--dir-border);
@@ -65,6 +65,10 @@
     border: 1px solid var(--dir-border);
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-day-detail { border-radius: var(--dir-radius); }
+  /* In line with the month above it. From 1100px it is the second pane (dirShell.css). */
+  @media (max-width: 1099.98px) {
+    :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-day-detail { margin: 0 16px 12px; }
+  }
 
   /* Colour 1: a section head names its section in the wine. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) :is(
@@ -77,6 +81,12 @@
   /* Colour 2: the hint under a title and the empty states are wine-washed. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-page-hint, .dir-empty, .dir-empty-inline) {
     background-color: var(--aiso-wine-wash);
+  }
+  /* The tip box has the one line all round. The glow at its left edge is the school's; under these round corners it
+     read as a smudge (#phone-office). */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-page-hint {
+    border-left: 1.5px solid var(--dir-border);
+    box-shadow: var(--glass-inner), var(--glass-bloom);
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-empty > svg:first-child {
     color: var(--aiso-chip-wine-fg);

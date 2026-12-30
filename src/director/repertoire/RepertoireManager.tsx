@@ -611,7 +611,7 @@ function RepertoireForm({
               <label className="dir-label">Composer</label>
               <input className="dir-input" value={composer} onChange={e => setComposer(e.target.value)} placeholder="e.g. Beethoven" />
             </div>
-            <div className="dir-field" style={{ flex: '0 0 96px' }}>
+            <div className="dir-field" style={{ flex: '0 0 128px' }}>
               <label className="dir-label">Dates</label>
               <input className="dir-input" value={composerDates} onChange={e => setComposerDates(e.target.value)} placeholder="1770–1827" />
             </div>
@@ -1058,6 +1058,8 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
   return (
     <div className="dir-field">
       <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, players only</span></label>
+      {/* Above the list and in view wherever it is scrolled: under forty parts it was off the screen. */}
+      {err && <div className="dir-sc-error" role="alert" style={{ position: 'sticky', top: 8, zIndex: 1 }}>{err}</div>}
       <ul className={__ORG_PERSONNEL__ ? 'dir-posted-parts dir-posted-list' : 'dir-posted-parts'}>
         {sorted.map(p => (
           <li key={p.path} {...(__ORG_PERSONNEL__ ? { className: 'dir-posted-part' } : {})}>
@@ -1065,7 +1067,6 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
           </li>
         ))}
       </ul>
-      {err && <div className="dir-error" role="alert">{err}</div>}
       {/* Over everything, from <body>: this list sits inside a drawer or the
           piece page. The player sizes the reader's words use, set here. */}
       {reading && PartReader ? createPortal(

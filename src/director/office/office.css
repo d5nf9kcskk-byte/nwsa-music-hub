@@ -3,6 +3,7 @@
 .off-card { background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: var(--dir-radius); padding: 14px 16px; margin-bottom: 12px; }
 .off-label { display: block; font-size: 13px; font-weight: 700; color: var(--dir-text-muted); margin: 10px 0 4px; }
 .off-field { width: 100%; box-sizing: border-box; min-height: 44px; }
+.off-card > .dir-when { margin: 12px 0; }
 .off-hint { font-size: 13px; color: var(--dir-text-muted); margin: 6px 0 0; line-height: 1.4; }
 .off-warn { color: var(--dir-danger); }
 .off-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--dir-border); background: none; color: var(--dir-text); font: inherit; text-align: left; cursor: pointer; }
