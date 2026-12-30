@@ -1109,9 +1109,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The grip: a press on it moves the tools and nothing else (no scroll, no zoom). It stays in view when the tools scroll. */
 .dir-part-reader-tools > .dir-part-reader-grip { position: sticky; left: 0; z-index: 1; background: var(--rd-mark-tint); touch-action: none; cursor: grab; }
 .dir-part-reader-tools > .dir-part-reader-grip:active { cursor: grabbing; }
-/* Square, in the tools' own colour, so a tool sliding under it does not show round its corners. */
+/* Square, in the tools' own colour and over the gap at its left, so a tool sliding under it shows nowhere round it. */
 .dir-part-reader-tools { scroll-padding-left: 56px; }
-.dir-part-reader-tools > .dir-part-reader-grip:not([aria-expanded="true"]) { border-radius: 0; box-shadow: 6px 0 6px -2px var(--rd-mark-tint); }
+.dir-part-reader-tools > .dir-part-reader-grip:not([aria-expanded="true"]) { border-radius: 0; box-shadow: -2px 0 var(--rd-mark-tint); }
 .dir-part-reader-tools > .dir-part-reader-grip[aria-expanded="true"] { border-radius: var(--m-box); background: color-mix(in srgb, currentColor 12%, var(--rd-mark-tint)); box-shadow: inset 0 0 0 2px currentColor; }
 /* The part of the screen clear of the notch and the home bar, measured by PartReader and never seen. */
 .dir-part-reader-safe { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); visibility: hidden; pointer-events: none; }

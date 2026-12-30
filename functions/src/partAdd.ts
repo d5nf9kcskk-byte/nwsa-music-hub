@@ -79,7 +79,7 @@ async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof 
     if (!now.exists) return { status: 404, message: 'That piece is not in the Library any more.' } as const;
     const parts = (now.get('memberParts') ?? []) as unknown[];
     if (taken(parts)) return { status: 409, message: `${ok.label} was posted on this piece meanwhile.` } as const;
-    tx.update(ref, { memberParts: [...parts, { label: ok.label, role: 'part', path: ok.path, sha256, rights: ok.rights }], updatedAt: Date.now(), updatedBy: by });
+    tx.update(ref, { memberParts: [...parts, { label: ok.label, role: 'part', path: ok.path, sha256, rights: ok.rights, changedAt: Date.now() }], updatedAt: Date.now(), updatedBy: by });
     return { status: 200, path: ok.path, sha256 } as const;
   }).catch(async (err: unknown) => { if (!(await listed())) await undo(); throw err; });
   if (answer.status !== 200) await undo();

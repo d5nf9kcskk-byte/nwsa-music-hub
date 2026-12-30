@@ -4,6 +4,8 @@ import { seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, contractCalls, type BookEntry } from '../personnel/concertRoster';
 import type { CalendarEvent, Contract, Payment, Personnel, RepertoirePiece } from '../types';
 import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
+import { fmtMonthDay, fmtMonthDayYear } from '../../shared/dates';
+import { isUpdated, type PartsOpened } from './partStore';
 import { signupIsOpen } from '../../shared/signupEligibility';
 import type { SignupForm } from '../types';
 import { detectPlatform } from '../../public/platform';
@@ -470,4 +472,36 @@ export function coachApplies(): boolean {
   const installed = window.matchMedia('(display-mode: standalone)').matches
     || (navigator as { standalone?: boolean }).standalone === true;
   return !installed && detectPlatform() !== 'desktop';
+}
+
+/**
+ * A part's two dates in My parts (#part-dates; Grant, 2026-12-30): when it last
+ * changed, and when this player last opened it on this device. `isNew`: it
+ * changed after the copy they last opened, which stays until they open the new
+ * one, however many times the page has fetched it since. `opened` is absent
+ * when the device cannot know (kept before it began to note, or the Player
+ * view, `log` null).
+ */
+export function partDates(
+  part: { path: string; sha256?: string; changedAt?: number },
+  kept: { sha256: string; savedAt: number } | undefined,
+  log: PartsOpened | null,
+  now = new Date(),
+): { updated?: string; opened?: string; isNew: boolean } {
+  const last = log?.parts[part.path];
+  const unknown = !last && !!kept && !!log && kept.savedAt < log.since;
+  const isNew = last ? isUpdated(last, part.sha256) : (!log || unknown) && isUpdated(kept, part.sha256);
+  const day = (t: number) => {
+    const d = new Date(t);
+    // The year only once a date is most of a year old: a December date read in January needs none.
+    return Math.abs(now.getTime() - t) < 300 * 86_400_000 ? fmtMonthDay(d) : fmtMonthDayYear(d);
+  };
+  // Changed and opened on one day: the times say which came first.
+  const sameDay = !!last && !!part.changedAt && new Date(last.at).toDateString() === new Date(part.changedAt).toDateString();
+  const say = (t: number) => (sameDay ? `${day(t)}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : day(t));
+  return {
+    updated: part.changedAt ? `Updated ${say(part.changedAt)}` : isNew ? 'Updated' : undefined,
+    opened: last ? `Opened ${say(last.at)}` : !log || unknown ? undefined : 'Not opened yet',
+    isNew,
+  };
 }

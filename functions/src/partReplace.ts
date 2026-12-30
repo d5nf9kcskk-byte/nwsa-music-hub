@@ -15,7 +15,7 @@ import { entryLock, type EntryLock } from './entryLock.ts';
 import { partRights, rightsBlock } from '../../src/shared/partRights.ts';
 
 interface Bucket { file(path: string): { save(data: Buffer, opts: { contentType: string; resumable: boolean }): Promise<unknown> } }
-type Part = { label: string; role: string; path: string; sha256: string; rights?: unknown };
+type Part = { label: string; role: string; path: string; sha256: string; rights?: unknown; changedAt?: number };
 export type ReplaceAnswer = { status: 200; sha256: string } | { status: 400 | 403 | 404 | 409 | 413; message: string };
 
 /** Which posted part, and is this a PDF it may be: the checks before any write. */
@@ -50,7 +50,7 @@ async function swap(db: Firestore, bucket: Bucket, ok: { pieceId: string; path: 
   const part = posted.find(p => p.path === ok.path);
   if (!part) return { status: 404, message: 'That part is not posted on this piece.' };
   // A hire part with no permission in date is not given a new copy (#reader-addon).
-  // The part keeps its rights: only its sha256 changes below.
+  // The part keeps its rights: only its sha256 changes below, and the day it changed (#part-dates).
   const blocked = rightsBlock(partRights(part, card.get('partsLicence')), today);
   if (blocked) return { status: 403, message: blocked };
   // The file first: a card that names the new sha256 must have the new file behind it.
@@ -59,7 +59,7 @@ async function swap(db: Firestore, bucket: Bucket, ok: { pieceId: string; path: 
   return db.runTransaction(async tx => {
     const now = ((await tx.get(ref)).get('memberParts') ?? []) as Part[];
     if (!now.some(p => p.path === ok.path)) return { status: 409, message: 'That part was taken off the piece meanwhile.' } as const;
-    tx.update(ref, { memberParts: now.map(p => (p.path === ok.path ? { ...p, sha256 } : p)), updatedAt: Date.now(), updatedBy: by });
+    tx.update(ref, { memberParts: now.map(p => (p.path === ok.path ? { ...p, sha256, ...(p.sha256 === sha256 ? {} : { changedAt: Date.now() }) } : p)), updatedAt: Date.now(), updatedBy: by });
     return { status: 200, sha256 } as const;
   });
 }

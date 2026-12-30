@@ -141,6 +141,21 @@ export function plan(m) {
   };
 }
 
+/**
+ * The parts with the day each one last changed (#part-dates), which the player
+ * page shows. `partsWere` is what member-parts.mjs clear left on the card: a
+ * part whose bytes were already posted keeps its date (none, if it had none),
+ * so re-posting a set never makes an unchanged part look new. Else, today.
+ */
+export function dated(parts, partsWere, now) {
+  let were;
+  try { were = new Map(JSON.parse(partsWere ?? '[]').map(p => [p.sha256, p.changedAt])); } catch { were = new Map(); }
+  return parts.map(p => {
+    const at = were.has(p.sha256) ? were.get(p.sha256) : now;
+    return typeof at === 'number' ? { ...p, changedAt: at } : p;
+  });
+}
+
 function fail(msg) {
   console.error(`✗ ${msg}`);
   process.exit(1);
@@ -248,6 +263,7 @@ async function main(argv) {
     }
   }
 
+  fields.memberParts = dated(fields.memberParts, card.partsWere, Date.now());
   await ref.update({ ...fields, updatedAt: Date.now() }, { lastUpdateTime: snap.updateTime });
   const after = (await ref.get()).data();
   const lost = Object.keys(card).filter(k => !(k in after));
@@ -334,6 +350,10 @@ function selfcheck() {
   assert(own.every(f => f.rights?.c === 'owned' && f.rights.holder === 'AISO edition'), 'own parts carry owned and the credit');
   assert(plan({ ...m, licence: { status: 'purchased', credit: 'Kalmus' } }).fields.memberParts.every(f => f.rights?.c === 'owned'), 'purchased parts carry owned');
   assert(plan({ ...m, licence: { status: 'licensed-other', credit: '' } }).fields.memberParts.every(f => !('rights' in f)), 'another --licensed licence carries none (served as before)');
+  // The day each part changed (#part-dates): kept for the same bytes, today for new ones, none where none was known.
+  const days = (were, now = 9) => dated([{ sha256: 'a' }, { sha256: 'b' }, { sha256: 'c' }], were, now).map(x => x.changedAt ?? '-').join();
+  assert(days('[{"sha256":"a","changedAt":5},{"sha256":"b"}]') === '5,-,9', 'an unchanged part keeps its date');
+  assert(days(undefined) === '9,9,9' && days('rubbish') === '9,9,9', 'a first post dates every part today');
   console.log('ingest-bottega-set self-check OK');
 }
 
