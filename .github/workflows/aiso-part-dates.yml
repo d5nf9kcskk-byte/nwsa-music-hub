@@ -1,0 +1,35 @@
+name: AISO part dates (one time)
+
+# Fills in the day each part already posted last changed
+# (scripts/aiso-part-dates.mjs, #part-dates). By hand, after the site and the
+# functions that keep the day are live. Preview first, then with apply ticked.
+# A second run changes nothing. The log is public: counts only.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Write the dates (unticked: preview only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  dates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/aiso-part-dates.mjs --selfcheck
+      - name: Fill
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: node scripts/aiso-part-dates.mjs $APPLY

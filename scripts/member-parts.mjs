@@ -25,7 +25,9 @@
  *   writing nothing, unless the card's memberParts are exactly the posted
  *   manifest's (or already gone: a re-run) and nothing else sits under the
  *   prefix. memberParts, partsLicence and partsProof are deleted, then each
- *   object (generation-matched). The bucket keeps a deleted object 7 days
+ *   object (generation-matched). What each part was and when it last changed stays on
+ *   the card as `partsWere` (#part-dates), so the ingest that follows keeps the date of
+ *   every part whose bytes are the same. The bucket keeps a deleted object 7 days
  *   (soft delete), so it can be restored that long.
  *
  * change: text fields only, no parts touched. An absent field reads as "", and
@@ -67,7 +69,7 @@ export function changePlan(card, changes) {
   const refused = [], sets = {}, drop = [];
   for (const { field, from, to } of changes) {
     const now = card?.[field] ?? '';
-    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || [...OWNED, ...STAMP, 'tacet'].includes(field)) refused.push(`--change ${field}: not a field this may change`);
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || [...OWNED, ...STAMP, 'tacet', 'partsWere'].includes(field)) refused.push(`--change ${field}: not a field this may change`);
     else if (now === to) continue;
     else if (now !== from) refused.push(`${field} reads ${JSON.stringify(card?.[field])}, not ${JSON.stringify(from)}: changed since it was checked`);
     else if (to === '') drop.push(field);
@@ -91,7 +93,9 @@ export function clearPlan({ m, card, objects, changes = [] }) {
   // While the posted set is on the card, Storage must hold nothing else. Once it is
   // off, anything else under the prefix is the next set going up: left alone.
   if (posted) for (const o of objects) if (!paths.has(o.name)) refused.push(`Storage holds ${o.name}, which is not in this manifest`);
-  return { refused, drop: [...OWNED.filter(f => card && f in card), ...c.drop], sets: c.sets, deletes: objects.filter(o => paths.has(o.name)) };
+  // JSON text: `patch` writes text, and nothing but the ingest reads it.
+  const were = posted ? { partsWere: JSON.stringify(posted.map(({ sha256, changedAt }) => ({ sha256, changedAt }))) } : {};
+  return { refused, drop: [...OWNED.filter(f => card && f in card), ...c.drop], sets: { ...c.sets, ...were }, deletes: objects.filter(o => paths.has(o.name)) };
 }
 
 /** Mark a card a tacet placeholder. A card players hold parts for is not one. */
@@ -309,6 +313,8 @@ function selfcheck() {
   assert(!p.refused.length, `the posted set clears: ${p.refused}`);
   assert(JSON.stringify(p.drop) === JSON.stringify(OWNED), 'drops the three fields the ingest owns');
   assert(p.sets.arranger === 'New' && p.deletes.length === 2, 'change and both deletes planned');
+  const dated = clearPlan({ m, card: { ...posted, memberParts: [{ ...fields.memberParts[0], changedAt: 5 }, fields.memberParts[1]] }, objects: objs });
+  assert(!dated.refused.length && dated.sets.partsWere === JSON.stringify([{ sha256: 'a'.repeat(64), changedAt: 5 }, { sha256: 'b'.repeat(64) }]), 'a clear leaves each part\'s sha256 and date for the next ingest (#part-dates)');
   // A re-run after a partial one: card cleared, one object left, change made.
   p = clearPlan({ m, card: { title: 'T', arranger: 'New' }, objects: objs.slice(1), changes: arr });
   assert(!p.refused.length && !p.drop.length && !Object.keys(p.sets).length && p.deletes.length === 1, 'a re-run only finishes the deletes');

@@ -875,7 +875,7 @@ runs:
     # A part's pages as pictures (#reader-page-images): the bundle format, and
     # the backfill's choice of which posted parts get pictures.
     - name: Check the part page pictures
-      run: node --experimental-strip-types src/shared/pageBundle.selfcheck.ts && node --experimental-strip-types scripts/aiso-part-pages.mjs --selfcheck
+      run: node --experimental-strip-types src/shared/pageBundle.selfcheck.ts && node --experimental-strip-types scripts/aiso-part-pages.mjs --selfcheck && node scripts/aiso-part-dates.mjs --selfcheck
       shell: bash
 
     # Players' marks on parts (#reader-markings): two devices' strokes merge

@@ -200,3 +200,19 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `SearchOverlay.tsx` / `PubAnnouncements.tsx` is an `__ORG_PERSONNEL__`
   ternary or gated spread, so the school's dist is byte-identical. Pinned in
   `playerPage.selfcheck.ts`.
+  **Two dates on a part** (#part-dates; Grant, 2026-12-30: "shows the players the last time the
+  part was updated and also the last time they downloaded or viewed their part ... without making
+  it too complicated"). In My parts, `partDates()` in `member/playerPage.ts` is the one answer:
+  "Updated Dec 12 · Opened Dec 28" in plain words, and a mark only when the part changed after the
+  copy they last opened. "Updated" is `memberParts[].changedAt`, the day that part's OWN bytes
+  changed: every writer sets it (`ingest-bottega-set.mjs` `dated()`, `partReplace.ts`,
+  `partAdd.ts`), and `member-parts.mjs clear` leaves `partsWere` on the card so a re-posted set
+  keeps the day of every unchanged part. A new writer of `memberParts` does the same. No known day,
+  none shown: never guess one. "Opened" is `hub.partsOpened` on this device only, noted from
+  `onTurned` with the sha256 on screen, never sent, never shown to the office (the privacy page
+  says so), dropped by `clearParts`. A copy kept before the device began to note says nothing,
+  never "Not opened yet". The mark compares the OPENED copy, not the kept one: the page fetches new
+  copies by itself, so comparing the kept one clears the mark unseen. "On this device" beside a
+  part shows only while some of that concert's parts are missing here. Pinned in
+  `playerPage.selfcheck.ts`, `partStore.selfcheck.ts`, `passwordSetup.selfcheck.ts` and the two
+  scripts' `--selfcheck`.
