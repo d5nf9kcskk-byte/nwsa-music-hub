@@ -1,0 +1,37 @@
+---
+paths:
+  - "src/director/member/ReaderTools.tsx"
+  - "src/director/member/practice*.ts"
+  - "src/director/member/readerTools.css"
+---
+
+# The reader's metronome and tuner (#reader-practice)
+
+AISO only. What they do: `docs/reader-longtail.md`. These are the rules that
+must not regress.
+
+- **One lazy chunk.** All of it stays in `ReaderTools.tsx`, with `practice.ts`
+  as its pure code (imports nothing, runs nothing at import, so another lazy
+  file may use `keptA4` or `countIn`).
+- **One saved A** (`A4_KEY`, read with `keptA4()`). Anything new in the reader
+  that sounds or names a note reads it; do not add a second.
+- **The beat frame** is one element BESIDE the tools' hidden box, so it shows
+  with the card shut. It is switched by the `data-on` attribute, with no
+  transition: `ReaderTools` may not call `.animate(`. It is not rendered in
+  concert mode, is `display: none` in print, takes no tap, and every path that
+  stops the click also darkens it.
+- **A cue is acted on once** (`spent`). The reader keeps its last one and the
+  metronome mounts afresh after concert mode, which once started the click
+  again by itself.
+- **Pedals keep turning after a finger used the card.** A pointer press gives
+  focus back to the card, never leaves it on a button, slider or radio (Space
+  and arrows would press it). A select keeps it until chosen; a box to type in
+  keeps it. The note wheel keeps its arrow keys to itself.
+- **The microphone only while the Tuner tab shows.** It is let go when the tab,
+  the card or the reader closes and when the Hub goes to the background; the
+  pipe's tone stops then too. Nothing is recorded or sent: the privacy page
+  says so.
+- **Colour never alone**: in tune and out of tune are always said in words too.
+- **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
+  and is gone at once with reduced motion.
+- **On a phone the foot is two rows**: the card stands above both.
