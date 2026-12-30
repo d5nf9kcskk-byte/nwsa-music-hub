@@ -16,6 +16,7 @@
 .dir-reader-tube-box[data-at^="b"] { bottom: calc(var(--tube-bottom) + env(safe-area-inset-bottom) + 8px); }
 .dir-reader-tube-box[data-at$="l"] { left: 12px; }
 .dir-reader-tube-box[data-at$="r"] { right: 12px; }
+.dir-reader-tube-box[data-away] { box-shadow: none; }
 .dir-reader-tube-box[data-away="left"] { left: auto; right: 100%; }
 .dir-reader-tube-box[data-away="right"] { right: auto; left: 100%; }
 .dir-reader-tube-box[data-out] { visibility: hidden; }
