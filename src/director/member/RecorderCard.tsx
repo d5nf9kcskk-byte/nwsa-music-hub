@@ -100,9 +100,10 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
   }, []);
   // The button just pressed has gone: the next main one takes the focus, so the keyboard and VoiceOver are not dropped.
   useEffect(() => { if (document.activeElement === document.body) main.current?.focus({ preventScroll: true }); }, [phase, player]);
+  // Looked at ten times a second, drawn once: the card shows whole seconds (#reader-still).
   useEffect(() => {
     if (phase !== 'on') return;
-    const id = setInterval(() => { if (going.current?.ended()) setPhase('keeping'); else setSince(going.current?.elapsed() ?? -1); }, 100);
+    const id = setInterval(() => { if (going.current?.ended()) setPhase('keeping'); else setSince(Math.floor((going.current?.elapsed() ?? -1) / 1000) * 1000); }, 100);
     return () => clearInterval(id);
   }, [phase]);
 

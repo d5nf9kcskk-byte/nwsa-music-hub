@@ -68,8 +68,9 @@ A card with two tabs and a settings page.
   transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
   tone, one of four waves.
 
-The pitch is found on the device from the microphone (autocorrelation, in
-`member/practice.ts`, pure code with a self-check). The microphone is asked
+The pitch is found on the device from the microphone (autocorrelation, through a
+Fourier transform so that it does not hold up the pen, in `member/practice.ts`,
+pure code with a self-check). The microphone is asked
 for **only when the player opens the tuner**, never with the reader, and it is
 let go when the tab, the card or the reader closes, or the Hub goes to the
 background. The sound is not recorded, kept or sent anywhere: it never leaves

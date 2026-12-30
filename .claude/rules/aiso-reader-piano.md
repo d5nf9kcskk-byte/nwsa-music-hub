@@ -31,6 +31,7 @@ pure parts and the sounds are `member/piano.ts`, the screen is
   `!__ORG_STANDALONE__`.
 - **No `disabled` attribute**: a focused button that turns disabled drops focus
   to the page, and the next Escape shuts the whole part. Use `aria-disabled`.
-- **The door that opens it must not hide the reader's bars**, and hiding them on
-  a timer waits while it is open (`quiet` in `PartReader.tsx`): either one
-  moves the music.
+- **The door that opens it leaves the reader's bars as they are**, and hiding
+  them on a timer waits while it is open (`quiet` in `PartReader.tsx`).
+- **It must not slow the pen or the page** (#reader-still). A finger that moves on one key draws no key (`show`). What
+  is playing stays in the piano: a door keeps only "open or shut" in the reader's state, never a key or a note.

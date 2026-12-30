@@ -255,6 +255,38 @@ measured on a real iPad. While marking on an iPad held sideways, and in concert
 mode there, the kept page is shown a little smaller by the browser rather than
 drawn again.
 
+## The newer tools beside the still page (2026-12-30, #reader-still)
+
+The question: does the marking bar, the metronome, the tuner, the piano, the
+recorder, playback or the recordings list bring the slowness back? None of them
+draws a page again, changes the page's size, or slows a turn. Four did work the
+pen's thread did not need, and that is gone.
+
+Measured with each one open or running, and again after it was shut: Safari 27.2
+in the iPad Simulator (834 x 1078) and headless Chrome 159 (834 x 1194), a 12-page
+scan, and the piano and the tuner on a 40-page one. The piano, the recorder and
+the list have no button yet, so a local page put them over the real reader. In
+every case: 0 pages drawn again when marking starts or ends, when the bars come
+back, and in the 4 seconds after a turn; first ink in 32 ms; the turned page
+painted in 1 to 3 ms. In a line of 240 frames in the Simulator at most 1 frame was
+late (28 to 37 ms), with a tool open and with none, on the final base (PR 528 in,
+the Mac's load under 25).
+
+| tool | before | now |
+|---|---|---|
+| Tuner listening, while a Pencil writes: its timers (Simulator) | 30 to 33 ms a second | 0.2 to 2.0 |
+| the same: all scripts (Chrome; 10 with no tool open) | 51 ms a second | 15 |
+| Piano played while a Pencil writes: all scripts (Chrome; 10 with no tool open) | 27 ms a second | 14 |
+| Tempo slider, 100 steps: the whole reader drawn | 100 times | 0 |
+| Metronome stopped: its audio | went on running | closed |
+| Recorder's card while recording: drawn | 10 times a second | once |
+| Beat frame, marking bar moved or thrown, playback, speed and pitch, recordings list | no cost to the pen or the page | not changed |
+
+Speed and pitch keep their audio open while paused, on the browser's own audio
+thread; shutting the card closes it. Not measured on a real iPad, which is slower
+than the Mac under the Simulator. The rules a later button must keep are in
+`.claude/rules/aiso-reader-practice.md`, `-piano.md`, `-takes.md` and `-sound.md`.
+
 ## What must not break (CLAUDE.md #parts-reader, #reader-markings, #parts-guard)
 
 - Concert mode: a pedal press is one page; nothing new is shown in concert mode.

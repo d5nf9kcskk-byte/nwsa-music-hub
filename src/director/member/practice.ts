@@ -130,13 +130,35 @@ const CLEAR = 0.5;
 /** ...and the first peak this near the strongest one is the note (a later one is an octave below it). */
 const NEAR_BEST = 0.9;
 
+/** A Fourier transform in place, `re` and `im` a power of two long. */
+function fourier(re: Float64Array, im: Float64Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { const r = re[i], m = im[i]; re[i] = re[j]; im[i] = im[j]; re[j] = r; im[j] = m; }
+  }
+  const cos = new Float64Array(n >> 1), sin = new Float64Array(n >> 1);
+  for (let k = 0; k < n >> 1; k++) { cos[k] = Math.cos((-2 * Math.PI * k) / n); sin[k] = Math.sin((-2 * Math.PI * k) / n); }
+  for (let half = 1; half < n; half *= 2) {
+    const step = n / (2 * half);
+    for (let i = 0; i < n; i += 2 * half) for (let k = 0; k < half; k++) {
+      const a = i + k, b = a + half, c = cos[k * step], s = sin[k * step];
+      const r = re[b] * c - im[b] * s, m = re[b] * s + im[b] * c;
+      re[b] = re[a] - r; im[b] = im[a] - m; re[a] += r; im[a] += m;
+    }
+  }
+}
+
 /**
  * The pitch of a stretch of sound, in Hz, by autocorrelation; null for
  * silence, noise, or a pitch outside 25 to 4200 Hz. The lowest pitch it can
  * hear repeats once in half the buffer: 4096 samples at 48 kHz reach 25 Hz,
  * under a double bass's low string.
- * ponytail: a plain O(n²) sum, about eight million multiplies a reading at
- * 4096 samples; an FFT if a slow phone cannot keep up.
+ * It runs many times a second on the thread the pen writes on, so the sums go
+ * through a Fourier transform: the same answer as adding every pair, in about
+ * a fifteenth of the time (#reader-still; practice.selfcheck.ts holds both).
  */
 export function detectPitch(buf: Float32Array, rate: number): number | null {
   const n = buf.length, max = n >> 1;
@@ -144,14 +166,30 @@ export function detectPitch(buf: Float32Array, rate: number): number | null {
   let power = 0;
   for (let i = 0; i < n; i++) power += buf[i] * buf[i];
   if (Math.sqrt(power / n) < QUIET) return null;
+  // The first half against the whole, at every lag at once: both go through one transform (one real, one imaginary),
+  // and the product of the two comes back as the sums. A lag never runs past the end, so nothing wraps round.
+  let size = 16;
+  while (size < n) size *= 2;
+  const re = new Float64Array(size), im = new Float64Array(size), pr = new Float64Array(size), pi = new Float64Array(size);
+  for (let i = 0; i < n; i++) { if (i < max) re[i] = buf[i]; im[i] = buf[i]; }
+  fourier(re, im);
+  for (let k = 0; k < size; k++) {
+    const j = (size - k) % size, p = re[k], q = im[k], u = re[j], v = im[j];
+    pr[k] = ((p + u) * (q + v) - (q - v) * (p - u)) / 4;
+    pi[k] = ((p + u) * (p - u) + (q - v) * (q + v)) / 4;
+  }
+  fourier(pr, pi);
   // Each lag's sum over the sound it was summed on (McLeod's normalised form):
   // 1 at a perfect repeat, and a low note that fits the buffer less than
   // twice is not pulled off pitch by where the buffer happens to cut it.
   const c = new Float32Array(max);
-  for (let lag = 0; lag < max; lag++) {
-    let s = 0, m = 0;
-    for (let i = 0; i < max; i++) { const x = buf[i], y = buf[i + lag]; s += x * y; m += x * x + y * y; }
-    c[lag] = m ? (2 * s) / m : 0;
+  let first = 0;
+  for (let i = 0; i < max; i++) first += buf[i] * buf[i];
+  // Silence, then sound (a microphone waking up): only the transform's own rounding is left to compare.
+  if (first < power * 1e-10) return null;
+  for (let lag = 0, m = 2 * first; lag < max; lag++) {
+    c[lag] = m > 0 ? (2 * pr[lag]) / size / m : 0;
+    m += buf[lag + max] * buf[lag + max] - buf[lag] * buf[lag];
   }
   // Past the first dip, the strongest repeat; then the first peak nearly as strong.
   let d = 0;
@@ -176,3 +214,9 @@ export function noteOf(hz: number, a4 = 440): { name: string; octave: number; ce
   const near = Math.round(midi);
   return { name: NAMES[((near % 12) + 12) % 12], octave: Math.floor(near / 12) - 1, cents: Math.round((midi - near) * 100) };
 }
+
+/**
+ * Tells an iPhone this page plays music, so it sounds with the ring switch off. Not while a microphone is open
+ * ('play-and-record'): 'playback' would take it away. Whoever opened the microphone says 'playback' when it lets go.
+ */
+export const sayPlaying = () => { try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s && s.type !== 'play-and-record') s.type = 'playback'; } catch { /* older Safari */ } };

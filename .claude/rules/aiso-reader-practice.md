@@ -37,9 +37,15 @@ must not regress.
   beat. Recomputing `next` from "now" on every change doubled clicks.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
   the card or the reader closes and when the Hub goes to the background; the
-  pipe's tone stops then too. Nothing is recorded or sent: the privacy page
+  pipe's tone stops then too. Anything that starts a sound says so through
+  `sayPlaying()`, never `session('playback')`: that would silence an iPhone's
+  microphone while the tuner listens. The tuner says it when it lets go. Nothing is recorded or sent: the privacy page
   says so.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.
 - **On a phone the foot is two rows**: the card stands above both.
+- **Nothing here slows the pen** (#reader-still). All of it runs on the thread the pen writes on. The tuner's sums go
+  through a Fourier transform (`detectPitch`: adding every pair took 4 ms a reading on a fast Mac, eleven times a
+  second). The tempo is told to the reader once the slider rests (`FOOT_MS`), since telling it draws the whole reader.
+  A beat or a reading sets state in its own card or an attribute, never in the reader. Stop closes the click's audio.
