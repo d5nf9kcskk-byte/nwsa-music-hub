@@ -12,7 +12,7 @@ import './readerPiano.css';
  */
 
 const KEPT_KEY = 'hub.partReader.piano';
-/** The tuner's own A (ReaderTools' A4_KEY): one tuning, not two. */
+/** The tuner's own A (its A4_KEY): one tuning, not two. */
 const A4_KEY = 'hub.partReader.a4';
 const kept = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
