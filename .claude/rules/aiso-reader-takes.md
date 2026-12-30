@@ -20,20 +20,21 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   only through the device's own share sheet.
 - **Its own database, `hub-member-takes`.** Never the parts' store: `clearParts()` runs
   whenever a sign-in is lost, and nobody can download a take again. Only the
-  player removes one: Delete, Save after a Redo, or their yes at sign-out (`clearTakes(uid)`,
+  player removes one: Delete, or their yes at sign-out (`clearTakes(uid)`,
   after the recorder is closed and its `done` has settled).
 - **Keyed by account and piece.** Every read takes the `uid`; there is no "all takes".
 - **Written every two seconds**, sound and row in ONE strict transaction, so a crash, a
   call or a flat battery costs about two seconds. Never hold a take in memory to write at the
   end. Writes go in order, one at a time, and are tried again: a full device ends the take at
-  once, any other refusal (or a database that never answers) after eight seconds.
+  once, any other refusal (or a database that never answers) after about eight seconds.
 - **`record()` runs inside the tap, with nothing awaited before it** (WebKit 325916 records
   silence otherwise). The microphone is opened first, on its own. The 3, 2, 1 is recorded
   too; `offsetMs` is where the music starts, and the player never plays before it.
 - **Every ending keeps what was played**: hidden, closed, a call, another app, a full
   device, a recorder that hands nothing over for seven seconds. The card says which.
-- **Redo deletes nothing.** The old take goes only when the player taps Save on the new one,
-  and never when the new one began silent.
+- **Redo and Save delete nothing.** Redo records another take beside the first. Twice in
+  review a rule for "the new one replaces it" threw away the good take (a silent or unreadable
+  new one), and no program can tell which take is the good one.
 - **Speed is the browser's; pitch is Signalsmith Stretch** (MIT, chosen by measurement).
   Never `preservesPitch` through Web Audio: Safari goes silent near 2x. The library is
   loaded only when a pitch is asked for, and the sound is streamed, never decoded whole.

@@ -83,7 +83,8 @@ async function run<T>(mode: IDBTransactionMode, fn: (rows: IDBObjectStore, sound
         const tx = t = db.transaction([ROWS, SOUND], mode, { durability: 'strict' });
         let req: IDBRequest<T> | void;
         tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
-        tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('the takes could not be written'));
+        // Not onerror: it comes first, before the transaction knows why (a full device).
+        tx.onabort = () => reject(tx.error ?? new Error('the takes could not be written'));
         // Refused half way, none of it stands: a piece of sound without its row could never be found again.
         try { req = fn(tx.objectStore(ROWS), tx.objectStore(SOUND)); } catch (e) { reject(e); tx.abort(); }
       });

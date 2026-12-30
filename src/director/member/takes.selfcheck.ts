@@ -66,6 +66,8 @@ const inside = (k: K, r: Range | K) => { const { lo, hi } = Array.isArray(r) || 
 let disk: Record<string, [K, unknown][]> = { takes: [], sound: [] };
 /** How many writes the disk will refuse next. */
 let refuse = 0;
+/** Or which of the next ones, in turn. */
+let plan: boolean[] = [];
 /** Refused for want of room, or for another reason; or no answer at all. */
 let reason = 'QuotaExceededError', mute = false;
 /** Run the clocks this many times faster. */
@@ -84,8 +86,9 @@ g.indexedDB = {
         transaction(_: string[], mode: string) {
           const t: Record<string, unknown> = { error: null };
           const draft = structuredClone(disk);
-          const bad = mode === 'readwrite' && refuse > 0;
-          if (bad) refuse--;
+          const turn = mode === 'readwrite' && !!plan.shift();
+          const bad = turn || (mode === 'readwrite' && refuse > 0);
+          if (bad && !turn) refuse--;
           const waits: (() => void)[] = [];
           t.objectStore = (n: string) => ({
             put: (v: unknown, k: K) => { draft[n] = [...draft[n].filter(([x]) => cmp(x, k)), [structuredClone(k), structuredClone(v)] as [K, unknown]].sort((a, b) => cmp(a[0], b[0])); },
@@ -93,7 +96,7 @@ g.indexedDB = {
             get: (k: K) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = structuredClone(draft[n].find(([x]) => !cmp(x, k))?.[1]); (q.onsuccess as (() => void) | undefined)?.(); }); return q; },
             getAll: (k: Range) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = draft[n].filter(([x]) => inside(x, k)).map(([, v]) => structuredClone(v)); }); return q; },
           });
-          setTimeout(() => { for (const w of waits) w(); if (bad) { t.error = new DOMException('refused', reason); (t.onabort as () => void)(); } else { if (mode === 'readwrite') disk = draft; (t.oncomplete as () => void)(); } });
+          setTimeout(() => { for (const w of waits) w(); if (bad) { (t.onerror as (() => void) | undefined)?.(); t.error = new DOMException('refused', reason); (t.onabort as () => void)(); } else { if (mode === 'readwrite') disk = draft; (t.oncomplete as () => void)(); } });
           return t;
         },
       };
@@ -213,6 +216,16 @@ for (const [what, reason, cut] of [
   check(performance.now() - t0 < 2000 && k.why === 'full' && k.take && await text(k.take) === 'a,' && k.take.ms > 0, 'a full device: it stops, says so, and what fitted is a whole take');
   wipe();
 }
+{ // Two pieces waiting, each refused once.
+  const { r, rec } = begin();
+  await sleep(40); plan = [true, false, true, false]; rec.give('a,'); rec.give('b,'); await sleep(700);
+  check(rec.state === 'recording', 'one piece\'s refusal is not counted against the next');
+  r.stop();
+  const k = await r.done;
+  check(k.why === 'you' && k.take && await text(k.take) === 'a,b,end', 'and both are kept');
+  plan = [];
+  wipe();
+}
 { // Refused for a moment, for a reason of its own: a lost connection, not a full disk.
   const { r, rec } = begin();
   await sleep(40); rec.give('a,'); await sleep(20); reason = 'UnknownError'; refuse = 3; rec.give('b,'); await sleep(900); rec.give('c,'); await sleep(20);
@@ -225,11 +238,13 @@ for (const [what, reason, cut] of [
 { // A database that never answers (the iPad incident).
   const { r, rec } = begin();
   await sleep(40); rec.give('a,'); await sleep(20);
-  fast(40); mute = true; rec.give('b,');
-  const beat = real.every(() => { if (rec.state === 'recording') rec.give('.'); }, 40);
+  fast(20); mute = true; rec.give('b,'); const t0 = performance.now();
+  const beat = real.every(() => { if (rec.state === 'recording') rec.give('.'); }, 100);
   const k = await Promise.race([r.done, new Promise<null>(resolve => { real.set(resolve, 3000, null); })]);
+  const took = performance.now() - t0;
   clearInterval(beat); mute = false; normal();
   check(k?.why === 'stuck' && k.take && await text(k.take) === 'a,', `(${k?.why}) ` + 'a database that never answers: it stops and says so, rather than run the clock over nothing');
+  check(took < 15_000, `and does not try it again for every piece that waits (${Math.round(took / 1000)} s)`);
   wipe();
 }
 { // Put to sleep at the stop, awake ten minutes later.
@@ -271,6 +286,11 @@ for (const [what, reason, cut] of [
   wipe();
 }
 throws(() => record({ getAudioTracks: () => [], getTracks: () => [] } as unknown as MediaStream, { uid: 'a', piece: 'p' }), 'no microphone: it does not pretend to record');
+
+{ // A take goes only by the player's own Delete.
+  const card = readFileSync(new URL('./RecorderCard.tsx', import.meta.url), 'utf8');
+  check((card.match(/deleteTake\(/g) ?? []).length === 1 && /Delete this take\?[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(card), 'the card deletes a take only when the player says so: not on Redo, not on Save');
+}
 
 // ── Never to the Hub, and never lost with the parts ──
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');

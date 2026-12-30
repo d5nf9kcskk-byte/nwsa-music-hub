@@ -61,6 +61,8 @@ const here = `t.listTakes(t.uid).then(l => l.length)`;
 /** Open the card, press Record, wait out the count and `s` more seconds. */
 const play = async (page, s) => { await page.until(`document.querySelector('[aria-label="Record"]:not(:disabled)')`); await page.click('Record'); await page.until(`document.querySelector('[role=status]')?.textContent === 'Recording.'`); await sleep(s * 1000); };
 const finished = page => page.until(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save') && document.querySelector('[aria-label="Play"]:not(:disabled)')`);
+/** The newest take, decoded: how long it sounds, and how loud. */
+const newest = `(async () => { const [k] = await t.listTakes(t.uid); if (!k) return 'null'; const b = await t.takeBlob(k), d = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await b.arrayBuffer()); let m = 0; for (const v of d.getChannelData(0)) m = Math.max(m, Math.abs(v)); return JSON.stringify({ ...k, s: d.duration, m, on: document.getElementById('list').textContent }); })()`;
 /** The loudest tone coming out of the pitch worklet, in hertz. */
 const LISTEN = `(() => { const real = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to === this.context.destination) { const a = this.context.createAnalyser(); a.fftSize = 32768; a.smoothingTimeConstant = 0; real.call(this, a); window.ear = a; } return real.call(this, to, ...r); }; })()`;
 const TONE = `(() => { const f = new Float32Array(ear.frequencyBinCount); ear.getFloatFrequencyData(f); let k = 0; f.forEach((v, i) => { if (v > f[k]) k = i; }); return f[k] > -60 ? k * ear.context.sampleRate / ear.fftSize : 0; })()`;
@@ -76,7 +78,7 @@ const crash = async () => {
   const before = 3000 + 4500; // the count, and what was played after it
   await c.gone();
   c = await chrome('crash'); p = await c.open(url);
-  const got = JSON.parse(await p.ev(`(async () => { const [k] = await t.listTakes(t.uid); if (!k) return 'null'; const b = await t.takeBlob(k), d = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await b.arrayBuffer()); let m = 0; for (const v of d.getChannelData(0)) m = Math.max(m, Math.abs(v)); return JSON.stringify({ ...k, s: d.duration, m, on: document.getElementById('list').textContent }); })()`));
+  const got = JSON.parse(await p.ev(newest));
   check(got && got.ms > before - 2400 && got.s * 1000 > before - 2400 && got.m > 0.05, `the browser killed in the middle of a take: ${got?.s?.toFixed(1)} s of it is still here, as loud as ${got?.m?.toFixed(2)} (${got?.type}, of ${before / 1000} s)`);
   check(got && Math.abs(got.offsetMs - 2900) < 150, `where the music starts is known: ${got?.offsetMs} ms`);
   const other = await c.open(`${url}&uid=uidB`);
@@ -167,8 +169,10 @@ const listen = async webm => {
   await redo();
   await p.click('Save');
   await sleep(500);
+  check(await p.ev(here) === 2, `${as}: Save keeps both takes`);
+  const loud = JSON.parse(await p.ev(newest))?.m;
   const [m, ...more] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
-  check(m.at !== k.at && !more.length && m.ms - m.offsetMs > 1000, `${as}: Redo after listening: the new take has sound, and Save put it in the old one's place`);
+  check(m.at !== k.at && more.length === 1 && m.ms - m.offsetMs > 1000 && loud > 0.05, `${as}: Redo after listening: the new take has sound (${loud?.toFixed(2)})`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };

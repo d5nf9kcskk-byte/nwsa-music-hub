@@ -124,25 +124,27 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
 
   /** Write what waits, in order, trying again when refused. Anything but true: why it gave up, and what waits is still here. */
   const drain = async (): Promise<true | Ended> => {
-    for (let w = waiting[0], tries = 0, from = 0; w; w = waiting[0]) {
+    for (let w = waiting[0], from = 0; w; w = waiting[0]) {
+      const again = !!from;
+      from ||= performance.now();
       try {
         if (!(await putSound({ ...take, ms: w.ms }, n, await w.sound.arrayBuffer()))) return 'gone';
         take.ms = w.ms;
         n++;
         waiting.shift();
-        tries = 0;
+        from = 0;
       } catch (e) {
-        if (!tries++) from = performance.now();
-        else if ((e as { name?: string } | null)?.name === 'QuotaExceededError') return 'full';
-        else if (performance.now() - from > (why === 'stuck' ? 0 : STUCK_MS)) return 'stuck';
+        if (again && (e as { name?: string } | null)?.name === 'QuotaExceededError') return 'full';
+        // Given up on once already: this was the last try.
+        if (why === 'stuck' || performance.now() - from > STUCK_MS) return 'stuck';
         await new Promise(resolve => { setTimeout(resolve, 250); });
       }
     }
     return true;
   };
-  let tail: Promise<true | Ended> = Promise.resolve(true);
-  /** One drain at a time, one after another. */
-  const write = () => (tail = tail.then(drain));
+  let busy: Promise<true | Ended> | null = null;
+  /** One drain at a time: it takes what is added meanwhile. A queue of them would each try a dead disk again. */
+  const write = () => (busy ??= drain().finally(() => { busy = null; }));
 
   const end = (reason: Ended) => {
     if (ending) return;

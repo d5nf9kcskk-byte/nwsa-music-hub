@@ -11,7 +11,7 @@ import './readerTakes.css';
  * The recorder's card (#reader-takes), after Newzik's: a big red button, 3-2-1,
  * the red clock, then the take with Delete, Redo and Save. The take is kept as
  * it is made; Save only closes, and closing any other way keeps it too.
- * Redo deletes nothing: the takes it is to replace go only when the player taps Save on the new one.
+ * Redo records another beside it. Only Delete deletes: no program can tell which take is the good one.
  */
 
 /** The standalone reader's words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
@@ -53,9 +53,8 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
   const [phase, setPhase] = useState<Phase>('asking');
   const [since, setSince] = useState(-1);
   const [take, setTake] = useState<Take | null>(null);
-  /** The takes Redo was tapped on, newest last. They stay on the device until a new one is saved. */
-  const [old, setOld] = useState<Take[]>([]);
-  const [silent, setSilent] = useState(false);
+  /** The take Redo was tapped on: shown again if the new one comes to nothing. */
+  const [old, setOld] = useState<Take | null>(null);
   const [said, setSaid] = useState('');
   const mic = useRef<MediaStream | null>(null);
   const going = useRef<Recording | null>(null);
@@ -123,24 +122,19 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
       if (made) onChange?.();
       if (dead.current) return;
       setSaid([endedWords(why, !!made), made && empty ? EMPTY : ''].filter(Boolean).join(' '));
-      if (made) { setTake(made); setSilent(empty); setPhase('took'); } else if (old.length) back(); else if (why === 'you') void ask(); else setPhase('none');
+      if (made) { setTake(made); setPhase('took'); } else if (old) back(); else if (why === 'you') void ask(); else setPhase('none');
     });
   };
   const stop = () => { setPhase('keeping'); going.current?.stop(); };
-  const redo = () => { if (take) setOld([...old, take]); setSaid(''); void ask(); };
+  const redo = () => { setOld(take); setSaid(''); void ask(); };
   /** The take before this one, as it was. */
-  const back = () => { setTake(old[old.length - 1]); setOld(old.slice(0, -1)); setSilent(false); setPhase('took'); };
+  const back = () => { setTake(old); setOld(null); setPhase('took'); };
   const keepOld = () => { wanted.current = 0; away.current = false; if (mic.current) closeMic(mic.current); mic.current = null; setSaid(''); back(); };
-  /** An empty take never costs the player a good one. */
-  const save = async () => {
-    if (old.length && !silent) { for (const t of old) await deleteTake(t).catch(() => {}); onChange?.(); }
-    onClose();
-  };
   const drop = async () => {
     if (!take || !window.confirm('Delete this take? It cannot be brought back.')) return;
     try { await deleteTake(take); } catch { setSaid('It could not be deleted. Try again.'); return; }
     onChange?.();
-    if (old.length) { setSaid(''); back(); } else onClose();
+    if (old) { setSaid(''); back(); } else onClose();
   };
 
   const from = take ? take.offsetMs / 1000 : 0, to = take ? take.ms / 1000 : 0;
@@ -159,11 +153,11 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
         </div>
         {player && children?.(player)}
         {(lost || view.trouble === 'sound') && <p role="alert">This device could not play the take.</p>}
-        {old.length > 0 && <p>{silent ? 'The take before this one is kept.' : 'Save puts this take in place of the one before it.'}</p>}
+        {old && <p>The take before this one is kept too.</p>}
         <div className="dir-reader-rec-rows">
           <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
-          <button type="button" onClick={() => { void save(); }}><Save size={20} aria-hidden /> Save</button>
+          <button type="button" onClick={onClose}><Save size={20} aria-hidden /> Save</button>
         </div>
       </> : <>
         <div className="dir-reader-rec-now">
@@ -178,7 +172,7 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
         </div>
         <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'none' ? (said ? '' : NONE)
           : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>
-        {old.length > 0 && phase !== 'on' && phase !== 'keeping' && <div className="dir-reader-tool-row">
+        {old && phase !== 'on' && phase !== 'keeping' && <div className="dir-reader-tool-row">
           <button type="button" onClick={keepOld}>Keep the one I have</button>
         </div>}
       </>}
