@@ -957,7 +957,7 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button className="dir-tool-btn" style=\{action\} onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
   && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ const last = undo\.current\.length <= 1; undoLast\(\); if \(last\) panel\.current\?\.focus\(/.test(reader)
-  && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
+  && /setDraw\(!draw\);\s*setTool\(wrote\.current\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with a large Done; while marking the writing bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
   && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;\s*if \(db\) return setDoc\(doc\(db, path, pageDocId\(page, spill\)\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
@@ -1089,10 +1089,14 @@ check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.t
   'a held straight line (two points) long enough on screen shows a handle on each end, its size handle at a corner no end is at: drag an end and the other stays, one Undo; the end keeps its distance from the pointer and stays on the page; a tap or a jitter on an end or the size handle moves nothing and leaves the marks drawn; a drag ends if the marks held change or the end handles go; a dot or short dash keeps the box alone; the length on screen is the spread\'s own scale');
 // Finger taps on the music (#reader-taps; Grant, 2026-12-30): two open and shut the marking tools, three open Crop.
 {
-  const taps = reader.slice(reader.indexOf('const tapped = (n: number, t: number) => {'), reader.indexOf('  };', reader.indexOf('const tapped = (n: number, t: number) => {')));
-  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleDraw\(\); setCropping\(true\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
-  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /panel\.current\?\.focus\(\{ preventScroll: true \}\);/.test(taps), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after');
-  check(/if \(!__ORG_STANDALONE__\) tapTimer\.current = window\.setTimeout\(\(\) => \{ if \(!gesture\.current\) toggleDraw\(\); \}, TWO_TAP_MS\);/.test(taps) && /useEffect\(\(\) => \(\) => window\.clearTimeout\(tapTimer\.current\), \[draw\]\);/.test(reader), 'shutting them waits for the second tap that means Undo, and is dropped if marking ends some other way');
+  const taps = reader.slice(reader.indexOf('const tapped = ('), reader.indexOf('\n  };', reader.indexOf('const tapped = (')));
+  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) mark\(\); setCropping\(true\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
+  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /const mark = \(\) => \{ toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(taps), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after, opened or shut');
+  check(/const twice = t0 - lastTwoTap\.current < TWO_TAP_MS;/.test(taps) && /if \(__ORG_STANDALONE__\) return;\s*if \(draw\) tapTimer\.current = window\.setTimeout\(mark, TWO_TAP_MS\); else mark\(\);/.test(taps), 'they open at once; shutting them waits for the second tap that means Undo');
+  check(/onPointerDownCapture=\{\(\) => \{ window\.clearTimeout\(tapTimer\.current\);/.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);/.test(reader)
+    && /useEffect\(\(\) => \(\) => \{ window\.clearTimeout\(tapTimer\.current\); if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); \} \}, \[draw\]\);/.test(reader), 'a touch, a pinch, a key or a pedal meanwhile, or marking ended some other way, calls that off, and leaves no stamp half carried');
+  check(/if \(sheet\) \{ setSheet\(null\);[^}]*\{ e\.stopPropagation\(\); hushed\.current = true; \} \}/.test(reader) && /if \(hushed\.current\) \{ if \(!e\.isPrimary\) return; hushed\.current = false; \}/.test(reader), 'a touch that shuts a panel does nothing else, its other fingers included');
+  check(/const wrote = useRef<'pen' \| 'hi'>\('pen'\);/.test(reader) && (reader.match(/wrote\.current = /g) ?? []).length === 1, 'marking opens with the pen or the highlighter, whichever was last in hand, and never another tool');
   check(/if \(e\.type !== 'pointerup'\) g\.far = true;/.test(reader) && /if \(dist\(g\.from\.get\(e\.pointerId\) \?\? p, p\) > MOVED_PX\) g\.far = true;/.test(reader), 'a finger that moved, or that the system took, makes it no tap');
   check(/WRITES && marks && !__ORG_STANDALONE__ \? ' Tap with two fingers for the marking tools, and again to put them away\.' : ''\}\{onPart && !__ORG_STANDALONE__ \? ' Tap with three fingers to crop\.' : ''\}/.test(reader), 'Help says both taps, each only to who has it');
   check(/\{pages > 0 && <span className="dir-part-reader-at">\{pageSaid\} \/ \{pCount\}<\/span>\}/.test(reader), 'the page number is in the top bar while marking, since there is no foot');
@@ -1101,7 +1105,7 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
   && /g\.still = !g\.far && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
-  && /if \(g\.still && !g\.far && e\.timeStamp - g\.t < TAP_MS\) tapped\(g\.n, e\.timeStamp\);\s*else lastTwoTap\.current = 0;/.test(reader)
+  && /if \(g\.still && !g\.far && e\.timeStamp - g\.t < TAP_MS\) tapped\(g\.n, g\.t0, e\.timeStamp\);\s*else lastTwoTap\.current = 0;/.test(reader)
   && /if \(draw && twice\) \{ undoLast\(\); return; \}/.test(reader)
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember/.test(reader)
@@ -1162,7 +1166,7 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.guess\?\.length && !g\.snap && !g\.straight \? g\.xy\.concat\(g\.guess\) : g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
@@ -1490,7 +1494,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
     && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
     'every choice in a panel is an icon and a word or two, named by its full name (the tooltip up to its colon, its word in it) and tooltipped with what it does, a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
-  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
+  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) \{ e\.stopPropagation\(\); hushed\.current = true; \} \} \}\} onPointerDown=\{down\}/.test(reader)
     && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
     'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
@@ -2414,7 +2418,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
     && r.includes('const quiet = rs.autoHide && !pressing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
-    && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}'),
+    && r.includes('window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS)') && r.includes('onPointerDownCapture={() => { window.clearTimeout(tapTimer.current); setPressing(true); setTouched(n => n + 1); }}'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
   check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),

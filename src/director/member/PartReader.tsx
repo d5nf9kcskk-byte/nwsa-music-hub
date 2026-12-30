@@ -966,7 +966,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** How far through its time the page on screen (`key`) is, as a share: where a start, or a change of pace, carries on from. */
   const autoAt = useRef({ key: '', k: 0 });
   /** The touch that stopped automatic turns: its other fingers do nothing either. */
-  const autoHush = useRef(false);
+  const hushed = useRef(false);
   /** Up while automatic turns make their own turn: every other turn stops them. */
   const autoTurn = useRef(false);
   /** The group button whose panel was opened last: focus goes back to it when a panel or a practice box shuts. */
@@ -1047,6 +1047,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);
   /** When the last two-finger tap lifted (0: none to pair with). */
   const lastTwoTap = useRef(0);
+  /** The pen or the highlighter, whichever was last in hand: marking opens and ends with it. Never another tool: the Pencil
+   *  writes with the tools shut (Direct Annotation Mode), and must not erase or take hold of marks then. */
+  const wrote = useRef<'pen' | 'hi'>('pen');
   /** Shuts the marking tools after a two-finger tap, unless a second one comes (Undo). */
   const tapTimer = useRef(0);
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
@@ -1611,7 +1614,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
     setDraw(!draw);
-    setTool('pen');
+    setTool(wrote.current);
     setHeld(null);
     setInkNote('');
     // Marking: no page turns by itself under the pen, and no box over the page.
@@ -1619,7 +1622,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolBox(null);
     setSheet(null);
   };
-  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
   const enterConcert = () => {
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
@@ -1650,7 +1653,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
   useEffect(() => () => { window.clearTimeout(unlockTimer.current); window.clearTimeout(barsTimer.current); }, []);
   // Marking opened or ended some other way (Done, a pedal, concert mode, closing) meanwhile: a waiting two-finger tap shuts nothing.
-  useEffect(() => () => window.clearTimeout(tapTimer.current), [draw]);
+  // A stamp another finger was carrying out of the tray goes with the tray.
+  useEffect(() => () => { window.clearTimeout(tapTimer.current); if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); } }, [draw]);
   useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
@@ -2429,6 +2433,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   // The keyboard: after the Select tool's actions, which it reaches.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
+    window.clearTimeout(tapTimer.current);
     if (concert) {
       // Every key a pedal sends turns, and nothing else does anything. One
       // press is one page: a held pedal's repeats are ignored, and so is a
@@ -2630,8 +2635,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Button 5 is a pen's eraser end.
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
     // Automatic turns: a touch on the page stops them, and does nothing else; nor do the other fingers of that touch.
-    if (auto) { setAuto(false); autoHush.current = true; return; }
-    if (autoHush.current) { if (!e.isPrimary) return; autoHush.current = false; }
+    if (auto) { setAuto(false); hushed.current = true; return; }
+    if (hushed.current) { if (!e.isPrimary) return; hushed.current = false; }
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     // Nor while the marking tools are being moved (#reader-toolbar): a palm or another finger on the page does nothing.
@@ -2693,21 +2698,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       g.from.set(e.pointerId, p);
     }
   };
-  /** Two or three fingers tapped the page (#reader-taps). Two: the marking tools open, or shut, for whoever has the Mark
-   *  button; twice while marking is Undo (#reader-trash), so shutting waits to see whether a second tap comes, and is
-   *  forgotten if a finger or the Pencil is on the page by then. Three: Crop, wherever its row is in the menu.
-   *  Undo alone in the standalone reader, whose launch is on hold: no new ways in there yet. */
-  const tapped = (n: number, t: number) => {
-    const twice = t - lastTwoTap.current < TWO_TAP_MS;
+  /** Two or three fingers tapped the page (#reader-taps), the first down at `t0`, the last up at `t`. Two: the marking tools
+   *  open at once, or shut, for whoever has the Mark button; twice while marking is Undo (#reader-trash), so shutting waits
+   *  to see whether a second tap comes, and any touch or key meanwhile calls it off. Three: Crop, wherever its row is in the
+   *  menu. Undo alone in the standalone reader, whose launch is on hold: no new ways in there yet. */
+  const tapped = (n: number, t0: number, t: number) => {
+    const twice = t0 - lastTwoTap.current < TWO_TAP_MS;
     lastTwoTap.current = 0;
-    window.clearTimeout(tapTimer.current);
-    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) toggleDraw(); setCropping(true); return; }
+    // The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns.
+    const mark = () => { toggleDraw(); panel.current?.focus({ preventScroll: true }); };
+    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) mark(); setCropping(true); return; }
     if (n !== 2 || !(WRITES && marks && ready)) return;
     if (draw && twice) { undoLast(); return; }
-    if (draw) { lastTwoTap.current = t; if (!__ORG_STANDALONE__) tapTimer.current = window.setTimeout(() => { if (!gesture.current) toggleDraw(); }, TWO_TAP_MS); return; }
+    if (draw) lastTwoTap.current = t;
     if (__ORG_STANDALONE__) return;
-    toggleDraw();
-    panel.current?.focus({ preventScroll: true });
+    if (draw) tapTimer.current = window.setTimeout(mark, TWO_TAP_MS); else mark();
   };
   /** Hold still to straighten (#reader-shapes): each time the pen comes to rest the clock starts again; HOLD_MS later, still
    *  there, the line becomes straight from where it began, and follows the pointer as a straight line until it lifts. */
@@ -2822,7 +2827,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       }
       if (!pointers.current.size) {
         gesture.current = null;
-        if (g.still && !g.far && e.timeStamp - g.t < TAP_MS) tapped(g.n, e.timeStamp);
+        if (g.still && !g.far && e.timeStamp - g.t < TAP_MS) tapped(g.n, g.t0, e.timeStamp);
         else lastTwoTap.current = 0;
       }
       return;
@@ -3112,7 +3117,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // which melts a COPY whose inline style it replaces with a position.
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
-      onPointerDownCapture={() => { setPressing(true); setTouched(n => n + 1); }}
+      onPointerDownCapture={() => { window.clearTimeout(tapTimer.current); setPressing(true); setTouched(n => n + 1); }}
       onPointerUpCapture={() => { setPressing(false); setTouched(n => n + 1); }}
       onPointerCancelCapture={() => setPressing(false)}
       onKeyDown={e => {
@@ -3456,7 +3461,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
           {failed ? (
             <div className="dir-part-reader-failed">
