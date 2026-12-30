@@ -897,6 +897,8 @@ place straight onto the page, so a drag never renders the reader again.
   does and for whoever has Mark. The same tap closes them, as Done does.
 - **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
   are Undo. It is dropped if the page is touched meanwhile.
+  With a panel open (Color, the stamps), a touch on the page shuts the panel
+  first, as it always has; the next two-finger tap puts the tools away.
 - **Three fingers** tapped open Crop, wherever its row in the menu is offered
   (Grant: "a tap of three fingers on the screen should bring up the crop
   feature"). While marking, the tools are put away first.
