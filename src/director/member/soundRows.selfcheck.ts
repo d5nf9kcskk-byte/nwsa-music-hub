@@ -18,13 +18,13 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(here.map(r => r.at).join() === '3,2,1', 'this piece: files and takes in one list, newest first, one still being added too');
   check(elsewhere.map(r => r.at).join() === '9,5,4', 'every other piece\'s are there as well, takes included: nothing is out of reach when the space is full');
   check(elsewhere[0].title === 'Piece part/2' && elsewhere[2].title === 'Another piece', 'a take of another piece is named by a recording of the same piece, or plainly');
-  const all = [...here, ...elsewhere];
+  const twice = rowsOf('part/1', saved, [...takes, take('part/1', 7)], null), all = [...twice.here, ...twice.elsewhere];
   check(new Set(all.map(r => r.key)).size === all.length && all.every(r => [r.file, r.take, r.old].filter(Boolean).length === 1), 'every row has a key of its own and is one kind');
 }
 {
   const { here, elsewhere } = rowsOf('', saved, takes, null);
   check(!here.length && elsewhere.length === 6, 'a TACET page has none of its own, and still reaches them all');
-  check(rowsOf('lib/x', saved, [], old).here[0].old === old && !rowsOf('', [], [], old).here.length, 'an older version\'s one recording is a row of its library piece');
+  check(rowsOf('lib/x', saved, [], old).here[0].old === old && !Object.values(rowsOf('', [], [], old)).flat().length, 'an older version\'s one recording is a row of its library piece');
 }
 {
   const v: PlayerView = { playing: true, at: 13.1, from: 3, to: 63, loop: false, trouble: '' };

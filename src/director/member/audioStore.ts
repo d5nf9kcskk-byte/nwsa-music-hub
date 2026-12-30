@@ -34,7 +34,8 @@ export function watchAudio(owner: string, fileId: string, on: (a: PieceAudio | n
   return onSnapshot(doc(db, 'library', owner, 'files', fileId), s => on(audioOf(s.get('audio'))), () => on(null));
 }
 
-const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
+/** Whose copies and takes on this device. */
+export const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
 
 /** Sound straight to Storage, onto a ticket the Hub wrote. */
 const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) => new Promise<void>((resolve, reject) => {

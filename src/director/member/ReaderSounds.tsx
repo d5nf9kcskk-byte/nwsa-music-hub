@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Ellipsis, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { nameFromFile, type PieceAudio, type Recording } from '../../shared/libraryAudio';
-import { addRecording, deleteRecording, fetchAudio, fetchRecording, removeAudio, renameRecording, watchAudio, watchRecordings } from './audioStore';
+import { addRecording, deleteRecording, fetchAudio, fetchRecording, removeAudio, renameRecording, uid, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
@@ -39,14 +39,13 @@ const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWE
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
-export default function ReaderSounds({ show, onShow, bar, owner, uid, piece, title, canAdd, video, tail }: {
+export default function ReaderSounds({ show, onShow, bar, owner, piece, title, canAdd, video, tail }: {
   show: SoundCard;
   onShow: (c: SoundCard) => void;
   /** Where in the foot the player bar goes; null while there is no foot (marking), and the sound goes on. */
   bar: HTMLElement | null;
-  /** Whose recordings (the marks' owner), and which account's takes on this device. */
+  /** Whose recordings: the marks' owner. The takes are this device's, of whoever is signed in. */
   owner: string;
-  uid: string;
   /** `pieceKeyOf` the file on the page; '' on a page that has none (TACET). */
   piece: string;
   title: string;
@@ -145,7 +144,7 @@ export default function ReaderSounds({ show, onShow, bar, owner, uid, piece, tit
           action={card === 'list' && canAdd && piece ? <AddButton busy={!!adding} onFiles={f => { void add(f); }} /> : null}>
           {card === 'tune'
             ? <PitchCard tune={tune} onTune={t => { setTune(t); player?.tune(t); }} trouble={view.trouble === 'pitch'} />
-            : <List {...{ owner, uid, piece, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
+            : <List {...{ owner, piece, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
               onPick={r => { void pick(r); }} onGone={r => { if (sound?.key === r.key) stop(); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
               {note && <p role="alert" className="dir-reader-sounds-note">{note}</p>}
@@ -194,8 +193,8 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
 }
 
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
-function List({ owner, uid, piece, canAdd, video, playing, waiting, on, onPick, onGone, onNote, children }: {
-  owner: string; uid: string; piece: string; canAdd: boolean; video?: VideoWith;
+function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGone, onNote, children }: {
+  owner: string; piece: string; canAdd: boolean; video?: VideoWith;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
   playing: string; waiting: boolean; on: boolean;
   onPick: (r: Row) => void; onGone: (r: Row) => void; onNote: (s: string) => void; children: ReactNode;
@@ -211,9 +210,8 @@ function List({ owner, uid, piece, canAdd, video, playing, waiting, on, onPick, 
   useEffect(() => watchRecordings(owner, setSaved), [owner]);
   // The one recording an older version hung on a piece of the person's own library.
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), setOld) : undefined), [owner, piece]);
-  const readTakes = () => listTakes(uid).then(setTakes, () => setTakes([])); // no store on this device: no takes
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once an account
-  useEffect(() => { void readTakes(); }, [uid]);
+  const readTakes = () => listTakes(uid()).then(setTakes, () => setTakes([])); // no store on this device: no takes
+  useEffect(() => { void readTakes(); }, []);
 
   const ready = (saved !== undefined && !!takes) || late;
   const { here, elsewhere } = rowsOf(piece, ready ? saved ?? [] : [], (ready && takes) || [], ready && piece.startsWith('lib/') ? old : null);

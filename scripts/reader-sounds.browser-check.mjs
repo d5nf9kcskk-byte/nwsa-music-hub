@@ -106,7 +106,7 @@ const edits = async () => {
   g.say({ accept: false }); await g.tap('More for My best one'); await g.tap('Delete');
   check(/only on this device/.test(g.asked.at(-1)) && await g.ev(HAS('More for My best one')), 'delete asks first, says nothing brings a take back, and No keeps it');
   g.say({ accept: true }); await g.tap('Delete');
-  check(await g.until(`!${HAS('More for My best one')} && !document.querySelector('.dir-reader-time')`) && await g.ev(`t.listTakes('harness').then(l => l.length)`) === 0, 'Yes deletes it, and it stops');
+  check(await g.until(`!${HAS('More for My best one')} && !document.querySelector('.dir-reader-time')`) && await g.ev(`t.listTakes('fixture').then(l => l.length)`) === 0, 'Yes deletes it, and it stops');
   await g.tap('More for Largo');
   g.say({ accept: true, promptText: '  Largo   again ' }); await g.tap('Rename');
   check(await g.until(HAS('Play Largo again')), 'a recording is renamed');

@@ -30,7 +30,7 @@
         return new File([b], 'tone.wav', { type: 'audio/wav' });
       };
       window.t = { ...audio, ...takes, tone, draws: 0 };
-      const uid = 'harness';
+      const uid = 'fixture';
       if (!q.has('empty')) {
         for (const [piece, title, name, s] of [['part/1', 'Symphony No. 9', 'Largo, slow tempo', 75], ['part/1', 'Symphony No. 9', 'A recording with a long name that has to go on to a second line on any phone', 12], ['part/2', 'Danzón No. 2', 'Danzón, whole piece', 30]])
           await audio.addRecording('o', { piece, title, name }, tone(s), () => {});
@@ -53,11 +53,11 @@
         window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece;
         return h('div', { className: 'dir-app dir-member dir-part-reader', tabIndex: -1, 'data-dir-theme': q.get('theme') ?? 'light' },
           h('header', { className: 'dir-part-reader-head', style: { minHeight: 48, padding: '2px 8px', display: 'flex', alignItems: 'center' } }, h('b', null, 'A made-up reader')),
-          on && h(ReaderSounds, { show, onShow: setShow, bar: slot, owner: 'o', uid, piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
+          on && h(ReaderSounds, { show, onShow: setShow, bar: slot, owner: 'o', piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
           h('div', { style: { flex: 1 } }),
           h('div', { className: 'dir-part-reader-foot', style: { marginTop: 'auto' } },
             h('button', { type: 'button', className: 'dir-part-reader-icon', id: 'door', 'aria-label': 'Recordings', 'aria-expanded': show === 'list', onClick: () => setShow(show === 'list' ? '' : 'list') }, '♫'),
-            h('span', { ref: setSlot, style: { flex: 1, minWidth: 0, display: 'flex' } })));
+            h('span', { ref: setSlot, className: 'dir-part-reader-foot-sound' })));
       }
       createRoot(document.getElementById('root')).render(h(Harness));
     </script>
