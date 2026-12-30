@@ -36,6 +36,6 @@ export function rowsOf(piece: string, saved: readonly Recording[], takes: readon
 
 /** What a player says four times a second, kept only when something on screen would differ: the clock shows whole seconds, and drawing more often slows the pen (#reader-still). */
 export function viewKept(was: PlayerView, now: PlayerView): PlayerView {
-  return was.playing === now.playing && was.loop === now.loop && was.trouble === now.trouble && was.from === now.from && was.to === now.to
+  return was.playing === now.playing && was.loop === now.loop && was.tune === now.tune && was.trouble === now.trouble && was.from === now.from && was.to === now.to
     && Math.floor(was.at - was.from) === Math.floor(now.at - now.from) ? was : now;
 }

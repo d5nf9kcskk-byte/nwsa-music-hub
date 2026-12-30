@@ -1,6 +1,5 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Pause, Play, Repeat } from 'lucide-react';
-import { sayPlaying } from './practice';
 import { clock } from './recorder';
 import type { Player, PlayerView } from './takePlayer';
 import './readerSounds.css';
@@ -49,7 +48,7 @@ export default function PlayerBar({ name, player, view, lead, tail }: {
           <span aria-hidden>{length ? clock(length * 1000) : '--:--'}</span>
         </span>)}
       <button type="button" disabled={!player} aria-label={view.playing ? 'Pause' : 'Play'} title={view.playing ? 'Pause' : 'Play'}
-        onClick={e => { if (view.playing) player?.pause(); else { sayPlaying(); player?.play(); } pressed(e); }}>
+        onClick={e => { if (view.playing) player?.pause(); else player?.play(); pressed(e); }}>
         {view.playing ? <Pause size={22} aria-hidden /> : <Play size={22} aria-hidden />}
       </button>
       <button type="button" disabled={!player} aria-pressed={view.loop} aria-label="Repeat" title="Repeat"

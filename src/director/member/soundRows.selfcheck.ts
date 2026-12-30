@@ -27,17 +27,18 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(rowsOf('lib/x', saved, [], old).here[0].old === old && !Object.values(rowsOf('', [], [], old)).flat().length, 'an older version\'s one recording is a row of its library piece');
 }
 {
-  const v: PlayerView = { playing: true, at: 13.1, from: 3, to: 63, loop: false, trouble: '' };
+  const v: PlayerView = { playing: true, at: 13.1, from: 3, to: 63, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' };
   check(viewKept(v, { ...v, at: 13.9 }) === v, 'inside one second nothing is drawn again');
   check(viewKept(v, { ...v, at: 14.01 }) !== v && viewKept({ ...v, from: 3.5 }, { ...v, from: 3.5, at: 13.6 }) !== v, 'the next second is, counted from where the music starts');
-  for (const change of [{ playing: false }, { loop: true }, { to: 64 }, { from: 2 }, { trouble: 'sound' as const }]) check(viewKept(v, { ...v, ...change }) !== v, `a change of ${Object.keys(change)[0]} is told at once`);
+  for (const change of [{ playing: false }, { loop: true }, { to: 64 }, { from: 2 }, { tune: { rate: 0.5, semis: 0, cents: 0 } }, { trouble: 'sound' as const }]) check(viewKept(v, { ...v, ...change }) !== v, `a change of ${Object.keys(change)[0]} is told at once`);
 }
 {
   const list = read('./ReaderSounds.tsx'), bar = read('./PlayerBar.tsx'), css = read('./readerSounds.css'), library = read('./Library.tsx');
   const [reader, inList] = list.split('\nfunction List(');
   check(!!inList && inList.includes('watchRecordings(owner') && !/watchRecordings\(|watchAudio\(|listTakes\(/.test(reader), 'the Hub is listened to by the list alone, which is mounted only while it is open');
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');
-  check(/const begin = [^\n]*\n {4}sayPlaying\(\);\n[^\n]*\n {4}p\.play\(\);/.test(list) && list.split('.play()').length === 2 && /sayPlaying\(\); player\?\.play\(\)/.test(bar) && ![list, bar, read('./ReaderAudio.tsx')].some(s => /audioSession/.test(s)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
+  // The player says it itself: a second way to start a sound would forget to.
+  check(/play\(\) \{[^}]*sayPlaying\(\);/.test(read('./takePlayer.ts')) && /sayPlaying\(\)/.test(read('./ReaderAudio.tsx')) && ![list, bar, read('./ReaderAudio.tsx')].some(t => /audioSession|new Audio\(/.test(t)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
   check(/what === 'delete'\) \{\s*if \(!window\.confirm\(/.test(list), 'nothing is deleted without a question');
   check(/prefers-reduced-motion: reduce\) \{\s*\.dir-part-reader-changes-at\[data-tool="sounds"\] > \.dir-part-reader-changes \{ animation: none !important; \}/.test(css) && !/\.animate\(/.test(list + bar), 'reduced motion: the card is there and gone, with no travel');
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');

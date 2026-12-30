@@ -8,10 +8,9 @@ import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
-import { sayPlaying } from './practice';
 import { clock } from './recorder';
 import { rowsOf, viewKept, type Row } from './soundRows';
-import { AS_PLAYED, NO_VIEW, makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_VIEW, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import './readerTools.css';
 import './readerSounds.css';
@@ -28,8 +27,8 @@ import './readerSounds.css';
 /** The card over the page; '' for none. The reader holds this one word and nothing else of the sound. */
 export type SoundCard = '' | 'list' | 'tune';
 export interface VideoWith {
-  /** Opens a video in its window and gives back the way to drive it. */
-  open: (video: string, tell: (v: PlayerView) => void) => Promise<Player>;
+  /** Opens a video in its window and gives back the way to drive it; null: the person said not now. The window says its own troubles, and `closed` when its own button shut it. */
+  open: (video: string, tell: (v: PlayerView & { closed?: true }) => void) => Promise<Player | null>;
   /** Opens the search for one, to add to this piece. */
   search: () => void;
 }
@@ -57,7 +56,6 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
-  const [tune, setTune] = useState(AS_PLAYED);
   const [note, setNote] = useState('');
   const [adding, setAdding] = useState<{ name: string; n: number; of: number; done: number } | null>(null);
   /** Goes up at each sound asked for: an answer for an older one is let go. */
@@ -71,13 +69,11 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
     setPlayer(null);
     setSound(null);
     setView(NO_VIEW);
-    setTune(AS_PLAYED);
   };
   // Leaving (the part closed, concert mode): no sound outlives this.
   useEffect(() => () => { turn.current++; live.current?.close(); live.current = null; try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch { /* none */ } }, []);
 
   const begin = (p: Player, name: string) => {
-    sayPlaying();
     try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ }
     p.play();
   };
@@ -89,10 +85,14 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
     const mine = turn.current;
     const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
     try {
-      let made: Player;
+      let made: Player | null;
       if (r.file?.kind === 'youtube') {
         if (!video || !r.file.video) throw new Error('no window');
-        made = await video.open(r.file.video, tell);
+        made = await video.open(r.file.video, v => {
+          if (mine !== turn.current) return;
+          if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
+        });
+        if (!made) { if (mine === turn.current) stop(); return; }
       } else {
         const blob = r.take ? await takeBlob(r.take) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
@@ -143,7 +143,7 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
         <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && canAdd && piece ? <AddButton busy={!!adding} onFiles={f => { void add(f); }} /> : null}>
           {card === 'tune'
-            ? <PitchCard tune={tune} onTune={t => { setTune(t); player?.tune(t); }} trouble={view.trouble === 'pitch'} />
+            ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
             : <List {...{ owner, piece, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
               onPick={r => { void pick(r); }} onGone={r => { if (sound?.key === r.key) stop(); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}

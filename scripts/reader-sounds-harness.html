@@ -40,8 +40,9 @@
         await takes.putSound({ uid, piece: 'part/1', at: Date.now() - 86400000, type: 'audio/wav', offsetMs: 3000, ms: 8000 }, 0, sound);
       }
       const video = q.has('video') ? { search: () => alert('search'), open: async (id, tell) => {
-        let v = { playing: false, at: 0, from: 0, to: 200, loop: false, trouble: '' };
-        const set = x => tell(v = { ...v, ...x });
+        if (q.has('notnow')) return null;
+        let v = { playing: false, at: 0, from: 0, to: 200, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: 'sound' };
+        const set = window.t.tellVideo = x => tell(v = { ...v, ...x });
         return { play: () => set({ playing: true }), pause: () => set({ playing: false }), seek: at => set({ at }), tune() {}, repeat: loop => set({ loop }), close() { window.t.closed = true; } };
       } } : undefined;
       function Harness() {

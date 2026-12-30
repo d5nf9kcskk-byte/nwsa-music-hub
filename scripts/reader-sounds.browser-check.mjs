@@ -130,6 +130,9 @@ const keys = async () => {
   check(await g.ev(`t.listTakes && !document.querySelector('[data-tool=sounds]:not([data-closing])')`) && await g.ev(`document.activeElement !== document.body`), 'Escape shuts it, and the keys are on the reader or its button');
   await g.tap('Recordings'); await g.tap('Play Watch the bowings');
   check(await g.until(`document.querySelector('.dir-reader-bar [aria-label=Pause]') && document.querySelector('.dir-reader-time > span:last-child').textContent === '03:20'`) && await g.ev(`!${HAS('Speed and pitch')}`), 'a video drives the same bar, with no pitch offered');
+  await g.ev('t.tellVideo({ closed: true })');
+  check(await g.until(`!document.querySelector('.dir-reader-time')`) && await g.ev('!t.closed'), 'the video\'s own close button takes the bar\'s timeline away');
+  await g.tap('Play Watch the bowings'); await g.until(HAS('Pause Watch'));
   await g.tap('Play Largo');
   check(await g.until(HAS('Pause Largo')) && await g.ev('t.closed'), 'one sound at a time: a recording shuts the video');
   await g.tap('Speed and pitch');
@@ -158,6 +161,10 @@ const looks = async () => {
     await g.shot(`list-${w}x${h}${more ? '-dark' : ''}`);
     await g.done();
   }
+  const n = await open('video&notnow');
+  await n.until(HAS('Play Watch')); await n.tap('Play Watch');
+  check(await n.until(`!document.querySelector('.dir-reader-time') && !document.querySelector('[role=alert]')`), 'not now to YouTube: no bar, and nothing said');
+  await n.done();
   const g = await open('piece=&locked');
   await g.until(`document.querySelector('.dir-reader-sounds details')`);
   check(await g.ev(`document.body.innerText.includes('no music on it') && !${HAS('Add recordings')}`), 'a TACET page in a read-only reader: no list of its own, nothing to add, the others still reached');
