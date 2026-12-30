@@ -8,7 +8,8 @@ import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { audioPath } from '../../shared/libraryAudio';
+import { audioPath, type Recording } from '../../shared/libraryAudio';
+import { watchRecordings } from './audioStore';
 import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import type { ScoreDoor } from './StudyView';
@@ -109,7 +110,12 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
   const shown = useMemo(() => searchLibrary(ready, query), [ready, query]);
-  const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0);
+  // Recordings with any piece share the space (#reader-recordings). The standalone reader has none.
+  // null: not known. Not listened to while the reader is open: every answer would draw it again (#reader-still).
+  const [known, setKnown] = useState<Recording[] | null>(null);
+  const recs = known ?? [], away = !!reading;
+  useEffect(() => (__ORG_STANDALONE__ || away ? undefined : watchRecordings(owner, r => { if (r) setKnown(r); })), [owner, away]);
+  const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0) + recs.reduce((n, r) => n + r.size, 0);
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
   async function add(picked: File[]) {
@@ -241,7 +247,9 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   }
 
   async function remove(f: LibraryFile) {
-    if (!window.confirm(`Delete “${f.title}”? The file and your marks on it are deleted from every device. This cannot be undone.`)) return;
+    const heard = recs.filter(r => r.piece === `lib/${f.id}`).length + (f.audio ? 1 : 0);
+    const gone = heard || (!known && !__ORG_STANDALONE__) ? `The file, your marks on it and ${!known ? 'any recordings' : heard === 1 ? 'the recording' : `the ${heard} recordings`} you added to it` : 'The file and your marks on it';
+    if (!window.confirm(`Delete “${f.title}”? ${gone} are deleted from every device. This cannot be undone.`)) return;
     setError('');
     try {
       await removeFile(f.id);
@@ -281,7 +289,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         {ready.length === 0
           ? LOCKED ? shelf.length ? 'None of your own PDFs here.' : 'Nothing here.'
             : `${shelf.length ? 'None of your own PDFs here yet. Add them' : 'Nothing here yet. Add your own PDFs'}: they are yours alone, and they are on every device you sign in on.${shelf.length ? ' The orchestra\u2019s parts are below.' : ''}`
-          : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
+          : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}${recs.length ? `, with ${recs.length === 1 ? '1 recording' : `${recs.length} recordings`}` : ''}`}
+        {ready.length === 0 && recs.length > 0 && ` Your recordings use ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}.`}
       </p>
       {__ORG_STANDALONE__ ? null : <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />}
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}

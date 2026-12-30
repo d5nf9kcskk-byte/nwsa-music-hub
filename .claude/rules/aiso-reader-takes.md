@@ -24,14 +24,18 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   player removes one: Delete, or their yes at sign-out.
 - **Sign-out asks, then deletes, in that order** (`takesAtSignOut.ts`, called only by AuthGate's
   `handleSignOut`). Cancel changes nothing. They go only once the session has really ended, so a refused
-  sign-out loses none, and only those the question counted. A session lost by itself never deletes one.
+  sign-out loses none, and only those the question counted. They go at that moment, before the cache is cleared:
+  with another tab open that may never answer. A session lost by itself never deletes one.
 - **One microphone, two tools.** The tuner and the recorder each say `sayMicTaken()` before they open it and
   let go on `onMicTaken`; a take going on then ends and is kept. Only the one that holds it may set the sound
-  back to playback, or the recorder's own setting is lost.
-- **Opening the card opens no microphone.** The list comes first; Record asks. The card stays mounted, hidden,
-  while a take is being made or is not yet put away (`onRecording`), whatever tool opens or shuts over it.
-  A take belongs to the piece it was begun on, wherever the page has turned.
-- **Keyed by account and piece.** Every read takes the `uid`; there is no "all takes".
+  back to playback, or the recorder's own setting is lost. Between two requests of the recorder's, only the newest may.
+- **`RecorderCard` records, and lists nothing.** The takes are rows in the reader's one list of recordings
+  (`ReaderSounds.tsx`, `aiso-reader-sound.md`) and play in its one bar (`PlayerBar`). Never a second list or bar.
+- **Only a Record button opens the card**, since opening it asks for the microphone. Once a recording was begun it
+  stays, whatever tool opens or shuts over it, until Close, Save or Delete (`onBegun`, `onClose`): how it ended is
+  said there and nowhere else. A take, and a Redo of it, belong to the piece it was begun on.
+- **Keyed by the address signed in with, and the piece** (`takesOwner`; `takesOf()` in the browser). Never the
+  account's id: a new password, or tying Google, makes a new account, and every take would be lost. There is no "all takes".
 - **Written every two seconds**, sound and row in ONE strict transaction, so a crash, a
   call or a flat battery costs about two seconds. Never hold a take in memory to write at the
   end. Writes go in order, one at a time, and are tried again: a full device ends the take at

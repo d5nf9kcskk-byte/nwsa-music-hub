@@ -1,19 +1,18 @@
 # A player's own takes in the reader
 
 Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. Stage 2, the same
-day: the Record card (the list, naming, sharing, deleting) and sign-out. The reader has no button
-that opens it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
+day: naming, sharing, deleting, sign-out, and the takes in the reader's one list of recordings. The
+reader has no button that opens it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
 
 ## The parts
 
 | File (in `src/director/member/`) | What it does |
 | --- | --- |
-| `takeStore.ts` | Takes on this device, by account and piece |
+| `takeStore.ts` | Takes on this device, by the address signed in with and by piece |
 | `recorder.ts` | The microphone, the count, the recording, and every way it can end |
 | `takePlayer.ts`, `useTakePlayer.ts` | Playing at another speed and another pitch |
-| `TakesCard.tsx` | The Record card: the piece's takes, and the recorder. `ReaderTools` shows it as the tool `takes` |
-| `TakeRows.tsx`, `TakeBar.tsx` | The list with its name, share and delete; play, place, speed and pitch |
-| `RecorderCard.tsx`, `PitchCard.tsx` | Recording one take; the speed and pitch sliders |
+| `RecorderCard.tsx`, `PitchCard.tsx` | Recording one take and naming it; the speed and pitch sliders. `ReaderTools` shows it as the tool `takes` |
+| `ReaderSounds.tsx`, `PlayerBar.tsx` | Not of this feature: the list of recordings and the player bar, which hold the takes too |
 | `takesAtSignOut.ts` | The question at sign-out, and the deleting after it |
 
 ## Which pitch library
@@ -50,12 +49,17 @@ Speed with no pitch change does not use it: the browser's own is good and costs 
   about a minute, by hand. It kills the browser in the middle of a take, hides the app,
   takes the microphone away, fills the disk, signs in as somebody else, and measures the
   pitch that comes out.
-- `scripts/reader-takes-harness.html`: the Record card in the reader's tools box, on the AISO
-  fixtures server, at `/scripts/reader-takes-harness.html?tools` (`?open` for the recorder alone).
+- `scripts/reader-takes-harness.html`: Record in the player bar, the recorder and the list, on the AISO
+  fixtures server, at `/scripts/reader-takes-harness.html?tools` (`?open` for the recorder alone, `?hum`
+  for a made-up microphone where the browser has none).
 
 In the iPad simulator (iOS 27.2, Safari, a made-up microphone) the test page recorded,
 played at every speed and pitch, recorded again after listening, kept the take when the app
 was left, and kept 8 seconds of it when Safari was closed in the middle.
+
+In the iPhone simulator (iOS 27.2, Safari, `?hum`) an earlier drawing of the card recorded, kept a
+take over a reload, renamed it above the keyboard and opened the share sheet. The card as it is now
+was seen in Chrome only.
 
 ## The iPad test (five minutes)
 

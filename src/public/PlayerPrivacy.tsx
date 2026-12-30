@@ -47,7 +47,7 @@ export default function PlayerPrivacy() {
               <li>The pictures you put on your parts: a piece of a page you cut out as a snippet, or a photo from your camera or photo library. Each is made smaller on your phone or tablet first, then stored with your marks, and saved on your phone so it opens with no signal. Signing out deletes it from the phone. Add only a picture you may keep a copy of.</li>
               <li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make. Add only music you may keep a copy of. A piece you open is saved on your phone like a part, and signing out deletes it from the phone.</li>
               <li>If you lead page turns on a part: your name, the page you are on and when you turned to it. It is deleted when you stop leading or close the part. One left behind, by a phone that closed without a word, is offered to nobody after two hours and is deleted by a cleanup after a concert.</li>
-              <li>A recording you attach to a piece of your own library: the audio file as you added it. Add only a recording you may keep a copy of. It is saved on your phone like the piece, and signing out deletes it from the phone.</li>
+              <li>The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone.</li>
               <li>Recordings you make in the reader are kept only on this device. Nobody else can play one unless you share it. Signing out deletes them, after a warning. Please record only your own playing.</li>
               <li>The tuner listens through your microphone only while it is open. The sound is not recorded and never leaves your phone or tablet.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a new announcement, or a same-day change to one of your calls, can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
@@ -66,7 +66,7 @@ export default function PlayerPrivacy() {
               <li>If you lead page turns on a part, the other players who have been given that part, and the office staff who can open it, can see your name, the page you are on and when you turned to it. Nobody sees who follows. On a piece of your own library, only you see it.</li>
               <li>Your library is shown only to you. The office's screens do not show it. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them.</li>
               <li>The pictures you put on your parts are shown only to you, like your marks. They are never sent to your section. If you send a piece of your own library with your marks, the pictures on those marks go with it, as the other player's own copy.</li>
-              <li>A recording you attach to a piece can be played only by you. The office's screens do not show it, and it is never sent along when you send the piece to another player.</li>
+              <li>Only you can play your recordings or see their names. The office's screens do not show them, and they are never sent along when you send a piece to another player.</li>
             </ul>
 
             <h2 className="pub-section-title">How long we keep it</h2>
@@ -76,7 +76,7 @@ export default function PlayerPrivacy() {
               <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>Your marks on your parts stay while you are on the roster. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted. The pictures you put on your parts go with them. Until then a picture stays stored, even one you erased or one on a piece you deleted. Marks you sent to your section stay with the part.</li>
               <li>Your library stays while you are on the roster. A piece you delete is deleted at once, with your marks on it. After your roster record is deleted, what is left of your library is kept for up to 400 days from the last change you made to it, and then deleted.</li>
-              <li>A recording is deleted at once when you take it off the piece or delete the piece. Otherwise it is kept and deleted with your library.</li>
+              <li>A recording is deleted at once when you delete it, or when you delete the piece of your own library it is with. Otherwise it is kept and deleted with your library.</li>
               <li>The rest stays while you are on the roster.</li>
             </ul>
 

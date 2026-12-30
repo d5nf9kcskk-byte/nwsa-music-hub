@@ -3,6 +3,10 @@ paths:
   - "src/shared/libraryAudio.ts"
   - "src/director/member/audioStore.ts"
   - "src/director/member/ReaderAudio.tsx"
+  - "src/director/member/ReaderSounds.tsx"
+  - "src/director/member/PlayerBar.tsx"
+  - "src/director/member/soundRows.ts"
+  - "src/director/member/readerSounds.css"
   - "functions/src/memberLibrary.ts"
   - "scripts/library-audio.emulator-check.mjs"
   - "scripts/aiso-after-concert.mjs"
@@ -12,7 +16,7 @@ paths:
 # Recordings with any piece (#reader-recordings, personnel orgs)
 
 Spec: `docs/reader-longtail.md`, "Recordings with any piece". The data, the
-server and the rules; no screen yet.
+server, the rules, and the list and player bar (no button in the reader yet).
 
 - **A recording belongs to a piece, never to a file.** `pieceKeyOf(path)` in
   `src/shared/libraryAudio.ts` is the one answer. Never key one by a part's
@@ -51,3 +55,18 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 `aiso-after-concert.mjs --selfcheck`; proved in
 `scripts/library-audio.emulator-check.mjs` and
 `scripts/reader-addon.emulator-check.mjs`.
+- **One player bar, one sound** (#reader-player-bar). `PlayerBar` drives any
+  `Player` (`takePlayer.ts`): a recording, a take, a YouTube window. A new kind
+  of sound gives it a `Player`; never a second bar or a second play row.
+  Every Play goes through `sayPlaying()`.
+- **`ReaderSounds` holds all of it**: what is loaded, the clock, the timeline, the
+  upload. The reader holds one word (`show`) and gives a place in the foot
+  (`bar`). `viewKept` lets a new time through once a second.
+- **Every recording can be found and deleted from any page**, "On your other
+  pieces" included, or a person whose space is full is stuck.
+- **Rows wait for both answers** (the Hub and the device; 1.5 s at most, since takes
+  play with no internet): a list that grew by a row under a finger played the wrong one.
+- **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
+  `null`, or a person offline is told they have no recordings.
+- **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
+  works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.

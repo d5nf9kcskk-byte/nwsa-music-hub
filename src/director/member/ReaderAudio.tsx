@@ -3,6 +3,7 @@ import { AUDIO_SPEEDS, type PieceAudio } from '../../shared/libraryAudio';
 import { mb } from '../../shared/library';
 import { attachAudio, fetchAudio, removeAudio, watchAudio } from './audioStore';
 import { LibraryRefused } from './libraryStore';
+import { sayPlaying } from './practice';
 
 /**
  * Audio with a piece (#reader-longtail, docs/reader-longtail.md): one audio
@@ -50,7 +51,7 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
   const rate = (n: number) => { setSpeed(n); if (player.current) player.current.playbackRate = n; };
   const playing = () => {
     // An iPhone with its ring switch off plays nothing from a page that has not said it is playing music.
-    try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback'; } catch { /* older Safari */ }
+    sayPlaying();
     try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title }); } catch { /* no lock-screen title */ }
   };
   const add = async (file: File | undefined) => {

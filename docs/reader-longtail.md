@@ -25,7 +25,7 @@ mode stops the metronome, the tuner and automatic turns.
 | Synced page turns | Firestore | one small doc while a player leads |
 | Erased marks | the marks already kept | nothing new |
 | Audio with a piece | the player's own library | one audio file a piece |
-| Recordings with any piece (no screen yet) | the player's own list | as many as they like, inside the library's quota |
+| Recordings with any piece (the screen is built, its button in the reader is not) | the player's own list | as many as they like, inside the library's quota |
 
 ### Metronome
 
@@ -232,9 +232,9 @@ of this decision that stands. See `docs/reader-takes.md`.
 
 ### Recordings with any piece (#reader-recordings)
 
-The data, the server and the rules are built; the reader has no screen for
-them yet, so nothing a player sees has changed. "Audio with a piece" above
-stays as it is: the standalone reader and the reader's Recording box use it.
+The data, the server, the rules and the screen are built. The reader has no
+button for the screen yet. "Audio with a piece" above stays as it is: the
+standalone reader and the reader's Recording box use it.
 
 One private list a person. A row names its **piece**, never its file, so the
 concert's book, a single part, the score and Repertoire all find the same
@@ -281,9 +281,31 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
   `addRecording`, `addVideo`, `fetchRecording`, `renameRecording`,
   `deleteRecording`). A copy is kept on the device under
   `members/recordings/` in the parts' store and goes at sign-out.
-- Before players get a screen for it, the privacy page needs new sentences,
-  the library screen's "used" figure must count recordings, and its question
-  before a piece is deleted must say that the recordings go too.
+- The privacy page says what is kept, who can play it and how long. The library
+  screen's "used" figure counts recordings, and its question before a piece is
+  deleted says how many recordings go too.
+
+**The list and the player bar** (#reader-recordings-list,
+#reader-player-bar; `member/ReaderSounds.tsx`, `member/PlayerBar.tsx`,
+`member/soundRows.ts`), after Newzik's:
+
+- The list shows this piece's recordings, YouTube videos and the player's own
+  takes on this device, newest first. A tap on a row plays it and a second tap
+  pauses. The three dots open Rename, Delete (which asks first) and, for a take,
+  Share. + adds MP3, M4A or WAV files, several at once, one after another. A file
+  that is refused is named, and the others go on.
+- "On your other pieces" holds the rest, so a person whose space is full can
+  find and delete all of them from any page. A TACET page has only that.
+- The bar is in the reader's foot: speed and pitch, the time so far, a timeline
+  to drag, the whole length, play, repeat. The timeline moves the sound once,
+  when it is let go. It drives anything with the `Player` shape in
+  `takePlayer.ts`, so a YouTube window can use it too.
+- One sound at a time. It plays on with the list shut, while marking and over
+  page turns, and stops when the reader closes or concert mode begins.
+- Rows wait for the Hub and the device both (1.5 seconds at most), so no row
+  moves under a finger.
+- To see it without the reader: `scripts/reader-sounds-harness.html` on the
+  AISO fixtures server. Check: `scripts/reader-sounds.browser-check.mjs`.
 
 **Order for landing it:** merge; deploy the AISO functions; let the rules
 deploy; only then publish a site that can upload. Proof:

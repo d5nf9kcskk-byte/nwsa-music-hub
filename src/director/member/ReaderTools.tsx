@@ -5,7 +5,7 @@ import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
 import { onMicTaken, sayMicTaken } from './recorder';
-import { auth } from '../firebaseAuth';
+import { takesOf } from './audioStore';
 import './readerTools.css';
 
 /**
@@ -512,7 +512,7 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
 }
 
 /** The player's own takes (#reader-takes). Not in the standalone reader: folded out of its build. */
-const TakesCard = __ORG_STANDALONE__ ? null : lazy(() => import('./TakesCard'));
+const RecorderCard = __ORG_STANDALONE__ ? null : lazy(() => import('./RecorderCard'));
 
 /** Automatic turns: the engine is the reader's own (it turns the page); this is its box. */
 export interface AutoTurns { pace: number; on: boolean; setPace: (n: number) => void; start: () => void; stop: () => void }
@@ -544,8 +544,8 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
-  /** The piece on the page (`pieceKeyOf` of its file; '' for a TACET page), for the player's own takes of it. */
-  takes?: { piece: string };
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one. */
+  takes?: { piece: string; onSaved?: () => void };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the foot shows it). */
@@ -616,7 +616,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
     onClick: (e: ReactMouseEvent) => { if (e.detail > 0) calm(); },
     onChange: () => { if (byTouch.current) calm(true); },
   } : {};
-  const shutIt = () => { if (tool === 'takes') setTaking(false); onClose(); };
+  const shutIt = () => { if (tool === 'takes') { setTaking(false); setLast('takes'); } onClose(); };
   const close = <button type="button" className="dir-reader-pill" onClick={shutIt} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`}>Close</button>;
   return (
     <Lamp.Provider value={lamp}>
@@ -635,8 +635,8 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
           {tool === 'auto' && <Auto auto={auto} />}
           {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
           {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
-          {!concert && takes && TakesCard && (tool === 'takes' || taking) && <Suspense fallback={null}>
-            <TakesCard uid={auth ? auth.currentUser?.uid ?? '' : 'fixtures'} piece={takes.piece} shown={tool === 'takes'} onRecording={setTaking} />
+          {!concert && takes && RecorderCard && (tool === 'takes' || taking) && <Suspense fallback={null}>
+            <RecorderCard uid={takesOf()} piece={takes.piece} shown={tool === 'takes'} onBegun={() => setTaking(true)} onClose={shutIt} onSaved={takes.onSaved} />
           </Suspense>}
           {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
         </div>

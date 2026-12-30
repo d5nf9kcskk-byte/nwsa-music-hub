@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The recordings list and the player bar on their own (#reader-recordings-list), over a made-up reader.
+     Never built or shipped: the AISO fixtures server only, at /scripts/reader-sounds-harness.html
+     ?piece=part/2 another piece, ?piece= a TACET page, ?locked read-only, ?video a made-up YouTube window, ?theme=dark -->
+<html lang="en" data-pub-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Recordings harness</title>
+  </head>
+  <body style="margin: 0">
+    <div id="root"></div>
+    <script type="module">
+      import '/src/base.css';
+      import '/src/director/director.css';
+      import '/src/director/member/memberScale.css';
+      import '/src/director/member/member.css';
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import * as audio from '/src/director/member/audioStore.ts';
+      import * as takes from '/src/director/member/takeStore.ts';
+      import ReaderSounds from '/src/director/member/ReaderSounds.tsx';
+      const q = new URLSearchParams(location.search);
+      /** A quiet tone as a WAV file: `s` seconds of it. */
+      const tone = (s, hz = 220) => {
+        const rate = 8000, n = s * rate, b = new DataView(new ArrayBuffer(44 + n)), w = (at, t) => [...t].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+        w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+        b.setUint32(24, rate, true); b.setUint32(28, rate, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true);
+        for (let i = 0; i < n; i++) b.setUint8(44 + i, 128 + 20 * Math.sin((2 * Math.PI * hz * i) / rate));
+        return new File([b], 'tone.wav', { type: 'audio/wav' });
+      };
+      window.t = { ...audio, ...takes, tone, draws: 0 };
+      const uid = 'fixture';
+      if (!q.has('empty')) {
+        for (const [piece, title, name, s] of [['part/1', 'Symphony No. 9', 'Largo, slow tempo', 75], ['part/1', 'Symphony No. 9', 'A recording with a long name that has to go on to a second line on any phone', 12], ['part/2', 'Danzón No. 2', 'Danzón, whole piece', 30]])
+          await audio.addRecording('o', { piece, title, name }, tone(s), () => {});
+        await audio.addVideo({ piece: 'part/1', title: 'Symphony No. 9', name: 'Watch the bowings', video: 'aaaaaaaaaaa' });
+        await takes.clearTakes(uid);
+        const sound = await tone(8, 330).arrayBuffer();
+        await takes.putSound({ uid, piece: 'part/1', at: Date.now() - 86400000, type: 'audio/wav', offsetMs: 3000, ms: 8000 }, 0, sound);
+      }
+      const video = q.has('video') ? { search: () => alert('search'), open: async (id, tell) => {
+        if (q.has('notnow')) return null;
+        let v = { playing: false, at: 0, from: 0, to: 200, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: 'sound' };
+        const set = window.t.tellVideo = x => tell(v = { ...v, ...x });
+        return { play: () => set({ playing: true }), pause: () => set({ playing: false }), seek: at => set({ at }), tune() {}, repeat: loop => set({ loop }), close() { window.t.closed = true; } };
+      } } : undefined;
+      function Harness() {
+        window.t.draws++;
+        const [show, setShow] = useState(q.get('show') ?? 'list');
+        const [slot, setSlot] = useState(null);
+        const [on, setOn] = useState(true);
+        const [piece, setPiece] = useState(q.get('piece') ?? 'part/1');
+        window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece;
+        return h('div', { className: 'dir-app dir-member dir-part-reader', tabIndex: -1, 'data-dir-theme': q.get('theme') ?? 'light' },
+          h('header', { className: 'dir-part-reader-head', style: { minHeight: 48, padding: '2px 8px', display: 'flex', alignItems: 'center' } }, h('b', null, 'A made-up reader')),
+          on && h(ReaderSounds, { show, onShow: setShow, bar: slot, owner: 'o', piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
+          h('div', { style: { flex: 1 } }),
+          h('div', { className: 'dir-part-reader-foot', style: { marginTop: 'auto' } },
+            h('button', { type: 'button', className: 'dir-part-reader-icon', id: 'door', 'aria-label': 'Recordings', 'aria-expanded': show === 'list', onClick: () => setShow(show === 'list' ? '' : 'list') }, '♫'),
+            h('span', { ref: setSlot, className: 'dir-part-reader-foot-sound' })));
+      }
+      createRoot(document.getElementById('root')).render(h(Harness));
+    </script>
+  </body>
+</html>

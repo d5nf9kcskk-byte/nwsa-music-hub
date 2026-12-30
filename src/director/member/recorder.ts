@@ -57,31 +57,38 @@ const audioSession = () => (navigator as { audioSession?: Session }).audioSessio
 /** An iPhone gives a silent microphone to a page that says it only plays; and plays through the earpiece one that says it records. */
 export const soundFor = (type: 'playback' | 'play-and-record') => { try { const s = audioSession(); if (s) s.type = type; } catch { /* older Safari */ } };
 
-export const closeMic = (stream: MediaStream | null | undefined) => { for (const t of stream?.getTracks() ?? []) t.stop(); if (mine) soundFor('playback'); };
+/** Lets it go. The sound settings go back to playing only for the newest one: a late goodbye to an older one would silence the recording now being made. */
+export const closeMic = (stream: MediaStream) => { for (const t of stream.getTracks()) t.stop(); if (asked.get(stream) === mine) soundFor('playback'); };
 
 /** One microphone, one user: whoever opens it says so first, and the other (the tuner, a recording) lets go at once, before the
  *  sound settings change under it. Told in the same breath, so no order of closing and opening can go wrong. */
 const TAKEN = 'hub:mic-taken';
-/** Is it the recorder's? Only then may it put the sound settings back. */
-let mine = false;
-export const sayMicTaken = () => { mine = false; dispatchEvent(new Event(TAKEN)); };
+/** Which of the recorder's requests has it; 0: the tuner, or nobody. Only that one may put the sound settings back. */
+let mine = 0, asks = 0;
+const asked = new WeakMap<MediaStream, number>();
+export const sayMicTaken = () => { mine = 0; dispatchEvent(new Event(TAKEN)); };
 export const onMicTaken = (letGo: () => void) => { addEventListener(TAKEN, letGo); return () => removeEventListener(TAKEN, letGo); };
 
 /** The newest recording's end: sign-out waits for it, so a take still being written is counted, and deleted with the rest. */
 let last: Promise<unknown> = Promise.resolve();
 export const allWritten = () => last;
 
-export type MicTrouble = 'refused' | 'none';
+/** `taken`: the tuner, or a newer request, took it while this one waited. */
+export type MicTrouble = 'refused' | 'none' | 'taken';
 /** The microphone with the device's own clean-up off: it bends held notes and swallows quiet ones. */
 export async function openMic(): Promise<MediaStream | MicTrouble> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return 'none';
   sayMicTaken();
-  mine = true;
+  const me = mine = ++asks;
   soundFor('play-and-record');
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    asked.set(got, me);
+    if (mine === me) return got;
+    closeMic(got);
+    return 'taken';
   } catch (e) {
-    closeMic(null);
+    if (mine === me) soundFor('playback');
     return (e as { name?: string } | null)?.name === 'NotAllowedError' ? 'refused' : 'none';
   }
 }
@@ -126,7 +133,6 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 128_000 });
   const take: Take = { uid: to.uid, piece: to.piece, at: Date.now(), type: '', offsetMs: 0, ms: 0 };
   takeKey(take);
-  mine = true;
   rec.start(EVERY_MS);
 
   let pieces = 0, opening = new Blob(), quiet: Promise<boolean> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';

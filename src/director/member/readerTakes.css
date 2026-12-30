@@ -1,7 +1,7 @@
 /* A player's own takes (#reader-takes): the recorder and the speed and pitch
    card, in the box the reader's tools use (readerTools.css). Nothing moves. */
-.dir-reader-rec, .dir-reader-pitch, .dir-reader-takes-card, .dir-reader-takes { --rd-rec: #c62828; }
-[data-pub-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch, .dir-reader-takes-card, .dir-reader-takes), [data-dir-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch, .dir-reader-takes-card, .dir-reader-takes) { --rd-rec: #ff8a80; }
+.dir-reader-rec, .dir-reader-pitch { --rd-rec: #c62828; }
+[data-pub-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch), [data-dir-theme="dark"] :is(.dir-reader-rec, .dir-reader-pitch) { --rd-rec: #ff8a80; }
 .dir-reader-rec-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
 .dir-reader-rec-now > .dir-reader-tool-big { text-align: left; color: var(--rd-rec); }
 .dir-reader-rec-now > .dir-reader-tool-big[data-count] { flex: 1; text-align: center; font-size: 64px; }
@@ -11,10 +11,6 @@
 .dir-reader-rec-go[data-on] > i { width: 28px; height: 28px; border-radius: 6px; }
 .dir-reader-rec-go:disabled { opacity: 0.4; cursor: default; }
 .dir-reader-rec-now > .dir-reader-tool-go { min-width: 132px; min-height: 48px; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
-.dir-reader-rec-play { display: flex; align-items: center; gap: 8px; }
-.dir-reader-rec-play > button { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--dir-border); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
-.dir-reader-rec-play > .dir-reader-slider { flex: 1; min-width: 0; }
-.dir-reader-rec-play > span { flex: none; font-size: var(--m-13, 13px); font-variant-numeric: tabular-nums; }
 .dir-reader-rec-rows { display: grid; }
 .dir-reader-rec-rows > button { min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border: 0; border-top: 1px solid var(--dir-border); background: none; color: var(--rd-accent); font: inherit; font-size: var(--m-16, 16px); font-weight: 700; text-align: left; cursor: pointer; }
 .dir-reader-rec-rows > .dir-reader-rec-drop { color: var(--rd-rec); }
@@ -28,21 +24,7 @@
 .dir-reader-pitch-line > button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dir-border); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .dir-reader-pitch-line > button:disabled { opacity: 0.35; cursor: default; }
 .dir-reader-rec-name { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 16px; }
-.dir-reader-rec-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--rd-rec); }
-.dir-reader-rec-tune > summary { min-height: 44px; display: flex; align-items: center; color: var(--rd-accent); font-weight: 700; cursor: pointer; }
-.dir-reader-rec-tune > summary::before { content: '▸'; width: 1.2em; }
-.dir-reader-rec-tune[open] > summary::before { content: '▾'; }
-/* The takes: one line each. The card scrolls, not the list in it. */
-.dir-reader-takes { display: grid; gap: 6px; outline: none; }
-.dir-reader-takes > p:empty { display: none; }
-.dir-reader-takes > ul { list-style: none; margin: 0; padding: 0; }
-.dir-reader-takes li { display: flex; align-items: center; gap: 2px; min-height: 56px; border-top: 1px solid var(--dir-border); }
-.dir-reader-takes li > span { flex: 1; min-width: 0; padding: 4px 6px; font-weight: 700; overflow-wrap: anywhere; }
-.dir-reader-takes li[data-open] > span { color: var(--rd-accent); }
-.dir-reader-takes li small { display: block; font-size: var(--m-13, 13px); font-weight: 400; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
-.dir-reader-takes li > button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--rd-accent); cursor: pointer; }
-.dir-reader-takes li > button:first-child { border: 1px solid var(--dir-border); }
-.dir-reader-takes li > .dir-reader-rec-drop { color: var(--rd-rec); }
-.dir-reader-takes-card[hidden] { display: none; }
 /* The card cuts off what is drawn outside it at the sides. */
 .dir-reader-rec-name:focus-visible { outline-offset: -2px; }
+.dir-reader-rec { outline: none; }
+.dir-reader-rec[hidden] { display: none; }

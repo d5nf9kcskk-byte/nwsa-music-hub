@@ -11,7 +11,7 @@
  * written as they are made, so a crash or a dead battery keeps what was played
  * until then. The row is written WITH every piece, in one transaction: no row
  * without sound, and its length is always what is really kept. Every key
- * starts with the signed-in account, and every read asks for one account's
+ * starts with whose it is (`takesOwner`), and every read asks for one person's
  * range only, so another player on the same device never sees them.
  * Pinned by takes.selfcheck.ts and scripts/reader-takes.browser-check.mjs.
  */
@@ -19,8 +19,11 @@ export const TAKES_DB = 'hub-member-takes';
 const ROWS = 'takes';
 const SOUND = 'sound';
 
+/** Whose takes: the address they sign in with. Never the account's id: a new password, or tying Google, makes a new account, and their takes would be lost to them. */
+export const takesOwner = (who: { email?: string | null } | null | undefined): string => who?.email?.trim().toLowerCase() ?? '';
+
 export interface Take {
-  /** The signed-in account's id. */
+  /** `takesOwner`. */
   uid: string;
   /** Which piece it was played from: the reader's piece key. */
   piece: string;
