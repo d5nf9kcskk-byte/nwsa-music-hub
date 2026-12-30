@@ -24,6 +24,7 @@ metronome, the tuner and automatic turns.
 | Synced page turns | Firestore | one small doc while a player leads |
 | Erased marks | the marks already kept | nothing new |
 | Audio with a piece | the player's own library | one audio file a piece |
+| Recordings with any piece (no screen yet) | the player's own list | as many as they like, inside the library's quota |
 
 ### Metronome
 
@@ -191,6 +192,60 @@ a rehearsal holds every other musician's playing and talk, and would put it
 on the Hub's servers without their knowledge. That is new privacy exposure
 for people who did not choose it. A player who has a recording they may
 keep can attach the file.
+
+### Recordings with any piece (#reader-recordings)
+
+The data, the server and the rules are built; the reader has no screen for
+them yet, so nothing a player sees has changed. "Audio with a piece" above
+stays as it is: the standalone reader and the reader's Recording box use it.
+
+One private list a person. A row names its **piece**, never its file, so the
+concert's book, a single part, the score and Repertoire all find the same
+rows, and a replaced part keeps them.
+
+```
+library/{owner}/recordings/{id}      { piece, title, kind, name, video?, state, size, type?, at }
+members/recordings/{owner}/{id}      the sound of a file or a take; a YouTube row has none
+```
+
+- `piece` is `pieceKeyOf(path)` in `src/shared/libraryAudio.ts`:
+  `part/<repertoire card id>` for a posted part or score, `lib/<file id>` for
+  a piece of one's own library, and '' for a TACET page, which takes none.
+- `kind` is `file`, `take` or `youtube`. `name` is what the person typed or
+  confirmed. A title YouTube gives is never stored; the row holds the video's
+  id. `title` is the piece's own, for the list of recordings on other pieces.
+- `memberLibrary` has three ops. `recBegin` counts the quota in one
+  transaction over pieces, their audio and recordings, and writes a pending
+  row, which is the upload's ticket (a YouTube row is ready at once).
+  `recCommit` looks at the uploaded bytes as `audioCommit` does. `recDelete`
+  takes the row and the sound at once. An id is never used twice, so the id
+  is the ticket's name.
+- Limits: 25 MB a file, 500 recordings a person, and the library's 500 MB
+  for everything together.
+- The owner reads their rows and may change `name`, nothing else. Nobody
+  else reads them, the Owner included. Sound: the owner gets, nobody lists,
+  changes or deletes, and a create lands only on its own pending row.
+- Deleting a piece of one's own library deletes the recordings kept with it.
+  A sent piece never carries any. A repertoire card made again is a new
+  piece, and starts with none.
+- Someone who is both staff and a player has two lists, as they have two
+  libraries.
+- Read-only add-on state: they play and can be deleted; none is added or
+  renamed. Off: no rule.
+- The sweep keeps what a row names and takes sound that no row names. The
+  sound has a folder of its own, so a sweep from before this change (an old
+  functions bundle, or a rollback) never looks at it.
+- The after-concert cleanup deletes them with the rest of the library.
+- The client half is in `member/audioStore.ts` (`watchRecordings`,
+  `addRecording`, `addVideo`, `fetchRecording`, `renameRecording`,
+  `deleteRecording`). A copy is kept on the device under
+  `members/recordings/` in the parts' store and goes at sign-out.
+- Before players get a screen for it, the privacy page needs new sentences,
+  and the library screen's "used" figure must count recordings.
+
+**Order for landing it:** merge; deploy the AISO functions; let the rules
+deploy; only then publish a site that can upload. Proof:
+`scripts/library-audio.emulator-check.mjs`.
 
 ## Looked at again, and not built
 

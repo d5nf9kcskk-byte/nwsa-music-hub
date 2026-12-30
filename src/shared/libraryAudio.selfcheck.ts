@@ -5,7 +5,7 @@
  *   node --experimental-strip-types src/shared/libraryAudio.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { AUDIO_TYPES, audioKind, audioOf, audioPath } from './libraryAudio.ts';
+import { AUDIO_TYPES, MAX_RECORDING_NAME, audioKind, audioOf, audioPath, cleanRecording, nameFromFile, pieceKeyOf, recordingOf, recordingPath } from './libraryAudio.ts';
 
 let failed = 0;
 const check = (ok: boolean, label: string) => { if (!ok) { failed++; console.error(`✗ ${label}`); } };
@@ -32,13 +32,43 @@ check(audioOf({ state: 'gone', size: 5, type: 'audio/wav', at: 1 }) === null, 'a
 }
 check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path');
 
+// ── Recordings with any piece (#reader-recordings) ──
+{
+  const P = 'members/parts/pc7/';
+  check(['Flute 1.pdf', 'Piccolo.pdf', 'Score.pdf', 'Flute 1 (rev).pdf'].every(f => pieceKeyOf(P + f) === 'part/pc7'), 'every part of a piece, its score and a replaced copy: one key');
+  check(pieceKeyOf('members/parts/pc8/Flute 1.pdf') === 'part/pc8', 'another piece, another key');
+  check(pieceKeyOf(`members/library/p1/${'a'.repeat(20)}`) === `lib/${'a'.repeat(20)}` && pieceKeyOf(`members/library/staff:u/${'a'.repeat(20)}`) === `lib/${'a'.repeat(20)}`, 'a piece of one\'s own library: its file');
+  check([undefined, '', 'members/parts/pc7', 'members/markImages/p1/x', 'x/members/parts/pc7/a.pdf', 'members/parts/../a.pdf', 'members/parts/pc7/../x'].every(p => pieceKeyOf(p) === ''), 'a page with no file (TACET), or any other path: no key');
+  const row = { piece: 'part/pc7', title: 'Largo', kind: 'file', name: '  Karajan \n 1962 ' };
+  check(cleanRecording(row)?.name === 'Karajan 1962' && !('video' in cleanRecording({ ...row, video: 'dQw4w9WgXcQ' })!), 'a file row: its name on one line, and no video');
+  check(cleanRecording({ ...row, name: 'x'.repeat(999) })?.name.length === MAX_RECORDING_NAME, 'a long name is cut');
+  check([null, 'x', { ...row, name: ' ' }, { ...row, kind: 'gone' }, { ...row, piece: 'pc7' }, { ...row, piece: 'part/a/b' }, { ...row, piece: 'part/' }, { ...row, kind: 'youtube' }, { ...row, kind: 'youtube', video: 'https://youtu.be/x' }].every(v => cleanRecording(v) === null),
+    'no name, no such kind, no piece, or a YouTube row with no video id: refused');
+  check(cleanRecording({ ...row, kind: 'youtube', video: 'dQw4w9WgXcQ', uid: 'u' })?.video === 'dQw4w9WgXcQ', 'a YouTube row holds the video\'s id');
+  const stored = recordingOf('r1', { ...row, state: 'ready', size: 9, type: 'audio/mp4', at: 3, uid: 'u', exp: 1 });
+  check(stored?.id === 'r1' && stored.size === 9 && stored.type === 'audio/mp4' && !('uid' in stored) && !('exp' in stored), 'a stored row is read as its own fields');
+  check(recordingOf('r1', { state: 'gone', exp: 0 }) === null && recordingOf('r1', { ...row, state: 'gone', type: 'audio/mp4' }) === null && recordingOf('r1', undefined) === null && recordingOf('r1', { ...row, state: 'ready', type: 'text/html' }) === null, 'one being deleted, or not sound, is not shown');
+  check(nameFromFile('03_Largo_live.mp3') === '03 Largo live' && nameFromFile('.mp3') === 'Recording' && nameFromFile('Op. 95') === 'Op. 95', 'a file\'s name is where its row starts');
+  check(recordingPath('p1', 'abc') === 'members/recordings/p1/abc', 'the one path of a recording');
+}
+
 const gate = readFileSync(new URL('../../scripts/gate-rules.mjs', import.meta.url), 'utf8');
 const rules = readFileSync(new URL('../../storage.aiso.rules', import.meta.url), 'utf8');
 for (const [name, text] of [['gate-rules.mjs', gate], ['storage.aiso.rules', rules]] as const) {
   check(text.includes(`request.resource.contentType in [${AUDIO_TYPES.map(t => `'${t}'`).join(', ')}]`), `${name} takes the same three kinds`);
   check(text.includes('match /members/library-audio/{owner}/{file}'), `${name} guards the same path`);
+  check(text.split(`request.resource.contentType in [${AUDIO_TYPES.map(t => `'${t}'`).join(', ')}]`).length === 3 && text.includes('match /members/recordings/{owner}/{file}'), `${name}: a recording is the same three kinds, at its own path`);
 }
-check(!readFileSync(new URL('../../storage.rules', import.meta.url), 'utf8').includes('library-audio'), 'the school\'s rules have no such path');
+check(!/library-audio|members\/recordings/.test(readFileSync(new URL('../../storage.rules', import.meta.url), 'utf8')), 'the school\'s rules have no such path');
+{
+  const server = readFileSync(new URL('../../functions/src/memberLibrary.ts', import.meta.url), 'utf8');
+  // The sweep deletes sound no row names: it must know the rows, and list the objects before it reads them.
+  check(/await sweepAudio\(db, bucket, owner, now\);\s*await sweepRecordings\(db, bucket, owner, now\);/.test(server)
+    && /const \[objects\] = await bucket\.getFiles\(\{ prefix: recordingPath\(owner, ''\) \}\);[\s\S]{0,80}const named = new Set\(\(await recordingsOf\(db, owner\)/.test(server), 'the sweep knows the recordings, objects listed before rows are read');
+  check(/used: \[\.\.\.files\.docs, \.\.\.recordings\.docs\]\.reduce/.test(server) && server.split('await space(tx, db, caller.owner)').length === 4, 'pieces, their audio and recordings are one sum, asked by every step that takes room');
+  // The standalone reader has no recordings, and its own rules know no such path.
+  check(!/recBegin/.test(readFileSync(new URL('../../functions/src/readerIndex.ts', import.meta.url), 'utf8')) && !/recordings\/\{/.test(readFileSync(new URL('../../storage.reader.rules', import.meta.url), 'utf8')), 'the standalone reader keeps the one-recording route alone');
+}
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('libraryAudio selfcheck: ok');

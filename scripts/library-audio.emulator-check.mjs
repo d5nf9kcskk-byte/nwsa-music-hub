@@ -16,7 +16,9 @@
  * a piece, onto a ticket the server wrote after it counted the SAME quota as
  * the pieces; over-size, over-quota, an expired ticket and a file that is
  * not audio all fail and leave the piece as it was. It goes when the piece
- * goes, and never along with a piece that is sent. Project ids must start
+ * goes, and never along with a piece that is sent. Then recordings with any
+ * piece (#reader-recordings): the same questions, as many a piece as wanted,
+ * and what the sweep keeps and takes. Project ids must start
  * with demo-. Everything here is made up.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -28,9 +30,9 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
-import { accept, audioBegin, audioCommit, audioRemove, begin, commit, remove, send } from '../functions/src/memberLibrary.ts';
-import { MAX_FILE_BYTES, PENDING_MS, libraryPath } from '../src/shared/library.ts';
-import { audioPath } from '../src/shared/libraryAudio.ts';
+import { accept, audioBegin, audioCommit, audioRemove, begin, commit, recBegin, recCommit, recDelete, remove, send, sweep, sweepAll } from '../functions/src/memberLibrary.ts';
+import { MAX_FILES, MAX_FILE_BYTES, PENDING_MS, libraryPath } from '../src/shared/library.ts';
+import { audioPath, pieceKeyOf, recordingOf, recordingPath } from '../src/shared/libraryAudio.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-library-audio';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -293,10 +295,160 @@ await expect('nobody lists every member\'s audio', 'deny', () => listAll(at(owne
   status('a chaperone has no library to attach to', await audioBegin(adminDb, bucket, chaperone.me, { fileId: s.fileId, size: 600, type: 'audio/mpeg' }), 404);
 }
 
+// ═══ Recordings with any piece (#reader-recordings) ═══
+const recs = own => adminDb.collection(`library/${own}/recordings`);
+const recDoc = (c, own, id) => doc(c.db, `library/${own}/recordings/${id}`);
+const recRow = async (own, id) => (await recs(own).doc(id).get()).data();
+/** recBegin, the app's upload, recCommit. */
+async function record(c, row, bytes = mp3(), meta = MP3) {
+  const b = await recBegin(adminDb, bucket, c.me, { kind: 'file', title: 'Largo', ...row, size: bytes.length, type: meta.contentType });
+  if (b.status !== 200) throw new Error(`recBegin: ${b.message}`);
+  await uploadBytes(at(c, b.path), bytes, meta);
+  const done = await recCommit(adminDb, bucket, c.me, b.id);
+  if (done.status !== 200) throw new Error(`recCommit: ${done.message}`);
+  return b;
+}
+const LARGO = pieceKeyOf('members/parts/pc7/Flute 1.pdf');
+let kept;
+{
+  const row = { piece: LARGO, title: 'Largo', kind: 'file', name: 'Reference', size: 600, type: 'audio/mpeg' };
+  status('no name: refused', await recBegin(adminDb, bucket, ana.me, { ...row, name: ' ' }), 400);
+  status('no piece: refused', await recBegin(adminDb, bucket, ana.me, { ...row, piece: '' }), 400);
+  status('not audio by kind: refused', await recBegin(adminDb, bucket, ana.me, { ...row, type: 'text/html' }), 415);
+  status('over 25 MB: refused', await recBegin(adminDb, bucket, ana.me, { ...row, size: MAX_FILE_BYTES + 1 }), 413);
+  status('a size that is no number: refused', await recBegin(adminDb, bucket, ana.me, { ...row, size: '600' }), 400);
+  await expect('the member cannot write a row themself', 'deny', () => setDoc(recDoc(ana, 'p1', 'F'.repeat(20)), { ...row, state: 'pending', uid: ana.uid, exp: Date.now() + 60000 }));
+  await expect('...or upload with no row', 'deny', () => uploadBytes(at(ana, recordingPath('p1', 'F'.repeat(20))), mp3(), MP3));
+
+  const b = await recBegin(adminDb, bucket, ana.me, { ...row, uid: 'someone', state: 'ready', quota: 9 });
+  status('the server lets a recording in', b, 200);
+  const R = b.path;
+  const p = await recRow('p1', b.id);
+  say(R === recordingPath('p1', b.id) && p.state === 'pending' && p.uid === ana.uid && p.quota === undefined && p.piece === LARGO, 'its row is a pending ticket, and nothing the caller made up is on it');
+  await expect('a pending row takes no new name', 'deny', () => updateDoc(recDoc(ana, 'p1', b.id), { name: 'Mine' }));
+  for (const [who, c] of others) await expect(`${who} cannot upload onto the member's ticket (recording)`, 'deny', () => uploadBytes(at(c, R), mp3(), MP3));
+  await expect('more bytes than the row says: refused', 'deny', () => uploadBytes(at(ana, R), mp3(601), MP3));
+  await expect('a web page by type: refused (recording)', 'deny', () => uploadBytes(at(ana, R), mp3(), { contentType: 'text/html' }));
+  status('a commit before the upload: not yet', await recCommit(adminDb, bucket, ana.me, b.id), 409);
+  say((await recRow('p1', b.id)).state === 'pending', '...and the row waits');
+  await expect('the member uploads', 'allow', () => uploadBytes(at(ana, R), mp3(), MP3));
+  await expect('nothing is overwritten', 'deny', () => uploadBytes(at(ana, R), mp3(500), MP3));
+  status('another member cannot commit it', await recCommit(adminDb, bucket, ben.me, b.id), 404);
+  status('the server checks it in', await recCommit(adminDb, bucket, ana.me, b.id), 200);
+  status('twice answers the same', await recCommit(adminDb, bucket, ana.me, b.id), 200);
+  const done = await recRow('p1', b.id);
+  say(done.state === 'ready' && done.exp === undefined && done.uid === undefined && recordingOf(b.id, done)?.name === 'Reference', 'ready, with no ticket left on it, and the reader reads it');
+
+  const two = await record(ana, { piece: LARGO, name: 'Slow' }, wav(), WAV);
+  const take = await record(ana, { piece: LARGO, name: 'My take', kind: 'take' }, m4a(), M4A);
+  const video = await recBegin(adminDb, bucket, ana.me, { piece: LARGO, title: 'Largo', kind: 'youtube', name: 'A video', video: 'dQw4w9WgXcQ', size: 9999 });
+  status('a YouTube video', video, 200);
+  say(video.path === undefined && (await recRow('p1', video.id)).size === 0 && (await recRow('p1', video.id)).state === 'ready', '...is ready at once and takes no room');
+  status('a YouTube row with no video: refused', await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'x', video: 'https://evil.test' }), 400);
+  say((await getDocs(collection(ana.db, 'library/p1/recordings'))).size === 4, 'the member lists all four on one piece');
+
+  // Who reaches them.
+  await expect('the member hears their own', 'allow', () => getBytes(at(ana, R)));
+  for (const [who, c] of others) {
+    await expect(`${who} cannot hear it`, 'deny', () => getBytes(at(c, R)));
+    await expect(`${who} cannot list the sound`, 'deny', () => listAll(at(c, 'members/recordings/p1')));
+    await expect(`${who} cannot delete the sound`, 'deny', () => deleteObject(at(c, R)));
+    await expect(`${who} cannot read the row`, 'deny', () => getDoc(recDoc(c, 'p1', b.id)));
+    await expect(`${who} cannot list the rows`, 'deny', () => getDocs(collection(c.db, 'library/p1/recordings')));
+    await expect(`${who} cannot rename it`, 'deny', () => updateDoc(recDoc(c, 'p1', b.id), { name: 'Hello' }));
+    await expect(`${who} cannot delete the row`, 'deny', () => deleteDoc(recDoc(c, 'p1', b.id)));
+  }
+  status('another member\'s delete answers', await recDelete(adminDb, bucket, ben.me, b.id), 200);
+  say(await exists(R) && (await recRow('p1', b.id)).state === 'ready', '...and nothing of the member\'s went');
+  await expect('the member deletes only through the server', 'deny', () => deleteDoc(recDoc(ana, 'p1', b.id)));
+  await expect('...the sound too', 'deny', () => deleteObject(at(ana, R)));
+
+  // A new name, and nothing else.
+  await expect('the member gives it a new name', 'allow', () => updateDoc(recDoc(ana, 'p1', b.id), { name: 'Karajan 1962' }));
+  for (const [what, patch] of [['size', { size: 1 }], ['piece', { piece: 'part/other' }], ['state', { state: 'pending' }], ['a ticket', { name: 'x', uid: ana.uid, exp: 9e12 }], ['an empty name', { name: '' }], ['a long name', { name: 'x'.repeat(201) }], ['a name that is no text', { name: { a: 1 } }]]) {
+    await expect(`...and cannot change it otherwise (${what})`, 'deny', () => updateDoc(recDoc(ana, 'p1', b.id), patch));
+  }
+
+  // Not audio, and too late.
+  const bad = await recBegin(adminDb, bucket, ana.me, row);
+  await uploadBytes(at(ana, bad.path), pdf(), MP3);
+  status('a PDF called an MP3: refused', await recCommit(adminDb, bucket, ana.me, bad.id), 415);
+  say(!(await exists(bad.path)) && !(await recRow('p1', bad.id)), '...its bytes and its row are gone');
+  const late = await recBegin(adminDb, bucket, ana.me, row, Date.now() - PENDING_MS - 1000);
+  await expect('a ticket past its time lets nothing in', 'deny', () => uploadBytes(at(ana, late.path), mp3(), MP3));
+  status('...and is not checked in', await recCommit(adminDb, bucket, ana.me, late.id), 404);
+  say(!(await recRow('p1', late.id)), '...and its row is gone');
+
+  // The sweep: what a row names stays, whatever its age; what none names goes; a delete that died half way is finished.
+  const orphan = recordingPath('p1', 'O'.repeat(20)), alone = recordingPath('nobody', 'O'.repeat(20)), half = recordingPath('p1', 'H'.repeat(20));
+  for (const o of [orphan, alone, half]) await bucket.file(o).save(Buffer.from(mp3()), { contentType: 'audio/mpeg' });
+  await recs('p1').doc('H'.repeat(20)).set({ state: 'gone', exp: 0 });
+  const waiting = await recBegin(adminDb, bucket, ben.me, row);
+  await uploadBytes(at(ben, waiting.path), mp3(), MP3);
+  await sweepAll(adminDb, bucket);
+  say(await exists(R) && await exists(two.path) && await exists(take.path) && (await recs('p1').get()).size === 4, 'the sweep keeps every recording a row names, sound and row');
+  say(await exists(waiting.path), '...and an upload still waiting for its check');
+  say(!(await exists(orphan)) && !(await exists(alone)), '...takes sound no row names, a member\'s or nobody\'s');
+  say(!(await exists(half)) && !(await recRow('p1', 'H'.repeat(20))), '...and finishes a delete that died half way');
+  const year = Date.now() + 400 * 24 * 60 * 60 * 1000;
+  await sweep(adminDb, bucket, 'p1', year);
+  await sweep(adminDb, bucket, 'p2', year);
+  say(await exists(R) && await exists(two.path) && await exists(take.path), 'a year on, a named recording is still there');
+  say(!(await exists(waiting.path)) && !(await recRow('p2', waiting.id)), '...and an upload never checked in is not');
+
+  // Delete: row and sound, that one only.
+  status('the member deletes one', await recDelete(adminDb, bucket, ana.me, two.id), 200);
+  say(!(await exists(two.path)) && !(await recRow('p1', two.id)) && await exists(R) && await exists(take.path), '...its row and its sound are gone, the others stay');
+  await expect('...and its spent ticket lets nothing in', 'deny', () => uploadBytes(at(ana, two.path), wav(), WAV));
+  status('again answers the same', await recDelete(adminDb, bucket, ana.me, two.id), 200);
+  status('a path for an id: refused', await recDelete(adminDb, bucket, ana.me, '../p2/x'), 400);
+
+  // One quota: pieces, their audio and recordings.
+  const used = [...(await adminDb.collection('library/p1/files').get()).docs, ...(await recs('p1').get()).docs].reduce((n, d) => n + (d.get('size') || 0) + (d.get('audio')?.size || 0), 0);
+  await adminDb.doc('library/p1').set({ quota: used + 700 }, { merge: true });
+  status('a recording past the quota: refused', await recBegin(adminDb, bucket, ana.me, { ...row, size: 701 }), 413);
+  status('a piece past it, counting recordings: refused', await begin(adminDb, bucket, ana.me, { size: 701, title: 'Too much' }), 413);
+  status('audio on a piece past it, counting recordings: refused', await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 1301, type: 'audio/mpeg' }), 413);
+  const both = await Promise.all([1, 2].map(() => recBegin(adminDb, bucket, ana.me, row)));
+  say(both.filter(x => x.status === 200).length === 1 && both.filter(x => x.status === 413).length === 1, 'two at once, room for one: one is let in', both.map(x => x.status).join());
+  status('a video still fits a full space', await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'v', video: 'dQw4w9WgXcQ' }), 200);
+  await recDelete(adminDb, bucket, ana.me, both.find(x => x.status === 200).id);
+  await adminDb.doc('library/p1').set({ quota: 0 }, { merge: true });
+
+  // A piece of one's own library takes its recordings with it, and no other's.
+  const mine = await add(ana, 'Etude 2');
+  const r = await record(ana, { piece: pieceKeyOf(mine.path), name: 'Etude take' });
+  await remove(adminDb, bucket, ana.me, mine.fileId);
+  say(!(await exists(r.path)) && !(await recRow('p1', r.id)) && await exists(R), 'deleting a library piece deletes its recordings, and only its');
+
+  // As many as MAX_FILES a person.
+  const batch = adminDb.batch();
+  for (let i = 0; i < MAX_FILES; i++) batch.set(recs('p3').doc(`x${i}`), { state: 'ready', kind: 'youtube', size: 0 });
+  await batch.commit();
+  status(`the ${MAX_FILES + 1}st recording: refused`, await recBegin(adminDb, bucket, cy.me, { piece: LARGO, kind: 'youtube', name: 'v', video: 'dQw4w9WgXcQ' }), 409);
+
+  // The office.
+  const o = await record(librarian, { piece: LARGO, name: 'Office' });
+  await expect('a Librarian hears their own', 'allow', () => getBytes(at(librarian, o.path)));
+  await expect('...the Owner does not', 'deny', () => getBytes(at(owner, o.path)));
+  await expect('...nor a player', 'deny', () => getBytes(at(ana, o.path)));
+  kept = { id: b.id, path: R };
+
+  // An archived player is out at once.
+  await adminDb.doc('personnel/p1').update({ status: 'Inactive' });
+  await expect('archived: the sound cannot be heard', 'deny', () => getBytes(at(ana, R)));
+  await expect('archived: the rows cannot be listed', 'deny', () => getDocs(collection(ana.db, 'library/p1/recordings')));
+  await expect('archived: no new name', 'deny', () => updateDoc(recDoc(ana, 'p1', b.id), { name: 'Back' }));
+  await adminDb.doc('personnel/p1').update({ status: 'Contracted' });
+  await expect('back on the roster, it is there', 'allow', () => getBytes(at(ana, R)));
+}
+
 // ═══ When the member is gone ═══
 {
   await adminDb.doc('personnel/p1').delete();
   await expect('with the roster row gone, the audio cannot be read', 'deny', () => getBytes(at(ana, A)));
+  await expect('...nor a recording', 'deny', () => getBytes(at(ana, kept.path)));
+  await expect('...nor its row', 'deny', () => getDoc(recDoc(ana, 'p1', kept.id)));
 }
 
 for (const c of [ana, ben, cy, owner, librarian, chaperone, visitor, stranger]) await terminate(c.db);

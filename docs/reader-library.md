@@ -22,6 +22,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
            library/{owner}/files/{fileId}               one per file
              { state: 'pending'|'copying'|'ready', uid, size, sha256, title, composer,
                tags: [..], hire, from?: { name }, at, exp? }
+           library/{owner}/recordings/{id}              recordings with any piece (docs/reader-longtail.md)
            library/{owner}/setlists/{id}                { name, items: '<JSON text>', at }   id "00" to "49"
            library/{owner}/offers/{id}                  a piece someone sent, waiting
              { from, fromName, fileId, title, composer, size, marks, at, exp }
@@ -43,7 +44,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
 | Limit | Value | Enforced by |
 |---|---|---|
 | One file | 25 MB, `application/pdf`, starts with `%PDF-` | Storage rule (size, type), then the server at commit (real size, first bytes) |
-| One member's library | 500 MB and 500 files | the server, in a transaction, before an upload is let in and again when a sent piece is accepted |
+| One member's library | 500 MB and 500 files; audio and recordings (500 of them) count in the same 500 MB | the server, in a transaction, before an upload is let in and again when a sent piece is accepted |
 | Title, composer, tag | 200, 120, 30 characters; 10 tags | Firestore rules and the server |
 | Setlists | 50 lists (the id is one of fifty slots); 100 items each, stored as JSON text of at most 100,000 characters | Firestore rules (count and size); the app (100 items, known shapes, on write and on read) |
 | Sending | 20 a day a sender; an offer waits 30 days | the server |
