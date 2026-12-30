@@ -11,7 +11,7 @@ import './readerTakes.css';
  * The recorder's card (#reader-takes), after Newzik's: a big red button, 3-2-1,
  * the red clock, then the take with Delete, Redo and Save. The take is kept as
  * it is made; Save only closes, and closing any other way keeps it too.
- * Redo keeps the old take until the new one is on the device.
+ * Redo deletes nothing: the takes it is to replace go only when the player taps Save on the new one.
  */
 
 /** The standalone reader's words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
@@ -21,6 +21,8 @@ const REFUSED = __ORG_STANDALONE__
   : 'The microphone is off for the Hub. Allow it in this device\'s settings, then tap Try again.';
 const NONE = 'This device gives no microphone here. Close other apps that use it, then tap Try again.';
 
+/** The take is kept, but its beginning at least is empty. */
+const EMPTY = 'No sound came from the microphone when this take began. Listen to it before you keep it.';
 const SILENT = 'No sound is coming from the microphone. Stop, check that nothing else is using it, and try again.';
 
 /** What to tell the player when it was not they who stopped it. `kept`: there is a take. */
@@ -30,6 +32,8 @@ const endedWords = (why: Ended, kept: boolean): string => {
     hidden: 'Recording stopped when you left the app.',
     cut: 'Recording stopped: a call or another app took the microphone.',
     full: 'Recording stopped: this device would not keep any more. Free some space on it.',
+    stuck: 'Recording stopped: this device stopped saving it. Close this app\'s other tabs, then try again.',
+    gone: 'Recording stopped: the take was deleted.',
     dead: 'Recording stopped: no sound came from the microphone.',
   }[why];
   return `${what} ${kept ? 'What you played until then is kept.' : 'Nothing was kept.'}`;
@@ -49,23 +53,31 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
   const [phase, setPhase] = useState<Phase>('asking');
   const [since, setSince] = useState(-1);
   const [take, setTake] = useState<Take | null>(null);
-  /** The take Redo is to replace, until the new one is kept. */
-  const [old, setOld] = useState<Take | null>(null);
+  /** The takes Redo was tapped on, newest last. They stay on the device until a new one is saved. */
+  const [old, setOld] = useState<Take[]>([]);
+  const [silent, setSilent] = useState(false);
   const [said, setSaid] = useState('');
   const mic = useRef<MediaStream | null>(null);
   const going = useRef<Recording | null>(null);
   /** The microphone was let go because the app went out of sight: ask again on the way back. */
   const away = useRef(false);
   const dead = useRef(false);
+  /** The newest request for the microphone; 0 = none is wanted. An older answer is let go. */
+  const wanted = useRef(0), asks = useRef(0);
   const main = useRef<HTMLButtonElement>(null);
   const [player, view, lost] = useTakePlayer(phase === 'took' ? take : null);
 
   const ask = async () => {
     setPhase('asking');
+    const mine = wanted.current = ++asks.current;
     const got = await openMic();
-    if (typeof got === 'string') { if (!dead.current) setPhase(got); return; }
-    // The card shut, or the app left, while the device was asking.
-    if (dead.current || document.hidden || mic.current) { for (const t of got.getTracks()) t.stop(); away.current = !mic.current; return; }
+    // The card shut, the player kept the old take, or the app left, while the device was asking.
+    if (wanted.current !== mine || (document.hidden && typeof got !== 'string')) {
+      if (wanted.current === mine) { away.current = true; wanted.current = 0; }
+      if (typeof got !== 'string') { if (wanted.current) got.getTracks().forEach(t => t.stop()); else closeMic(got); }
+      return;
+    }
+    if (typeof got === 'string') { setPhase(got); return; }
     mic.current = got;
     setPhase('ready');
   };
@@ -81,16 +93,17 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
     document.addEventListener('visibilitychange', seen);
     return () => {
       dead.current = true;
+      wanted.current = 0;
       document.removeEventListener('visibilitychange', seen);
       if (going.current) going.current.stop(); else if (mic.current) closeMic(mic.current);
       mic.current = null;
     };
   }, []);
   // The button just pressed has gone: the next main one takes the focus, so the keyboard and VoiceOver are not dropped.
-  useEffect(() => { if (document.activeElement === document.body) main.current?.focus({ preventScroll: true }); }, [phase]);
+  useEffect(() => { if (document.activeElement === document.body) main.current?.focus({ preventScroll: true }); }, [phase, player]);
   useEffect(() => {
     if (phase !== 'on') return;
-    const id = setInterval(() => setSince(going.current?.elapsed() ?? -1), 100);
+    const id = setInterval(() => { if (going.current?.ended()) setPhase('keeping'); else setSince(going.current?.elapsed() ?? -1); }, 100);
     return () => clearInterval(id);
   }, [phase]);
 
@@ -105,23 +118,29 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
     setSaid('');
     setSince(-1);
     setPhase('on');
-    void r.done.then(async ({ take: made, why }) => {
+    void r.done.then(({ take: made, why, silent: empty }) => {
       going.current = null;
-      // Only a take the player ended here takes the old one's place: one cut short by a call must not cost them the good one.
-      if (made && old && why === 'you' && !dead.current) await deleteTake(old).catch(() => {});
       if (made) onChange?.();
       if (dead.current) return;
-      setSaid(endedWords(why, !!made));
-      if (made || old) { setTake(made ?? old); setOld(null); setPhase('took'); } else if (why === 'you') void ask(); else setPhase('none');
+      setSaid([endedWords(why, !!made), made && empty ? EMPTY : ''].filter(Boolean).join(' '));
+      if (made) { setTake(made); setSilent(empty); setPhase('took'); } else if (old.length) back(); else if (why === 'you') void ask(); else setPhase('none');
     });
   };
   const stop = () => { setPhase('keeping'); going.current?.stop(); };
-  const redo = () => { setOld(take); setSaid(''); void ask(); };
+  const redo = () => { if (take) setOld([...old, take]); setSaid(''); void ask(); };
+  /** The take before this one, as it was. */
+  const back = () => { setTake(old[old.length - 1]); setOld(old.slice(0, -1)); setSilent(false); setPhase('took'); };
+  const keepOld = () => { wanted.current = 0; away.current = false; if (mic.current) closeMic(mic.current); mic.current = null; setSaid(''); back(); };
+  /** An empty take never costs the player a good one. */
+  const save = async () => {
+    if (old.length && !silent) { for (const t of old) await deleteTake(t).catch(() => {}); onChange?.(); }
+    onClose();
+  };
   const drop = async () => {
     if (!take || !window.confirm('Delete this take? It cannot be brought back.')) return;
     try { await deleteTake(take); } catch { setSaid('It could not be deleted. Try again.'); return; }
     onChange?.();
-    onClose();
+    if (old.length) { setSaid(''); back(); } else onClose();
   };
 
   const from = take ? take.offsetMs / 1000 : 0, to = take ? take.ms / 1000 : 0;
@@ -140,10 +159,11 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
         </div>
         {player && children?.(player)}
         {(lost || view.trouble === 'sound') && <p role="alert">This device could not play the take.</p>}
+        {old.length > 0 && <p>{silent ? 'The take before this one is kept.' : 'Save puts this take in place of the one before it.'}</p>}
         <div className="dir-reader-rec-rows">
           <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
-          <button type="button" onClick={onClose}><Save size={20} aria-hidden /> Save</button>
+          <button type="button" onClick={() => { void save(); }}><Save size={20} aria-hidden /> Save</button>
         </div>
       </> : <>
         <div className="dir-reader-rec-now">
@@ -158,8 +178,8 @@ export default function RecorderCard({ uid, piece, onClose, onChange, children }
         </div>
         <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'none' ? (said ? '' : NONE)
           : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>
-        {old && phase !== 'on' && phase !== 'keeping' && <div className="dir-reader-tool-row">
-          <button type="button" onClick={() => { if (mic.current) closeMic(mic.current); mic.current = null; setOld(null); setPhase('took'); }}>Keep the one I have</button>
+        {old.length > 0 && phase !== 'on' && phase !== 'keeping' && <div className="dir-reader-tool-row">
+          <button type="button" onClick={keepOld}>Keep the one I have</button>
         </div>}
       </>}
       {said && <p role="alert">{said}</p>}

@@ -73,11 +73,11 @@ const server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { 
 const crash = async () => {
   let c = await chrome('crash'), p = await c.open(`${url}&open`);
   await play(p, 4.5);
-  const before = await p.ev(`t.listTakes(t.uid).then(l => l[0]?.ms ?? 0)`);
+  const before = 3000 + 4500; // the count, and what was played after it
   await c.gone();
   c = await chrome('crash'); p = await c.open(url);
   const got = JSON.parse(await p.ev(`(async () => { const [k] = await t.listTakes(t.uid); if (!k) return 'null'; const b = await t.takeBlob(k), d = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await b.arrayBuffer()); let m = 0; for (const v of d.getChannelData(0)) m = Math.max(m, Math.abs(v)); return JSON.stringify({ ...k, s: d.duration, m, on: document.getElementById('list').textContent }); })()`));
-  check(got && got.ms >= before && got.s > 4 && got.m > 0.05, `the browser killed in the middle of a take: ${got?.s?.toFixed(1)} s of it is still here, as loud as ${got?.m?.toFixed(2)} (${got?.type}, ${before} ms before)`);
+  check(got && got.ms > before - 2400 && got.s * 1000 > before - 2400 && got.m > 0.05, `the browser killed in the middle of a take: ${got?.s?.toFixed(1)} s of it is still here, as loud as ${got?.m?.toFixed(2)} (${got?.type}, of ${before / 1000} s)`);
   check(got && Math.abs(got.offsetMs - 2900) < 150, `where the music starts is known: ${got?.offsetMs} ms`);
   const other = await c.open(`${url}&uid=uidB`);
   check(await other.ev(here) === 0 && !(await other.ev('document.getElementById("list").textContent')), 'another account on this device sees no take');
@@ -105,6 +105,13 @@ const cut = async () => {
   await finished(p);
   check(await p.ev(here) === 2 && /a call or another app/.test(await p.ev('document.body.innerText')), 'a call during Redo: the old take and the new piece are both kept');
   check(await p.ev(`mic.getTracks().every(x => x.readyState === 'ended')`), 'and the microphone is let go');
+  // "Keep the one I have" while the microphone is still opening.
+  await p.ev(`window.slow = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async o => { await new Promise(r => setTimeout(r, 1200)); return slow(o); }; 1`);
+  await p.click('Redo');
+  await p.click('Keep the one I have');
+  await sleep(1800);
+  check(await finished(p) && await p.ev(`mic.getTracks().every(x => x.readyState === 'ended')`), 'the old take kept while the microphone was opening: it stays on screen, and the microphone is let go');
+  await p.ev('navigator.mediaDevices.getUserMedia = slow; 1');
   // A microphone that sends nothing: said while it can still be put right.
   await p.ev(`const gum = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); g.gain.value = 0; o.connect(g).connect(d); o.start(); await c.resume(); return d.stream; }; window.back = () => { navigator.mediaDevices.getUserMedia = gum; }; 1`);
   await p.click('Redo');
@@ -112,6 +119,7 @@ const cut = async () => {
   check(/No sound is coming/.test(await p.ev('document.body.innerText')), 'a silent microphone is said a moment after the count, while it can still be put right');
   await p.click('Stop recording');
   await finished(p);
+  check(await p.ev(here) === 3 && /No sound came/.test(await p.ev('document.body.innerText')), 'and said again on the finished take; the good ones are still there');
   await p.ev('back()');
   // A full disk.
   await p.click('Redo');
@@ -119,7 +127,7 @@ const cut = async () => {
   await p.ev(`const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.full) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; window.full = true; 1`);
   await finished(p);
   const [n, s] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(async l => JSON.stringify([l.length, (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await t.takeBlob(l[0])).arrayBuffer())).duration]))`));
-  check(n === 3 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
+  check(n === 4 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
@@ -130,6 +138,7 @@ const listen = async webm => {
   await play(p, 4);
   await p.click('Stop recording');
   await finished(p);
+  check(await p.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play', `${as}: the keyboard is on Play when it has ended`);
   const [k] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
   check(k.type.includes(webm ? 'webm' : 'mp4a'), `${as}: recorded as ${k.type}`);
   const at = () => p.ev(`Number(document.querySelector('[aria-label="Place in the take"]').value)`);
@@ -148,16 +157,18 @@ const listen = async webm => {
   // Back to the plain sound, to its end, then Redo: the second recording must not be empty.
   await p.ev(`t.player.repeat(false); t.player.tune({ rate: 2, semis: 0, cents: 0 }); t.player.play()`);
   check(await p.until(`document.querySelector('[aria-label="Play"]')`), `${as}: it stops at the end`);
-  await p.click('Redo');
-  await play(p, 1.5);
-  await p.click('Stop recording');
-  await finished(p);
-  const [m, ...more] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
-  check(m.at !== k.at && !more.length && m.ms - m.offsetMs > 1000, `${as}: Redo after listening: the new take has sound, and took the old one's place`);
+  const redo = async () => { await p.click('Redo'); await play(p, 1.5); await p.click('Stop recording'); await finished(p); };
   await p.ev('window.confirm = () => true');
+  await redo();
+  check(await p.ev(here) === 2, `${as}: Redo deletes nothing by itself`);
   await p.click('Delete');
-  await sleep(400);
-  check(await p.ev(here) === 0, `${as}: deleted`);
+  await sleep(500);
+  check(await p.ev(`t.listTakes(t.uid).then(l => l.map(x => x.at).join())`) === String(k.at) && await finished(p), `${as}: the new one deleted: the old one is back on screen`);
+  await redo();
+  await p.click('Save');
+  await sleep(500);
+  const [m, ...more] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
+  check(m.at !== k.at && !more.length && m.ms - m.offsetMs > 1000, `${as}: Redo after listening: the new take has sound, and Save put it in the old one's place`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };

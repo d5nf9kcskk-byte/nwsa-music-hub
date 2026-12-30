@@ -23,6 +23,8 @@ export const EVERY_MS = 2000;
 export const LEAD_MS = 120;
 /** No sound handed over for this long: the recorder has died without saying so. */
 const DEAD_MS = 7000;
+/** Writes failing for this long, for any reason but a full device: stop and say so. Shorter, and they catch up. */
+const STUCK_MS = 8000;
 /** How long to wait for the recorder's own goodbye before keeping what there is. Counted in ticks, not by the clock: a page put
  *  to sleep on the way out must hear the last sound when it wakes, before it gives up waiting. */
 const BYE_TICKS = 6;
@@ -71,12 +73,16 @@ export async function openMic(): Promise<MediaStream | MicTrouble> {
 }
 
 /** Why it ended. `hidden`: the app went out of sight. `cut`: a call, another app or the system took the microphone.
- *  `full`: the device would not keep more. `dead`: no sound came. */
-export type Ended = 'you' | 'hidden' | 'cut' | 'full' | 'dead';
-export interface Kept { take: Take | null; why: Ended }
+ *  `full`: the device has no room. `stuck`: it would not write, for another reason. `gone`: the take was deleted meanwhile.
+ *  `dead`: the recorder handed nothing over. */
+export type Ended = 'you' | 'hidden' | 'cut' | 'full' | 'stuck' | 'gone' | 'dead';
+/** `silent`: the microphone sent nothing at all when the take began. */
+export interface Kept { take: Take | null; why: Ended; silent: boolean }
 export interface Recording {
   /** Milliseconds since the recorder began, count-in included; -1 before it has. */
   elapsed: () => number;
+  /** It has stopped, by itself or not, and is writing the last of it. */
+  ended: () => boolean;
   /** Stop and keep. During the count nothing has been played, so nothing is kept. */
   stop: () => void;
   /** Settles once everything that can be written is written. Never rejects. */
@@ -108,7 +114,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   takeKey(take);
   rec.start(EVERY_MS);
 
-  let pieces = 0, opening = new Blob(), began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
+  let pieces = 0, opening = new Blob(), quiet: Promise<boolean> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
   let heard = performance.now(), n = 0;
   let count: ReturnType<typeof setTimeout> | undefined, bye: ReturnType<typeof setInterval> | undefined;
   /** Sound not yet on the disk, oldest first, with how long the take is by its end. A piece leaves only once written. */
@@ -116,23 +122,25 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   let settle!: (k: Kept) => void;
   const done = new Promise<Kept>(resolve => { settle = resolve; });
 
-  /** Write what waits, in order, each tried twice. False: the device refused, and what waits is still here. */
-  const drain = async (): Promise<boolean> => {
-    for (let w = waiting[0], tries = 0; w; w = waiting[0]) {
+  /** Write what waits, in order, trying again when refused. Anything but true: why it gave up, and what waits is still here. */
+  const drain = async (): Promise<true | Ended> => {
+    for (let w = waiting[0], tries = 0, from = 0; w; w = waiting[0]) {
       try {
-        await putSound({ ...take, ms: w.ms }, n, await w.sound.arrayBuffer());
+        if (!(await putSound({ ...take, ms: w.ms }, n, await w.sound.arrayBuffer()))) return 'gone';
         take.ms = w.ms;
         n++;
         waiting.shift();
         tries = 0;
-      } catch {
-        if (++tries > 1) return false;
+      } catch (e) {
+        if (!tries++) from = performance.now();
+        else if ((e as { name?: string } | null)?.name === 'QuotaExceededError') return 'full';
+        else if (performance.now() - from > (why === 'stuck' ? 0 : STUCK_MS)) return 'stuck';
         await new Promise(resolve => { setTimeout(resolve, 250); });
       }
     }
     return true;
   };
-  let tail = Promise.resolve(true);
+  let tail: Promise<true | Ended> = Promise.resolve(true);
   /** One drain at a time, one after another. */
   const write = () => (tail = tail.then(drain));
 
@@ -140,6 +148,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     if (ending) return;
     ending = true;
     why = reason;
+    stoppedAt = performance.now();
     clearTimeout(count);
     let ticks = 0;
     bye = setInterval(() => { if (++ticks > BYE_TICKS) void finish(); }, TICK_MS);
@@ -155,8 +164,11 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     removeEventListener('pagehide', gone);
     audioSession()?.removeEventListener?.('statechange', session);
     closeMic(stream);
-    if (playing && !(await write())) why = 'full';
-    settle({ take: n ? { ...take } : null, why });
+    const wrote = playing ? await write() : true;
+    if (wrote !== true) why = wrote;
+    // A short take ends before its first two pieces were looked at.
+    const silent = await Promise.race([quiet ?? isDead(opening), new Promise<boolean>(resolve => { setTimeout(resolve, 1500, false); })]);
+    settle({ take: n && why !== 'gone' ? { ...take } : null, why, silent });
   };
 
   rec.onstart = () => {
@@ -174,9 +186,11 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     heard = performance.now();
     take.type ||= e.data.type || rec.mimeType || type;
     // The first two pieces: in an MP4 the first is only its heading.
-    if (onSilent && pieces++ < 2) { opening = new Blob([opening, e.data]); if (pieces === 2) void isDead(opening).then(yes => { if (yes && !ending) onSilent(); }); }
-    waiting.push({ sound: e.data, ms: Math.round(began ? heard - began : 0) });
-    if (playing) void write().then(ok => { if (!ok) end('full'); });
+    if (pieces++ < 2) opening = new Blob([opening, e.data]);
+    if (pieces === 2) { quiet = isDead(opening); void quiet.then(yes => { if (yes && !ending) onSilent?.(); }); }
+    // The last piece may come long after the stop, when a page put to sleep wakes: that time was not played.
+    waiting.push({ sound: e.data, ms: Math.round(began ? Math.min(heard, stoppedAt) - began : 0) });
+    if (playing) void write().then(ok => { if (ok !== true) end(ok); });
   };
   rec.onstop = () => { if (!ending) why = 'cut'; void finish(); };
   rec.onerror = () => end('cut');
@@ -193,5 +207,5 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   // Ask the browser not to clear them when the device runs short; a refusal is fine.
   void navigator.storage?.persist?.().catch(() => {});
 
-  return { elapsed: () => (began ? performance.now() - began : -1), stop: () => end('you'), done };
+  return { elapsed: () => (began ? performance.now() - began : -1), ended: () => ending, stop: () => end('you'), done };
 }

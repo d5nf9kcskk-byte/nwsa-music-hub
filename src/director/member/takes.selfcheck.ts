@@ -66,11 +66,18 @@ const inside = (k: K, r: Range | K) => { const { lo, hi } = Array.isArray(r) || 
 let disk: Record<string, [K, unknown][]> = { takes: [], sound: [] };
 /** How many writes the disk will refuse next. */
 let refuse = 0;
+/** Refused for want of room, or for another reason; or no answer at all. */
+let reason = 'QuotaExceededError', mute = false;
+/** Run the clocks this many times faster. */
+const real = { set: setTimeout, every: setInterval, now: performance.now.bind(performance) };
+const fast = (x: number) => { const t0 = real.now(); g.setTimeout = (f: () => void, ms = 0, ...a: []) => real.set(f, ms / x, ...a); g.setInterval = (f: () => void, ms = 0) => real.every(f, ms / x); performance.now = () => t0 + (real.now() - t0) * x; };
+const normal = () => { g.setTimeout = real.set; g.setInterval = real.every; performance.now = real.now; };
 const g = globalThis as Record<string, unknown>;
 g.IDBKeyRange = { bound: (lo: K, hi: K): Range => ({ lo, hi }) };
 g.indexedDB = {
   open() {
     const r: Record<string, unknown> = {};
+    if (mute) return r;
     queueMicrotask(() => {
       r.result = {
         close() {}, createObjectStore() {},
@@ -86,7 +93,7 @@ g.indexedDB = {
             get: (k: K) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = structuredClone(draft[n].find(([x]) => !cmp(x, k))?.[1]); (q.onsuccess as (() => void) | undefined)?.(); }); return q; },
             getAll: (k: Range) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = draft[n].filter(([x]) => inside(x, k)).map(([, v]) => structuredClone(v)); }); return q; },
           });
-          setTimeout(() => { for (const w of waits) w(); if (bad) { t.error = new Error('QuotaExceededError'); (t.onabort as () => void)(); } else { if (mode === 'readwrite') disk = draft; (t.oncomplete as () => void)(); } });
+          setTimeout(() => { for (const w of waits) w(); if (bad) { t.error = new DOMException('refused', reason); (t.onabort as () => void)(); } else { if (mode === 'readwrite') disk = draft; (t.oncomplete as () => void)(); } });
           return t;
         },
       };
@@ -114,6 +121,7 @@ check(await text(first) === 'onetwo2345678901', 'the sound in its order, past th
 check(first.ms === 24_000, 'its length is what is kept');
 check(await renameTake(first, '  Slow   one ') && (await listTakes('anna', 'p1'))[0].name === 'Slow one', 'renamed');
 check(await renameTake(first, ' ') && !('name' in (await listTakes('anna', 'p1'))[0]), 'an empty name puts the date back');
+check(!(await putSound(take('anna', 'p1', 98), 3, bytes('late'))) && !disk.sound.some(([k]) => !cmp((k as K[])[2], 98)), 'a take deleted while it is made does not come back as sound with no beginning');
 check(!(await renameTake(take('anna', 'p1', 99), 'ghost')) && (await listTakes('anna')).length === 2, 'a deleted take is not made again by naming it');
 await deleteTake(first);
 check((await listTakes('anna')).map(t => t.at).join() === '2' && await text(first) === '', 'deleted, sound and all');
@@ -142,13 +150,15 @@ g.document = page;
 const win = new EventTarget();
 g.addEventListener = win.addEventListener.bind(win);
 g.removeEventListener = win.removeEventListener.bind(win);
+const session = Object.assign(new EventTarget(), { type: '', state: 'active' });
+Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true });
 const begin = (uid = 'anna', countMs = 20) => {
   const track = new Track();
   const stream = { getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
   const r = record(stream, { uid, piece: 'p1' }, { countMs });
   return { r, track, rec: Rec.last };
 };
-const wipe = () => { disk = { takes: [], sound: [] }; refuse = 0; page.hidden = false; };
+const wipe = () => { disk = { takes: [], sound: [] }; refuse = 0; reason = 'QuotaExceededError'; mute = false; normal(); page.hidden = false; };
 
 { // Stopped by the player.
   const { r, track, rec } = begin();
@@ -177,6 +187,7 @@ for (const [what, reason, cut] of [
   ['a closed page', 'hidden', () => { win.dispatchEvent(new Event('pagehide')); }],
   ['a call (muted)', 'cut', (t: Track) => { t.dispatchEvent(new Event('mute')); }],
   ['a microphone taken away', 'cut', (t: Track) => { t.dispatchEvent(new Event('ended')); }],
+  ['the sound taken by the system', 'cut', () => { session.state = 'interrupted'; session.dispatchEvent(new Event('statechange')); session.state = 'active'; }],
   ['the recorder\'s own fault', 'cut', () => { Rec.last.onerror?.(); }],
   ['the recorder stopping by itself', 'cut', () => { Rec.last.stop(); }],
 ] as [string, string, (t: Track) => void][]) {
@@ -202,6 +213,43 @@ for (const [what, reason, cut] of [
   check(performance.now() - t0 < 2000 && k.why === 'full' && k.take && await text(k.take) === 'a,' && k.take.ms > 0, 'a full device: it stops, says so, and what fitted is a whole take');
   wipe();
 }
+{ // Refused for a moment, for a reason of its own: a lost connection, not a full disk.
+  const { r, rec } = begin();
+  await sleep(40); rec.give('a,'); await sleep(20); reason = 'UnknownError'; refuse = 3; rec.give('b,'); await sleep(900); rec.give('c,'); await sleep(20);
+  check(rec.state === 'recording' && (await listTakes('anna')).length === 1, 'a second of refusal does not end the recording');
+  r.stop();
+  const k = await r.done;
+  check(k.why === 'you' && k.take && await text(k.take) === 'a,b,c,end', 'and everything played meanwhile is caught up');
+  wipe();
+}
+{ // A database that never answers (the iPad incident).
+  const { r, rec } = begin();
+  await sleep(40); rec.give('a,'); await sleep(20);
+  fast(40); mute = true; rec.give('b,');
+  const beat = real.every(() => { if (rec.state === 'recording') rec.give('.'); }, 40);
+  const k = await Promise.race([r.done, new Promise<null>(resolve => { real.set(resolve, 3000, null); })]);
+  clearInterval(beat); mute = false; normal();
+  check(k?.why === 'stuck' && k.take && await text(k.take) === 'a,', `(${k?.why}) ` + 'a database that never answers: it stops and says so, rather than run the clock over nothing');
+  wipe();
+}
+{ // Put to sleep at the stop, awake ten minutes later.
+  const { r, rec } = begin();
+  await sleep(40); rec.give('a,'); await sleep(20);
+  rec.stop = function () { this.state = 'inactive'; };
+  page.hidden = true; page.dispatchEvent(new Event('visibilitychange'));
+  performance.now = () => real.now() + 600_000;
+  rec.give('end'); rec.onstop?.();
+  const k = await r.done;
+  check(k.take && await text(k.take) === 'a,end' && k.take.ms < 2000, 'time asleep is not in the take\'s length');
+  wipe();
+}
+{ // Deleted while it is being made.
+  const { r, rec } = begin();
+  await sleep(40); rec.give('a,'); await sleep(20); await clearTakes('anna'); rec.give('b,');
+  const k = await r.done;
+  check(k.why === 'gone' && !k.take && !disk.takes.length && !disk.sound.length, 'deleted while it is made: it stays deleted, and it stops');
+  wipe();
+}
 { // It never says goodbye.
   const { r, rec } = begin();
   await sleep(40); rec.give('a,'); rec.silentGoodbye = true; r.stop();
@@ -210,12 +258,10 @@ for (const [what, reason, cut] of [
   wipe();
 }
 { // It dies in silence.
-  const real = performance.now.bind(performance);
   const { r, rec } = begin();
   await sleep(40); rec.give('a,'); await sleep(20);
-  performance.now = () => real() + 60_000;
+  performance.now = () => real.now() + 60_000;
   const k = await r.done;
-  performance.now = real;
   check(k.why === 'dead' && k.take, 'no sound for seconds: it stops and says so rather than run an empty clock');
   wipe();
 }

@@ -5,7 +5,7 @@
  * under an account of its own that no player can have, and its last button
  * deletes them.
  */
-import { clock, countAt, openMic, record, soundFor, type Kept } from './recorder';
+import { clock, closeMic, countAt, openMic, record, soundFor, type Kept } from './recorder';
 import { clearTakes, listTakes, takeBlob, type Take } from './takeStore';
 import { makePlayer, type Player, type PlayerView, type Tune } from './takePlayer';
 
@@ -70,6 +70,8 @@ const words = el('p', '', now);
 function recorderButtons(into: HTMLElement, name: string, stopAfter: number | null, then: (k: Kept) => void) {
   const open = button('Open the microphone', into, async () => {
     open.disabled = true;
+    if (mic) closeMic(mic);
+    mic = null;
     const m = await openMic();
     open.disabled = false;
     if (typeof m === 'string') { say(`${name}: microphone ${m}`); words.textContent = 'The microphone did not open. Allow it for this app in Settings, then tap again.'; return; }
@@ -96,6 +98,7 @@ function recorderButtons(into: HTMLElement, name: string, stopAfter: number | nu
       open.disabled = false;
       face.textContent = '';
       say(`${name}: ended (${k.why}), ${k.take ? `kept ${(k.take.ms / 1000).toFixed(1)} s, music starts at ${(k.take.offsetMs / 1000).toFixed(2)} s, ${k.take.type}` : 'NOTHING KEPT'}`);
+      if (k.silent) say(`${name}: NO SOUND AT THE START`);
       if (k.take) say(`${name}: ${await measure(await takeBlob(k.take))}`);
       words.textContent = k.take ? 'It is on this iPad. Go on to the next step.' : 'Nothing was kept. Tap "Open the microphone" and try once more.';
       then(k);

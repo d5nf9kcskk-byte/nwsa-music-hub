@@ -19,19 +19,21 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   Firebase; `takes.selfcheck.ts` reads the source and fails. A player hands a take on
   only through the device's own share sheet.
 - **Its own database, `hub-member-takes`.** Never the parts' store: `clearParts()` runs
-  whenever a sign-in is lost, and nobody can download a take again. Only `clearTakes(uid)`
-  after the player's own yes (sign out, or Delete) removes one.
+  whenever a sign-in is lost, and nobody can download a take again. Only the
+  player removes one: Delete, Save after a Redo, or their yes at sign-out (`clearTakes(uid)`,
+  after the recorder is closed and its `done` has settled).
 - **Keyed by account and piece.** Every read takes the `uid`; there is no "all takes".
 - **Written every two seconds**, sound and row in ONE strict transaction, so a crash, a
-  call or a flat battery costs two seconds at most. Never hold a take in memory to write
-  at the end. A write is tried twice, in order, one at a time.
+  call or a flat battery costs about two seconds. Never hold a take in memory to write at the
+  end. Writes go in order, one at a time, and are tried again: a full device ends the take at
+  once, any other refusal (or a database that never answers) after eight seconds.
 - **`record()` runs inside the tap, with nothing awaited before it** (WebKit 325916 records
   silence otherwise). The microphone is opened first, on its own. The 3, 2, 1 is recorded
   too; `offsetMs` is where the music starts, and the player never plays before it.
 - **Every ending keeps what was played**: hidden, closed, a call, another app, a full
-  device, seven seconds with no sound. The card says which.
-- **Redo keeps the old take until the new one is kept**, and removes it only when the
-  player stopped the new one.
+  device, a recorder that hands nothing over for seven seconds. The card says which.
+- **Redo deletes nothing.** The old take goes only when the player taps Save on the new one,
+  and never when the new one began silent.
 - **Speed is the browser's; pitch is Signalsmith Stretch** (MIT, chosen by measurement).
   Never `preservesPitch` through Web Audio: Safari goes silent near 2x. The library is
   loaded only when a pitch is asked for, and the sound is streamed, never decoded whole.

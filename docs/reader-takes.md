@@ -43,7 +43,7 @@ Speed with no pitch change does not use it: the browser's own is good and costs 
 - `node --experimental-strip-types src/director/member/takes.selfcheck.ts`: the sums, the
   store and every ending, with a made-up recorder. Runs in the self-checks.
 - `node scripts/reader-takes.browser-check.mjs`: a real Chrome with a made-up microphone,
-  about 40 seconds, by hand. It kills the browser in the middle of a take, hides the app,
+  about a minute, by hand. It kills the browser in the middle of a take, hides the app,
   takes the microphone away, fills the disk, signs in as somebody else, and measures the
   pitch that comes out.
 - `scripts/reader-takes-harness.html`: the two cards alone, on the AISO fixtures server, at
@@ -74,5 +74,8 @@ To take the page away again: delete `sound-test.html` and `src/director/member/s
 ## Not done
 
 - The red button, the clock and the takes list in the reader (stage 2).
-- No level meter. A microphone that sends nothing at all is noticed and said.
+- No level meter. A microphone that sends nothing at all is noticed and said, during the take
+  and after it (seen in Chrome; whether Safari can read the first seconds is for the iPad).
+- Safari can clear a site not opened for a week when it is used in a tab, not from the Home
+  Screen. Not tested here.
 - iOS may clear a site's storage under pressure. The recorder asks it not to.

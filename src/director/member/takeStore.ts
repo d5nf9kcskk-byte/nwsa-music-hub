@@ -66,28 +66,50 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-/** One transaction over both stores, settled once it commits. `strict`: on the disk, not only handed to the system. */
-async function run<T>(mode: IDBTransactionMode, fn: (rows: IDBObjectStore, sound: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
-  const db = await open();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const t = db.transaction([ROWS, SOUND], mode, { durability: 'strict' });
-      let req: IDBRequest<T> | void;
-      t.oncomplete = () => resolve(req ? req.result : (undefined as T));
-      t.onerror = t.onabort = () => reject(t.error ?? new Error('the takes could not be written'));
-      // Refused half way, none of it stands: a piece of sound without its row could never be found again.
-      try { req = fn(t.objectStore(ROWS), t.objectStore(SOUND)); } catch (e) { reject(e); t.abort(); }
-    });
-  } finally {
-    db.close();
+/** One transaction over both stores, settled once it commits. `strict`: on the disk, not only handed to the system.
+ *  Safari's database can go silent with no error (several tabs open, the iPad incident): past `limitMs` it is called refused. */
+async function run<T>(mode: IDBTransactionMode, fn: (rows: IDBObjectStore, sound: IDBObjectStore) => IDBRequest<T> | void, limitMs = 20_000): Promise<T> {
+  let late = false, t: IDBTransaction | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { late = true; try { t?.abort(); } catch { /* it ended just now */ } reject(new Error('the takes did not answer')); }, limitMs);
+  });
+  try { return await Promise.race([limit, work()]); } finally { clearTimeout(timer); }
+
+  async function work() {
+    const db = await open();
+    try {
+      if (late) throw new Error('too late');
+      return await new Promise<T>((resolve, reject) => {
+        const tx = t = db.transaction([ROWS, SOUND], mode, { durability: 'strict' });
+        let req: IDBRequest<T> | void;
+        tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
+        tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('the takes could not be written'));
+        // Refused half way, none of it stands: a piece of sound without its row could never be found again.
+        try { req = fn(tx.objectStore(ROWS), tx.objectStore(SOUND)); } catch (e) { reject(e); tx.abort(); }
+      });
+    } finally {
+      db.close();
+    }
   }
 }
 
 /** Piece of sound number `n`, and the row as it now stands. Writing the same one twice is harmless, so a write may be tried again.
- *  Bytes, not a Blob: Safari has lost Blobs kept in a database. */
-export async function putSound(take: Take, n: number, bytes: ArrayBuffer): Promise<void> {
+ *  Bytes, not a Blob: Safari has lost Blobs kept in a database.
+ *  False: the take was deleted while it was being made, and it is not brought back as sound with no beginning. */
+export async function putSound(take: Take, n: number, bytes: ArrayBuffer): Promise<boolean> {
   const key = takeKey(take);
-  await run('readwrite', (rows, sound) => { sound.put(bytes, [...key, n]); rows.put({ ...take }, key); });
+  let there = true, refused: unknown;
+  await run('readwrite', (rows, sound) => {
+    const got = rows.get(key);
+    got.onsuccess = () => {
+      if (n && !got.result) { there = false; return; }
+      try {
+        sound.put(bytes, [...key, n]);
+        rows.put({ ...(got.result as Take | undefined), ...take }, key);
+      } catch (e) { refused = e; got.transaction?.abort(); }
+    };
+  }, 4000).catch(e => { throw refused ?? e; });
+  return there;
 }
 
 /** One account's takes, newest first: of one piece, or of every piece. */
