@@ -201,7 +201,7 @@ Hub tags each shared layer by colour and shape.
 | Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 30 to 240 BPM, 1 to 12 beats, first beat accented, tap tempo, a beat you can see, kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: tempos outside 30 to 240, 13 to 16 beats, a choice of sounds, volume, a light-only mode, sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
 | Tuner | Have | Listens only while open; A from 415 to 466 Hz (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Pitch pipe | Partial | Sounds the reference A. Missing: other notes. | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
-| Piano keyboard | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
+| Piano keyboard | Partial | Built, not on a menu yet (`ReaderPiano.tsx`): a keyboard over the music with several fingers, sliding, sustain, octaves, key size, touch, the tuner's A and six sounds made in code. Missing: the menu row that opens it, recorded instrument sounds. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
 | Note Identifier | Missing | Needs music recognition (LiveScore). | https://support.newzik.com/en/support/solutions/articles/77000595614-identify-notes-and-chords-on-your-score-with-the-note-identifier |
 | Loop chosen bars | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
 | Start and stop playback with Space or Return | Missing | Space turns pages in the reader; the recording has its own buttons. | https://support.newzik.com/en/support/solutions/articles/77000571108-newzik-ios-7-6-0-release-notes |
@@ -406,7 +406,7 @@ Every Partial or Missing row in tables 5 to 18.
 - Count-in before playback (Missing)
 - Metronome (Partial)
 - Pitch pipe (Partial)
-- Piano keyboard (Missing)
+- Piano keyboard (Partial)
 - Note Identifier (Missing)
 - Loop chosen bars (Missing)
 - Start and stop playback with Space or Return (Missing)

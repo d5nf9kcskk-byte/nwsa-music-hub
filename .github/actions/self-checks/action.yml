@@ -1159,3 +1159,9 @@ runs:
     - name: CLAUDE.md shape self-check
       run: node scripts/claude-md.selfcheck.mjs
       shell: bash
+
+    # The reader's piano (#reader-piano): where the keys are, what the fingers
+    # hold, its own sound with nothing fetched, and silence once it is gone.
+    - name: Reader piano self-check
+      run: npx tsx src/director/member/piano.selfcheck.ts
+      shell: bash
