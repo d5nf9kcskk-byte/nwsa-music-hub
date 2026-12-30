@@ -56,8 +56,10 @@ export interface Player {
   close(): void;
 }
 
-const element = (url: string, keepPitch: boolean) => {
-  const a = new Audio();
+/** For a sound that must be fetched first: call it in the tap, and give what it answers to `makePlayer`. Safari refuses a sound first played seconds after the tap; one begun in it, with nothing to play yet, it lets go on. */
+export const inTap = (): HTMLAudioElement => { const a = new Audio(); a.play().catch(() => {}); return a; };
+
+const element = (url: string, keepPitch: boolean, a = new Audio()) => {
   a.preload = 'auto';
   a.preservesPitch = keepPitch;
   (a as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = keepPitch;
@@ -70,9 +72,9 @@ let sounding: { pause(): void } | null = null;
 export const quietAll = () => { sounding?.pause(); };
 
 /** `fromS` and `toS`: the part of the file that is music (a take's count-in is not); `toS` Infinity, to its end: that is told, never stopped at, since the length a browser gives an MP3 is a guess until it has been played. Times told and asked are the file's own. */
-export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void): Player {
+export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void, begun?: HTMLAudioElement): Player {
   const url = URL.createObjectURL(sound);
-  const plain = element(url, true);
+  const plain = element(url, true, begun);
   let bent: HTMLAudioElement | null = null, ctx: AudioContext | null = null, node: StretchNode | null = null;
   let now = plain, t: Tune = AS_PLAYED, want = false, loop = false, closed = false, at = fromS, block = 0;
   let trouble: PlayerView['trouble'] = '', long = 0;
@@ -105,6 +107,8 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
     a.ontimeupdate = a.onended = move;
     // The system stops it too: a call, headphones pulled out, another app's music. `paused`: this is told late, and by then a repeat may have started it again.
     a.onpause = () => { if (a === now && want && a.paused && !a.ended && !closed) { want = false; say(); } };
+    // And starts it: the lock screen's own Play. `!a.paused`: this too is told late.
+    a.onplay = () => { if (a === now && !want && !a.paused && !closed) { if (sounding !== me) quietAll(); sounding = me; want = true; say(); } };
     a.onerror = () => { if (a === now && !closed) { want = false; trouble = 'sound'; say(); } };
   };
   listen(plain);
