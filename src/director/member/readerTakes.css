@@ -44,3 +44,5 @@
 .dir-reader-takes li > button:first-child { border: 1px solid var(--dir-border); }
 .dir-reader-takes li > .dir-reader-rec-drop { color: var(--rd-rec); }
 .dir-reader-takes-card[hidden] { display: none; }
+/* The card cuts off what is drawn outside it at the sides. */
+.dir-reader-rec-name:focus-visible { outline-offset: -2px; }

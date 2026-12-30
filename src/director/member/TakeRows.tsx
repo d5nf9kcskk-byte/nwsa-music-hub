@@ -17,10 +17,11 @@ export function TakeNameBox({ take, onDone, focus }: { take: Take; /** Left. `na
     return renameTake(take, name).catch(() => false);
   };
   const last = useEffectEvent(() => { void keep(); });
-  useEffect(() => { if (focus) box.current?.focus({ preventScroll: true }); return () => last(); }, [focus]);
+  // Allowed to scroll: a phone's keyboard would cover it.
+  useEffect(() => { if (focus) box.current?.focus(); return () => last(); }, [focus]);
   const done = () => { void keep().then(named => onDone?.(named)); };
   return (
-    <input ref={box} type="text" className="dir-reader-rec-name" defaultValue={take.name ?? ''} placeholder={takeName({ at: take.at })} aria-label="Name of this recording" maxLength={80} autoComplete="off" enterKeyHint="done"
+    <input ref={box} type="text" className="dir-reader-rec-name" defaultValue={take.name ?? ''} placeholder={takeName({ at: take.at })} aria-label="Title of this recording" maxLength={80} autoComplete="off" enterKeyHint="done"
       onChange={e => { typed.current = e.target.value; }} onBlur={done}
       onKeyDown={e => {
         // Its keys are its own: the reader turns pages with some of them, and shuts the card on Escape.

@@ -193,7 +193,7 @@ const screen = async () => {
   await p.ev('t.tool("takes"); 1');
   await p.click('Stop recording');
   await finished(p);
-  await p.ev(`t.set('Name of this recording', '  Slow: 1/2 '); 1`);
+  await p.ev(`t.set('Title of this recording', '  Slow: 1/2 '); 1`);
   await p.click('Save');
   await sleep(500);
   const [k] = JSON.parse(await p.ev(`${all}.then(l => JSON.stringify(l))`));
@@ -214,8 +214,8 @@ const screen = async () => {
   await p.click('Share Slow: 1/2'); await sleep(300);
   check(await p.ev('said.pop()') === 'Slow- 1-2.m4a audio/mp4 true', 'and the second goes to the share sheet');
   await p.click('Name Slow: 1/2');
-  check(await p.until(`document.activeElement.getAttribute('aria-label') === 'Name of this recording'`), 'naming puts the keyboard in the box');
-  await p.ev(`t.set('Name of this recording', 'Fast one'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`);
+  check(await p.until(`document.activeElement.getAttribute('aria-label') === 'Title of this recording'`), 'naming puts the keyboard in the box');
+  await p.ev(`t.set('Title of this recording', 'Fast one'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`);
   check(await p.until(`document.querySelector('[aria-label="Play Fast one"]')`), 'renamed in the list');
   await p.ev('yes = false'); await p.click('Delete Fast one'); await sleep(300);
   check(await count() === 1 && /Delete “Fast one”\?/.test(await p.ev('said.pop()')), 'Delete asks first, and No keeps it');
