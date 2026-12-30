@@ -19,7 +19,7 @@ export function usePlayer(load: () => Promise<Blob>, key: string | number | null
       made = make(b);
       setPlayer(made);
     }, () => { if (!dead) setLost(true); });
-    return () => { dead = true; made?.close(); setPlayer(null); setLost(false); };
+    return () => { dead = true; made?.close(); setPlayer(null); setLost(false); setView(NO_VIEW); };
   }, [key]);
   return [player, view, lost];
 }

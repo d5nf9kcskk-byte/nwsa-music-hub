@@ -58,7 +58,8 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 - **One player bar, one sound** (#reader-player-bar). `PlayerBar` drives any
   `Player` (`takePlayer.ts`): a recording, a take, a YouTube window. A new kind
   of sound gives it a `Player`; never a second bar or a second play row.
-  Every Play goes through `sayPlaying()`.
+  Every Play goes through `sayPlaying()`, and one that must fetch its sound first calls
+  `inTap()` before it waits: Safari refuses a sound first played seconds after the tap.
 - **`ReaderSounds` holds all of it**: what is loaded, the clock, the timeline, the
   upload. The reader holds one word (`show`) and gives a place in the foot
   (`bar`). `viewKept` lets a new time through once a second.

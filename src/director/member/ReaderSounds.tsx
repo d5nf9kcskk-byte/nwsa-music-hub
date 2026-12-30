@@ -10,7 +10,7 @@ import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { clock } from './recorder';
 import { rowsOf, viewKept, type Row } from './soundRows';
-import { NO_VIEW, makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import './readerTools.css';
 import './readerSounds.css';
@@ -96,10 +96,11 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
         });
         if (!made) { if (mine === turn.current) stop(); return; }
       } else {
+        const begun = inTap();
         const blob = r.take ? await takeBlob(r.take) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
-        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell);
+        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun);
       }
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;
