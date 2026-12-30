@@ -268,12 +268,13 @@ scan, and the piano and the tuner on a 40-page one. The piano, the recorder and
 the list have no button yet, so a local page put them over the real reader. In
 every case: 0 pages drawn again when marking starts or ends, when the bars come
 back, and in the 4 seconds after a turn; first ink in 32 ms; the turned page
-painted in 1 to 3 ms; and in the Simulator no late frame in a line of 240 frames
-on the changed build.
+painted in 1 to 3 ms. In a line of 240 frames in the Simulator at most 1 frame was
+late (28 to 37 ms), with a tool open and with none, on the final base (PR 528 in,
+the Mac's load under 25).
 
 | tool | before | now |
 |---|---|---|
-| Tuner listening, while a Pencil writes: its timers (Simulator) | 32.7 ms a second | 2.0 |
+| Tuner listening, while a Pencil writes: its timers (Simulator) | 30 to 33 ms a second | 0.2 to 2.0 |
 | the same: all scripts (Chrome; 10 with no tool open) | 51 ms a second | 15 |
 | Piano played while a Pencil writes: all scripts (Chrome; 10 with no tool open) | 27 ms a second | 14 |
 | Tempo slider, 100 steps: the whole reader drawn | 100 times | 0 |
