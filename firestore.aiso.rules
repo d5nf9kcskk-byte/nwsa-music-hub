@@ -2696,6 +2696,18 @@ service cloud.firestore {
           && request.resource.data.hire is bool;
         allow create, delete: if false;
       }
+      // Recordings with any piece (#reader-recordings): the owner's alone.
+      // Only the memberLibrary function makes or removes one (the quota, and
+      // the Storage rule reads a pending one as an upload's ticket); the
+      // owner may change its name and nothing else.
+      match /recordings/{id} {
+        allow read: if markOwner(owner);
+        allow update: if readerOpen() && markOwner(owner)
+          && resource.data.state == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && request.resource.data.name is string && request.resource.data.name.trim().size() > 0 && request.resource.data.name.size() <= 200;
+        allow create, delete: if false;
+      }
       match /setlists/{id} {
         allow read: if markOwner(owner);
         allow delete: if readerOpen() && markOwner(owner);

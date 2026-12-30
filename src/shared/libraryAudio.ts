@@ -52,3 +52,58 @@ export function audioOf(v: unknown): PieceAudio | null {
 
 /** The speeds the reader offers. Pitch is kept (the browser's own). */
 export const AUDIO_SPEEDS = [0.5, 0.75, 1] as const;
+
+/**
+ * Recordings with any piece (#reader-recordings, personnel orgs only;
+ * docs/reader-longtail.md): one private list a person, `library/{owner}/
+ * recordings/{id}`, each row naming its PIECE, so every door to a piece (the
+ * concert's book, a single part, the score, Repertoire) shows the same rows.
+ * A device file's sound is one object at `recordingPath`; a
+ * YouTube row holds the video's id and no sound. Written only by the
+ * `memberLibrary` function, but for the name, which its owner may change.
+ */
+/** A person's own microphone takes are not here: they stay on the device and never reach the Hub. */
+export const RECORDING_KINDS = ['file', 'youtube'] as const;
+export type RecordingKind = typeof RECORDING_KINDS[number];
+export const MAX_RECORDING_NAME = 200;
+/** A piece's key: `part/<repertoire card id>` or `lib/<library file id>`. */
+const PIECE_KEY = /^(part|lib)\/[^/]{1,200}$/;
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** The ONE place a recording's Storage path is built. Not the older `audioPath` folder: that one's sweep knows no recordings. */
+export const recordingPath = (owner: string, id: string) => `members/recordings/${owner}/${id}`;
+
+/** The piece a page belongs to, from the Storage path of the file it is in. '' for a page with none (TACET). Never the file: a piece's parts, its score and a replaced copy all give one key. */
+export function pieceKeyOf(path: string | undefined): string {
+  const [, room, piece, rest] = /^members\/(parts|library)\/([^/]+)\/([^/]+)/.exec(path ?? '') ?? [];
+  const key = room === 'parts' ? `part/${piece}` : room === 'library' ? `lib/${rest}` : '';
+  return PIECE_KEY.test(key) && !path!.includes('..') ? key : '';
+}
+
+const words = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_RECORDING_NAME) : '');
+export const cleanRecordingName = words;
+/** "03 Largo_live.mp3" gives "03 Largo live": the name a file starts with. */
+export const nameFromFile = (file: string) => words(file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ')) || 'Recording';
+
+/** `title`: the piece's, in words, for the list of a person's recordings on other pieces. `name`: typed or confirmed by the person, never a title YouTube gave. */
+export interface RecordingMeta { piece: string; title: string; kind: RecordingKind; name: string; video?: string }
+export interface Recording extends RecordingMeta { id: string; state: 'pending' | 'ready'; size: number; type?: AudioType; at: number }
+
+/** What a recording's row says, whatever was sent. null: no piece, no name, no such kind, or a YouTube row with no video. */
+export function cleanRecording(v: unknown): RecordingMeta | null {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const kind = RECORDING_KINDS.find(k => k === o.kind), name = words(o.name);
+  if (!kind || !name || typeof o.piece !== 'string' || !PIECE_KEY.test(o.piece)) return null;
+  const row = { piece: o.piece, title: words(o.title), kind, name };
+  if (kind !== 'youtube') return row;
+  return typeof o.video === 'string' && VIDEO_ID.test(o.video) ? { ...row, video: o.video } : null;
+}
+
+/** One stored row as the reader reads it. Nothing stored is trusted. null: not a row to show (one being deleted, or damaged). */
+export function recordingOf(id: string, v: unknown): Recording | null {
+  const row = cleanRecording(v), o = v as Record<string, unknown>;
+  if (!row || (o.state !== 'pending' && o.state !== 'ready')) return null;
+  if (row.kind !== 'youtube' && !isAudioType(o.type)) return null;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+  return { ...row, id, state: o.state, size: n(o.size), ...(isAudioType(o.type) ? { type: o.type } : {}), at: n(o.at) };
+}

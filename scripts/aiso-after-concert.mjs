@@ -57,8 +57,8 @@
  *       pictures on those marks (members/markImages/<player>/ in Storage:
  *       page snippets and inserted pictures, #reader-pictures) go with them,
  *       first; and any picture's download link, whoever's, is taken off
- *     - a player's own library (library/<player>/...: their pieces, setlists
- *       and offers waiting, and each piece's file in Storage), by the same
+ *     - a player's own library (library/<player>/...: their pieces, recordings,
+ *       setlists and offers waiting, and the files of each in Storage), by the same
  *       rule as their marks: only once they have no roster row AND their
  *       library last changed more than KEEP_MARKS_DAYS ago. Staff libraries
  *       are never touched (#reader-library, docs/reader-library.md)
@@ -164,7 +164,7 @@ export const DELETE_LABELS = {
   pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
   markings: 'Marks on parts, and settings for them, of players off the roster who last wrote one over 400 days ago',
-  library: 'Library pieces, setlists and offers of players off the roster whose library last changed over 400 days ago',
+  library: 'Library pieces, recordings, setlists and offers of players off the roster whose library last changed over 400 days ago',
   partFetches: 'Records of parts fetched, of players no longer on the roster',
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
@@ -351,7 +351,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     accounts: memberEntries.map(e => e.boundUid).filter(u => typeof u === 'string' && u),
     // The Storage files of the library pieces that go: deleted before their records.
     // With each, the audio attached to it, if any (#reader-longtail; audioPath in src/shared/libraryAudio.ts).
-    files: library.filter(f => f.kind === 'files').flatMap(f => [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`]),
+    // And each recording's sound (#reader-recordings; recordingPath there). A YouTube row has none, and that is no error.
+    files: library.flatMap(f => (f.kind === 'files' ? [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`] : f.kind === 'recordings' ? [`members/recordings/${f.pid}/${f.id}`] : [])),
     // The screenshots of the app-issue reports that go (#app-issue; shotPath in
     // src/director/hooks/useMemberRequests.ts): deleted before their reports.
     shots: oldRequests.filter(r => !openRequest(r) && r.kind === 'appIssue' && r.shot === true).map(r => `memberRequestShots/${r.id}/`),
@@ -511,13 +512,13 @@ export async function readAll(db, bucket) {
     }
   }
   // A player's own library (#reader-library): library/<player> and its
-  // files, setlists and offers. Read like the marks: only Inactive players'
+  // files, recordings, setlists and offers. Read like the marks: only Inactive players'
   // and ids with no roster row, names only, never a staff library.
   const libraries = (await db.collection('library').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
   d.library = [];
   // Never a staff library, whatever a roster row is named (security review, 2026-12-14).
   for (const pid of new Set([...inactive, ...libraries].filter(id => !id.startsWith('staff:')))) {
-    for (const kind of ['files', 'setlists', 'offers']) {
+    for (const kind of ['files', 'recordings', 'setlists', 'offers']) {
       const snap = await db.collection(`library/${pid}/${kind}`).select().get();
       d.library.push(...snap.docs.map(s => ({ id: s.id, pid, kind, _ref: s.ref, _t: s.updateTime })));
     }
@@ -614,8 +615,9 @@ async function selfcheck() {
       { id: 'k2', pid: 'p2' }, { id: 'k1', pid: 'p1' }, { id: 'k0', pid: 'deleted-in-the-app', _t: NOW - 800 * DAY },
       { id: 'k7a', pid: 'left-in-spring', _t: NOW - 800 * DAY }, { id: 'k7b', pid: 'left-in-spring', _t: NOW - 5 }, { id: 'k8', pid: 'no-time' }],
     partFetches: [{ id: 'p3' }, { id: 'p6' }, { id: 'p1' }, { id: 'deleted-in-the-app' }],
-    // A player's own library: pieces (their files in Storage), a setlist, the owner's doc.
+    // A player's own library: pieces (their files in Storage), recordings, a setlist, the owner's doc.
     library: [{ id: 'f3', pid: 'p3', kind: 'files', _t: NOW - 800 * DAY }, { id: 's3', pid: 'p3', kind: 'setlists', _t: NOW - 900 * DAY }, { id: 'p3', pid: 'p3', kind: 'owner', _t: NOW - 800 * DAY },
+      { id: 'r3', pid: 'p3', kind: 'recordings', _t: NOW - 800 * DAY }, { id: 'r1', pid: 'p1', kind: 'recordings', _t: NOW - 800 * DAY }, { id: 'r8a', pid: 'sings-on', kind: 'files', _t: NOW - 800 * DAY }, { id: 'r8b', pid: 'sings-on', kind: 'recordings', _t: NOW - 5 },
       { id: 'f6', pid: 'p6', kind: 'files', _t: NOW - 800 * DAY }, { id: 'f1', pid: 'p1', kind: 'files', _t: NOW - 800 * DAY },
       { id: 'f0', pid: 'deleted-in-the-app', kind: 'files', _t: NOW - 800 * DAY },
       { id: 'f7a', pid: 'left-in-spring', kind: 'files', _t: NOW - 800 * DAY }, { id: 'f7b', pid: 'left-in-spring', kind: 'setlists', _t: NOW - 5 }],
@@ -797,15 +799,17 @@ async function selfcheck() {
   // KEEP_MARKS_DAYS. One recent change keeps it all (left-in-spring); kept
   // for a 1099 (p6) or playing (p1), it stays however old. Each piece's file
   // in Storage goes first, then its record, before the roster row.
-  assert.equal(ids(p.del.library), 'f0,f3,p3,s3');
-  assert.equal(ids(none.del.library), 'f0,f3,p3,s3');
+  // A recording is one of its records, with its sound (#reader-recordings): a recent one keeps it all (sings-on).
+  assert.equal(ids(p.del.library), 'f0,f3,p3,r3,s3');
+  assert.equal(ids(none.del.library), 'f0,f3,p3,r3,s3');
   // Each piece's file, and the audio that may be attached to it (#reader-longtail).
-  assert.deepEqual([...p.files].sort(), ['members/library-audio/deleted-in-the-app/f0', 'members/library-audio/p3/f3', 'members/library/deleted-in-the-app/f0', 'members/library/p3/f3']);
-  assert.ok(db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') > 0
-    && db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
-    && db.log.indexOf('delete library/f3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
+  assert.deepEqual([...p.files].sort(), ['members/library-audio/deleted-in-the-app/f0', 'members/library-audio/p3/f3', 'members/library/deleted-in-the-app/f0', 'members/library/p3/f3', 'members/recordings/p3/r3']);
+  assert.ok(db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/recordings/p3/r3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') > 0
+    && db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/recordings/p3/r3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
+    && db.log.indexOf('delete library/f3') < db.log.indexOf('delete library/r3') && db.log.indexOf('delete library/r3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
   await assert.rejects(applyPlan(fake('ends'), { ...p, pictures: [], shots: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`what is left of your library is kept for up to ${KEEP_MARKS_DAYS} days`), 'the privacy page says the same for a library');
+  assert.ok(/for \(const kind of \['files', 'recordings', 'setlists', 'offers'\]\)/.test(readFileSync(new URL(import.meta.url), 'utf8')), 'the run reads the recordings too');
   // The record of parts fetched goes with the roster row, at once.
   assert.equal(ids(p.del.partFetches), 'deleted-in-the-app,p3');
   assert.ok(db.log.indexOf('delete partFetches/p3') > 0 && db.log.indexOf('delete partFetches/p3') < db.log.indexOf('delete personnel/p3'));
@@ -957,10 +961,11 @@ async function main() {
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
     // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
     for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
-      if (/^members\/library(-audio)?\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
+      if (/^members\/(library|library-audio|recordings)\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
     }
+    const recordings = paths.filter(p => p.startsWith('members/recordings/')).length;
     // Each piece is two paths: its file, and the audio that may be attached to it.
-    console.log(`Library files deleted from storage: ${paths.length / 2} (each with any audio attached to it)`);
+    console.log(`Library files deleted from storage: ${(paths.length - recordings) / 2} (each with any audio attached to it), and recordings: ${recordings}`);
   };
   let done;
   try {

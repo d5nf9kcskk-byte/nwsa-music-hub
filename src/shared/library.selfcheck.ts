@@ -29,12 +29,12 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 // ── The library is the reader's (#reader-addon): on, read-only, off ──
 {
-  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print', 'picture'];
+  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'recBegin', 'recCommit', 'recDelete', 'print', 'picture'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(libraryOp('read-only', 'calls') === 'ok' && libraryOp('off', 'calls') === 'off', 'who a concert calls, for assigning parts (#office-assign), is not the reader\'s to lock, and there is none with no reader');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
-  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print,picture' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
-    'reader read-only: a person may delete a piece, take its audio off, decline an offer and have a picture\'s link taken off, and the office may print a batch; nothing else');
+  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,recDelete,print,picture' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
+    'reader read-only: a person may delete a piece, take its audio off, delete a recording, decline an offer and have a picture\'s link taken off, and the office may print a batch; nothing else');
   const index = read('../../functions/src/personnelIndex.ts');
   check(/const may = libraryOp\(\(ORG\.features as \{ reader\?: string \}\)\.reader, req\.body\?\.op\);\s*if \(may === 'off'\) \{ refuse\(404[^\n]*\n\s*if \(may === 'locked'\) \{ refuse\(403/.test(index), 'the memberLibrary function asks it before anything else');
   const gate = read('../../scripts/gate-rules.mjs');
@@ -106,8 +106,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const meta = cleanMeta\(f\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server) && /const meta = cleanMeta\(\{ title: offer\.title, composer: offer\.composer \}\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server),
     'a title and composer are cleaned again before another person is shown them, and an accepted piece is named as it was offered');
   // ── What the security review of 2026-12-14 shut ──
-  check(/async function gone\([^)]*\): Promise<void> \{\s*const path = libraryPath\(owner, fileId\);\s*const ref = filesOf\(db, owner\)\.doc\(fileId\);\s*await ref\.set\(\{ state: 'gone', exp: 0 \}\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await db\.recursiveDelete\(marksRef\(db, owner, path\)\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await ref\.delete\(\);/.test(server)
-    && !/async function discard/.test(server), 'a file\'s record stops being a ticket first (`gone`), then bytes, marks, and bytes again, and the record goes last: a delete that dies half way is finished by the next sweep');
+  check(/async function gone\([^)]*\): Promise<void> \{\s*const path = libraryPath\(owner, fileId\);\s*const ref = filesOf\(db, owner\)\.doc\(fileId\);\s*await ref\.set\(\{ state: 'gone', exp: 0 \}\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await db\.recursiveDelete\(marksRef\(db, owner, path\)\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await dropRecordings\(db, bucket, owner, [^;]*`lib\/\$\{fileId\}`[^;]*\);\s*await ref\.delete\(\);/.test(server)
+    && !/async function discard/.test(server), 'a file\'s record stops being a ticket first (`gone`), then bytes, marks, bytes again, and its recordings, and the record goes last: a delete that dies half way is finished by the next sweep');
   check(/const \[objects\] = await bucket\.getFiles\(\{ prefix: libraryPath\(owner, ''\) \}\);[\s\S]{0,200}const known = new Set\(/.test(server), 'bytes with no record are swept, the objects listed before the records are read');
   check(/const libraries = await sweepAll\(getFirestore\(\), getStorage\(\)\.bucket\(\), Date\.now\(\) - GRACE_MS\);/.test(read('../../scripts/aiso-library-sweep.mjs'))
     && /projectMismatch\(sa, PROJECT_ID\)/.test(read('../../scripts/aiso-library-sweep.mjs'))
