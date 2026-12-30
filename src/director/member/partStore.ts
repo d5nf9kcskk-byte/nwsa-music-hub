@@ -290,6 +290,31 @@ export function openPlace(uid: string, now = Date.now()): OpenPlace | null {
   } catch { return null; }
 }
 
+/**
+ * When the player last opened each part on this device, and which copy
+ * (#part-dates). localStorage, this device only, never sent, gone at sign-out
+ * (clearParts). `since`: when this device began to note it, because a part kept
+ * before then may well have been opened: the page says nothing about it rather
+ * than "Not opened yet".
+ */
+const OPENED_KEY = 'hub.partsOpened';
+export interface PartsOpened { uid: string; since: number; parts: Record<string, { sha256: string; at: number }> }
+export function partsOpened(uid: string, now = Date.now()): PartsOpened {
+  try {
+    const o = JSON.parse(local()?.getItem(OPENED_KEY) ?? 'null') as PartsOpened | null;
+    if (o && o.uid === uid && typeof o.since === 'number' && o.parts && typeof o.parts === 'object') return o;
+  } catch { /* unreadable: begin again */ }
+  const fresh: PartsOpened = { uid, since: now, parts: {} };
+  try { local()?.setItem(OPENED_KEY, JSON.stringify(fresh)); } catch { /* private mode */ }
+  return fresh;
+}
+/** `sha256` is the copy on screen, so an old copy opened with no signal never counts as the new one. */
+export function notePartOpened(uid: string, path: string, sha256: string, now = Date.now()): void {
+  const o = partsOpened(uid, now);
+  o.parts[path] = { sha256, at: now };
+  try { local()?.setItem(OPENED_KEY, JSON.stringify(o)); } catch { /* private mode */ }
+}
+
 /** How far apart the two refused reads must be before they count as a removal. */
 export const REFUSAL_GAP_MS = 3000;
 
@@ -329,7 +354,7 @@ export const CLEAR_LIMIT_MS = 5000;
 export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   forgetOpen();
-  try { local()?.removeItem(OWNER_KEY); } catch { /* private mode */ }
+  try { local()?.removeItem(OWNER_KEY); local()?.removeItem(OPENED_KEY); } catch { /* private mode */ }
   return new Promise(resolve => {
     const timer = setTimeout(resolve, limitMs);
     const done = () => { clearTimeout(timer); resolve(); };

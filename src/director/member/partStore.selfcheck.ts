@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, getPages, putPages, pagesKey } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -266,6 +266,14 @@ check(!rememberedMember('uidA'), 'sign-out forgets the player with the parts');
 // ── Where the player was reading (#reader-resume) ──
 {
   const T = 1_800_000_000_000;
+  // When each part was last opened (#part-dates): this account's, from when the device began to note it, gone at sign-out.
+  check(partsOpened('uidA', T).since === T && partsOpened('uidA', T + 5).since === T, 'the device remembers when it began to note opens');
+  notePartOpened('uidA', 'members/parts/x/F.pdf', 'aa', T + 9);
+  check(JSON.stringify(partsOpened('uidA').parts) === '{"members/parts/x/F.pdf":{"sha256":"aa","at":' + (T + 9) + '}}', 'an open is kept with the copy that was opened');
+  check(Object.keys(partsOpened('uidB', T + 10).parts).length === 0, 'and never shown to another account');
+  notePartOpened('uidB', 'members/parts/x/F.pdf', 'aa', T + 11);
+  await clearParts();
+  check(partsOpened('uidB', T + 20).since === T + 20 && !Object.keys(partsOpened('uidB').parts).length, 'sign-out drops it');
   check(openPlace('uidA', T) === null, 'no note on a fresh device');
   const book = { kind: 'book' as const, call: { id: 'concert-1', title: 'Gala', type: 'Concert' },
     entries: [{ part: { path: 'members/parts/a/Flute 1.pdf', label: 'Flute 1' }, pieceTitle: 'Overture' }, { tacet: true as const, pieceTitle: 'Adagio', composer: 'Barber' }] };

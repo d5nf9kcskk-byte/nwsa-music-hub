@@ -24,7 +24,7 @@ import {
   pageContractCalls, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
-import { pieceRowId, requestOpens, requestRowId, } from './playerPage';
+import { pieceRowId, requestOpens, requestRowId, partDates } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -302,7 +302,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)}') > at('{music.sections.map(')
     && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
     && at('<ol className="dir-member-pieces"') > at('{book && concertDownload(concert, book.parts, true)}')
-    && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)\)\}/.test(parts)
+    && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing\(book\?\.parts\)\)\)\}/.test(parts)
     && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
     && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
     && !/orderButton|looseOrders|dir-member-order-book|rehearsal: true/.test(page + readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8'))
@@ -385,7 +385,7 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <ul className="dir-line-list">/.test(app), 'the parts list shows only when there are parts (or a score to study)');
   // The folded row says the same answer in a word, and whether this phone holds the part (the checked list's word only).
   check(/\{state !== 'parts' \? <span className="dir-line-tag">\{PIECE_MARK\[state\]\}<\/span>/.test(app)
-    && /const kept = mine\.map\(keptState\);/.test(app) && /: kept\.every\(k => k === 'saved'\) \? <span className="dir-line-tag"/.test(app)
+    && /const kept = mine\.map\(keptState\);/.test(app) && /\{tick && kept\.every\(k => k === 'saved'\) && <span className="dir-line-tag"/.test(app)
     && /const keptByPath = new Map\(saved\.map\(p => \[p\.path, p\]\)\);/.test(app),
     'a piece\'s folded row gives the same answers in a word, and "On this device" only when every part of theirs is a checked, current copy');
   // The staff player card lists the rest of the concert's program the same way.
@@ -1244,7 +1244,8 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
 // app for its memory, mid-concert too. What is open and its page are noted
 // while the reader is open; closing it drops the note; a launch opens it again.
 check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEffectEvent\(\(n: number\) => onTurned\?\.\(n\)\);\s*useEffect\(\(\) => \{ sayPage\(page\); \}, \[page\]\);/.test(reader)
-  && /onTurned=\{page => \{ if \(uid && !reading\.viewOnly\) rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\); \}\}\s*onClose=\{\(\) => \{ if \(uid\) forgetOpen\(\); setReading\(null\); \}\}/.test(app)
+  && /onTurned=\{page => \{\s*if \(!uid \|\| reading\.viewOnly\) return;\s*rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\);/.test(app)
+  && /onClose=\{\(\) => \{ if \(uid\) \{ forgetOpen\(\); setOpenedLog\(partsOpened\(uid\)\); \} setReading\(null\); \}\}/.test(app)
   && /<PartReader key=\{reading\.place\.kind === 'part' \? reading\.place\.path : `\$\{reading\.place\.kind\}:\$\{reading\.place\.call\.id\}`\}/.test(app),
   'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
 check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
@@ -2224,7 +2225,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'no separate side-by-side view: every reader of a part (not a score) gets the Score button, whichever door opened it');
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
-  check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
+  check(/if \(!uid \|\| reading\.viewOnly\) return;\s*rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
   check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-tool-btn dir-part-reader-icon" style=\{action\} ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
@@ -2323,7 +2324,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
     && row.indexOf('<SectionChairs') < row.indexOf('</details>') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
     'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
-  check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id\)/.test(app),
+  check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing/.test(app),
     'a concert\'s card passes its own concert to each piece row');
   check(/body: JSON\.stringify\(\{ assign: \{ eventId, pieceId, label, ids \} \}\)/.test(app) && /endpoint\('memberPart'\)/.test(app.slice(app.indexOf('const assignChair'))),
     'a change is asked of the Hub (memberPart { assign }), which checks it; the page writes nothing itself');
@@ -2434,6 +2435,30 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),
     'the scrubber draws pictures lazily, previews the page under the finger, and goes there on lift');
   check(css.includes('.dir-part-reader-foot { padding: 2px 0 env(safe-area-inset-bottom); }'), 'the foot has no room beyond the safe area');
+}
+
+// ── When a part last changed, and when this player last opened it (#part-dates; Grant, 2026-12-30) ──
+{
+  const at = (d: string) => new Date(`${d}:00`).getTime();
+  const now = new Date(at('2026-12-31T12:00'));
+  const card = { path: 'members/parts/x/Flute.pdf', sha256: 'new', changedAt: at('2026-12-12T09:00') };
+  const log = (sha256?: string, when = '2026-12-28T20:00') => ({ uid: 'u', since: at('2026-12-20T00:00'), parts: sha256 ? { [card.path]: { sha256, at: at(when) } } : {} });
+  const say = (...a: Parameters<typeof partDates>) => { const d = partDates(...a); return `${d.isNew ? '! ' : ''}${d.updated ?? '-'} / ${d.opened ?? '-'}`; };
+  const fetched = { sha256: 'new', savedAt: at('2026-12-30T10:00') };
+  check(say(card, fetched, log('new'), now) === 'Updated Dec 12 / Opened Dec 28', 'up to date: both dates, no mark');
+  check(say({ ...card, changedAt: at('2026-12-30T09:00') }, fetched, log('old'), now) === '! Updated Dec 30 / Opened Dec 28',
+    'changed since they opened it: marked, though the page has already fetched the new copy by itself');
+  check(say(card, fetched, log(), now) === 'Updated Dec 12 / Not opened yet', 'kept since this device began to note opens, and never opened: says so');
+  check(say(card, { sha256: 'new', savedAt: at('2026-12-13T10:00') }, log(), now) === 'Updated Dec 12 / -', 'kept before that: nothing said about opening, never a guess');
+  check(say(card, { sha256: 'old', savedAt: at('2026-12-13T10:00') }, log(), now) === '! Updated Dec 12 / -', 'and an older kept copy is still marked');
+  check(say({ ...card, changedAt: undefined }, fetched, log('new'), now) === '- / Opened Dec 28' && say({ ...card, changedAt: undefined }, fetched, log('old'), now) === '! Updated / Opened Dec 28',
+    'no known date, none shown; a change is still marked');
+  check(say({ ...card, changedAt: at('2026-12-28T14:06') }, fetched, log('new'), now).replace(/\s/g, ' ') === 'Updated Dec 28, 2:06 PM / Opened Dec 28, 8:00 PM', 'changed and opened on one day: the times too');
+  check(say(card, undefined, null, now) === 'Updated Dec 12 / -', 'the Player view says when it changed, never who opened it');
+  check(say(card, fetched, log('new'), new Date(at('2027-01-09T12:00'))) === 'Updated Dec 12 / Opened Dec 28', 'no year on a December date in January');
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/const at = reading\.spans && pageRef\(reading\.spans, page\);\s*if \(at\) notePartOpened\(uid, at\.path, at\.sha256\);/.test(app) && (app.match(/notePartOpened\(/g) ?? []).length === 1,
+    'a part counts as opened only when a page of it is on screen, by the copy shown, and never from the Player view or a view-only score');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

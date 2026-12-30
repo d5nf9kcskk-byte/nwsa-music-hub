@@ -1209,6 +1209,12 @@ for (const [label, existing] of [
   const parts = piece.memberParts as typeof posted;
   check(ok.status === 200 && ok.sha256 === sha256Hex(pdf) && parts[0].sha256 === sha256Hex(pdf) && parts[1].sha256 === 'keep' && parts[0].label === 'Flute 1',
     'replacing a part writes the file and sets that part\'s sha256 alone, so a saved copy reads Updated');
+  const day = (parts[0] as { changedAt?: number }).changedAt;
+  check(typeof day === 'number' && !('changedAt' in parts[1]), 'and the day it changed, on that part alone (#part-dates)');
+  piece = { ...piece, memberParts: parts.map((p, i) => (i ? p : { ...p, changedAt: 5 })) };
+  await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock);
+  check((piece.memberParts as { changedAt?: number }[])[0].changedAt === 5, 'the same file sent again keeps its day');
+  saved.length = 1;
   check(saved.join() === 'members/parts/pc/Flute 1.pdf' && piece.updatedBy === 'Pat', 'over the posted file, by the caller');
   saved.length = 0;
   const refused = await Promise.all([
@@ -1277,7 +1283,8 @@ for (const [label, existing] of [
   const ok = await addPart(db, bucket, { pieceId: 'pc', label: ' Oboe ', rights: pd }, pdf, 'Lee', T, lock);
   const parts = piece!.memberParts as { label: string; path: string; sha256: string; role: string; rights: unknown }[];
   check(ok.status === 200 && saved.join() === 'members/parts/pc/Oboe.pdf' && parts.length === 2 && parts[0].sha256 === 'f1'
-    && JSON.stringify(parts[1]) === JSON.stringify({ label: 'Oboe', role: 'part', path: 'members/parts/pc/Oboe.pdf', sha256: sha256Hex(pdf), rights: { c: 'pd', holder: 'Public domain' } })
+    && JSON.stringify({ ...parts[1], changedAt: 0 }) === JSON.stringify({ label: 'Oboe', role: 'part', path: 'members/parts/pc/Oboe.pdf', sha256: sha256Hex(pdf), rights: { c: 'pd', holder: 'Public domain' }, changedAt: 0 })
+    && typeof (parts[1] as { changedAt?: unknown }).changedAt === 'number'
     && piece!.updatedBy === 'Lee' && steps.join() === `claim ${partLockKey('members/parts/pc/oboe.pdf')},save,let go`,
     'adding a part writes its file under the part\'s claim, then appends it with its rights and sha256, leaving the others as they were');
   saved.length = 0;

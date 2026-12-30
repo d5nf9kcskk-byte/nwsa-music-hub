@@ -30,9 +30,9 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
-import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
-import { bookSpans, markKey, partWords, pieceStarts, wholePart, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
+import { bookSpans, markKey, pageRef, partWords, pieceStarts, wholePart, type PartSpan, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
 import type { ScoreDoor } from './StudyView';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
@@ -49,7 +49,7 @@ import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   rehearsalPieces, setCoachDismissed, signOutQuestion, zoneName,
-  feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
+  feeBreakdown, partDates, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
 } from './playerPage';
 import { pieceRowId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
@@ -139,7 +139,8 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
+/** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and the part of theirs it opens. */
 type SetPiece = { title: string; by?: string; mark?: string; part?: { path: string; label: string; sha256?: string }; paths: string[] };
 type OnSet = { rows: SetPiece[]; at: Where };
@@ -408,6 +409,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // Only parts whose stored bytes still hash to their sha256: every tick on this page stands on that check.
   // `listed`: the first check has come back. Until then nothing is fetched ahead: every part would look missing.
   const [listed, setListed] = useState(false);
+  // When each part was last opened on this device (#part-dates). Only where the in-app reader is: nothing else notes an open.
+  const [openedLog, setOpenedLog] = useState(() => (READS && uid ? partsOpened(uid) : null));
   const refreshSaved = useCallback(() => { if (uid) listCheckedParts(uid).then(p => { setSaved(p); setListed(true); }).catch(() => {}); }, [uid]);
   useEffect(refreshSaved, [refreshSaved]);
   // Pictures on the player's marks (#reader-pictures) kept on this device and not yet safely in the Hub go now, and
@@ -606,7 +609,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
-      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, marks, pieces: pieceStarts(inBook),
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook),
         place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
@@ -658,24 +661,26 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} · ${thisDevice()}`);
     // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
     const marksOn = (sha256: string): ReaderMarks | undefined => (READS && owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
+    const spansOn = (sha256: string) => wholePart(part.path, sha256);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (keptBlocked(kept)) { if (uid) await deletePart(uid, part.path).catch(() => {}); refreshSaved(); setPartError({ text: HIRE_BLOCKED, at }); return; }
-      if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage, set }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, set }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes, rights: rightsByPath.get(part.path) }).catch(() => { unkept = true; });
         refreshSaved();
-        show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage, set });
+        const sha = await sha256Hex(bytes);
+        show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, spans: spansOn(sha), marks: marksOn(sha), place, startPage, set });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          show(gen, { bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage, set });
+          show(gen, { bytes: kept.bytes, title, fileName, note, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, set });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -1026,7 +1031,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
   // What belongs to a part, said in the small line under its name (.dir-line-meta): plain words with a dot
   // between, never a row of pills (Grant, 2026-12-19). "Updated" alone keeps its mark: it asks for a tap.
-  const partChips = (part: { path: string; label: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
+  // Under them the part's two dates (#part-dates), one to a line. `tick`: say "On this device" (someMissing).
+  const pill = { ...chip, marginLeft: 0, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' };
+  const ownLine = { flexBasis: '100%' };
+  const datesOf = (part: { path: string; sha256?: string; changedAt?: number }) => partDates(part, keptByPath.get(part.path), openedLog?.uid === uid ? openedLog : null);
+  const partChips = (part: { path: string; label: string; sha256?: string; changedAt?: number; assigned: boolean; bowing: boolean }, usual: boolean, tick: boolean) => {
+    const { updated, opened, isNew } = datesOf(part);
     const kept = keptByPath.get(part.path);
     return (
       <>
@@ -1034,8 +1044,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
         {/* A book to mark, not to play: the concertmaster's string books, and a principal's other books of the section they lead. */}
         {part.bowing && <span className="dir-line-tag">{isStringBook(part) ? 'For bowing' : 'For your section'}</span>}
         {usual && <span className="dir-line-tag">Your usual part</span>}
-        {isUpdated(kept, part.sha256) ? <span style={{ ...chip, marginLeft: 0, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
-          : kept ? <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
+        {tick && kept && !isUpdated(kept, part.sha256) && <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span>}
+        {updated && <span style={ownLine}>{isNew ? <span style={pill}>{updated}</span> : updated}</span>}
+        {opened && <span style={ownLine}>{opened}</span>}
       </>
     );
   };
@@ -1045,6 +1056,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     return !k ? 'missing' as const : isUpdated(k, p.sha256) ? 'updated' as const : 'saved' as const;
   };
   const rowsOf = (entries: BookEntry<{ path: string; label: string; sha256?: string }>[]) => bookRows(entries, keptState);
+  /** "On this device" beside a part only while some of its concert's are missing: once all are here, one line above says so for every one (#part-dates). */
+  const someMissing = (entries: Parameters<typeof rowsOf>[0] = []) => rowsOf(entries).some(r => r.state === 'missing' || r.state === 'updated');
   /** The button, its count while it runs, what stopped it, and (`tick`) the fact once every part is stored and checked. */
   const concertDownload = (c: CalendarEvent, entries: BookEntry<{ path: string; label: string; sha256?: string }>[], tick: boolean) => {
     if (!uid || preview || !listed) return null;
@@ -1089,7 +1102,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   };
   /** One piece in My parts: its name, and what is mine on it (pieceState's answer, never "tacet"), folded until tapped.
    *  Open: my part(s), the score to study, a book I bow or mark, and its notes for players. */
-  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string) => {
+  const pieceRow = (piece: RepertoirePiece, parts: ReturnType<typeof partsOn>, scores: { path: string; label: string }[], id?: string, concertId?: string, tick = true) => {
     // A part change on this piece: the player's other part is the usual one.
     const changed = parts.some(x => x.assigned);
     // Books they only bow are not a part of theirs (#concertmaster).
@@ -1097,6 +1110,10 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     const state = pieceState(piece, mine.length);
     // Saved on the phone: only the checked list's word (listCheckedParts), never a download run's.
     const kept = mine.map(keptState);
+    // Folded (#part-dates): what changed since they opened it, else one part's two dates, else the newest of several.
+    const dates = mine.map(p => ({ ...datesOf(p), at: p.changedAt ?? 0 })).sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.at - a.at);
+    const top = dates[0];
+    const topOpened = dates.length === 1 ? top.opened : undefined;
     return (
       <li key={piece.id} id={id} className="dir-member-piece">
         <details>
@@ -1106,8 +1123,11 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               {piece.composer && <span className="dir-member-piece-by">{piece.composer}</span>}
               <span className="dir-line-meta">
                 {state !== 'parts' ? <span className="dir-line-tag">{PIECE_MARK[state]}</span>
-                  : kept.includes('updated') ? <span style={{ ...chip, marginLeft: 0, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
-                  : kept.every(k => k === 'saved') ? <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
+                  : <>
+                    {top.isNew ? <><span style={pill}>{top.updated}</span>{topOpened && <span style={ownLine}>{topOpened}</span>}</>
+                      : (top.updated || topOpened) && <span>{[top.updated, topOpened].filter(Boolean).join(' · ')}</span>}
+                    {tick && kept.every(k => k === 'saved') && <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span>}
+                  </>}
               </span>
             </span>
             <ChevronRight className="dir-member-piece-go" aria-hidden />
@@ -1129,7 +1149,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                       <FileMusic aria-hidden />
                       <span className="dir-line-text">
                         <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : part.label}</span>
-                        <span className="dir-line-meta">{part.chair && <span className="dir-member-chair">You play {part.chair}</span>}{partChips(part, changed && !part.assigned && !part.bowing && !part.also)}</span>
+                        <span className="dir-line-meta">{part.chair && <span className="dir-member-chair">You play {part.chair}</span>}{partChips(part, changed && !part.assigned && !part.bowing && !part.also, tick)}</span>
                       </span>
                       <ChevronRight className="dir-line-go" aria-hidden />
                     </button>
@@ -1526,7 +1546,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                       )}
                       {book && concertDownload(concert, book.parts, true)}
                       <ol className="dir-member-pieces" role="list" aria-label={`${concert.title || 'Concert'}, in concert order`}>
-                        {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`), concert.id))}
+                        {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`), concert.id, someMissing(book?.parts)))}
                       </ol>
                       {!preview && <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} />}
                     </article>
@@ -1744,8 +1764,14 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               open: part ? () => { void openPart(part, row.title, reading.set!.at, reading.opener, undefined, reading.set); } : undefined }))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
-            startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
-            onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
+            startPage={reading.startPage} onTurned={page => {
+              if (!uid || reading.viewOnly) return;
+              rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page });
+              // In a book, only the part whose page is on screen counts as opened (#part-dates).
+              const at = reading.spans && pageRef(reading.spans, page);
+              if (at) notePartOpened(uid, at.path, at.sha256);
+            }}
+            onClose={() => { if (uid) { forgetOpen(); setOpenedLog(partsOpened(uid)); } setReading(null); }} />
         </Suspense>
       )}
     </div>

@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Two dates on each part (#part-dates; Grant, 2026-12-30). AISO only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-part-dates',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'See when your part last changed',
+    audience: 'both' as const,
+    expires: '2027-01-20',
+    bullets: [
+      'Under each piece in My parts you now see the day your part was last updated, and the day you last opened it.',
+      'If your part changed after you last opened it, the date is marked until you open the new one.',
+      'The day you opened a part is kept on your own phone or tablet only.',
+    ],
+  }] : []),
   // The office on a phone (#phone-office, #one-chair-editor; Grant, 2026-12-30). AISO only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-phone-office',
