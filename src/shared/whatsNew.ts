@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The Pencil starts marking (#reader-pencil; Grant, 2026-12-30). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-pencil',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Touch your music with an Apple Pencil to start marking',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'The Pencil writes as soon as it touches the page. Lift it, and the marking tools are there. If they cover the music, drag the page with a finger.',
+      'Prefer to turn pages with the Pencil? In your music, open the “…” menu, Settings, Annotations, and turn off “Pencil writes when it touches the page”.',
+      'Either way, tap the music with two fingers, once or twice, to start marking.',
+    ],
+  }] : []),
   // The still page (#reader-still; Grant, 2026-12-30). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-still',

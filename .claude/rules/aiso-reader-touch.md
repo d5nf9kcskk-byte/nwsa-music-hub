@@ -49,14 +49,30 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   ends a slide first (`barStill`).
 - **The tools lie over the page arrows** and under the panels from the top. Both are `z-index: 1`, the tools later in
   the reader. An arrow must never cover the grip.
-- **Finger taps** (#reader-taps): two fingers open and shut the marking tools, two twice while marking is Undo, three
+- **Finger taps** (#reader-taps): two fingers open and shut the marking tools, two twice once marking is Undo, three
   open Crop. `tapped()` is the one place. Each does what its button does, for whoever has that button, and nothing in
   concert mode. A tap is all fingers down and up within `TAP_MS`, none moved, no zoom, no Pencil just before. Opening is
   at once. Shutting waits `TWO_TAP_MS` for the second tap that means Undo, and any touch or key calls it off: a new way
   to act must clear `tapTimer` too. A touch that shuts a panel is hushed until the next first finger, its other fingers and its
   click on a page arrow included (`hushed`). Help
   says both taps; no pop-up does.
-- **Marking opens with the pen or the highlighter**, whichever was last in hand (`wrote`), and never another tool: with
-  Direct Annotation Mode on, the Pencil writes with the tools shut and must not erase or take hold of marks.
+- **Marking opens with the pen or the highlighter**, whichever was last in hand (`wrote`), and never another tool: the
+  Pencil writes with the tools shut and must not erase or take hold of marks. So outside marking the tool is ALWAYS
+  `wrote.current` and `target` is 'mine': `stopDraw`, `toggleDraw` and `enterConcert` each see to it. Any new way out of
+  marking goes through one of them.
+- **The Pencil starts marking** (#reader-pencil; Grant, 2026-12-30: "after they lift it up the first time, the marking bar
+  should show up"). The line is kept FIRST (`commit` says whether it was), then `toggleMark`. The one switch is
+  `rs.direct`, "Pencil writes when it touches the page"; off, the Pencil outside marking is a finger and never writes
+  (`inks`). Never add a second switch, and nothing of this in concert mode.
+- **Nothing moves under the hand as the tools come** (#reader-pencil). `still` holds the page (and the panes beside a
+  score) from the Pencil's landing; `letSettle` lets go: a turn, a half turn, a REAL change of zoom, a finger's drag,
+  marking's end, the score, a new reader size, a line not kept. Never as a pen lands, and never for two fingers at rest
+  (a palm): the next mark would go on another stave. A new thing that needs the page laid out afresh while marking calls
+  it. `onBar` gives the page a Pencil's line that lands on a bar while the player is still writing, and the bar its taps:
+  without it a mark is lost, or lands on "Everyone with this part".
+  Every bar it covers is `touch-action: none` while marking, or an iPad cancels the line; mouse-event tests cannot see that.
+  A finger already down as the bars come (`palms`) presses nothing when it lifts, or a resting hand picks up the Eraser. The Mark button and the two-finger tap lay the page clear of the bars at once.
+- **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
+  until a line is made. `passThrough` lets that second tap through the bars.
 
 Pinned in `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
