@@ -8,7 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { LEAD_MS, clock, countAt, offsetOf, pickTakeType, record } from './recorder.ts';
 import { AS_PLAYED, blockMs, clampCents, clampRate, clampSemis, isPitched, nodeSemitones, placeAt } from './takePlayer.ts';
-import { clearTakes, deleteTake, listTakes, putSound, renameTake, takeBlob, takeKey, takeName, type Take } from './takeStore.ts';
+import { clearTakes, deleteTake, listTakes, putSound, renameTake, takeBlob, takeFileName, takeKey, takeName, type Take } from './takeStore.ts';
+import { askTakes, takesQuestion } from './takesAtSignOut.ts';
 
 let failed = 0;
 const check = (ok: unknown, what: string) => { if (!ok) { failed++; console.error(`FAILED: ${what}`); } };
@@ -49,8 +50,8 @@ throws(() => takeKey({ uid: '', piece: 'p', at: 1 }), 'no account, no take');
 throws(() => takeKey({ uid: 'a', piece: '', at: 1 }), 'no piece, no take');
 throws(() => takeKey({ uid: 'a', piece: 'p', at: NaN }), 'no time, no take');
 const morning = new Date(2026, 11, 30, 10, 33).getTime();
-check(takeName({ at: morning }) === 'Take 30-12-2026 10:33 AM', 'called by its date and time');
-check(takeName({ at: new Date(2026, 0, 2, 0, 5).getTime() }) === 'Take 02-01-2026 12:05 AM', 'midnight is 12');
+check(takeName({ at: morning }) === 'Take Dec 30, 2026, 10:33 AM', 'called by its date and time');
+check(takeName({ at: new Date(2026, 0, 2, 0, 5).getTime() }) === 'Take Jan 2, 2026, 12:05 AM', 'midnight is 12');
 check(takeName({ at: morning, name: 'Slow one' }) === 'Slow one', 'or by the player\'s own name');
 
 // ── A made-up database: two stores, array keys in the real order, and a disk that can refuse ──
@@ -94,7 +95,7 @@ g.indexedDB = {
             put: (v: unknown, k: K) => { draft[n] = [...draft[n].filter(([x]) => cmp(x, k)), [structuredClone(k), structuredClone(v)] as [K, unknown]].sort((a, b) => cmp(a[0], b[0])); },
             delete: (k: Range | K) => { draft[n] = draft[n].filter(([x]) => !inside(x, k)); },
             get: (k: K) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = structuredClone(draft[n].find(([x]) => !cmp(x, k))?.[1]); (q.onsuccess as (() => void) | undefined)?.(); }); return q; },
-            getAll: (k: Range) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = draft[n].filter(([x]) => inside(x, k)).map(([, v]) => structuredClone(v)); }); return q; },
+            getAll: (k: Range) => { const q: Record<string, unknown> = {}; waits.push(() => { q.result = draft[n].filter(([x]) => inside(x, k)).map(([, v]) => structuredClone(v)); (q.onsuccess as (() => void) | undefined)?.(); }); return q; },
           });
           setTimeout(() => { for (const w of waits) w(); if (bad) { (t.onerror as (() => void) | undefined)?.(); t.error = new DOMException('refused', reason); (t.onabort as () => void)(); } else { if (mode === 'readwrite') disk = draft; (t.oncomplete as () => void)(); } });
           return t;
@@ -290,11 +291,46 @@ throws(() => record({ getAudioTracks: () => [], getTracks: () => [] } as unknown
 { // A take goes only by the player's own Delete.
   const card = readFileSync(new URL('./RecorderCard.tsx', import.meta.url), 'utf8');
   check((card.match(/deleteTake\(/g) ?? []).length === 1 && /Delete this take\?[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(card), 'the card deletes a take only when the player says so: not on Redo, not on Save');
+  const rows = readFileSync(new URL('./TakeRows.tsx', import.meta.url), 'utf8');
+  check((rows.match(/deleteTake\(/g) ?? []).length === 1 && /if \(!window\.confirm\([^\n]*return;\n[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(rows), 'nor does the list');
+}
+
+// ── Signing out ──
+check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.40.2' }) === '-a-b- -c-.m4a' && takeFileName({ at: 1, name: 'x', type: 'audio/webm;codecs=opus' }) === 'x.webm', 'a shared file\'s name holds nothing a file\'s name may not');
+{
+  for (const who of ['anna', 'anna', 'ben']) { const t = begin(who); await sleep(40); t.rec.give('a,'); t.r.stop(); await t.r.done; }
+  const asked: string[] = [], ask = (yes: boolean) => (w: string) => { asked.push(w); return yes; };
+  const count = async (uid: string) => (await listTakes(uid)).length;
+  check(await askTakes('anna', ask(false)) === null && await count('anna') === 2 && asked[0] === takesQuestion(2), 'sign-out says how many go; Cancel keeps them and the session');
+  const forget = await askTakes('anna', ask(true));
+  check(await count('anna') === 2, 'a yes alone deletes nothing: a sign-out that is then refused has lost nothing');
+  await sleep(5);
+  const late = begin('anna'); await sleep(40); late.rec.give('b,'); late.r.stop(); await late.r.done;
+  check(await forget!() && await count('anna') === 1 && await count('ben') === 1, 'signed out: those the question counted go, not one made since, nor another account\'s');
+  const before = asked.length;
+  check(await (await askTakes('nobody', ask(false)))!() && asked.length === before, 'with none, no question');
+  wipe();
+}
+{ // The one place that signs out, and the one that hears a session end by itself.
+  const gate = readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8');
+  check((gate.match(/askTakes\(/g) ?? []).length === 1 && (gate.match(/takesAtSignOut|clearTakes/g) ?? []).length === 1, 'only the Sign out button reaches the takes: never a session that was lost');
+  check(/if \(__ORG_PERSONNEL__ && signedOut && forgetTakes && !\(await forgetTakes\(\)\)\)/.test(gate) && (gate.match(/forgetTakes\(\)/g) ?? []).length === 1, 'they are deleted only when the sign-out went through');
+  const out = gate.slice(gate.indexOf('async function handleSignOut()')), at = (s: string) => out.indexOf(s);
+  check(at('askTakes(') > 0 && at('askTakes(') < at('waitForPendingWrites(db)') && at('signedOut = !problems') < at('await forgetTakes()') && at('await forgetTakes()') < at('window.location.reload()'), 'asked before anything is given up, deleted before the page reloads');
+}
+{ // The words Grant approved, on the page a player reads (2026-12-30). A change to them goes to him first.
+  const page = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
+  check(page.includes('<li>Recordings you make in the reader are kept only on this device. Nobody else can play one unless you share it. Signing out deletes them, after a warning. Please record only your own playing.</li>'), 'the privacy page says what a take is, word for word');
+}
+{ // One microphone, two tools: whoever takes it, the other lets go first.
+  const tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8');
+  check(/sayMicTaken\(\)[\s\S]{0,900}getUserMedia/.test(tools) && /onMicTaken\(/.test(tools), 'the tuner says it is taking the microphone, and lets go when the recorder does');
+  check(/__ORG_STANDALONE__ \? null : lazy\(\(\) => import\('\.\/TakesCard'\)\)/.test(tools), 'the standalone reader has no recorder');
 }
 
 // ── Never to the Hub, and never lost with the parts ──
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-for (const f of ['takeStore.ts', 'recorder.ts', 'takePlayer.ts', 'useTakePlayer.ts', 'RecorderCard.tsx', 'PitchCard.tsx']) {
+for (const f of ['takeStore.ts', 'recorder.ts', 'takePlayer.ts', 'useTakePlayer.ts', 'RecorderCard.tsx', 'PitchCard.tsx', 'TakeBar.tsx', 'TakeRows.tsx', 'TakesCard.tsx', 'takesAtSignOut.ts']) {
   check(!/firebase|firestore|fetch\(|XMLHttp|sendBeacon|WebSocket|memberLibrary|audioStore|https?:/i.test(src(`./${f}`)), `${f} has no way to send a take anywhere`);
 }
 check(!src('./partStore.ts').includes('hub-member-takes'), 'the parts\' clear-out never touches the takes');

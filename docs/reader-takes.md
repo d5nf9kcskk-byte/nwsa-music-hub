@@ -1,7 +1,8 @@
 # A player's own takes in the reader
 
-Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. No player can
-see any of it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
+Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. Stage 2, the same
+day: the Record card (the list, naming, sharing, deleting) and sign-out. The reader has no button
+that opens it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
 
 ## The parts
 
@@ -10,7 +11,10 @@ see any of it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`
 | `takeStore.ts` | Takes on this device, by account and piece |
 | `recorder.ts` | The microphone, the count, the recording, and every way it can end |
 | `takePlayer.ts`, `useTakePlayer.ts` | Playing at another speed and another pitch |
-| `RecorderCard.tsx`, `PitchCard.tsx` | The two cards. The box and its Close button belong to whoever shows them |
+| `TakesCard.tsx` | The Record card: the piece's takes, and the recorder. `ReaderTools` shows it as the tool `takes` |
+| `TakeRows.tsx`, `TakeBar.tsx` | The list with its name, share and delete; play, place, speed and pitch |
+| `RecorderCard.tsx`, `PitchCard.tsx` | Recording one take; the speed and pitch sliders |
+| `takesAtSignOut.ts` | The question at sign-out, and the deleting after it |
 
 ## Which pitch library
 
@@ -46,8 +50,8 @@ Speed with no pitch change does not use it: the browser's own is good and costs 
   about a minute, by hand. It kills the browser in the middle of a take, hides the app,
   takes the microphone away, fills the disk, signs in as somebody else, and measures the
   pitch that comes out.
-- `scripts/reader-takes-harness.html`: the two cards alone, on the AISO fixtures server, at
-  `/scripts/reader-takes-harness.html?open` (add `&pitch` for the second card).
+- `scripts/reader-takes-harness.html`: the Record card in the reader's tools box, on the AISO
+  fixtures server, at `/scripts/reader-takes-harness.html?tools` (`?open` for the recorder alone).
 
 In the iPad simulator (iOS 27.2, Safari, a made-up microphone) the test page recorded,
 played at every speed and pitch, recorded again after listening, kept the take when the app
@@ -73,7 +77,7 @@ To take the page away again: delete `sound-test.html` and `src/director/member/s
 
 ## Not done
 
-- The red button, the clock and the takes list in the reader (stage 2).
+- The button in the reader that opens the card, and the red clock in its bar.
 - No level meter. A microphone that sends nothing at all is noticed and said, during the take
   and after it (seen in Chrome; whether Safari can read the first seconds is for the iPad).
 - Safari can clear a site not opened for a week when it is used in a tab, not from the Home

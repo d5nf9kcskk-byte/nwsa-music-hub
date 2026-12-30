@@ -57,17 +57,31 @@ const audioSession = () => (navigator as { audioSession?: Session }).audioSessio
 /** An iPhone gives a silent microphone to a page that says it only plays; and plays through the earpiece one that says it records. */
 export const soundFor = (type: 'playback' | 'play-and-record') => { try { const s = audioSession(); if (s) s.type = type; } catch { /* older Safari */ } };
 
-export const closeMic = (stream: MediaStream | null | undefined) => { for (const t of stream?.getTracks() ?? []) t.stop(); soundFor('playback'); };
+export const closeMic = (stream: MediaStream | null | undefined) => { for (const t of stream?.getTracks() ?? []) t.stop(); if (mine) soundFor('playback'); };
+
+/** One microphone, one user: whoever opens it says so first, and the other (the tuner, a recording) lets go at once, before the
+ *  sound settings change under it. Told in the same breath, so no order of closing and opening can go wrong. */
+const TAKEN = 'hub:mic-taken';
+/** Is it the recorder's? Only then may it put the sound settings back. */
+let mine = false;
+export const sayMicTaken = () => { mine = false; dispatchEvent(new Event(TAKEN)); };
+export const onMicTaken = (letGo: () => void) => { addEventListener(TAKEN, letGo); return () => removeEventListener(TAKEN, letGo); };
+
+/** The newest recording's end: sign-out waits for it, so a take still being written is counted, and deleted with the rest. */
+let last: Promise<unknown> = Promise.resolve();
+export const allWritten = () => last;
 
 export type MicTrouble = 'refused' | 'none';
 /** The microphone with the device's own clean-up off: it bends held notes and swallows quiet ones. */
 export async function openMic(): Promise<MediaStream | MicTrouble> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return 'none';
+  sayMicTaken();
+  mine = true;
   soundFor('play-and-record');
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (e) {
-    soundFor('playback');
+    closeMic(null);
     return (e as { name?: string } | null)?.name === 'NotAllowedError' ? 'refused' : 'none';
   }
 }
@@ -112,6 +126,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 128_000 });
   const take: Take = { uid: to.uid, piece: to.piece, at: Date.now(), type: '', offsetMs: 0, ms: 0 };
   takeKey(take);
+  mine = true;
   rec.start(EVERY_MS);
 
   let pieces = 0, opening = new Blob(), quiet: Promise<boolean> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
@@ -120,7 +135,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   /** Sound not yet on the disk, oldest first, with how long the take is by its end. A piece leaves only once written. */
   const waiting: { sound: Blob; ms: number }[] = [];
   let settle!: (k: Kept) => void;
-  const done = new Promise<Kept>(resolve => { settle = resolve; });
+  const done = last = new Promise<Kept>(resolve => { settle = resolve; });
 
   /** Write what waits, in order, trying again when refused. Anything but true: why it gave up, and what waits is still here. */
   const drain = async (): Promise<true | Ended> => {
@@ -164,6 +179,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     clearTimeout(count); clearInterval(bye); clearInterval(watch);
     document.removeEventListener('visibilitychange', hide);
     removeEventListener('pagehide', gone);
+    unheard();
     audioSession()?.removeEventListener?.('statechange', session);
     closeMic(stream);
     const wrote = playing ? await write() : true;
@@ -204,6 +220,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   const session = () => { if (audioSession()?.state === 'interrupted') end('cut'); };
   document.addEventListener('visibilitychange', hide);
   addEventListener('pagehide', gone);
+  const unheard = onMicTaken(() => end('cut'));
   audioSession()?.addEventListener?.('statechange', session);
   const watch = setInterval(() => { if (performance.now() - heard > DEAD_MS) end('dead'); }, 1000);
   // Ask the browser not to clear them when the device runs short; a refusal is fine.

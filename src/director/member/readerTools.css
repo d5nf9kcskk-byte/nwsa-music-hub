@@ -106,18 +106,18 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
 .hub2-ghost .dir-reader-flash { display: none; }
 .dir-reader-flash[data-on] { visibility: visible; }
 @media print { .dir-reader-flash { display: none; } }
-/* The tuner and the metronome open from their buttons at the foot's right (#reader-foot-right):
+/* The tuner, the metronome and the recorder open from their buttons at the foot's right (#reader-foot-right):
    the card grows out of the bottom right, with a point down to the buttons, and shrinks back
    into it. It is as tall as what is in it, and scrolls only where the screen is shorter. */
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) { position: fixed; z-index: 4; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); height: auto; }
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes { position: relative; top: auto; right: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 84px); max-height: calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: visible; transform-origin: calc(100% - max(20px, calc(var(--rd-tool-aim, 48px) - 8px))) 100%; animation: rd-tool-grow 220ms ease-out; outline: none; }
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) .dir-reader-tool { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px)); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
-.dir-part-reader-changes-at[data-closing]:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes { animation: rd-tool-shrink 180ms ease-in forwards; pointer-events: none; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { position: fixed; z-index: 4; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); height: auto; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { position: relative; top: auto; right: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 84px); max-height: calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: visible; transform-origin: calc(100% - max(20px, calc(var(--rd-tool-aim, 48px) - 8px))) 100%; animation: rd-tool-grow 220ms ease-out; outline: none; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) .dir-reader-tool { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px)); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
+.dir-part-reader-changes-at[data-closing]:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { animation: rd-tool-shrink 180ms ease-in forwards; pointer-events: none; }
 /* On a phone the foot is two rows: the card stands above both, so the button and switch stay in reach. */
 @media (max-width: 520px) {
-  .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) { bottom: calc(112px + env(safe-area-inset-bottom)); }
-  .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes { max-height: calc(100vh - 128px); max-height: calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { max-height: calc(100vh - 128px); max-height: calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
 @keyframes rd-tool-grow { from { transform: scale(0.15); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rd-tool-shrink { to { transform: scale(0.15); opacity: 0; } }

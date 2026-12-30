@@ -638,6 +638,16 @@ export function AuthGate({ children }: Props) {
   // terminate(), and a fresh boot lands on the sign-in gate.
   async function handleSignOut() {
     if (!auth) return;
+    // Their own recordings are on this device and nowhere else (#reader-takes): said first, and deleted below only once the session has ended.
+    let forgetTakes: (() => Promise<boolean>) | null = null, takesLeft = '';
+    if (__ORG_PERSONNEL__ && auth.currentUser) {
+      const takes = await import('../member/takesAtSignOut').catch(() => null);
+      if (takes) {
+        forgetTakes = await takes.askTakes(auth.currentUser.uid, words => window.confirm(words));
+        if (!forgetTakes) return;
+        takesLeft = takes.TAKES_LEFT;
+      }
+    }
     if (db) {
       let flushed = false;
       try {
@@ -677,6 +687,7 @@ export function AuthGate({ children }: Props) {
       });
       signedOut = !problems.includes('signOut');
       problem = signOutMessage(problems);
+      if (__ORG_PERSONNEL__ && signedOut && forgetTakes && !(await forgetTakes())) problem = [problem, takesLeft].filter(Boolean).join('\n\n');
     } finally {
       // A signed-out device is a public device again. A refused sign-out
       // leaves a signed-in staff device, whose saved copy is never purged at boot.

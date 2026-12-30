@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/director/member/take*.ts"
+  - "src/director/member/Take*.tsx"
   - "src/director/member/useTakePlayer.ts"
   - "src/director/member/recorder.ts"
   - "src/director/member/RecorderCard.tsx"
@@ -20,8 +21,16 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   only through the device's own share sheet.
 - **Its own database, `hub-member-takes`.** Never the parts' store: `clearParts()` runs
   whenever a sign-in is lost, and nobody can download a take again. Only the
-  player removes one: Delete, or their yes at sign-out (`clearTakes(uid)`,
-  after the recorder is closed and its `done` has settled).
+  player removes one: Delete, or their yes at sign-out.
+- **Sign-out asks, then deletes, in that order** (`takesAtSignOut.ts`, called only by AuthGate's
+  `handleSignOut`). Cancel changes nothing. They go only once the session has really ended, so a refused
+  sign-out loses none, and only those the question counted. A session lost by itself never deletes one.
+- **One microphone, two tools.** The tuner and the recorder each say `sayMicTaken()` before they open it and
+  let go on `onMicTaken`; a take going on then ends and is kept. Only the one that holds it may set the sound
+  back to playback, or the recorder's own setting is lost.
+- **Opening the card opens no microphone.** The list comes first; Record asks. The card stays mounted, hidden,
+  while a take is being made or is not yet put away (`onRecording`), whatever tool opens or shuts over it.
+  A take belongs to the piece it was begun on, wherever the page has turned.
 - **Keyed by account and piece.** Every read takes the `uid`; there is no "all takes".
 - **Written every two seconds**, sound and row in ONE strict transaction, so a crash, a
   call or a flat battery costs about two seconds. Never hold a take in memory to write at the
@@ -41,9 +50,8 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   Its WebAssembly needs `'wasm-unsafe-eval'` in the policy, on builds with a reader only.
 - **`sound-test.html` is the iPad test, in the AISO build only**, linked from nowhere. Delete it and
   `soundTest.ts` when the test is done; `vite.config.ts` and the policy check notice.
-- **When the reader gets its button**: take `assets/SignalsmithStretch-*` out of
-  `globIgnores`, or pitch fails with no internet; nothing of it in concert mode; ask
-  before sign-out deletes takes; the privacy page changes in the same pull request.
+- **Kept for offline use** (`csp.selfcheck.mjs`): the card and `assets/SignalsmithStretch-*`. Nothing of it
+  in concert mode, and none in the standalone reader. The privacy page's words on takes are Grant's, pinned.
 - **It must not slow the pen or the page** (#reader-still). The recorder's clock is drawn once a second. A door mounts
   the card only while it is open (that is what closes the microphone, the player and its audio), beside the page as the
   other cards are, and keeps the clock, the place in the take and the slider's value out of the reader's state: each

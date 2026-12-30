@@ -59,7 +59,7 @@ async function chrome(profile) {
 }
 const here = `t.listTakes(t.uid).then(l => l.length)`;
 /** Open the card, press Record, wait out the count and `s` more seconds. */
-const play = async (page, s) => { await page.until(`document.querySelector('[aria-label="Record"]:not(:disabled)')`); await page.click('Record'); await page.until(`document.querySelector('[role=status]')?.textContent === 'Recording.'`); await sleep(s * 1000); };
+const play = async (page, s) => { await page.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await page.click('Record'); await page.until(`document.querySelector('[role=status]')?.textContent === 'Recording.'`); await sleep(s * 1000); };
 const finished = page => page.until(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save') && document.querySelector('[aria-label="Play"]:not(:disabled)')`);
 /** The newest take, decoded: how long it sounds, and how loud. */
 const newest = `(async () => { const [k] = await t.listTakes(t.uid); if (!k) return 'null'; const b = await t.takeBlob(k), d = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await b.arrayBuffer()); let m = 0; for (const v of d.getChannelData(0)) m = Math.max(m, Math.abs(v)); return JSON.stringify({ ...k, s: d.duration, m, on: document.getElementById('list').textContent }); })()`;
@@ -69,7 +69,7 @@ const TONE = `(() => { const f = new Float32Array(ear.frequencyBinCount); ear.ge
 
 const EAR = `(() => { const f = new Float32Array(ear.fftSize); ear.getFloatTimeDomainData(f); let m = 0, bad = 0; for (const x of f) { m = Math.max(m, Math.abs(x)); bad += isNaN(x); } return [ear.context.state, ear.context.currentTime, m, bad].join(); })()`;
 
-const port = 5300 + Math.floor(Math.random() * 500), url = `http://localhost:${port}/scripts/reader-takes-harness.html?bare`;
+const port = 5300 + Math.floor(Math.random() * 500), url = `http://localhost:${port}/scripts/reader-takes-harness.html?`;
 const server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
 
 const crash = async () => {
@@ -105,7 +105,7 @@ const cut = async () => {
   await play(p, 1);
   await p.ev(`mic.getTracks()[0].dispatchEvent(new Event('mute')); 1`);
   await finished(p);
-  check(await p.ev(here) === 2 && /a call or another app/.test(await p.ev('document.body.innerText')), 'a call during Redo: the old take and the new piece are both kept');
+  check(await p.ev(here) === 2 && /a call, the tuner or another app/.test(await p.ev('document.body.innerText')), 'a call during Redo: the old take and the new piece are both kept');
   check(await p.ev(`mic.getTracks().every(x => x.readyState === 'ended')`), 'and the microphone is let go');
   // "Keep the one I have" while the microphone is still opening.
   await p.ev(`window.slow = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async o => { await new Promise(r => setTimeout(r, 1200)); return slow(o); }; 1`);
@@ -134,7 +134,7 @@ const cut = async () => {
   await c.gone();
 };
 const listen = async webm => {
-  const c = await chrome(webm ? 'webm' : 'mp4'), p = await c.open(`${url.replace('?bare', '?')}&open`), as = webm ? 'WebM' : 'MP4';
+  const c = await chrome(webm ? 'webm' : 'mp4'), p = await c.open(`${url}&open`), as = webm ? 'WebM' : 'MP4';
   if (webm) await p.ev(`const can = MediaRecorder.isTypeSupported.bind(MediaRecorder); MediaRecorder.isTypeSupported = x => !x.includes('mp4') && can(x); 1`);
   await p.ev(LISTEN);
   await play(p, 4);
@@ -143,21 +143,21 @@ const listen = async webm => {
   check(await p.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play', `${as}: the keyboard is on Play when it has ended`);
   const [k] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
   check(k.type.includes(webm ? 'webm' : 'mp4a'), `${as}: recorded as ${k.type}`);
-  const at = () => p.ev(`Number(document.querySelector('[aria-label="Place in the take"]').value)`);
+  const at = () => p.ev(`Number(document.querySelector('[aria-label="Place in the recording"]').value)`);
   check(Math.abs(await at() - k.offsetMs / 1000) < 0.11, `${as}: it opens where the music starts, not at the count`);
   /** How fast the place moves, at a speed. */
-  const speed = async rate => { await p.ev(`t.player.pause(); t.player.seek(${k.offsetMs / 1000}); t.player.tune({ rate: ${rate}, semis: 0, cents: 0 }); t.player.play()`); await sleep(500); const a = await at(), t0 = Date.now(); await sleep(900); return (await at() - a) / ((Date.now() - t0) / 1000); };
+  const speed = async rate => { await p.ev(`t.press('Pause'); t.set('Place in the recording', ${k.offsetMs / 1000}); t.tune(${rate}, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`); await sleep(500); const a = await at(), t0 = Date.now(); await sleep(900); return (await at() - a) / ((Date.now() - t0) / 1000); };
   for (const r of [0.25, 0.5, 1, 2]) { const v = await speed(r); check(Math.abs(v - r) < r * 0.35 + 0.05, `${as}: at ${r}x it moves at ${v.toFixed(2)}x`); }
   check(!(await p.ev('!!window.ear')), `${as}: speed alone never brought in the pitch library`);
   for (const [rate, semis] of [[1, 3], [1, -3], [0.5, 3], [0.25, 0], [2, 3]]) {
-    await p.ev(`t.player.pause(); t.player.seek(${k.offsetMs / 1000}); t.player.repeat(true); t.player.tune({ rate: ${rate}, semis: ${semis}, cents: ${semis ? 0 : 100} }); t.player.play()`);
+    await p.ev(`t.press('Pause'); t.set('Place in the recording', ${k.offsetMs / 1000}); t.tune(${rate}, ${semis}, ${semis ? 0 : 100})`); await sleep(150); await p.ev(`t.press('Play')`);
     await p.until('window.ear');
     await sleep(rate < 0.5 ? 2600 : 1600);
     const hz = await p.ev(TONE), want = 440 * 2 ** ((semis || 1) / 12);
     check(Math.abs(12 * Math.log2(hz / want)) < 0.15, `${as}: ${rate}x, ${semis || '+1'} half steps: ${hz.toFixed(0)} Hz comes out, ${want.toFixed(0)} wanted${hz ? '' : ` (${await p.ev(EAR)})`}`);
   }
   // Back to the plain sound, to its end, then Redo: the second recording must not be empty.
-  await p.ev(`t.player.repeat(false); t.player.tune({ rate: 2, semis: 0, cents: 0 }); t.player.play()`);
+  await p.ev(`t.tune(2, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`);
   check(await p.until(`document.querySelector('[aria-label="Play"]')`), `${as}: it stops at the end`);
   const redo = async () => { await p.click('Redo'); await play(p, 1.5); await p.click('Stop recording'); await finished(p); };
   await p.ev('window.confirm = () => true');
@@ -176,9 +176,82 @@ const listen = async webm => {
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
+/** The whole Record card in the reader's tools box, and signing out. */
+const screen = async () => {
+  const c = await chrome('screen'), p = await c.open(`${url}&tools`), words = () => p.ev('document.body.innerText');
+  const all = `t.listTakes('fixtures')`, count = () => p.ev(`${all}.then(l => l.length)`), card = `document.querySelector('.dir-part-reader-changes-at')`;
+  await p.ev(`window.said = []; window.yes = true; window.confirm = w => { said.push(w); return yes; }; window.mics = []; const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async o => { const s = await g(o); mics.push(s); return s; }; Object.defineProperty(navigator, 'audioSession', { value: Object.assign(new EventTarget(), { type: 'auto', state: 'active' }), configurable: true }); 1`);
+  check(await p.until(`document.body.innerText.includes('No recordings of this piece yet')`) && await p.ev('mics.length') === 0, 'opened: an empty list, and no microphone asked for');
+  /** The list's Record, then the recorder's own. */
+  const record = async secs => { await p.click('Record'); await play(p, secs); };
+  await record(1.5);
+  // Marking starts: the reader shuts its box. The metronome opens over it. The page turns to another piece.
+  await p.ev('t.tool(null); 1'); await sleep(400);
+  check(await p.ev(`!${card}.hidden && !!document.querySelector('[aria-label="Stop recording"]')`), 'the reader shuts its box while recording: the clock and Stop stay');
+  await p.ev('t.tool("metro"); t.turn("piece2"); 1'); await sleep(300);
+  check(await p.ev(`document.querySelector('.dir-reader-takes-card').offsetParent === null && !!document.querySelector('.dir-reader-metro')`), 'the metronome opens over it');
+  await p.ev('t.tool("takes"); 1');
+  await p.click('Stop recording');
+  await finished(p);
+  await p.ev(`t.set('Name of this recording', '  Slow: 1/2 '); 1`);
+  await p.click('Save');
+  await sleep(500);
+  const [k] = JSON.parse(await p.ev(`${all}.then(l => JSON.stringify(l))`));
+  check(k.name === 'Slow: 1/2' && k.piece === 'piece1' && k.ms > 3000, `one take, named, of the piece it was begun on: ${k.name}, ${k.piece}`);
+  check((await words()).includes('No recordings of this piece yet'), 'the other piece on the page shows none of it');
+  await p.ev('t.turn("piece1"); 1');
+  await p.until(`document.querySelector('[aria-label="Play Slow: 1/2"]')`);
+  await p.click('Play Slow: 1/2');
+  check(await p.until(`document.querySelector('[aria-label="Pause Slow: 1/2"]') && Number(document.querySelector('[aria-label="Place in the recording"]').value) > 3.1`), 'one tap in the list plays it');
+  await p.click('Pause Slow: 1/2');
+  // Share: a computer downloads it; a phone's sheet gets a named audio file.
+  await p.ev(`HTMLAnchorElement.prototype.click = function () { said.push(this.download); }; 1`);
+  await p.click('Share Slow: 1/2'); await sleep(400);
+  check(await p.ev('said.pop()') === 'Slow- 1-2.m4a', 'shared on a computer: a file with its name');
+  await p.ev(`const mm = window.matchMedia; window.matchMedia = q => q.includes('coarse') ? { matches: true } : mm(q); navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { if (!window.tapped) { window.tapped = 1; throw new DOMException('', 'NotAllowedError'); } said.push(f.name + ' ' + f.type + ' ' + (f.size > 1000)); }; 1`);
+  await p.click('Share Slow: 1/2'); await sleep(400);
+  check(/Tap Share once more/.test(await words()), 'a tap the device calls too old: asked for once more');
+  await p.click('Share Slow: 1/2'); await sleep(300);
+  check(await p.ev('said.pop()') === 'Slow- 1-2.m4a audio/mp4 true', 'and the second goes to the share sheet');
+  await p.click('Name Slow: 1/2');
+  check(await p.until(`document.activeElement.getAttribute('aria-label') === 'Name of this recording'`), 'naming puts the keyboard in the box');
+  await p.ev(`t.set('Name of this recording', 'Fast one'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`);
+  check(await p.until(`document.querySelector('[aria-label="Play Fast one"]')`), 'renamed in the list');
+  await p.ev('yes = false'); await p.click('Delete Fast one'); await sleep(300);
+  check(await count() === 1 && /Delete “Fast one”\?/.test(await p.ev('said.pop()')), 'Delete asks first, and No keeps it');
+  // The tuner has the microphone. The recorder opens: one microphone at the end, told it records.
+  await p.ev('mics.length = 0; t.tool("tuner"); 1');
+  await p.until('mics.length === 1'); await sleep(300);
+  await p.ev('t.tool("takes"); 1');
+  await p.until(`document.querySelector('.dir-reader-takes-card')`);
+  await p.click('Record');
+  await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await sleep(500);
+  check(await p.ev(`mics.length === 2 && mics[0].getTracks()[0].readyState === 'ended' && mics[1].getTracks()[0].readyState === 'live' && navigator.audioSession.type`) === 'play-and-record', 'from the tuner to the recorder: the tuner let go, and the sound setting is the recorder\'s');
+  // And with no order at all: both at once, the recorder last.
+  await play(p, 0.6);
+  await p.ev('t.tool("tuner"); 1');
+  await sleep(1500);
+  check(await count() === 2 && await p.ev(`mics[1].getTracks()[0].readyState === 'ended' && navigator.audioSession.type`) === 'play-and-record', 'the tuner opened in the middle of a take: the take ends and is kept, and the tuner hears');
+  await p.ev('t.tool("takes"); 1'); await finished(p); await p.click('Save');
+  // Concert mode in the middle of a take.
+  await record(0.6);
+  await p.ev('t.concert(true); 1'); await sleep(900);
+  check(await count() === 3 && await p.ev(`${card}.hidden && mics.at(-1).getTracks()[0].readyState === 'ended'`), 'concert mode ends it, keeps it, and shows nothing');
+  await p.ev('t.concert(false); 1');
+  // Signing out.
+  await p.ev(`t.putSound({ uid: 'other', piece: 'piece1', at: 5, type: 'audio/mp4', offsetMs: 0, ms: 9 }, 0, new ArrayBuffer(9))`);
+  check(await p.ev(`t.askTakes('fixtures', w => { said.push(w); return false; }).then(r => r === null)`) && await count() === 3 && /deletes the 3 recordings/.test(await p.ev('said.at(-1)')), 'sign-out says how many go; Cancel stays signed in and deletes nothing');
+  check(await p.ev(`t.askTakes('fixtures', () => true).then(async r => { const before = (await t.listTakes('fixtures')).length; return before === 3 && await r() && !(await t.listTakes('fixtures')).length && (await t.listTakes('other')).length === 1; })`), 'Yes deletes nothing until told it is signed out; then all of theirs, and nobody else\'s');
+  check(await p.ev(`(async () => { const n = said.length; const r = await t.askTakes('fixtures', w => { said.push(w); return true; }); return said.length === n && await r(); })()`), 'with none, no question');
+  check(!p.errors.length, `no errors ${p.errors}`);
+  await c.gone();
+};
 try {
   for (let i = 0; i < 100 && !(await fetch(url).then(r => r.ok, () => false)); i++) await sleep(200);
-  for (const r of await Promise.allSettled([crash(), cut(), listen(false), listen(true)])) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+  // A dev server that has not served these files yet reloads the page once it knows what they need: not in the middle of a take.
+  { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
+  // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
+  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
 } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }
