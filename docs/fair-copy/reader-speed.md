@@ -274,8 +274,8 @@ on the changed build.
 | tool | before | now |
 |---|---|---|
 | Tuner listening, while a Pencil writes: its timers (Simulator) | 32.7 ms a second | 2.0 |
-| the same: all scripts (Chrome) | 49 ms a second, 15 without it | 19 |
-| Piano played while a Pencil writes: all scripts (Chrome) | 36 ms a second | 20 |
+| the same: all scripts (Chrome; 10 with no tool open) | 51 ms a second | 15 |
+| Piano played while a Pencil writes: all scripts (Chrome; 10 with no tool open) | 27 ms a second | 14 |
 | Tempo slider, 100 steps: the whole reader drawn | 100 times | 0 |
 | Metronome stopped: its audio | went on running | closed |
 | Recorder's card while recording: drawn | 10 times a second | once |
