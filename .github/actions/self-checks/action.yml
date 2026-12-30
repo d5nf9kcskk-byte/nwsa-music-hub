@@ -978,6 +978,13 @@ runs:
       run: node --experimental-strip-types src/shared/libraryAudio.selfcheck.ts
       shell: bash
 
+    # YouTube in the reader (#reader-youtube): which links are a video, which
+    # videos may play here, and that the key, the words and the person are
+    # never stored or logged.
+    - name: Check the YouTube search
+      run: node --experimental-strip-types functions/src/youtubeSearch.selfcheck.ts
+      shell: bash
+
     # The player page's calls and contract words: a cancelled call stays on
     # the page and is never "Next call", a call over earlier today drops off,
     # a changed call says what it was, and nothing about pay until signed.

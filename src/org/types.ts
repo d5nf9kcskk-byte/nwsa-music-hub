@@ -335,6 +335,15 @@ export interface OrgConfig {
      */
     reader?: 'on' | 'read-only' | 'off';
     /**
+     * YouTube in the reader (#reader-youtube): search through the org's own
+     * `youtubeSearch` function, and a small video window over the page. Needs
+     * the reader, and the secret YOUTUBE_API_KEY in the org's Google project
+     * BEFORE its functions are next deployed. TRUE for AISO only. The bundle
+     * reads it only as the bare `__ORG_YOUTUBE__` define; it also opens the
+     * page policy to YouTube's player and pictures (vite.config.ts).
+     */
+    youtube?: boolean;
+    /**
      * The standalone reader (docs/fair-copy/reader-standalone.md): this build
      * is the reader alone, for one person with no orchestra. Every address
      * opens the reader's own home (src/reader/ReaderApp.tsx), and none of an

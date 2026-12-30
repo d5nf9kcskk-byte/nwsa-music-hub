@@ -11,6 +11,9 @@
  * functions/src/memberLibrary.ts), run for every library; until this, each
  * library was swept only at its owner's next import.
  *
+ * In the same run, what the YouTube search kept past its day (#reader-youtube,
+ * sweepYouTube): Google's answers and the day's counts.
+ *
  * The minute is for a check-in that lands as the ticket ends, on another
  * machine's clock.
  *
@@ -23,6 +26,7 @@
  */
 import { fail, projectMismatch } from './lib/hubTool.mjs';
 import { sweepAll } from '../functions/src/memberLibrary.ts';
+import { sweepYouTube } from '../functions/src/youtubeSearch.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
 /** A check-in that lands as its ticket ends is not raced by this run. */
@@ -41,6 +45,7 @@ initializeApp({ credential: cert(sa), storageBucket: process.env.FIREBASE_STORAG
 
 try {
   const libraries = await sweepAll(getFirestore(), getStorage().bucket(), Date.now() - GRACE_MS);
+  await sweepYouTube(getFirestore(), Date.now());
   console.log(`Swept ${libraries} ${libraries === 1 ? 'library' : 'libraries'}.`);
 } catch (err) {
   // The code only: a message may carry a path, and a path carries an id.
