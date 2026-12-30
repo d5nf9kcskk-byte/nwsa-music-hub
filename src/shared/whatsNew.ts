@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The marking bar in two rows, with the pens on it (#reader-two-rows, #reader-pens). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-two-rows',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Your pens are one tap away while you mark',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Move the bar by the gray handle in its middle.',
+    ],
+  }] : []),
   // The Pencil starts marking (#reader-pencil; Grant, 2026-12-30). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-pencil',
@@ -73,7 +87,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-29',
     bullets: [
-      'When you mark your music, the tools float over the page. Drag them up or down by Move and let go, or give them a push and they slide to the top or bottom.',
+      'When you mark your music, the tools float over the page. Drag them up or down by the gray handle and let go, or give them a push and they slide to the top or bottom.',
       'The bar under the page is gone while you mark, so you see more music.',
       'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
     ],

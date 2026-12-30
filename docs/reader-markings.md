@@ -219,8 +219,7 @@ Duplicate place new marks with room (`placeStroke`), with one Undo. The
 handle follows the stamp handle's rules: a palm where a Pencil is used is the
 page's, never a scale; the scale kept is the one the drag reached; marks held
 follow their page through a half turn, trimmed margins or score view, or are
-let go. On a phone the tool strip is one row; at 375 wide all nine tools
-fit, and it scrolls sideways where they would not.
+let go.
 
 ## Shapes and straight lines (#reader-shapes, 18 Dec 2026, the same request)
 
@@ -275,18 +274,22 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
 
 ## Saved pens and recent colours (#reader-pens, 18 Dec 2026, the same request)
 
-- **Saved pens**: at the top of Color with the pen or highlighter in hand.
-  Save pen keeps the one in hand (its colour, thickness and opacity); a tap
-  on a saved pen takes it up (the tool and all three); Remove, then a tap,
-  takes one off. Up to 24, on the device (`hub.partReader.pens`), never in
-  the Hub.
+- **Saved pens**: on the marking bar, as in Newzik (since 30 Dec 2026; before,
+  in Color). One tap takes a pen up (the tool, its colour, thickness and
+  opacity); a second tap opens its settings. Change them and the bar shows a
+  new pen with a broken edge; plus saves it, and the saved one stays as it
+  was. With a saved pen in hand, plus opens the settings to make another.
+  Remove pen, at the end of the settings, takes the one in hand off. Up to 24,
+  on the device (`hub.partReader.pens`), never in the Hub. Five stand there
+  from the start (black, red, blue, green, a yellow highlighter); they are
+  written only once a pen is added or removed.
 - **Recent colours**: the last 6 custom colours picked, after Custom, on the
   device (`hub.partReader.recentColors`). Safari tells the page of every
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
-- With Shapes in hand, a saved pen styles the shapes' pen and Shapes stays
-  in hand; saved highlighters are not offered there.
+- Shapes are drawn in the colour of the pen last in hand: take up a pen, then
+  Shapes, or use Color.
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
 
 ## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
@@ -727,12 +730,10 @@ was concert mode, least of all on a phone.
   not fit beside the title they all go to a row below it, and the title is
   never squeezed away (at 768 px with seven buttons it used to be, and the
   icons with it). At 375 px six fit on one row and a seventh starts
-  another. The count of new changes sits in its button's corner. The large
-  Done while a finger draws is as it was, and the bar is the same height
-  with it as without. Every button is still at least 44 by 44.
-- **Each marking tool has its word under it** (Pen, Highlight, Stamps, Text,
-  White-out, Erase, Redo, Finger). Which copy the pen writes on is no longer
-  a button among them: with Mark on, a bar under the top bar holds the two
+  another. The count of new changes sits in its button's corner. Every button is still at least 44 by 44.
+- **Each marking tool is an icon** (since 30 Dec 2026, as in Newzik) and says
+  its name in its tooltip and to VoiceOver. Which copy the pen writes on is not
+  a button among them: with Mark on, a row at the top of the page holds the two
   choices side by side, "Only me" and "Everyone with this part", and a line
   that says which one is on (`docs/reader-layers.md`, "Which copy the pen is
   on, and books").
@@ -789,7 +790,7 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
 on every button and tile, that half-page turns and the metronome are in
 different groups, and the tap that shuts a panel.
 
-## The top bar, the writing bar, hidden bars and the page strip (#reader-top-bar, 19 Dec 2026)
+## The top bar, the marking bar, hidden bars and the page strip (#reader-top-bar, 19 Dec 2026)
 
 Grant, 2026-12-19: match Newzik's workflow, "so all people will be able to
 use it out of the box". `docs/reader-newzik-workflow.md` says where Newzik
@@ -805,17 +806,24 @@ does about it. Colours are #reader-colors (the same file).
   there when they have something to do (Undo once there is a mark to undo:
   a Pencil writes in concert mode too). Concert mode shows the title and the lock
   and nothing else, as before.
-- **The writing bar.** While marking the whole bar is the writing bar, in the
-  marking colour: "Marking" over the layer the pen is on (a button: it lists
-  Write on, Showing and This page, so a layer, its eye and Clear page are one
-  tap away without leaving the page), the page arrows, Undo, Redo, Send when
-  there is something to send, and the large filled Done. The two choices and
-  the one standing line under the bar (#reader-layers) are unchanged. On a
-  phone it is two rows: "Marking", the layer and Done, then the arrows, Undo
-  and Redo. Page arrows are in the bar now, not the foot, so a Pencil can
-  still tap them and a finger that writes can still turn.
+- **The marking bar** (#reader-two-rows, 30 Dec 2026). While marking there is no
+  top bar. One floating bar, the whole width, holds everything, in Newzik's two
+  rows. The top row: the page arrows, the layer the pen is on (a button: it
+  lists Write on, Showing and This page), the page number, the grip in the
+  middle, then Hide the score, Send when there is something to send, and Done.
+  The bottom row: Clear page (it asks first, and one Undo brings the marks
+  back), Undo, Redo, the pens and plus, then the tools.
+  - Where the bar is under 700 points wide (a phone, or a part beside a score)
+    the pens and tools are one strip that scrolls sideways. At 375 wide the
+    five pens, plus and the eraser show at once.
+  - On a phone on its side the bar is one row, 50 points tall (two rows beside a
+    score, where one row would push Done off the end).
+  - The rows follow the bar's own width, so turning the device or opening a
+    score needs no code.
+  - The two choices of who sees the marks and the standing line stay at the top
+    of the page (#reader-layers); from 600 wide the line is beside them.
 - **Options next to the tool.** Tap the tool in hand again (Pen, Highlight,
-  Erase, Text, White-out): its colour, size and opacity open above it, "1.4 pt"
+  Erase, Text, White-out): its colour, size and opacity open beside the bar, "1.4 pt"
   and "100 %" beside the sliders. The Color button still opens the same
   panel. Stamps and Shapes open their trays on the second tap.
 - **Tap the middle to hide the bars** (`barsOff`, `data-bars="off"`). One tap
@@ -840,11 +848,11 @@ does about it. Colours are #reader-colors (the same file).
 Newzik's toolbar can be dragged out of the way; so can the Hub's (Grant,
 2026-12-19). Since 2026-12-30 it always floats, on every screen and either way
 up. It never docks into a strip under the page, and while marking there is no
-such strip: the page has that room, and the page number moves to the top bar.
+such strip: the page has that room, and the page number is on the bar.
 
-- **The grip.** The bar's first button, Move (six dots). Drag it up or down the
+- **The grip, Move.** The grey handle in the middle of the bar's top row. Drag it up or down the
   page. Let go slowly, or hold still first, and it stays exactly there. It goes
-  up and down only and sits in the middle, as Newzik's does. (Until 2026-12-30
+  up and down only, as Newzik's does. (Until 2026-12-30
   it could also stand on the left or right side.)
 - **The throw (#reader-throw).** Let go while moving, with a finger or the
   Pencil, and the bar carries on in that direction all the way to the top or the
@@ -875,8 +883,8 @@ such strip: the page has that room, and the page number moves to the top bar.
   slides, a finger that reached for it and missed leaves no mark; the Pencil
   still writes.
 - **Always on screen.** The bar stays wholly inside the gap the bars leave, clear of
-  the notch and the home bar (`env(safe-area-inset-*)`), and scrolls sideways when
-  it is wider than the room. Its place is kept as a share of the free room, so a bar
+  the notch and the home bar (`env(safe-area-inset-*)`), and is as wide as the
+  room. Its place is kept as a share of the free room, so a bar
   on an edge is on that edge after the device turns. An arrow key, a turned
   device or a new grab ends a slide first; a device turned under the finger
   keeps the bar in the room there is now. It lies over the page arrows, so an
@@ -922,7 +930,7 @@ they lift it up the first time, the marking bar should show up on the screen."
   out clear of the bars. Two fingers of a resting hand do not: they change no
   zoom. Beside a score the two panes are held too.
 - **A line that lands where a bar just came is a line on the page** (`onBar`), for
-  2 seconds after the last one on the top bars (`WRITING_MS`) and half a second
+  2 seconds after the last one on the rows at the top (`WRITING_MS`) and half a second
   on the tools and the page arrows. A Pencil's tap there presses the button, at
   once and once, with no dot left; only a dot within 400 ms and 200 points of the
   last mark is the next dot (a row of staccato), and on the row that says who sees
@@ -989,10 +997,9 @@ what is going on, one colour a meaning, from the org's hub2 palette:
   the word Close (the X alone on a phone). The title is the book or part;
   in a book a second line names the piece and part on the page, or says the
   page is a tacet.
-- **Marking:** the whole top bar turns the marking colour and says
-  "Marking"; Done is large and light on it. The floating tools are tinted and
-  edged in the same colour, the tool in hand is filled with it, and the page
-  wears a frame in it. The marking colour is the palette's plum on one's own
+- **Marking:** the top bar goes and the marking bar comes, tinted and edged in
+  the marking colour. Done and the tool in hand are filled with it, and the
+  page wears a frame in it. The marking colour is the palette's plum on one's own
   copy (navy at AISO; gold in dark, where navy would not show), and a
   shared layer's own green or violet while the pen is on that layer.
 - **Chosen or open:** filled navy with cream words (cream with navy in dark, so it never looks like running):

@@ -305,7 +305,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   bookmark, Save, Print (Save and Print keep #reader-file-top's rules:
   `canSave()`, `sharesInstead()`, not `viewOnly`, not in concert mode or
   while marking), then "…". Each icon says its name in its label and
-  tooltip. The writing bar (while marking) keeps its words. Bookmarks is
+  tooltip. Marking, there is no top bar (#reader-two-rows). Bookmarks is
   Newzik's panel: title, a + at the left, a search box, and with none one
   "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
   Edition (Crop = trim margins), Interactivity (Jump = go to page), Piece
@@ -386,7 +386,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a bar under the top bar holds both choices side by side,
+  With Mark on, a row at the top of the page holds both choices side by side,
   "Only me" and "Everyone with this part", and a standing line in the
   layer's colour; never go back to one button that flips. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the

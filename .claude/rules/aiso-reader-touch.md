@@ -34,8 +34,20 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   2026-12-30: "It should not disappear and lock to the bottom taskbar. That shouldn't be there at all. There
   shouldn't be any space down there."). They and their panels live in `.dir-part-reader-kit` (`display: contents`), and
   while marking there is no foot. Never put them back in it. Print names the kit, since Select's bar holds a canvas.
-  The page number is in the top bar while marking.
-- **Up and down only, in the middle across**, as in Newzik. No side docks and no standing tools: do not bring them
+  The page number is on the bar.
+- **The bar is two rows, the whole width, as in Newzik** (#reader-two-rows), and while marking there is NO top bar: `barOn`
+  draws one or the other. All the top bar held then is on the marking bar: the page arrows, the layer (its panel lives in the
+  kit), Send, Hide the score, Done. Row one: arrows, layer, page number, grip, Send, Done. Row two: the bin, Undo, Redo, the
+  pens, the tools. The rows follow the BAR's width (`@container`), never the screen's: beside a score it is as narrow as a
+  phone's. Under 700px the pens and tools are one strip that scrolls; at 500px of screen height or less all is one row, so a phone
+  on its side loses no more music (two again beside a score, where one would cut Done off). The grip, the bin, Undo, Redo and Done never scroll
+  away. Icons only, so each button needs an `aria-label` and a `title`. "Only me / Everyone with this part" stays at the top
+  of the page.
+- **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, plus keeps the pen in hand,
+  Remove pen (in those settings) takes it off. `FIRST_PENS` show until the first add or removal and are never written before
+  it. A pen in hand that is not saved shows last with a broken edge. On a shared layer the pens are not drawn, since a layer
+  has one colour: the plain Pen and Highlighter stand there.
+- **Up and down only**, as in Newzik. No side docks and no standing tools: do not bring them
   back. The place is one number, the share of the free height (`barPlace`, 0 top, 1 bottom, `hub.partReader.bar`,
   version 2), so an edge stays an edge when the device turns; a place this version did not write is `BAR_START`.
 - **A throw carries on to the edge** (#reader-throw; Grant: "if I throw it or push it in one direction, it needs to
@@ -71,6 +83,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   it. `onBar` gives the page a Pencil's line that lands on a bar while the player is still writing, and the bar its taps:
   without it a mark is lost, or lands on "Everyone with this part".
   Every bar it covers is `touch-action: none` while marking, or an iPad cancels the line; mouse-event tests cannot see that.
+  A row of the marking bar that holds more than fits is `pan-x`, so a finger can scroll it (`data-more` on the pens).
   A finger already down as the bars come (`palms`) presses nothing when it lifts, or a resting hand picks up the Eraser. The Mark button and the two-finger tap lay the page clear of the bars at once.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.
