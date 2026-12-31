@@ -321,7 +321,7 @@ check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.4
 { // The one place that signs out, and the one that hears a session end by itself.
   const gate = readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8');
   check((gate.match(/askTakes\(/g) ?? []).length === 1 && (gate.match(/takesAtSignOut|clearTakes/g) ?? []).length === 1, 'only the Sign out button reaches the takes: never a session that was lost');
-  check(/if \(__ORG_PERSONNEL__ && signedOut && forgetTakes && !\(await forget\(\)\)\)/.test(gate) && (gate.match(/forgetTakes!?\(\)/g) ?? []).length === 1 && /unwatch = onAuthStateChanged\(a, u => \{ if \(!u\) void forget\(\); \}\)/.test(gate), 'they are deleted only when the sign-out went through');
+  check(/if \(__ORG_PERSONNEL__ && signedOut && forgetTakes && !\(await forget\(\)\)\)/.test(gate) && (gate.match(/forgetTakes!?\(\)/g) ?? []).length === 1 && /unwatch = onAuthStateChanged\(auth, u => \{ if \(!u\) void forget\(\); \}\)/.test(gate), 'they are deleted only when the sign-out went through');
   const out = gate.slice(gate.indexOf('async function handleSignOut()')), at = (s: string) => out.indexOf(s);
   check(at('askTakes(') > 0 && at('askTakes(') < at('waitForPendingWrites(db)') && at('unwatch = ') < at('await signOutSteps(') && at('signedOut = !problems') < at('await forget()') && at('await forget()') < at('window.location.reload()'), 'asked before anything is given up; deleted the moment the session ends, whatever the cache steps do, and before the page reloads');
 }

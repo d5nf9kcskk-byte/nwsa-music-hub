@@ -679,16 +679,16 @@ export function AuthGate({ children }: Props) {
     // session is gone and before the clear; a copy the clear leaves behind
     // goes at the next boot.
     try {
+      // The takes go the moment the session ends, and not after the steps below: with another Hub tab open, clearing the saved copy may never answer.
+      let gone: Promise<boolean> | undefined, unwatch: (() => void) | undefined;
+      const forget = () => (gone ??= forgetTakes!());
+      if (__ORG_PERSONNEL__ && forgetTakes) unwatch = onAuthStateChanged(auth, u => { if (!u) void forget(); });
       // A player's alerts go off while the Hub can still be reached: the
       // reload below would drop a delete still in flight (#player-push).
       // ponytail: with no signal it gives up after 4 s; the device keeps the
       // record's id, and the auth listener above deletes it on the next open.
       if (offMemberAlerts) await Promise.race([offMemberAlerts().catch(() => {}), new Promise(r => { setTimeout(r, 4000); })]);
       const fs = db, a = auth;
-      // At that moment, and not after the steps below: with another Hub tab open, clearing the saved copy may never answer.
-      let gone: Promise<boolean> | undefined, unwatch: (() => void) | undefined;
-      const forget = () => (gone ??= forgetTakes!());
-      if (__ORG_PERSONNEL__ && forgetTakes) unwatch = onAuthStateChanged(a, u => { if (!u) void forget(); });
       const problems = await signOutSteps({
         signOut: () => signOut(a),
         fs: fs ? { markPending: markClearPending, terminate: () => terminate(fs), clear: () => clearIndexedDbPersistence(fs) } : undefined,
