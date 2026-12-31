@@ -3223,6 +3223,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wasBusy.current = busy;
   }, [busy]);
   useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
+  // "You are recording" lies over what is under it, so the next thing they do puts it away: a tap (the reader's own click), or a turn.
+  useEffect(() => { setInkNote(n => (n === STOP_FIRST ? '' : n)); }, [page]);
   const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
     // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
@@ -3521,7 +3523,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (onBar(e)) e.stopPropagation();
       }}
       onPointerUpCapture={e => { touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
-      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } }}
+      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (inkNote === STOP_FIRST) setInkNote(''); }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {
         // Crop is over the page, and Escape leaves it before anything under it.
@@ -3841,7 +3843,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
       <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}
         onPointerDownCapture={e => { paneHushed.current = !!sheet && !(e.target as Element).closest('.dir-part-reader-stage'); if (paneHushed.current) { setSheet(null); e.stopPropagation(); } }}
-        onClickCapture={e => { if (paneHushed.current) { paneHushed.current = false; e.stopPropagation(); } }}>
+        onClickCapture={e => { if (paneHushed.current && e.detail) e.stopPropagation(); paneHushed.current = false; }}>
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}

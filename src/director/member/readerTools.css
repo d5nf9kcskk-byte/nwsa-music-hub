@@ -113,10 +113,10 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
    the card grows out of its button, with a point down to the buttons, and shrinks back
    into it. It is as tall as what is in it, and scrolls only where the screen is shorter. It stands on the
    foot, whose height the reader measures (`--foot-h`): one row to three, by width, text size and the player bar. */
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { position: fixed; z-index: 4; right: 8px; bottom: calc(var(--foot-h, 56px) + 12px); height: auto; }
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { position: relative; top: auto; right: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - var(--foot-h, 56px) - 28px); max-height: calc(100dvh - var(--foot-h, 56px) - 28px - env(safe-area-inset-top)); overflow: visible; transform-origin: calc(100% - max(20px, calc(var(--rd-tool-aim, 48px) - 8px))) 100%; animation: rd-tool-grow 220ms ease-out; outline: none; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { position: fixed; z-index: 4; right: calc(8px + var(--rd-r)); bottom: calc(var(--foot-h, 56px) + 12px); height: auto; }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { position: relative; top: auto; right: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); max-height: calc(100vh - var(--foot-h, 56px) - 28px); max-height: calc(100dvh - var(--foot-h, 56px) - 28px - env(safe-area-inset-top)); overflow: visible; transform-origin: calc(100% - max(20px, calc(var(--rd-tool-aim, 48px) - 8px - var(--rd-r)))) 100%; animation: rd-tool-grow 220ms ease-out; outline: none; }
 .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) .dir-reader-tool { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px)); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
+.dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px - var(--rd-r))); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
 .dir-part-reader-changes-at[data-closing]:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { animation: rd-tool-shrink 180ms ease-in forwards; pointer-events: none; }
 /* The tuner and the metronome open from their pill (#reader-pills), so they stand on that: the strip, if it is there, and the
    pill's own 52px. A phone on its side has no height to spare: there they stand on the foot, over the pill, with no tip.
@@ -134,9 +134,9 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
 /* The bars away, its button is too: no tip at nothing. */
 .dir-part-reader[data-bars="off"] .dir-part-reader-changes-at > .dir-part-reader-changes::after { display: none; }
 /* Record is at the left of the foot, by the recordings: so is its card, with the tip over the button. */
-.dir-part-reader-changes-at[data-tool="takes"] { right: auto; left: 8px; }
-.dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes { transform-origin: clamp(20px, calc(100vw - var(--rd-tool-aim, 48px) - 8px), calc(100% - 20px)) 100%; }
-.dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes::after { right: auto; left: clamp(12px, calc(100vw - var(--rd-tool-aim, 48px) - 16px), calc(100% - 28px)); }
+.dir-part-reader-changes-at[data-tool="takes"] { right: auto; left: calc(8px + var(--rd-l)); }
+.dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes { transform-origin: clamp(20px, calc(100vw - var(--rd-tool-aim, 48px) - 8px - var(--rd-l)), calc(100% - 20px)) 100%; }
+.dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes::after { right: auto; left: clamp(12px, calc(100vw - var(--rd-tool-aim, 48px) - 16px - var(--rd-l)), calc(100% - 28px)); }
 /* A recording that goes on while they mark: above the marking bar where it starts, with no button to point at. */
 .dir-part-reader[data-draw] .dir-part-reader-changes-at[data-tool="takes"] { bottom: calc(118px + env(safe-area-inset-bottom)); }
 .dir-part-reader[data-draw] .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes { max-height: calc(100vh - 126px); max-height: calc(100dvh - 126px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }

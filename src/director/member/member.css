@@ -1241,10 +1241,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 @media (min-height: 501px) { .dir-part-reader[data-stay] > .dir-part-reader-float[data-at="bottom"] { height: 60px; } }
 /* A note can leave too little page for both (noteFits): they wait until it is put away. */
 .dir-part-reader:has(> .dir-part-reader-tip[data-tight]) > .dir-part-reader-float { visibility: hidden; }
-/* "You are recording" (#reader-title): over the page, not above it. */
-.dir-part-reader-over { position: relative; z-index: 2; flex: none; height: 0; }
+/* "You are recording" (#reader-title): over the page, not above it, and a tap goes through to what it lies on. */
+.dir-part-reader-over { position: relative; z-index: 2; flex: none; height: 0; pointer-events: none; }
 /* On a phone the first-time note ends beside the page arrow, where the number would lie on it. */
-@media (max-width: 599px), (max-height: 500px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float[data-at="top"] { visibility: hidden; } }
+@media (max-width: 699px), (max-height: 560px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float[data-at="top"] { visibility: hidden; } }
 /* With the score over the part, what is under the top bar is the score, with buttons of its own: the page number is the
    part's, so it is down at the left, across from the tools. */
 .dir-part-reader-float[data-at="bottom"] > .dir-part-reader-pageno { right: auto; left: calc(8px + env(safe-area-inset-left)); bottom: 13px; }
@@ -1256,7 +1256,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The smallest phone on its side: both stand beside the page arrow, not on it. */
 @media (max-height: 360px) { .dir-part-reader-float > * { right: calc(40px + env(safe-area-inset-right)); } }
 /* The pills let a little of the page through; an iPad too old to mix colours gets them solid, never with nothing behind the words. */
-.dir-part-reader { --rd-pill: var(--rd-paper); --rd-strip-h: 0px; }
+.dir-part-reader { --rd-pill: var(--rd-paper); --rd-strip-h: 0px; --rd-l: env(safe-area-inset-left, 0px); --rd-r: env(safe-area-inset-right, 0px); }
 @supports (color: color-mix(in srgb, red, blue)) { .dir-part-reader { --rd-pill: color-mix(in srgb, var(--rd-paper) 88%, transparent); } }
 /* How tall the strip of pages is, for the cards that stand over it. */
 .dir-part-reader:has(> .dir-part-reader-scrub) { --rd-strip-h: 51px; }
@@ -1283,19 +1283,19 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-sheet > * { flex: none; }
 /* A panel hangs from its button with a small point to it (#reader-title, #reader-cards): `--rd-sheet-aim` is the button's
    middle, in px from the right edge (`aimAt`), and `--at` where the panel's right edge is. */
-.dir-part-reader-changes-at { --at: 8px; }
+.dir-part-reader-changes-at { --at: calc(8px + var(--rd-r)); }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: var(--at); max-height: min(70vh, 560px, 100vh - var(--rd-sheet-top, 60px) - 12px - env(safe-area-inset-bottom)); }
 .dir-part-reader-changes-at:not([data-tool]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes) { transform-origin: calc(100% - var(--rd-sheet-aim, 30px) + var(--at)) 0; }
 .dir-part-reader-changes-at:not([data-tool])::before { content: ''; position: absolute; z-index: 3; top: 0; right: calc(var(--rd-sheet-aim, 30px) - 7px); width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--dir-border); background: var(--dir-bg, #fff); clip-path: polygon(0 0, 100% 0, 0 100%); transform: rotate(45deg); }
 /* The title's: under the middle of the title, and never off the screen. */
-.dir-part-reader-changes-at:has(> [data-at="title"]) { --w: min(392px, calc(100vw - 12px)); --at: clamp(6px, calc(var(--rd-sheet-aim, 50vw) - var(--w) / 2), calc(100vw - var(--w) - 6px)); }
+.dir-part-reader-changes-at:has(> [data-at="title"]) { --w: min(392px, calc(100vw - 12px - var(--rd-l) - var(--rd-r))); --at: clamp(6px + var(--rd-r), calc(var(--rd-sheet-aim, 50vw) - var(--w) / 2), calc(100vw - var(--w) - 6px - var(--rd-l))); }
 /* Where the bar is two rows, a point there would be at an icon of the second. */
 @media (max-width: 640px) { .dir-part-reader-changes-at:has(> [data-at="title"])::before { display: none; } }
 .dir-part-reader-sheet[data-at="title"] { width: var(--w); max-width: none; }
 .dir-part-reader-sheet[data-at="title"] > .dir-part-reader-setlist { max-height: none; overflow: visible; }
 /* The Setlist's, up from the foot's left corner. */
-.dir-part-reader-changes-at[data-at="foot"] { position: absolute; left: calc(0px - env(safe-area-inset-left, 0px)); right: calc(0px - env(safe-area-inset-right, 0px)); bottom: 100%; }
-.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70vh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + env(safe-area-inset-left, 0px)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - env(safe-area-inset-left, 0px)) 100%; }
+.dir-part-reader-changes-at[data-at="foot"] { position: absolute; left: calc(0px - var(--rd-l)); right: calc(0px - var(--rd-r)); bottom: 100%; }
+.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70vh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + var(--rd-l)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - var(--rd-l)) 100%; }
 .dir-part-reader-changes-at[data-at="foot"]::before { top: auto; bottom: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
@@ -1498,8 +1498,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-foot > .dir-part-reader-cat { min-height: 44px; gap: 0; padding: 2px 8px; }
 /* A phone on its side has its camera at one end (#reader-notch): the bars and the notes keep their words and buttons clear of
    it, in their own colour, and the arrows too. The page runs on under it. An edge, since the bars set their own padding. */
-.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: env(safe-area-inset-left, 0px) solid transparent; border-right: env(safe-area-inset-right, 0px) solid transparent; }
-.dir-part-reader-arrow { margin-left: env(safe-area-inset-left, 0px); margin-right: env(safe-area-inset-right, 0px); }
+.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-where, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
+.dir-part-reader-arrow { margin-left: var(--rd-l); margin-right: var(--rd-r); }
+/* With the score at the left, that is what lies by the camera there, and the part begins in the middle. */
+@media (orientation: landscape) {
+  .dir-part-reader-duo[data-on] .dir-part-reader-arrow[data-to="back"] { margin-left: 0; }
+  .dir-part-reader-duo[data-on] .dir-study-bar { padding-left: calc(12px + var(--rd-l)); }
+}
 /* The page scrubber (#reader-scrubber): small pictures of the piece's pages just over the foot, shown with the bars. A finger
    slides along it, a large picture of the page under it shows, and lifting goes there. Hidden with the bars. */
 /* will-change: one layer for the whole strip. Without it an iPad puts each small picture over the page again at every frame of a
@@ -1578,7 +1583,15 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-foot-sound, .dir-part-reader-foot-sound > .dir-reader-bar { display: contents; }
   .dir-part-reader-foot-sound .dir-reader-time { order: -1; flex: 1 0 100%; min-height: 40px; }
 }
-/* No room for all of them: the piece before and after are in the Setlist, beside. */
+/* Bars that stay, or the score beside, leave the page only what they do not take, so a row more would push it up in the middle of a
+   phrase. There the timeline takes the page strip's place, and its exact height. */
+@media (max-width: 520px) {
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) { --rd-strip-h: 0px; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-scrub { display: none; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-foot { row-gap: 0; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) .dir-reader-time { box-sizing: border-box; height: 51px; }
+}
+/* No room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
 @media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
-  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft:has(> [title="Setlist"]) > :not([title="Setlist"]) { display: none; }
+  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
 }
