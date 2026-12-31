@@ -11,7 +11,8 @@ import { ORG } from '../org';
  * (src/director/types.ts Personnel / PersonnelContact, contracts, payments,
  * the roll, threads, memberRequests, loginEvents, the part store, a player's
  * marks on their parts (markings, docs/reader-markings.md), their own
- * library (library, docs/reader-library.md), a phone's
+ * library (library, docs/reader-library.md), the recordings they make in
+ * the reader (takeStore.ts, on the device alone), a phone's
  * alerts record in pushSubscriptions), who may
  * read it (firestore.rules), and what the after-concert cleanup deletes and
  * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
@@ -47,6 +48,7 @@ export default function PlayerPrivacy() {
               <li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make. Add only music you may keep a copy of. A piece you open is saved on your phone like a part, and signing out deletes it from the phone.</li>
               <li>If you lead page turns on a part: your name, the page you are on and when you turned to it. It is deleted when you stop leading or close the part. One left behind, by a phone that closed without a word, is offered to nobody after two hours and is deleted by a cleanup after a concert.</li>
               <li>The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone.</li>
+              <li>Recordings you make in the reader are kept only on this device. Nobody else can play one unless you share it. Signing out deletes them, after a warning. Please record only your own playing.</li>
               <li>The tuner listens through your microphone only while it is open. The sound is not recorded and never leaves your phone or tablet.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a new announcement, or a same-day change to one of your calls, can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>

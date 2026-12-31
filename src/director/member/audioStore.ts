@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, mb } from '../../shared/library';
 import { NOT_AUDIO, audioKind, audioOf, audioPath, cleanRecordingName, recordingOf, recordingPath, type AudioType, type PieceAudio, type Recording, type RecordingMeta } from '../../shared/libraryAudio';
 import { LibraryRefused, call } from './libraryStore';
 import { RECORDINGS, deletePart, getPart, listParts, putPart } from './partStore';
+import { takesOwner } from './takeStore';
 
 /**
  * Audio with a piece, from the reader's side (#reader-longtail, personnel
@@ -34,8 +35,10 @@ export function watchAudio(owner: string, fileId: string, on: (a: PieceAudio | n
   return onSnapshot(doc(db, 'library', owner, 'files', fileId), s => on(audioOf(s.get('audio'))), () => on(null));
 }
 
-/** Whose copies and takes on this device. */
+/** Whose copies on this device. */
 export const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
+/** Whose takes on this device (#reader-takes): not the account's id, which a new password changes. */
+export const takesOf = () => (auth ? takesOwner(auth.currentUser) : fxOn ? 'fixture' : '');
 
 /** Sound straight to Storage, onto a ticket the Hub wrote. */
 const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) => new Promise<void>((resolve, reject) => {

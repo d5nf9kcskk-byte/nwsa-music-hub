@@ -28,9 +28,9 @@ wav.writeUInt32LE(RATE, 24); wav.writeUInt32LE(RATE * 2, 28); wav.writeUInt16LE(
 for (let i = 0; i < RATE * 10; i++) wav.writeInt16LE(Math.round(9000 * Math.sin(2 * Math.PI * 440 * i / RATE)), 44 + i * 2);
 writeFileSync(join(dir, 'a.wav'), wav);
 
-async function chrome(profile) {
+async function chrome(profile, ...more) {
   const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--disable-features=AudioServiceSandbox', '--remote-debugging-pipe', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-    `--use-file-for-fake-audio-capture=${join(dir, 'a.wav')}`, `--user-data-dir=${join(dir, profile)}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    `--use-file-for-fake-audio-capture=${join(dir, 'a.wav')}`, `--user-data-dir=${join(dir, profile)}`, ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   let id = 0, buf = '';
   const wait = new Map(), subs = [];
   p.stdio[3].on('error', () => {});
@@ -39,10 +39,10 @@ async function chrome(profile) {
     for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); }
   });
   const send = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
-  const open = async url => {
+  const open = async (url, ready = 'window.t && document.getElementById("open")') => {
     const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const errors = [];
+    const errors = [], api = { yes: true }; // yes: false says no to the question about recordings alone
     subs.push(m => { if (m.sessionId === sessionId && m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
     await send('Runtime.enable', {}, sessionId);
     const ev = async expression => {
@@ -50,26 +50,29 @@ async function chrome(profile) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
     };
+    const asked = [];
+    subs.push(m => { if (m.sessionId === sessionId && m.method === 'Page.javascriptDialogOpening') { asked.push(m.params.message); void send('Page.handleJavaScriptDialog', { accept: api.yes || !/deletes/.test(m.params.message) }, sessionId); } });
+    await send('Page.enable', {}, sessionId);
     await send('Page.navigate', { url }, sessionId);
     const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 100) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(100); } console.log(`     waited in vain for ${what}: ${await ev('document.body.innerText').catch(() => '')}`); return false; };
-    await until('window.t && document.getElementById("open")', 40_000);
-    return { ev, until, errors, targetId, click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) };
+    await until(ready, 40_000);
+    return Object.assign(api, { ev, until, errors, asked, targetId, cdp: (m, x) => send(m, x, sessionId), click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
   };
   return { open, send, gone: () => new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); }) };
 }
 const here = `t.listTakes(t.uid).then(l => l.length)`;
 /** Open the card, press Record, wait out the count and `s` more seconds. */
-const play = async (page, s) => { await page.until(`document.querySelector('[aria-label="Record"]:not(:disabled)')`); await page.click('Record'); await page.until(`document.querySelector('[role=status]')?.textContent === 'Recording.'`); await sleep(s * 1000); };
+const play = async (page, s) => { await page.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await page.click('Record'); await page.until(`document.querySelector('[role=status]')?.textContent === 'Recording.'`); await sleep(s * 1000); };
 const finished = page => page.until(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save') && document.querySelector('[aria-label="Play"]:not(:disabled)')`);
 /** The newest take, decoded: how long it sounds, and how loud. */
 const newest = `(async () => { const [k] = await t.listTakes(t.uid); if (!k) return 'null'; const b = await t.takeBlob(k), d = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await b.arrayBuffer()); let m = 0; for (const v of d.getChannelData(0)) m = Math.max(m, Math.abs(v)); return JSON.stringify({ ...k, s: d.duration, m, on: document.getElementById('list').textContent }); })()`;
 /** The loudest tone coming out of the pitch worklet, in hertz. */
-const LISTEN = `(() => { const real = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to === this.context.destination) { const a = this.context.createAnalyser(); a.fftSize = 32768; a.smoothingTimeConstant = 0; real.call(this, a); window.ear = a; } return real.call(this, to, ...r); }; })()`;
+const LISTEN = `(() => { window.els = []; const A = window.Audio; window.Audio = function (...a) { const e = new A(...a); els.push(e); return e; }; const real = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to === this.context.destination) { const a = this.context.createAnalyser(); a.fftSize = 32768; a.smoothingTimeConstant = 0; real.call(this, a); window.ear = a; } return real.call(this, to, ...r); }; })()`;
 const TONE = `(() => { const f = new Float32Array(ear.frequencyBinCount); ear.getFloatFrequencyData(f); let k = 0; f.forEach((v, i) => { if (v > f[k]) k = i; }); return f[k] > -60 ? k * ear.context.sampleRate / ear.fftSize : 0; })()`;
 
 const EAR = `(() => { const f = new Float32Array(ear.fftSize); ear.getFloatTimeDomainData(f); let m = 0, bad = 0; for (const x of f) { m = Math.max(m, Math.abs(x)); bad += isNaN(x); } return [ear.context.state, ear.context.currentTime, m, bad].join(); })()`;
 
-const port = 5300 + Math.floor(Math.random() * 500), url = `http://localhost:${port}/scripts/reader-takes-harness.html?bare`;
+const port = 5300 + Math.floor(Math.random() * 500), url = `http://localhost:${port}/scripts/reader-takes-harness.html?`;
 const server = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
 
 const crash = async () => {
@@ -105,7 +108,7 @@ const cut = async () => {
   await play(p, 1);
   await p.ev(`mic.getTracks()[0].dispatchEvent(new Event('mute')); 1`);
   await finished(p);
-  check(await p.ev(here) === 2 && /a call or another app/.test(await p.ev('document.body.innerText')), 'a call during Redo: the old take and the new piece are both kept');
+  check(await p.ev(here) === 2 && /a call, the tuner or another app/.test(await p.ev('document.body.innerText')), 'a call during Redo: the old take and the new piece are both kept');
   check(await p.ev(`mic.getTracks().every(x => x.readyState === 'ended')`), 'and the microphone is let go');
   // "Keep the one I have" while the microphone is still opening.
   await p.ev(`window.slow = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async o => { await new Promise(r => setTimeout(r, 1200)); return slow(o); }; 1`);
@@ -122,42 +125,50 @@ const cut = async () => {
   await p.click('Stop recording');
   await finished(p);
   check(await p.ev(here) === 3 && /No sound came/.test(await p.ev('document.body.innerText')), 'and said again on the finished take; the good ones are still there');
-  await p.ev('back()');
+  // Where the beginning of a take cannot be read (Safari may be one), the whole take is; where neither can, that is said.
+  await p.ev(`window.dec = OfflineAudioContext.prototype.decodeAudioData; window.reads = 0; OfflineAudioContext.prototype.decodeAudioData = function (b) { return ++reads === 1 ? Promise.reject(new Error('part')) : dec.call(this, b); }; 1`);
+  await p.click('Redo'); await play(p, 1.8); await p.click('Stop recording'); await finished(p);
+  check(await p.ev('reads') === 2 && /No sound came/.test(await p.ev('document.body.innerText')), 'a beginning that cannot be read: the whole take is, and its silence is said');
+  await p.ev(`OfflineAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('none')); 1`);
+  await p.click('Redo'); await play(p, 1.8); await p.click('Stop recording'); await finished(p);
+  check(/could not check that there is sound/.test(await p.ev('document.body.innerText')), 'a device that can read neither says so, and to listen first');
+  await p.ev('OfflineAudioContext.prototype.decodeAudioData = dec; back()');
   // A full disk.
   await p.click('Redo');
   await play(p, 2.5);
   await p.ev(`const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.full) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; window.full = true; 1`);
   await finished(p);
   const [n, s] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(async l => JSON.stringify([l.length, (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await t.takeBlob(l[0])).arrayBuffer())).duration]))`));
-  check(n === 4 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
+  check(n === 6 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
 const listen = async webm => {
-  const c = await chrome(webm ? 'webm' : 'mp4'), p = await c.open(`${url.replace('?bare', '?')}&open`), as = webm ? 'WebM' : 'MP4';
+  const c = await chrome(webm ? 'webm' : 'mp4'), p = await c.open(`${url}&open`), as = webm ? 'WebM' : 'MP4';
   if (webm) await p.ev(`const can = MediaRecorder.isTypeSupported.bind(MediaRecorder); MediaRecorder.isTypeSupported = x => !x.includes('mp4') && can(x); 1`);
   await p.ev(LISTEN);
   await play(p, 4);
   await p.click('Stop recording');
   await finished(p);
-  check(await p.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play', `${as}: the keyboard is on Play when it has ended`);
+  check(await p.ev(`document.activeElement.className.includes('dir-reader-rec')`), `${as}: the keyboard stays in the card when it has ended`);
+  await p.click('Speed and pitch');
   const [k] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(l => JSON.stringify(l))`));
   check(k.type.includes(webm ? 'webm' : 'mp4a'), `${as}: recorded as ${k.type}`);
-  const at = () => p.ev(`Number(document.querySelector('[aria-label="Place in the take"]').value)`);
+  const at = () => p.ev(`(els.filter(e => e.getAttribute('src')).find(e => !e.paused) ?? els.filter(e => e.getAttribute('src'))[0]).currentTime`);
   check(Math.abs(await at() - k.offsetMs / 1000) < 0.11, `${as}: it opens where the music starts, not at the count`);
   /** How fast the place moves, at a speed. */
-  const speed = async rate => { await p.ev(`t.player.pause(); t.player.seek(${k.offsetMs / 1000}); t.player.tune({ rate: ${rate}, semis: 0, cents: 0 }); t.player.play()`); await sleep(500); const a = await at(), t0 = Date.now(); await sleep(900); return (await at() - a) / ((Date.now() - t0) / 1000); };
+  const speed = async rate => { await p.ev(`t.press('Pause'); t.set('Place in the recording', 0); t.tune(${rate}, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`); await sleep(500); const a = await at(), t0 = Date.now(); await sleep(900); return (await at() - a) / ((Date.now() - t0) / 1000); };
   for (const r of [0.25, 0.5, 1, 2]) { const v = await speed(r); check(Math.abs(v - r) < r * 0.35 + 0.05, `${as}: at ${r}x it moves at ${v.toFixed(2)}x`); }
   check(!(await p.ev('!!window.ear')), `${as}: speed alone never brought in the pitch library`);
   for (const [rate, semis] of [[1, 3], [1, -3], [0.5, 3], [0.25, 0], [2, 3]]) {
-    await p.ev(`t.player.pause(); t.player.seek(${k.offsetMs / 1000}); t.player.repeat(true); t.player.tune({ rate: ${rate}, semis: ${semis}, cents: ${semis ? 0 : 100} }); t.player.play()`);
+    await p.ev(`t.press('Pause'); t.set('Place in the recording', 0); t.tune(${rate}, ${semis}, ${semis ? 0 : 100})`); await sleep(150); await p.ev(`t.press('Play')`);
     await p.until('window.ear');
     await sleep(rate < 0.5 ? 2600 : 1600);
     const hz = await p.ev(TONE), want = 440 * 2 ** ((semis || 1) / 12);
     check(Math.abs(12 * Math.log2(hz / want)) < 0.15, `${as}: ${rate}x, ${semis || '+1'} half steps: ${hz.toFixed(0)} Hz comes out, ${want.toFixed(0)} wanted${hz ? '' : ` (${await p.ev(EAR)})`}`);
   }
   // Back to the plain sound, to its end, then Redo: the second recording must not be empty.
-  await p.ev(`t.player.repeat(false); t.player.tune({ rate: 2, semis: 0, cents: 0 }); t.player.play()`);
+  await p.ev(`t.tune(2, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`);
   check(await p.until(`document.querySelector('[aria-label="Play"]')`), `${as}: it stops at the end`);
   const redo = async () => { await p.click('Redo'); await play(p, 1.5); await p.click('Stop recording'); await finished(p); };
   await p.ev('window.confirm = () => true');
@@ -176,10 +187,174 @@ const listen = async webm => {
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
+/** As it stands in the reader: Record in the player bar, the recorder in the tools box, the takes in the list of recordings. Then signing out. */
+const screen = async () => {
+  const c = await chrome('screen'), p = await c.open(`${url}&tools`), words = () => p.ev('document.body.innerText');
+  const all = `t.listTakes('fixture')`, count = () => p.ev(`${all}.then(l => l.length)`), card = `document.querySelector('.dir-part-reader-changes-at:not([data-tool=sounds])')`, title = 'Title of this recording';
+  await p.ev(`window.said = []; window.yes = true; window.confirm = w => { said.push(w); return yes; }; window.mics = []; const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async o => { const s = await g(o); mics.push(s); return s; }; Object.defineProperty(navigator, 'audioSession', { value: Object.assign(new EventTarget(), { type: 'auto', state: 'active' }), configurable: true }); 1`);
+  check(await p.until(`document.querySelector('.dir-reader-bar [aria-label="Record"]')`) && await p.ev('mics.length') === 0, 'opened: Record in the player bar, and no microphone asked for');
+  /** The bar's Record, then the recorder's own. */
+  const open = () => p.ev(`document.querySelector('.dir-reader-bar [aria-label="Record"]').click()`), go = secs => play({ ...p, click: () => p.ev(`document.querySelector('.dir-reader-rec-go').click()`) }, secs);
+  const record = async secs => { await open(); await go(secs); };
+  await record(1.5);
+  // Marking starts: the reader shuts its box. The metronome opens over it. The page turns to another piece.
+  await p.ev('t.tool(null); 1'); await sleep(400);
+  check(await p.ev(`!${card}.hidden && !!document.querySelector('[aria-label="Stop recording"]')`), 'the reader shuts its box while recording: the clock and Stop stay');
+  await p.ev('t.tool("metro"); t.turn("part/piece2"); 1'); await sleep(300);
+  check(await p.ev(`document.querySelector('.dir-reader-rec').offsetParent === null && !!document.querySelector('.dir-reader-metro')`), 'the metronome opens over it');
+  await p.ev('t.tool(null); t.turn(""); 1'); await sleep(900);
+  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]') && mics.at(-1).getTracks()[0].readyState`) === 'live' && await count() === 1, 'a page with no music: the recording goes on');
+  await p.click('Stop recording');
+  await finished(p);
+  check(/Save/.test(await words()), 'and it ends there with its take on the card');
+  await p.ev('t.turn("part/piece2"); 1');
+  // Redo with the box shut: the card stays, and says what came of it.
+  await p.click('Redo'); await sleep(500);
+  check(await p.ev(`!${card}.hidden && !!document.querySelector('.dir-reader-rec-go')`), 'Redo after marking began: the recorder is still there');
+  await p.ev('t.tool("tuner"); 1'); await sleep(900);
+  check(await p.ev(`mics.at(-2).getTracks()[0].readyState === 'ended' && mics.at(-1).getTracks()[0].readyState === 'live' && navigator.audioSession.type`) === 'play-and-record', 'the tuner opened over a waiting recorder: it lets go');
+  await p.ev('t.tool("takes"); 1'); await sleep(400);
+  check(/The tuner took the microphone/.test(await words()), 'and says why it is not ready');
+  await p.click('Keep the one I have'); await finished(p);
+  await p.ev(`t.set('${title}', 'typed by mistake'); document.querySelector('[aria-label="${title}"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  check(await p.ev(`document.querySelector('[aria-label="${title}"]').value`) === '', 'Escape in the name takes back what was typed');
+  await p.ev(`document.querySelector('[aria-label="${title}"]').focus(); t.set('${title}', '  Slow: 1/2 '); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`); await sleep(200);
+  check(await p.ev(`document.activeElement.className.includes('dir-reader-rec')`), 'Enter leaves the keys in the card, not on the page');
+  await p.click('Save');
+  await sleep(500);
+  const [k] = JSON.parse(await p.ev(`${all}.then(l => JSON.stringify(l))`));
+  check(k.name === 'Slow: 1/2' && k.piece === 'part/piece1' && k.ms > 3000 && await count() === 1, `one take, named, of the piece it was begun on: ${k.name}, ${k.piece}`);
+  check(await p.until(`document.querySelector('[aria-label="Recordings"]') && document.body.innerText.includes('On your other pieces (1)')`), 'Save opens the list of recordings; on this other piece it is under the other pieces');
+  await p.ev('t.turn("part/piece1"); 1');
+  const row = `[aria-label^="Play Slow: 1/2,"]`;
+  await p.until(`document.querySelector('${row}')`);
+  await p.ev(`document.querySelector('${row}').click(); dispatchEvent(new Event('hub:mic-taken')); 1`); await sleep(1200);
+  check(await p.ev(`!!document.querySelector('${row}') && !document.querySelector('.dir-reader-bar [aria-label="Pause"]')`), 'the microphone opens while a sound is still being read: it never starts');
+  await p.ev(`document.querySelector('${row}').click()`);
+  check(await p.until(`document.querySelector('[aria-label^="Pause Slow: 1/2,"]') && Number(document.querySelector('[aria-label="Place in Slow: 1/2"]').value) > 0`), 'one tap in the list plays it, in the one player bar');
+  // The recorder opens while it plays: it stops, and the name typed for a failed write is said.
+  await open(); await sleep(500);
+  check(await p.ev(`!document.querySelector('.dir-reader-bar [aria-label="Pause"]')`), 'opening the recorder stops what was playing');
+  await go(0.6);
+  await p.ev('t.tool("tuner"); 1');
+  await sleep(1500);
+  check(await count() === 2 && await p.ev(`mics.at(-2).getTracks()[0].readyState === 'ended' && navigator.audioSession.type`) === 'play-and-record', 'the tuner opened in the middle of a take: the take ends and is kept, and the tuner hears');
+  await p.ev('t.tool("takes"); 1'); await finished(p);
+  await p.ev(`window.put0 = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { const r = put0.apply(this, a); this.transaction.abort(); return r; }; document.querySelector('[aria-label="${title}"]').focus(); t.set('${title}', 'lost'); 1`); await sleep(100);
+  await p.ev(`document.activeElement.blur(); 1`); await sleep(500);
+  check(/did not keep the name/.test(await words()), 'a name the device refuses is said');
+  await p.ev('IDBObjectStore.prototype.put = put0; 1');
+  await p.click('Save'); await sleep(400);
+  check(await p.ev(`${all}.then(l => l.some(x => x.name === 'lost'))`), 'and tried again on the way out');
+  await p.ev('t.sounds(""); 1'); await sleep(300);
+  // Concert mode in the middle of a take.
+  await record(0.6);
+  await p.ev('t.concert(true); 1'); await sleep(900);
+  check(await count() === 3 && await p.ev(`${card}.hidden && mics.at(-1).getTracks()[0].readyState === 'ended'`), 'concert mode ends it, keeps it, and shows nothing');
+  await p.ev('t.concert(false); 1');
+  // Signing out.
+  await p.ev(`t.putSound({ uid: 'other', piece: 'part/piece1', at: 5, type: 'audio/mp4', offsetMs: 0, ms: 9 }, 0, new ArrayBuffer(9))`);
+  check(await p.ev(`t.askTakes({ email: 'fixture' }, w => { said.push(w); return false; }).then(r => r === null)`) && await count() === 3 && /deletes the 3 recordings/.test(await p.ev('said.at(-1)')), 'sign-out says how many go; Cancel stays signed in and deletes nothing');
+  check(await p.ev(`t.askTakes({ email: 'fixture' }, () => true).then(async r => { const before = (await t.listTakes('fixture')).length; return before === 3 && await r() && !(await t.listTakes('fixture')).length && (await t.listTakes('other')).length === 1; })`), 'Yes deletes nothing until told it is signed out; then all of theirs, and nobody else\'s');
+  check(await p.ev(`(async () => { const n = said.length; const r = await t.askTakes({ email: 'fixture' }, w => { said.push(w); return true; }); return said.length === n && await r(); })()`), 'with none, no question');
+  check(!p.errors.length, `no errors ${p.errors}`);
+  await c.gone();
+};
+/** The reader itself, at one size: its Record button, where the recorder's card stands, and marking in the middle of a take. SHOTS=<folder> keeps pictures. */
+const inReader = async (w, h) => {
+  const name = `reader ${w} by ${h}:`, c = await chrome(`reader-${w}`), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
+  try {
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  const btn = n => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`${name} no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+  const shot = async n => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${w}-${n}.png`), Buffer.from((await p.cdp('Page.captureScreenshot')).result.data, 'base64')); };
+  const over = (a, b) => p.ev(`(() => { const [x, y] = [${JSON.stringify(a)}, ${JSON.stringify(b)}].map(q => document.querySelector(q)?.getBoundingClientRect()); return !x || !y ? 'missing' : x.top < 0 || x.left < 0 || x.right > innerWidth || x.bottom > innerHeight ? 'off the screen' : x.bottom > y.top && x.top < y.bottom && x.right > y.left && x.left < y.right ? 'over it' : ''; })()`);
+  const CARD = '[data-tool=takes] > *', FOOT = '.dir-part-reader-foot';
+  await tap('Open all my music'); await tap('Recordings of this piece'); await p.until(btn('Add recordings')); await sleep(400);
+  check(await p.ev(`!!document.querySelector('[data-tool=sounds] [aria-label=Record]') && !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth`), `${name} Record is in the list and in the bar`);
+  await shot('list');
+  await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`);
+  await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await sleep(500); await shot('ready');
+  const tip = await p.ev(`(() => { const m = document.querySelector('.dir-part-reader-recs').getBoundingClientRect(), k = document.querySelector('${CARD}'), r = k.getBoundingClientRect(); return Math.round(Math.abs(r.left + parseFloat(getComputedStyle(k, '::after').left) + 8 - (m.left + m.right) / 2)); })()`);
+  check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
+  await p.click('Record'); await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
+  const esc = `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1`;
+  await tap('Recordings of this piece'); await sleep(300); await p.ev(esc); await sleep(200); await p.ev(esc); await sleep(500);
+  check(await p.ev(`!document.querySelector('[data-tool=sounds]') && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), `${name} the note button and Escape twice in the middle of a take: Stop is still there, with nothing over it`);
+  await tap('Mark this part'); await p.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(500); await shot('marking');
+  const mark = await over(CARD, '.dir-part-reader-tools');
+  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`) && mark === '', `${name} marking in the middle of a take: it goes on, Stop is there, and the marking bar is free ${mark}`);
+  await p.click('Stop recording'); await finished(p); await sleep(300); await shot('took-marking');
+  const top = await over(CARD, '.dir-part-reader-tools'); check(top === '', `${name} the finished take fits while they mark ${top}`);
+  await tap('Done'); await sleep(300); await shot('took');
+  check(await over(CARD, FOOT) === '', `${name} the finished take stands above the foot ${await over(CARD, FOOT)}`);
+  await p.click('Save'); await tap('Play Take'); await p.until(btn('Pause')); await sleep(500); await shot('plays');
+  const bar = JSON.parse(await p.ev(`JSON.stringify({ rec: !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth, room: Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width), over: document.querySelector('${FOOT}').scrollWidth - document.querySelector('${FOOT}').clientWidth, off: [...document.querySelectorAll('${FOOT} button')].some(b => b.offsetWidth && b.getBoundingClientRect().right > innerWidth) })`));
+  check(bar.rec === w > 430 && bar.room >= (w < 375 ? 70 : 80) && !bar.over && !bar.off, `${name} it plays: a timeline ${bar.room} px wide, Record ${bar.rec ? 'beside it' : 'in the list only'}, all of the foot on the screen`);
+  await tap('Metronome, '); await sleep(500); await shot('metro');
+  check(await over('[data-tool=metro] > *', FOOT) === '', `${name} the metronome stands above the taller foot too ${await over('[data-tool=metro] > *', FOOT)}`);
+  check(!p.errors.length, `${name} no errors ${p.errors}`);
+  } finally { await c.gone(); }
+};
+/** A single part, not a book: another part mounts the reader afresh, so it waits for Stop. */
+const onePart = async () => {
+  const c = await chrome('one-part'), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
+  try {
+    const btn = n => `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+    await p.until(btn('Open all my music'), 30_000);
+    await p.ev(`document.querySelectorAll('details').forEach(d => { d.open = true; }); document.querySelector('details .dir-line-item').click(); 1`);
+    await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
+    await p.click('Record'); await sleep(3500); await tap('Tuner'); await sleep(500);
+    check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !document.querySelector('[data-tool=tuner]')`), 'the tuner does not take the microphone from a take, and it is said');
+    await tap('Next piece: '); await sleep(1500);
+    check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !!document.querySelector('[aria-label="Stop recording"]')`), 'the next piece waits while a take goes on, and says why');
+    await p.click('Stop recording'); await finished(p); check(await p.ev(`!/You are recording/.test(document.body.innerText)`), 'the word on it goes when the take ends'); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
+    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it has stopped');
+    check(!p.errors.length, `no errors ${p.errors}`);
+  } finally { await c.gone(); }
+};
+/** The Hub itself, its own Sign out button and the real sign-in library: signed in from what the device kept, with every address but this Mac's shut off. */
+const signOut = async () => {
+  const at = port + 1, home = `http://localhost:${at}/director`, KEY = 'made-up-key', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), hour = Math.floor(Date.now() / 1000) + 3600;
+  const hub = spawn('npx', ['vite', '--port', String(at), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '', VITE_FIREBASE_API_KEY: KEY, VITE_FIREBASE_PROJECT_ID: 'demo-takes', VITE_FIREBASE_AUTH_DOMAIN: 'localhost', VITE_FIREBASE_STORAGE_BUCKET: 'demo-takes', VITE_FIREBASE_APP_ID: '1:1:web:1', VITE_FIREBASE_MESSAGING_SENDER_ID: '1' }, stdio: 'ignore', detached: true });
+  const c = await chrome('signout', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost');
+  try {
+    for (let i = 0; i < 100 && !(await fetch(home).then(r => r.ok, () => false)); i++) await sleep(200);
+    const user = { uid: 'u1', email: 'Player@example.com', emailVerified: true, isAnonymous: false, providerData: [], createdAt: '1', lastLoginAt: '1', apiKey: KEY, appName: '[DEFAULT]', stsTokenManager: { refreshToken: 'r', expirationTime: hour * 1000, accessToken: `${b64({ alg: 'none' })}.${b64({ sub: 'u1', user_id: 'u1', email: 'player@example.com', email_verified: true, exp: hour, iat: hour - 3600, auth_time: hour - 3600, firebase: { sign_in_provider: 'google.com', identities: {} } })}.x` } };
+    const p = await c.open(`http://localhost:${at}/scripts/reader-takes-harness.html?`), store = `import('/src/director/member/takeStore.ts')`, left = who => p.ev(`${store}.then(s => s.listTakes('${who}')).then(l => l.length)`);
+    const kept = `new Promise(r => { const q = indexedDB.open('firebaseLocalStorageDb', 1); q.onupgradeneeded = () => q.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' }); q.onsuccess = () => r(q.result); })`;
+    const signedIn = () => p.ev(`${kept}.then(d => new Promise(r => { const q = d.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll(); q.onsuccess = () => { d.close(); r(q.result.some(x => x.fbase_key.startsWith('firebase:authUser') && x.value)); }; }))`);
+    await p.ev(`(async () => { const s = await ${store}; for (const [uid, at] of [['player@example.com', 1], ['player@example.com', 2], ['other@example.com', 3]]) await s.putSound({ uid, piece: 'part/a', at, type: 'audio/mp4', offsetMs: 0, ms: 9 }, 0, new ArrayBuffer(9));
+      const d = await ${kept}; await new Promise(r => { const x = d.transaction('firebaseLocalStorage', 'readwrite'); x.objectStore('firebaseLocalStorage').put({ fbase_key: 'firebase:authUser:${KEY}:[DEFAULT]', value: ${JSON.stringify(user)} }); x.oncomplete = r; }); d.close(); localStorage.setItem('hub.memberUid', 'u1'); })()`);
+    const button = `[...document.querySelectorAll('button')].find(b => /^Sign out/.test((b.getAttribute('aria-label') ?? b.textContent).trim()))`;
+    /** Open the Hub, press Sign out, and wait for the page to load again (or not, on Cancel). */
+    const press = async (yes, before = '1') => {
+      await p.ev(`location.href = ${JSON.stringify(home)}; 1`); await sleep(500);
+      await p.until(button, 40_000);
+      await p.ev(`${before}; window.old = 1`);
+      p.yes = yes; p.asked.length = 0;
+      await p.ev(`${button}.click()`);
+      if (yes) await p.until('!window.old && document.body', 20_000); else await sleep(1500);
+      await sleep(1500);
+    };
+    await press(false);
+    check(/deletes the 2 recordings/.test(p.asked.at(-1)) && await signedIn() && await left('player@example.com') === 2, `the Hub's own Sign out, Cancel at the question about recordings: still signed in, both here`);
+    await press(true, `{ const real = IDBObjectStore.prototype.delete; IDBObjectStore.prototype.delete = function (...a) { if (this.name === 'firebaseLocalStorage') throw new DOMException('no', 'UnknownError'); return real.apply(this, a); }; }`);
+    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && p.asked.some(w => /could not sign you out/.test(w)) && await signedIn() && await left('player@example.com') === 2, 'a sign-out the device refuses: says so, still signed in, both recordings here');
+    await press(true);
+    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && !await signedIn() && await left('player@example.com') === 0 && await left('other@example.com') === 1, `Yes: signed out, both gone, somebody else's kept`);
+    check(!p.asked.some(w => /did not delete|may still be on it/.test(w)), 'and nothing is said to be left');
+  } finally { await c.gone(); try { process.kill(-hub.pid); } catch { /* gone */ } }
+};
 try {
   for (let i = 0; i < 100 && !(await fetch(url).then(r => r.ok, () => false)); i++) await sleep(200);
-  for (const r of await Promise.allSettled([crash(), cut(), listen(false), listen(true)])) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
-} finally {
+  // A dev server that has not served these files yet reloads the page once it knows what they need: not in the middle of a take.
+  { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
+  if (process.argv.includes('--signout')) { await signOut(); throw 0; }
+  if (process.argv.includes('--part')) { await onePart(); throw 0; }
+  if (process.argv.includes('--reader')) { for (const s of [[320, 568], [375, 812], [667, 375], [834, 1194], [1194, 834]]) await inReader(...s); await onePart(); throw 0; }
+  // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
+  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+} catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }
 }

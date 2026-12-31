@@ -11,7 +11,7 @@
  * written as they are made, so a crash or a dead battery keeps what was played
  * until then. The row is written WITH every piece, in one transaction: no row
  * without sound, and its length is always what is really kept. Every key
- * starts with the signed-in account, and every read asks for one account's
+ * starts with whose it is (`takesOwner`), and every read asks for one person's
  * range only, so another player on the same device never sees them.
  * Pinned by takes.selfcheck.ts and scripts/reader-takes.browser-check.mjs.
  */
@@ -19,8 +19,11 @@ export const TAKES_DB = 'hub-member-takes';
 const ROWS = 'takes';
 const SOUND = 'sound';
 
+/** Whose takes: the address they sign in with. Never the account's id: a new password, or tying Google, makes a new account, and their takes would be lost to them. */
+export const takesOwner = (who: { email?: string | null } | null | undefined): string => who?.email?.trim().toLowerCase() ?? '';
+
 export interface Take {
-  /** The signed-in account's id. */
+  /** `takesOwner`. */
   uid: string;
   /** Which piece it was played from: the reader's piece key. */
   piece: string;
@@ -45,13 +48,18 @@ export function takeKey(t: Pick<Take, 'uid' | 'piece' | 'at'>): Key {
   return [t.uid, t.piece, t.at];
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n: number) => String(n).padStart(2, '0');
-/** "Take 30-12-2026 10:33 AM", in the device's own time. */
+/** "Take Dec 30, 2026, 10:33 AM", in the device's own time. */
 export function takeName(t: Pick<Take, 'at' | 'name'>): string {
   if (t.name) return t.name;
   const d = new Date(t.at), h = d.getHours();
-  return `Take ${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${h % 12 || 12}:${two(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+  return `Take ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${h % 12 || 12}:${two(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 }
+
+/** The file it is shared as: its name, less what a file's name may not hold. */
+export const takeFileName = (t: Pick<Take, 'at' | 'name' | 'type'>): string =>
+  `${takeName(t).replace(/[\\/:*?"<>|\p{Cc}]+/gu, '-').replace(/^\.+/, '')}.${t.type.includes('webm') ? 'webm' : 'm4a'}`;
 
 /** Everything under a key: an array key sorts after every string and number, so [] closes the range. */
 const under = (...k: (string | number)[]) => IDBKeyRange.bound(k, [...k, []]);
@@ -114,9 +122,9 @@ export async function putSound(take: Take, n: number, bytes: ArrayBuffer): Promi
 }
 
 /** One account's takes, newest first: of one piece, or of every piece. */
-export async function listTakes(uid: string, piece?: string): Promise<Take[]> {
+export async function listTakes(uid: string, piece?: string, limitMs?: number): Promise<Take[]> {
   if (!uid || piece === '') return [];
-  const all = await run<Take[]>('readonly', rows => rows.getAll(piece === undefined ? under(uid) : under(uid, piece)));
+  const all = await run<Take[]>('readonly', rows => rows.getAll(piece === undefined ? under(uid) : under(uid, piece)), limitMs);
   return all.sort((a, b) => b.at - a.at);
 }
 
@@ -149,8 +157,11 @@ export async function deleteTake(take: Take): Promise<void> {
   await run('readwrite', (rows, sound) => { rows.delete(key); sound.delete(under(...key)); });
 }
 
-/** Every take of one account, gone (sign-out, after the player has been asked). Another account's stay. */
-export async function clearTakes(uid: string): Promise<void> {
+/** Every take of one account, gone (sign-out, after the player has been asked: takesAtSignOut.ts). Another account's stay, and so do ones begun after `upTo`. */
+export async function clearTakes(uid: string, upTo = Infinity, limitMs?: number): Promise<void> {
   if (!uid) return;
-  await run('readwrite', (rows, sound) => { rows.delete(under(uid)); sound.delete(under(uid)); });
+  await run('readwrite', (rows, sound) => {
+    const got = rows.getAll(under(uid)) as IDBRequest<Take[]>;
+    got.onsuccess = () => { for (const t of got.result) if (t.at <= upTo) { rows.delete(takeKey(t)); sound.delete(under(...takeKey(t))); } };
+  }, limitMs);
 }

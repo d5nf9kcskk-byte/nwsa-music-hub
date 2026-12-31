@@ -369,6 +369,7 @@ if (!readerShipped && policy.includes('wasm-unsafe-eval')) fail("'wasm-unsafe-ev
 if (playerPageShipped) for (const f of readdirSync(new URL('../dist/assets/', import.meta.url)).filter(n => /^(SignalsmithStretch|RecorderCard|takesAtSignOut)-.*\.(m?js|css)$/.test(n))) {
   if (!precached.has(`assets/${f}`)) fail(`${f} is not kept for offline use: recording needs it`);
 }
+if (playerPageShipped && readerShipped && !['SignalsmithStretch', 'RecorderCard', 'takesAtSignOut'].every(n => readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => f.startsWith(`${n}-`)))) fail('the reader\'s recorder did not ship whole');
 // The iPad sound test (#reader-takes, sound-test.html): AISO's build only, in no index and in no phone's offline copy,
 // and YouTube's frame is allowed on that page alone.
 const SOUND_TEST = new URL('../dist/sound-test.html', import.meta.url);

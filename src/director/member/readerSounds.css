@@ -5,6 +5,8 @@
 .dir-reader-bar > button:disabled { opacity: 0.35; cursor: default; }
 .dir-reader-bar > button[aria-pressed="true"] { background: var(--rd-run); color: var(--rd-run-ink); }
 .dir-reader-bar > button[aria-expanded="true"] { background: var(--rd-on); color: var(--rd-on-ink); }
+/* On a phone the timeline needs its room: Record is then at the top of the list. */
+@media (max-width: 430px) { .dir-reader-time ~ .dir-reader-record { display: none; } }
 .dir-reader-time { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px; font-size: var(--m-13, 13px); font-variant-numeric: tabular-nums; }
 .dir-reader-time > .dir-reader-slider { margin: 0; touch-action: none; }
 .dir-part-reader-changes-at[data-tool="sounds"] { position: absolute; z-index: 4; left: 8px; bottom: calc(100% + 6px); height: auto; }

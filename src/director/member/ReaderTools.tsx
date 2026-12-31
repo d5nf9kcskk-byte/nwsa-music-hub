@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { Suspense, createContext, lazy, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
 import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
+import { onMicTaken, sayMicTaken } from './recorder';
+import { takesOf } from './audioStore';
 import './readerTools.css';
 
 /**
@@ -19,8 +21,8 @@ import './readerTools.css';
 /** What the reader asks of the metronome, counted so a repeat still lands: start or stop (`go`), a tempo (`bpm`; with no
  *  `go` the click is left as it is), or both. Nothing sends `tone` today; the reader's `ask` still names it. */
 export type Cue = { n: number; what: 'metro'; go?: boolean; bpm?: number } | { n: number; what: 'tone' };
-export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns' | 'audio';
-const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together', audio: 'Recording' };
+export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns' | 'audio' | 'takes';
+const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together', audio: 'Recording', takes: 'Record' };
 
 const METRO_KEY = 'hub.partReader.metro';
 const TUNER_KEY = 'hub.partReader.tuner';
@@ -336,9 +338,12 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   const out = useRef<{ ctx: Ctx; osc: OscillatorNode; gain: GainNode } | null>(null);
   /** Counts each letting go: an answer to the microphone question that comes after one is let go too. */
   const turn = useRef(0);
+  /** The microphone is the tuner's, or being asked for. Only then may it change the sound settings back: the recorder may have it by now (#reader-takes). */
+  const holds = useRef(false);
   const letGo = () => {
     // Here too while the question is still up, when there is no microphone to show for it.
-    session('playback');
+    if (holds.current) session('playback');
+    holds.current = false;
     turn.current++;
     for (const t of mic.current?.stream.getTracks() ?? []) t.stop();
     void mic.current?.ctx.close().catch(() => {});
@@ -347,6 +352,8 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   const hush = () => { try { out.current?.osc.stop(); } catch { /* not started */ } void out.current?.ctx.close().catch(() => {}); out.current = null; };
   const listen = async () => {
     letGo();
+    sayMicTaken();
+    holds.current = true;
     const mine = turn.current;
     if (!navigator.mediaDevices?.getUserMedia) { setState('none'); return; }
     setState('asking');
@@ -363,7 +370,7 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
       ctx.createMediaStreamSource(stream).connect(node);
       mic.current = { ctx, stream, node };
       setState('on');
-    } catch { for (const t of stream?.getTracks() ?? []) t.stop(); void ctx?.close().catch(() => {}); session('playback'); if (turn.current === mine) setState('refused'); }
+    } catch { for (const t of stream?.getTracks() ?? []) t.stop(); void ctx?.close().catch(() => {}); if (turn.current === mine) { letGo(); setState('refused'); } }
   };
   // Listening starts with the tab, and the microphone is let go with it: another tab, Settings, or the card shut.
   const listening = open && tab === 'tuner' && !settings;
@@ -376,6 +383,8 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   }, [listening]);
   // The card closes: the tone stops too.
   useEffect(() => { if (open) return () => { hush(); setTone(false); }; }, [open]);
+  // The recorder takes the microphone: let go before it does, in the same breath.
+  useEffect(() => onMicTaken(() => { letGo(); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); }), []);
   // The Hub goes to the background: the same, so no microphone is held by a page nobody is looking at.
   useEffect(() => {
     const hide = () => { if (document.hidden) { letGo(); hush(); setTone(false); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); } };
@@ -502,6 +511,9 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   );
 }
 
+/** The player's own takes (#reader-takes). Not in the standalone reader: folded out of its build. */
+const RecorderCard = __ORG_STANDALONE__ ? null : lazy(() => import('./RecorderCard'));
+
 /** Automatic turns: the engine is the reader's own (it turns the page); this is its box. */
 export interface AutoTurns { pace: number; on: boolean; setPace: (n: number) => void; start: () => void; stop: () => void }
 function Auto({ auto }: { auto: AutoTurns }) {
@@ -519,7 +531,7 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool: asked, auto, erased, onBring, concert, turns, audio, onRunning, onBpm, cue, onClose }: {
+export default function ReaderTools({ tool: asked, auto, erased, onBring, concert, turns, audio, takes, onRunning, onBpm, cue, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
@@ -532,6 +544,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one.
+   *  `onRunning`: a recording goes on, or no longer. `listed`: the list of recordings is open, so a finished take's card gives way to it. */
+  takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the foot shows it). */
@@ -540,17 +555,22 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   onClose: () => void;
 }) {
   /** The metronome and the tuner are cards with their own head, grown from their button at the foot and shrunk back into it. */
-  const card = asked === 'metro' || asked === 'tuner';
+  const isCard = (t: ReaderTool | null) => t === 'metro' || t === 'tuner' || t === 'takes';
   const [last, setLast] = useState(asked);
   if (asked && asked !== last) setLast(asked);
-  const closing = !asked && !concert && (last === 'metro' || last === 'tuner');
+  /** A recording was begun and its card not closed since. The reader shuts its box when marking starts, and other tools open over it:
+   *  neither ends the take. Its clock and Stop stay up. Concert mode ends it, and what was played is kept. */
+  const [taking, setTaking] = useState(false);
+  if ((concert || takes?.listed) && taking) setTaking(false);
+  const card = isCard(asked);
+  const closing = !asked && !concert && !taking && isCard(last);
   useEffect(() => {
     if (!closing) return;
     const id = window.setTimeout(() => setLast(null), CLOSE_MS);
     return () => window.clearTimeout(id);
   }, [closing]);
   /** The box on screen: the one asked for, or the card still shrinking away. */
-  const tool = asked ?? (closing ? last : null);
+  const tool = asked ?? (taking ? 'takes' : closing ? last : null);
   const lamp = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const shut = useRef<HTMLButtonElement>(null);
@@ -597,7 +617,8 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
     onClick: (e: ReactMouseEvent) => { if (e.detail > 0) calm(); },
     onChange: () => { if (byTouch.current) calm(true); },
   } : {};
-  const close = <button type="button" className="dir-reader-pill" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`}>Close</button>;
+  const shutIt = () => { if (tool === 'takes') { setTaking(false); setLast('takes'); } onClose(); };
+  const close = <button type="button" className="dir-reader-pill" onClick={shutIt} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`}>Close</button>;
   return (
     <Lamp.Provider value={lamp}>
       {/* The beat you can see: beside the box, so it shows with the card shut. Nothing of it in concert mode. */}
@@ -605,8 +626,8 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
       <div className="dir-part-reader-changes-at" hidden={!tool || concert} data-tool={tool ?? undefined} data-closing={closing || undefined} inert={closing || undefined}>
         <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined} {...touch}>
           {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
-          {!concert && tool === 'metro' && <div className="dir-reader-head">{close}<b>{TOOL_NAME.metro}</b></div>}
-          {!concert && tool !== 'metro' && tool !== 'tuner' && <div className="dir-reader-tool-head">
+          {!concert && (tool === 'metro' || tool === 'takes') && <div className="dir-reader-head">{close}<b>{TOOL_NAME[tool]}</b></div>}
+          {!concert && !isCard(tool) && <div className="dir-reader-tool-head">
             <b>{tool ? TOOL_NAME[tool] : ''}</b>
             <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
           </div>}
@@ -615,6 +636,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
           {tool === 'auto' && <Auto auto={auto} />}
           {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
           {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
+          {!concert && takes && RecorderCard && (tool === 'takes' || taking) && <Suspense fallback={null}>
+            <RecorderCard uid={takesOf()} piece={takes.piece} shown={tool === 'takes'} onBegun={() => setTaking(true)} onClose={shutIt} onSaved={takes.onSaved} onRunning={takes.onRunning} />
+          </Suspense>}
           {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
         </div>
       </div>

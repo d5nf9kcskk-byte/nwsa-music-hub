@@ -1,16 +1,22 @@
 # A player's own takes in the reader
 
-Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. No player can
-see any of it yet. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
+Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. Stage 2, the same
+day: naming, sharing, deleting, sign-out, the takes in the reader's one list of recordings, and its
+Record button. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
+
+Record is the microphone in the player bar, as in Newzik, and at the top of the list. On a phone
+(430 px and less) it leaves the bar once something is loaded, since the timeline needs the room.
 
 ## The parts
 
 | File (in `src/director/member/`) | What it does |
 | --- | --- |
-| `takeStore.ts` | Takes on this device, by account and piece |
+| `takeStore.ts` | Takes on this device, by the address signed in with and by piece |
 | `recorder.ts` | The microphone, the count, the recording, and every way it can end |
 | `takePlayer.ts`, `useTakePlayer.ts` | Playing at another speed and another pitch |
-| `RecorderCard.tsx`, `PitchCard.tsx` | The two cards. The box and its Close button belong to whoever shows them |
+| `RecorderCard.tsx`, `PitchCard.tsx` | Recording one take and naming it; the speed and pitch sliders. `ReaderTools` shows it as the tool `takes` |
+| `ReaderSounds.tsx`, `PlayerBar.tsx` | Not of this feature: the list of recordings and the player bar, which hold the takes too |
+| `takesAtSignOut.ts` | The question at sign-out, and the deleting after it |
 
 ## Which pitch library
 
@@ -43,15 +49,20 @@ Speed with no pitch change does not use it: the browser's own is good and costs 
 - `node --experimental-strip-types src/director/member/takes.selfcheck.ts`: the sums, the
   store and every ending, with a made-up recorder. Runs in the self-checks.
 - `node scripts/reader-takes.browser-check.mjs`: a real Chrome with a made-up microphone,
-  about a minute, by hand. It kills the browser in the middle of a take, hides the app,
+  a few minutes, by hand (`--reader` for the reader itself at five sizes, `--signout` for Sign out). It kills the browser in the middle of a take, hides the app,
   takes the microphone away, fills the disk, signs in as somebody else, and measures the
   pitch that comes out.
-- `scripts/reader-takes-harness.html`: the two cards alone, on the AISO fixtures server, at
-  `/scripts/reader-takes-harness.html?open` (add `&pitch` for the second card).
+- `scripts/reader-takes-harness.html`: Record in the player bar, the recorder and the list, on the AISO
+  fixtures server, at `/scripts/reader-takes-harness.html?tools` (`?open` for the recorder alone, `?hum`
+  for a made-up microphone where the browser has none).
 
 In the iPad simulator (iOS 27.2, Safari, a made-up microphone) the test page recorded,
 played at every speed and pitch, recorded again after listening, kept the take when the app
 was left, and kept 8 seconds of it when Safari was closed in the middle.
+
+In the iPhone simulator (iOS 27.2, Safari, `?hum`) an earlier drawing of the card recorded, kept a
+take over a reload, renamed it above the keyboard and opened the share sheet. The card as it is now
+was seen in Chrome only.
 
 ## The iPad test (five minutes)
 
@@ -73,9 +84,10 @@ To take the page away again: delete `sound-test.html` and `src/director/member/s
 
 ## Not done
 
-- The red button, the clock and the takes list in the reader (stage 2).
+- The red clock in the reader's own bar. The card keeps it, and stays while they mark.
 - No level meter. A microphone that sends nothing at all is noticed and said, during the take
-  and after it (seen in Chrome; whether Safari can read the first seconds is for the iPad).
+  and after it. Where a device cannot read the take's beginning, a take of three minutes or less is read whole; where
+  it can read neither, the card says so, and to listen before keeping it.
 - Safari can clear a site not opened for a week when it is used in a tab, not from the Home
   Screen. Not tested here.
 - iOS may clear a site's storage under pressure. The recorder asks it not to.

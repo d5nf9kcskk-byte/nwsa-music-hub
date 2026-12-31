@@ -1,4 +1,4 @@
-import { putSound, takeKey, type Take } from './takeStore.ts';
+import { putSound, takeBlob, takeKey, type Take } from './takeStore.ts';
 
 /**
  * Recording a take (#reader-takes) through this device's microphone, into
@@ -57,17 +57,38 @@ const audioSession = () => (navigator as { audioSession?: Session }).audioSessio
 /** An iPhone gives a silent microphone to a page that says it only plays; and plays through the earpiece one that says it records. */
 export const soundFor = (type: 'playback' | 'play-and-record') => { try { const s = audioSession(); if (s) s.type = type; } catch { /* older Safari */ } };
 
-export const closeMic = (stream: MediaStream | null | undefined) => { for (const t of stream?.getTracks() ?? []) t.stop(); soundFor('playback'); };
+/** Lets it go. The sound settings go back to playing only for the newest one: a late goodbye to an older one would silence the recording now being made. */
+export const closeMic = (stream: MediaStream) => { for (const t of stream.getTracks()) t.stop(); if (asked.get(stream) === mine) soundFor('playback'); };
 
-export type MicTrouble = 'refused' | 'none';
+/** One microphone, one user: whoever opens it says so first, and the other (the tuner, a recording) lets go at once, before the
+ *  sound settings change under it. Told in the same breath, so no order of closing and opening can go wrong. */
+const TAKEN = 'hub:mic-taken';
+/** Which of the recorder's requests has it; 0: the tuner, or nobody. Only that one may put the sound settings back. */
+let mine = 0, asks = 0;
+const asked = new WeakMap<MediaStream, number>();
+export const sayMicTaken = () => { mine = 0; dispatchEvent(new Event(TAKEN)); };
+export const onMicTaken = (letGo: () => void) => { addEventListener(TAKEN, letGo); return () => removeEventListener(TAKEN, letGo); };
+
+/** The newest recording's end: sign-out waits for it, so a take still being written is counted, and deleted with the rest. */
+let last: Promise<unknown> = Promise.resolve();
+export const allWritten = () => last;
+
+/** `taken`: the tuner, or a newer request, took it while this one waited. */
+export type MicTrouble = 'refused' | 'none' | 'taken';
 /** The microphone with the device's own clean-up off: it bends held notes and swallows quiet ones. */
 export async function openMic(): Promise<MediaStream | MicTrouble> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return 'none';
+  sayMicTaken();
+  const me = mine = ++asks;
   soundFor('play-and-record');
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    asked.set(got, me);
+    if (mine === me) return got;
+    closeMic(got);
+    return 'taken';
   } catch (e) {
-    soundFor('playback');
+    if (mine === me) soundFor('playback');
     return (e as { name?: string } | null)?.name === 'NotAllowedError' ? 'refused' : 'none';
   }
 }
@@ -76,8 +97,10 @@ export async function openMic(): Promise<MediaStream | MicTrouble> {
  *  `full`: the device has no room. `stuck`: it would not write, for another reason. `gone`: the take was deleted meanwhile.
  *  `dead`: the recorder handed nothing over. */
 export type Ended = 'you' | 'hidden' | 'cut' | 'full' | 'stuck' | 'gone' | 'dead';
-/** `silent`: the microphone sent nothing at all when the take began. */
-export interface Kept { take: Take | null; why: Ended; silent: boolean }
+/** `silent`: the microphone sent nothing at all when the take began. null: this device could not tell. */
+export interface Kept { take: Take | null; why: Ended; silent: boolean | null }
+/** A take this long or shorter may be read whole to look for sound, when its beginning alone cannot be. Longer, it would fill the memory. */
+const WHOLE_MS = 180_000;
 export interface Recording {
   /** Milliseconds since the recorder began, count-in included; -1 before it has. */
   elapsed: () => number;
@@ -91,14 +114,14 @@ export interface Recording {
 
 /**
  * Did nothing at all come from the microphone? A room is never this quiet, a microphone the system has muted is.
- * Only the first seconds are read, away from the loudspeaker's clock, so it cannot disturb the recording.
- * "No" whenever it cannot tell: a warning that is wrong is worse than none.
+ * Read away from the loudspeaker's clock, so it cannot disturb the recording. null: it cannot tell.
+ * The line is three steps of a 16-bit sound, which no room is under.
  */
-async function isDead(sound: Blob): Promise<boolean> {
+async function isDead(sound: Blob): Promise<boolean | null> {
   try {
     const d = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(await sound.arrayBuffer());
-    return d.duration > 1 && d.getChannelData(0).every(v => Math.abs(v) < 1e-5);
-  } catch { return false; }
+    return d.duration > 1 ? d.getChannelData(0).every(v => Math.abs(v) < 1e-4) : null;
+  } catch { return null; }
 }
 
 /**
@@ -114,13 +137,13 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   takeKey(take);
   rec.start(EVERY_MS);
 
-  let pieces = 0, opening = new Blob(), quiet: Promise<boolean> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
+  let pieces = 0, opening = new Blob(), quiet: Promise<boolean | null> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
   let heard = performance.now(), n = 0;
   let count: ReturnType<typeof setTimeout> | undefined, bye: ReturnType<typeof setInterval> | undefined;
   /** Sound not yet on the disk, oldest first, with how long the take is by its end. A piece leaves only once written. */
   const waiting: { sound: Blob; ms: number }[] = [];
   let settle!: (k: Kept) => void;
-  const done = new Promise<Kept>(resolve => { settle = resolve; });
+  const done = last = new Promise<Kept>(resolve => { settle = resolve; });
 
   /** Write what waits, in order, trying again when refused. Anything but true: why it gave up, and what waits is still here. */
   const drain = async (): Promise<true | Ended> => {
@@ -164,12 +187,14 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     clearTimeout(count); clearInterval(bye); clearInterval(watch);
     document.removeEventListener('visibilitychange', hide);
     removeEventListener('pagehide', gone);
+    unheard();
     audioSession()?.removeEventListener?.('statechange', session);
     closeMic(stream);
     const wrote = playing ? await write() : true;
     if (wrote !== true) why = wrote;
-    // A short take ends before its first two pieces were looked at.
-    const silent = await Promise.race([quiet ?? isDead(opening), new Promise<boolean>(resolve => { setTimeout(resolve, 1500, false); })]);
+    // A short take ends before its first two pieces were looked at. Where a beginning alone cannot be read, the whole take may be, unless the disk has just failed.
+    const look = async () => await (quiet ?? isDead(opening)) ?? (n && wrote === true && take.ms <= WHOLE_MS ? await isDead(await takeBlob(take)) : null);
+    const silent = await Promise.race([look().catch(() => null), new Promise<null>(resolve => { setTimeout(resolve, 3000, null); })]);
     settle({ take: n && why !== 'gone' ? { ...take } : null, why, silent });
   };
 
@@ -204,6 +229,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   const session = () => { if (audioSession()?.state === 'interrupted') end('cut'); };
   document.addEventListener('visibilitychange', hide);
   addEventListener('pagehide', gone);
+  const unheard = onMicTaken(() => end('cut'));
   audioSession()?.addEventListener?.('statechange', session);
   const watch = setInterval(() => { if (performance.now() - heard > DEAD_MS) end('dead'); }, 1000);
   // Ask the browser not to clear them when the device runs short; a refusal is fine.
