@@ -14,10 +14,10 @@ export const landsAt = (from: number, last: number, dx: number, w: number) => Ma
 /** What scrolls the pens: their own row on a wide bar, the strip they share with the tools on a narrow one. */
 export const scrollerOf = (row: Element): Element => (row.scrollWidth > row.clientWidth ? row : row.closest('.dir-part-reader-strip') ?? row);
 
-/** `last`: the last place this pen may take (-1: it cannot be moved); `ignore`: a palm; `lifted`: a pen is in the hand. */
+/** `last`: the last place this pen may take (-1: it cannot be moved); `ignore`: a palm, asked again as a Pencil may land after it; `lifted`: a pen is in the hand. */
 export function dragPens(row: HTMLElement, o: { last: (from: number) => number; ignore: (e: PointerEvent) => boolean; lifted: () => void; drop: (from: number, to: number) => void }): () => void {
-  let press: { id: number; el: HTMLElement; from: number; x0: number; y0: number; x: number } | null = null;
-  let held: { last: number; w: number; scroller: Element; s0: number; to: number } | null = null;
+  let press: { id: number; el: HTMLElement; from: number; x0: number; y0: number; x: number; e: PointerEvent } | null = null;
+  let held: { last: number; w: number; scroller: Element; s0: number; to: number; gone: boolean } | null = null;
   let timer = 0, frame = 0, dropped = false;
   const pens = () => [...row.children] as HTMLElement[];
   const letGo = () => {
@@ -29,9 +29,9 @@ export function dragPens(row: HTMLElement, o: { last: (from: number) => number; 
   };
   const follow = () => {
     if (!press || !held) return;
-    const { from, el, x, x0 } = press, { last, w, scroller, s0 } = held, r = scroller.getBoundingClientRect();
+    const { from, el, x, x0 } = press, { last, w, scroller, s0, gone } = held, r = scroller.getBoundingClientRect();
     const want = x - x0 + scroller.scrollLeft - s0, dx = Math.max(-from * w, Math.min((last - from) * w, want));
-    if (scroller.scrollWidth > scroller.clientWidth && dx === want) scroller.scrollLeft += x > r.right - EDGE ? STEP : x < r.left + EDGE ? -STEP : 0;
+    if (gone && scroller.scrollWidth > scroller.clientWidth && dx === want) scroller.scrollLeft += x > r.right - EDGE ? STEP : x < r.left + EDGE ? -STEP : 0;
     const to = held.to = landsAt(from, last, dx, w);
     pens().forEach((b, i) => { b.style.transform = b === el ? `translateX(${dx}px)` : i > from && i <= to ? `translateX(${-w}px)` : i < from && i >= to ? `translateX(${w}px)` : ''; });
     frame = requestAnimationFrame(follow);
@@ -39,9 +39,11 @@ export function dragPens(row: HTMLElement, o: { last: (from: number) => number; 
   const lift = () => {
     if (!press) return;
     const last = o.last(press.from), scroller = scrollerOf(row);
-    if (last < 1) { press = null; return; }
+    if (last < 1 || o.ignore(press.e)) { press = null; return; }
     try { press.el.setPointerCapture(press.id); } catch { press = null; return; }
-    held = { last, w: press.el.getBoundingClientRect().width, scroller, s0: scroller.scrollLeft, to: press.from };
+    // A mouse let go outside the row, which never heard of it: there is nothing to hold.
+    if (!press.el.hasPointerCapture(press.id)) { press = null; return; }
+    held = { last, w: press.el.getBoundingClientRect().width, scroller, s0: scroller.scrollLeft, to: press.from, gone: false };
     row.setAttribute('data-moving', '');
     press.el.setAttribute('data-held', '');
     o.lifted();
@@ -53,25 +55,26 @@ export function dragPens(row: HTMLElement, o: { last: (from: number) => number; 
     // One hand at a time; a pen that comes after a finger not yet holding one takes over.
     if (held || o.ignore(e) || e.button !== 0 || !el || o.last(from) < 1) return;
     window.clearTimeout(timer);
-    press = { id: e.pointerId, el, from, x0: e.clientX, y0: e.clientY, x: e.clientX };
+    press = { id: e.pointerId, el, from, x0: e.clientX, y0: e.clientY, x: e.clientX, e };
     timer = window.setTimeout(lift, HOLD_MS);
   };
   const move = (e: PointerEvent) => {
     if (press?.id !== e.pointerId) return;
-    o.ignore(e);
+    if (o.ignore(e) || !e.buttons) { dropped = !!held; letGo(); return; }
     press.x = e.clientX;
-    if (!held && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > SLOP) letGo();
+    press.e = e;
+    if (Math.hypot(e.clientX - press.x0, e.clientY - press.y0) <= SLOP) return;
+    if (held) held.gone = true; else letGo();
   };
   const up = (e: PointerEvent) => {
     if (press?.id !== e.pointerId) return;
     // Safari says the pointer is lost as the button takes it over from the picture inside it, where the finger landed.
     if (e.type === 'lostpointercapture' && press.el.hasPointerCapture(e.pointerId)) return;
-    o.ignore(e);
-    const { from, x, x0 } = press, h = held;
+    const palm = o.ignore(e), { from } = press, h = held;
     letGo();
     if (!h) return;
-    dropped = Math.abs(x - x0) > SLOP; // held and let go where it was: still a tap
-    if (e.type !== 'pointerup' || h.to === from) return;
+    dropped = h.gone || palm; // held and let go without a move: still a tap. Moved and brought back: neither a tap nor a move
+    if (!h.gone || palm || e.type !== 'pointerup' || h.to === from) return;
     // The row stays where it is under the hand, wherever the pen in use went.
     const at = h.scroller.scrollLeft;
     o.drop(from, h.to);

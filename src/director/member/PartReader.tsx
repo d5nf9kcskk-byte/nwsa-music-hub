@@ -3610,11 +3610,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (now && toolsBtn.current === was) toolsBtn.current = now;
     if (document.activeElement === was) now?.focus({ preventScroll: true });
   };
-  /** Move left and Move right. At an end the button that was pressed goes out, and the focus goes to the other. */
+  /** Move left and Move right. At an end the button that was pressed goes out, and a keyboard's focus goes to the
+   *  other; never after a tap (barPick's rule). */
   const nudgePen = (e: React.MouseEvent<HTMLButtonElement>, by: 1 | -1) => {
     const b = e.currentTarget;
     movePen(penAt, penAt + by);
-    if (b.disabled) (by < 0 ? b.nextElementSibling as HTMLElement | null : b.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
+    if (e.detail === 0 && b.disabled) (by < 0 ? b.nextElementSibling as HTMLElement | null : b.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
   };
   /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
   /** When the last custom colour was kept: Safari fires the picker's change on every colour chosen, so notes this close

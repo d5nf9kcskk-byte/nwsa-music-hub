@@ -94,6 +94,18 @@ const size = async (w, h) => {
   const m = await saves(); await g.drag(1, 0, { end: 'touchCancel' });
   check(same(await g.order(), end) && await saves() === m && !await g.ev(`${BTN}.some(b => b.style.transform) || document.querySelector('${ROW}').hasAttribute('data-moving')`), `${name}: a finger the system takes puts the pen back`);
   const swiped = await g.drag(3, 1, { hold: 0 }); check(!swiped.moving && same(await g.order(), end) && await saves() === m, `${name}: a swipe moves no pen`);
+  // Held still where the row could scroll, let go by a mouse outside the bar, brought back, or a palm before the Pencil: no pen moves.
+  const quiet = async what => { const now = await g.order(), moving = await g.ev(`document.querySelector('${ROW}').hasAttribute('data-moving')`); check(!moving && same(now, end) && await saves() === m, `${name}: ${what} moves no pen${moving ? ' (one is still held)' : same(now, end) ? '' : ` (${now.join(', ')})`}`); };
+  const shut = async () => { if (JSON.parse(await g.kit()).panel) { await g.key('Escape'); await sleep(200); } };
+  const mouse = (type, x, y, more = {}) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+  await g.ev(`(() => { document.querySelector('${ROW}').scrollLeft = 0; document.querySelector('.dir-part-reader-strip').scrollLeft = 0; })()`);
+  const [ex, ey] = await g.ev(`(() => { const row = document.querySelector('${ROW}'), sc = row.scrollWidth > row.clientWidth ? row : row.closest('.dir-part-reader-strip'), r = sc.getBoundingClientRect(), b = row.children[0].getBoundingClientRect(); return [r.right - 8, b.top + b.height / 2]; })()`);
+  await g.touch('touchStart', ex, ey); await sleep(900); await g.touch('touchEnd'); await sleep(200); await quiet('a slow press at the edge of the row');
+  await shut();
+  const hand = JSON.parse(await g.kit()).hand, [mx, my] = await g.at(2);
+  await mouse('mousePressed', mx, my); await mouse('mouseMoved', mx, my - 200); await mouse('mouseReleased', mx, my - 200); await sleep(500); await mouse('mouseMoved', mx + 60, my, { button: 'none', buttons: 0 }); await quiet('a mouse flicked off the bar');
+  await mouse('mousePressed', mx, my); await sleep(450); for (const dx of [40, 80, 40, 0]) { await mouse('mouseMoved', mx + dx, my); await sleep(40); } await mouse('mouseReleased', mx, my); await sleep(200); await quiet('a drag brought back');
+  check(JSON.parse(await g.kit()).hand === hand && !JSON.parse(await g.kit()).panel, `${name}: and it takes up no pen and opens no panel`);
   check(await g.ev(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('.dir-part-reader').scrollWidth <= innerWidth`), `${name}: nothing hangs over the side`);
   // A tap takes a pen up, a second opens its options, and the two buttons work from the keyboard.
   const tap = async i => { const [x, y] = await g.at(i); await g.touch('touchStart', x, y); await sleep(40); await g.touch('touchEnd'); await sleep(350); };
@@ -107,6 +119,11 @@ const size = async (w, h) => {
   check((await g.order())[0] === mine && await g.ev(`${B('Move left')}.disabled && document.activeElement === ${B('Move right')}`), `${name}: Move left puts it first; the button goes out and the keys go to Move right`);
   await g.key('Enter'); check((await g.order())[1] === mine && await g.ev(`${BTN}[1].getAttribute('aria-pressed') === 'true' && document.activeElement === ${B('Move right')}`), `${name}: Move right puts it back, still in hand`);
   check(/place 2 of 12/.test(await g.ev(`[...document.querySelectorAll('.dir-part-reader [role=status]')].map(e => e.textContent).join(' ')`)), `${name}: and its place is read out`);
+  // Last, as the Pencil writes: a palm on the pens, and the Pencil on the page a moment later.
+  await shut(); const before = await g.order(), [px, py] = await g.at(1); await g.touch('touchStart', px, py); await sleep(100);
+  await mouse('mousePressed', w / 2, h / 2, { pointerType: 'pen' }); await sleep(500); await g.touch('touchMove', px + 40, py); await sleep(100);
+  const lifted = await g.ev(`document.querySelector('${ROW}').hasAttribute('data-moving')`); await g.touch('touchEnd'); await mouse('mouseReleased', w / 2, h / 2, { pointerType: 'pen' }); await sleep(200);
+  check(!lifted && same(await g.order(), before), `${name}: a palm there before the Pencil lifts no pen`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
   await g.done();
 };
