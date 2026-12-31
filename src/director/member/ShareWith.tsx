@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Recording, RecordingShare } from '../../shared/libraryAudio';
 import { postedParts } from './audioStore';
-import { partWords } from './markings';
 import { shareGroups, type PartGroup } from './soundRows';
 
 /**
@@ -16,7 +15,9 @@ export default function ShareWith({ recording, onShare, onBack }: {
   onShare: (share: RecordingShare | null) => Promise<void>;
   onBack: () => void;
 }) {
-  const { name, piece, title, share } = recording, about = useId();
+  const { name, piece, share } = recording, about = useId();
+  /** The piece's own name: the recording's says which part it was added from, and this goes to others too. */
+  const [work, setWork] = useState('');
   /** undefined: not read yet. null: it could not be. */
   const [groups, setGroups] = useState<PartGroup[] | null | undefined>(undefined);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -39,8 +40,8 @@ export default function ShareWith({ recording, onShare, onBack }: {
     let on = true;
     postedParts(piece).then(p => {
       if (!on) return;
-      const found = shareGroups(p), every = found.flatMap(g => g.parts);
-      setGroups(found);
+      const found = shareGroups(p.parts), every = found.flatMap(g => g.parts);
+      setGroups(found); setWork(p.title);
       // What is shared now, less any part that is no longer posted.
       setAll(!!share && 'all' in share);
       setChosen(new Set(!share ? [] : 'all' in share ? every : every.filter(l => share.parts.includes(l))));
@@ -50,14 +51,12 @@ export default function ShareWith({ recording, onShare, onBack }: {
   }, [piece]);
 
   const every = (groups ?? []).flatMap(g => g.parts);
-  // Added from one part's page, its title ends in that part's name, and this goes to others too.
-  const own = every.find(l => title.endsWith(partWords('', l))), work = own ? title.slice(0, -partWords('', own).length) : title;
   const box = (label: string, parts: string[], kind?: 'all' | 'part') => {
     const n = parts.filter(p => chosen.has(p)).length, full = kind === 'all' ? all : n === parts.length;
     return (
       <label key={label} className={`tick-row${kind === 'part' ? ' dir-reader-share-part' : ''}`}>
-        <input type="checkbox" className="tick" checked={full} ref={el => { if (el) el.indeterminate = n > 0 && !full; }}
-          onChange={e => { const next = new Set(chosen); for (const p of parts) if (e.target.checked) next.add(p); else next.delete(p); setChosen(next); setAll(kind === 'all' && e.target.checked); }} />
+        <input type="checkbox" className="tick" checked={full} aria-disabled={busy || undefined} ref={el => { if (el) el.indeterminate = n > 0 && !full; }}
+          onChange={e => { if (busy) return; const next = new Set(chosen); for (const p of parts) if (e.target.checked) next.add(p); else next.delete(p); setChosen(next); setAll(kind === 'all' && e.target.checked); }} />
         {kind === 'part' ? label : <b>{label}</b>}
       </label>
     );
@@ -66,7 +65,7 @@ export default function ShareWith({ recording, onShare, onBack }: {
   return (
     <div ref={me} className="dir-reader-share" role="group" aria-labelledby={about}>
       <p id={about} ref={head} tabIndex={-1}><b>Share “{name}” with the orchestra</b></p>
-      <p>Players find it in Recordings{groups && work && ` with “${work}”`}. No email or alert is sent.</p>
+      <p>Players find it in Recordings{work && ` with “${work}”`}. No email or alert is sent.</p>
       <p>Share only a recording the orchestra may use, such as one of our own or one we have permission to share.</p>
       {groups === undefined ? <p>Looking…</p>
         : !groups ? <p role="alert">The parts of this piece could not be read just now. Check the connection.</p>

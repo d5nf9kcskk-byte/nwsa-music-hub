@@ -194,11 +194,11 @@ export async function deleteRecording(owner: string, id: string): Promise<void> 
 // own row. The player's side: a list and a sound the Hub gives out while a
 // chosen part is theirs, asked for afresh each time the list opens.
 
-/** The posted parts a recording of this piece can be shared with, as the Hub names them. */
-export async function postedParts(piece: string): Promise<{ label: string; role?: string }[]> {
+/** The piece as the Hub names it, and its posted parts: whom a recording of it can be shared with. */
+export async function postedParts(piece: string): Promise<{ title: string; parts: { label: string; role?: string }[] }> {
   const id = piece.slice(5);
-  const parts: unknown = fxOn ? FIXTURE_PIECES.find(p => p.id === id)?.memberParts : db && (await getDoc(doc(db, 'repertoire', id))).get('memberParts');
-  return (Array.isArray(parts) ? parts as { label?: unknown; role?: unknown }[] : []).flatMap(p => (typeof p?.label === 'string' && p.label ? [{ label: p.label, ...(p.role === 'score' ? { role: 'score' } : {}) }] : []));
+  const card: { title?: unknown; memberParts?: unknown } | null | undefined = fxOn ? FIXTURE_PIECES.find(p => p.id === id) : db && (await getDoc(doc(db, 'repertoire', id))).data(), parts = card?.memberParts;
+  return { title: typeof card?.title === 'string' ? card.title : '', parts: (Array.isArray(parts) ? parts as { label?: unknown; role?: unknown }[] : []).flatMap(p => (typeof p?.label === 'string' && p.label ? [{ label: p.label, ...(p.role === 'score' ? { role: 'score' } : {}) }] : [])) };
 }
 
 /** Share one, or change who has it. null: stop sharing it. */

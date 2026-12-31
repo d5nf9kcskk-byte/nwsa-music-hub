@@ -304,6 +304,7 @@ const looks = async () => {
 /** A video found with the reader's own Find on YouTube, shared from the office's reader, and the question a player is asked first.
  *  YouTube is blocked in both pages: the fixtures answer the search, and nothing is sent to it. */
 const tube = async () => {
+  const asks = []; subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
   const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
   const reads = async g => {
     if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
@@ -329,16 +330,17 @@ const tube = async () => {
   check(await g.until(`(${LIST}).includes('YouTube. Shared with Flute 1')`), 'and it is shared with a part from there');
   await g.shot('tube-row-1194x834');
   check(!g.errors.length, `no errors ${g.errors.slice(0, 2).join(' ')}`);
-  await g.done();
+  check(asks.length > 0, 'its requests to YouTube are seen here, so none below means none');
+  await g.done(); asks.length = 0;
   const m = await open('role=member', 834, 1194, false, 'director', HAS('Open all my music')); await block(m);
   await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: 'The one we follow', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
   await m.tap('Open all my music'); await reads(m);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
   await m.tap('Play The one we follow');
-  check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !await m.ev(`!!document.querySelector('iframe')`), 'and is asked before anything reaches YouTube, as for any other');
+  check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !asks.length, 'and is asked before anything reaches YouTube, as for any other');
   await m.shot('tube-asked-834x1194');
   await m.tap('Not now');
-  check(await m.until(`!document.querySelector('.dir-reader-tube-sheet')`) && !await m.ev(`!!document.querySelector('iframe')`), 'not now: nothing is loaded');
+  check(await m.until(`!document.querySelector('.dir-reader-tube-sheet')`) && !asks.length && !await m.ev(`!!document.querySelector('iframe')`), 'not now: nothing is loaded');
   check(!m.errors.length, `no errors ${m.errors.slice(0, 2).join(' ')}`);
   await m.done();
 };
