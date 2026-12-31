@@ -141,8 +141,10 @@ const layers = async (w, h, shot) => {
   n = await g.ev(INKS); check((await g.marks()).length === kept + 2 && n.gray > 20 && !n.green, `${name}: the Pencil's first line is kept, then the other layer goes gray (${JSON.stringify(n)})`);
 
   // The same with an answer from the Hub that comes later than the lift, as it always does: the line never leaves the screen.
-  await g.tap('Done marking'); await sleep(300); await g.ev(`localStorage.setItem('hub.fixture.late', '400')`);
-  await g.pen(g.on(0.5, 0.85), g.on(0.8, 0.85)); const lifted = (await g.ev(INKS)).own; await sleep(120); const between = (await g.ev(INKS)).own; await sleep(600); const settled = (await g.ev(INKS)).own;
+  await sleep(1200); // a tap this soon after the Pencil is a palm, and is dropped
+  await g.tap('Done marking'); await sleep(300); await g.ev(`localStorage.setItem('hub.fixture.late', '4000')`);
+  check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.draw`), `${name}: marking is done`);
+  await g.pen(g.on(0.5, 0.85), g.on(0.8, 0.85)); const lifted = (await g.ev(INKS)).own; await sleep(120); const between = (await g.ev(INKS)).own; await sleep(4200); const settled = (await g.ev(INKS)).own;
   check(between > n.own + 100 && Math.abs(between - settled) < 60, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
   await g.ev(`localStorage.removeItem('hub.fixture.late')`);
 
@@ -157,7 +159,7 @@ try {
   for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390]]) await layers(w, h, true);
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
-await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
+await new Promise(r => { p.once('exit', r); p.kill(); });
 if (server) process.kill(-server.pid);
 rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 console.log(failed ? `${failed} failed` : 'reader-layers browser check: ok');
