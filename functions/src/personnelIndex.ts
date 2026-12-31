@@ -93,6 +93,7 @@ import {
   audioBegin, audioCommit, audioRemove, pictureCommit, recBegin, recCommit, recDelete,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
+import { recShare, recUnshare, sharedSound, sharedWithMe } from './recordingShare.ts';
 import { officeCalls } from './officeCalls.ts';
 import { youtube } from './youtubeSearch.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
@@ -609,6 +610,11 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *             kind 'youtube' takes { video } and no size or type, and is done at once (#reader-recordings)
  *   recCommit { id }                                 it is uploaded: check it -> { size }
  *   recDelete { id }                                 its sound and its row (read-only too). Renaming is the owner's own write.
+ *   recShare   { id, all: true } or { id, parts }    the office only (recordingShare.ts, #reader-share): share my recording with whoever
+ *                                                    holds a part of its piece, or with these; the same call changes the choice
+ *   recUnshare { id }                                stop sharing it
+ *   shared      { piece }                            the recordings of this piece shared with my part -> { recordings }
+ *   sharedSound { id, from }                         one of those, from this byte on. Answers the sound's bytes, not JSON.
  *   picture { id }                                   a picture on my marks is uploaded: take its download link off (#reader-pictures)
  *   calls   { eventId }                              the office only: who that concert calls, for the reader's Assign panel
  *                                                    (#office-assign, officeCalls.ts): names and seats, never a fee or a contact
@@ -643,6 +649,13 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       res.status(200).type('application/pdf').send(Buffer.from(batch.pdf));
       return;
     }
+    // A shared recording's sound, a piece at a time (#reader-share). Never in a browser's own cache.
+    if (body.op === 'sharedSound') {
+      const sound = await sharedSound(db, getStorage().bucket(), caller, body, orgClock(ORG.timezone));
+      if (sound.status !== 200) { refuse(sound.status, sound.message); return; }
+      res.status(200).type(sound.type).set('Cache-Control', 'private, no-store').send(sound.bytes);
+      return;
+    }
     const began = Date.now();
     const answer = body.op === 'begin' ? await libraryBegin(db, bucket, caller, body)
       : body.op === 'commit' ? await libraryCommit(db, bucket, caller, body.fileId)
@@ -656,6 +669,9 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'recBegin' ? await recBegin(db, bucket, caller, body)
       : body.op === 'recCommit' ? await recCommit(db, bucket, caller, body.id)
       : body.op === 'recDelete' ? await recDelete(db, bucket, caller, body.id)
+      : body.op === 'recShare' ? await recShare(db, caller, body)
+      : body.op === 'recUnshare' ? await recUnshare(db, caller, body.id)
+      : body.op === 'shared' ? await sharedWithMe(db, caller, body.piece, orgClock(ORG.timezone))
       // A picture on one's own marks (#reader-pictures), just uploaded: its download link taken off.
       : body.op === 'picture' ? await pictureCommit(bucket, caller, body.id)
       // Who a concert calls, for the reader's Assign panel (#office-assign): the office only, never a fee or a contact.

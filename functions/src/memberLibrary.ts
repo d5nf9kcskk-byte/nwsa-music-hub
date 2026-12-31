@@ -42,12 +42,12 @@ export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { pre
 
 export type Refusal = { status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429; message: string };
 type Ok<T> = { status: 200 } & T;
-const no = (status: Refusal['status'], message: string): Refusal => ({ status, message });
+export const no = (status: Refusal['status'], message: string): Refusal => ({ status, message });
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 const filesOf = (db: Firestore, owner: string) => db.collection(`library/${owner}/files`);
-const recordingsOf = (db: Firestore, owner: string) => db.collection(`library/${owner}/recordings`);
+export const recordingsOf = (db: Firestore, owner: string) => db.collection(`library/${owner}/recordings`);
 const WHICH = 'Which piece?';
 const LATE = 'That upload ran out of time. Add the piece again.';
 
@@ -207,7 +207,9 @@ async function sweepAudio(db: Firestore, bucket: LibraryBucket, owner: string, n
 }
 
 const LATE_AUDIO = 'That upload ran out of time. Add the recording again.';
-const WHICH_RECORDING = 'Which recording?';
+/** Which recordings are shared with players (#reader-share, recordingShare.ts): a pointer, by the recording's id. The choice itself is on the recording's row. */
+export const shareRef = (db: Firestore, id: string) => db.doc(`recordingShares/${id}`);
+export const WHICH_RECORDING = 'Which recording?';
 const NO_PIECE = 'That piece is not in your library.';
 
 /**
@@ -308,14 +310,16 @@ export async function audioRemove(db: Firestore, bucket: LibraryBucket, caller: 
  * One recording gone (#reader-recordings), in `gone`'s order: the record
  * stops being a ticket and leaves every screen first, then the bytes, and the
  * record goes last, so a delete that dies half way is finished by the next
- * sweep. `only`: leave a record that is no longer as it was read.
+ * sweep. `only`: leave a record that is no longer as it was read. A share
+ * (#reader-share) ends in that same first step, and only for a row that is
+ * this owner's: the id alone names somebody else's share as well.
  */
 async function dropRecording(db: Firestore, bucket: LibraryBucket, owner: string, id: string, only: (r: DocumentData) => boolean = () => true): Promise<void> {
   const ref = recordingsOf(db, owner).doc(id);
   const went = await db.runTransaction(async tx => {
     const cur = (await tx.get(ref)).data();
     if (cur && !only(cur)) return false;
-    if (cur) tx.set(ref, { state: 'gone', exp: 0 });
+    if (cur) { tx.set(ref, { state: 'gone', exp: 0 }); tx.delete(shareRef(db, id)); }
     return true;
   });
   if (!went) return;
