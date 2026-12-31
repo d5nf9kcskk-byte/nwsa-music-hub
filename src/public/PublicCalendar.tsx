@@ -8,6 +8,7 @@ import { useAssignments } from '../director/hooks/useAssignments';
 import { useMinuteTick } from '../director/hooks/useAnnouncements';
 import { toDateStr, parseDate, ensembleColor, ensembleDisplayName, assignmentEmoji, musicEnsembles, isPublished, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
 import { FilterMenu } from '../shared/FilterMenu';
+import { CalendarSync } from '../shared/CalendarSync';
 import type { ConcertAttendance } from '../shared/calendarView';
 import { activeCollegePreset, collegeFilterIds, type CollegeFilterPreset } from '../shared/collegeCalendarFilter';
 import { PubEventCard } from './components/PubEventCard';
@@ -287,8 +288,8 @@ export function PublicCalendar() {
         </div>
       )}
 
-      {/* A members-only org publishes no calendar feeds (#members-gate). */}
-      {__ORG_PERSONNEL__ ? null : (
+      {/* A members-only org publishes no calendar feeds (#members-gate): each person syncs by a private link (#member-calendar). */}
+      {__ORG_PERSONNEL__ ? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" /></div> : (
       <div className="pub-subscribe-section">
         <SubscribeButton
           view={viewSpec}

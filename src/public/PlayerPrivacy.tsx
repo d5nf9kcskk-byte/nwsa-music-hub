@@ -13,7 +13,8 @@ import { ORG } from '../org';
  * marks on their parts (markings, docs/reader-markings.md), their own
  * library (library, docs/reader-library.md), the recordings they make in
  * the reader (takeStore.ts, on the device alone), a phone's
- * alerts record in pushSubscriptions), who may
+ * alerts record in pushSubscriptions, a synced calendar's link in
+ * calendarLinks), who may
  * read it (firestore.rules), and what the after-concert cleanup deletes and
  * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
  * with it. The office's own address comes from the org config.
@@ -51,6 +52,7 @@ export default function PlayerPrivacy() {
               <li>Recordings you make in the reader are kept only on this device. Nobody else can play one unless you share it. Signing out deletes them, after a warning. Please record only your own playing.</li>
               <li>The tuner listens through your microphone only while it is open. The sound is not recorded and never leaves your phone or tablet.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a new announcement, or a same-day change to one of your calls, can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
+              <li>If you sync the calendar to your own: a private link made for you, kept with your email address. The calendar app you choose reads rehearsals and concerts through it, never your contract, your pay or your contact details. Anyone who has the link can read that calendar, and you can replace it at any time, which stops the old one.</li>
             </ul>
 
             <h2 className="pub-section-title">Who sees it</h2>
@@ -73,7 +75,7 @@ export default function PlayerPrivacy() {
             <ul>
               <li>After each concert we run a cleanup. It deletes every player's emergency contact and, once they are paid, how and where they are paid, messages from before that concert, requests from before it once they are answered and their call is over (with any screenshot sent with them), messages sent through the website's Contact form up to that concert, the record of emails sent, and who came to calls that are over.</li>
               <li>Contracts and payments stay in the Hub until that year's 1099 tax forms are filed, and so does your mailing address. Before each cleanup we save a copy of the contracts, payments, attendance and roster, and keep that copy for four years, for taxes.</li>
-              <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
+              <li>When you stop playing with us, we mark you inactive. Your synced calendar stops then. The next cleanup removes your sign-in, your calendar link and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>Your marks on your parts stay while you are on the roster. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted. The pictures you put on your parts go with them. Until then a picture stays stored, even one you erased or one on a piece you deleted. Marks you sent to your section stay with the part.</li>
               <li>Your library stays while you are on the roster. A piece you delete is deleted at once, with your marks on it. After your roster record is deleted, what is left of your library is kept for up to 400 days from the last change you made to it, and then deleted.</li>
               <li>A recording is deleted at once when you delete it, or when you delete the piece of your own library it is with. Otherwise it is kept and deleted with your library.</li>

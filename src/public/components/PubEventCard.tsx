@@ -88,9 +88,9 @@ export function PubEventCard({
   const [mountedAt] = useState(() => Date.now());
   const shownPieces = cardPieces(pieces, piecesOpen);
 
-  // Personnel builds: the event page's own day sheet carries the button, so
-  // the card there (detailLink off) leaves it out instead of repeating it.
-  const showAddToCal = __ORG_PERSONNEL__ ? !cancelled && Boolean(e.date) && detailLink : !cancelled && Boolean(e.date);
+  // Personnel builds add no single event: a copy never hears of a change, so
+  // the whole calendar syncs instead (#member-calendar).
+  const showAddToCal = __ORG_PERSONNEL__ ? false : !cancelled && Boolean(e.date);
 
   // Part books (#part-books): a player's whole program as one PDF. On a
   // student's own schedule this card already lists only what they PLAY
