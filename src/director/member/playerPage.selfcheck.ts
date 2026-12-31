@@ -628,7 +628,17 @@ check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-
     'full-row library blocks shrink, page buttons wrap only when they must, long addresses break, the score bar, principal picker and chairs fold fit');
 }
 check(/@media \(max-width: 279\.98px\) \{\s*\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
-  && /\.dir-member h1\.dir-header-title \{ overflow-wrap: anywhere; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
+  && /\.dir-member h1\.dir-header-title \{ overflow-wrap: break-word; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
+// "Sign out" is one line at every width and text size (#signout-one-line): no sheet lets its
+// words wrap, and the buttons take their own row when the name needs the width.
+{
+  const sheet = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const sheets = ['./member.css', './playerHelp.css', '../../shared/personnelLook.css', '../../shared/hub2Glass.css', '../uiUpdates.css'].map(sheet);
+  check(!sheets.some(c => /dir-member-signout[^{}]*>\s*span[^{}]*\{[^}]*(min-content|white-space: normal)/.test(c))
+    && /\.dir-header-icon-btn\.dir-member-signout \{[^}]*white-space: nowrap;/.test(sheet('./member.css'))
+    && /\n\.dir-app\.dir-member > \.dir-header \{ flex-wrap: wrap; row-gap: 6px; \}\s*\.dir-app\.dir-member > \.dir-header > \.dir-header-brand \{ width: min-content; \}/.test(sheet('./playerHelp.css')),
+    'Sign out stays on one line, and Aa and Sign out drop to their own row only when a word of the name would break');
+}
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
   'the phone\'s menu strip is near solid under the look');
@@ -1047,7 +1057,8 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
   && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{ restyle\('pen', v\); if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\); \}\} \/>/.test(reader)
-  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
+  && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
+  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),

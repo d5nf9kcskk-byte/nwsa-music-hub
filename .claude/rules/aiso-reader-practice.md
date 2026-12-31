@@ -48,6 +48,10 @@ must not regress.
   the pipe and on the tuner's button over the page; with the bars away, or
   while marking, one ringed tuning fork low on the screen
   (`.dir-part-reader-drone`). It opens the tuner on the pipe.
+- **Tapping reaches `BPM_MIN`** (#tap-slow). `TAP_GAP_MS` is worked out from
+  it. Past 2 s a gap far off the one before is a new tempo (`tapTempo`):
+  raising the limit alone would average a stop into the next tempo. Keep
+  shorter gaps averaged: throwing away rough ones broke fast tapping.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
   the card or the reader closes and when the Hub goes to the background.
   Anything that starts a sound says so through
@@ -58,6 +62,11 @@ must not regress.
   a gate of -40 dB drops a quiet note,
   and -60 dB lets room hum name notes. A note shows only when two readings agree within a semitone. All zeros is never a quiet room: after `DEAF_READINGS` of them it makes its audio afresh
   once, then says the microphone is sending no sound.
+- **Lists and boxes on the cards are styled once** (`readerTools.css`, `.dir-reader-line`): one width, `appearance: none`,
+  words centred. The tempo box is sized in `em`, never `ch` (too narrow for three digits). Check a change in iOS Safari
+  too, which draws lists and number boxes its own way.
+- **A phone on its side has about 280px of page** (Safari with its tabs showing). There the tuner and pitch pipe stand in
+  two columns by grid areas (`readerTools.css`, `max-height` with `landscape`): a new child of either tool needs a place.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.
