@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { decodePts, encodePts, isStroke, makeStroke, markBox, moved, shapePts, type ShapeKind, type Stroke } from './markings.ts';
-import { SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pullEnd, pullSide, resized, scaled, shapeLine, type Found, type Grip, type ShapeId } from './shapes.ts';
+import { SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, placedAt, pullEnd, pullSide, resized, scaled, shapeLine, type Found, type Grip, type ShapeId } from './shapes.ts';
 
 let failures = 0;
 const check = (ok: boolean, what: string) => { if (!ok) { failures++; console.error(`FAIL: ${what}`); } };
@@ -165,6 +165,13 @@ for (const id of ['staff', 'rect', 'rectf', 'oval', 'ovalf', 'cresc', 'dim'] as 
   check(close >= 23.9, `no two handles lie on each other (${close.toFixed(1)} px)`);
   check(nearest([[0, 0], [30, 0]], 16, 3) === 1 && nearest([[0, 0], [30, 0]], 14, 3) === 0 && nearest([[0, 0]], 30, 0) === -1 && nearest([], 0, 0) === -1, 'a touch takes the nearest handle in reach, or none');
 }
+
+// ── Where the magnifier looks ──
+for (const id of ['cresc', 'dim'] as const) for (const x of [300, 100]) for (const y of [240, 160]) {
+  const xy = decodePts(newShape(id, 'k', 200, 200, x, y, 0, 1, 1)!.pts), [px, py] = placedAt(id, xy, x, y), tip = (id === 'cresc') === (x < 200);
+  check(Math.abs(px - x) < 0.2 && Math.abs(py - (tip ? 200 : y)) < 0.2, `${id} dragged to ${x}, ${y}: the magnifier is on its ${tip ? 'tip' : 'open end'} (${px}, ${py})`);
+}
+check(placedAt('line', [0, 0, 5, 5], 5, 5).join() === '5,5', 'any other shape: under the finger');
 
 // ── The card ──
 {
