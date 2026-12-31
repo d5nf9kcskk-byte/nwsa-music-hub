@@ -1,7 +1,7 @@
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, stillUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
+import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
 import { layerPagesPath } from './layers';
 import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
 
@@ -84,7 +84,7 @@ export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void,
   return fxWatch(path, () => onChange(new Map(Object.entries(fxRead()[path] ?? {})) as Map<string, T>));
 }
 
-/** Writes the listener has not shown yet, by collection and page doc, and who is told of a new one. */
+/** Writes the Hub has not settled yet, by collection and page doc, and who is told of a new one. */
 const unheard = new Map<string, Map<string, Unheard>>();
 const markSubs = new Map<string, Set<(own: boolean) => void>>();
 const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
@@ -108,10 +108,9 @@ export function watchMarks(ownerId: string, key: string, onChange: (pages: PartM
   markSubs.set(path, subs.add(tell));
   const off = watch<{ sha256?: unknown; strokes?: Record<string, unknown> }>(path, docs => {
     heard = docs;
-    for (const [id, w] of [...unheard.get(path) ?? []]) setUnheard(path, id, stillUnheard(docs.get(id)?.strokes, w));
     tell(false);
   }, onError);
-  return () => { off(); subs.delete(tell); };
+  return () => { off(); subs.delete(tell); if (!subs.size && markSubs.get(path) === subs) markSubs.delete(path); };
 }
 
 // ── Shared layers and a part's settings (#reader-layers, docs/reader-layers.md) ──
@@ -197,12 +196,14 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
   // The name is what brings them back when the piece is programmed again under a new file.
   const on = partPath ? { path: partPath, part: partName } : undefined;
   if (db) {
+    // Its own object, so that Redo sending one patch twice is two writes to settle.
+    const mine = { ...patch };
     const id = pageDocId(page, spill), sent = setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true });
-    if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), patch, sha256));
+    if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), mine, sha256));
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
-    const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, patch)); };
+    const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
     tell(true);
-    // Kept: the listener has it by now. Refused: it comes off the page.
+    // Kept: the listener has had it since this device's own store took it. Refused: it comes off the page.
     return sent.then(settled, e => { settled(); tell(false); throw e; });
   }
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));

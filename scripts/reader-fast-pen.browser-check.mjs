@@ -73,7 +73,7 @@ try {
   check(flick === 20, `20 flicks heard only where they begin and end: ${flick} kept as lines`);
   const busy = await ev(`const n = marks().length; for (let j = 0; j < 3; j++) { const b = box(), y = b.t + b.h * (0.2 + j * 0.2), q = i => [b.l + i * 4, y + 14 * Math.sin(i / 3)]; pen('pointerdown', ...q(0), 500 + j); for (let i = 1; i <= 15; i++) { pen('pointermove', ...q(i), 500 + j); await sleep(8); }
     for (const t = performance.now(); performance.now() - t < 700;); await sleep(0); for (let i = 16; i <= 100; i++) pen('pointermove', ...q(i), 500 + j); pen('pointerup', ...q(100), 500 + j); await sleep(60); } return marks().slice(n).map(points);`);
-  check(busy.length === 3 && busy.every(k => k > 12), `a wave drawn while the page is busy for 700 ms stays a wave: ${busy} points`);
+  check(busy.length === 3 && busy.every(k => k > 60), `a wave drawn while the page is busy for 700 ms stays a wave: ${busy} points`);
   const held = await ev(`const b = box(), n = marks().length; pen('pointerdown', b.l, b.t, 520); for (let i = 1; i <= 30; i++) { pen('pointermove', b.l + i * 6, b.t + 8 * Math.sin(i / 3), 520); await sleep(4); } await sleep(800); pen('pointerup', b.l + 180, b.t + 8 * Math.sin(10), 520); await sleep(60); return marks().slice(n).map(points);`);
   check(held.join() === '2', `a line held still is still made straight: ${held} points`);
   const arrow = await ev(`const n = marks().length, a = [...document.querySelectorAll('.dir-part-reader-arrow')].find(b => b.dataset.to === 'on'), r = a.getBoundingClientRect(), x = r.left + 20, y = r.top + 30, label = () => paper().getAttribute('aria-label'), was = label();
@@ -81,6 +81,11 @@ try {
     await sleep(700); fire(a, 'pointerdown', x, y, 601); pen('pointerup', x, y, 601); await sleep(900); return { line, stayed, dot: marks().length - n - line, was, now: label() };`);
   check(arrow.line === 1 && arrow.stayed, 'a line that begins on a page arrow is a line, and turns nothing');
   check(arrow.dot === 0 && /page 1 of/.test(arrow.was) && /page 2 of/.test(arrow.now), `a Pencil's tap on the arrow turns one page and leaves no dot: ${arrow.was} to ${arrow.now}`);
+  // The last note of the page, then the arrow at once: a line ends near it, its lift unheard or heard.
+  const turned = await ev(`const r = document.querySelector('.dir-part-reader-arrow[data-to="on"]').getBoundingClientRect(), x = r.left + 20, y = r.top + 30, a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), out = [];
+    for (const lift of [true, false]) { await sleep(700); const n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', x - 190, y, 610); pen('pointermove', x - 150, y, 610); if (lift) pen('pointerup', x - 150, y, 610); await sleep(150);
+      fire(a, 'pointerdown', x, y, 611); pen('pointerup', x, y, 611); await sleep(900); out.push(marks().length - n + (paper().getAttribute('aria-label') === was ? ' still' : ' turned')); } return out;`);
+  check(turned.join() === '1 turned,1 turned', `a tap on the arrow right after a line near it turns the page and leaves no dot: ${turned}`);
   const grip = await ev(`const g = document.querySelector('.dir-part-reader-grip'), r = g.getBoundingClientRect(), n = marks().length, t = document.querySelector('.dir-part-reader-tools'), top = t.getBoundingClientRect().top; g.setPointerCapture = () => {}; await sleep(700);
     fire(g, 'pointerdown', r.left + 9, r.top + 9, 50, { pointerType: 'touch' }); for (let i = 0; i < 10; i++) { dash(i, 700 + i); await sleep(4); } touch('pointerdown', ...spot(40), 51, false); touch('pointermove', spot(40)[0] + 60, spot(40)[1], 51, false); touch('pointerup', spot(40)[0] + 60, spot(40)[1], 51, false);
     fire(g, 'pointerup', r.left + 9, r.top + 9, 50, { pointerType: 'touch' }); g.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); await sleep(200); return { kept: marks().length - n, moved: Math.abs(t.getBoundingClientRect().top - top) > 1, menu: g.getAttribute('aria-expanded') === 'true' };`);

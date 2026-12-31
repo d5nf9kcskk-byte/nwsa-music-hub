@@ -196,6 +196,8 @@ type Gesture =
       /** Begun on a bar (`onBar`): the button there, or null; and whether it is the next dot whatever its size. */ over?: HTMLElement | null; quick?: boolean;
       /** When it went down: a finger's erase a second finger joins at once was a two-finger tap, not an erase. */
       t0: number;
+      /** Where it is on the screen now: where it ended, if its lift is never heard. */
+      now: readonly [number, number];
       /** The precise eraser (#reader-eraser): where it was last (to rub the way between), the pieces of lines it left
        *  (kept until rubbed again), and every mark it took this stroke. */
       last?: readonly [number, number]; made?: Map<string, { s: Stroke; spill: Spill }>; gone?: Set<string>;
@@ -1561,16 +1563,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // late or not at all. A page that takes the Pencil's touch for itself is let be (#reader-fast-pen). The pointer events, which
   // draw, come all the same. Not on a button: its click would go too (the side buttons' is not the Pencil's, `press`).
   useEffect(() => {
-    const el = panel.current;
+    const el = panel.current?.querySelector<HTMLElement>('.dir-part-reader-stage');
     if (!marks || !el) return;
     const mine = (e: TouchEvent) => {
-      const t = e.target as Element;
-      if (e.cancelable && [...e.changedTouches].some(x => (x as Touch & { touchType?: string }).touchType === 'stylus') && t.closest('.dir-part-reader-stage') && !t.closest('button:not([data-side]), a')) e.preventDefault();
+      if (e.cancelable && [...e.changedTouches].some(x => (x as Touch & { touchType?: string }).touchType === 'stylus') && !(e.target as Element).closest('button:not([data-side]), a')) e.preventDefault();
     };
     el.addEventListener('touchstart', mine, { passive: false });
     el.addEventListener('touchmove', mine, { passive: false });
     return () => { el.removeEventListener('touchstart', mine); el.removeEventListener('touchmove', mine); };
-  }, [marks]);
+  }, [marks, panel]);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
   // their links still come off).
   useEffect(() => {
@@ -2425,7 +2426,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
-    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch', t0: e.timeStamp,
+    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch', t0: e.timeStamp, now: [e.clientX, e.clientY],
       // The eraser end, or eraser button, of an Android or Windows pen rubs out whatever tool is picked.
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     // The Pencil's first line, outside marking: from here the page is held where it is (`still`), through whatever the
@@ -2987,7 +2988,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // A finger's stroke is let go unkept, with no dot or line left, when another finger or the Pencil comes down;
     // and what a new stroke takes over keeps its due: an erase its Undo.
     // A Pencil's line is never dropped: its lift is still on its way, or was lost, and the next line has begun (#reader-fast-pen).
-    if (was?.kind === 'ink' && (drop || writes)) { if (was.touch) letGo(was, e.timeStamp); else end({ ...e, type: 'lostpointercapture', pointerId: was.id, pointerType: 'pen' }); }
+    if (was?.kind === 'ink' && (drop || writes)) { if (was.touch) letGo(was, e.timeStamp); else end({ ...e, type: 'lostpointercapture', clientX: was.now[0], clientY: was.now[1], pointerId: was.id, pointerType: 'pen' }); }
     if (writes) {
       // ...and a pinch its zoom, with the page kept where it is under the pen.
       if (was?.kind === 'pinch') zoomAt(live.current, undefined, true, false);
@@ -3079,6 +3080,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (e.pointerId !== ink.id) return;
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
       if (ink.touch) pointers.current.set(e.pointerId, local(e));
+      ink.now = [e.clientX, e.clientY];
       // Every sample the screen took since the last event, where the browser
       // gives them (Safari from 18.2); else the event itself.
       const native = e.nativeEvent;
@@ -3142,8 +3144,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  come presses nothing. */
   const onBar = (e: ReactPointerEvent): boolean => {
     const t = e.target as Element, kit = !!t.closest('.dir-part-reader-arrow') || !!kitRef.current?.contains(t);
-    // A page arrow lies on the music for good, so a Pencil's line that begins on one is always a line, however marking began (#reader-fast-pen).
-    const arrow = e.pointerType === 'pen' && !!t.closest('.dir-part-reader-arrow');
+    // A page arrow lies on the music for good: while marking, a Pencil's line that begins on one is a line, however marking began
+    // (#reader-fast-pen). A tap on it is the arrow's, but where the page is held, as below.
+    const arrow = e.pointerType === 'pen' && !!t.closest('.dir-part-reader-arrow'), tapsArrow = arrow && !still.current;
     if (!(still.current || arrow) || !draw || sheet || (duoRef.current?.contains(t) && !t.closest('.dir-part-reader-arrow'))) return false;
     if (kitRef.current?.contains(t) && !barRef.current?.contains(t)) return false;
     if (e.pointerType === 'touch') { if (e.timeStamp - penOpened.current >= PALM_MS) return false; palms.current.add(e.pointerId); return true; }
@@ -3154,7 +3157,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g?.kind !== 'ink' || g.id !== e.pointerId) return false;
     g.over = t.closest<HTMLElement>('button, a');
     // Slower ones too on the row that says who sees the marks: nobody changes that mid-phrase, and the next marks would go there.
-    g.quick = (ago < TWO_TAP_MS || !!t.closest('.dir-part-reader-who')) && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
+    g.quick = !tapsArrow && (ago < TWO_TAP_MS || !!t.closest('.dir-part-reader-who')) && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
     return true;
   };
   /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */
@@ -4001,7 +4004,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
         {/* The page arrows (#reader-arrows; Grant, 2026-12-19: "It's not obvious at all how to turn the page"): one visible
             arrow at each side, in every view but concert mode (there the whole page turns, and no button shows). Each is a
-            plain button: its pointer never reaches the stage, so a tap is one turn, never a side tap, a stroke or a bars toggle,
+            plain button: a tap is one turn, never a side tap, a dot or a bars toggle (while marking a line may begin on one, `onBar`),
             and a Pencil taps it as it taps any button. They stay when the bars hide, so a mouse always finds them. */}
         {doc && !concert && <>
           <button type="button" className="dir-part-reader-arrow" data-to="back" aria-label="Previous page" title="Previous page" aria-disabled={(page <= 1 && !halfOn && !edge.up) || undefined}

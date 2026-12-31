@@ -69,8 +69,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   **Visible page arrows** (#reader-arrows; Grant, 2026-12-19: "It's not
   obvious at all how to turn the page"). A `.dir-part-reader-arrow` at each
   side, in every view but concert mode (no button shows there), still shown
-  when the bars hide; their pointer never reaches the stage, a click is one
-  `step`. Never remove them. Pinned in `playerPage.selfcheck.ts`.
+  when the bars hide; a click is one
+  `step` (while marking a line may begin on one, #reader-fast-pen). Never remove them. Pinned in `playerPage.selfcheck.ts`.
   **Instant page turns** (#reader-instant; Grant, 2026-12-20: "absolutely
   instant... no delay whatsoever, with a slight bit of animation"). Each view
   (a page, with the half-turned next page or the page beside it in score view)

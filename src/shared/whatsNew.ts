@@ -48,7 +48,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-14',
     bullets: [
       'Quick marks with an Apple Pencil all stay on the page. Before, some of them went away for a few seconds, and a few were lost.',
-      'A line can now begin on top of a page arrow. A tap on the arrow still turns the page.',
+      'While you are marking, a pen line can begin on top of a page arrow. A tap on the arrow still turns the page.',
     ],
   }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.

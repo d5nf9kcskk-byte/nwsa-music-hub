@@ -654,35 +654,23 @@ export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): 
 }
 
 /**
- * What was written on one page doc and the listener has not shown yet (#reader-fast-pen): each field's newest value.
- * Firestore answers a write only once this device's own store has it, tens of milliseconds later and far more when
- * marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
+ * What was written on one page doc and the Hub has not settled yet (#reader-fast-pen): each field's newest value, and the last
+ * write to touch each mark (`by`). Firestore answers a write only once this device's own store has it, tens of milliseconds later
+ * and far more when marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
  */
-export type Unheard = { sha256?: string; strokes: StrokePatch };
+export type Unheard = { sha256?: string; strokes: StrokePatch; by: Record<string, StrokePatch> };
 export function addUnheard(was: Unheard | undefined, patch: StrokePatch, sha256 = was?.sha256): Unheard {
-  const strokes: StrokePatch = { ...was?.strokes };
-  for (const [id, v] of Object.entries(patch)) strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string];
-  return { sha256, strokes };
+  const strokes: StrokePatch = { ...was?.strokes }, by = { ...was?.by };
+  for (const [id, v] of Object.entries(patch)) { strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string]; by[id] = patch; }
+  return { sha256, strokes, by };
 }
-/** What is left of it: without the fields `off` finds in it. */
-const lessUnheard = (w: Unheard, off: (id: string, field: string | null, value: unknown) => boolean): Unheard | undefined => {
-  const strokes = Object.fromEntries(Object.entries(w.strokes).flatMap(([id, v]): [string, unknown][] => {
-    if (v === null) return off(id, null, null) ? [] : [[id, null]];
-    const left = Object.entries(v).filter(([k, f]) => !off(id, k, f));
-    return left.length ? [[id, Object.fromEntries(left)]] : [];
-  })) as StrokePatch;
-  return Object.keys(strokes).length ? { ...w, strokes } : undefined;
-};
-/** The listener's page, `strokes`, has some of it: what it still lacks. */
-export const stillUnheard = (strokes: StrokeMap | undefined, w: Unheard): Unheard | undefined => lessUnheard(w, (id, k, f) => {
-  const s = strokes?.[id] as Record<string, unknown> | undefined;
-  return k === null ? s === undefined : (s?.[k] ?? null) === f;
-});
-/** One write is settled (kept by the Hub, or refused): what it said is no longer waited for, unless a later one said otherwise. */
-export const settleUnheard = (w: Unheard, patch: StrokePatch): Unheard | undefined => lessUnheard(w, (id, k, f) => {
-  const v = patch[id] as Record<string, unknown> | null | undefined;
-  return k === null ? v === null : !!v && k in v && v[k] === f;
-});
+/** One write is settled, kept or refused: a mark no later write touched is the listener's again. Never sooner: an answer that
+ *  looks like the newest value may be older than a write still waiting (a mark moved and put back). */
+export function settleUnheard(w: Unheard, patch: StrokePatch): Unheard | undefined {
+  const strokes = { ...w.strokes }, by = { ...w.by };
+  for (const id of Object.keys(patch)) if (by[id] === patch) { delete strokes[id]; delete by[id]; }
+  return Object.keys(strokes).length ? { ...w, strokes, by } : undefined;
+}
 
 // ── Size: a page doc stays well under Firestore's 1 MiB ──
 export const MAX_DOC_BYTES = 600_000;

@@ -45,8 +45,10 @@ const start = (key: string, has: Doc = {}) => {
   const s = start('fast'), ids = Array.from({ length: 10 }, (_, i) => `s${i}`);
   ids.forEach((id, i) => { void s.put({ [id]: pen(i + 1) }); check(same(s.last().ids, ids.slice(0, i + 1)) && s.last().own, `mark ${i + 1} is known the moment it is written`); });
   for (let i = 0; i < 10; i++) { s.answer(); check(same(s.last().ids, ids) && !s.last().own, `the store's answer ${i + 1} of 10 takes no newer mark off the page`); }
+  for (const w of s.settle) w.ok();
+  await new Promise(r => setTimeout(r));
   s.docs.set('1', { strokes: {} }); s.tell();
-  check(same(s.last().ids, []), 'once the listener has shown the marks it is believed again: what another device takes away goes');
+  check(same(s.last().ids, []), 'once the Hub has kept the marks the listener is believed again: what another device takes away goes');
 }
 { // Undo before the store has answered, one mark at a time.
   const s = start('undo');
@@ -61,6 +63,18 @@ const start = (key: string, has: Doc = {}) => {
   void s.put({ a: { pts: 'one' } }); void s.put({ a: { pts: 'two' } });
   s.answer(); check((s.last().marks.a as { pts: string }).pts === 'two', 'the first move answered does not pull the mark back');
   s.answer(); check((s.last().marks.a as { pts: string }).pts === 'two' && (s.last().marks.a as { w: number }).w === 1, 'a moved mark keeps the rest of itself');
+}
+{ // A mark moved, and Undo before any answer; then Redo sends the same patch again.
+  const s = start('back', { strokes: { a: { ...pen(1), pts: 'one' } } }), pts = () => (s.last().marks.a as { pts: string }).pts, there = { a: { pts: 'two' } };
+  void s.put(there); void s.put({ a: { pts: 'one' } });
+  for (let i = 0; i < 2; i++) { s.answer(); check(pts() === 'one', 'a mark moved and put back does not jump away again at an older answer'); }
+  void s.put(there); s.settle[0].ok(); await new Promise(r => setTimeout(r)); s.tell();
+  check(pts() === 'two', 'nor does one put there again, when the first of the two is kept');
+}
+{ // The precise eraser: every move takes the last piece away and leaves a smaller one.
+  const s = start('rub', { strokes: { p0: pen(1) } });
+  for (let i = 1; i <= 5; i++) void s.put({ [`p${i - 1}`]: null, [`p${i}`]: pen(1) });
+  for (let i = 0; i < 5; i++) { s.answer(); check(same(s.last().ids, ['p5']), 'ink rubbed out does not come back at an older answer'); }
 }
 { // Another device writes meanwhile.
   const s = start('two');

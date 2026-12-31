@@ -507,11 +507,11 @@ mark as quickly as possible, and it should be able to catch everything."
 the reader of a write only once the device's own store has answered it, and
 each answer is the whole page, so the reader wiped the page and drew it
 without the marks made since. The faster the marks came, the longer the queue.
-`watchMarks` now lays the writes not yet answered over what the listener says:
-each field's newest value, dropped once the listener shows it, or once the Hub
-has kept or refused the write. A refused mark comes off the page. Nothing
-stored changed. One case is left: a value set, undone and set again before the
-first answer can show the middle value for one answer; it ends right.
+`watchMarks` now lays the writes not yet settled over what the listener says:
+each field's newest value, until the Hub has kept or refused the last write to
+that mark. (Not until the listener shows the value: an older answer can look
+like it, and ink just rubbed out came back for a moment.) A refused mark comes
+off the page. Nothing stored changed.
 
 **Lines that were lost or changed**, each found by scripted pen events:
 
@@ -520,11 +520,13 @@ first answer can show the middle value for one answer; it ends right.
 - Of a flick the page may hear only where it began and ended: it was kept as a
   dot. Where the pen lifts is now part of the line.
 - A palm on the marking bar's grip stopped the Pencil. The palm gives way.
-- With marking opened by its button, a line that began on a page arrow was
-  lost. It is a line now; a tap still turns the page.
+- With marking opened by its button, a pen or highlighter line that began on a
+  page arrow was lost. It is a line now; a tap still turns the page. With the
+  tools shut, or another tool in hand, an arrow is only a button, as before.
 - After a moment in which the page was busy, "hold still to straighten" could
   run before the moves that were waiting, and bend a line that never stopped.
-  It now waits `LATE_MS` (50 ms) more for them.
+  It now waits `LATE_MS` (50 ms) more for them. (A line whose lift never comes at
+  all still looks held, and may be kept straight.)
 
 Counted with 400 marks on the page and a real Firestore cache, off the network.
 Safari 27.2 is the iPad mini Simulator; the Mac was busy (load 280 to 1,000), so
