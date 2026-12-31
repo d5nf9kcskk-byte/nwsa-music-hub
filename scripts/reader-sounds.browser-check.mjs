@@ -223,8 +223,10 @@ const inReader = async (w, h) => {
   const after = await g.ev(wide), room = await g.ev(`Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width)`);
   const at = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); return { gap: Math.round(f.top - c.bottom), top: Math.round(c.top) }; })()`);
   await g.shot(`reader-${w}x${h}`);
-  check(!after.over && !after.off && after.rows <= (w < 375 ? 3 : 2), `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
-  check(room >= (w < 375 ? 70 : 80), `${name}: a timeline ${room} px wide`);
+  check(!after.over && !after.off && after.rows === 1 && before.rows === 1, `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
+  // The timeline's own row on a phone has no button on it, and only the timeline is held to make it (#reader-sound-room).
+  check(room >= (w < 375 ? 220 : w <= 520 ? 270 : 160), `${name}: a timeline ${room} px wide`);
+  check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-foot > * [aria-label=Play], .dir-part-reader-foot [aria-label=Pause], .dir-part-reader-foot [aria-label=Repeat], .dir-part-reader-foot [aria-label=Record]')].filter(b => b.offsetWidth >= 44 && b.offsetHeight >= 44 && !b.closest('[data-tool]')).length`) === 3, `${name}: Pause, Repeat and Record are all there, 44 px`);
   // On a phone it is as wide as the screen, so it stands over the strip and the tools (#reader-pills).
   const low = w <= 640 && h > 500 ? 64 : 0;
   check(at.gap >= low && at.gap < low + (low ? 60 : 40) && at.top >= 0, `${name}: the card sits just above the foot${low ? ', the strip and the tools' : ''} (${at.gap} px)`);
@@ -267,7 +269,7 @@ try {
   await (await open('empty')).done();
   await Promise.all([plays(), stages(), edits(), keys(), looks()]);
   // The reader is slow to draw: two at a time.
-  for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
+  for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);

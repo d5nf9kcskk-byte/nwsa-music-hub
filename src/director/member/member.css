@@ -1564,16 +1564,15 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-foot:has(> .dir-part-reader-footleft) { gap: 2px; padding-left: 4px; padding-right: 4px; }
   .dir-part-reader-footleft { gap: 0; }
 }
-/* Recordings (#reader-recordings-list): the button, and the player bar's place once they have been used. On a phone the two
-   have a row of their own above the rest, or the timeline is too short to drag. `--foot-h` (measureFoot): the foot's height, for the
-   cards that stand on it. */
-.dir-part-reader-foot-sound { display: flex; flex: 1 1 260px; min-width: 0; }
+/* Recordings (#reader-recordings-list): the button, and the player bar's place once they have been used. `--foot-h` (measureFoot):
+   the foot's height, for the cards that stand on it. */
+.dir-part-reader-foot-sound { display: flex; flex: 1 1 0; min-width: 0; }
+/* #reader-sound-room. On a phone every button is on one row, and the timeline of a loaded recording has the row above to itself. */
 @media (max-width: 520px) {
-  .dir-part-reader-foot-sound { order: -1; flex: 1 0 calc(100% - 64px); }
+  .dir-part-reader-foot-sound, .dir-part-reader-foot-sound > .dir-reader-bar { display: contents; }
+  .dir-part-reader-foot-sound .dir-reader-time { order: -1; flex: 1 0 100%; min-height: 40px; }
 }
-@media (min-width: 375px) and (max-width: 520px) {
-  .dir-part-reader-recs:has(+ .dir-part-reader-foot-sound) { order: -1; }
-}
-@media (max-width: 374px) {
-  .dir-part-reader-foot-sound { flex-basis: 100%; }
+/* No room for all of them: the piece before and after are in the Setlist, beside. */
+@media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
+  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft:has(> [title="Setlist"]) > :not([title="Setlist"]) { display: none; }
 }
