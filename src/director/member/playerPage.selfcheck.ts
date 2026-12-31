@@ -2481,7 +2481,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');

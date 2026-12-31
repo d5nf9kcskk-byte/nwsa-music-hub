@@ -52,7 +52,7 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   canAdd: boolean;
   video?: VideoWith;
   tail?: ReactNode;
-}) {
+}): ReactNode {
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
@@ -139,9 +139,10 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   const tuneBtn = sound && sound.file?.kind !== 'youtube' && (
     <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
   );
-  return (
+  // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
+  return bar && createPortal(
     <>
-      {bar && createPortal(<PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={tail} />, bar)}
+      <PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={tail} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && canAdd && piece ? <AddButton busy={!!adding} onFiles={f => { void add(f); }} /> : null}>
@@ -155,7 +156,8 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
             </List>}
         </Card>
       )}
-    </>
+    </>,
+    bar,
   );
 }
 

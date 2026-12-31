@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Recordings with any piece (#reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-recordings',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Play a recording while you read your music',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Open your music and tap the note sign at the bottom. Tap plus to add recordings you already have: MP3, M4A or WAV files, several at once.',
+      'Play, pause and drag to any place. Make it slower or faster, or change its pitch. It plays on while you turn pages and mark.',
+      'Only you can play your recordings or see their names.',
+    ],
+  }] : []),
   // The marking bar in two rows, with the pens on it (#reader-two-rows, #reader-pens). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-two-rows',

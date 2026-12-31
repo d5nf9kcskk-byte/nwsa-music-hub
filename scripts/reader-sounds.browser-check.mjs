@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
- * scripts/reader-sounds-harness.html: real presses, real keys, made-up sound. By hand, under a minute.
+ * scripts/reader-sounds-harness.html and in the reader itself: real presses, real keys, made-up sound. By hand, about a minute.
  *
  *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
  *
@@ -27,7 +27,7 @@ const wait = new Map(), subs = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-async function open(query, w = 834, h = 1194, touch = false) {
+async function open(query, w = 834, h = 1194, touch = false, path = 'scripts/reader-sounds-harness.html', ready = 'window.t && document.querySelector(".dir-reader-bar")') {
   // A browser context each, so no page shares another's takes, and each stays in front.
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -44,7 +44,7 @@ async function open(query, w = 834, h = 1194, touch = false) {
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
-  await send('Page.navigate', { url: `${base}/scripts/reader-sounds-harness.html?${query}` });
+  await send('Page.navigate', { url: `${base}/${path}?${query}` });
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } console.log(`     waited in vain for ${what}`); return false; };
   const at = name => ev(`(() => { const e = [...document.querySelectorAll('button, input, summary')].find(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.x, r.width]; })()`);
   const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
@@ -57,7 +57,7 @@ async function open(query, w = 834, h = 1194, touch = false) {
   };
   const key = async k => { const text = k === ' ' ? ' ' : k === 'Enter' ? '\r' : undefined; await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: { Escape: 27, ArrowRight: 39, ' ': 32, Enter: 13, Tab: 9 }[k], text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); await sleep(50); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
-  await until('window.t && document.querySelector(".dir-reader-bar")', 40_000);
+  await until(ready, 40_000);
   return { ev, until, at, tap, key, mouse, shot, send, errors, asked, say: a => { answer = a; }, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 const SECONDS = `(() => { const [m, s] = document.querySelector('.dir-reader-time > span').textContent.split(':').map(Number); return m * 60 + s; })()`;
@@ -184,11 +184,39 @@ const looks = async () => {
   await g.done();
 };
 
+/** The reader itself (PartReader.tsx): its button, its foot, and what marking and concert mode do. */
+const inReader = async (w, h) => {
+  const g = await open('role=member', w, h, false, 'director', HAS('Open all my music')), name = `reader ${w} by ${h}`;
+  await g.tap('Open all my music');
+  if (!await g.until(HAS('Recordings of this piece'), 30_000)) { check(false, `${name}: the button is there`); return; }
+  const wide = `(() => { const f = document.querySelector('.dir-part-reader-foot'), ys = [...f.querySelectorAll('button')].filter(b => b.offsetWidth && !b.closest('[data-tool]')).map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }).sort((a, b) => a - b); return { rows: ys.filter((y, i) => !i || y - ys[i - 1] > 12).length, over: f.scrollWidth - f.clientWidth, off: [...f.querySelectorAll('button')].filter(b => b.offsetWidth && (b.getBoundingClientRect().right > innerWidth || b.getBoundingClientRect().left < 0)).length }; })()`;
+  const before = await g.ev(wide);
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
+  await g.ev(`(() => { const n = 8000 * 75, b = new DataView(new ArrayBuffer(44 + n)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); t(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const d = new DataTransfer(); d.items.add(new File([b], 'Slow practice, second half.wav', { type: 'audio/wav' })); const i = document.querySelector('[data-tool=sounds] input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await g.until(HAS('Play Slow')); await g.tap('Play Slow');
+  check(await g.until(HAS('Pause Slow')), `${name}: added and played`);
+  const after = await g.ev(wide), room = await g.ev(`Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width)`);
+  const at = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); return { gap: Math.round(f.top - c.bottom), top: Math.round(c.top) }; })()`);
+  await g.shot(`reader-${w}x${h}`);
+  check(!after.over && !after.off && after.rows <= (w < 375 ? 3 : 2), `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
+  check(room >= (w < 375 ? 70 : 80), `${name}: a timeline ${room} px wide`);
+  check(at.gap >= 0 && at.gap < 40 && at.top >= 0, `${name}: the card sits just above the foot (${at.gap} px)`);
+  await g.tap('Close'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
+  await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(400);
+  await g.shot(`marking-${w}x${h}`);
+  check(await g.ev(`!document.querySelector('.dir-reader-bar') && !document.querySelector('[data-tool=sounds]') && navigator.mediaSession.playbackState !== 'paused'`), `${name}: nothing of it over the marking bar`);
+  await g.tap('Done'); check(await g.until(HAS('Pause')) && await g.ev(`!document.querySelector('[data-tool=sounds]')`), `${name}: Done: still playing, the card still shut`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
+  await g.done();
+};
+
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   await Promise.all([plays(), edits(), keys(), looks()]);
+  // The reader is slow to draw: two at a time.
+  for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);

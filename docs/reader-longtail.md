@@ -25,7 +25,7 @@ mode stops the metronome, the tuner and automatic turns.
 | Synced page turns | Firestore | one small doc while a player leads |
 | Erased marks | the marks already kept | nothing new |
 | Audio with a piece | the player's own library | one audio file a piece |
-| Recordings with any piece (the screen is built, its button in the reader is not) | the player's own list | as many as they like, inside the library's quota |
+| Recordings with any piece | the player's own list | as many as they like, inside the library's quota |
 
 ### Metronome
 
