@@ -1337,6 +1337,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     landAt.current = land;
     letSettle();
     setPage(to);
+    // "You are recording" lies over what is under it, so what they do next puts it away: a turn, or a tap (the reader's own click).
+    setInkNote(n => (n === STOP_FIRST ? '' : n));
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** Can the page scroll? A whole page never does, though a scroll bar that takes room (Windows) says so while it slides in. */
@@ -3223,8 +3225,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wasBusy.current = busy;
   }, [busy]);
   useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
-  // "You are recording" lies over what is under it, so the next thing they do puts it away: a tap (the reader's own click), or a turn.
-  useEffect(() => { setInkNote(n => (n === STOP_FIRST ? '' : n)); }, [page]);
   const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
     // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
