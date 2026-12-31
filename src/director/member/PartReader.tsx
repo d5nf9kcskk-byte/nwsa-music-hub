@@ -4,6 +4,7 @@ import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
+  Music,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -23,6 +24,8 @@ import type { TurnSync } from './ReaderTurns';
 import type { Cue, ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
+import { pieceKeyOf } from '../../shared/libraryAudio';
+import type { SoundCard } from './ReaderSounds';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
@@ -557,6 +560,16 @@ function TuningFork() {
 }
 
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
+/** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
+ *  nothing is drawn again. Hidden, it keeps the last height. */
+const measureFoot = (foot: HTMLDivElement | null) => {
+  if (!foot) return;
+  const ro = new ResizeObserver(() => { if (foot.offsetHeight) foot.parentElement?.style.setProperty('--foot-h', `${foot.offsetHeight}px`); });
+  ro.observe(foot);
+  return () => ro.disconnect();
+};
+/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
+const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -880,7 +893,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [bmFind, setBmFind] = useState('');
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
@@ -977,6 +990,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
+  /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
+  const [soundCard, setSoundCard] = useState<SoundCard>('');
+  const [soundsUsed, setSoundsUsed] = useState(false);
+  const [soundBar, setSoundBar] = useState<HTMLElement | null>(null);
   /** Erased marks on the page in view (ReaderErased.tsx), listed while that box is open. */
   const [erased, setErased] = useState<ErasedMark[]>([]);
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
@@ -1359,7 +1376,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = e.currentTarget.getBoundingClientRect();
     document.documentElement.style.setProperty('--rd-tool-aim', `${Math.round(window.innerWidth - r.left - r.width / 2)}px`);
   };
-  const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
+  const openTool = (t: ReaderTool) => { setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. */
@@ -1757,6 +1774,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Marking: no page turns by itself under the pen, and no box over the page.
     setAuto(false);
     setToolBox(null);
+    setSoundCard('');
     setSheet(null);
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
@@ -1774,6 +1792,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The practice tools go whole: no click, no microphone and no turn of its own on stage.
     // Leading or following turns goes on (that is when a desk needs it), with nothing of it on screen.
     setToolBox(null);
+    setSoundCard('');
     setToolsUsed(!!sync);
     setMetroOn(false);
     setAuto(false);
@@ -3165,19 +3184,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
   const flipBars = () => {
     setBarsOff(off => !off);
-    setSheet(null); setChanges(null);
+    setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
   };
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;
+  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
+  // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
-  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else if (!document.activeElement?.closest('.dir-part-reader-foot-sound')) setBarsOff(true); });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
@@ -3410,8 +3430,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // While marking, with nothing open over the page, Escape ends marking (there is no Close while the marking bar is up).
         if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
-        if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
+        if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow || soundCard)) return;
         e.stopPropagation();
+        if (soundCard) { setSoundCard(''); return; }
         const opener = e.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]');
         if (!(changes || toolBox || sheet || tray)) { if (selNow && selPanel) setSelPanel(null); else setHeld(null); opener?.focus({ preventScroll: true }); return; }
         setSheet(null); setTray(false);
@@ -3659,6 +3680,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
+        </Suspense>
+      )}
+      {/* Recordings: beside the page, and still there with its card shut or while marking, so the sound goes on. Concert mode takes it away. */}
+      {soundsUsed && !concert && marks && (
+        <Suspense fallback={null}>
+          <ReaderSounds show={soundCard} onShow={setSoundCard} bar={soundBar} owner={marks.ownerId}
+            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p className="dir-part-reader-hint">Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
@@ -4078,7 +4106,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
         </>)}</div>
       ) : (
-      <div className="dir-part-reader-foot">
+      <div className="dir-part-reader-foot" ref={measureFoot}>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
@@ -4094,6 +4122,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
           {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div>}
+          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar once they have been used. */}
+          {marks && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
+            onClick={() => { const open = !soundCard; if (open) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); } setSoundsUsed(true); setSoundCard(open ? 'list' : ''); }}><Music size={22} aria-hidden /></button>}
+          {soundsUsed && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
           {/* Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
               with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */}
           <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">

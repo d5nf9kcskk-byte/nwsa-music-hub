@@ -189,10 +189,14 @@ if (readerShipped) {
   if (missing.length) fail(`the service worker does not precache ${missing.join(', ')}: a saved part would not open offline after a relaunch`);
   // The practice tools (#reader-longtail): their own file, loaded when Tools is
   // opened, and kept for a hall with no signal with its stylesheet.
-  const tools = assetsNamed(/^ReaderTools-[\w-]+\.(js|css)$/);
-  if (tools.length !== 2 || !loads.some(f => tools.includes(f))) fail(`the reader's practice tools are not a file of their own that it loads when asked (found: ${tools.join(' ') || 'none'})`);
+  // Its stylesheet is shared with the Record card, so the bundler names it after the sheet.
+  const tools = assetsNamed(/^(ReaderTools-[\w-]+\.js|[Rr]eaderTools-[\w-]+\.css)$/);
+  if (tools.length !== 2 || !tools.every(f => loads.includes(f) || (f.endsWith('.css') && code.includes(f)))) fail(`the reader's practice tools are not a file of their own that it loads when asked (found: ${tools.join(' ') || 'none'})`);
   const unkept = tools.filter(f => !precached.has(f));
   if (unkept.length) fail(`the service worker does not precache ${unkept.join(', ')}: the metronome and tuner would not open with no signal`);
+  // Recordings with a piece (#reader-recordings-list): the same, on an orchestra's build. The standalone reader has no button for them.
+  const sounds = assetsNamed(/^(ReaderSounds|SignalsmithStretch)-[\w-]+\.m?js$/);
+  if (playerPageShipped ? sounds.length !== 2 || sounds.some(f => !precached.has(f)) : sounds.length || code.includes('Recordings of this piece')) fail(`the recordings and what changes their pitch are not kept for a hall with no signal, or the standalone reader ships them (found: ${sounds.join(' ') || 'none'})`);
 } else if (assetsNamed(/^ReaderTools-/).length) {
   fail('a dist with no parts reader ships its practice tools: a school dist must not change');
 } else if (existsSync(dist('assets/pdfjs-wasm')) || pdfjsFiles.some(f => precached.has(f))) {
@@ -361,6 +365,10 @@ if (directives['script-src']?.includes("'unsafe-inline'")) {
 // nothing at all on a build without the reader (the school's policy stays byte-identical).
 if (/'unsafe-eval'/.test(policy)) fail("the policy must never allow 'unsafe-eval'");
 if (!readerShipped && policy.includes('wasm-unsafe-eval')) fail("'wasm-unsafe-eval' is for builds with the parts reader only");
+// A take must change pitch in a hall with no internet, and be recorded there: its files are in the offline copy.
+if (playerPageShipped) for (const f of readdirSync(new URL('../dist/assets/', import.meta.url)).filter(n => /^(SignalsmithStretch|RecorderCard|takesAtSignOut)-.*\.(m?js|css)$/.test(n))) {
+  if (!precached.has(`assets/${f}`)) fail(`${f} is not kept for offline use: recording needs it`);
+}
 // The iPad sound test (#reader-takes, sound-test.html): AISO's build only, in no index and in no phone's offline copy,
 // and YouTube's frame is allowed on that page alone.
 const SOUND_TEST = new URL('../dist/sound-test.html', import.meta.url);

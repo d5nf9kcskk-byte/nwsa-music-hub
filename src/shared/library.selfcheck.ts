@@ -174,7 +174,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'the button shows for the same levels the server lets in');
   check(/onAuthStateChanged\(auth, u => \{ if \(!u\) void clearParts\(\); \}\)/.test(button) && /lazy\(\(\) => import\('\.\/Library'\)/.test(button),
     'the office signing out deletes the copies kept on the device, and the library loads when it is opened');
-  check(/window\.confirm\(`Delete “\$\{f\.title\}”\? The file and your marks on it are deleted from every device\. This cannot be undone\.`\)/.test(screen)
+  check(/: 'The file and your marks on it';\s*if \(!window\.confirm\(`Delete “\$\{f\.title\}”\? \$\{gone\} are deleted from every device\. This cannot be undone\.`\)\) return;/.test(screen)
     && /await removeFile\(f\.id\);\s*await deletePart\(uid, pathOf\(f\)\)/.test(screen), 'delete asks first, says the marks go too, and takes this device\'s copy');
   // The office's shelf (#library-shelf): every posted part, by piece, with the office's own marks.
   {

@@ -907,6 +907,13 @@ runs:
       run: node --experimental-strip-types src/director/member/takes.selfcheck.ts
       shell: bash
 
+    # The reader's recordings list (#reader-recordings-list): every recording
+    # can be found and deleted from it, it listens only while it is open, and
+    # nothing is drawn more than once a second while a sound plays.
+    - name: Check the reader's recordings list and player bar
+      run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts
+      shell: bash
+
     # Synced page turns (#reader-longtail): a lead is read without trusting
     # it, a stale one is offered to nobody, and a concert book finds the
     # leader's page where that part now sits.

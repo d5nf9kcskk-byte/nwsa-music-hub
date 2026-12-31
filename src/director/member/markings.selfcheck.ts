@@ -797,7 +797,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/onPointerDown=\{gripDown\} onPointerMove=\{gripMove\} onPointerUp=\{gripUp\} onPointerCancel=\{gripUp\} onLostPointerCapture=\{gripUp\}/.test(reader)
     && (code.match(/if \(!d \|\| d\.id !== e\.pointerId\) return;/g) ?? []).length === 2 && /if \(!d \|\| d\.id !== e\.pointerId\) return;\s*(if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;\s*)?barDrag\.current = null;/.test(code), 'a lift, a cancel and a lost hold all let go, and only for the pointer that began it');
   const kit = reader.indexOf('<div ref={kitRef} className="dir-part-reader-kit">'), grip = reader.indexOf('className="dir-part-reader-grip"');
-  check(kit > reader.indexOf('className="dir-part-reader-stage"') && grip > kit && reader.indexOf('<div className="dir-part-reader-foot">') > grip, 'the grip is in the kit, never on the page that draws and turns');
+  check(kit > reader.indexOf('className="dir-part-reader-stage"') && grip > kit && reader.indexOf('<div className="dir-part-reader-foot" ref={measureFoot}>') > grip, 'the grip is in the kit, never on the page that draws and turns');
   check(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(keys) && /BAR_STEP \* \(e\.shiftKey \? 4 : 1\)/.test(keys) && /\{ ArrowUp: -1, ArrowDown: 1 \}/.test(keys), 'the up and down keys on the grip move the tools, never the page');
   check(/else \(\(sheet && toolsBtn\.current\) \|\| opener\)\?\.focus\(/.test(reader), 'Escape takes the focus back to the button that opened the panel (the grip, for its menu)');
   check(/<button type="button" className="dir-part-reader-grip" aria-expanded=\{sheet === 'bar'\} aria-label="Move the marking tools"/.test(reader)

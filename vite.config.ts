@@ -538,9 +538,9 @@ export default defineConfig(({ mode }) => {
           // someone taps "Turn on alerts". Precaching them would make every
           // visitor download what only the opted-in few use.
           'assets/fcmLazy-*', 'assets/pushClient-*',
-          // The iPad sound test, and what only it uses today. The reader's own
-          // recorder takes the last line out when it ships, to work offline.
-          ...(SOUND_TEST ? ['sound-test.html', 'assets/soundTest-*', 'assets/SignalsmithStretch-*'] : []),
+          // The iPad sound test. What changes a recording's pitch
+          // (assets/SignalsmithStretch-*) is the reader's too, so it is kept.
+          ...(SOUND_TEST ? ['sound-test.html', 'assets/soundTest-*'] : []),
           'assets/PdfSigner-*', 'assets/emergencyContacts-*',
           // A player's part book stamps its tacet pages with it, offline too.
           ...(ORG.features.personnel ? [] : ['assets/pdfStamp-*']),
