@@ -3163,7 +3163,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The second wait running out late itself means the page was busy again: once more.
     const late = () => {
       const due = performance.now() + LATE_MS;
-      holdTimer.current = window.setTimeout(() => { if (performance.now() - due > LATE_MS / 2) late(); else settle(); }, LATE_MS);
+      holdTimer.current = window.setTimeout(() => { if (gesture.current === ink && performance.now() - due > LATE_MS / 5) late(); else settle(); }, LATE_MS);
     };
     holdTimer.current = window.setTimeout(late, HOLD_MS);
   };
