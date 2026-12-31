@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { SIDE_ZONE } from './markings';
 
 /**
  * The score beside the part (#study-scores; Grant, 2026-12-19: "view both the
@@ -85,14 +86,14 @@ export function ScorePane({ name, doc, note }: { name: string; doc: StudyDoc; no
     return () => { dead = true; task?.cancel(); };
   }, [pdf, page, zoom, box]);
 
-  // A tap on the left third goes back, on the right third forward. Zoomed, a tap turns nothing (it is reading or
+  // A tap on the left quarter goes back, on the right quarter forward, as in the part reader (SIDE_ZONE). Zoomed, a tap turns nothing (it is reading or
   // scrolling the page, as in the part reader, #315); the ‹ › buttons and the keys still turn.
   const tap = (e: MouseEvent<HTMLDivElement>) => {
     if (e.currentTarget.dataset.zoomed) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
-    if (x < 1 / 3) turn(-1);
-    else if (x > 2 / 3) turn(1);
+    if (x < SIDE_ZONE) turn(-1);
+    else if (x > 1 - SIDE_ZONE) turn(1);
   };
 
   // One bar a pane, page turn and zoom together, so a phone gives the pages the room (two bars a pane took a quarter of it).

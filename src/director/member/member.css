@@ -995,6 +995,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-duo[data-held] { position: relative; z-index: -1; }
 /* No word of the reader can be selected, on any part of it (#reader-still): a long or quick pen stroke on an iPad picks up
    the nearest words it can, and the hints over the page lit up under the hand. A box to type in keeps its text. */
+/* Nor does a tap flash the zone it lands on (#tap-zones): said here as well as on .dir-member, since the office opens the
+   reader from <body>, outside it. */
+.dir-part-reader, .dir-study-area { -webkit-tap-highlight-color: transparent; }
 .dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 /* The page arrows (#reader-arrows): small, see-through, at the middle of each side, over the page's margin as far as
