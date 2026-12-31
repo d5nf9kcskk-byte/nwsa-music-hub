@@ -363,6 +363,25 @@ against the real functions. What it found, and what was done:
 admins": the orchestra owns its database, and whoever runs the Hub decides
 who signs in as whom (`docs/reader-markings.md`, Rules).
 
+## Layers of your own (2026-12-31, #reader-own-layers)
+
+A player adds, names, orders, hides and deletes layers of their own on a part, as in Newzik. Nobody else sees them.
+`member/ownLayers.ts` is the model, `member/LayersCard.tsx` the card.
+
+- **Where.** Each layer is a private marks space of its own: `markings/{owner}/parts/{markKey(ownPath(path, id))}/pages`.
+  The first, "My marks", is the part's own path, so marks from before are the first layer, untouched. The rules for
+  private marks cover the others as they stand.
+- **The list** is `prefs.own` on the part's settings doc: `{ [id]: { n: name, o: order, h: hidden, x: deleted } }`, a
+  map so that a merge keeps what two devices each added. Eight in use at most, 200 ever.
+- **Delete** sets `x`. The marks stay stored and unseen, as an erased mark does; Edit lists what was deleted, with Put
+  back. The first layer cannot be deleted; Clear part takes its marks off.
+- **Sending a piece with marks** copies each layer the sender shows. Hidden and deleted ones stay behind, and the names
+  do too: the recipient gets "Layer 2", "Layer 3".
+- **Deleting a piece** deletes the marks on every layer of it, then the list. A run that dies between finds them again.
+- **Kept for offline** (`primeMarks`): the list, then the marks on every layer in use.
+- **The office's batch print** draws what was sent on the shared layers only, so none of these.
+- **After a player leaves**, the clean-up lists every marks space under their name, so these are in it.
+
 ## Settings per player per part
 
 `prefs` in the settings doc, the same on every device: which shared layers

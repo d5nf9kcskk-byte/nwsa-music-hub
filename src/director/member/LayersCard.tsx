@@ -1,0 +1,159 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
+import type { LayerKind } from './layers';
+import { FIRST, MAX_OWN, NEW_NAME, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, moveOwn, newLayerId, ownFull, putBackOwn, renameOwn, type OwnLayer, type OwnPatch } from './ownLayers';
+import './layersCard.css';
+
+/** The Section or the Orchestra layer, as a row under the player's own. */
+export interface SharedLayer {
+  kind: LayerKind;
+  name: string;
+  /** Its shape, in its colour. */
+  icon: ReactNode;
+  hidden: boolean;
+  /** This person may write on it. Without this the row makes nothing active. */
+  may: boolean;
+  /** Who writes on it and who sees it, in a sentence. */
+  who: string;
+}
+
+const count = (n: number) => (n === 1 ? '1 mark' : `${n} marks`);
+/** After a touch the reader has the keyboard again, or a pedal's Space would press the button. Someone who came by keyboard stays,
+ *  unless what they pressed goes away (`gone`). */
+const giveBack = (el: HTMLElement, gone = false) => { if (gone || !el.matches(':focus-visible')) el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
+
+/**
+ * The layers, from the marking bar (#reader-own-layers), as in Newzik: a card
+ * that grows out of the layer's name. A row is a layer: tap it to write on it,
+ * its gear for its own page, its eye to hide it. The player's own come first,
+ * then the shared ones.
+ *
+ * It stays mounted while marking and `open` shows it, so that it can shrink
+ * back as it shuts (layersCard.css); shut, it is `display: none`.
+ *
+ * It changes nothing itself. `onOwn(patch)` saves one change to the list;
+ * `onPick(id)` puts the pen on a layer ('o' and 's' are the shared ones).
+ */
+export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn, onShared, children }: {
+  open: boolean;
+  /** PartPrefs.own: every own layer, deleted ones too. */
+  own: readonly OwnLayer[];
+  shared: readonly SharedLayer[];
+  /** What the pen writes on: an own layer's id, or 'o' or 's'. */
+  at: string;
+  /** How many marks an own layer has on this part. */
+  marks: (id: string) => number;
+  /** The player's name, for "Owner". */
+  owner: string;
+  onPick: (id: string) => void;
+  onOwn: (patch: OwnPatch) => void;
+  onShared: (kind: LayerKind, hidden: boolean) => void;
+  /** This page's marks: Erased, Clear page, Clear part. */
+  children?: ReactNode;
+}) {
+  // `page` stays the last one opened, so it has its words while it slides away.
+  const [page, setPage] = useState(''), [inPage, setInPage] = useState(false), [edit, setEdit] = useState(false), [note, setNote] = useState('');
+  const [was, setWas] = useState(open);
+  if (was !== open) { setWas(open); if (open) { setInPage(false); setEdit(false); setNote(''); } }
+  const back = useRef<HTMLButtonElement>(null), gear = useRef<HTMLButtonElement | null>(null);
+
+  const live = liveOwn(own), gone = goneOwn(own), full = ownFull(own);
+  const mine = own.find(l => l.id === page), theirs = shared.find(s => s.kind === page);
+  const save = (p: OwnPatch | null) => { if (p) onOwn(p); return !!p; };
+  const TOO_MANY = `${MAX_OWN} layers of your own is the most a part can have. Delete one first.`;
+
+  const add = () => {
+    if (full) { setNote(TOO_MANY); return; }
+    const name = window.prompt('Layer name', NEW_NAME);
+    if (name === null) return;
+    const id = newLayerId();
+    if (save(addOwn(own, id, name))) { setNote(''); onPick(id); } else setNote(TOO_MANY);
+  };
+  const drop = (l: OwnLayer, el: HTMLElement) => {
+    const n = marks(l.id);
+    if (!window.confirm(`Delete “${l.name}”? ${n ? `${count(n)} on this part ${n === 1 ? 'goes' : 'go'} with it.` : 'It has no marks.'} Edit can put it back.`)) return;
+    if (!save(dropOwn(l.id))) return;
+    if (at === l.id) onPick(live.find(x => x.id !== l.id)?.id ?? FIRST);
+    setInPage(false);
+    giveBack(el, true);
+  };
+  const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus()); };
+  const leave = (el: HTMLElement) => { setInPage(false); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus()); else giveBack(el); };
+
+  const row = (id: string, name: string, hidden: boolean, may: boolean, onEye: () => void, icon?: ReactNode) => (
+    <li key={id} data-on={at === id || undefined} data-hidden={hidden || undefined}>
+      {may
+        ? <button type="button" className="dir-layers-name" aria-pressed={at === id} aria-label={`${name}${hidden ? ', hidden' : ''}: write on it`} onClick={e => { onPick(id); giveBack(e.currentTarget); }}>{icon}<span>{name}</span></button>
+        : <span className="dir-layers-name">{icon}<span>{name}</span></span>}
+      <button type="button" aria-label={`About ${name}`} title="About this layer" onClick={e => openPage(id, e.currentTarget)}><Settings size={22} aria-hidden /></button>
+      <button type="button" aria-label={hidden ? `Show ${name}` : `Hide ${name}`} title={hidden ? 'Show' : 'Hide'} onClick={e => { onEye(); giveBack(e.currentTarget); }}>
+        {hidden ? <EyeOff size={24} aria-hidden /> : <Eye size={24} aria-hidden />}
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers">
+      <div className="dir-layers-in">
+        <section className="dir-layers-list">
+          <header>
+            <button type="button" className="dir-layers-round" aria-label="New layer" title="New layer" aria-disabled={full || undefined} onClick={add}><Plus size={22} aria-hidden /></button>
+            <h3>Layers</h3>
+            <button type="button" className="dir-layers-pill" aria-pressed={edit} onClick={e => { setEdit(!edit); setNote(''); giveBack(e.currentTarget); }}>{edit ? 'Done' : 'Edit'}</button>
+          </header>
+          {note && <p role="status">{note}</p>}
+          {edit ? <>
+            <ul>
+              {live.map((l, i) => (
+                <li key={l.id}>
+                  {l.id === FIRST ? <i aria-hidden /> : <button type="button" className="dir-layers-red" aria-label={`Delete ${l.name}`} title="Delete" onClick={e => drop(l, e.currentTarget)}><MinusCircle size={22} aria-hidden /></button>}
+                  <button type="button" className="dir-layers-name" aria-label={`Rename ${l.name}`} onClick={() => save(renameOwn(own, l.id, window.prompt('Layer name', l.name) ?? ''))}><span>{l.name}</span></button>
+                  <button type="button" aria-label={`Move ${l.name} up`} title="Up" aria-disabled={i === 0 || undefined} onClick={() => save(moveOwn(own, l.id, -1))}><ChevronUp size={22} aria-hidden /></button>
+                  <button type="button" aria-label={`Move ${l.name} down`} title="Down" aria-disabled={i === live.length - 1 || undefined} onClick={() => save(moveOwn(own, l.id, 1))}><ChevronDown size={22} aria-hidden /></button>
+                </li>
+              ))}
+            </ul>
+            {gone.length > 0 && <>
+              <h4>Deleted</h4>
+              <ul>
+                {gone.map(l => (
+                  <li key={l.id}>
+                    <span className="dir-layers-name"><span>{l.name}</span></span>
+                    <button type="button" className="dir-layers-pill" aria-label={`Put back ${l.name}`} onClick={e => { if (save(putBackOwn(own, l.id))) { setNote(''); giveBack(e.currentTarget, true); } else setNote(TOO_MANY); }}>Put back</button>
+                  </li>
+                ))}
+              </ul>
+            </>}
+          </> : <>
+            <ul>
+              {live.map(l => row(l.id, l.name, l.hidden, true, () => save(hideOwn(l.id, !l.hidden))))}
+              {shared.map(s => row(s.kind, s.name, s.hidden, s.may, () => onShared(s.kind, !s.hidden), s.icon))}
+            </ul>
+            {children && <><h4>This page</h4><div className="dir-part-reader-opts">{children}</div></>}
+          </>}
+        </section>
+        <section className="dir-layers-page">
+          <header>
+            <button ref={back} type="button" className="dir-layers-round" aria-label="Back to the layers" title="Back" onClick={e => leave(e.currentTarget)}><ArrowLeft size={22} aria-hidden /></button>
+            <h3>{mine?.name ?? theirs?.name}</h3>
+            {mine && mine.id !== FIRST ? <button type="button" className="dir-layers-pill dir-layers-red" onClick={e => drop(mine, e.currentTarget)}>Delete</button> : <i aria-hidden />}
+          </header>
+          {mine && <>
+            <h4>Name</h4>
+            {/* Kept on Enter and on leaving the box; an empty name leaves the old one. */}
+            <input key={`${mine.id} ${mine.name}`} type="text" aria-label="Layer name" defaultValue={mine.name} maxLength={40} autoComplete="off" enterKeyHint="done"
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              onBlur={e => { if (!save(renameOwn(own, mine.id, e.target.value))) e.target.value = mine.name; }} />
+          </>}
+          <h4>{mine ? 'Owner' : 'Who writes here'}</h4>
+          <p className="dir-layers-owner">
+            {mine ? <b aria-hidden>{owner.split(/\s+/).map(w => w[0] ?? '').join('').slice(0, 2).toUpperCase()}</b> : theirs?.icon}
+            <span>{mine ? owner : theirs?.who}</span>
+            {mine && <UserRound size={20} aria-hidden />}
+          </p>
+          {mine && <p>Only you see this layer. {mine.id === FIRST ? 'It is your first layer, so it stays. Clear part, in the list of layers, takes its marks off.' : ''}</p>}
+        </section>
+      </div>
+    </div>
+  );
+}

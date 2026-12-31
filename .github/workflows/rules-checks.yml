@@ -79,6 +79,7 @@ on:
       - 'src/director/member/shapes.ts'
       - 'scripts/layers.emulator-check.mjs'
       - 'src/director/member/layers.ts'
+      - 'src/director/member/ownLayers.ts'
       - 'scripts/reader-addon.emulator-check.mjs'
       - 'scripts/turns.emulator-check.mjs'
       - 'scripts/youtube-search.emulator-check.mjs'

@@ -32,6 +32,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, Timestamp } from 'firebase-admin/firestore';
 import { makeStamp, makeStroke, markKey, pageDocId, pagesPath, pageWrite, staffOwnerId } from '../src/director/member/markings.ts';
 import { grantSectionWriter, noteHanded, partKey, servePart } from '../functions/src/memberPart.ts';
+import { FIRST_NAME, addOwn, dropOwn, liveOwn, ownPath, putBackOwn, readOwn } from '../src/director/member/ownLayers.ts';
 import {
   changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage,
 } from '../src/director/member/layers.ts';
@@ -467,6 +468,39 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
   for (const [who, c] of [['a section player', ben], ['a librarian', librarian], ['the owner', owner]]) {
     await expect(`${who} cannot read the draft`, 'deny', () => getDoc(draftPage(c)));
   }
+}
+
+// ═══ A player's own layers (#reader-own-layers): the same private marks, more keys, and their names on the settings ═══
+{
+  const A = 'aaaaaaaa', B = 'bbbbbbbb', LKEY = await markKey(ownPath(PATH, A));
+  const page = (c, owner = 'p1') => doc(c.db, pagesPath(owner, LKEY), pageDocId(1)), list = (c, owner = 'p1') => doc(c.db, `markings/${owner}/parts/${KEY}`);
+  await setDoc(doc(ana.db, pagesPath('p1', KEY), pageDocId(1)), pageWrite({ first: stroke(1) }, deleteField(), SHA, { path: PATH }), { merge: true });
+  // Two devices that each had no signal: each saves only its own change.
+  const a = addOwn(readOwn({}), A, 'Bowings'), b = addOwn(readOwn({}), B, 'Breaths');
+  await expect('a player adds a layer', 'allow', () => setDoc(list(ana), { path: PATH, prefs: { own: a } }, { merge: true }));
+  await expect('...and another from a second device', 'allow', () => setDoc(list(ana), { path: PATH, prefs: { own: b } }, { merge: true }));
+  const own = async () => readOwn((await getDoc(list(ana))).get('prefs.own'));
+  say(liveOwn(await own()).map(l => l.name).sort().join() === `Bowings,Breaths,${FIRST_NAME}`, 'both layers are there', JSON.stringify(await own()));
+  await expect('they write on it', 'allow', () => setDoc(page(ana), pageWrite({ m1: stroke(2) }, deleteField(), SHA, { path: ownPath(PATH, A) }), { merge: true }));
+  say(Object.keys((await getDoc(doc(ana.db, pagesPath('p1', KEY), pageDocId(1)))).get('strokes')).join() === 'first' && Object.keys((await getDoc(page(ana))).get('strokes')).join() === 'm1', 'each layer holds its own marks, and the first is as it was');
+  for (const [who, c] of [['a player of the same section', ben], ['a librarian', librarian], ['the owner', owner], ['a visitor', visitor]]) {
+    await expect(`${who} cannot read the layer`, 'deny', () => getDoc(page(c)));
+    await expect(`${who} cannot list its pages`, 'deny', () => getDocs(collection(c.db, pagesPath('p1', LKEY))));
+    await expect(`${who} cannot read its name`, 'deny', () => getDoc(list(c)));
+    await expect(`${who} cannot write on it`, 'deny', () => setDoc(page(c), pageWrite({ z: stroke(3) }, deleteField(), SHA), { merge: true }));
+  }
+  await setDoc(list(ana), { prefs: { own: dropOwn(A, 9) } }, { merge: true });
+  say(liveOwn(await own()).length === 2 && Object.keys((await getDoc(page(ana))).get('strokes')).join() === 'm1', 'a deleted layer leaves the list, and its marks are not touched');
+  await setDoc(list(ana), { prefs: { own: putBackOwn(await own(), A) } }, { merge: true });
+  say((await own()).some(l => l.id === A && !l.gone && l.name === 'Bowings'), 'Put back brings it back by name');
+  // The after-concert clean-up reads a player who has left by listing their parts: this layer is one of them.
+  await adminDb.doc('markings/left/parts/' + KEY).set({ path: PATH, prefs: { own: a } });
+  await adminDb.doc(`${pagesPath('left', LKEY)}/1`).set({ sha256: SHA, strokes: { m1: stroke(2) } });
+  const { readAll } = await import('./aiso-after-concert.mjs');
+  const seen = (await readAll(adminDb)).markings.filter(m => m.pid === 'left').map(m => m._ref.path).sort();
+  say(seen.length === 2 && seen.includes(`${pagesPath('left', LKEY)}/1`), 'the clean-up finds the marks on every layer of a player who has left', JSON.stringify(seen));
+  await adminDb.recursiveDelete(adminDb.doc('markings/left'));
+  await adminDb.recursiveDelete(adminDb.collection('markings/p1/parts'));
 }
 
 // ═══ The settings doc: its owner's alone ═══

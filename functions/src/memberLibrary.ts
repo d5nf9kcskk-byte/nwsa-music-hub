@@ -23,6 +23,7 @@ import {
 } from '../../src/shared/library.ts';
 import { NOT_AUDIO, audioKind, audioPath, cleanRecording, isAudioType, recordingPath, type AudioType } from '../../src/shared/libraryAudio.ts';
 import { IMAGE_ID, isStroke, markImagePath } from '../../src/director/member/markings.ts';
+import { FIRST, MAX_EVER, liveOwn, ownPath, readOwn } from '../../src/director/member/ownLayers.ts';
 import { partKey } from './memberPart.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import { displayName } from '../../src/shared/personName.ts';
@@ -112,6 +113,8 @@ export async function reserve(db: Firestore, caller: LibraryCaller, size: number
 
 /** The member's marks and settings for one path (`markings/{owner}/parts/{key}` and its pages). */
 const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`markings/${owner}/parts/${partKey(path)}`);
+/** The member's own layers on one path (#reader-own-layers), deleted ones too: each but the first is a marks space of its own, and only the settings doc names it. */
+const ownLayers = async (db: Firestore, owner: string, path: string) => readOwn((await marksRef(db, owner, path).get()).get('prefs.own'));
 
 /**
  * One file gone, in the order that leaves nothing behind (security review,
@@ -132,6 +135,8 @@ export async function gone(db: Firestore, bucket: LibraryBucket, owner: string, 
   const ref = filesOf(db, owner).doc(fileId);
   await ref.set({ state: 'gone', exp: 0 });
   await bucket.file(path).delete({ ignoreNotFound: true });
+  // The layers they added go first: the settings doc that names them goes with the first layer's marks, so a run that dies here finds them again.
+  for (const l of (await ownLayers(db, owner, path)).filter(l => l.id !== FIRST).slice(0, MAX_EVER)) await db.recursiveDelete(marksRef(db, owner, ownPath(path, l.id)));
   await db.recursiveDelete(marksRef(db, owner, path));
   await bucket.file(path).delete({ ignoreNotFound: true });
   await dropRecordings(db, bucket, owner, (await recordingsOf(db, owner).where('piece', '==', `lib/${fileId}`).get()).docs);
@@ -684,18 +689,29 @@ export async function accept(
       // One page at a time, and no more than SENT_MARKS_BYTES of them: the sender's marks are theirs to make as many as they like, not this function's to hold all at once.
       let room = SENT_MARKS_BYTES;
       const pictures = new Map<string, string>();
-      for await (const one of marksRef(db, from, srcPath).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
-        const p = one as unknown as QueryDocumentSnapshot;
-        const raw = p.get('strokes') as unknown;
-        // Charged as it was read, live ink or erased: either way this function held it.
-        room -= JSON.stringify(raw ?? {}).length;
+      // Each layer the sender shows arrives as a layer (#reader-own-layers), the lowest first. One they have hidden or
+      // deleted is not sent, and no name goes with any: the names are the sender's own words, so a layer is "Layer 2".
+      const layers = liveOwn(await ownLayers(db, from, srcPath)).filter(l => !l.hidden).slice(-MAX_EVER).reverse();
+      for (const [i, l] of layers.entries()) {
+        const to = ownPath(dstPath, l.id);
+        // The first layer needs naming only where it was not the lowest.
+        let named = l.id === FIRST && !i;
+        for await (const one of marksRef(db, from, ownPath(srcPath, l.id)).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
+          const p = one as unknown as QueryDocumentSnapshot;
+          const raw = p.get('strokes') as unknown;
+          // Charged as it was read, live ink or erased: either way this function held it.
+          room -= JSON.stringify(raw ?? {}).length;
+          if (room < 0) break;
+          if (!/^[1-9][0-9]{0,3}b?$/.test(p.id)) continue;
+          await ownPictures(bucket, from, caller.owner, raw, pictures);
+          const strokes = ownStrokes(raw, pictures);
+          if (!Object.keys(strokes).length) continue;
+          // The list first, so no mark is ever in a space the settings do not name (`gone` finds them there).
+          if (!named) { await marksRef(db, caller.owner, dstPath).set({ path: dstPath, prefs: { own: { [l.id]: { n: `Layer ${i + 1}`, o: i + 1 } } } }, { merge: true }); named = true; }
+          // A page too big to store under its new ids is left behind; the piece still arrives.
+          await marksRef(db, caller.owner, to).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: to }).catch(() => {});
+        }
         if (room < 0) break;
-        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id)) continue;
-        await ownPictures(bucket, from, caller.owner, raw, pictures);
-        const strokes = ownStrokes(raw, pictures);
-        if (!Object.keys(strokes).length) continue;
-        // A page too big to store under its new ids is left behind; the piece still arrives.
-        await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath }).catch(() => {});
       }
     }
   } catch {

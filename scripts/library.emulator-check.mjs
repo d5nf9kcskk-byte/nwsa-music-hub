@@ -31,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, officeName, remove, send, sweepAll } from '../functions/src/memberLibrary.ts';
 import { MAX_FILES, MAX_FILE_BYTES, MAX_SETLIST_TEXT, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, itemsText, libraryPath } from '../src/shared/library.ts';
 import { makeStroke, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
+import { ownPath } from '../src/director/member/ownLayers.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-library';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -434,6 +435,23 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
     'ticked: the live marks come, each rebuilt under an id the server chose', JSON.stringify(ids));
   await expect('the recipient reads those marks as their own', 'allow', () => getDoc(doc(ben.db, pagesPath('p2', key2), '1')));
 
+  // The sender's own layers (#reader-own-layers): the ones they show come as layers, without their names; hidden and deleted ones stay.
+  {
+    const put = async (id, strokes) => setDoc(doc(ana.db, pagesPath('p1', await markKey(ownPath(t1.path, id))), '1'), pageWrite(strokes, null, c1.sha256), { merge: true });
+    await setDoc(doc(ana.db, `markings/p1/parts/${srcKey}`), { path: t1.path, prefs: { own: {
+      shownnnn: { n: 'My private words', o: 1 }, hiddennn: { n: 'Hidden words', o: 2, h: true }, deletedd: { n: 'Deleted words', o: 3, x: 5 }, emptyyyy: { n: 'Empty words', o: 4 } } } }, { merge: true });
+    for (const id of ['shownnnn', 'hiddennn', 'deletedd']) await put(id, { [`${id}1`]: stroke(7) });
+    await sendIt(ana, t1.fileId, 'ben@orchestra.test', true);
+    const offer3 = (await offersOf('p2'))[0], took3 = await accept(adminDb, bucket, ben.me, offer3.id), dst = libraryPath('p2', took3.fileId);
+    const settings = (await adminDb.doc(`markings/p2/parts/${await markKey(dst)}`).get()).data();
+    const of = async id => (await adminDb.collection(pagesPath('p2', await markKey(ownPath(dst, id)))).get()).docs;
+    say((await of('my')).length === 1 && (await of('shownnnn')).length === 1 && Object.keys((await of('shownnnn'))[0].get('strokes')).length === 1, 'a layer the sender shows arrives as a layer of its own, beside the first');
+    say(!(await of('hiddennn')).length && !(await of('deletedd')).length, '...a hidden one and a deleted one do not');
+    say(JSON.stringify(settings?.prefs?.own) === JSON.stringify({ shownnnn: { n: 'Layer 2', o: 2 } }) && settings.path === dst, '...and none of the sender\'s names', JSON.stringify(settings));
+    status('the recipient deletes that piece', await remove(adminDb, bucket, ben.me, took3.fileId), 200);
+    say(!(await of('my')).length && !(await of('shownnnn')).length && !(await adminDb.doc(`markings/p2/parts/${await markKey(dst)}`).get()).exists, '...and every layer of it goes');
+  }
+
   // What may never be sent.
   await updateDoc(fileDoc(ana, 'p1', t1.fileId), { hire: true });
   status('hire or rental music cannot be sent', await sendIt(ana, t1.fileId, 'ben@orchestra.test'), 403);
@@ -521,6 +539,8 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   status('the member deletes their piece', await remove(adminDb, bucket, ana.me, t1.fileId), 200);
   say(!(await exists(t1.path)) && !(await adminDb.doc(`library/p1/files/${t1.fileId}`).get()).exists, 'the bytes and the record are gone');
   say((await adminDb.collection(pagesPath('p1', key)).get()).empty && !(await adminDb.doc(`markings/p1/parts/${key}`).get()).exists, '...and so are the marks and settings on it');
+  const layers = await Promise.all(['shownnnn', 'hiddennn', 'deletedd'].map(async id => (await adminDb.collection(pagesPath('p1', await markKey(ownPath(t1.path, id)))).get()).size));
+  say(layers.join() === '0,0,0', '...and the marks on every layer they added, hidden and deleted ones too', layers.join());
   say(await getBytes(at(ana, t1.path)).then(() => false, e => /object-not-found/.test(code(e))), 'nothing is left to read');
 }
 
