@@ -89,7 +89,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   const privacy = read('../../public/PlayerPrivacy.tsx');
   for (const words of [
     'The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone. If the orchestra shares an audio recording with your part, playing it saves a copy on your phone the same way.',
-    'Only you can play your recordings or see their names. The office\'s screens do not show them, and they are never sent along when you send a piece to another player. The one exception is a recording that the Hub\'s owner, an admin or the librarian added and chose to share: the players who have the parts it was shared with see its name and can play it, until the sharing stops.',
+    'Only you can play your recordings or see their names. The office\'s screens do not show them, and they are never sent along when you send a piece to another player. The one exception is a recording that the Hub\'s owner, an admin or the librarian added and chose to share: the players who have the parts it was shared with see its name and can play it, until the sharing stops. A copy already on a phone is deleted the next time Recordings is opened there with internet.',
     'A recording is deleted at once when you delete it, or when you delete the piece of your own library it is with. Otherwise it is kept and deleted with your library.',
   ]) check(privacy.includes(`<li>${words}</li>`), `the privacy page has the words Grant approved: ${words.slice(0, 50)}`);
 }

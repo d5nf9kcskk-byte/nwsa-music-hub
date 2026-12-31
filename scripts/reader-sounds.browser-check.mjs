@@ -3,7 +3,7 @@
  * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
  * scripts/reader-sounds-harness.html and in the reader itself: real presses, real keys, made-up sound. By hand, about a minute.
  *
- *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]
+ *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]  (or tube, plays, ...)
  *
  * Without --url it starts its own dev server. Not an iPad: whether a tap may start a sound
  * that had to be fetched first is Safari's to say.
@@ -301,6 +301,47 @@ const looks = async () => {
   await g.done();
 };
 
+/** A video found with the reader's own Find on YouTube, shared from the office's reader, and the question a player is asked first.
+ *  YouTube is blocked in both pages: the fixtures answer the search, and nothing is sent to it. */
+const tube = async () => {
+  const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
+  const reads = async g => {
+    if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
+    while (await g.ev(HAS('Got it'))) await g.tap('Got it');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
+  };
+  const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); await block(g);
+  // The person has said yes to YouTube on this device before: no one agrees to anything here. (The fixtures' person has no id.)
+  await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'staff:undefined' : get.call(this, k); }; })()`);
+  await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
+  await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
+  await reads(g);
+  await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834'); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
+  await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Keep A sample video')); await g.tap('Keep A sample video');
+  await g.ev(`document.querySelector('.dir-reader-tube-name input').focus()`); await g.send('Input.insertText', { text: 'The one we follow' }); await g.key('Enter');
+  check(await g.until(`document.querySelector('.dir-reader-tube-kept')`), 'the real Find on YouTube keeps a video with the piece');
+  await g.ev(`document.querySelector('.dir-reader-tube-sheet header button').click()`); await g.until(`!document.querySelector('.dir-reader-tube-sheet')`);
+  if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
+  await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
+  await g.shot('tube-share-1194x834');
+  await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Flute 1').firstChild.click()`); await g.tap('Share with 1 part');
+  check(await g.until(`(${LIST}).includes('YouTube. Shared with Flute 1')`), 'and it is shared with a part from there');
+  await g.shot('tube-row-1194x834');
+  check(!g.errors.length, `no errors ${g.errors.slice(0, 2).join(' ')}`);
+  await g.done();
+  const m = await open('role=member', 834, 1194, false, 'director', HAS('Open all my music')); await block(m);
+  await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: 'The one we follow', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
+  await m.tap('Open all my music'); await reads(m);
+  check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
+  await m.tap('Play The one we follow');
+  check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !await m.ev(`!!document.querySelector('iframe')`), 'and is asked before anything reaches YouTube, as for any other');
+  await m.shot('tube-asked-834x1194');
+  await m.tap('Not now');
+  check(await m.until(`!document.querySelector('.dir-reader-tube-sheet')`) && !await m.ev(`!!document.querySelector('iframe')`), 'not now: nothing is loaded');
+  check(!m.errors.length, `no errors ${m.errors.slice(0, 2).join(' ')}`);
+  await m.done();
+};
+
 /** The reader itself (PartReader.tsx): its button, its foot, and what marking and concert mode do. */
 const inReader = async (w, h) => {
   const g = await open('role=member', w, h, false, 'director', HAS('Open all my music')), name = `reader ${w} by ${h}`;
@@ -360,10 +401,11 @@ try {
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   const only = arg('--only');
-  if (only) { await ({ plays, stages, edits, keys, looks, shares })[only](); throw null; }
+  if (only) { await ({ plays, stages, edits, keys, looks, shares, tube })[only](); throw null; }
   await Promise.all([plays(), stages(), edits(), keys()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
+  await tube();
   for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
