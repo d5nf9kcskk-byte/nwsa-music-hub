@@ -28,9 +28,9 @@ wav.writeUInt32LE(RATE, 24); wav.writeUInt32LE(RATE * 2, 28); wav.writeUInt16LE(
 for (let i = 0; i < RATE * 10; i++) wav.writeInt16LE(Math.round(9000 * Math.sin(2 * Math.PI * 440 * i / RATE)), 44 + i * 2);
 writeFileSync(join(dir, 'a.wav'), wav);
 
-async function chrome(profile) {
+async function chrome(profile, ...more) {
   const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--disable-features=AudioServiceSandbox', '--remote-debugging-pipe', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
-    `--use-file-for-fake-audio-capture=${join(dir, 'a.wav')}`, `--user-data-dir=${join(dir, profile)}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    `--use-file-for-fake-audio-capture=${join(dir, 'a.wav')}`, `--user-data-dir=${join(dir, profile)}`, ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   let id = 0, buf = '';
   const wait = new Map(), subs = [];
   p.stdio[3].on('error', () => {});
@@ -39,10 +39,10 @@ async function chrome(profile) {
     for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); }
   });
   const send = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
-  const open = async url => {
+  const open = async (url, ready = 'window.t && document.getElementById("open")') => {
     const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const errors = [];
+    const errors = [], api = { yes: true }; // yes: false says no to the question about recordings alone
     subs.push(m => { if (m.sessionId === sessionId && m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
     await send('Runtime.enable', {}, sessionId);
     const ev = async expression => {
@@ -50,10 +50,13 @@ async function chrome(profile) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
     };
+    const asked = [];
+    subs.push(m => { if (m.sessionId === sessionId && m.method === 'Page.javascriptDialogOpening') { asked.push(m.params.message); void send('Page.handleJavaScriptDialog', { accept: api.yes || !/deletes/.test(m.params.message) }, sessionId); } });
+    await send('Page.enable', {}, sessionId);
     await send('Page.navigate', { url }, sessionId);
     const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 100) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(100); } console.log(`     waited in vain for ${what}: ${await ev('document.body.innerText').catch(() => '')}`); return false; };
-    await until('window.t && document.getElementById("open")', 40_000);
-    return { ev, until, errors, targetId, click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) };
+    await until(ready, 40_000);
+    return Object.assign(api, { ev, until, errors, asked, targetId, click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
   };
   return { open, send, gone: () => new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); }) };
 }
@@ -247,13 +250,47 @@ const screen = async () => {
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
+/** The Hub itself, its own Sign out button and the real sign-in library: signed in from what the device kept, with every address but this Mac's shut off. */
+const signOut = async () => {
+  const at = port + 1, home = `http://localhost:${at}/director`, KEY = 'made-up-key', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), hour = Math.floor(Date.now() / 1000) + 3600;
+  const hub = spawn('npx', ['vite', '--port', String(at), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '', VITE_FIREBASE_API_KEY: KEY, VITE_FIREBASE_PROJECT_ID: 'demo-takes', VITE_FIREBASE_AUTH_DOMAIN: 'localhost', VITE_FIREBASE_STORAGE_BUCKET: 'demo-takes', VITE_FIREBASE_APP_ID: '1:1:web:1', VITE_FIREBASE_MESSAGING_SENDER_ID: '1' }, stdio: 'ignore', detached: true });
+  const c = await chrome('signout', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost');
+  try {
+    for (let i = 0; i < 100 && !(await fetch(home).then(r => r.ok, () => false)); i++) await sleep(200);
+    const user = { uid: 'u1', email: 'Player@example.com', emailVerified: true, isAnonymous: false, providerData: [], createdAt: '1', lastLoginAt: '1', apiKey: KEY, appName: '[DEFAULT]', stsTokenManager: { refreshToken: 'r', expirationTime: hour * 1000, accessToken: `${b64({ alg: 'none' })}.${b64({ sub: 'u1', user_id: 'u1', email: 'player@example.com', email_verified: true, exp: hour, iat: hour - 3600, auth_time: hour - 3600, firebase: { sign_in_provider: 'google.com', identities: {} } })}.x` } };
+    const p = await c.open(`http://localhost:${at}/scripts/reader-takes-harness.html?`), store = `import('/src/director/member/takeStore.ts')`, left = who => p.ev(`${store}.then(s => s.listTakes('${who}')).then(l => l.length)`);
+    const kept = `new Promise(r => { const q = indexedDB.open('firebaseLocalStorageDb', 1); q.onupgradeneeded = () => q.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' }); q.onsuccess = () => r(q.result); })`;
+    const signedIn = () => p.ev(`${kept}.then(d => new Promise(r => { const q = d.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll(); q.onsuccess = () => { d.close(); r(q.result.some(x => x.fbase_key.startsWith('firebase:authUser') && x.value)); }; }))`);
+    await p.ev(`(async () => { const s = await ${store}; for (const [uid, at] of [['player@example.com', 1], ['player@example.com', 2], ['other@example.com', 3]]) await s.putSound({ uid, piece: 'part/a', at, type: 'audio/mp4', offsetMs: 0, ms: 9 }, 0, new ArrayBuffer(9));
+      const d = await ${kept}; await new Promise(r => { const x = d.transaction('firebaseLocalStorage', 'readwrite'); x.objectStore('firebaseLocalStorage').put({ fbase_key: 'firebase:authUser:${KEY}:[DEFAULT]', value: ${JSON.stringify(user)} }); x.oncomplete = r; }); d.close(); localStorage.setItem('hub.memberUid', 'u1'); })()`);
+    const button = `[...document.querySelectorAll('button')].find(b => /^Sign out/.test((b.getAttribute('aria-label') ?? b.textContent).trim()))`;
+    /** Open the Hub, press Sign out, and wait for the page to load again (or not, on Cancel). */
+    const press = async (yes, before = '1') => {
+      await p.ev(`location.href = ${JSON.stringify(home)}; 1`); await sleep(500);
+      await p.until(button, 40_000);
+      await p.ev(`${before}; window.old = 1`);
+      p.yes = yes; p.asked.length = 0;
+      await p.ev(`${button}.click()`);
+      if (yes) await p.until('!window.old && document.body', 20_000); else await sleep(1500);
+      await sleep(1500);
+    };
+    await press(false);
+    check(/deletes the 2 recordings/.test(p.asked.at(-1)) && await signedIn() && await left('player@example.com') === 2, `the Hub's own Sign out, Cancel at the question about recordings: still signed in, both here`);
+    await press(true, `{ const real = IDBObjectStore.prototype.delete; IDBObjectStore.prototype.delete = function (...a) { if (this.name === 'firebaseLocalStorage') throw new DOMException('no', 'UnknownError'); return real.apply(this, a); }; }`);
+    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && p.asked.some(w => /could not sign you out/.test(w)) && await signedIn() && await left('player@example.com') === 2, 'a sign-out the device refuses: says so, still signed in, both recordings here');
+    await press(true);
+    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && !await signedIn() && await left('player@example.com') === 0 && await left('other@example.com') === 1, `Yes: signed out, both gone, somebody else's kept`);
+    check(!p.asked.some(w => /did not delete|may still be on it/.test(w)), 'and nothing is said to be left');
+  } finally { await c.gone(); try { process.kill(-hub.pid); } catch { /* gone */ } }
+};
 try {
   for (let i = 0; i < 100 && !(await fetch(url).then(r => r.ok, () => false)); i++) await sleep(200);
   // A dev server that has not served these files yet reloads the page once it knows what they need: not in the middle of a take.
   { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
+  if (process.argv.includes('--signout')) { await signOut(); throw 0; }
   // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
-  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
-} finally {
+  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+} catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }
 }
