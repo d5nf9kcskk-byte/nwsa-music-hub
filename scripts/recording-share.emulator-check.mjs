@@ -203,6 +203,7 @@ await reaches('the two flutes swap parts: the recording follows the part', A, 'R
 await seats({ partHolders: [] });
 await reaches('...and back', A, 'Reference', ['ana']);
 await seats({ principals: [{ section: 'Flute', personnelId: 'p1' }] });
+status('a principal cannot share a recording of their own', await share(ana, await recording(ana, LARGO, 'Principal'), { all: true }), 403);
 status('the principal flute shares nothing, but holds Flute 2 to bow', await share(owner, A, { parts: ['Flute 2'] }), 200);
 status('...the Hub hands them that part', await servePart(adminDb, bucket, 'p1', 'members/parts/pc7/Flute 2.pdf', CLOCK), 200);
 await reaches('...so what is shared with Flute 2 reaches its player and the section\'s principal', A, 'Reference', ['ana', 'ben']);

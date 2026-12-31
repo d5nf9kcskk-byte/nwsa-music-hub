@@ -49,12 +49,14 @@ export type KeptShare = SharedRecording & { piece: string };
  * What the orchestra shares with this player on this piece now. The Hub's
  * answer is the list, and a kept copy it no longer names is dropped, for this
  * piece and (once a visit, `asked`) for the others, so a player who lost a
- * part loses what came with it. With no answer in `ms`: the copies kept here.
+ * part loses what came with it. With no answer in `ms`: the copies kept here,
+ * and `reached` false, so the list can say so and offer to look again (rows
+ * that came late by themselves would move the others under a finger).
  * Never dropped because an answer failed.
  */
 export async function sharedNow(piece: string, kept: readonly KeptShare[], asked: Set<string>, hub: {
   ask: (piece: string) => Promise<SharedRecording[]>; drop: (id: string) => Promise<void>; refused: (e: unknown) => boolean;
-}, ms = 8000): Promise<SharedRecording[]> {
+}, ms = 8000): Promise<{ rows: SharedRecording[]; reached: boolean }> {
   const ask = async (of: string) => {
     const now = await hub.ask(of);
     asked.add(of);
@@ -65,10 +67,17 @@ export async function sharedNow(piece: string, kept: readonly KeptShare[], asked
   void here.then(async () => { for (const of of others) await ask(of); }).catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([here, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer')), ms); })]);
+    return { reached: true, rows: await Promise.race([here, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer')), ms); })]) };
   } catch (e) {
-    return hub.refused(e) ? [] : kept.filter(k => k.piece === piece);
+    return hub.refused(e) ? { reached: true, rows: [] } : { reached: false, rows: kept.filter(k => k.piece === piece) };
   } finally { clearTimeout(timer); }
+}
+
+/** A sound given out in pieces of `slice`: all of them, or an error. Never half a sound. */
+export async function inSlices(size: number, slice: number, get: (from: number) => Promise<Uint8Array>): Promise<Uint8Array[]> {
+  const got = await Promise.all(Array.from({ length: Math.ceil(size / slice) }, (_, i) => get(i * slice)));
+  if (got.reduce((n, b) => n + b.length, 0) !== size) throw new Error('not all of it came');
+  return got;
 }
 
 /** A piece's posted parts as the share card lists them: the score, then the families in score order. A family no table knows comes last, so no part is ever missing. */

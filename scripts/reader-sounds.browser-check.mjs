@@ -188,7 +188,7 @@ const keys = async () => {
 };
 /** Shared with the orchestra (#reader-share): the office chooses the parts, and a player finds it with their own. */
 const shares = async () => {
-  const LIST = `document.querySelector('[data-tool=sounds]').innerText`, GO = `document.querySelector('.dir-reader-share-go').textContent`;
+  const LIST = `document.querySelector('[data-tool=sounds]').innerText`, GO = `document.querySelector('.dir-reader-share-go').textContent`, ALL = 'All parts, and any posted later';
   const g = await open('office&video', 834, 1194), tick = async (name, sub = false) => {
     const at = await g.ev(`(() => { const e = [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === ${JSON.stringify(name)} && l.classList.contains('dir-reader-share-part') === ${sub}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + 80, r.y + r.height / 2]; })()`);
     if (!at) { check(false, `there is a row ${name}`); return; }
@@ -202,12 +202,14 @@ const shares = async () => {
   await g.tap('Choose the parts');
   check(await g.ev(`!!document.querySelector('.dir-reader-share')`), '...and pressing it anyway does nothing');
   await tick('Violins I', true); await tick('Harp', true);
-  check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
+  check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'All strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
   await g.shot('share-834x1194');
-  await tick('Woodwinds'); check(await g.ev(GO) === 'Share with 5 parts', 'a whole section at one tap');
-  await tick('All parts'); check(/^Share with all \d+ parts$/.test(await g.ev(GO)), 'all of them at one tap');
-  await tick('All parts'); await tick('Violins I', true); await tick('Harp', true);
-  await g.tap('Share with 2 parts');
+  await tick('All woodwinds'); check(await g.ev(GO) === 'Share with 5 parts', 'a whole section at one tap');
+  await tick(ALL); check(/^Share with all \d+ parts$/.test(await g.ev(GO)), 'all of them at one tap');
+  await tick(ALL); await tick('Violins I', true); await tick('Harp', true);
+  await g.ev(`t.fxHub.refuse = 'The parts of this piece have changed.'`); await g.tap('Share with 2 parts');
+  check(await g.until(`(() => { const n = document.querySelector('.dir-reader-share') && document.querySelector('.dir-reader-sounds-note'), b = document.querySelector('.dir-reader-sounds')?.getBoundingClientRect(), r = n?.getBoundingClientRect(); return r && r.top >= b.top - 1 && r.bottom <= b.bottom && n.textContent.includes('have changed'); })()`) && await g.ev(`${GO} === 'Share with 2 parts'`), 'refused: the card stays as it was, and the Hub\'s words are in sight');
+  await g.ev(`t.fxHub.refuse = ''`); await g.tap('Share with 2 parts');
   check(await g.until(`!document.querySelector('.dir-reader-share') && ${LIST}.includes('Shared with Harp, Violins I')`), 'the row then says who has it');
   check(!await g.ev(`/Shared with/.test([...document.querySelectorAll('.dir-reader-sounds li')].filter(l => !l.innerText.includes('Largo')).map(l => l.innerText).join())`), 'and no other row does');
   g.say({ accept: false }); await g.tap('More for Largo'); await g.tap('Delete');
@@ -218,7 +220,11 @@ const shares = async () => {
   check(await g.until(`!document.querySelector('.dir-reader-share') && !!document.querySelector('[data-tool=sounds]')`) && await g.ev(`${LIST}.includes('Shared with Harp, Violins I') && !!document.activeElement.closest('[data-tool=sounds]')`), 'Escape goes back to the list and changes nothing, and the keys stay in the card');
   await g.tap('Change who has it'); await g.tap('Stop sharing');
   check(await g.until(`!document.querySelector('.dir-reader-share') && !${LIST}.includes('Shared with')`), 'stopped: the row says nothing');
-  await g.tap('More for Watch'); await g.tap('Share with the orchestra'); await g.until(`document.querySelector('.dir-reader-share .tick')`); await tick('All parts'); await g.tap('Share with all');
+  await g.tap('More for Watch'); await g.tap('Share with the orchestra'); await g.until(`document.querySelector('.dir-reader-share .tick')`); 
+  // Every part ticked by hand is those parts, and not the ones posted later.
+  for (const name of ['Score (the conductor)', 'All woodwinds', 'All strings']) await tick(name);
+  check(/^Share with \d+ parts$/.test(await g.ev(GO)) && await g.ev(`document.querySelector('.dir-reader-share .tick').indeterminate`), 'every part by hand is not All parts');
+  await tick(ALL); await g.tap('Share with all');
   check(await g.until(`${LIST}.includes('YouTube. Shared with all parts')`), 'a video is shared the same way');
   check(!g.errors.length, `no errors ${g.errors}`);
   await g.done();
@@ -230,8 +236,13 @@ const shares = async () => {
   check(await p.until(HAS('Pause The tempo')) && await p.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '00:20'`) && await p.ev(HAS('Speed and pitch')), 'it plays in the same bar, with speed and pitch');
   await p.tap('Play A performance'); check(await p.until(HAS('Pause A performance')) && await p.ev(`!${HAS('Speed and pitch')}`), 'and a video in the video\'s window');
   await p.shot('shared-834x1194');
-  await p.ev(`t.setPiece('part/2')`); await sleep(300);
-  check(!await p.ev(`${LIST}.includes('From the orchestra')`), 'on another piece it is not there');
+  await p.ev(`t.fxHub.wait = 1500; t.setPiece('part/2')`); await sleep(400);
+  check(!await p.ev(`${LIST}.includes('From the orchestra')`), 'on another piece it is not there, not even while the Hub is asked');
+  check(await p.until(HAS('Play For the other piece')) && !await p.ev(HAS('Play The tempo')), 'and then what is shared for that one is');
+  await p.ev(`t.fxHub.wait = 0; t.fxHub.dead = true; t.setPiece('part/1')`);
+  check(await p.until(HAS('Look again')) && await p.ev(`${LIST}.includes('could not be checked just now')`), 'no answer from the Hub is said, never "nothing here"');
+  await p.ev(`t.fxHub.dead = false`); await p.tap('Look again');
+  check(await p.until(HAS('Play The tempo')) && !await p.ev(HAS('Look again')), 'and can be asked again');
   check(!p.errors.length, `no errors ${p.errors}`);
   await p.done();
   for (const [w, h, more = ''] of [[320, 568], [375, 812], [812, 375], [1194, 834], [375, 812, '&theme=dark']]) {

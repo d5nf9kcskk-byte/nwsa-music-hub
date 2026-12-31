@@ -1,7 +1,7 @@
 /** The reader's recordings list and player bar (#reader-recordings-list). Run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts */
 import { readFileSync } from 'node:fs';
 import type { Recording } from '../../shared/libraryAudio.ts';
-import { into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
+import { inSlices, into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
 import type { PlayerView } from './takePlayer.ts';
 
 let failed = 0;
@@ -34,13 +34,15 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
     const gone: string[] = [], calls: string[] = [];
     const got = await sharedNow('part/1', kept, asked, { ask: p => { calls.push(p); return hub(p); }, drop: async id => { gone.push(id); }, refused: e => e === 'refused' }, 30);
     await new Promise(r => setTimeout(r, 20));
-    return `${got.map(r => r.id)}|${gone}|${calls}`;
+    return `${got.rows.map(r => r.id)}|${gone}|${calls}${got.reached ? '' : '|not reached'}`;
   };
   check(await run(async p => (p === 'part/1' ? [rec('b', p), rec('n', p)] : p === 'part/2' ? [rec('c', p)] : [])) === 'b,n|a,d|part/1,part/2,part/3', 'the list is the Hub\'s, and a kept copy it does not name goes, on this piece and the others');
   check(await run(async () => [rec('a', 'part/1')], new Set(['part/2', 'part/3'])) === 'a|b|part/1', 'the other pieces are asked about once a visit');
-  check(await run(async () => { throw new Error('offline'); }) === 'a,b||part/1', 'with no internet: what is kept for this piece, and nothing is dropped');
-  check(await run(() => new Promise(() => {})) === 'a,b||part/1', 'with no answer in time: the same');
+  check(await run(async () => { throw new Error('offline'); }) === 'a,b||part/1|not reached', 'with no internet: what is kept for this piece, and nothing is dropped');
+  check(await run(() => new Promise(() => {})) === 'a,b||part/1|not reached', 'with no answer in time: the same');
   check(await run(async () => { throw 'refused'; }) === '||part/1', 'refused: nothing is offered');
+  const whole = Uint8Array.from({ length: 10 }, (_, i) => i), slices = (n: number) => inSlices(n, 4, async from => whole.slice(from, from + 4));
+  check((await slices(10)).map(b => [...b]).join() === [...whole].join() && await slices(11).then(() => false, () => true), 'a long sound is joined in order, and one that is short of its size is refused');
 }
 {
   // Shared with the orchestra (#reader-share).
@@ -81,7 +83,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');
   const privacy = read('../../public/PlayerPrivacy.tsx');
   for (const words of [
-    'The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone. If the orchestra shares a recording with your part, playing it saves a copy on your phone the same way.',
+    'The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone. If the orchestra shares an audio recording with your part, playing it saves a copy on your phone the same way.',
     'Only you can play your recordings or see their names. The office\'s screens do not show them, and they are never sent along when you send a piece to another player. The one exception is a recording that the Hub\'s owner, an admin or the librarian added and chose to share: the players who have the parts it was shared with see its name and can play it, until the sharing stops.',
     'A recording is deleted at once when you delete it, or when you delete the piece of your own library it is with. Otherwise it is kept and deleted with your library.',
   ]) check(privacy.includes(`<li>${words}</li>`), `the privacy page has the words Grant approved: ${words.slice(0, 50)}`);
