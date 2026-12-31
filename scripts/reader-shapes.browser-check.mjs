@@ -86,7 +86,7 @@ const draws = async (w, h, by) => {
     await g.pick(d.word);
     check(await g.ev(`!!${g.FIND(`Shapes: ${d.word}`)}`), `${name}: the button says ${d.word}`);
     let seen = null;
-    if (by === 'pen') seen = await g.pen(from, to, GLASS(to)); else await g.finger(from, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); });
+    if (by === 'pen') seen = await g.pen(from, to, GLASS(to)); else await g.finger(from, to, async () => { for (let i = 0; i < 16 && !(seen?.side < 3); i++) { await sleep(60); seen = await g.ev(GLASS(to)); if (to[0] < 80 || to[0] > w - 80) break; } }); // a busy computer draws the last step late
     check(shows(seen, to[0] < 80 || to[0] > w - 80, d.id.startsWith('oval')) && // a circle's line never reaches the corner dragged
       await g.ev(GLASS(to)) === null, `${name}: ${d.word}: the magnifier shows the end being placed, clear of it, and goes on the lift (${JSON.stringify(seen)})`);
     const now = await g.marks(), got = now.length === was + 1 ? findShape(now.at(-1)) : null;
