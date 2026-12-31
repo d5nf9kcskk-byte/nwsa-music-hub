@@ -38,9 +38,11 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
         </h3>
         <ThreadPanel messages={messages} mine="member" onSend={send} draftKey={msgDraftKey(personnelId)}
           placeholder="Write to the office."
+          emailLabel="Also email the office that I wrote"
+          emailHint="Tick this if it cannot wait. The email does not show your message. At most one goes every two hours."
           empty="Write to the office here: a question, a conflict, a change. Only the office sees it." />
         <p style={{ ...mutedStyle, marginTop: 8 }}>
-          Only the office sees this, and gets an email when you write. For anything about pay, use this, not email.
+          Only the office sees this. For anything about pay, use this, not email.
           {' '}{TAX_ID_WORDS}
         </p>
         <p style={{ ...mutedStyle, marginTop: 8 }}>Can't make a rehearsal or concert? Use Requests below so the office can excuse you.</p>

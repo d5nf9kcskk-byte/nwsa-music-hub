@@ -19,33 +19,67 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 "Accountable messages, no chat room." Three things, all personnel-org only
 (the school's rules, functions bundle and dist are unchanged):
 
+- **Nobody is emailed without a tick** (#email-opt-in; Grant, 2026-12-31:
+  "no more announcements automatically send emails ... it is a box check ...
+  that has to be done physically instead of automatically. Same for
+  messages"). One boolean, `email`, on a `memberMailQueue` request, a thread
+  message and a `memberRequests` doc; the functions send only when
+  `asksEmail()` (`memberMail.ts`) finds exactly `true`. The boxes
+  (`office/EmailTick.tsx`, and `AnnounceEmail.tsx` for a post) start off
+  every time, go off after a send, and are kept in NO draft. A message's
+  email is `buildNudgeMail()`: a link, no text and no subject. Fail toward no
+  email: an app copy from before the box writes no `email`, so its thread
+  messages and requests email nobody, its broadcasts and posts' emails are
+  refused with `OLD_COPY_WORDS` (its screen had promised an email), and a
+  message it had already scheduled goes on the Hub only. Not covered, on
+  purpose: contract emails, invitations, sign-in links (they are not
+  messages), and phone alerts (they are not emails). A new path that mails
+  about a message asks `asksEmail()` first. Pinned in
+  `memberMail.selfcheck.ts`, `officeCore.selfcheck.ts`, `drafts.selfcheck.ts`
+  and both proofs below.
 - **Tracked broadcasts.** Owner/Director write to everyone, a section or one
   player (Messages → Write to players). The press writes a REQUEST to
   `memberMailQueue` (subject, body, audience, `byEmail` bound to the token; no
   address anywhere in it). `memberMailSend` (functions/src/memberMessages.ts,
   pure logic in `memberMail.ts`) re-checks it, reads recipients from the
   stored roster (`personnel` + `personnelContacts`: Contracted players for
-  everyone/section, a SubList player only when named, never Inactive), writes
-  ONE `mail/<queueId>_<personnelId>` per person with `create()` (a retry sends
-  nothing twice) and one row per player under `memberMailQueue/<id>/to/`
-  (queued / no-address). `memberMailStatus` carries the extension's verdict
+  everyone/section, a SubList player only when named, never Inactive), and
+  writes the message (`broadcastText()`) in every chosen player's own thread
+  at `threads/<id>/messages/<queueId>`, email address or not, tagged
+  `broadcastId` (server only: the rules refuse it from a client). With the
+  box ticked it also writes ONE ping, `mail/<queueId>_<personnelId>`, per
+  person. The request's status, the
+  thread lines and the rows go in ONE batch before any mail, so it reaches every
+  chosen player or none, and a retry finds them and sends nothing twice. A
+  ticked ping also goes to a player with no sign-in yet, on purpose: the form
+  says how many cannot read it, and the tick is the sender's. One row per
+  player under `memberMailQueue/<id>/to/` (hub / queued / no-address /
+  shared). `memberMailStatus` carries the extension's verdict
   onto that row (sent / failed + a plain reason), exactly as the school's
   `mailStatusWriteback` does for grades; the school's is NOT reused or
   edited. The Sent list reads those rows. Caps: subject 150, body 5000, 200
   recipients a request, 300 mails per UTC day (`memberMailCaps/<day>`; over
-  the cap sends NOTHING, never half a roster), reply-to the real sender,
+  the cap emails NOBODY, never half a roster: the message is still on the Hub
+  and `reason` says so),
   `expireAt` 30 days on `mail`, 90 on the queue and its rows. Merge field:
   `{name}` only. `mail` stays denied to every client.
   A broadcast's last line says who it went to (`audienceLine()` in
   `functions/src/memberMail.ts`): all contracted players, the section by
   name, or the call by `contractLabel()`. None on a message to one player.
   Never merged. Pinned in `memberMail.selfcheck.ts`.
-- **The mail count** (#332). Write to players shows "N of 175 left today".
+  **It is no turn in the conversation.** `officeMessageSent` moves the
+  thread's `broadcastAt` and leaves `lastAt`/`lastFrom`/`lastText`, so a
+  message to everyone never hides a player's message the office has not read.
+  A thread that holds nothing else gets both, equal, and `onlyBroadcasts()`
+  keeps it out of the office's inbox. `memberUnread()` and `readStamp()` count
+  `broadcastAt` too.
+- **The mail count** (#332). Write to players shows "N of 175 emails
+  left today" once the box is ticked.
   `useMailLeft()` in `src/director/office/useOffice.ts` reads
   `memberMailCaps/<UTC day>` live and moves to the new day at UTC midnight and
   when the tab comes back into view; `mailCapDay()` (equal to the function's
   `capDay`) and `mailLeft()` are in `officeCore.ts`. Send stays off when a
-  message needs more emails than are left, and stays allowed while the count
+  ticked message needs more emails than are left, and stays allowed while the count
   is unknown (the function refuses over the cap). The read is AISO only
   (`scripts/gate-rules.mjs` substitution 9), owner or director (Admin on
   AISO), with no client write; the school's rules have no `memberMailCaps`
@@ -53,14 +87,15 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `messages-rules.emulator-check.mjs`.
 - **An announcement can also be emailed** (#announce-email; Grant,
   2026-12-19). The announcement form's "Also email everyone"
-  (`announcements/AnnounceEmail.tsx`, lazy, personnel only) is a Write to
-  players request and nothing else: `announcementMail()` in `officeCore.ts`
-  makes `{ audience: 'all', subject, body }` (title; the post's rich text as
+  (`announcements/AnnounceEmail.tsx`, lazy, personnel only) is a request in the
+  Write to players queue and nothing else: `announcementMail()` in `officeCore.ts`
+  makes `{ audience: 'all', subject, body, postId, email: true }` (`postId`:
+  email only, the post's own words, never a thread line; title; the post's rich text as
   plain text through `richTextToPlain`, cut to `BODY_MAX`; a link to
   `/announcements#ann-<id>`), sent by `useBroadcasts().send` after the post
   saved and has its id, so the same queue, function, daily count and Sent
-  list. Same question first (`sendQuestion()`, the one wording Write uses,
-  with the time for a later one) and the same tax
+  list. A question first (`sendQuestion()`, with the time for a later one;
+  Write's own is `messageQuestion()`) and the same tax
   number refusal (which stops the Post as well). Over the day's count, Post
   posts without the email. It is the third row of the form's When block
   (#send-later). Offered only to `runsTheOffice()`, and only for a post
@@ -68,11 +103,13 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   go up later emails at its post time (Grant, 2026-12-20): the request
   carries `sendAt` (the minute sweep sends it, #send-later) and the fixed id
   `postMailId(post, time)`, so the form finds it again. Opening the post
-  ticks the box when it is still waiting; Save cancels it and writes it
-  afresh (new time or words, or nothing if unticked), and writes nothing new
-  if the cancel failed (the sweep took it); Delete and Archive cancel it.
-  Only the form does this, so a post made with the box must be changed there.
-  The draft keeps the box (`AnnFields.emailAll`). The form's hooks for it
+  finds it and says one is waiting, with the box NOT ticked; Save cancels it,
+  and writes it afresh (new time or words) only if the box is ticked again,
+  and writes nothing new if the cancel failed (the sweep took it; a cancel
+  that may have failed says so in the save tray, and a save made before the
+  lookup answered waits for it); Delete and
+  Archive cancel it. Only the form does this, so a post made with the box
+  must be changed there. The draft never keeps the box. The form's hooks for it
   are build-time conditional (`__ORG_PERSONNEL__ ? useState(...) :
   undefined`), so the school's dist stays byte-identical. Pinned in
   `officeCore.selfcheck.ts` and `drafts.selfcheck.ts`.
@@ -85,16 +122,17 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   (`officeMessageSent`: last message, who wrote it); the only client write
   to it is a read stamp, one key per side (`staffReadAt` / `memberReadAt`).
   Unread = last message is from the other side and newer than your stamp
-  (`office/officeCore.ts`). A message to a player who has set a password sends
-  an email NUDGE with no message text (it may mention pay), at most every two
-  hours per thread, inside the same daily cap. Messages is the personnel
+  (`office/officeCore.ts`). With the box ticked, a player who has set a
+  password gets the ping, once for every ticked message, inside the same
+  daily cap; the box is not offered for a player with no sign-in. Messages is the personnel
   org's `messages` tab (the public Contact Us inbox is its "Website form"
   pane), so there is no new tab and no new nav row.
-- **The office hears about it** (Dec 2026). A player's message
-  (`officeMessageSent`) or new request (`memberRequestFiled`) sends the
-  office (`contactEmail`) a short email with no text, linking to Messages or
+- **The office hears about it only if the player ticks the box** (Dec 2026,
+  #email-opt-in). A ticked message (`officeMessageSent`) or request
+  (`memberRequestFiled`) sends the office (`contactEmail`) a short email with no text, linking to Messages or
   Requests. One stamp per player (`officeAlerts/{personnelId}`, server only)
-  covers both, so at most one alert per player every two hours. The stamp,
+  covers both, so at most one alert per player every two hours. The Messages and Requests counts in
+  the menu are how the office sees the rest. The stamp,
   the day's count and the `mail` doc are written in ONE transaction. The
   last `OFFICE_RESERVE` (25) of the daily cap is the office's: broadcasts and
   nudges stop at 275. That is the Hub's own count, not a promise against
@@ -165,7 +203,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   sign-in switch. Before it, while the switch was off, a Google session on
   an invited address that was never tied read and wrote that player's
   thread and requests. Pinned in `staffToken.selfcheck.ts`.
-- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules, 155 cases),
+- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules),
   `scripts/member-messages.emulator-proof.mjs` (the real trigger code on the
   emulator), `functions/src/memberMail.selfcheck.ts`,
   `src/director/office/officeCore.selfcheck.ts` (also checks the screen's
@@ -219,14 +257,14 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   The Personnel role's Mark sent writes no line (the thread rules are
   `isStaff()`). The nudge goes only to players who have set a password
   (`signsInMember()`), and says that replying to the email does not reach the
-  thread.
+  thread. Mark sent's line carries no tick.
 - **Players on one call** (`audience: 'call'`, `eventId`, a string of at
   most 128 characters on any audience). The function reads the call and asks
   `playersCalled()` (`personnel/personnelOrder.ts`) over the contracts in
   `MEMBER_CONTRACT_STATUSES`, with the call window's events: the same answer
   as player alerts and the player page, never a second one. `previewReach()`
   mirrors `planRecipients()`, and `officeCore.selfcheck.ts` compares them.
-  "Email the players on this call" is `runsTheOffice()` only.
+  "Write to the players on this call" is `runsTheOffice()` only.
 - **A doubler is one chair per section, and only chairs.** A section reaches
   its doublers on the next concert (`nextConcert()`, `sectionDoublers()`),
   subs included. The seating cards (`seatRows`) and the player's own page

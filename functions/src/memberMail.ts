@@ -1,6 +1,12 @@
 /**
- * Mail the Hub sends to players (#messages, personnel orgs, W3b): a tracked
- * broadcast, and the nudge that says "the office wrote to you".
+ * Mail the Hub sends to players (#messages, personnel orgs, W3b): the ping
+ * that says "the office wrote to you", and an announcement's own email.
+ *
+ * NOBODY IS EMAILED UNLESS THE SENDER TICKED THE BOX (#email-opt-in; Grant,
+ * 2026-12-31). Every request, message and player's request carries `email`,
+ * and only `email === true` (`asksEmail`) sends one. Missing, as an app copy
+ * from before this writes it, means no email. A message's email is a ping:
+ * it holds no word of the message and not its subject.
  *
  * Pure, so `memberMail.selfcheck.ts` pins it with no network or mailbox;
  * memberMessages.ts holds the triggers and the reads.
@@ -59,7 +65,7 @@ export const RECORD_TTL_MS = 90 * 86_400_000;
 export const SEND_LATE_LIMIT_MS = 86_400_000;
 /** A send time at most this far ahead (the rules say the same). */
 export const SEND_AHEAD_MAX_MS = 366 * 86_400_000;
-/** A player is nudged at most this often per thread. */
+/** The office's alert (per player) and a contract's email go at most this often. */
 export const NUDGE_EVERY_MS = 2 * 3_600_000;
 
 const DOC_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -76,12 +82,25 @@ export interface BroadcastRequest {
   section?: string;
   personnelId?: string;
   eventId?: string;
+  /** The sender ticked the email box (#email-opt-in). */
+  email: boolean;
+  /** An announcement's own email: which post. Never a message on the Hub. */
+  postId?: string;
 }
+
+/** Did the sender tick the email box? The one test, on a broadcast, a thread
+ *  message and a player's request. Anything but `true` sends no email. */
+export const asksEmail = (doc: { email?: unknown } | null | undefined): boolean => doc?.email === true;
+
+/** A request from an app copy older than the email box: it cannot say whether
+ *  an email was wanted, and its screen promised one. */
+export const OLD_COPY_WORDS = 'Nothing was sent and nobody was emailed. This was sent from an old copy of the Hub. Tap Refresh, then send it again.';
+export const NOT_TICKED_WORDS = 'Nobody was emailed, because the email box was not ticked.';
 
 /** The request as the rules shaped it, checked again: null when anything is off. */
 export function parseRequest(raw: unknown): BroadcastRequest | null {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const { byEmail, subject, body, audience, section, personnelId, eventId } = r;
+  const { byEmail, subject, body, audience, section, personnelId, eventId, postId } = r;
   if (typeof byEmail !== 'string' || !byEmail.includes('@')) return null;
   if (typeof subject !== 'string' || !subject.trim() || subject.length > SUBJECT_MAX) return null;
   if (typeof body !== 'string' || !body.trim() || body.length > BODY_MAX) return null;
@@ -89,8 +108,10 @@ export function parseRequest(raw: unknown): BroadcastRequest | null {
   if (audience === 'person' && !isDocId(personnelId)) return null;
   if (audience === 'call' && !isDocId(eventId)) return null;
   if (audience !== 'all' && audience !== 'section' && audience !== 'person' && audience !== 'call') return null;
+  if (postId !== undefined && !isDocId(postId)) return null;
   return {
-    byEmail, subject: subject.trim(), body, audience,
+    byEmail, subject: subject.trim(), body, audience, email: asksEmail(r),
+    ...(postId !== undefined ? { postId } : {}),
     ...(audience === 'section' ? { section: String(section).trim() } : {}),
     ...(audience === 'person' ? { personnelId: String(personnelId) } : {}),
     ...(audience === 'call' ? { eventId: String(eventId) } : {}),
@@ -105,7 +126,8 @@ export function isStaffEntry(d: Record<string, unknown> | undefined): boolean {
 }
 
 export interface Person { id: string; data: Record<string, unknown> }
-export type ToState = 'queued' | 'no-address' | 'shared' | 'failed' | 'sent';
+/** `hub`: the message is on the player's page and no email was asked for. */
+export type ToState = 'hub' | 'queued' | 'no-address' | 'shared' | 'failed' | 'sent';
 export interface Plan {
   /** One `mail` doc each. */
   send: { personnelId: string; name: string; to: string }[];
@@ -210,7 +232,13 @@ export function audienceLine(req: Pick<BroadcastRequest, 'audience' | 'section'>
   return to ? `You are getting this because it went to ${to}.` : '';
 }
 
-/** The mail doc for one player. Subject, body, sender: typed by staff, escaped here. */
+/** A message to players as it stands in each player's own thread: the subject,
+ *  the text with their name in it, and who else got it. */
+export function broadcastText(req: BroadcastRequest, recipientName: string, callName?: string): string {
+  return [mergeName(req.subject, recipientName), mergeName(req.body, recipientName).trim(), audienceLine(req, callName)].filter(Boolean).join('\n\n');
+}
+
+/** An ANNOUNCEMENT's email for one player (#announce-email). Subject, body, sender: typed by staff, escaped here. */
 export function buildBroadcastMail(args: {
   req: BroadcastRequest; queueId: string; personnelId: string; to: string; recipientName: string;
   senderName: string; orgName: string; now: number; callName?: string;
@@ -228,7 +256,8 @@ export function buildBroadcastMail(args: {
   };
 }
 
-/** "The office wrote to you": no message text, because it may mention pay. */
+/** "The office wrote to you": the ping for a thread message and for a message
+ *  to players. No message text and no subject, because either may mention pay. */
 export function buildNudgeMail(args: { to: string; recipientName: string; orgName: string; url: string; now: number }): MailDoc & { expireAt: Date } {
   const { to, recipientName, orgName, url, now } = args;
   const text = `Hi ${recipientName},\n\nThe ${orgName} office sent you a message. Open the Hub and tap Messages to read it:\n${url}\n\nAnswer it there. A reply to this email does not reach the conversation.`;
@@ -276,9 +305,9 @@ export function withinCap(used: number, n: number, line: number): number | null 
   return used + n <= line ? used + n : null;
 }
 
-/** Has a nudge gone out too recently for another? The office's alert uses
- *  the same two hours, on its own per-player stamp (`officeAlerts/{id}`),
- *  never the player's `nudgedAt`. */
+/** Has one gone out too recently for another? Asked by queueThrottled alone,
+ *  for the office's alert and a contract's email. A ping the office ticked is
+ *  never held back. */
 export const nudgeDue = (lastNudgedAt: unknown, now: number) =>
   typeof lastNudgedAt !== 'number' || now - lastNudgedAt >= NUDGE_EVERY_MS;
 
@@ -347,7 +376,11 @@ export function capResetsAt(now: number, timeZone: string): string {
   return `${when} at ${new Date(next).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short' })}`;
 }
 
-/** The refusal when a message would pass the day's count. */
+/** What Sent says when the message is on the Hub but its emails had no room. */
+export const pingLimitWords = (now: number, timeZone: string) =>
+  `The message is on each player's page in the Hub. Nobody was emailed: the Hub has reached its daily limit for email, which resets ${capResetsAt(now, timeZone)}.`;
+
+/** The refusal when an announcement's email would pass the day's count. */
 export const dailyLimitWords = (now: number, timeZone: string) =>
   `The Hub has reached its daily limit for email. Nothing was sent. The limit resets ${capResetsAt(now, timeZone)}. Send it then, or from your own email.`;
 

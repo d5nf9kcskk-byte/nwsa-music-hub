@@ -77,7 +77,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
 
       <h3 style={head}>To find this page again</h3>
       <p style={para}>
-        When the office writes to you, you also get an email with a link to the Hub. Tap that link and sign in. Or save a bookmark now:
+        News and messages from the office are here, and most of them are not sent by email, so open the Hub often. Save a bookmark now:
       </p>
       {ipad ? (
         <ol style={list}>
