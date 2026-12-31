@@ -953,6 +953,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!marks || !key) return;
     // A layer just made has no marks: known, not still loading.
     for (const id of Object.keys(patch)) if (!readOwn(was).some(l => l.id === id)) store.current.set(ownPath(path, id), new Map());
+    if (patch[FIRST]?.h) early.current.delete(path); // hidden on purpose, whatever was written before the list came
     if (Object.values(patch).some(l => l?.h)) setHeld(null); // no box round marks nobody sees
     void takeOwn(path, mergeOwn(was, patch));
     if (WRITES) writeOwn(marks.ownerId, key, path, patch); // else for this sitting, as savePrefs
@@ -1771,7 +1772,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // moves the pen first, and a shared layer's draft keeps its Undo).
     if (onPart && lost) {
       setOwnAt(m => new Map(m).set(onPart, ownIdOn(onPart)));
-      if (target === 'mine') freshUndo();
+      setHeld(null); // Undo stays, for what is on other parts: it skips a deleted layer (`stepBack`)
       if (draw && target === 'mine') setInkNote(`“${lost.name}” was deleted on another device. You are writing on “${ownOn(onPart).find(l => l.id === ownIdOn(onPart))!.name}” now.`);
     }
   });
@@ -2096,7 +2097,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setDraw(!draw);
     setTool(wrote.current);
     setHeld(null);
-    setInkNote('');
+    setInkNote(n => (!draw && n !== STOP_FIRST && liesOver(n) ? n : '')); // a Pencil's first line may just have said that its layer shows again
     // Marking: no page turns by itself under the pen, and no box over the page.
     setLanding(null); // the spots go meanwhile, and it must not show again after
     setAuto(false);
