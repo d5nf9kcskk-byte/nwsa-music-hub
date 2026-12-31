@@ -221,10 +221,163 @@ export function thin(xy: readonly number[], tol: number): number[] {
 
 /** One stroke never takes more than this many points: thinned harder until it fits. */
 export const MAX_STROKE_POINTS = 2000;
+/** How far a pen's line may be moved to clean it (#reader-smooth), in PDF points: under a third of its own width. A highlighter's, twice that. */
+export const SMOOTH_MOST = 0.4;
+/** The longest reach of the smoothing each way along a pen's line, in PDF points. */
+const SMOOTH_REACH = 20;
+/**
+ * A hand's line with the wobble taken out (#reader-smooth). An iPad says where the pen is in steps of half a CSS pixel, about
+ * 0.37pt on a whole page, so a slow curve arrives as stairs. Each point goes to where a parabola through its neighbours
+ * passes, over the longest reach that keeps close to them: long on a gentle curve, short in a small letter, never across a
+ * corner. No point moves more than SMOOTH_MOST; the two ends and the corners do not move. Only the last part of a growing
+ * line can still change, by no more than that, so the line in hand and the line kept are one line.
+ */
+export function smooth(xy: readonly number[], tool: Tool = 'pen'): number[] {
+  const wide = tool === 'hi' ? 2 : 1, most = SMOOTH_MOST * wide, reach = SMOOTH_REACH * wide;
+  const X: number[] = [], Y: number[] = [], S: number[] = [], last = xy.length - 2;
+  // Points on top of one another (a pen at rest) count once, or a pause would pull the line to it.
+  for (let i = 0; i <= last; i += 2) {
+    const k = X.length, d = k ? Math.hypot(xy[i] - X[k - 1], xy[i + 1] - Y[k - 1]) : 0;
+    if (k && d < 0.2 && i < last) continue;
+    if (k > 1 && d < 0.2) { X.pop(); Y.pop(); S.pop(); }
+    const n = X.length;
+    X.push(xy[i]); Y.push(xy[i + 1]); S.push(n ? S[n - 1] + Math.hypot(xy[i] - X[n - 1], xy[i + 1] - Y[n - 1]) : 0);
+  }
+  const n = X.length;
+  if (n < 5) return xy.slice();
+  // Corners: a sharp turn that is as sharp close by as farther off (a small round letter turns less close by).
+  const turn = (i: number, r: number) => {
+    let a = i, b = i;
+    while (a > 0 && S[i] - S[a] < r) a--;
+    while (b < n - 1 && S[b] - S[i] < r) b++;
+    const ux = X[i] - X[a], uy = Y[i] - Y[a], vx = X[b] - X[i], vy = Y[b] - Y[i];
+    return a === i || b === i ? 0 : Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+  };
+  const fixed = new Uint8Array(n), T = X.map((_, i) => turn(i, 2));
+  fixed[0] = fixed[n - 1] = 1;
+  for (let i = 1; i < n - 1; i++) {
+    if (T[i] < 1.2 || turn(i, 1) < T[i] * 0.75) continue;
+    let top = true;
+    for (let j = i - 1; top && j > 0 && S[i] - S[j] < 2; j--) top = T[j] < T[i];
+    for (let j = i + 1; top && j < n - 1 && S[j] - S[i] < 2; j++) top = T[j] <= T[i];
+    if (top) fixed[i] = 1;
+  }
+  let px = 0, py = 0;
+  /** The parabola round point `i` over `h` each way: its place there in px, py. False: it strays too far from the points. */
+  const fit = (i: number, h: number, judge: boolean): boolean => {
+    let a = i, b = i;
+    while (!fixed[a] && S[i] - S[a - 1] < h) a--;
+    while (!fixed[b] && S[b + 1] - S[i] < h) b++;
+    px = X[i]; py = Y[i];
+    if (b - a < 3) return true;
+    let m0 = 0, m1 = 0, m2 = 0, m3 = 0, m4 = 0, x0 = 0, x1 = 0, x2 = 0, y0 = 0, y1 = 0, y2 = 0;
+    for (let j = a; j <= b; j++) {
+      const u = (S[j] - S[i]) / h, q = 1 - u * u, w = fixed[j] ? 1000 * q : q * q, wu = w * u, wuu = wu * u, x = X[j] - X[i], y = Y[j] - Y[i];
+      m0 += w; m1 += wu; m2 += wuu; m3 += wuu * u; m4 += wuu * u * u;
+      x0 += w * x; x1 += wu * x; x2 += wuu * x; y0 += w * y; y1 += wu * y; y2 += wuu * y;
+    }
+    // Least squares, by Cramer's rule: the inverse of a three by three, symmetric.
+    const c0 = m2 * m4 - m3 * m3, c1 = m2 * m3 - m1 * m4, c2 = m1 * m3 - m2 * m2, det = m0 * c0 + m1 * c1 + m2 * c2;
+    if (!(det > 1e-9)) return true;
+    const d1 = m0 * m4 - m2 * m2, d2 = m1 * m2 - m0 * m3, e2 = m0 * m2 - m1 * m1;
+    const ax = (c0 * x0 + c1 * x1 + c2 * x2) / det, ay = (c0 * y0 + c1 * y1 + c2 * y2) / det;
+    if (judge) {
+      // A long reach is let off a stray sample or two; a letter's short one is not, or it would lose its shape.
+      const near = h > reach / 4 ? most * 1.3 : most;
+      const bx = (c1 * x0 + d1 * x1 + d2 * x2) / det, by = (c1 * y0 + d1 * y1 + d2 * y2) / det;
+      const cx = (c2 * x0 + d2 * x1 + e2 * x2) / det, cy = (c2 * y0 + d2 * y1 + e2 * y2) / det;
+      for (let j = a; j <= b; j++) {
+        const u = (S[j] - S[i]) / h;
+        if (Math.hypot(ax + (bx + cx * u) * u - X[j] + X[i], ay + (by + cy * u) * u - Y[j] + Y[i]) * (1 - u * u) > near) return false;
+      }
+    }
+    px += ax; py += ay;
+    return true;
+  };
+  // Each point's reach: tried from a little over its neighbour's, down. Then it changes little by little along the line, or
+  // the line would step where one reach gives way to another.
+  const H = new Float64Array(n);
+  let h = reach;
+  for (let i = 0; i < n; i++) {
+    for (h = Math.min(reach, h * 1.5); h > 0.6 && !fit(i, h, true);) h *= 0.8;
+    H[i] = h = Math.max(h, 0.6);
+  }
+  for (let i = 1; i < n; i++) H[i] = Math.min(H[i], H[i - 1] + (S[i] - S[i - 1]) * 0.4);
+  for (let i = n - 2; i >= 0; i--) H[i] = Math.min(H[i], H[i + 1] + (S[i + 1] - S[i]) * 0.4);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    px = X[i]; py = Y[i];
+    if (!fixed[i]) fit(i, H[i], false);
+    const dx = px - X[i], dy = py - Y[i], k = Math.min(1, most / (Math.hypot(dx, dy) || 1));
+    out.push(X[i] + dx * k, Y[i] + dy * k);
+  }
+  return out;
+}
+
+/**
+ * The points that keep a smoothed line as it was drawn (#reader-smooth). `thin` keeps points unevenly, and drawStroke bends the
+ * line from half-way to the point before to half-way to the one after: a gentle curve came out in flats, and an L lost its
+ * corner as the pen lifted, its neighbours being far off. Here the points are taken along the drawn line itself, as far apart
+ * as the curve allows, 5pt at most, closer at a bend, and each where storing it in tenths of a point moves the line least.
+ */
+function spaced(xy: readonly number[]): number[] {
+  if (xy.length <= 4) return xy.slice(); // a dot, or two points
+  // The line as drawStroke draws it, in steps of a quarter of a point. A sample where it turns back is a corner, and stays.
+  const P: number[] = [xy[0], xy[1]], must = new Set<number>(), last = xy.length - 2;
+  const to = (x: number, y: number, cx?: number, cy = 0) => {
+    const x0 = P[P.length - 2], y0 = P[P.length - 1], n = Math.ceil(Math.hypot(x - x0, y - y0) * 4) || 1;
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      if (cx === undefined) P.push(x0 + (x - x0) * t, y0 + (y - y0) * t);
+      else P.push(u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y);
+    }
+  };
+  for (let i = 2; i < last; i += 2) {
+    const mx = (xy[i] + xy[i + 2]) / 2, my = (xy[i + 1] + xy[i + 3]) / 2;
+    if ((xy[i] - xy[i - 2]) * (xy[i + 2] - xy[i]) + (xy[i + 1] - xy[i - 1]) * (xy[i + 3] - xy[i + 1]) < 0) {
+      to(xy[i], xy[i + 1]);
+      must.add(P.length / 2 - 1);
+      to(mx, my);
+    } else to(mx, my, xy[i], xy[i + 1]);
+  }
+  to(xy[last], xy[last + 1]);
+  const n = P.length / 2, keep = [0];
+  const far = (a: number, b: number) => Math.hypot(P[2 * a] - P[2 * b], P[2 * a + 1] - P[2 * b + 1]);
+  const off = (a: number, b: number) => { let m = 0; for (let j = a + 1; j < b; j++) m = Math.max(m, segDist(P[2 * j], P[2 * j + 1], P[2 * a], P[2 * a + 1], P[2 * b], P[2 * b + 1])); return m; };
+  /** How far a point's stored place is off the line, across it. */
+  const err = (i: number) => {
+    const dx = P[2 * i + 2] - P[2 * i - 2], dy = P[2 * i + 3] - P[2 * i - 1], x = P[2 * i], y = P[2 * i + 1];
+    return Math.abs((Math.round(x * Q) / Q - x) * dy - (Math.round(y * Q) / Q - y) * dx) / (Math.hypot(dx, dy) || 1);
+  };
+  const best = (from: number, b: number) => { let at = b; for (let i = b - 1; i > from; i--) if (err(i) < err(at)) at = i; return at; };
+  for (let a = 0; a < n - 1;) {
+    let b = a + 1;
+    while (b < n - 1 && !must.has(b) && far(a, b + 1) <= 5 && off(a, b + 1) <= 0.05) b++;
+    if (b < n - 1 && !must.has(b)) b = best(a + ((b - a) >> 1), b);
+    keep.push(a = b);
+  }
+  const all = new Set(keep);
+  for (let k = 1; k < keep.length - 1; k++) {
+    const i = keep[k];
+    let a = keep[k - 1], b = keep[k + 1];
+    // How far from this point the drawn line passes.
+    while (Math.hypot(P[2 * a] + P[2 * b] - 2 * P[2 * i], P[2 * a + 1] + P[2 * b + 1] - 2 * P[2 * i + 1]) / 8 > 0.08 && b - a > 2) {
+      if (b - i < 2 || (i - a > 1 && far(a, i) >= far(b, i))) a++; else b--;
+    }
+    all.add(a).add(b);
+  }
+  return [...all].sort((p, q) => p - q).flatMap(i => [P[2 * i], P[2 * i + 1]]);
+}
+
 /** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. `w`: its width (the tool's own
- *  when absent); `a`: how see-through, kept only when it is not the tool's own. */
-export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, w?: number, a?: number): Stroke {
+ *  when absent); `a`: how see-through, kept only when it is not the tool's own; `hand`: drawn by hand and not made a
+ *  clean shape, so a pen or highlighter line is smoothed (`smooth`). Once, here: nothing smooths a kept line again. */
+export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, w?: number, a?: number, hand = false): Stroke {
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
+  if (hand && (tool === 'pen' || tool === 'hi')) {
+    const line = spaced(smooth(xy, tool));
+    if (line.length / 2 <= MAX_STROKE_POINTS) return withAlpha({ tool, color: keptColor(tool, color), w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(line), t }, a);
+  }
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
   return withAlpha({ tool, color: keptColor(tool, color), w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(out), t }, a);

@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Clean pen lines in the reader (#reader-smooth, #reader-ink-sharp). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-clean-lines',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Cleaner pen lines on the music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'What you write with the pen or the highlighter is now smooth, with small wobbles taken out. Letters, numbers and corners keep their shape.',
+      'Marks are sharp when you zoom in. Marks made before stay exactly as they were.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',

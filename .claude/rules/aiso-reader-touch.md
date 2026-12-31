@@ -97,6 +97,15 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   `touch-action`, draw a line up the page in the iPad Simulator and look for a `pointercancel`.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.
+- **A hand's line is cleaned once** (#reader-smooth; Grant, 2026-12-31: "It needs to look clean, and it needs to correct for
+  some of the handwriting, very, very slightly"). `smooth()` in `markings.ts` cleans the line in hand and the line kept, so
+  nothing jumps on the lift. No point moves more than `SMOOTH_MOST` (0.4pt; a highlighter's twice that); ends and sharp
+  corners never. Only `commit` asks for it (`hand` on `makeStroke`), and never for a snapped line. Never smooth a stored
+  line: an eraser's piece would creep each time it is cut. `drawStroke` is not the place for it either: every old mark, Save,
+  Print and the section print would move.
+- **Zoomed ink is as sharp as the screen** (#reader-ink-sharp). An ink canvas never holds more than a screenful, so on a still
+  zoomed page it lies over the visible part only (`inkOn`), and the moment the page moves over all of it (`inkMoves`). Draw on
+  one through `inRegion`, never by its own width and height as the page's. A new way to move the page calls `inkMoves`.
 - **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
   The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it

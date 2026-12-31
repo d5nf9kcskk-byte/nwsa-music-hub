@@ -12,8 +12,23 @@ own crop and rotation applied, origin at the top-left). Never screen pixels.
 Zoom, the sideways fit and the device's size never move a mark. This is the
 rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 
-Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
-six characters each, in one string per stroke.
+A pen or highlighter line drawn by hand is cleaned once, as it is kept (Clean
+lines, below). Everything else is thinned (Ramer-Douglas-Peucker). Points are
+stored to a tenth of a point, six characters each, in one string per stroke.
+
+**Clean lines** (#reader-smooth, 31 Dec 2026; Grant: "They should be smoothed
+out... it needs to correct for some of the handwriting, very, very slightly").
+An iPad gives the pen's place in steps of half a CSS pixel, about 0.37 pt on a
+whole page, so a slow curve arrived as stairs; thinning then left points far
+apart, which drew as flats. `smooth()` in `markings.ts` moves each point to a
+parabola through its neighbours: up to 20 pt each way on a gentle curve, less
+in a small letter, never across a sharp corner. No point moves more than
+`SMOOTH_MOST` (0.4 pt; a highlighter's 0.8), and the ends and corners do not
+move. `spaced()` then picks the points to store along the drawn line, at most
+5 pt apart. The line in hand goes through the same `smooth()`, so nothing jumps
+as the pen lifts. Not smoothed: a line held into a clean shape, Shapes,
+white-out, and what the precise eraser leaves of a line. Marks kept before this
+are not touched: `drawStroke` is as it was, so they are exactly where they were.
 
 **Colour, size and opacity** (#reader-palette, #reader-opacity, 19 Dec 2026;
 Grant: "all the main colors available on any marking either normal or
@@ -77,13 +92,15 @@ Nothing to save or cancel: every stroke is saved as it is made.
   redo, three colour dots, and page arrows the Pencil can tap. It stays
   until Done; it does not fade or put itself away, and it moves only when
   the player moves it (Moving the tools, below).
-- **Strokes** are a fixed width, lightly smoothed. Nothing reads pressure,
+- **Strokes** are a fixed width, cleaned very slightly (Clean lines, above). Nothing reads pressure,
   which can be zero in a Home Screen web app.
 - The eraser end, or eraser button, of an Android or Windows pen rubs out,
   whatever tool is picked.
 - Each ink layer holds at most about a screenful of pixels however far the
-  page is zoomed, so zoomed-in ink is a little softer and the reader holds
-  one page image plus two screen-sized ink layers.
+  page is zoomed. When a zoomed page is still, the ink lies over the part on
+  screen alone, as sharp as the screen (#reader-ink-sharp). While the page
+  moves it covers all of the page, a little softer, so no mark is missing from
+  what comes into sight.
 
 ## Stamps (added 2026-12-13, Grant's request; the tray of 155 on 2026-12-18)
 
