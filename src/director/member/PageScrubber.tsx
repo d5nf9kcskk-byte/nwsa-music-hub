@@ -124,17 +124,18 @@ export function PageScrubber({ doc, pages, page, hidden, lastOn, marked, starts,
   if (n < 2) return null;
   return (
     <div className="dir-part-reader-scrub" role="group" aria-label="Pages">
-      {at !== null && (
+      {at !== null && !hidden && (
         <div className="dir-part-reader-scrub-peek" style={{ left: atX }} aria-hidden>
           {pics.get(at) ? <img src={pics.get(at)} alt="" /> : <span />}
           <b>{said(at)}</b>
         </div>
       )}
       <div ref={row} className="dir-part-reader-scrub-row"
-        // The finger is the row's until it lifts: sliding never scrolls the page or turns it.
+        // The finger is the row's until it lifts: sliding never scrolls the page or turns it. A strip that went away under it
+        // has no pages to measure: the lift goes nowhere.
         onPointerDown={e => { e.stopPropagation(); sliding.current = true; slide(e); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ } }}
         onPointerMove={e => { if (sliding.current) { e.stopPropagation(); slide(e); } }}
-        onPointerUp={e => { e.stopPropagation(); sliding.current = false; const go = pageAt(e.clientX); setAt(null); if (go !== page) onGo(go); }}
+        onPointerUp={e => { e.stopPropagation(); sliding.current = false; setAt(null); if (hidden) return; const go = pageAt(e.clientX); if (go !== page) onGo(go); }}
         onPointerCancel={() => { sliding.current = false; setAt(null); }} onKeyDown={move}>
         {Array.from({ length: n }, (_, i) => from + i).map(p => (
           <button key={p} type="button" data-n={p} tabIndex={p === page ? 0 : -1} aria-current={p >= page && p <= lastOn ? 'page' : undefined}

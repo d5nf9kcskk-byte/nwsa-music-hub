@@ -19,6 +19,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   reached, and no `inert` is needed), "on" is set only once they have been away, so nothing slides as the reader opens.
   The strip stays mounted. `barsStay` (what the page makes room for) is marking, concert mode and Auto-dismiss off: never
   a card, or the page moves as one opens. `quiet` is what keeps the bars from hiding: name a new thing that opens there.
+  They do hide during a recording (its card keeps Stop on screen), so the bars never cover music for a whole take.
+  Anything that takes a bar's place needs its own `key`: a box reused for the other changes `display` half way.
 - **Notes give way, bars never do.** The top bar and the foot are `flex: none`; a note may shrink, and
   one that is cut (`data-more`) takes the finger and scrolls, its Got it in sight. A whole one lets every touch through. At the largest text on a 320 px phone the notes once pushed the whole foot away.
   Only one of the two first-time notes shows at a time: how to turn, then that the pen is there.

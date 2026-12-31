@@ -474,7 +474,7 @@ let ambientLoops = 0;
     // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.
     const motion = strip(read('../director/member/readerMotion.css'));
     assert.deepEqual([...motion.matchAll(/(?<![\w-])((?:animation|transition)(?:-[a-z-]+)?)\s*:\s*([\w-]+)/g)].map(m => `${m[1]}: ${m[2]}`),
-      ['transition: transform', 'transition-timing-function: linear', 'transition: translate', 'transition: none'], 'readerMotion.css: the throw is one transition of the transform, the bars one of their own place, and nothing else moves');
+      ['transition: transform', 'transition-timing-function: linear', 'transition: translate', 'transition: none', 'transition: none'], 'readerMotion.css: the throw is one transition of the transform, the bars one of their own place, and nothing else moves');
     // The bars slide over the page (#reader-bars-slide): a fifth of a second, away means display none, and not as the reader opens.
     assert.ok(motion.includes('transition: translate 200ms ease-out, opacity 200ms ease-out, display 200ms allow-discrete;') && /@starting-style \{\s*\.dir-part-reader\[data-bars="on"\] > /.test(motion) && !/@starting-style \{[^@]*data-bars="off"/.test(motion), 'readerMotion.css: the bars slide in 200 ms and only once they have been away');
     assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: transitions are all of it');

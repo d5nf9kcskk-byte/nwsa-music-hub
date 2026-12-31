@@ -147,6 +147,23 @@ const slides = async (w, h) => {
   await g.ev(MIDDLE); await sleep(400); for (let i = 0; i < 11; i++) await g.key('PageDown'); await g.ev(MIDDLE); await sleep(400);
   check(await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-scrub [aria-current]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.querySelector('.dir-part-reader').scrollTop === 0; })()`), `${name}: the strip comes back with the page on it`);
   check(await g.ev(`document.querySelector('.dir-part-reader-scrub [aria-current]').getAttribute('aria-label') === 'Page ' + document.querySelector('.dir-part-reader-pageno').textContent.trim().split(' ')[0]`), `${name}: and names it as the page number does`);
+  // The bars go under a finger on the strip: its lift goes nowhere.
+  const NO = `document.querySelector('.dir-part-reader-pageno').textContent.trim()`, no = await g.ev(NO);
+  const lift = await g.ev(`(async () => { const row = document.querySelector('.dir-part-reader-scrub-row'), r = row.getBoundingClientRect(), p = t => row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + 9 }));
+    p('pointerdown'); ${MIDDLE}; await new Promise(r => setTimeout(r, 400)); const gone = getComputedStyle(row.parentElement).display; p('pointerup'); await new Promise(r => setTimeout(r, 300)); return gone; })()`);
+  check(lift === 'none' && await g.ev(NO) === no, `${name}: a finger that lifts from a strip already gone turns no page`);
+  // Done, stopped at once: the foot is a box of its own from the first frame, or its buttons lie loose on the music.
+  await g.ev(MIDDLE); await sleep(400); await g.tap('Mark'); await g.until(HAS('Done marking'));
+  const [x, y] = await g.at('Done marking');
+  await g.ev(`(() => { window.feet = []; const b = document.elementFromPoint(${x}, ${y}); b.addEventListener('click', () => { const t = performance.now(), look = () => { const f = document.querySelector('.dir-part-reader-foot'); if (f) window.feet.push(getComputedStyle(f).display + Math.round(document.querySelector('.dir-part-reader-room').offsetHeight / 40)); if (performance.now() - t < 400) requestAnimationFrame(look); }; requestAnimationFrame(look); }, { once: true }); })()`);
+  await g.click(x, y); await sleep(600);
+  const feet = await g.ev('[...new Set(window.feet)]');
+  check(feet.length === 1 && feet[0].startsWith('flex'), `${name}: Done puts the foot straight in its place (${feet})`);
+  // Shut: the copy that melts keeps its bars where they were.
+  await g.ev(`(() => { window.tops = []; const look = () => { const h = document.querySelector('.dir-part-reader.hub2-ghost > .dir-part-reader-head'); if (h) window.tops.push(Math.round(h.getBoundingClientRect().top)); requestAnimationFrame(look); }; look(); })()`);
+  await g.ev(`document.querySelector('.dir-part-reader-head button').click()`); await sleep(700);
+  const tops = await g.ev('[...new Set(window.tops)]');
+  check(tops.length === 1 && tops[0] === 0, `${name}: shut, the melting copy's bars stay put (${tops})`);
   await g.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
