@@ -23,6 +23,12 @@ the same for every single view."
   order; `mergePens` needs no change for it.
 - localStorage stays what the reader draws from. The later change of one item stands. The pens are merged as a list
   against what the two last agreed on (`base`), so both devices' new pens stay and a removed pen does not come back.
+- **This device's own save, coming back, is not news** (`own`, `agreed`): it moves `base` and nothing else. Without that, a
+  pen removed while the save was on its way came back.
+- **A pen is kept as it is made, with no tap on plus** (`tune`, `making`). While it has drawn nothing, a change alters it;
+  once it has written, or when it is no longer the pen in hand, a change makes another. A shape that is held is what the
+  shapes card changes, so that makes no pen (`restyle`). A full bar says so (`BAR_FULL`), and the row scrolls to the pen in
+  hand (`inRow`).
 - Nothing is sent before the Hub has answered, and nothing on screen changes while a stroke is in hand or in concert mode.
 - **A shared device**: `claimSetup` takes the last person's setup off when another account signs in (AuthGate) or opens a
   reader. The device keeps no address, only a number made from it.
