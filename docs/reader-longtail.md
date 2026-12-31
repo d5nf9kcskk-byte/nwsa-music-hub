@@ -25,7 +25,7 @@ mode stops the metronome, the tuner and automatic turns.
 | Synced page turns | Firestore | one small doc while a player leads |
 | Erased marks | the marks already kept | nothing new |
 | Audio with a piece | the player's own library | one audio file a piece |
-| Recordings with any piece (the screen is built, its button in the reader is not) | the player's own list | as many as they like, inside the library's quota |
+| Recordings with any piece | the player's own list | as many as they like, inside the library's quota |
 
 ### Metronome
 
@@ -232,8 +232,7 @@ of this decision that stands. See `docs/reader-takes.md`.
 
 ### Recordings with any piece (#reader-recordings)
 
-The data, the server, the rules and the screen are built. The reader has no
-button for the screen yet. "Audio with a piece" above stays as it is: the
+The music note at the foot of the reader opens the list. "Audio with a piece" above stays as it is: the
 standalone reader and the reader's Recording box use it.
 
 One private list a person. A row names its **piece**, never its file, so the

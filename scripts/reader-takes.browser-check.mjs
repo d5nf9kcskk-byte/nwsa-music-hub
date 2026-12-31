@@ -56,7 +56,7 @@ async function chrome(profile, ...more) {
     await send('Page.navigate', { url }, sessionId);
     const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 100) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(100); } console.log(`     waited in vain for ${what}: ${await ev('document.body.innerText').catch(() => '')}`); return false; };
     await until(ready, 40_000);
-    return Object.assign(api, { ev, until, errors, asked, targetId, click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
+    return Object.assign(api, { ev, until, errors, asked, targetId, cdp: (m, x) => send(m, x, sessionId), click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
   };
   return { open, send, gone: () => new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); }) };
 }
@@ -250,6 +250,37 @@ const screen = async () => {
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };
+/** The reader itself, at one size: its Record button, where the recorder's card stands, and marking in the middle of a take. SHOTS=<folder> keeps pictures. */
+const inReader = async (w, h) => {
+  const name = `reader ${w} by ${h}:`, c = await chrome(`reader-${w}`), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
+  try {
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  const btn = n => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`${name} no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+  const shot = async n => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${w}-${n}.png`), Buffer.from((await p.cdp('Page.captureScreenshot')).result.data, 'base64')); };
+  const over = (a, b) => p.ev(`(() => { const [x, y] = [${JSON.stringify(a)}, ${JSON.stringify(b)}].map(q => document.querySelector(q)?.getBoundingClientRect()); return !x || !y ? 'missing' : x.top < 0 || x.left < 0 || x.right > innerWidth || x.bottom > innerHeight ? 'off the screen' : x.bottom > y.top && x.top < y.bottom && x.right > y.left && x.left < y.right ? 'over it' : ''; })()`);
+  const CARD = '[data-tool=takes] > *', FOOT = '.dir-part-reader-foot';
+  await tap('Open all my music'); await tap('Recordings of this piece'); await p.until(btn('Add recordings')); await sleep(400);
+  check(await p.ev(`!!document.querySelector('[data-tool=sounds] [aria-label=Record]') && !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth`), `${name} Record is in the list and in the bar`);
+  await shot('list');
+  await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`);
+  await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await sleep(500); await shot('ready');
+  const tip = await p.ev(`(() => { const m = document.querySelector('.dir-part-reader-recs').getBoundingClientRect(), k = document.querySelector('${CARD}'), r = k.getBoundingClientRect(); return Math.round(Math.abs(r.left + parseFloat(getComputedStyle(k, '::after').left) + 8 - (m.left + m.right) / 2)); })()`);
+  check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
+  await p.click('Record'); await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
+  await tap('Mark this part'); await p.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(500); await shot('marking');
+  const mark = await over(CARD, '.dir-part-reader-tools');
+  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`) && (mark === '' || h < 500), `${name} marking in the middle of a take: it goes on, Stop is there, and the marking bar is free ${mark}`);
+  await tap('Done'); await sleep(300);
+  await p.click('Stop recording'); await finished(p); await sleep(300); await shot('took');
+  check(await over(CARD, FOOT) === '', `${name} the finished take stands above the foot ${await over(CARD, FOOT)}`);
+  await p.click('Save'); await tap('Play Take'); await p.until(btn('Pause')); await sleep(500); await shot('plays');
+  const bar = JSON.parse(await p.ev(`JSON.stringify({ rec: !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth, room: Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width), over: document.querySelector('${FOOT}').scrollWidth - document.querySelector('${FOOT}').clientWidth, off: [...document.querySelectorAll('${FOOT} button')].some(b => b.offsetWidth && b.getBoundingClientRect().right > innerWidth) })`));
+  check(bar.rec === w > 430 && bar.room >= (w < 375 ? 70 : 80) && !bar.over && !bar.off, `${name} it plays: a timeline ${bar.room} px wide, Record ${bar.rec ? 'beside it' : 'in the list only'}, all of the foot on the screen`);
+  await tap('Metronome, '); await sleep(500); await shot('metro');
+  check(await over('[data-tool=metro] > *', FOOT) === '', `${name} the metronome stands above the taller foot too ${await over('[data-tool=metro] > *', FOOT)}`);
+  check(!p.errors.length, `${name} no errors ${p.errors}`);
+  } finally { await c.gone(); }
+};
 /** The Hub itself, its own Sign out button and the real sign-in library: signed in from what the device kept, with every address but this Mac's shut off. */
 const signOut = async () => {
   const at = port + 1, home = `http://localhost:${at}/director`, KEY = 'made-up-key', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), hour = Math.floor(Date.now() / 1000) + 3600;
@@ -288,8 +319,9 @@ try {
   // A dev server that has not served these files yet reloads the page once it knows what they need: not in the middle of a take.
   { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
   if (process.argv.includes('--signout')) { await signOut(); throw 0; }
+  if (process.argv.includes('--reader')) { for (const s of [[320, 568], [375, 812], [667, 375], [834, 1194], [1194, 834]]) await inReader(...s); throw 0; }
   // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
-  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
 } catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }

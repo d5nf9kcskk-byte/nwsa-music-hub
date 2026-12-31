@@ -326,6 +326,14 @@ check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.4
   check(at('askTakes(') > 0 && at('askTakes(') < at('waitForPendingWrites(db)') && at('unwatch = ') < at('await signOutSteps(') && at('signedOut = !problems') < at('await forget()') && at('await forget()') < at('window.location.reload()'), 'asked before anything is given up; deleted the moment the session ends, whatever the cache steps do, and before the page reloads');
 }
 { // The words Grant approved, on the page a player reads (2026-12-30). A change to them goes to him first.
+  // The reader's own lines: Record in the bar and in the list, the recorder's card, and where a saved take is then seen.
+  const by = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const reader = by('./PartReader.tsx'), sounds = by('./ReaderSounds.tsx');
+  check(reader.includes("takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { setSoundsUsed(true); setSoundCard('list'); } } : undefined}")
+    && /onRecord=\{from => \{ aimAt\([^;]*\); openTool\('takes'\); \}\}/.test(reader)
+    && sounds.includes("tail={recordBtn()}") && sounds.includes("recordBtn('dir-reader-pill')") && sounds.includes('onRecord && canAdd && piece &&')
+    && /signing out deletes it, after a warning/.test(by('./helpWords.ts')),
+    'the reader opens the recorder from the bar and the list, a saved take opens the list, and Help says what becomes of it');
   const page = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(page.includes('<li>Recordings you make in the reader are kept only on this device. Nobody else can play one unless you share it. Signing out deletes them, after a warning. Please record only your own playing.</li>'), 'the privacy page says what a take is, word for word');
 }

@@ -30,6 +30,9 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   back to playback, or the recorder's own setting is lost. Between two requests of the recorder's, only the newest may.
 - **`RecorderCard` records, and lists nothing.** The takes are rows in the reader's one list of recordings
   (`ReaderSounds.tsx`, `aiso-reader-sound.md`) and play in its one bar (`PlayerBar`). Never a second list or bar.
+- **Record is in the bar and at the top of the list** (`onRecord`). On a phone the bar drops it once something is
+  loaded: a timeline under 80 px cannot be dragged. The card stands on the foot at every width, on the marking bar
+  while they mark. `reader-takes.browser-check.mjs --reader` measures it.
 - **Only a Record button opens the card**, since opening it asks for the microphone. Once a recording was begun it
   stays, whatever tool opens or shuts over it, until Close, Save or Delete (`onBegun`, `onClose`): how it ended is
   said there and nowhere else. A take, and a Redo of it, belong to the piece it was begun on.

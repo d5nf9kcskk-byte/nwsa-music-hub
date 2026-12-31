@@ -21,7 +21,6 @@
       import * as recorder from '/src/director/member/recorder.ts';
       import * as takePlayer from '/src/director/member/takePlayer.ts';
       import RecorderCard from '/src/director/member/RecorderCard.tsx';
-      import { Mic } from 'lucide-react';
       import ReaderSounds from '/src/director/member/ReaderSounds.tsx';
       import ReaderTools from '/src/director/member/ReaderTools.tsx';
       import * as leaving from '/src/director/member/takesAtSignOut.ts';
@@ -45,7 +44,7 @@
         Object.assign(window.t, { tool: open, concert: setConcert, turn: setAt, sounds: setCard });
         return h('div', null, h('div', { className: 'dir-part-reader-foot', style: { position: 'fixed', left: 0, right: 0, bottom: 0 } }, h('span', { ref: setBar, className: 'dir-part-reader-foot-sound' })),
         !concert && h(ReaderSounds, { show: card, onShow: setCard, bar, owner: 'o', piece: at, title: 'Symphony No. 9', canAdd: true,
-          tail: h('button', { type: 'button', 'aria-label': 'Record', title: 'Record', onClick: () => open('takes') }, h(Mic, { size: 20, 'aria-hidden': true })) }),
+          onRecord: () => open('takes') }),
         h(ReaderTools, { tool, concert, takes: { piece: at, onSaved: () => setCard('list') }, onClose: () => setTool(null), onRunning() {}, onBpm() {}, cue: null, erased: [], onBring() {}, auto: { pace: 30, on: false, setPace() {}, start() {}, stop() {} } }));
       }
       function Harness() {

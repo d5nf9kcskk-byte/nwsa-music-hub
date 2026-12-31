@@ -36,6 +36,7 @@
 .dir-reader-head > b { grid-column: 2; grid-row: 1; }
 .dir-reader-head > .dir-reader-pill:first-child { grid-column: 1; grid-row: 1; justify-self: start; }
 .dir-reader-head > .dir-reader-pill ~ .dir-reader-pill { grid-column: 3; grid-row: 1; justify-self: end; }
+.dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 6px; }
 .dir-reader-pill { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: var(--rd-tile); color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--rd-tile); }
 .dir-reader-group p { margin: 0; color: var(--dir-text-muted); }
@@ -123,6 +124,18 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
   .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { bottom: calc(112px + env(safe-area-inset-bottom)); }
   .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { max-height: calc(100vh - 128px); max-height: calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+/* With the player bar in the foot (member.css, --foot-h) it is a row taller, on the narrowest phone two. */
+@media (max-width: 1000px) {
+  .dir-part-reader:has(.dir-part-reader-foot-sound) .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .dir-part-reader:has(.dir-part-reader-foot-sound) .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { max-height: calc(100vh - 128px); max-height: calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+@media (max-width: 374px) {
+  .dir-part-reader:has(.dir-part-reader-foot-sound) .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { bottom: calc(158px + env(safe-area-inset-bottom)); }
+  .dir-part-reader:has(.dir-part-reader-foot-sound) .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { max-height: calc(100vh - 174px); max-height: calc(100dvh - 174px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+/* A recording that goes on while they mark: above the marking bar where it starts, with no button to point at. */
+.dir-part-reader[data-draw] .dir-part-reader-changes-at[data-tool="takes"] { bottom: calc(118px + env(safe-area-inset-bottom)); }
+.dir-part-reader[data-draw] .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes::after { display: none; }
 @keyframes rd-tool-grow { from { transform: scale(0.15); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rd-tool-shrink { to { transform: scale(0.15); opacity: 0; } }
 /* !important: the rules that start the motion are the more specific ones. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
+import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording } from '../../shared/libraryAudio';
 import { addRecording, deleteRecording, fetchAudio, fetchRecording, removeAudio, renameRecording, takesOf, watchAudio, watchRecordings } from './audioStore';
@@ -38,7 +38,7 @@ const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWE
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
-export default function ReaderSounds({ show, onShow, bar, owner, piece, title, canAdd, video, tail }: {
+export default function ReaderSounds({ show, onShow, bar, owner, piece, title, canAdd, video, onRecord }: {
   show: SoundCard;
   onShow: (c: SoundCard) => void;
   /** Where in the foot the player bar goes; null while there is no foot (marking), and the sound goes on. */
@@ -51,8 +51,9 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   /** false: the reader is read-only. Recordings play and can be deleted, and none is added or renamed. */
   canAdd: boolean;
   video?: VideoWith;
-  tail?: ReactNode;
-}) {
+  /** Opens the recorder (#reader-takes). Not given: nothing can be recorded here. */
+  onRecord?: (from: Element) => void;
+}): ReactNode {
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
@@ -138,15 +139,18 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
+  /** In the bar as Newzik has it, and at the top of the list: a phone's bar has no room for it beside a timeline (readerSounds.css). */
+  const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
   const tuneBtn = sound && sound.file?.kind !== 'youtube' && (
     <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
   );
-  return (
+  // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
+  return bar && createPortal(
     <>
-      {bar && createPortal(<PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={tail} />, bar)}
+      <PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={recordBtn()} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
-          action={card === 'list' && canAdd && piece ? <AddButton busy={!!adding} onFiles={f => { void add(f); }} /> : null}>
+          action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
           {card === 'tune'
             ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
             : <List {...{ owner, piece, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
@@ -157,7 +161,8 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
             </List>}
         </Card>
       )}
-    </>
+    </>,
+    bar,
   );
 }
 

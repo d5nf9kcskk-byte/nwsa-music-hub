@@ -16,7 +16,8 @@ paths:
 # Recordings with any piece (#reader-recordings, personnel orgs)
 
 Spec: `docs/reader-longtail.md`, "Recordings with any piece". The data, the
-server, the rules, and the list and player bar (no button in the reader yet).
+server, the rules, the list and the player bar. Its button is in the reader's foot.
+What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it back in `globIgnores`.
 
 - **A recording belongs to a piece, never to a file.** `pieceKeyOf(path)` in
   `src/shared/libraryAudio.ts` is the one answer. Never key one by a part's
