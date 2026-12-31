@@ -3034,16 +3034,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!p) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     resizing.current = { id: e.pointerId, pen: e.pointerType === 'pen', sid: c.id, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])), w: c.s.w, sx: e.clientX, sy: e.clientY, moved: false };
-    lifted.current = c.id;
-    paintInk();
   };
   const handleMove = (e: ReactPointerEvent, c: Chosen) => {
     const r = resizing.current, p = onPage(e, c.on), xy = decodePts(c.s.pts);
     if (!r || r.id !== e.pointerId || r.sid !== c.id || !p) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    // A tap sizes nothing, as on the other handles.
-    if (!r.moved && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
-    r.moved = true;
+    // A tap sizes nothing, as on the other handles; the stamp leaves the ink only once the drag is real.
+    if (!r.moved) {
+      if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+      r.moved = true;
+      lifted.current = c.id;
+      paintInk();
+    }
     const w = clampWidth('st', (r.w0 * Math.hypot(p.x - xy[0], p.y - xy[1])) / r.d0);
     r.w = w;
     setChosenW(w);

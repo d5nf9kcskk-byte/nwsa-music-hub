@@ -485,6 +485,15 @@ const quick = async () => {
   const size = async () => JSON.stringify(await last()), k0 = await size(), off = g.on(0.65, 0.6); await fire(0, 110, ['down'], ...way(g.on(0.5, 0.5), off)); await sleep(50);
   await fire('page', 111, ['down', g.on(0.9, 0.9)], ['up', g.on(0.9, 0.9)]); await sleep(150);
   check(await size() !== k0, 'a scale whose lift was never heard is kept when the Pencil lands on the page');
+  // A stamp's handle: pressed, the stamp stays in sight; a tap that slips a little sizes nothing; a drag does.
+  const INK = `(() => { const c = document.querySelectorAll('.dir-part-reader-ink')[0], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; })()`;
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS' }))`); await sleep(200); const bare = await g.ev(INK), st = g.on(0.4, 0.9);
+  await fire('page', 114, ['down', st], ['up', st]); await g.until(`document.querySelector('.dir-part-reader-handle')`); await sleep(300);
+  const full = await g.ev(INK), w0 = (await last()).w, h = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-handle').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await fire(0, 115, ['down'], ['move', [h[0] + 3, h[1]]]); await sleep(60); const pressed = await g.ev(INK); await fire(0, 115, ['up', [h[0] + 4, h[1]]]); await sleep(150);
+  check(full > bare && pressed === full && (await last()).w === w0, `a stamp stays in sight while its handle is pressed, and a tap that slips sizes nothing (ink ${bare}, ${full}, ${pressed})`);
+  await fire(0, 116, ['down'], ...way(h, [h[0] + 60, h[1] - 60]), ['up', [h[0] + 60, h[1] - 60]]); await sleep(150);
+  check(Math.abs((await last()).w - w0) > 2, `a drag of it sizes the stamp (${w0} to ${(await last()).w})`);
   await g.done();
 };
 
