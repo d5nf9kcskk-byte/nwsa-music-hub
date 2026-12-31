@@ -1021,6 +1021,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
   const [sync, setSync] = useState<TurnSync>(null);
   const [metroOn, setMetroOn] = useState(false);
+  /** The pitch pipe is sounding, its card shut or not. */
+  const [toneOn, setToneOn] = useState(false);
+  const tunerPill = useRef<HTMLButtonElement>(null);
   /** The metronome's readout in the pill (the kept tempo) and the press the practice chunk is asked to act on. */
   const [bpm, setBpm] = useState(() => { try { return clampBpm((JSON.parse(localStorage.getItem('hub.partReader.metro') ?? 'null') as { bpm?: unknown } | null)?.bpm); } catch { return clampBpm(undefined); } });
   const [cue, setCue] = useState<Cue | null>(null);
@@ -3468,7 +3471,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */
   const tools = (
     <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-      <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
+      <button ref={tunerPill} type="button" className="dir-part-reader-icon" data-sounding={toneOn || undefined} onClick={e => { aimAt(e); openTool('tuner'); }} aria-label={toneOn ? 'Tuner, a pitch is sounding' : 'Tuner'} title="Tuner"><TuningFork /></button>
       <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
       <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
     </span>
@@ -3546,6 +3549,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (g?.kind === 'ink' && g.touch && !e.isPrimary && e.timeStamp - g.t0 < TAP_MS && (e.target as Element).closest('.dir-part-reader-arrow, .dir-part-reader > :not(.dir-part-reader-duo)')) letGo(g, e.timeStamp);
         if (e.pointerType === 'touch') { if (e.isPrimary) { touches.current.clear(); palms.current.clear(); } touches.current.add(e.pointerId); }
         if (onBar(e)) e.stopPropagation();
+        // The metronome's and the tuner's cards shut at a tap outside them (#reader-practice). On the page that tap does
+        // nothing else: no turn, no mark, no bars. The pills over the page keep their own doing.
+        const at = e.target as Element;
+        if ((toolBox === 'metro' || toolBox === 'tuner') && !at.closest('.dir-part-reader-changes-at[data-tool], .dir-part-reader-footright')) {
+          setToolBox(null);
+          panel.current?.focus({ preventScroll: true });
+          if (at.closest('.dir-part-reader-duo, .dir-part-reader-scrub')) { hushed.current = true; paneHushed.current = !at.closest('.dir-part-reader-stage'); e.stopPropagation(); }
+        }
       }}
       onPointerCancelCapture={noteLift}
       onPointerUpCapture={e => { noteLift(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
@@ -3827,7 +3838,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
       {toolsUsed && (!concert || sync) && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} cue={cue} erased={erased} onBring={bringBack} concert={concert}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} onTone={setToneOn} recording={recording} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
             takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
@@ -3946,6 +3957,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The gap between the bars: the page lies under them, across the whole reader, and this says what they leave of it (#reader-still). */}
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
       {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}
+      {/* A tone sounds and the tuner's button is away with the bars, or for marking: one is left low on the screen (#reader-practice).
+          It brings the bars back, so the card stands over its pill. */}
+      {toneOn && !concert && (barsOff || draw) && toolBox !== 'tuner' && <button type="button" className="dir-part-reader-drone" aria-label="A pitch is sounding. Open the tuner" title="A pitch is sounding"
+        onClick={e => { setBarsOff(false); aimAt(e); if (tunerPill.current) aims.current['--rd-tool-aim'] = tunerPill.current; openTool('tuner'); }}><TuningFork /></button>}
       {/* The bars away, a turn shows its number for a moment (readerMotion.css): a new one each turn, seen only then. */}
       <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
