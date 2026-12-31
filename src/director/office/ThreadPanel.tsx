@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import { MESSAGE_MAX, TAX_ID_WORDS, hasTaxId, type SendResult, type ThreadMessage } from './officeCore';
 import { fmtAt } from './useOffice';
 import { linkify } from '../components/Linkify';
+import { EmailTick } from './EmailTick';
 import './office.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 
@@ -19,16 +20,20 @@ const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId' | 'late', string> = {
  *  The office's view and the player's are this one component; `mine` is
  *  whose side the screen is on. Messages are append-only, so there is no
  *  edit or delete here on purpose. `draftKey` keeps an unsent draft for this
- *  tab (sessionStorage), so a reload does not lose it. */
-export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey }: {
+ *  tab (sessionStorage), so a reload does not lose it. `emailLabel` and
+ *  `emailHint` are the box that emails the other side (#email-opt-in): off for
+ *  every message, never in the draft; no label, no box. */
+export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey, emailLabel, emailHint }: {
   messages: ThreadMessage[]; mine: 'staff' | 'member'; placeholder: string; empty: string; draftKey: string;
-  onSend: (text: string, onLate: (r: 'refused' | 'failed') => void) => Promise<SendResult>;
+  emailLabel?: string; emailHint?: string;
+  onSend: (text: string, onLate: (r: 'refused' | 'failed') => void, email: boolean) => Promise<SendResult>;
 }) {
   const [text, setTextRaw] = useState(() => { try { return sessionStorage.getItem(draftKey) ?? ''; } catch { return ''; } });
   const setText = (v: string) => {
     setTextRaw(v);
     try { if (v) sessionStorage.setItem(draftKey, v); else sessionStorage.removeItem(draftKey); } catch { /* private mode: no draft kept */ }
   };
+  const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<keyof typeof ANSWER | null>(null);
   // Scroll the thread box itself, never the page (scrollIntoView would drag the whole home screen down),
@@ -56,7 +61,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
       });
       setAnswer('late');
     };
-    const result = await onSend(text, onLate).catch((): SendResult => 'failed');
+    const result = await onSend(text, onLate, !!emailLabel && email).catch((): SendResult => 'failed');
     setBusy(false);
     // Send greys out while it works and again once the box is empty, which
     // drops focus to the page; put it back in the box so a keyboard writer
@@ -65,7 +70,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
     const at = document.activeElement;
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     if (!touch && (!at || at === document.body || box.current?.parentElement?.contains(at))) box.current?.focus({ preventScroll: true });
-    if (result === 'sent' || result === 'queued') setText('');
+    if (result === 'sent' || result === 'queued') { setText(''); setEmail(false); }
     setAnswer(result === 'sent' ? null : result);
   }
   const newestMine = [...messages].reverse().find(m => m.from === mine)?.id;
@@ -91,6 +96,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}
         </button>
       </div>
+      {emailLabel && <EmailTick label={emailLabel} on={email} onChange={setEmail}>{emailHint}</EmailTick>}
       {text.length > MESSAGE_MAX - 200 && <p className="off-hint" aria-live="polite">{text.length} / {MESSAGE_MAX}</p>}
       {answer && <p role={answer === 'queued' ? 'status' : 'alert'} className={`off-hint${answer === 'queued' ? '' : ' off-warn'}`}>{ANSWER[answer]}</p>}
     </div>

@@ -15,6 +15,7 @@ import { sectionDoublers } from '../personnel/doubling';
 import { ORG } from '../../org';
 import type { CalendarEvent } from '../types';
 import { ThreadPanel } from './ThreadPanel';
+import { EmailTick } from './EmailTick';
 import { DraftsList } from '../components/DraftsList';
 import { listDrafts, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
 import { draftAge } from '../assignments/assignmentDraft';
@@ -23,7 +24,7 @@ import { useMinuteTick } from '../hooks/useAnnouncements';
 import { WhenCard, SendWhen } from '../components/WhenFields';
 import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel, sendQuestion,
+  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, chosenPlayers, onlyBroadcasts, previewReach, rowLabel, messageQuestion,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
@@ -33,13 +34,16 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
  * Messages in a personnel org (#messages): everything the office says to players.
  *   Conversations  ONE shared inbox, a thread per player, answered by any Owner
  *               or Director (the Requests pattern, not one inbox per person).
- *   Write       a tracked broadcast to everyone, a section, one call's
- *               players, or one player. `eventId` (from a changed call's
- *               "Email the players on this call") opens it on that call.
- *   Sent        what went out, and for each player: sent, failed, no email.
+ *   Write       a tracked message to everyone, a section, one call's
+ *               players, or one player. It goes on each player's page. `eventId`
+ *               (from a changed call's "Write to the players on this call")
+ *               opens it on that call.
+ *   Sent        what went out, and for each player: on the Hub, or how the
+ *               email did.
  *   Chat links  one optional WhatsApp/WeChat/GroupMe link per section.
  *   Website form  the public Contact Us inbox (the school's MessagesView), unchanged.
- * Nothing sends by itself: a broadcast is a press, and the Hub never relays a
+ * Nothing sends by itself: a broadcast is a press, nobody is emailed unless
+ * the box is ticked for that message (#email-opt-in), and the Hub never relays a
  * conversation between players (there is no group chat, on purpose).
  */
 type Pane = 'inbox' | 'write' | 'sent' | 'links' | 'form';
@@ -74,7 +78,8 @@ export default function OfficeView({ form, eventId }: { form?: ReactNode; eventI
 /* ── Inbox ─────────────────────────────────────────────── */
 
 function Inbox({ onWrite }: { onWrite: () => void }) {
-  const { threads, markRead } = useThreads();
+  const { threads: all, markRead } = useThreads();
+  const threads = all.filter(t => !onlyBroadcasts(t));
   const { personnel } = usePersonnel();
   const { members } = useMemberEntries();
   const [open, setOpen] = useState<string | null>(null);
@@ -84,7 +89,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
   const signedIn = (id: string) => members.some(m => m.personnelId === id && m.passwordSet);
 
   if (open) {
-    const t = threads.find(x => x.personnelId === open);
+    const t = all.find(x => x.personnelId === open);
     return <Conversation id={open} name={nameOf(open)} thread={t} signedIn={signedIn(open)} onBack={() => setOpen(null)} markRead={markRead} />;
   }
   return (
@@ -133,9 +138,10 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
       <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
-        placeholder="Write to the player." empty="No messages yet." />
+        placeholder="Write to the player." empty="No messages yet."
+        emailLabel={signedIn ? 'Also email them that they have a message' : undefined}
+        emailHint="The email does not show the message. Without this, they see it the next time they open the Hub." />
       <p className="off-hint">Every admin can read this conversation.</p>
-      {signedIn && <p className="off-hint">The player may get a short heads-up email, without the message itself: at most one every two hours.</p>}
     </div>
   );
 }
@@ -160,6 +166,7 @@ const CAN_LATER = ORG.features.sendLater === true;
 function Write({ onSent, events, callId }: { onSent: () => void; events: CalendarEvent[]; callId?: string }) {
   const { personnel } = usePersonnel();
   const { contacts } = usePersonnelContacts();
+  const { members } = useMemberEntries();
   const { contracts } = useContracts();
   const { concertDocs } = useConcertPersonnel();
   const { send } = useBroadcasts();
@@ -177,6 +184,8 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
   const [eventId, setEventId] = useState(resume?.data.eventId ?? callId ?? '');
   const [subject, setSubject] = useState(resume?.data.subject ?? '');
   const [body, setBody] = useState(resume?.data.body ?? '');
+  // Off for every message, and not in the draft: only a tick made now emails (#email-opt-in).
+  const [email, setEmail] = useState(false);
   // Send later (#send-later): Now, or a date and time in the org's zone.
   const [later, setLaterOn] = useState(CAN_LATER && (resume?.data.later ?? false));
   const [sendDate, setSendDate] = useState(resume?.data.sendDate ?? '');
@@ -208,6 +217,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     setLaterOn(CAN_LATER && (d?.data.later ?? false));
     setSendDate(d?.data.sendDate ?? '');
     setSendTime(d?.data.sendTime ?? '');
+    setEmail(false);
     setFailed(false);
     setTaxId(false);
   }
@@ -236,34 +246,37 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     return sectionDoublers(next ? concertDocs.find(d => d.id === next.id)?.doubles : [], section);
   }, [audience, call, contracts, ahead, today, concertDocs, section]);
   const sections = useMemo(() => contractedSections(personnel), [personnel]);
-  const reach = useMemo(
-    () => previewReach({ audience, section, personnelId, eventId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email, also),
-    [audience, section, personnelId, eventId, personnel, contacts, also]);
+  const req = useMemo(() => ({ audience, section, personnelId, eventId }), [audience, section, personnelId, eventId]);
+  const reach = useMemo(() => previewReach(req, personnel, id => contacts[id]?.email, also), [req, personnel, contacts, also]);
+  const players = useMemo(() => chosenPlayers(req, personnel, also), [req, personnel, also]);
+  // No sign-in yet, so no page to read it on: the form says how many.
+  const cannotRead = players.filter(p => !members.some(m => m.personnelId === p.id && m.passwordSet)).length;
   const target = audience === 'all' ? 'all contracted players' : audience === 'section' ? (section || 'a section')
     : audience === 'call' ? (call ? `players on ${callName(call)}` : 'one call') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
   const picked = audience === 'all' || !!(audience === 'section' ? section : audience === 'call' ? call : personnelId);
-  // The function sends all of a message or none of it: one over what is left goes nowhere.
+  const mails = email && reach.send > 0;
+  // The function emails everyone or no one: over what is left, nobody.
   // A message set to send later meets the count of the day it goes out on.
   const left = useMailLeft();
-  const tooMany = !later && picked && left !== null && reach.send > left;
+  const tooMany = mails && !later && picked && left !== null && reach.send > left;
   const tick = useMinuteTick();
   const sendAt = later ? momentOf(sendDate, sendTime, TZ) : undefined;
   const timeOk = !later || (sendAt !== undefined && sendAt > tick);
-  const ready = subject.trim() && body.trim() && picked && reach.send > 0 && !tooMany && timeOk;
+  const ready = subject.trim() && body.trim() && picked && players.length > 0 && !tooMany && timeOk;
   const whenWords = !later ? 'Goes out when you press Send.'
     : sendAt === undefined ? 'Pick a date and time to send it.'
     : sendAt <= tick ? 'That time has passed. Pick a later one, or tick Send now.'
-    : `Goes out ${fmtWhen(sendAt, TZ, deviceElsewhere(TZ))}. You can cancel it under Sent until then. If the day's emails are used up at that time, nothing is sent and Sent says so.`;
+    : `Goes out ${fmtWhen(sendAt, TZ, deviceElsewhere(TZ))}. You can cancel it under Sent until then.${mails ? " If the day's emails are used up at that time, it still goes on the Hub, nobody is emailed, and Sent says so." : ''}`;
 
   async function go() {
-    // An email cannot be unsent; a tax number never goes out in one.
+    // A message cannot be unsent; a tax number never goes out in one.
     if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
     const at = later ? momentOf(sendDate, sendTime, TZ) : undefined;
     if (later && (at === undefined || at <= Date.now())) return;
-    if (!window.confirm(sendQuestion(reach, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;
+    if (!window.confirm(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;
     setBusy(true); setFailed(false);
     const ok = await send({
-      audience, subject, body, sendAt: at,
+      audience, subject, body, sendAt: at, email: mails,
       section: audience === 'section' ? section : undefined,
       personnelId: audience === 'person' ? personnelId : undefined,
       eventId: audience === 'call' ? eventId : undefined,
@@ -319,15 +332,20 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
       <GrowTextarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); setTouched(true); }} placeholder="Hi {name}, …" />
-      <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.{touched && (subject.trim() || body.trim()) ? ' Draft saved on this device.' : ''}</p>
+      <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. It goes on each player’s page in the Hub, under Messages, and they answer there.{touched && (subject.trim() || body.trim()) ? ' Draft saved on this device.' : ''}</p>
       <p className="off-hint" aria-live="polite">
-        {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </>}
+        {picked && <><strong>Goes to {players.length} player{players.length === 1 ? '' : 's'}</strong>. {cannotRead > 0 && `${cannotRead} of them ${cannotRead === 1 ? 'has' : 'have'} not set up sign-in yet, so will not see it until they do. `}</>}
         {audience === 'section' && section && also.size > 0 && <>This includes {also.size} with an extra seat in {section} on the next concert. </>}
         {audience === 'call' && call && <>Everyone the call’s contracts call, subs included. A draft contract calls nobody. </>}
-        {left !== null && <><strong>{left} of {DAILY_MAIL_CAP} left today.</strong> </>}
-        Messages from here can send up to {DAILY_MAIL_CAP} emails a day; the rest of the day is kept for invitations. A message that would go over is not sent at all.
       </p>
-      {tooMany && <p role="alert" className="off-hint off-warn">This message needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today, so it cannot be sent today. Write to fewer players, {CAN_LATER ? 'send it later, ' : ''}or send it from your own email.</p>}
+      <EmailTick label="Also email them that they have a message" on={email} onChange={setEmail} disabled={picked && reach.send === 0}>
+        {picked && reach.send === 0 ? 'Nobody chosen has an email on file.' : <>
+          {email && picked ? <><strong>Emails {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will not get one` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </> : 'Unticked, nobody is emailed. '}
+          The email does not show the message or its subject.
+          {email && left !== null && <> <strong>{left} of {DAILY_MAIL_CAP} emails left today.</strong></>}
+        </>}
+      </EmailTick>
+      {tooMany && <p role="alert" className="off-hint off-warn">This needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today. Untick the email to send it on the Hub now{CAN_LATER ? ', or send it later' : ''}.</p>}
       {CAN_LATER && (
         <WhenCard summary={whenWords}>
           <SendWhen verb="Send" later={later} date={sendDate} time={sendTime} onLater={setLater}
@@ -360,7 +378,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
   }
   return (
     <div className="off-card">
-      <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “Sent” means the email left the Hub. The Hub cannot tell if the player read it.</p>
+      <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “On the Hub” means it is on the player’s page and no email went. “Sent” means an email left the Hub. The Hub cannot tell if the player read it.</p>
       {broadcasts.length === 0 && <p className="off-hint">Nothing sent yet.</p>}
       {broadcasts.map((b: Broadcast) => {
         const call = b.audience === 'call' ? events.find(e => e.id === b.eventId) : undefined;
@@ -382,7 +400,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
             </button>
             {open === b.id && (
               <div style={{ padding: '8px 0 12px' }}>
-                {b.status === 'refused' && <p className="off-hint off-warn" role="alert">{b.reason}</p>}
+                {b.reason && <p className="off-hint off-warn" role="alert">{b.reason}</p>}
                 {waitingToSend && b.sendAt && (
                   <>
                     <p className="off-hint">Goes out {fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}. Who it reaches is worked out then, from the roster as it is that day.</p>
@@ -390,6 +408,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
                     {cancelFailed === b.id && <p role="alert" className="off-hint off-warn">That did not cancel. It may already be going out. Check your connection and look again in a minute.</p>}
                   </>
                 )}
+                {!!b.counts?.hub && b.counts.send > 0 && <p className="off-hint">On the Hub page of {b.counts.hub} player{b.counts.hub === 1 ? '' : 's'}. The lines below are the emails that say so.</p>}
                 {rows.length > 0 && <p className="off-hint"><strong>{tally(rows, now)}</strong></p>}
                 {[...rows].sort((x, y) => lastFirst(x.name).localeCompare(lastFirst(y.name))).map(r => {
                   const label = rowLabel(r, now);
@@ -401,7 +420,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
                         {r.state === 'shared' ? <span className="off-hint" style={{ display: 'block' }}>Shares an email address{r.with ? ` with ${lastFirst(r.with)}` : ''}, so one email went to both.</span> : null}
                         {label === 'Not sent' ? <span className="off-hint off-warn" style={{ display: 'block' }}>Still waiting after a day, so it did not go. Send it again or email them yourself.</span> : null}
                       </span>
-                      <span className={`off-pill ${label === 'Not sent' ? 'failed' : r.state}`}>{label}</span>
+                      <span className={`off-pill ${label === 'Not sent' ? 'failed' : r.state === 'hub' ? 'sent' : r.state}`}>{label}</span>
                     </div>
                   );
                 })}

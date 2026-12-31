@@ -36,6 +36,31 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Nothing emails anyone without a tick (#email-opt-in). Personnel orgs only: one for the office, one for players.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-email-only-when-ticked',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'No email goes out unless you tick the box',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Announcements and messages stay on the Hub. To email people too, tick the box on that post or message. The box starts empty every time.',
+      'Write to players now puts the message on each player\u2019s own page, under Messages, and they answer there. If you tick the box, the email only says they have a message.',
+      'You are not emailed when a player writes, unless the player ticks a box to email the office. Look for the number beside Messages and Requests.',
+    ],
+  }, {
+    id: '2026-12-31-look-in-the-hub',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'News and messages are here, not in your email',
+    audience: 'public' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'The office\u2019s news and messages are on this site, and most are not sent by email. Open it often.',
+      'When you write to the office, tick the box to email them too if it cannot wait.',
+    ],
+  }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-ink-ipad',

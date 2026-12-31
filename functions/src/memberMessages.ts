@@ -2,32 +2,39 @@
  * The triggers behind messages to players (#messages, personnel orgs, W3b).
  * Pure logic is in memberMail.ts; this file is the reads and writes.
  *
- *   memberMailSend      a staff REQUEST in `memberMailQueue` -> one `mail` doc
- *                       per player (`mail/<queueId>_<personnelId>`, create()d,
- *                       so a retry cannot send twice) and a per-player row in
- *                       `memberMailQueue/<id>/to/<personnelId>`.
+ *   memberMailSend      a staff REQUEST in `memberMailQueue` -> the message in
+ *                       each player's own thread (`threads/<id>/messages/
+ *                       <queueId>`) and a per-player row in
+ *                       `memberMailQueue/<id>/to/<personnelId>`. Only if the
+ *                       sender ticked the box, one `mail` doc per player too
+ *                       (`mail/<queueId>_<personnelId>`): a ping. Both are
+ *                       create()d, so a retry cannot send twice. An
+ *                       announcement's email (`postId`) is mail only.
  *   memberMailStatus    the Trigger Email extension's verdict on that `mail`
  *                       doc -> sent / failed on the per-player row, and the
  *                       request's sent and failed counts (the school's
  *                       mailStatusWriteback, for this collection; it is NOT
  *                       touched or reused, so the school bundle is unchanged).
  *   officeMessageSent   a new message in a player's thread -> the thread's
- *                       summary (what the inbox lists) and an email with no
- *                       message text: to the player for an office message
- *                       (stamp `nudgedAt` on the thread), to the office's
+ *                       summary (what the inbox lists) and, only if the
+ *                       writer ticked the box, an email with no message text:
+ *                       to the player for an office message, to the office's
  *                       own inbox (ORG.contactEmail) for a player's message.
- *   memberRequestFiled  a player's new request (time off, a part) -> the same
- *                       office email.
+ *   memberRequestFiled  a player's new request (a part, an app issue) -> the
+ *                       same office email, on the same tick.
  *   memberContractMail  a person in the Hub makes a contract Sent, changes a
  *                       Sent one in what the player sees, or voids one they
  *                       were sent -> "your contract is ready / was updated /
  *                       was withdrawn", with no contract text and no amounts
  *                       (#contract-mail). Never from the sheet.
  *
+ * NO EMAIL WITHOUT A TICK (#email-opt-in): `asksEmail()` is asked before every
+ * mail here but the contract's. A doc with no `email`, from an old app copy,
+ * sends none.
+ *
  * The office's email goes at most every two hours per player, messages and
  * requests together: one stamp per player (`officeAlerts/{personnelId}`, no
- * rule matches it), claimed in a transaction. It never touches the player's
- * `nudgedAt`, so neither silences the other.
+ * rule matches it), claimed in a transaction.
  *
  * Every mail here counts on the Hub's ONE daily count, which the invitations
  * and password links (passwordSetup) count on too: broadcasts, nudges and
@@ -35,7 +42,7 @@
  * MAIL_LINE.office, and the top of the day is kept for invitations
  * (memberMail.ts).
  *
- * Every send is a press or a contract a person moved: nothing here fires
+ * Every send is a ticked box or a contract a person moved: nothing here fires
  * from a plain save. Logged by error code only, never rethrown: a retried
  * trigger is a player receiving a message twice.
  */
@@ -52,8 +59,8 @@ import { playerEnded } from './memberToken.ts';
 import { alertDuePosts } from './announcementPush.ts';
 import { callWindow, nextDoubles } from './rosterReach.ts';
 import {
-  MAIL_LINE, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
-  greetingName, hubLink, isDocId, isStaffEntry, memberMailError, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
+  MAIL_LINE, NOT_TICKED_WORDS, OLD_COPY_WORDS, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, asksEmail, broadcastText, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
+  greetingName, hubLink, isDocId, isStaffEntry, memberMailError, nudgeDue, parseRequest, pingLimitWords, planRecipients, preview, signsInMember, withinCap,
   type BroadcastRequest, type OfficeAlertKind,
 } from './memberMail.ts';
 
@@ -143,10 +150,20 @@ export const memberMailSend = firestore
     await deliver(getFirestore(), snap.ref, ctx.params.queueId as string, snap.data());
   });
 
+/** create(), where a doc already there is a retry's own work and no error. */
+async function createOnce(ref: DocumentReference, data: object) {
+  try { await ref.create(data); }
+  catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
+}
+
 /**
- * One request to its players: the plan from the stored roster, every place on
- * the day's count taken before the first mail (all of it or none), the
- * per-player rows, then one mail each. Run at the press, or at a scheduled
+ * One request to its players: the plan from the stored roster, then the
+ * message in every chosen player's thread, whether or not they have an email.
+ * Only with the box ticked (`req.email`) is anyone emailed: every place on
+ * the day's count is taken before the first mail (all of it or none), and
+ * with no room the message still lands on the Hub and `reason` says nobody
+ * was emailed. An announcement's email (`postId`) is the post's own words by
+ * mail and never a thread line. Run at the press, or at a scheduled
  * message's time by sendDue, so a scheduled message meets the count of the
  * day it goes out on.
  */
@@ -154,6 +171,14 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
   try {
     const req = parseRequest(data);
     if (!req || !isDocId(queueId)) { await refuse(ref, 'That request was not valid.'); return; }
+
+    // An app copy from before the box (#email-opt-in) never emails. Its screen
+    // promised an email, so what it sends now is refused in words Sent shows;
+    // a message it had already scheduled still lands on the Hub at its time.
+    // A scheduled post's email is known by its id (postMailId in officeCore).
+    const raw = data as { email?: unknown; sendAt?: unknown };
+    if (typeof raw.email !== 'boolean' && (raw.sendAt === undefined || queueId.startsWith('ann_'))) { await refuse(ref, OLD_COPY_WORDS); return; }
+    if (req.postId && !req.email) { await refuse(ref, NOT_TICKED_WORDS); return; }
 
     // Sender: an Owner or Admin who exists, read from the entry, not trusted from the doc.
     const sender = (await db.doc(`directors/${req.byEmail}`).get()).data();
@@ -170,7 +195,9 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
     }
     const plan = planRecipients(req, people, id => contacts.get(id), reach.also);
     if (plan.send.length === 0 && plan.skipped.length === 0) { await refuse(ref, 'Nobody on the roster matched.'); return; }
-    if (plan.send.length && !(await takeCap(db, plan.send.length))) {
+    const wantsMail = req.email && plan.send.length > 0;
+    const mails = wantsMail && await takeCap(db, plan.send.length);
+    if (wantsMail && !mails && req.postId) {
       await refuse(ref, dailyLimitWords(Date.now(), ORG.timezone));
       return;
     }
@@ -178,14 +205,29 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
     const now = Date.now();
     const senderName = typeof sender?.name === 'string' ? sender.name : '';
     const byId = new Map(people.map(p => [p.id, p.data]));
+    const chosen = [...plan.send, ...plan.skipped, ...plan.shared];
     const expireAt = expireIn(RECORD_TTL_MS);
     // The plan, its counts (sent and failed at 0) and each player's row are
     // written BEFORE that player's mail: a verdict can land within seconds,
     // and memberMailStatus adds to the counts and the row it finds.
     await ref.update({
       status: 'queued', processedAt: now, expireAt,
-      counts: { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0 },
+      counts: mails || req.postId
+        ? { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0, ...(req.postId ? {} : { hub: chosen.length }) }
+        : { send: 0, noAddress: 0, shared: 0, sent: 0, failed: 0, hub: chosen.length },
+      ...(wantsMail && !mails ? { reason: pingLimitWords(now, ORG.timezone) } : {}),
     });
+    const called = (id: string, name: string) => greetingName(byId.get(id) ?? {}) || name;
+    if (!req.postId) {
+      for (const s of chosen) {
+        await createOnce(db.doc(`threads/${s.personnelId}/messages/${queueId}`), {
+          from: 'staff', text: broadcastText(req, called(s.personnelId, s.name), reach.callName), at: now,
+          byEmail: req.byEmail, byName: senderName.slice(0, 120) || 'The office', broadcastId: queueId,
+        });
+        if (!mails) await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'hub', updatedAt: now, expireAt });
+      }
+      if (!mails) return;
+    }
     for (const s of plan.skipped) {
       await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'no-address', updatedAt: now, expireAt });
     }
@@ -193,13 +235,12 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
       await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'shared', with: s.with, updatedAt: now, expireAt });
     }
     for (const s of plan.send) {
-      const mail = buildBroadcastMail({
-        req, queueId, personnelId: s.personnelId, to: s.to, now, senderName, callName: reach.callName,
-        recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
-      });
+      const to = { to: s.to, recipientName: called(s.personnelId, s.name), orgName: ORG.orgFullName, now };
+      const mail = req.postId
+        ? buildBroadcastMail({ ...to, req, queueId, personnelId: s.personnelId, senderName, callName: reach.callName })
+        : { ...buildNudgeMail({ ...to, url: hubLink(ORG.publicUrl) }), memberMail: { queueId, personnelId: s.personnelId } };
       await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
-      try { await db.doc(`mail/${queueId}_${s.personnelId}`).create(mail); }
-      catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
+      await createOnce(db.doc(`mail/${queueId}_${s.personnelId}`), mail);
     }
   } catch (err) {
     console.error('memberMailSend failed:', errCode(err));
@@ -286,34 +327,44 @@ export const officeMessageSent = firestore
     try {
       const db = getFirestore();
       const personnelId = ctx.params.personnelId as string;
-      const m = snap.data() as { from?: unknown; text?: unknown; contractId?: unknown };
+      const m = snap.data() as { from?: unknown; text?: unknown; contractId?: unknown; broadcastId?: unknown; email?: unknown };
       if (!isDocId(personnelId) || (m.from !== 'member' && m.from !== 'staff') || typeof m.text !== 'string') return;
       const now = Date.now();
       const person = (await db.doc(`personnel/${personnelId}`).get()).data() ?? {};
       const threadRef = db.doc(`threads/${personnelId}`);
+      const who = { personnelId, name: String(person.name ?? '').slice(0, 120) };
+      const last = { lastAt: now, lastFrom: m.from, lastText: preview(m.text) };
+      // A message to many (`broadcastId`, server only) is new to the player and
+      // no turn in the conversation: `broadcastAt` moves, and the last message
+      // stays, so it never hides a player's message the office has not read.
+      // A thread that holds nothing else moves both; the two being equal is how
+      // the office's inbox leaves it out (officeCore onlyBroadcasts).
+      if (m.broadcastId !== undefined) {
+        await db.runTransaction(async tx => {
+          const t = (await tx.get(threadRef)).data();
+          const only = !t || t.lastAt === t.broadcastAt;
+          tx.set(threadRef, { ...who, broadcastAt: now, ...(only ? last : {}), ...(t ? {} : { createdAt: now }) }, { merge: true });
+        });
+        return;
+      }
       const thread = (await threadRef.get()).data();
-      await threadRef.set({
-        personnelId, name: String(person.name ?? '').slice(0, 120),
-        lastAt: now, lastFrom: m.from, lastText: preview(m.text),
-        ...(thread ? {} : { createdAt: now }),
-      }, { merge: true });
+      await threadRef.set({ ...who, ...last, ...(thread ? {} : { createdAt: now }) }, { merge: true });
+      // The writer did not tick the box: nobody is emailed (#email-opt-in).
+      if (!asksEmail(m)) return;
       if (m.from === 'member') {
         await alertOffice(db, personnelId, `office_${personnelId}_${snap.id}`, person, 'message', now);
         return;
       }
       // Mark sent's line about a contract: the contract's own email tells them (memberContractMail).
       if (m.contractId !== undefined) return;
-      if (!nudgeDue(thread?.nudgedAt, now)) return;
 
-      // Nudge only a player who can actually open the Hub: a member entry with a password set.
+      // Ping only a player who can actually open the Hub: a member entry with a password set.
       const entries = await db.collection('directors').where('personnelId', '==', personnelId).limit(5).get();
       if (!signsInMember(entries.docs.map(d => d.data()))) return;
       const to = String((await db.doc(`personnelContacts/${personnelId}`).get()).get('email') ?? '').trim();
       if (!EMAIL_RE.test(to) || !(await takeCap(db, 1))) return;
       const mail = buildNudgeMail({ to, recipientName: greetingName(person) || 'there', orgName: ORG.orgFullName, url: hubLink(ORG.publicUrl), now });
-      try { await db.doc(`mail/nudge_${personnelId}_${snap.id}`).create(mail); }
-      catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
-      await threadRef.update({ nudgedAt: now });
+      await createOnce(db.doc(`mail/nudge_${personnelId}_${snap.id}`), mail);
     } catch (err) {
       console.error('officeMessageSent failed:', errCode(err));
     }
@@ -328,6 +379,7 @@ export const memberRequestFiled = firestore
       // The rules bind personnelId to the player's own entry; the name comes from the roster, never the request.
       const personnelId = snap.get('personnelId');
       if (!isDocId(requestId) || !isDocId(personnelId)) return;
+      if (!asksEmail(snap.data())) return; // the player did not tick the box (#email-opt-in)
       const person = (await db.doc(`personnel/${personnelId}`).get()).data() ?? {};
       await alertOffice(db, personnelId, `office_request_${requestId}`, person, 'request', Date.now());
     } catch (err) {

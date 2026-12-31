@@ -1339,7 +1339,7 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
 {
   const coach = readFileSync(new URL('./InstallCoach.tsx', import.meta.url), 'utf8');
   const at = (s: string) => coach.indexOf(s);
-  check(/You do not need to install anything\./.test(coach) && at('Add Bookmark') > 0 && at('email with a link to the Hub') > 0
+  check(/You do not need to install anything\./.test(coach) && at('Add Bookmark') > 0 && at('most of them are not sent by email') > 0
     && at('Add Bookmark') < at('Optional: an icon on your Home Screen') && at('Optional: an icon on your Home Screen') < at('Add to Home Screen')
     && /three lines<\/strong> at its left end/.test(coach) && /three dots \(•••\)<\/strong> at its right end/.test(coach)
     && /square with an arrow pointing up/.test(coach) && /Install and create shortcut/.test(coach) && /iOS 16\.4 or later/.test(coach)
