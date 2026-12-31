@@ -3226,7 +3226,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Nor while a finger is on the page strip, whatever else lifts.
   // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
-  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound') || panel.current?.querySelector('.dir-part-reader-scrub-peek')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound') || panel.current?.querySelector('.dir-part-reader-scrub-peek')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
@@ -3378,6 +3378,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {pageSaid}<span className="dir-part-reader-of"> / {pCount}</span>
     </button>
   );
+  /** Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
+   *  with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */
+  const tools = (
+    <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
+      <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
+      <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
+      <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
+    </span>
+  );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
   const nowLine = onPart ? partName || 'This part' : 'Tacet: nothing to play here';
   /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
@@ -3435,7 +3444,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-stay={!rs.autoHide || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
@@ -3747,6 +3756,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {!concert && !draw && rs.nextTitle && pages > 0 && lastOn >= pages && nextRow && <p className="dir-part-reader-hint" role="status">Next: {nextRow.title}</p>}
       {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{TACET_NOTE}</p>}
+      {/* The page number and the tools float over the page, as Newzik's (#reader-pills): each from a holder with no height of its
+          own, one under the top bar and one over the strip, so they take no room from the page and nothing is measured. */}
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}</div>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
@@ -3826,6 +3838,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>
       {/* The gap between the bars: the page lies under them, across the whole reader, and this says what they leave of it (#reader-still). */}
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{tools}</div>}
+      {/* The bars away, a turn shows its number for a moment (readerMotion.css): a new one each turn, seen only then. */}
+      <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
@@ -4157,8 +4172,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
           </span>
         ) : (<>
-          {/* Reading, Newzik's foot (#reader-newzik): at the left the piece before and after and the setlist; the page
-              number at the right. Help is in "…". Icons only; each says its name in its label and tooltip. */}
+          {/* Reading, Newzik's foot (#reader-newzik): the piece before and after, the setlist and the
+              recordings. The page number and the tools float over the page (#reader-pills). Icons only; each says its name in its label and tooltip. */}
           <span className="dir-part-reader-footleft">
             <button type="button" className="dir-part-reader-icon" disabled={!prevRow?.go} onClick={() => go(prevRow)} aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ChevronLeft size={22} aria-hidden /></button>
             {setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)} aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist"><ListMusic size={22} aria-hidden /></button>}
@@ -4170,14 +4185,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {marks && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
             onClick={() => openSounds(soundCard ? '' : 'list')}><Music size={22} aria-hidden /></button>}
           {soundsUsed && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
-          {/* Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
-              with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */}
-          <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
-            <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
-            <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
-          </span>
-          {pill}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
         </>)}

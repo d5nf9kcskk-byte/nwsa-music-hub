@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The page number and the tools float over the page (#reader-pills). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-pills',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'The page number and the metronome have moved',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'In your music, the page number is at the top right of the page. Tap it to go to a page. When the buttons are hidden, it shows for a moment each time you turn.',
+      'The tuner and the metronome are at the bottom right, just above the small pictures of the pages.',
+    ],
+  }] : []),
   // The reader's piano (#reader-piano). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-piano',

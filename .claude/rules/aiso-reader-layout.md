@@ -26,7 +26,13 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   Only one of the two first-time notes shows at a time: how to turn, then that the pen is there.
 - **Help is in the "…" menu**, not in the foot: the foot has no room for it on a phone. It stays (the bars wait) until
   Got it, a turned page or a tap on the middle.
-- **The tuner is in the foot at every width.** It costs a phone no row, since Help left.
+- **The page number and the tools float over the page** (#reader-pills): `.dir-part-reader-float`, one holder under the top bar
+  and one over the strip, each `height: 0`, so nothing is measured and the page keeps its room. Their one exception is `data-stay`
+  (Auto-dismiss off): there the tools take a row, or they lie on the last stave for good. They are the reader's own children,
+  so they fade with the bars; name them wherever the bars are named. The tuner and the metronome's cards stand on the tools'
+  pill (`--rd-strip-h`), and at 500px of height or less on the foot, over it, with no tip. The number a turn shows with the bars
+  away is `.dir-part-reader-flash`: a new element each turn (`key`), moved by `readerMotion.css` alone, no timer, no touch.
+- **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
 - **Every page number a person reads is the piece's own**: the page number, a new bookmark's name, a bookmark's row (with
