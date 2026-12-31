@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Jumps on the music (#reader-jumps). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-jumps',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Jumps for repeats, D.S. and coda',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'With your music open, tap the three dots, then Interactivity, then Jump.',
+      'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
+      'While you read, tap the spot and the music goes there. Only you see your jumps, and they do not show in performance mode.',
+    ],
+  }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-fast-pen',

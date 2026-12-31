@@ -950,7 +950,7 @@ check(/const samples = typeof native\.getCoalescedEvents === 'function' \? nativ
 check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);/.test(reader)
   && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,600}?const back = eraseUndo\(g\);\s*if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);\s*gesture\.current = null;\s*\};/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) \{ if \(was\.touch\) letGo\(was, e\.timeStamp\); else end\(\{ \.\.\.e, type: 'lostpointercapture', clientX: was\.now\[0\], clientY: was\.now\[1\], pointerId: was\.id, pointerType: 'pen' \}\); \}\s*if \(writes\) \{[\s\S]{0,110}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current, undefined, true, false\);/.test(reader)
-  && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
+  && /gesture\.current = null;[\s\S]{0,200}if \(pen && !spot\) return;[^\n]*\n\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts, and a Pencil\'s when the next one lands before its lift is heard; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
@@ -1547,10 +1547,20 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
     'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
-  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /word="Jump"/.test(menu) && /word="Export to PDF"/.test(menu)
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <Row word="Jump" go onClick=\{\(\) => \{ closeSheet\(\); setAuto\(false\); setLanding\(null\); setPlacing\(/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
+  // Jumps on the music (#reader-jumps).
+  check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing\) return;/.test(reader)
+    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !placing/.test(reader),
+    'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
+  // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
+  check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
+    'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
+  check(/here && prefs\.has\(here\.path\)\s*\? <Row word="Jump"/.test(reader), 'Jump waits for the saved list, or its tick would write over it');
+  check(/const SPOTS_IN_CONCERT = false;/.test(reader) && /\{marks && !draw && !placing && \(!concert \|\| SPOTS_IN_CONCERT\) && !__ORG_STANDALONE__ && \(\s*<MusicSpots /.test(reader), 'no spot in concert mode, while marking or in the standalone reader');
+  check(/swapSpots\(spotsOf\(path\), 'jump', jumps\)/.test(reader), 'the jumps are saved over the list as it is now, so the smart buttons stay');
   check(/\{!__ORG_STANDALONE__ && <Row Icon=\{Piano\} word="Piano" onClick=/.test(menu) && /<Row Icon=\{CircleHelp\} word="Help"/.test(menu) && /const ReaderPiano = lazy\(\(\) => __ORG_STANDALONE__ \?/.test(reader) && /\{piano && !concert && !draw && \(/.test(reader),
     'the piano and Help are in the menu; the standalone reader has no piano, and concert mode none');
   check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Pencil writes when it touches the page', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
@@ -2574,7 +2584,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 4000;')
-    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');

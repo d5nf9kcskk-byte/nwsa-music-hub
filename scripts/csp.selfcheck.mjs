@@ -194,6 +194,9 @@ if (readerShipped) {
   if (tools.length !== 2 || !tools.every(f => loads.includes(f) || (f.endsWith('.css') && code.includes(f)))) fail(`the reader's practice tools are not a file of their own that it loads when asked (found: ${tools.join(' ') || 'none'})`);
   const unkept = tools.filter(f => !precached.has(f));
   if (unkept.length) fail(`the service worker does not precache ${unkept.join(', ')}: the metronome and tuner would not open with no signal`);
+  // The Jump screen (#reader-jumps): the same, and for an orchestra's build.
+  const place = assetsNamed(/^PlaceMode-[\w-]+\.(js|css)$/);
+  if (playerPageShipped && (place.length !== 2 || place.some(f => !precached.has(f)))) fail(`the Jump screen is not a file of its own, with its stylesheet, kept for a hall with no signal (found: ${place.join(' ') || 'none'})`);
   // Recordings with a piece (#reader-recordings-list): the same, on an orchestra's build. The standalone reader has no button for them.
   const sounds = assetsNamed(/^(ReaderSounds|SignalsmithStretch)-[\w-]+\.m?js$/);
   if (playerPageShipped ? sounds.length !== 2 || sounds.some(f => !precached.has(f)) : sounds.length || code.includes('Recordings of this piece')) fail(`the recordings and what changes their pitch are not kept for a hall with no signal, or the standalone reader ships them (found: ${sounds.join(' ') || 'none'})`);

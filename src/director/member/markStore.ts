@@ -182,12 +182,12 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key])) : () => {};
 }
 
-/** Merge settings into that doc. A setting that did not save is not worth a word to the player. */
-export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>): void {
+/** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */
+export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>, failed: () => void = () => {}): void {
   const path = `markings/${ownerId}/parts`;
   const data = { path: partPath.slice(0, 500), prefs };
-  if (db) void setDoc(doc(db, path, key), data, { merge: true }).catch(() => {});
-  else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(() => {});
+  if (db) void setDoc(doc(db, path, key), data, { merge: true }).catch(failed);
+  else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(failed);
 }
 
 /** Save one change to the player's own layers on a part (#reader-own-layers): the one way the list is written, always a patch and always merged, so it never takes a layer off that another device added. */
