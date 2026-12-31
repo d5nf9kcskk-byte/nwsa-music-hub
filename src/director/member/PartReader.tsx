@@ -32,7 +32,7 @@ import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
-import { SHAPE_LIST, isShapeId, newShape, scaled, type ShapeId } from './shapes';
+import { SHAPE_LIST, isShapeId, newShape, placedAt, scaled, type ShapeId } from './shapes';
 import { ShapeIcon } from './ShapesCard';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
@@ -798,7 +798,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [selPanel, setSelPanel] = useState<'color' | 'fade' | null>(null);
   const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string; sx: number; sy: number; moved: boolean } | null>(null);
   /** A held line's end being dragged (#reader-line-ends), and where it is now, for its handle. */
-  const ending = useRef<{ id: number; end: 0 | 1; key: string; x: number; y: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const ending = useRef<{ id: number; touch: boolean; end: 0 | 1; key: string; x: number; y: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const [endAt, setEndAt] = useState<{ end: 0 | 1; x: number; y: number } | null>(null);
   /** Something has been copied: Paste is offered (the copy itself is `clip`, in memory). */
   const [hasClip, setHasClip] = useState(() => clip !== null);
@@ -2221,7 +2221,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], 0, styles.pen.w, styles.pen.a);
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       // The end being placed, larger, once there is a shape: a touch that is no drag never flashes the glass.
-      const centre = sh && g.at && !concert ? toScreen(g.on, g.xy[2], g.xy[3]) : null;
+      const centre = sh && g.at && !concert ? toScreen(g.on, ...placedAt(g.shape, decodePts(sh.pts), g.xy[2], g.xy[3])) : null;
       if (centre) showLoupe(centre); else noLoupe();
       return;
     }
@@ -2668,7 +2668,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!pt || x === undefined || y === undefined) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     // The end keeps its distance from where it was taken hold of (the stamp's rule), so a drag never jumps it to the finger.
-    ending.current = { id: e.pointerId, end, key: heldKeyOf(p), x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
+    ending.current = { id: e.pointerId, touch: e.pointerType === 'touch', end, key: heldKeyOf(p), x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
   };
   const endMove = (e: ReactPointerEvent, p: Picked) => {
     const r = ending.current, pt = onPage(e, p.on);
@@ -2688,6 +2688,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (cv) inRegion(cv, p.on, ctx => heldMark(ctx, h.s, lineEnd(h.s, r.end, x, y), pt.pxPerPt, p.on.ink));
     const centre = e.pointerType !== 'mouse' ? toScreen(p.on, x, y) : null;
     if (centre) showLoupe(centre);
+  };
+  /** A finger's drag of an end is let go, the line as it was: the Pencil or another finger came down. */
+  const dropEnd = () => {
+    ending.current = null;
+    liftedMany.current = new Set();
+    wiped(liveRef.current);
+    noLoupe();
+    setEndAt(null);
+    paintInk();
   };
   const endUp = (e: ReactPointerEvent, p: Picked) => {
     const r = ending.current;
@@ -2914,6 +2923,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (barDrag.current) return;
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
+    if (ending.current?.touch) dropEnd();
     const was = gesture.current;
     const touch = e.pointerType === 'touch';
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */

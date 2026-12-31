@@ -126,6 +126,13 @@ const lineEnds = async () => {
   await m('mousePressed', g.on(0.2, 0.7)); await m('mouseMoved', g.on(0.4, 0.72)); await m('mouseMoved', g.on(0.5, 0.75)); await sleep(60);
   seen = await g.ev(GLASS(to)); await m('mouseReleased', g.on(0.5, 0.75)); await sleep(120);
   check(seen === null && (await g.marks()).length === 2, 'a mouse draws a shape with no magnifier');
+  // The Pencil comes down while a finger drags the end: the drag is let go, the magnifier with it, and the line is as it was.
+  await g.tap('Select'); await g.touch('touchStart', [[(a[0] + to[0]) / 2, (a[1] + to[1]) / 2]]); await g.touch('touchEnd', []);
+  await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
+  const was = JSON.stringify(await g.marks()), away = g.on(0.5, 0.85);
+  let first = null;
+  await g.finger(to, b, async () => { await sleep(60); first = await g.ev(GLASS(b)); await g.pen(away, [away[0] + 3, away[1] + 3]); seen = await g.ev(GLASS(b)); });
+  check(first !== null && seen === null && JSON.stringify(await g.marks()) === was, `a Pencil coming down ends a finger's drag of a line's end: no magnifier, the line as it was`);
   await g.done();
 };
 
