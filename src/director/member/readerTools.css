@@ -53,6 +53,7 @@
 .dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 13); min-width: 0; max-width: 100%; margin-left: auto; }
 .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; text-overflow: ellipsis; }
 .dir-reader-line > select { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
+@media (forced-colors: active) { .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: auto; appearance: auto; } }
 .dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }
 .dir-reader-line input[type="range"] { flex: 1; min-width: 120px; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-line input[type="checkbox"] { width: 24px; height: 24px; }
@@ -93,6 +94,7 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 .dir-reader-seg > label > span { position: relative; pointer-events: none; }
 .dir-reader-seg > label > input:checked + span { color: var(--rd-on-ink); }
 .dir-reader-seg > label > input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+@media (max-width: 340px) { .dir-reader-seg > label { font-size: min(1em, 5vw); } }
 /* The tuner: the note and the pitch, a ruler two cents a tick, green in tune and red not (the words say it too). */
 .dir-reader-note { display: grid; justify-items: center; }
 .dir-reader-tuner .dir-reader-note > .dir-reader-tool-big { font-size: 72px; }
@@ -113,6 +115,8 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 /* The notes past either end fade: a note half out of sight is one to scroll to, not one cut off. */
 .dir-reader-wheel { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
 .dir-reader-wheel::before, .dir-reader-wheel::after { content: ''; flex: 0 0 calc(50% - 32px); height: 1px; }
+/* The fade would also hide the keyboard's outline, which sits outside the box. */
+.dir-reader-wheel:focus-visible { -webkit-mask-image: none; mask-image: none; }
 .dir-reader-wheel > button { flex: 0 0 64px; height: 64px; padding: 0; border: 3px solid transparent; border-radius: 50%; scroll-snap-align: center; background: none; color: var(--dir-text-muted); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; transition: border-color 150ms, font-size 150ms; }
 .dir-reader-wheel > button[data-on] { border-color: #34c759; color: var(--rd-ink); font-size: 30px; font-weight: 800; }
 .dir-reader-octave { min-width: 2ch; font-size: 28px; font-weight: 800; text-align: center; }
