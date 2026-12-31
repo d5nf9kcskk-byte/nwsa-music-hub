@@ -50,6 +50,17 @@ row in the piece's recordings (#reader-recordings).
   covers it. While the bars are away (`data-bars="off"`) it stays where it
   was: a large one that moved would move the page (#reader-still). At the
   sides it uses `--rd-l` and `--rd-r` (#reader-notch).
+- **It never covers what is open** (`lay()` measures, `standsAt()` decides):
+  menus, cards, the marking tools and their trays, the row over them, the
+  piano. It takes a free corner, or with none it is out of sight and paused.
+  A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
+  shorter than `CARD_LEAST`. A new thing that opens over the page is one
+  of those class names, or it is added to `lay()`.
+- **A large window's room (`onRoom`) changes only when its own size does**: not
+  for a sheet, a card, or marking, or the page jumps (#reader-still). It has no
+  large size beside a score, and the metronome's green frame starts under it.
+- **The keys go somewhere** after Close and "Bring the video back": never left
+  on the page's body, where a pedal does nothing.
 - **Asked once before anything reaches YouTube**, for each person on a device
   (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
   page's are Grant's to approve, and change together with what the code does.

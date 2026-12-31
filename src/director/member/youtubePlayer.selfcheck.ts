@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
-import { LOAD_MS, TUBE, landing, steer, type TubeView } from './youtubePlayer.ts';
+import { CARD_LEAST, LOAD_MS, TUBE, cardRoom, clearAtTop, landing, standsAt, steer, type Corner, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
 const page = { w: 834, h: 1194 }, size = { w: 400, h: 270 }, still = { x: 0, y: 0 };
@@ -19,6 +19,21 @@ assert.deepEqual(at(434 + 119, 80), { corner: 'tr', away: '' });
 assert.deepEqual(at(-121, 900, { x: 3000, y: 0 }), { corner: 'bl', away: 'left' });
 // A phone is hardly wider than the window: a small push must not put it away.
 assert.equal(landing({ x: 60, y: 300, w: 351, h: 246 }, still, { w: 375, h: 812 }).away, '');
+
+// ── Clear of what is open ──
+const stand = (w: number, h: number) => (c: Corner) => ({ x: c[1] === 'l' ? 12 : w - 412, y: c[0] === 't' ? 80 : h - 400, w: 400, h: 270 });
+const pad = stand(834, 1194);
+assert.equal(standsAt('br', pad, []), 'br', 'nothing open: it stays where it was put');
+assert.equal(standsAt('br', pad, [{ x: 400, y: 600, w: 420, h: 480, gives: true }]), 'tr', 'over a tool\'s card, it goes to the other end of the page');
+assert.equal(standsAt('tr', pad, [{ x: 430, y: 80, w: 392, h: 1000 }]), 'tl', 'a menu down the whole side: the other side');
+assert.equal(standsAt('tr', pad, [{ x: 0, y: 80, w: 834, h: 1000 }]), '', 'no corner is free: it steps aside');
+const phone = (c: Corner) => ({ x: 12, y: c[0] === 't' ? 110 : 420, w: 366, h: 250 });
+const card = { x: 8, y: 200, w: 374, h: 440, gives: true };
+assert.equal(standsAt('tr', phone, [card]), 'tr', 'a tool\'s card is made shorter under it');
+assert.equal(cardRoom(phone('tr'), card), 640 - 360 - 8);
+assert.equal(cardRoom(phone('tr'), { ...card, y: 368, h: 272 }), 640 - 360 - 8, 'and made shorter, it asks for no other height: the two must not chase each other');
+assert.equal(standsAt('tr', phone, [{ ...card, h: 360 + CARD_LEAST - 200 }]), '', 'but not to nothing');
+assert.ok(!clearAtTop({ x: 0, y: 0, w: 834, h: 500 }, [{ x: 0, y: 0, w: 834, h: 100 }]) && clearAtTop({ x: 0, y: 0, w: 834, h: 500 }, [{ x: 0, y: 500, w: 834, h: 100 }]));
 
 // ── The player ──
 mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
