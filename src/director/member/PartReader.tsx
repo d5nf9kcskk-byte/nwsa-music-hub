@@ -4106,7 +4106,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
         </>)}</div>
       ) : (
-      <div ref={measureFoot} className="dir-part-reader-foot">
+      <div className="dir-part-reader-foot" ref={measureFoot}>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
