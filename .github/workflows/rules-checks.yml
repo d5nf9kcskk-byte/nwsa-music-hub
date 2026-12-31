@@ -80,6 +80,9 @@ on:
       - 'src/director/member/layers.ts'
       - 'scripts/reader-addon.emulator-check.mjs'
       - 'scripts/turns.emulator-check.mjs'
+      - 'scripts/youtube-search.emulator-check.mjs'
+      - 'functions/src/youtubeSearch.ts'
+      - 'src/shared/youtube.ts'
       - 'src/director/member/turns.ts'
       - 'config/orgs/**'
       - 'functions/src/memberMail*.ts'
@@ -359,6 +362,18 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore
           --project demo-turns
           "node scripts/turns.emulator-check.mjs"
+
+      # YouTube search for the reader (#reader-youtube): the server's own code
+      # against a stand-in for Google. One answer serves everyone for a day,
+      # the limits hold when searches come at once, every refusal is in words,
+      # and no browser reads what is kept.
+      - name: Prove the YouTube search and its limits
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-youtube
+          "node scripts/youtube-search.emulator-check.mjs"
+
       # Audio with a piece (#reader-longtail): the same proof for the one
       # audio file a piece may carry, and for recordings with any piece
       # (#reader-recordings). Only its owner reaches it; it goes in

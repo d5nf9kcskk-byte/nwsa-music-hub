@@ -34,7 +34,8 @@
  *      in order). Emulators ignore the list.
  *  10  Firestore TTL on `expireAt` for `mail` (30 days), `memberMailQueue`
  *      and its `to` rows (90 days), the day's mail count `memberMailCaps`
- *      (3 days), and the two-hour stamps `officeAlerts` and `contractMail`
+ *      (3 days), a YouTube search's answer `youtubeSearches` (1 day) and its
+ *      day's counts `youtubeUse` (2 days), and the two-hour stamps `officeAlerts` and `contractMail`
  *      (a day). The functions write those dates as
  *      Timestamps; TTL deletes nothing that has no date. TTL on the group
  *      `to` reaches EVERY subcollection named `to`; the only one in this
@@ -92,7 +93,7 @@ import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '../src/shared/password
 
 export const PROJECT = 'aisymphony-hub';
 export const SETTABLE = [1, 2, 3, 5, 10, 11];
-export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to', 'memberMailCaps', 'officeAlerts', 'contractMail'];
+export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to', 'memberMailCaps', 'officeAlerts', 'contractMail', 'youtubeSearches', 'youtubeUse'];
 export const EXPORTS_AGE_DAYS = 1461; // 4 years, one leap day included
 export const APP_CHECK_DAYS = 7;
 const CLOUD = 'https://www.googleapis.com/auth/cloud-platform';
@@ -413,6 +414,9 @@ if (process.argv.includes('--selfcheck')) {
     && /tx\.set\(ref, \{ count: next, expireAt: expireIn\(/.test(msgs) && /tx\.set\(a\.stampRef, \{ at: a\.now, expireAt: expireIn\(/.test(msgs)
     && msgs.includes('stampRef: db.doc(`officeAlerts/${personnelId}`)') && msgs.includes('stampRef: db.doc(`contractMail/${contractId}`)')
     && /tx\.set\(capRef, \{ count: next, expireAt: new Date\(/.test(store), '10: TTL covers the day\'s mail count and the office and contract email stamps, which carry expireAt as a date');
+  const tube = readFileSync(new URL('../functions/src/youtubeSearch.ts', import.meta.url), 'utf8');
+  check(['youtubeSearches', 'youtubeUse'].every(g => TTL_GROUPS.includes(g) && tube.includes(g)) && (tube.match(/expireAt: new Date\(now \+ (2 \* )?DAY_MS\)/g) ?? []).length === 3,
+    '10: TTL covers the YouTube answers and the day\'s counts, which carry expireAt as a date');
   check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /collection\('to'\)\.doc\([^)]*\)\.set\(\{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
 
   // The workflow: main only, AISO's key only, the input never in a shell line.

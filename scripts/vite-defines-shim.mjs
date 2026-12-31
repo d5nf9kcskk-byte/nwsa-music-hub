@@ -51,3 +51,4 @@ globalThis.__ORG_PERSONNEL__ = globalThis.__ORG_CONFIG__.features.personnel;
 globalThis.__ORG_SERVER_FUNCTIONS__ = globalThis.__ORG_CONFIG__.features.googleConfirm;
 globalThis.__ORG_READER__ = globalThis.__ORG_CONFIG__.features.reader ?? 'off';
 globalThis.__ORG_STANDALONE__ = globalThis.__ORG_CONFIG__.features.standalone === true;
+globalThis.__ORG_YOUTUBE__ = globalThis.__ORG_CONFIG__.features.youtube === true;

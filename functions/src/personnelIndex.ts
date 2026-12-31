@@ -22,6 +22,10 @@
  *   memberLibrary   a member's own PDFs (#reader-library, memberLibrary.ts):
  *                   the quota, the check of what was uploaded, delete, and
  *                   a piece sent to a colleague.
+ *   youtubeSearch   YouTube search for the reader (#reader-youtube,
+ *                   youtubeSearch.ts), with the one Google key. Only where
+ *                   the org's features.youtube is on: it needs the secret
+ *                   YOUTUBE_API_KEY, without which the whole deploy fails.
  *   memberContractAccept  a player accepts their own Sent contract
  *                   (memberContractAccept.ts, #contract-accept).
  *   replacePart     an Owner or Admin replaces a posted part's PDF and its
@@ -90,6 +94,7 @@ import {
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
 import { officeCalls } from './officeCalls.ts';
+import { youtube } from './youtubeSearch.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
@@ -665,6 +670,38 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });
+
+/**
+ * YouTube search for the reader (#reader-youtube, youtubeSearch.ts). POST
+ * { op: 'search', words } or { op: 'video', video } with the Bearer token of
+ * an active player or staff. Answers { ok: true, videos } or { ok: false,
+ * message }.
+ *
+ * Exported only where the org's `features.youtube` is on: a secret that does
+ * not exist fails the deploy of EVERY function, so YOUTUBE_API_KEY is made in
+ * Secret Manager BEFORE this is first deployed. Off, this is undefined, which
+ * the functions loader skips.
+ */
+export const youtubeSearch = (ORG.features as { youtube?: boolean }).youtube === true
+  ? runWith({ maxInstances: MAX_INSTANCES, secrets: ['YOUTUBE_API_KEY'] }).https.onRequest(async (req, res) => {
+    if (cors(req, res, 'Content-Type, Authorization')) return;
+    const refuse = (status: number, message: string, code?: string) => { res.status(status).json({ ok: false, message, ...(code ? { code } : {}) }); };
+    if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+    const idToken = bearer(req);
+    if (!idToken) { refuse(401, SIGNED_OUT); return; }
+    try {
+      const caller = await libraryCaller(idToken);
+      if (caller === 'ended') { refuse(403, PLAYER_ENDED, ROSTER_ENDED); return; }
+      if (!caller) { refuse(401, SIGNED_OUT); return; }
+      const answer = await youtube(getFirestore(), caller.owner, (req.body ?? {}) as Record<string, unknown>, { key: (process.env.YOUTUBE_API_KEY ?? '').trim(), now: Date.now(), fetch });
+      if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+      res.status(200).json({ ok: true, videos: answer.videos });
+    } catch (err) {
+      console.error('youtubeSearch failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+      refuse(500, 'That did not work on our side. Try again in a moment.');
+    }
+  })
+  : undefined;
 
 /**
  * Staff replace a posted part (#part-replace). POST the PDF's bytes
