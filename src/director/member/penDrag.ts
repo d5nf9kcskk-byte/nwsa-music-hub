@@ -64,6 +64,8 @@ export function dragPens(row: HTMLElement, o: { last: (from: number) => number; 
   };
   const up = (e: PointerEvent) => {
     if (press?.id !== e.pointerId) return;
+    // Safari says the pointer is lost as the button takes it over from the picture inside it, where the finger landed.
+    if (e.type === 'lostpointercapture' && press.el.hasPointerCapture(e.pointerId)) return;
     o.ignore(e);
     const { from, x, x0 } = press, h = held;
     letGo();
