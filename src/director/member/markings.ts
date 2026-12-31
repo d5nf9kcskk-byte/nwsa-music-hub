@@ -1174,7 +1174,8 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
   ctx.lineWidth = w;
   ctx.strokeStyle = ctx.fillStyle = paint;
   ctx.beginPath();
-  if (xy.length <= 2) { // a dot
+  // A dot, however often the pen said it was there (it presses harder and lighter): Safari draws nothing for a line of no length (#reader-fast-pen).
+  if (xy.every((v, i) => v === xy[i % 2])) {
     ctx.arc(xy[0], xy[1], w / 2, 0, Math.PI * 2);
     ctx.fill();
     return;

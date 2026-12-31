@@ -86,7 +86,8 @@ export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void,
 
 /** Writes the Hub has not settled yet, by collection and page doc, and who is told of a new one. */
 const unheard = new Map<string, Map<string, Unheard>>();
-const markSubs = new Map<string, Set<(own: boolean) => void>>();
+const markSubs = new Map<string, Set<(own: boolean, kept?: { id: string; patch: StrokePatch }) => void>>();
+const sameMark = (a: unknown, b: unknown) => { const x = (a ?? {}) as Record<string, unknown>, y = (b ?? {}) as Record<string, unknown>; return Object.keys({ ...x, ...y }).every(k => x[k] === y[k]); };
 const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
   const docs = unheard.get(path) ?? new Map<string, Unheard>();
   if (w) unheard.set(path, docs.set(id, w));
@@ -97,11 +98,14 @@ const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
  *  listener to. `onError`: they could not be read (signed out, or no longer on the roster). */
 export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean) => void, onError: () => void): () => void {
   const path = pagesPath(ownerId, key);
-  let heard: PartMarks | null = null;
-  const tell = (own: boolean) => {
+  let heard: PartMarks | null = null, told: PartMarks | null = null;
+  const tell = (own: boolean, kept?: { id: string; patch: StrokePatch }) => {
     if (!heard) return;
     const pages: PartMarks = new Map(heard);
     for (const [id, w] of unheard.get(path) ?? []) pages.set(id, { sha256: w.sha256, ...heard.get(id), strokes: applyPatch(heard.get(id)?.strokes, w.strokes) });
+    // A write that is kept nearly always leaves the page as it was, and a repaint would come under the next line.
+    if (kept && told && Object.keys(kept.patch).every(k => sameMark(told?.get(kept.id)?.strokes?.[k], pages.get(kept.id)?.strokes?.[k]))) return;
+    told = pages;
     onChange(pages, own);
   };
   const subs = markSubs.get(path) ?? new Set();
@@ -203,10 +207,10 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
     const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
     tell(true);
-    // Kept: the listener has had it since this device's own store took it. It says nothing more, so once all is settled the page is
-    // told again: another device may have changed the same mark meanwhile. Refused: it comes off the page.
+    // Kept: the listener has had it since this device's own store took it. It says nothing more, so the page is looked at
+    // again: another device may have changed the same mark meanwhile. Refused: it comes off the page.
     // ponytail: with no signal, a second tab's change to a mark this tab has just changed too shows here only once both are kept.
-    return sent.then(() => { settled(); if (!unheard.get(path)?.has(id)) tell(false); }, e => { settled(); tell(false); throw e; });
+    return sent.then(() => { settled(); markSubs.get(path)?.forEach(f => f(false, { id, patch: mine })); }, e => { settled(); tell(false); throw e; });
   }
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
   const all = fxRead();

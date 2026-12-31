@@ -535,6 +535,9 @@ shows this tab's change until the signal is back.
 
 - A Pencil landing before the last lift was heard threw the held line away. It
   is kept now, with its own Undo. A finger's is still dropped.
+- A dot (a tap) could be kept and never drawn in Safari: the page heard the pen
+  at one spot more than once, which made a line of no length. It is a dot now,
+  and dots kept before show too.
 - Of a flick the page may hear only where it began and ended: it was kept as a
   dot. Where the pen lifts is now part of the line.
 - A palm on the marking bar's grip stopped the Pencil. The palm gives way.

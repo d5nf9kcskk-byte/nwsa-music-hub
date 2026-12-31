@@ -36,7 +36,7 @@ const KIT = `
   const pen = (type, x, y, id) => fire(paper(), type, x, y, id), touch = (type, x, y, id, first = true) => fire(paper(), type, x, y, id, { pointerType: 'touch', isPrimary: first });
   const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).sort((a, b) => a.t - b.t);
   const points = s => s.pts.length / 6;
-  const box = () => { const r = paper().getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return { l: r.left + 60, w: r.width - 120, t: Math.max(r.top, 0) + 90, h: t.top - Math.max(r.top, 0) - 120 }; };
+  const box = () => { const r = paper().getBoundingClientRect(), foot = document.querySelector('.dir-part-reader-tools')?.getBoundingClientRect().top ?? innerHeight - 200; return { l: r.left + 60, w: r.width - 120, t: Math.max(r.top, 0) + 90, h: foot - Math.max(r.top, 0) - 120 }; };
   const spot = i => { const b = box(); return [b.l + ((i % 8) + 0.5) * b.w / 8, b.t + ((i >> 3) + 0.5) * b.h / 8]; };
   const dash = (i, id) => { const [x, y] = spot(i); pen('pointerdown', x - 10, y, id); for (let k = 1; k <= 8; k++) pen('pointermove', x - 10 + k * 2, y, id); pen('pointerup', x + 6, y, id); };`;
 

@@ -45,8 +45,10 @@ const start = (key: string, has: Doc = {}) => {
   const s = start('fast'), ids = Array.from({ length: 10 }, (_, i) => `s${i}`);
   ids.forEach((id, i) => { void s.put({ [id]: pen(i + 1) }); check(same(s.last().ids, ids.slice(0, i + 1)) && s.last().own, `mark ${i + 1} is known the moment it is written`); });
   for (let i = 0; i < 10; i++) { s.answer(); check(same(s.last().ids, ids) && !s.last().own, `the store's answer ${i + 1} of 10 takes no newer mark off the page`); }
+  const told = s.seen.length;
   for (const w of s.settle) w.ok();
   await new Promise(r => setTimeout(r));
+  check(s.seen.length === told, 'a mark that is kept draws nothing again');
   s.docs.set('1', { strokes: {} }); s.tell();
   check(same(s.last().ids, []), 'once the Hub has kept the marks the listener is believed again: what another device takes away goes');
 }

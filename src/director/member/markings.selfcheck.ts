@@ -258,6 +258,9 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   calls.length = 0;
   drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
+  calls.length = 0;
+  drawStroke(ctx, { tool: 'pen', color: 'k', w: 2 }, [3, 3, 3, 3, 3, 3]);
+  check(calls.join() === 'beginPath(0),arc(5),fill(0)', 'a tap heard at one spot more than once is a dot too: Safari draws no line of no length');
 }
 
 // ── Stamps (#reader-stamps, #reader-stamp-tray): each one entry in the page's strokes, merged as a stroke is ──
