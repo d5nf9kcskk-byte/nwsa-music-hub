@@ -581,12 +581,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       const book = await PDFDocument.create();
       // Which part each page of the book is, so marks made here and in the
       // single part are the same marks. A TACET page is one page of no part.
-      const inBook: { path?: string; sha256?: string; pages: number; part?: string; piece?: string }[] = [];
+      const inBook: { path?: string; sha256?: string; pages: number; part?: string; piece?: string; composer?: string }[] = [];
       // The page each entry starts on, counted from 1.
       const starts: number[] = [];
       for (const entry of parts) {
         starts.push(book.getPageCount() + 1);
-        if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1, piece: entry.pieceTitle }); continue; }
+        if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1, composer: entry.composer, piece: entry.pieceTitle }); continue; }
         const { part, pieceTitle } = entry;
         if (blockedParts.has(part.path)) throw new PartRefused(`${pieceTitle}, ${part.label}: ${HIRE_BLOCKED}`);
         const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
@@ -604,14 +604,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
         }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
-        if (READS) inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount(), part: partWords(pieceTitle, part.label), piece: pieceTitle });
+        if (READS) inBook.push({ composer: pieces.find(p => p.id === entry.pieceId)?.composer, path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount(), part: partWords(pieceTitle, part.label), piece: pieceTitle });
       }
       refreshSaved();
       const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
-      const call = events.find(e => e.id === c.id), program = call ? concertPieces(pieces, call) : [];
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
-      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook).map(b => ({ ...b, composer: program.find(p => p.title === b.title)?.composer })),
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook),
         place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });

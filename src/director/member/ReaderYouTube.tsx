@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
 import { MAX_RECORDING_NAME, cleanRecordingName } from '../../shared/libraryAudio';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { MAX_SEARCH_WORDS, agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
+import { agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
 import { ORG } from '../../org';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -56,7 +56,7 @@ const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) ==
 const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
 /** The pills over the page strip take this much, and count from this height of the reader on. */
 const PILLS = 56, TALL = 900;
-/** From this width on the window and the list of recordings stand side by side. */
+/** From this width on, between a phone's notches, the window and the list of recordings stand side by side. */
 const WIDE = 840;
 /** A phone held sideways (readerYouTube.css has the same number). */
 const LOW = 480;
@@ -184,7 +184,7 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
         <button type="button" onClick={onClose} aria-label="Close"><X size={22} aria-hidden="true" /></button>
       </header>
       <form onSubmit={go} role="search">
-        <input type="search" enterKeyHint="search" value={text} maxLength={link === null ? MAX_SEARCH_WORDS : 500} aria-label="Search YouTube, or paste a link" placeholder="Search, or paste a link"
+        <input type="search" enterKeyHint="search" value={text} maxLength={500} aria-label="Search YouTube, or paste a link" placeholder="Search, or paste a link"
           onChange={e => setText(e.target.value)} />
         <button type="submit" data-main="" disabled={!searchWords(text) || now.busy}>{link === null ? 'Search' : 'Open link'}</button>
       </form>
@@ -268,11 +268,16 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
   const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) go(); };
+  // The player bar keeps an old `play`: it asks for today's list, not the one that was open then.
+  const narrowNow = useRef(onNarrow);
+  useEffect(() => { narrowNow.current = onNarrow; });
   /** On a phone the list of recordings leaves the window no place, so it would neither show nor play. In the same tap, or YouTube may not start. */
   const clearTheWay = () => {
     const reader = layer.current?.parentElement;
-    if (!onNarrow || !reader || reader.clientWidth >= WIDE || reader.clientHeight >= TALL) return;
-    flushSync(onNarrow);
+    if (!narrowNow.current || !reader || reader.clientHeight >= TALL) return;
+    // The foot's borders are the notches (#reader-notch): what is inside them is what there is.
+    if ((reader.querySelector(':scope > .dir-part-reader-foot') ?? reader).clientWidth >= WIDE) return;
+    flushSync(narrowNow.current);
     flushSync(() => layNow.current());
   };
   const play = () => { clearTheWay(); if (hidden.current) { goOn.current = true; back(); } else go(); };
@@ -582,7 +587,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       {away && !out && (
         <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={e => {
           // A key pressed it: the keys go on to the window. A finger's go to the reader, or a pedal would press what it touched.
-          rest(corner, ''); back(); if (e.detail) toReader(); else box.current?.querySelector('button')?.focus();
+          clearTheWay(); rest(corner, ''); back(); if (e.detail) toReader(); else box.current?.querySelector('button')?.focus();
         }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}

@@ -3289,6 +3289,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
   const pc = piecesOn ? fromPiece : -1;
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
+  /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
+  const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const bookmarkHere = () => {
     if (!here) return;
@@ -3859,8 +3861,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {ReaderYouTube && soundsUsed && marks && (
         <Suspense fallback={null}>
           <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
-            onNarrow={() => { if (!soundCard) return; setSoundCard(''); panel.current?.focus({ preventScroll: true }); }}
-            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: pc >= 0 ? pieces[pc].title : (setlist.find(r => r.here)?.title ?? title), composer: (pc >= 0 ? pieces[pc].composer : setlist.find(r => r.here)?.composer) ?? '' }} />
+            onNarrow={() => { if (!soundCard) return; setSoundCard(''); if (!document.activeElement?.closest('.dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); }}
+            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: tubePiece?.title ?? title, composer: tubePiece?.composer ?? '' }} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>

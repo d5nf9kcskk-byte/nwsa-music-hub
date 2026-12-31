@@ -738,11 +738,11 @@ export const pieceAt = (pieces: readonly BookPiece[], n: number): number => piec
  * at its TACET page. Parts of one piece that run together (a flute and its piccolo) are one piece. An entry with no
  * title takes its pages and starts nothing. ponytail: two pieces with one title side by side read as one piece.
  */
-export function pieceStarts(entries: readonly { pages: number; piece?: string }[]): BookPiece[] {
+export function pieceStarts(entries: readonly { pages: number; piece?: string; composer?: string }[]): BookPiece[] {
   const out: BookPiece[] = [];
   let start = 1;
   for (const e of entries) {
-    if (e.piece && out[out.length - 1]?.title !== e.piece) out.push({ title: e.piece, at: start });
+    if (e.piece && out[out.length - 1]?.title !== e.piece) out.push({ title: e.piece, at: start, ...(e.composer ? { composer: e.composer } : {}) });
     start += e.pages;
   }
   return out;

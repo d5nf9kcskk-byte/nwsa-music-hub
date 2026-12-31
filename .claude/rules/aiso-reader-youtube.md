@@ -65,7 +65,9 @@ row in the piece's recordings (#reader-recordings).
 - **On a phone the list of recordings goes when a video is asked to play**
   (`clearTheWay()`): the timeline, the page strip and the list leave the window
   no corner, so it would be hidden and paused with nothing said. In the same
-  tap, before `play()`, or YouTube may refuse to start. A tablet keeps the list.
+  tap, before `play()`, or YouTube may refuse to start. "Bring the video back"
+  does the same. A phone on its side counts between its notches. A tablet keeps
+  the list.
 - **Put away it is never large** (`&& !away`, drawn and measured alike): the
   score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not

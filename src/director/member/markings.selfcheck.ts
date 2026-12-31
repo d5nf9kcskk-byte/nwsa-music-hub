@@ -158,6 +158,8 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
     'a piece begins on its part\'s own page 1 (or its TACET page), an entry with no title starts nothing, and an empty book has no pieces');
   check(same(pieceStarts(book.map(e => ({ ...e, pages: e.pages === 3 ? 5 : e.pages }))).map(p => p.at), [1, 7, 8]),
     'a part that grows moves the pieces after it, because they are read from the book as it is, never stored');
+  check(same(pieceStarts([{ pages: 2, piece: 'Overture', composer: 'A' }, { pages: 1, piece: 'Waltz' }, { pages: 1, piece: 'Overture', composer: 'B' }]), [{ title: 'Overture', at: 1, composer: 'A' }, { title: 'Waltz', at: 3 }, { title: 'Overture', at: 4, composer: 'B' }]),
+    'a piece carries its own composer, also when another piece of the book has the same title');
   const starts = pieceStarts(book);
   check(pieceAt(starts, 1) === 0 && pieceAt(starts, 4) === 0 && pieceAt(starts, 5) === 1 && pieceAt(starts, 6) === 2 && pieceAt(starts, 8) === 2 && pieceAt([], 3) === -1 && pieceAt([{ title: 'x', at: 3 }], 2) === -1,
     'the piece a page is in is the last one that has begun by it, a piece\'s own first page included, and none before the first');
