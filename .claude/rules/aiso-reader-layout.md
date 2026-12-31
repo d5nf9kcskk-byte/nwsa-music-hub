@@ -34,6 +34,16 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   so they fade with the bars; name them wherever the bars are named. The tuner and the metronome's cards stand on the tools'
   pill (`--rd-strip-h`), on a phone the recorder and the list of recordings too (the click must stay in reach during a take), and at 500px of height or less on the foot, over it, with no tip. The number a turn shows with the bars
   away is `.dir-part-reader-flash`: a new element each turn (`key`), moved by `readerMotion.css` alone, no timer, no touch.
+- **The title opens where else they can go** (#reader-title): a grey button (`.dir-part-reader-now`) once there is another part
+  or piece, plain words otherwise. "Parts of this piece" is this person's own parts and no other (`parts`: the rows of My parts
+  for that concert, or the office's shelf), then the program (`setlist` or `pieces`). A row says `STOP_FIRST` while recording.
+- **The icons at the top right are plain lines** with no box; the ink is their edge. Mark is the one filled button (Grant's
+  colours, #reader-colors). They are not `dir-tool-btn`: AISO's office look would box them and draw them in gold.
+- **A panel grows out of its own button** (#reader-cards): 200 ms, `scale` and opacity, in `readerMotion.css`. `aimAt` measures
+  the button once, as the panel opens: `--rd-sheet-aim` for a panel, `--rd-tool-aim` for the tuner, metronome and recorder (two
+  names, since a take's card stays up while a panel opens), `--rd-sheet-top` for how tall it may be. `scale`, never `transform`:
+  the marking tools' panels are placed by `transform`. Its point is on the holder, since the panel scrolls and would cut it off.
+  Shutting is at once. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
 - **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.

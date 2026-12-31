@@ -3402,12 +3402,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const nowLine = onPart ? partName || 'This part' : 'Tacet: nothing to play here';
   /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
   const go = (row?: { go?: () => void }) => { closeSheet(); row?.go?.(); };
-  const rowList = (rows: typeof setRows) => (
+  const rowList = (rows: typeof setRows, count = true) => (
       <ol className="dir-part-reader-list dir-part-reader-setlist">
         {rows.map((r, i) => (
           <li key={i}>
             <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
-              <b className="dir-part-reader-setno" aria-hidden>{i + 1}</b>
+              <b className="dir-part-reader-setno" aria-hidden>{count && i + 1}</b>
               <span>{r.title}{r.by && <small>{r.by}</small>}</span>
               <small>{r.mark}</small>
             </button>
@@ -3648,7 +3648,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && sheet === 'title' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" data-at="title" role="group" aria-label="Parts and pieces">
-            {partRows.length > 0 && <><h3>Parts of this piece</h3>{rowList(partRows)}</>}
+            {partRows.length > 0 && <><h3>Parts of this piece</h3>{rowList(partRows, false)}</>}
             {setlistOn && <><h3>Program</h3>{rowList(setRows)}</>}
           </div>
         </div>

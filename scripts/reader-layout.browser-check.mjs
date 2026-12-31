@@ -250,8 +250,26 @@ const cards = async (w, h) => {
   check(!await g.ev(`!!document.querySelector('[data-at="title"]')`) && await g.ev(`document.querySelector('.dir-part-reader-now').innerText`) !== said, `${name}: a tap there goes to that piece and shuts the list`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
   await g.done();
+  // The marking tools' panels too, from the pen in hand and from Stamps, though those stand by `transform`.
+  const m = await open(w, h, { motion: true }); await m.until(`document.querySelector('.dir-part-reader-markbtn')`); await m.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await m.until(`document.querySelector('.dir-part-reader-bar')`); await sleep(400);
+  for (const [button, card] of [['.dir-part-reader-pens > button[aria-pressed="true"]', '.dir-part-reader-kit > .dir-part-reader-sheet'], ['[aria-label="Stamps"]', '.dir-part-reader-tray']]) {
+    const got = await m.ev(`(async () => { const b = document.querySelector('${button}'); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); const q = b.getBoundingClientRect(), x = q.left + q.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = document.querySelector('${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale'); for (const a of all) { a.pause(); a.currentTime = 0; } const s = c.getBoundingClientRect(); for (const a of all) a.finish(); const r = c.getBoundingClientRect();
+      return { n: all.length, x, small: [s.left, s.right], box: [r.left, r.top, r.right, r.bottom] }; })()`);
+    check(got.n === 1 && got.small[0] - 24 <= got.x && got.x <= got.small[1] + 24 && got.box[0] >= 0 && got.box[1] >= 0 && got.box[2] <= w && got.box[3] <= h, `${name}, marking: the panel grows out of ${button} and is on the screen (${JSON.stringify(got)})`);
+    await sleep(300);
+  }
+  await m.done();
   const q = await open(w, h); await q.ev(`document.querySelector('.dir-part-reader-now').click()`);
   check(await q.ev(`!document.getAnimations().some(a => a.effect.target.closest('.dir-part-reader-changes-at')) && document.querySelector('[data-at="title"]').getBoundingClientRect().width > 200`), `${name}: with reduced motion a panel is just there`);
+  // One part, opened by itself: the title has the player's other part of the piece, and a tap opens it.
+  await q.key('Escape'); await sleep(200); await q.key('Escape'); await q.until(`!document.querySelector('.dir-part-reader')`);
+  await q.ev(`[...document.querySelectorAll('[id^=m-piece] button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await q.until(`/^Flute 1, /.test(document.querySelector('.dir-part-reader-now')?.innerText ?? '')`, 15000); await sleep(500);
+  await q.ev(`document.querySelector('.dir-part-reader-now').click()`);
+  const mine = await q.ev(`[...document.querySelectorAll('[data-at="title"] ol')[0].querySelectorAll('button')].map(b => b.innerText.trim())`);
+  check(mine.join() === 'Flute 1,Piccolo', `${name}: the title lists the player's own parts of this piece and no other (${mine})`);
+  await q.ev(`[...document.querySelectorAll('[data-at="title"] ol')[0].querySelectorAll('button')][1].click()`);
+  check(await q.until(`/^Piccolo, /.test(document.querySelector('.dir-part-reader-now')?.innerText ?? '')`, 15000), `${name}: and a tap opens the other one`);
   await q.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
