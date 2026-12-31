@@ -7,7 +7,7 @@ import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, isFlatFee, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, paidOnOk, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
-import { contractCalls, contractReachNote } from './concertRoster';
+import { contractCalls, contractReachNote, contractPill } from './concertRoster';
 import { callLine } from '../member/playerPage';
 import { displayName } from '../../shared/personName';
 import { printViaPopup } from '../../shared/printPopup';
@@ -340,7 +340,7 @@ export function ContractSheet({
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
             </div>
           </div>
-          <span className={`dir-contract-pill ${c.status}`}>{c.status}</span>
+          <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
           <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
 

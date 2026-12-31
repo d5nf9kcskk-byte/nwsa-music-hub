@@ -200,6 +200,8 @@ export function contractFor(contracts: Contract[], concert: Pick<CalendarEvent, 
  *  contract takes payment (`takesPayment`; the total test is `payState`). */
 export type RowStatus = { contract: string; paid: string; yes: string };
 export const ROW_CONTRACT: Record<Contract['status'], string> = { Draft: 'Not sent', Sent: 'Sent', Signed: 'Signed', Countersigned: 'Signed by both', Void: 'Void' };
+/** A contract's own pill says its status, but the office's word for the last one. The stored value stays. */
+export const contractPill = (s: Contract['status']) => (s === 'Countersigned' ? 'Signed by both' : s);
 export function rowStatus(c: Contract | undefined, payments: { amountCents: number }[], saidYes: boolean): RowStatus {
   const state = c && takesPayment(c) ? payState(c, payments) : undefined;
   return {

@@ -307,11 +307,12 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       )}
       <label className="off-label" htmlFor="off-aud">Send to</label>
       <select id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
-        <option value="all">All contracted players (not the sub list)</option>
+        <option value="all">All contracted players</option>
         <option value="section">One section</option>
         <option value="call">Players on one call (subs included)</option>
         <option value="person">One player</option>
       </select>
+      {audience === 'all' && <p className="off-hint">Not the sub list.</p>}
       {audience === 'section' && (
         <select aria-label="Section" className="dir-select off-field" style={{ marginTop: 8 }} value={section} onChange={e => setSection(e.target.value)}>
           <option value="">Choose a section…</option>
