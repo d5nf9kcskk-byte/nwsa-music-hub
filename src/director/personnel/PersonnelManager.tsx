@@ -1,5 +1,5 @@
 import './personnel.css';
-import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { UserPlus, Users, FileText, ClipboardList, Upload, Share, ListFilter, Ellipsis, Sheet, CircleHelp } from 'lucide-react';
 import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
@@ -31,7 +31,6 @@ import { ContractTemplatesView } from './ContractTemplatesView';
 import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
 import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
-import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput, startingPayMethod, takesPayment } from './contractMoney';
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
@@ -52,6 +51,9 @@ import { PAY_METHODS } from '../types';
 import { ORG } from '../../org';
 import { QUIET_LEAD, quietWords } from '../../shared/sheetQuiet';
 import { useMinuteTick } from '../hooks/useAnnouncements';
+import { useDissolvedState } from '../../shared/hub2Dissolve';
+
+const PersonnelReports = lazy(() => import('./PersonnelReports').then(m => ({ default: m.PersonnelReports })));
 
 /**
  * The paid roster (#personnel), as an app (#aiso-personnel,
@@ -165,11 +167,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [contractEdit, setContractEdit] = useState<{ person: Personnel; contract: Contract | null } | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [reportsOpen, setReportsOpen] = useState(false);
+  const [reportsOpen, setReportsOpen] = useDissolvedState(false);
+  /** The bar's typed subject. It goes with the ticks. */
+  const [message, setMessage] = useState('');
   /** What More opened on the page itself: the Google Sheet's own box, or what the words mean. */
   const [box, setBox] = useState<'sheet' | 'words' | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  if (!selected.size && message) setMessage('');
   const openContract = openContractId != null ? contracts.find(c => c.id === openContractId) ?? null : null;
 
   const contractsByPerson = useMemo(() => {
@@ -442,6 +447,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const isEmpty = !loading && personnel.length === 0;
   const today = todayStr();
 
+  // Lists and export takes the place of the cards (#personnel-lists).
+  if (reportsOpen) return (
+    <div className="pm">
+      <Suspense fallback={<p className="dir-loading">Loading…</p>}>
+        <PersonnelReports
+          people={led.people} doubles={led.doubles} cards={cards} chosen={selected} shown={new Set(shownCards.flatMap(x => x.rows.map(p => p.id)))}
+          allPeople={personnel} contacts={contacts} contracts={contracts} payments={payments} events={events} concert={concert}
+          saidYes={saidYes} rollMarks={rollMarks} office={office} onClose={() => setReportsOpen(false)}
+        />
+      </Suspense>
+    </div>
+  );
+
   return (
     <div className="pm">
       <div className="pm-top">
@@ -486,7 +504,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               </MenuGroup>
             )}
           </PersonnelMenu>
-          {personnel.length > 0 && <button className="dir-tool-btn" onClick={() => setReportsOpen(true)}><Share size={17} /> Export</button>}
+          {personnel.length > 0 && <button className="dir-tool-btn" data-opens="lists" onClick={() => setReportsOpen(true)}><Share size={17} /> Export</button>}
           <PersonnelMenu icon={<Ellipsis size={17} />} label="More">
             <MenuAction icon={<ClipboardList size={17} />} label="Take Roll" onPick={() => setAttendanceOpen(true)} />
             <MenuAction icon={<UserPlus size={17} />} label="Add a person" small="Conductor, staff, or a player with full details" onPick={() => setEditing('new')} />
@@ -606,6 +624,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {selected.size > 0 && (
         <PersonnelEmailBar
+          message={message} setMessage={setMessage}
           people={personnel.filter(p => selected.has(p.id))}
           contacts={contacts}
           draftCount={selectedDrafts.filter(c => c.termsText?.trim()).length}
@@ -760,16 +779,6 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {attendanceOpen && (
         <ServiceAttendanceSheet personnel={personnel} contracts={contracts} ensembles={ensembles} initialEventId={initialEventId} onClose={() => setAttendanceOpen(false)} />
-      )}
-      {reportsOpen && (
-        <PersonnelReports
-          people={concert ? led.people : personnel.filter(p => p.status !== 'Inactive')}
-          contacts={contacts}
-          contracts={concert ? contracts.filter(c => c.eventIds?.includes(concert.id) || pool.some(p => concertContract(p.id)?.id === c.id)) : contracts}
-          payments={payments} events={events} concert={concert}
-          office={office} allPayments={payments} allPeople={personnel} allContracts={contracts} allEvents={events}
-          onClose={() => setReportsOpen(false)}
-        />
       )}
       {importOpen && (
         <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} held={personnel.map(p => ({ ...contacts[p.id], ...p }))} onClose={() => setImportOpen(false)} />

@@ -109,7 +109,7 @@ export function programOf(season: Season, list: CalendarEvent[], which: 'calls' 
     from: found?.from && (found.from.title || 'concert'),
     pieces: (found?.list ?? []).map(p => ({
       title: p.title, composer: p.composer,
-      movements: eventPieceMovements(found?.from ?? e, p).map(m => m.title).filter(Boolean),
+      movements: eventPieceMovements(found?.from ?? e, p).map(m => m?.title).filter(Boolean), // an empty slot never stops the calendar
     })),
   };
 }

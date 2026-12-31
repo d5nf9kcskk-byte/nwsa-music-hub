@@ -151,3 +151,42 @@ paramount."
   beside it.
 
 Pinned in `concertRoster.selfcheck.ts` 4a to 4c and `directorRoles.selfcheck.ts`.
+
+## Lists and export (Dec 31, 2026, #personnel-lists)
+
+Grant: "list of all personnel and their promised payment. This should be one
+of many possible sorting and export options." `personnel/personnelLists.ts`
+(pure) says what every list holds; `PersonnelReports.tsx` shows it in the place
+of the cards; `listPdf.ts` makes the PDF and loads only when wanted.
+
+- **A new list is one entry in `LISTS`.** The page, the PDF, the CSV, Copy,
+  Share and Print all come from the one `buildList()` answer. Never build a
+  way out by hand.
+- **Promised pay never shows one mixed total.** Agreed and signed, sent and
+  not signed, and not sent are three subtotals. A contract that covers more
+  than one concert keeps its full amount, says what it covers and has its own
+  subtotals: the Hub holds no split, so never work one out. "No total yet" is
+  words and a count of people, never $0. "Left" is blank until
+  `takesPayment()`.
+- **Each contract that is not Void counts once**, by id. On the whole roster
+  the list says it is what the Hub still holds, since the cleanup deletes.
+- **No money owed is ever hidden.** On a concert a person's row is
+  `contractFor`, and any other SIGNED contract for that concert has a row too.
+  Someone archived or gone from the roster who holds a contract is listed and
+  counted in the heading. Money paid on a void contract is said in Notes.
+- **It is a page, not a drawer, so the menu works over it.** Leaving by the
+  menu calls `leaveOverlays()`; the plain unregister would pop the new page.
+- **Who it is about**: the ticked players, else everyone on the screen. It
+  says so on the page and in every file.
+- **A list with pay, phones, addresses or attendance is `private: true`**,
+  which puts "Keep this private" on the page and in the file. The bookkeeper's
+  file and the roster file keep their exact old columns (`plainFile`).
+- **Every cell that leaves goes through `csvValueEscape`** or its twin for
+  Copy. Never log a cell.
+- **A name Helvetica cannot write is drawn as a picture** from the device's
+  own fonts, with hidden plain words under it so it can be searched. Never
+  `drawableText` alone: it drops letters.
+- On a phone the columns marked `under` stand below the name, so an amount is
+  never off the edge.
+
+Pinned in `personnelLists.selfcheck.ts`.
