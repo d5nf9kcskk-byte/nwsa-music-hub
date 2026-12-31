@@ -20,7 +20,20 @@ check(tapTempo([]) === null && tapTempo([1000]) === null, 'one tap is no tempo')
 check(tapTempo([0, 500, 1000, 1500]) === 120, 'taps half a second apart are 120');
 check(tapTempo([0, 500, 1000, 9000, 10000]) === 60, 'a long gap starts the count again');
 check(tapTempo([0, 400, 800, 1200, 2200, 3200, 4200, 5200, 6200, 7200, 8200]) === 60, 'only the last six gaps count');
-check(tapTempo([0, 10]) === BPM_MAX && tapTempo([0, 1999]) === 30, 'and the answer stays inside the limits (a 2 s gap starts over, so 30 is the slowest that can be tapped)');
+check(tapTempo([0, 150]) === BPM_MAX && tapTempo([0, 14000]) === BPM_MIN, 'and the answer stays inside the limits');
+// Slow ones (#tap-slow): down to the slowest the metronome goes, 5 (12 seconds a tap).
+check(tapTempo([0, 2400]) === 25 && tapTempo([0, 6000, 12000]) === 10 && tapTempo([0, 12000]) === BPM_MIN, 'tempos under 30 can be tapped, down to 5');
+check(tapTempo([0, 15001]) === null, 'more than 15 seconds apart starts over');
+// Past 2 seconds, a gap far off the one before is a stop or a new tempo, not one to average in.
+check(tapTempo([0, 500, 1000, 6000]) === null, 'the first tap after a stop changes nothing');
+check(tapTempo([0, 500, 1000, 6000, 6750]) === 80, 'and the stop is not counted in the new tempo');
+check(tapTempo([0, 2200, 3400]) === 50 && tapTempo([0, 3000, 5000]) === 30, 'nor is a short one, under twice the new beat');
+check(tapTempo([0, 1500, 3000, 5500, 6833]) === 45, 'nor one between two slow tempos');
+check(tapTempo([0, 12000, 24000, 25000]) === 60, 'a much faster tap counts at once');
+check(tapTempo([0, 8000, 8500, 9000]) === 120, 'a lone tap left behind is dropped');
+check(tapTempo([0, 10]) === null && tapTempo([0, 500, 1000, 1030, 1500]) === 120 && tapTempo([0, 12000, 12050, 24000]) === BPM_MIN, 'a finger touching twice is one tap');
+check(tapTempo([0, 170, 340, 435, 675, 770, 1010, 1180])! >= 350, 'rough taps under 100 ms apart still count at the fastest');
+check(tapTempo([0, 300, 450, 750]) === 240 && tapTempo([0, 500, 1000, 1900, 2800]) === 86, 'rough gaps of 2 seconds or less are averaged');
 
 // ── The tuner's ear ──
 const RATE = 48000, N = 4096;
