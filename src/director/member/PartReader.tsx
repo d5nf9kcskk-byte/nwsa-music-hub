@@ -1325,13 +1325,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setTarget(t);
   };
   /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
-   *  pedal, or the lift of a tap. The lift, not its click: a tap that asks for the next piece says it as it lifts. */
+   *  pedal, or a touch that began with it up (`offAtLift`), as it lifts. Never a click or any lift: a tap, or two fingers, that ask
+   *  for the next piece say it as the first finger lifts, and the rest of that touch would take it away. */
   const stopFirstOff = () => setInkNote(n => (n === STOP_FIRST ? '' : n));
+  const offAtLift = useRef(false);
+  const noteLift = () => { if (offAtLift.current) { offAtLift.current = false; stopFirstOff(); } };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     if (!pages) return; // still opening: a pedal now would lose the page it opens on
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
+    stopFirstOff();
     if (to === page) return;
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
@@ -1340,7 +1344,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     landAt.current = land;
     letSettle();
     setPage(to);
-    stopFirstOff();
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** Can the page scroll? A whole page never does, though a scroll bar that takes room (Windows) says so while it slides in. */
@@ -1368,8 +1371,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     stopFirstOff();
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
-    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still).
-    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight) * 0.85));
+    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still). Beside a score the
+    // area ends at the foot, unless a recording's timeline lies over it (#reader-sound-room).
+    const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
+    const under = a && foot?.height ? Math.max(0, a.getBoundingClientRect().bottom - foot.top) : 0;
+    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight - under) * 0.85));
     else turn(by);
   };
 
@@ -3518,6 +3524,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
         if (e.isPrimary) hushed.current = false;
+        if (e.isPrimary) offAtLift.current = inkNote === STOP_FIRST;
         pressing.current = true; // here too: a touch that shuts a panel goes no further than the stage
         // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
         // other, and would keep a dot for it.
@@ -3526,7 +3533,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.pointerType === 'touch') { if (e.isPrimary) { touches.current.clear(); palms.current.clear(); } touches.current.add(e.pointerId); }
         if (onBar(e)) e.stopPropagation();
       }}
-      onPointerUpCapture={e => { stopFirstOff(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
+      onPointerCancelCapture={noteLift}
+      onPointerUpCapture={e => { noteLift(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
       onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (!e.detail) stopFirstOff(); /* a key's press has no lift */ }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {

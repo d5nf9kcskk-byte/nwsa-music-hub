@@ -42,8 +42,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   (`SetlistRow`) is given `still`, asks it just before the new part goes up, and drops the part on a no. A take, its open card, marking,
   cropping, concert mode, another choice, a tap on the lit row and closing all say no (`busy`: as each begins, not as it ends). It answers with what went wrong and the reader says it, since the page that
   used to is covered. `STOP_FIRST` lies over the page (`.dir-part-reader-over`, no height), so taps go
-  through it, and the next lift, turn, half turn or pedal scroll puts it away (`stopFirstOff`): the LIFT, never the click after it, or
-  the tap that raises it on the last page takes it away too. A new way to open a part from inside the reader takes `still` too
+  through it, and the next turn, half turn, pedal scroll or touch puts it away (`stopFirstOff`): a touch only if it BEGAN with the note
+  up (`offAtLift`), or the tap or the two fingers that raise it on the last page take it away too. A new way to open a part from inside the reader takes `still` too
   (Repertoire's does not yet: it shuts the reader first).
 - **The icons at the top right are plain lines** with no box; the ink is their edge. Mark is the one filled button (Grant's
   colours, #reader-colors). They are not `dir-tool-btn`: AISO's office look would box them and draw them in gold.

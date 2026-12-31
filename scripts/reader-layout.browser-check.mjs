@@ -396,7 +396,8 @@ const notch = async (w, h) => {
   const bars = '.dir-part-reader-where button, .dir-part-reader-where > p, .dir-part-reader-tools';
   check(!await g.ev(OUT(bars)), `${name}: and what marking shows ${await g.ev(OUT(bars))}`);
   for (const tray of ['Stamps', 'Shapes']) {
-    await g.tap(tray); await g.until(`document.querySelector('.dir-part-reader-tray')`); await sleep(300);
+    // By script: on a phone on its side the tray that is open lies over the bar.
+    await g.ev(`[...document.querySelectorAll('.dir-part-reader-tools button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('${tray}')).click()`); await g.until(`document.querySelector('.dir-part-reader-tray')?.getAttribute('aria-label')?.startsWith('${tray}')`); await sleep(300);
     check(!await g.ev(OUT('.dir-part-reader-tray')), `${name}: the tray of ${tray}`); await g.shot(`${w}x${h}-notch-${tray}`);
   }
   // By script: the tray lies over the bar on a phone on its side.
@@ -428,10 +429,12 @@ const plays = async (w, h) => {
     await still(g, before, `${w} by ${h}, ${what}: a recording plays`);
     await g.shot(`plays-${w}x${h}-${what.replace(/\W+/g, '-')}`);
     // Where the timeline lies: all of it can be pressed, and the tools float clear of it.
-    const hit = `[...document.querySelectorAll('.dir-part-reader-foot .dir-reader-slider, .dir-part-reader-footright button')].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(b => b.getAttribute('aria-label')).join()`;
+    const hit = `[...document.querySelectorAll('.dir-part-reader-foot .dir-reader-slider, .dir-part-reader-footright button, .dir-part-reader-pageno, .dir-part-reader-arrow')].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(b => b.getAttribute('aria-label')).join()`;
     await g.tap('Close Recordings'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
     if (await g.ev(OFF)) { await g.key('Tab'); await g.until(`!(${OFF})`); await sleep(400); }
-    check(!await g.ev(hit), `${w} by ${h}, ${what}: the timeline and the tools are clear of each other ${await g.ev(hit)}`);
+    check(!await g.ev(hit), `${w} by ${h}, ${what}: the timeline, the tools, the page number and the arrows are clear of each other ${await g.ev(hit)}`);
+    // Bars that stay never uncover what they lie on. (Beside a score the page number may.)
+    if (what.includes('Auto')) check(await g.ev(`(() => { const end = Math.min(...['.dir-part-reader-page canvas', '.dir-part-reader-area'].map(q => document.querySelector(q).getBoundingClientRect().bottom)); return ['.dir-part-reader-footright', '.dir-part-reader-foot'].every(q => document.querySelector(q).getBoundingClientRect().top >= end - 1); })()`), `${w} by ${h}, ${what}: no music is under the timeline or the tools`);
     // A piece with no Setlist has no piece before or after: its arrows give way too, or Record is alone on a row.
     await g.ev(`document.querySelector('.dir-part-reader-foot [title="Setlist"]')?.remove()`);
     check(await g.ev(`new Set([...document.querySelectorAll('.dir-part-reader-foot button')].filter(b => b.offsetWidth && !b.closest('[data-tool]')).map(b => Math.round(b.getBoundingClientRect().top + b.offsetHeight / 2))).size`) === 1, `${w} by ${h}, ${what}: with no Setlist the buttons are still one row`);
@@ -446,11 +449,14 @@ const noted = async (w, h) => {
   await single(g); await record(g);
   await g.ev(`document.querySelector('.dir-part-reader-now').click()`); await sleep(100); await g.ev(`[...document.querySelectorAll('[data-at="title"] button')].find(b => !b.disabled).click()`); await g.until(NOTE);
   await g.key('PageDown'); check(await g.until(`!(${NOTE})`) && await g.ev(`/^1\\D/.test(document.querySelector('.dir-part-reader-pageno, .dir-part-reader-flash').textContent)`), `${w} by ${h}: ${how} on the same page puts "You are recording" away`);
+  // Two fingers that turn past the end say it as the first lifts; the second does not take it away.
+  const two = async (x0, x1, y) => { const at = x => [{ x, y, id: 0 }, { x, y: y + 60, id: 1 }]; await g.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(x0) }); for (let i = 1; i < 6; i++) { await g.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x0 + (x1 - x0) * i / 5) }); await sleep(16); } await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: at(x1).slice(1) }); await sleep(60); await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   await g.key('End'); await g.until(`/^3\\D/.test(document.querySelector('.dir-part-reader-pageno, .dir-part-reader-flash')?.textContent ?? '')`); await calm(g);
   // A page that scrolls is read to its end first.
   for (let i = 0; i < 12 && !await g.ev(NOTE); i++) { await g.click(w * 0.85, h * 0.32); await sleep(350); }
   await sleep(300); check(await g.ev(NOTE), `${w} by ${h}: a tap at the right of the last page says it, and its own lift does not take it away`);
   await g.click(w * 0.15, h * 0.32); check(await g.until(`!(${NOTE})`), `${w} by ${h}: the next tap does`);
+  if (h > 500) { await g.key('End'); await sleep(400); await two(w * 0.8, w * 0.3, h * 0.2); await sleep(500); check(await g.ev(NOTE), `${w} by ${h}: two fingers past the end say it, and it stays`); }
   await g.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
@@ -487,6 +493,7 @@ try {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([notch(667, 375), notch(874, 402)]);
     await Promise.all([plays(320, 568), plays(375, 812)]);
+    await Promise.all([plays(375, 620), plays(480, 700)]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
     await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
     await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
