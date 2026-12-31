@@ -672,7 +672,7 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
  *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
-export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
+export type SetlistRow = { title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 const toSight = (li: HTMLLIElement | null) => {
@@ -3859,7 +3859,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {ReaderYouTube && soundsUsed && marks && (
         <Suspense fallback={null}>
           <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
-            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: pc >= 0 ? pieces[pc].title : (setlist.find(r => r.here)?.title ?? title), composer: setlist.find(r => r.here)?.by ?? '' }} />
+            onNarrow={() => { if (!soundCard) return; setSoundCard(''); panel.current?.focus({ preventScroll: true }); }}
+            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: pc >= 0 ? pieces[pc].title : (setlist.find(r => r.here)?.title ?? title), composer: (pc >= 0 ? pieces[pc].composer : setlist.find(r => r.here)?.composer) ?? '' }} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>

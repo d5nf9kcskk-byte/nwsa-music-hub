@@ -18,6 +18,7 @@ for (const link of [
   `https://www.youtube.com/watch?v=${ID}`, `https://youtu.be/${ID}?si=zz&t=42`, `youtu.be/${ID}`, `https://m.youtube.com/watch?app=desktop&v=${ID}&list=PLx`,
   `https://www.youtube.com/shorts/${ID}`, `https://www.youtube.com/live/${ID}?feature=share`, `https://www.youtube.com/embed/${ID}`, `https://www.youtube-nocookie.com/embed/${ID}`,
   `https://music.youtube.com/watch?v=${ID}`, `Listen to this: https://youtu.be/${ID} (second movement)`, `HTTPS://WWW.YOUTUBE.COM/watch?v=${ID}`,
+  `Gustav Mahler Symphony No. 5https://youtu.be/${ID}?si=abcDEF`,
 ]) same(videoIn(link), ID, `the video in ${link}`);
 for (const link of ['https://www.youtube.com/@berlinphil', 'https://www.youtube.com/playlist?list=PLabc', 'https://www.youtube.com/results?search_query=x', 'https://youtu.be/', 'https://www.youtube.com/watch?v=short']) same(videoIn(link), '', `no one video in ${link}`);
 for (const words of ['', 'Shostakovic', 'Mahler 5 adagietto', 'https://example.org/watch?v=AbC-_123456', 'https://notyoutube.com/watch?v=AbC-_123456', 'https://youtube.com.example.org/watch?v=AbC-_123456', 'youtube']) {

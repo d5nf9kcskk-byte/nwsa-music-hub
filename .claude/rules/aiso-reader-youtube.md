@@ -62,13 +62,20 @@ row in the piece's recordings (#reader-recordings).
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
   Simulator, where the window works though YouTube plays nothing.
+- **On a phone the list of recordings goes when a video is asked to play**
+  (`clearTheWay()`): the timeline, the page strip and the list leave the window
+  no corner, so it would be hidden and paused with nothing said. In the same
+  tap, before `play()`, or YouTube may refuse to start. A tablet keeps the list.
+- **Put away it is never large** (`&& !away`, drawn and measured alike): the
+  score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not
   for a sheet, a card, or marking, or the page jumps (#reader-still). It has no
   large size beside a score, and the metronome's green frame starts under it.
 - **The keys go somewhere** after Close and "Bring the video back": never left
   on the page's body, where a pedal does nothing.
 - **Asked once before anything reaches YouTube**, for each person on a device
-  (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
+  (`hub.youtubeAgreed` holds the owner's id, and `clearParts()` drops it at
+  sign-out). Its words and the privacy
   page's are the ones Grant approved (2026-12-31), pinned word for word in
   `youtubePlayer.selfcheck.ts`. A change to them, or to what the code keeps or
   sends, goes to him first.

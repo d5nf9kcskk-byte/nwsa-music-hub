@@ -143,7 +143,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
-type SetPiece = { title: string; by?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
+type SetPiece = { title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
 /** Where a part was opened from: My parts, or a part request. Parts open only from those (Grant, 2026-12-19). */
 type Where = 'list' | 'requests';
@@ -609,8 +609,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       refreshSaved();
       const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
+      const call = events.find(e => e.id === c.id), program = call ? concertPieces(pieces, call) : [];
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
-      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook),
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook).map(b => ({ ...b, composer: program.find(p => p.title === b.title)?.composer })),
         place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
@@ -1103,7 +1104,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       rows: list.map(p => {
         const mine = playing(partsOn(p, [c]));
         const state = pieceState(p, mine.length);
-        return { title: p.title, by: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], mine };
+        return { title: p.title, by: p.composer, composer: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], mine };
       }),
     };
   };
