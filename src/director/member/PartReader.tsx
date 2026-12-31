@@ -3165,7 +3165,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // first finger is never a second one, even if a drag's end was lost).
     const pulls = pulling.current?.touch;
     if (pulls) dropPull();
-    else if (pen) endDrag(e);
+    // What is held has just changed under it: with Select in hand, this touch would be judged by where it was.
+    else if (pen && endDrag(e) && tool === 'sel') return;
     if (!pen && (pulls || (!e.isPrimary && (scaling.current || resizing.current)))) { hushed.current = true; return; }
     const was = gesture.current;
     const touch = e.pointerType === 'touch', spot = (e.target as Element).closest<HTMLElement>('.spot-on');
