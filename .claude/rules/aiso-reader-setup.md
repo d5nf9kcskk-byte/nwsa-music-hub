@@ -5,6 +5,7 @@ paths:
   - "src/director/member/readerSettings.ts"
   - "src/director/member/PartReader.tsx"
   - "src/director/member/penDrag.ts"
+  - "scripts/reader-pens.browser-check.mjs"
 ---
 
 # The reader's setup follows the account (#reader-setup)
@@ -28,7 +29,9 @@ the same for every single view."
   the way for a keyboard and a screen reader: keep both. The drag moves transforms only, saves once at the drop through `movePen`,
   and never changes the pen in hand. A tap, a second tap and a swipe stay what they were; a palm lifts nothing; a cancel
   puts the pen back. Nothing from the account comes in while a pen is held (`setupBusy`). A pen shown but not saved is
-  saved where it is dropped; on a full bar it cannot be moved. After a change, drag one by touch in the iPad Simulator.
+  saved where it is dropped; on a full bar it cannot be moved. After a change, run
+  `scripts/reader-pens.browser-check.mjs` and drag one by touch in the iPad Simulator: Safari says `lostpointercapture` as the
+  button takes the finger over from its picture, which is not a cancel.
 - localStorage stays what the reader draws from. The later change of one item stands. The pens are merged as a list
   against what the two last agreed on (`base`), so both devices' new pens stay and a removed pen does not come back.
 - **This device's own save, coming back, is not news** (`own`, `agreed`): it moves `base` and nothing else. Without that, a
