@@ -190,6 +190,15 @@ const own = async (w, h, shot) => {
 
   // Reading: every layer in its colour. Marking opens on the layer they were on.
   await g.tap('Done marking'); await sleep(300); n = await g.ev(INKS); check(!n.gray && n.own > one.own + wrote.own, `${name}: reading, every layer is in its own colour (${JSON.stringify(n)})`);
+  // The saved copy (Print makes the same file): the lines down its first page, and whether any is gray.
+  await g.ev(`{ const was = HTMLCanvasElement.prototype.toBlob; window.kept = []; HTMLCanvasElement.prototype.toBlob = function (...a) {
+    const d = this.getContext('2d').getImageData(Math.round(this.width * 0.4), 0, 1, this.height).data; let lines = 0, gray = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60 && !(i && d[i - 1] > 60)) { lines++; if (d[i] > 100) gray++; }
+    window.kept.push([lines, gray].join()); return was.apply(this, a); }; }`);
+  const saved = async () => { await g.ev('window.kept.length = 0'); await g.tap('Save this part'); await g.until('window.kept.length'); await sleep(300); return g.ev('window.kept[0]'); };
+  const whole = await saved(); await g.tap('Mark'); await card(); await g.tap('Hide Bowings'); await shut(); await g.tap('Done marking'); await sleep(300); const less = await saved();
+  check(whole === '3,0' && less === '1,0', `${name}: the saved copy has every layer that shows, in its own colour, and nothing of a hidden one (lines, gray: ${whole}; ${less})`);
+  await g.tap('Mark'); await card(); check((await bar()).startsWith('My marks'), `${name}: marking opens on a layer that shows`); await g.tap('Show Bowings'); await g.tap('Bowings: write on it'); await shut(); await g.tap('Done marking'); await sleep(300);
   await g.tap('Mark'); await sleep(300); check((await bar()).startsWith('Bowings'), `${name}: marking opens on the layer they were on`);
   await card(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50 && n.gray > 20 && (await bar()).startsWith('My marks') && !await g.ev(`${g.FIND('Undo')} && !${g.FIND('Undo')}.disabled && !${g.FIND('Undo')}.ariaDisabled`), `${name}: back on the first, the other is gray and Undo starts afresh (${JSON.stringify(n)})`);
   await g.tap('Bowings: write on it');

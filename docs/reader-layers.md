@@ -381,7 +381,7 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
   is listened to, hidden ones too; one more layer is one more listener, never a canvas. The list counts only once every layer in it has its key.
 - **Hidden.** Nothing on a hidden layer is drawn, rubbed out, picked or cleared. A line written on it shows it again, all
   of it, and the reader says so. With the tools shut the Pencil goes to a layer that shows, if there is one.
-- **Marking opens** on the layer the player was last on, never on a shared one. In a concert book each part has its own.
+- **Marking opens** on the layer the player was last on, or one that shows if that one is hidden, never on a shared one. In a concert book each part has its own.
 - **Deleted on another device** while the pen is on it: the pen goes to the first layer and the reader says so. What was
   written meanwhile is on the deleted layer and comes back with it.
 - **Outside marking** the switches are in More, Settings, Display, once there is more than one layer.
