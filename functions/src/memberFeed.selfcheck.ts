@@ -39,7 +39,7 @@ const store: Record<string, Doc> = {
   'events/c1': { type: 'Concert', title: 'Spring concert', date: '2027-03-14', startTime: '19:30', ensembleIds: ['orch'], pieceIds: ['brahms', 'dvorak'], pieceMovements: { dvorak: [1] } },
   'events/old': { type: 'Concert', title: 'Long ago', date: '2026-01-01', ensembleIds: ['orch'] },
   'repertoire/brahms': { title: 'Tragic Overture', composer: 'Brahms' },
-  'repertoire/dvorak': { title: 'Symphony No. 8', composer: 'Dvořák', movements: [{ title: 'I. Allegro' }, { title: 'II. Adagio' }] },
+  'repertoire/dvorak': { title: 'Symphony No. 8', composer: 'Dvořák', movements: [{ title: 'I. Allegro' }, { title: 'II. Adagio' }, null] },
   'repertoire/quintet': { title: 'Quintet', composer: 'Nielsen' },
   'repertoire/tacet': { title: 'Tacet', tacet: true, eventIds: ['c1'] },
   'contracts/a': { personnelId: 'p1', status: 'Signed', eventIds: ['c1'], ensembleIds: ['orch'], startDate: '2027-02-01' },

@@ -452,7 +452,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
   payments. It writes `copiedFrom`, which is what lets the rules accept many
   seats in one write.
-- **Reports** (#320): the day-of call list (`dayOfCalls()`, asks
+- **Reports** (#320; now Lists and export, #personnel-lists): the day-of call list (`dayOfCalls()`, asks
   `calledIds()` given the events) and the 1099 file (`form1099Csv()` in
   `personnelCsv.ts`: payments by `paidOn` year, Owners and Admins only, no tax
   number, which the Hub never holds).

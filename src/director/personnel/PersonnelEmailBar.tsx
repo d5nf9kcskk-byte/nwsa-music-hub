@@ -36,10 +36,12 @@ interface Props {
   /** Invite them; answers a line for the bar. */
   onInvite: () => Promise<string>;
   onClear: () => void;
+  /** The typed subject, kept by the screen: Lists and export takes this bar's place for a while (#personnel-lists). */
+  message: string;
+  setMessage: (s: string) => void;
 }
 
-export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, onMarkSent, inviteCount, inviteNames, notInvited, toConfirm, onInvite, onClear }: Props) {
-  const [message, setMessage] = useState('');
+export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, onMarkSent, inviteCount, inviteNames, notInvited, toConfirm, onInvite, onClear, message, setMessage }: Props) {
   const [inviting, setInviting] = useState(false);
   const [inviteNote, setInviteNote] = useState('');
   // In-page confirm: window.confirm returns Cancel unseen in embedded browsers (see 4ef872e).

@@ -83,8 +83,32 @@ whole roster.
   `importPlan.ts`): a value shaped like a Social Security or employer id is
   refused and never stored.
 
-The old tools stay: Attendance, Reports, Import, Contract templates, and the
-tick-and-email bar (invite to sign in, mark sent).
+The old tools stay: Attendance, Import, Contract templates, and the
+tick-and-email bar (invite to sign in, mark sent). Reports is now Lists and
+export.
+
+### Lists and export (#personnel-lists)
+
+It takes the place of the player cards; "Personnel" is the way back. Pick a
+list, pick an order, look at it, send it: Share (plain words), PDF, CSV, Copy
+(a table for an email or a spreadsheet) or Print. It is about the ticked
+players when any are ticked, else everyone on the screen, and says which.
+
+- Pay: Promised pay (opens first), Still to pay, Checks to write, Cost by
+  section, Payroll for the bookkeeper (the old file, same columns).
+- Concert day: Sign-in sheet, Seating list, Day-of call list, Attendance.
+- People: Contact list, Names for the program, Sub list, Roster (the old
+  file).
+- To chase: Still waiting on, Open chairs, No W-9 on file.
+- Year end: 1099s (Owner and Admin).
+
+What changed from Reports: the payroll and roster files now follow the ticked
+or filtered players, as every list does, and the page says so. A sub is marked
+on the sign-in sheet, the day-of list and the sub list, not on the seating
+list. An empty list cannot be sent.
+
+A list with nothing to say here is left out. A new one is one entry in
+`LISTS` in `src/director/personnel/personnelLists.ts`.
 
 ## Step 3: the Hub writes the sheet
 
