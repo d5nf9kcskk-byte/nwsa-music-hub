@@ -3604,6 +3604,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           panel.current?.focus({ preventScroll: true });
           if (at.closest('.dir-part-reader-duo, .dir-part-reader-scrub')) { hushed.current = true; paneHushed.current = !at.closest('.dir-part-reader-stage'); e.stopPropagation(); }
         }
+        // The layers' card the same way (#reader-own-layers). A tap on the page is the stage's below, where the Pencil writes on.
+        if (sheet === 'layers' && !at.closest('.dir-layers, .dir-part-reader-layerbtn, .dir-part-reader-duo')) { setSheet(null); panel.current?.focus({ preventScroll: true }); }
       }}
       onPointerCancelCapture={noteLift}
       onPointerUpCapture={e => { noteLift(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}

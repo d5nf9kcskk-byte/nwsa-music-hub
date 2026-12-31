@@ -53,7 +53,7 @@ async function open(w, h) {
   const pen = async (a, b, seen = 'null') => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
     f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
   /** Every mark kept and not erased, oldest first. */
-  const marks = async () => Object.values(JSON.parse(await ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.entries(d.strokes ?? {})).filter(([, s]) => s && !s.x).map(([k, s]) => ({ id: k, ...s })).sort((a, b) => a.t - b.t);
+  const marks = async () => Object.values(JSON.parse(await ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => (typeof d.strokes === 'object' ? Object.entries(d.strokes) : [])) /* the player's own: what was sent is text */.filter(([, s]) => s && !s.x).map(([k, s]) => ({ id: k, ...s })).sort((a, b) => a.t - b.t);
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await until(FIND('Open all my music'), 40_000);
@@ -107,6 +107,16 @@ const layers = async (w, h, shot) => {
   if (shot) await g.shot(`layers-page-${w}x${h}`);
   check(await g.ev(`document.querySelector('.dir-layers').dataset.page === 'on' && document.querySelector('.dir-layers-page').innerText.includes('The office writes on this layer')`), `${name}: its page says who writes there`);
   await g.tap('Back to the layers'); await sleep(350);
+
+  // Any tap outside shuts it, as the metronome's and the tuner's cards do: on the bar it does its own work too, on the page nothing else.
+  const free = sel => g.ev(`(() => { const e = ${sel}, r = e.getBoundingClientRect(); for (let y = r.top + 8; y < Math.min(r.bottom, innerHeight); y += 12) for (let x = r.left + r.width / 2; x < r.right - 8; x += 12) if (e.contains(document.elementFromPoint(x, y)) || e === document.elementFromPoint(x, y)) return [x, y]; return null; })()`);
+  const undo = await free(g.FIND('Undo')), page = await free(`document.querySelector('.dir-part-reader-page')`), again = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); };
+  if (undo) {
+    await g.finger(undo, undo); await sleep(250); check(!await g.ev(CARD) && !(await g.marks()).length, `${name}: Undo on the bar undoes and shuts the card`);
+    await g.tap('Redo'); await sleep(200); check((await g.marks()).length === 1, `${name}: and Redo brings the line back`); await again();
+  } else console.log(`     ${name}: the card lies over Undo here`);
+  if (page) { await g.finger(page, page); await sleep(250); check(!await g.ev(CARD) && (await g.marks()).length === 1 && await g.ev(PAGE) === at, `${name}: a finger on the page shuts it and does nothing else`); await again(); }
+  else check(false, `${name}: some of the page shows beside the card`);
 
   // This player leads the section: the pen goes to its layer from the card, and their own marks go gray.
   await g.tap('Section layer: write on it'); n = await g.ev(INKS);
