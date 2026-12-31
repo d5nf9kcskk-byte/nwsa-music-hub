@@ -328,6 +328,14 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
 - Nothing is copied: the quota, the sweep and the after-concert cleanup see
   the one row and the one sound they already keep. Deleting the recording
   removes its share in the same transaction.
+- On screen: the three dots beside one of the office's own recordings, then
+  Share with the orchestra (`member/ShareWith.tsx`). The card takes the list's
+  place: All parts, each section, each part, and one button that counts them.
+  The row then says who has it, and the same card changes or stops it.
+- A player finds it under their own recordings, marked "From the orchestra",
+  to play and nothing else. A sound they play is kept on the device until
+  sign-out, or until the Hub no longer lists it for them (`sharedNow` in
+  `member/soundRows.ts`); with no internet the kept ones are the list.
 
 **The list and the player bar** (#reader-recordings-list,
 #reader-player-bar; `member/ReaderSounds.tsx`, `member/PlayerBar.tsx`,

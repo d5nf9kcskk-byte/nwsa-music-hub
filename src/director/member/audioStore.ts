@@ -1,11 +1,12 @@
-import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
-import { FIXTURES_ON } from '../hooks/fixtures';
+import { FIXTURES_ON, FIXTURE_PIECES } from '../hooks/fixtures';
 import { MAX_FILE_BYTES, mb } from '../../shared/library';
-import { NOT_AUDIO, audioKind, audioOf, audioPath, cleanRecordingName, recordingOf, recordingPath, type AudioType, type PieceAudio, type Recording, type RecordingMeta } from '../../shared/libraryAudio';
-import { LibraryRefused, call } from './libraryStore';
+import { NOT_AUDIO, SOUND_SLICE, audioKind, audioOf, audioPath, cleanRecordingName, recordingOf, recordingPath, type AudioType, type PieceAudio, type Recording, type RecordingMeta, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
+import { LibraryRefused, call, callBytes } from './libraryStore';
+import { inSlices, sharedNow, type KeptShare } from './soundRows';
 import { RECORDINGS, deletePart, getPart, listParts, putPart } from './partStore';
 import { takesOwner } from './takeStore';
 
@@ -93,7 +94,7 @@ export async function removeAudio(owner: string, fileId: string): Promise<void> 
 // `piece` is pieceKeyOf(the page's file), and the rest apart, so someone whose
 // space is full can always find what to delete.
 
-const fxRec = { rows: [] as Recording[], sound: new Map<string, Blob>(), subs: new Set<() => void>() };
+const fxRec = { rows: [] as Recording[], shared: [] as (SharedRecording & { piece: string })[], sound: new Map<string, Blob>(), subs: new Set<() => void>() };
 const fxRows = (rows: Recording[]) => { fxRec.rows = rows; fxRec.subs.forEach(tell => tell()); };
 
 /** One person's recordings, newest last, kept current. `on(null)`: the Hub refused the read, or has not been reached and nothing is kept here: never "you have none" on this device's word. */
@@ -186,4 +187,64 @@ export async function deleteRecording(owner: string, id: string): Promise<void> 
   await call('recDelete', { id });
   const me = uid();
   if (me) await deletePart(me, recordingPath(owner, id)).catch(() => {});
+}
+
+// ── Shared with the orchestra (#reader-share; docs/reader-longtail.md) ──
+// The office's side: the choice of parts, kept by the Hub on the recording's
+// own row. The player's side: a list and a sound the Hub gives out while a
+// chosen part is theirs, asked for afresh each time the list opens.
+
+/** The piece as the Hub names it, and its posted parts: whom a recording of it can be shared with. */
+export async function postedParts(piece: string): Promise<{ title: string; parts: { label: string; role?: string }[] }> {
+  const id = piece.slice(5);
+  const card: { title?: unknown; memberParts?: unknown } | null | undefined = fxOn ? FIXTURE_PIECES.find(p => p.id === id) : db && (await getDoc(doc(db, 'repertoire', id))).data(), parts = card?.memberParts;
+  return { title: typeof card?.title === 'string' ? card.title : '', parts: (Array.isArray(parts) ? parts as { label?: unknown; role?: unknown }[] : []).flatMap(p => (typeof p?.label === 'string' && p.label ? [{ label: p.label, ...(p.role === 'score' ? { role: 'score' } : {}) }] : [])) };
+}
+
+/** Share one, or change who has it. null: stop sharing it. */
+export async function shareRecording(id: string, share: RecordingShare | null): Promise<void> {
+  if (fxOn) { await new Promise(r => setTimeout(r, fxHub.wait)); if (fxHub.refuse) throw new LibraryRefused(fxHub.refuse); fxRows(fxRec.rows.map(({ share: _was, ...r }) => (r.id !== id ? { ...r, ...(_was ? { share: _was } : {}) } : { ...r, ...(share ? { share } : {}) }))); return; }
+  if (share) await call('recShare', { id, ...share }); else await call('recUnshare', { id });
+}
+
+/** A fixture build's word for what the orchestra shared. */
+export const fxShare = (rows: (SharedRecording & { piece: string })[], sounds: Blob[]) => { fxRec.shared = rows; rows.forEach((r, i) => fxRec.sound.set(r.id, sounds[i])); };
+
+/** What a fixture's Hub does next: refuses with these words, or takes this long to answer, or does not answer it. */
+export const fxHub = { refuse: '', wait: 0, dead: false };
+
+/** Where this device keeps a shared recording it has played. What the Hub said of it goes in the copy's label, so with no internet the kept ones are the list. */
+const SHARED = `${RECORDINGS}shared/`;
+async function keptShares(me: string): Promise<KeptShare[]> {
+  const kept = me ? await listParts(me, SHARED).catch(() => []) : [];
+  return kept.flatMap(p => { try { const r = JSON.parse(p.label) as KeptShare; return p.path === SHARED + r.id ? [r] : []; } catch { return []; } });
+}
+/** `sharedNow` over this device's own copies. */
+export const sharedOnDevice = async (me: string, piece: string, tidy: boolean, ask: (piece: string) => Promise<SharedRecording[]>) =>
+  sharedNow(piece, await keptShares(me), tidy, { ask, drop: id => deletePart(me, SHARED + id), refused: e => e instanceof LibraryRefused });
+
+/** What the orchestra shares with this player's part of this piece, and the copies kept here put right (`sharedNow`). */
+export async function sharedRecordings(owner: string, piece: string, tidy: boolean): ReturnType<typeof sharedNow> {
+  // An office account holds no part, and a piece of one's own library has no orchestra. Copies kept here are asked about all the same.
+  const of = piece.startsWith('part/') && !owner.startsWith('staff:') ? piece : '';
+  if (fxOn) {
+    if (of) await new Promise(r => setTimeout(r, fxHub.wait));
+    return { rows: fxHub.dead ? [] : fxRec.shared.filter(r => r.piece === of), reached: !of || !fxHub.dead };
+  }
+  const now = () => sharedOnDevice(uid(), of, tidy, async p => (await call<{ recordings: SharedRecording[] }>('shared', { piece: p })).recordings);
+  if (of) return now();
+  void now().catch(() => {}); // Nothing to list here, so nothing waits for it.
+  return { rows: [], reached: true };
+}
+
+/** A shared recording's sound: from this device, or from the Hub in pieces (and then kept until sign-out, or until it is not theirs any more). */
+export async function fetchShared(piece: string, r: SharedRecording): Promise<Blob> {
+  if (fxOn) { const b = fxRec.sound.get(r.id); if (!b) throw new Error('gone'); return b; }
+  const me = uid(), path = SHARED + r.id, type = r.type ?? '';
+  const kept = me ? await getPart(me, path).catch(() => undefined) : undefined;
+  if (kept) return new Blob([kept.bytes as BlobPart], { type });
+  const sound = new Blob(await inSlices(r.size, SOUND_SLICE, from => callBytes('sharedSound', { id: r.id, from }, type)) as BlobPart[], { type }), bytes = new Uint8Array(await sound.arrayBuffer());
+  // Not if they signed out meanwhile: the store was emptied for that.
+  if (me && uid() === me) await putPart(me, { path, label: JSON.stringify({ ...r, piece } satisfies KeptShare), pieceTitle: '', bytes }).catch(() => {});
+  return sound;
 }

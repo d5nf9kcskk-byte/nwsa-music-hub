@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- The recordings list and the player bar on their own (#reader-recordings-list), over a made-up reader.
      Never built or shipped: the AISO fixtures server only, at /scripts/reader-sounds-harness.html
-     ?piece=part/2 another piece, ?piece= a TACET page, ?locked read-only, ?video a made-up YouTube window, ?theme=dark -->
-<html lang="en" data-pub-theme="light">
+     ?piece=part/2 another piece, ?piece= a TACET page, ?locked read-only, ?video a made-up YouTube window, ?theme=dark,
+     ?office an Admin's own list, ?shared a player the orchestra shared two with (#reader-share) -->
+<html lang="en" data-pub-theme="light" data-hub2="on">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -12,15 +13,29 @@
     <div id="root"></div>
     <script type="module">
       import '/src/base.css';
+      import '/src/shared/hub2.css';
+      import '/src/shared/tick.css';
       import '/src/director/director.css';
+      import '/src/director/hub2Staff.css';
+      import '/src/shared/personnelLook.css';
+      import '/src/shared/personnelStaffLook.css';
       import '/src/director/member/memberScale.css';
       import '/src/director/member/member.css';
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';
+      import * as store from '/src/director/member/partStore.ts';
       import * as audio from '/src/director/member/audioStore.ts';
       import * as takes from '/src/director/member/takeStore.ts';
       import ReaderSounds from '/src/director/member/ReaderSounds.tsx';
+      import { hub2TokenCss } from '/src/shared/hub2Tokens.ts';
+      import org from '/config/orgs/aiso.json';
+      import { setCurrentDirector } from '/src/director/currentDirector.ts';
       const q = new URLSearchParams(location.search);
+      // AISO's own colours, as the site's build puts them in: without them ?theme=dark is light.
+      document.head.append(Object.assign(document.createElement('style'), { textContent: hub2TokenCss(org.hub2) }));
+      setCurrentDirector({ email: 'made.up@orchestra.test', roles: [q.has('office') ? 'director' : 'member'] });
+      /** The piece on the page. The share card reads its parts, so the office's is a sample one with parts. */
+      const HERE = q.has('office') ? 'part/fx-blue-danube' : 'part/1', OWNER = q.has('office') ? 'staff:o' : 'o';
       /** A quiet tone as a WAV file: `s` seconds of it. */
       const tone = (s, hz = 220) => {
         const rate = 8000, n = s * rate, b = new DataView(new ArrayBuffer(44 + n)), w = (at, t) => [...t].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
@@ -29,16 +44,21 @@
         for (let i = 0; i < n; i++) b.setUint8(44 + i, 128 + 20 * Math.sin((2 * Math.PI * hz * i) / rate));
         return new File([b], 'tone.wav', { type: 'audio/wav' });
       };
-      window.t = { ...audio, ...takes, tone, draws: 0 };
+      window.t = { store, ...audio, ...takes, tone, draws: 0 };
       const uid = 'fixture';
       if (!q.has('empty')) {
-        for (const [piece, title, name, s] of [['part/1', 'Symphony No. 9', 'Largo, slow tempo', 75], ['part/1', 'Symphony No. 9', 'A recording with a long name that has to go on to a second line on any phone', 12], ['part/2', 'Danzón No. 2', 'Danzón, whole piece', 30]])
+        for (const [piece, title, name, s] of [[HERE, 'Symphony No. 9', 'Largo, slow tempo', 75], [HERE, 'Symphony No. 9', 'A recording with a long name that has to go on to a second line on any phone', 12], ['part/2', 'Danzón No. 2', 'Danzón, whole piece', 30]])
           await audio.addRecording('o', { piece, title, name }, tone(s), () => {});
-        await audio.addVideo({ piece: 'part/1', title: 'Symphony No. 9', name: 'Watch the bowings', video: 'aaaaaaaaaaa' });
+        await audio.addVideo({ piece: HERE, title: 'Symphony No. 9', name: 'Watch the bowings', video: 'aaaaaaaaaaa' });
         await takes.clearTakes(uid);
         const sound = await tone(8, 330).arrayBuffer();
-        await takes.putSound({ uid, piece: 'part/1', at: Date.now() - 86400000, type: 'audio/wav', offsetMs: 3000, ms: 8000 }, 0, sound);
+        await takes.putSound({ uid, piece: HERE, at: Date.now() - 86400000, type: 'audio/wav', offsetMs: 3000, ms: 8000 }, 0, sound);
       }
+      if (q.has('shared')) audio.fxShare([
+        { piece: 'part/2', id: 'S3', kind: 'file', name: 'For the other piece', size: 9, type: 'audio/wav', at: 1 },
+        { piece: 'part/1', id: 'S1', kind: 'file', name: 'The tempo we will take', size: 160044, type: 'audio/wav', at: 1 },
+        { piece: 'part/1', id: 'S2', kind: 'youtube', name: 'A performance to hear', video: 'bbbbbbbbbbb', size: 0, at: 2 },
+      ], [tone(1), tone(20, 180)]);
       const video = q.has('video') ? { search: () => alert('search'), open: async (id, tell) => {
         if (q.has('notnow')) return null;
         let v = { playing: false, at: 0, from: 0, to: 200, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: 'sound' };
@@ -50,12 +70,12 @@
         const [show, setShow] = useState(q.get('show') ?? 'list');
         const [slot, setSlot] = useState(null);
         const [on, setOn] = useState(true);
-        const [piece, setPiece] = useState(q.get('piece') ?? 'part/1');
+        const [piece, setPiece] = useState(q.get('piece') ?? HERE);
         const [concert, setConcert] = useState(false);
         window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece; window.t.setConcert = c => { if (c) setShow(''); setConcert(c); };
         return h('div', { className: 'dir-app dir-member dir-part-reader', tabIndex: -1, 'data-dir-theme': q.get('theme') ?? 'light' },
           h('header', { className: 'dir-part-reader-head', style: { minHeight: 48, padding: '2px 8px', display: 'flex', alignItems: 'center' } }, h('b', null, 'A made-up reader')),
-          on && h(ReaderSounds, { show, onShow: setShow, bar: concert ? null : slot, concert, owner: 'o', piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
+          on && h(ReaderSounds, { show, onShow: setShow, bar: concert ? null : slot, concert, owner: OWNER, piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
           h('div', { style: { flex: 1 } }),
           h('div', { className: 'dir-part-reader-foot', style: { marginTop: 'auto' } },
             h('button', { type: 'button', className: 'dir-part-reader-icon', id: 'door', 'aria-label': 'Recordings', 'aria-expanded': show === 'list', onClick: () => setShow(show === 'list' ? '' : 'list') }, '♫'),
