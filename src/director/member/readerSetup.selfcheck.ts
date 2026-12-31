@@ -42,13 +42,13 @@ const ANA = { uid: 'u-ana', email: 'ana@orchestra.test' }, BEN = { uid: 'u-ben',
 const hub = () => {
   const docs = new Map<string, string>(), on = new Map<string, Set<(v: unknown) => void>>();
   let puts = 0;
-  return { docs, get puts() { return puts; }, open(ls: Store, who = ANA, o: { online?: boolean; busy?: () => boolean; refuse?: boolean } = {}) {
+  return { docs, get puts() { return puts; }, open(ls: Store, who = ANA, o: { online?: boolean; busy?: () => boolean; refuse?: boolean; wire?: (() => void)[] } = {}) {
     let online = o.online ?? true, slow = false, applied = 0, told: ((v: unknown) => void) | undefined;
     openSetup(ls, who);
     const subs = on.get(who.uid) ?? new Set(); on.set(who.uid, subs);
     const s = keepSetup({ ls, who, busy: o.busy ?? (() => false), apply: () => { applied++; }, now: () => ++clock,
       watch: f => { told = v => { if (online && !slow) f(v); }; subs.add(told); f(online ? docs.get(who.uid) : null); return () => subs.delete(told!); },
-      put: (v, was) => { puts++; if (docs.get(who.uid) !== was) return Promise.reject(new Error('changed')); if (o.refuse) { subs.forEach(f => f(docs.get(who.uid))); return Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' })); } docs.set(who.uid, v); subs.forEach(f => f(v)); return Promise.resolve(); } });
+      put: (v, was) => { puts++; if (o.wire) return new Promise<void>((ok, no) => o.wire!.push(() => { if (docs.get(who.uid) !== was) { no(new Error('changed')); return; } docs.set(who.uid, v); subs.forEach(f => f(v)); ok(); })); if (docs.get(who.uid) !== was) return Promise.reject(new Error('changed')); if (o.refuse) { subs.forEach(f => f(docs.get(who.uid))); return Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' })); } docs.set(who.uid, v); subs.forEach(f => f(v)); return Promise.resolve(); } });
     return { ...s, get applied() { return applied; }, slow(v: boolean) { slow = v; if (!v) told!(docs.get(who.uid)); }, net(v: boolean) { online = v; if (v) told!(docs.get(who.uid)); else { online = true; told!(null); online = false; } } };
   } };
 };
@@ -102,6 +102,29 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   t.slow(false); s.stop(); t.stop();
   for (const d of [a, b]) assert.deepEqual(d.get('pens'), [...FIRST_PENS, RED, BLUE]);
 }
+{ // The pens change again while the last change is still on its way: the answer to it is this device's own word, not another's.
+  const go = (first: SavedPen[], then: SavedPen[], what: string) => {
+    const h = hub(), wire: (() => void)[] = [], a = store(), s = h.open(a, ANA, { wire });
+    a.put('pens', first); s.settle(); a.put('pens', then); wire.shift()!(); while (wire.length) wire.shift()!();
+    assert.deepEqual(a.get('pens'), then, what); assert.deepEqual(readItems(h.docs.get(ANA.uid)).pens[1], then, what); s.stop();
+  };
+  go([...FIRST_PENS, RED], FIRST_PENS, 'a pen taken off meanwhile stays off');
+  go([...FIRST_PENS, pen('r', 1, 2)], [...FIRST_PENS, pen('r', 1, 3)], 'a slider held still for a moment makes one pen');
+  go([BLUE, RED, BLACK], [BLACK, BLUE, RED], 'a second new order stands');
+}
+{ // The reader closed before the answer came: a pen taken off at the next opening still stays off.
+  const h = hub(), wire: (() => void)[] = [], a = store(), s = h.open(a, ANA, { wire });
+  a.put('pens', [...FIRST_PENS, RED]); s.stop(); wire.shift()!(); await Promise.resolve();
+  const t = h.open(a, ANA, { online: false }); a.put('pens', FIRST_PENS); t.settle(); t.net(true); t.stop();
+  assert.deepEqual(a.get('pens'), FIRST_PENS);
+}
+{ // Two tabs on one device: what one changed is read by the other, though there is nothing to take from the Hub.
+  const h = hub(), ls = store(); let busy = true;
+  const s = h.open(ls), t = h.open(ls, ANA, { busy: () => busy });
+  ls.put('pens', [RED]); s.settle(); t.elsewhere(); t.settle(); assert.equal(t.applied, 0, 'not under a stroke');
+  busy = false; t.settle(); assert.equal(t.applied, 1); t.settle(); assert.equal(t.applied, 1);
+  s.stop(); t.stop();
+}
 { // The later change of one thing stands, and a device whose clock is behind still counts as later than what it changed.
   const h = hub(), a = store(), b = store();
   const s = h.open(a); a.put('erase', 'part'); s.stop();
@@ -151,6 +174,9 @@ const R = read('./PartReader.tsx');
 assert.match(R, /const \[account\] = useState\(\(\) => \{ const who = setupAccount\(\);/, 'whose setup: the sign-in account, not the marks\' owner');
 assert.ok(R.indexOf('openSetup(localStorage, who)') < R.indexOf('useState<SavedPen[]>(keptPens)'), 'claimed before anything is read');
 assert.match(R, /setup\.current\?\.changed\(\); \}, \[styles, pens, recentColors, eraseMode, shape, stampSizes, favs, recent, rs\]\)/, 'every part of the setup is sent when it changes');
+assert.match(R, /addEventListener\('storage', tab\)/, 'another tab is heard');
+assert.match(R, /on = m && !m\.wrote && samePen\(m\.p, \{ t, \.\.\.styles\[t\] \}\) \? m : null/, 'a pen that wrote, or is no longer the one in hand, is never changed into another');
+assert.match(R, /<button key=\{i\} ref=\{on \? inRow : undefined\}/, 'the row scrolls to the pen in hand');
 assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current\)/);
 for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);
 /** This device's alone, on purpose. A new key goes here or in SETUP_KEYS. */

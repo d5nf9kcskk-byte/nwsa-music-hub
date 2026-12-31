@@ -275,7 +275,7 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   stands at the end of the bar at once, and the one it began as stays as it
   was (#reader-setup, 31 Dec 2026: pens made without tapping plus were lost).
   The new one goes on changing while it is in hand; once it has written,
-  another colour is another pen. Plus opens the settings to make another.
+  any change is another pen. Plus opens the settings to make another.
   Remove pen, at the end of the settings, takes the one in hand off. Up to 24
   (`hub.partReader.pens`), the same on every device and behind every door:
   see "The same reader everywhere" below. Five stand there

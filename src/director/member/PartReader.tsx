@@ -37,7 +37,7 @@ import { SHAPE_LIST, isShapeId, newShape, placedAt, resized, scaled, type ShapeI
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import './readerMotion.css';
 import { TOOL_IDS, FIRST_PENS, PENS_MAX, changedPen, cleanPens, keepSetup, openSetup, samePen, type SavedPen, type Style } from './readerSetup';
-import { SETTINGS_KEY, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
+import { SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
@@ -363,6 +363,16 @@ const STAMP_RECENT_KEY = 'hub.partReader.stampRecent';
 const RECENT_MAX = 16;
 /** The pens on the bar (#reader-pens, Newzik's saved pens). They follow the account, with the rest of the setup (#reader-setup, readerSetup.ts). */
 const PENS_KEY = 'hub.partReader.pens';
+/** The pens' row scrolls to the pen in hand, once, as it is taken up: a pen just made is never out of sight at the end. Only
+ *  the row moves (scrollIntoView could move the page while the bar is still gliding in). */
+const inRow = (b: HTMLElement | null) => {
+  const row = b?.parentElement;
+  if (!b || !row) return;
+  const p = b.getBoundingClientRect(), r = row.getBoundingClientRect();
+  if (p.right > r.right) row.scrollLeft += p.right - r.right;
+  else if (p.left < r.left) row.scrollLeft -= r.left - p.left;
+};
+const BAR_FULL = `The bar holds ${PENS_MAX} pens and is full, so this one is not kept. Remove a pen to make room, then tap plus.`;
 /** Custom colours picked lately, newest first (#reader-pens: Newzik's favourite colours). */
 const RECENT_COLORS_KEY = 'hub.partReader.recentColors';
 const RECENT_COLORS_MAX = 6;
@@ -753,7 +763,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [pens, setPens] = useState<SavedPen[]>(keptPens);
   const [recentColors, setRecentColors] = useState<Color[]>(keptColors);
   const keepPens = (next: SavedPen[]) => { setPens(next); keepJson(PENS_KEY, next); };
-  /** The pen being made with the pen in hand (changedPen), and whether it has written: then another colour is another pen. */
+  /** The pen being made with the pen in hand (changedPen), and whether it has written: then any change is another pen. */
   const making = useRef<{ p: SavedPen; wrote: boolean } | null>(null);
   /** One tool's colour, width or opacity changes, and is kept for next time. */
   const restyle = (t: Tool, v: Partial<Style>) => setStyles(was => {
@@ -766,8 +776,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const tune = (t: Tool, v: Partial<Style>) => {
     restyle(t, v);
     if ((t !== 'pen' && t !== 'hi') || pen !== 'mine') return;
-    const m = making.current, on = m && m.p.t === t && !(v.c && m.wrote) ? m : null, got = changedPen(pens, on?.p ?? null, { t, ...styles[t], ...v });
-    making.current = got.making && { p: got.making, wrote: !!on?.wrote };
+    const m = making.current, on = m && !m.wrote && samePen(m.p, { t, ...styles[t] }) ? m : null, next = { t, ...styles[t], ...v }, got = changedPen(pens, on?.p ?? null, next);
+    making.current = got.making && { p: got.making, wrote: false };
+    if (!got.pens.some(p => samePen(p, next))) setInkNote(BAR_FULL);
     keepPens(got.pens);
   };
   /** The colour a mark is kept in: the tool's own, or on a shared layer (which draws in its layer's colour) plain black, so
@@ -1154,9 +1165,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     try { ls = localStorage; } catch { return; }
     const on = keepSetup({ ls, who: account, watch: f => watchSetup(account.uid, f), put: (v, was) => (WRITES ? putSetup(account.uid, v, was) : Promise.resolve()), busy: () => setupBusy(), apply: () => setupCame() });
     const hide = () => { if (document.hidden) on.settle(); };
+    const tab = (e: StorageEvent) => { if (e.key?.startsWith('hub.partReader.') && ([...SETUP_KEYS.whole, ...SETUP_KEYS.split] as string[]).includes(e.key.slice(15))) on.elsewhere(); };
     setup.current = on;
+    window.addEventListener('storage', tab);
     document.addEventListener('visibilitychange', hide);
-    return () => { document.removeEventListener('visibilitychange', hide); setup.current = null; on.stop(); };
+    return () => { window.removeEventListener('storage', tab); document.removeEventListener('visibilitychange', hide); setup.current = null; on.stop(); };
   }, [account]);
   useEffect(() => { setup.current?.changed(); }, [styles, pens, recentColors, eraseMode, shape, stampSizes, favs, recent, rs]);
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);
@@ -4329,7 +4342,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {penRow.map((p, i) => {
                 const on = tool === p.t && samePen(p, penNow);
                 return (
-                  <button key={i} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
+                  <button key={i} ref={on ? inRow : undefined} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
                     aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}`}
                     onClick={e => {
                       if (on) { openSheet('style', e.currentTarget); return; }

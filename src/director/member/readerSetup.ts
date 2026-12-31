@@ -131,15 +131,25 @@ export const SETTLE_MS = 700;
  * Keeps this device and the account one while a reader is open. `watch` tells what the account holds, or null while the
  * Hub is out of reach; `put` writes a text ONLY over the one it was made from (`was`), so of two devices that write at the
  * same moment the second is refused, hears of the first, and merges; `busy`: a stroke is in hand, or concert mode is on, so nothing on screen may change yet; `apply`:
- * the device's keys changed, read them again. Call `changed` after any change to a key, `stop` as the reader closes.
+ * the device's keys changed, read them again. Call `changed` after any change to a key, `elsewhere`
+ * when another tab changed one, `stop` as the reader closes.
  */
 export function keepSetup(o: {
   ls: Store; who: { uid: string; email?: string | null };
   watch: (on: (v: unknown) => void) => () => void; put: (v: string, was: unknown) => Promise<unknown>;
   busy: () => boolean; apply: () => void; now?: () => number;
-}): { changed: () => void; settle: () => void; stop: () => void } {
-  let there: Items | null = null, was: unknown, timer: ReturnType<typeof setTimeout> | undefined, ended = false, sent = '';
-  const later = () => { clearTimeout(timer); if (!ended) timer = setTimeout(settle, SETTLE_MS); };
+}): { changed: () => void; settle: () => void; elsewhere: () => void; stop: () => void } {
+  let there: Items | null = null, was: unknown, timer: ReturnType<typeof setTimeout> | undefined, ended = false, sent = '', stale = false, wait = SETTLE_MS;
+  const own = new Set<string>();
+  const later = (ms = SETTLE_MS) => { clearTimeout(timer); if (!ended) timer = setTimeout(settle, ms); };
+  /** The Hub holds a text this reader sent: that is what the two agree on, so a change made since is newer than it, not beside it. */
+  const agreed = (v: string) => {
+    try {
+      const rec = record(o.ls), pens = readItems(v).pens as Item | undefined;
+      if (rec?.at && rec.uid === o.who.uid && pens && pens[0] > rec.base.t) o.ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, base: { t: pens[0], pens: cleanPens(pens[1]) } }));
+    } catch { /* private mode */ }
+  };
+  const show = () => { stale = false; if (!ended) o.apply(); };
   function settle() {
     clearTimeout(timer);
     if (!ended && o.busy()) { later(); return; }
@@ -148,16 +158,19 @@ export function keepSetup(o: {
       const rec = record(o.ls), now = (o.now ?? Date.now)();
       if (!rec?.at || !rec.base) return;
       const at = noted(rec, o.ls, now, false);
-      if (!there) { o.ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, at })); return; }
+      if (!there) { o.ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, at })); if (stale) show(); return; }
       const got = mergeSetup(at, rec.base, there, now);
       putHere(o.ls, got.at, got.take);
       o.ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, at: got.at, base: got.base }));
       // A text the Hub refuses is not sent again until something changes or a reader opens. Any other failure is tried again.
       const v = got.send ? JSON.stringify({ ...there, ...Object.fromEntries(Object.entries(got.at).filter(([, i]) => i[0] > 0)) }) : '';
-      if (v && v !== sent) { sent = v; o.put(v, was).catch((e: { code?: string }) => { if (e?.code !== 'permission-denied') { sent = ''; later(); } }); }
-      if (got.take.length && !ended) o.apply();
+      if (v && v !== sent) {
+        sent = v; own.add(v);
+        o.put(v, was).then(() => { wait = SETTLE_MS; agreed(v); }, (e: { code?: string }) => { if (e?.code !== 'permission-denied') { sent = ''; later(wait); wait = Math.min(wait * 2, 60_000); } });
+      }
+      if (got.take.length || stale) show();
     } catch { /* private mode, or full */ }
   }
-  const off = o.watch(v => { if (ended) return; was = v; there = v === null ? null : readItems(v); settle(); });
-  return { changed: later, settle, stop: () => { ended = true; settle(); off(); } };
+  const off = o.watch(v => { if (ended) return; if (typeof v === 'string' && own.has(v)) agreed(v); was = v; there = v === null ? null : readItems(v); settle(); });
+  return { changed: () => later(), settle, elsewhere: () => { stale = true; later(); }, stop: () => { ended = true; settle(); off(); } };
 }
