@@ -1018,8 +1018,9 @@ check(/aria-label="Select: draw round marks, or tap one, to move, size, colour, 
   'Select takes marks by a lasso or a tap; the marks being dragged are drawn once, in hand');
 check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\[k, f\]\) => \(was\[k\] \?\? null\) !== f\)\);/.test(reader)
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
-  && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+if \(!step\.length\) \{ paintInk\(\); return; \}\s*if \(!lifted\) return;/.test(reader)
-  && /const v = now\.get\(h\.id\), s = v \? \{ \.\.\.h\.s, \.\.\.v \} as Stroke : h\.s;/.test(reader)
+  && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+else paintInk\(\);\s*\};/.test(reader)
+  && /const drawn = useRef\(false\);\s*const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{ if \(drawn\.current\) follow\(\); else paintInk\(\); \}\);/.test(reader)
+  && (reader.match(/drawn\.current = true;/g) ?? []).length === 1 && /drawn\.current = true;\s*send\([^\n]*\n\s*drawn\.current = false;/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
   && /const place = placeStroke\(docs, strokeBytes\(id, s\), now\);/.test(reader)
@@ -1031,7 +1032,7 @@ check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: kep
 check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
   && /if \(draw && \(tool === 'sel' \|\| tool === 'sh'\) && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
   'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand (or a shape just drawn) and never in a box to type in');
-check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
+check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\)\);/.test(reader)
   && /const pickDown = \(e: ReactPointerEvent, p: Picked\) => \{\s*if \(notMine\(e\)\) return;/.test(reader)
   && /if \(!held \|\| g\.sel\.key !== heldKeyOf\(held\)\) \{ paintInk\(\); return; \}/.test(reader)
   && /on = list\.length \? inView\(was\.on, x, y\) : null, at = shownAt\.current;/.test(reader),
@@ -1107,7 +1108,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   && /const notMine = \(e: ReactPointerEvent\) => e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS \|\| !!gesture\.current\);/.test(reader) && /const pullDown = [^\n]*\n\s*if \(notMine\(e\)\) return;/.test(reader)
   && /const hit = all\[nearest\(at, e\.clientX, e\.clientY, tool === 'sel' \? Math\.min\(22, gap \/ 3\) : 22\)\];\s*if \(!hit\) return;\s*e\.stopPropagation\(\);/.test(reader)
   && /i = Number\(hit\.dataset\.i\)/.test(reader) && /dx: x - pt\.x, dy: y - pt\.y/.test(reader) && /const x = Math\.min\(Math\.max\(pt\.x \+ r\.dx, Math\.min\(ox, r\.x0\)\), Math\.max\(ox \+ width, r\.x0\)\)/.test(reader)
-  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => pulled\(s, r\.f, r\.i, r\.x, r\.y\), true\);\s*else paintInk\(\);/.test(reader)
+  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => pulled\(s, r\.f, r\.i, r\.x, r\.y\)\);\s*else paintInk\(\);/.test(reader)
   && /if \(pulling\.current && \(pulling\.current\.key !== heldShown \|\| pulling\.current\.n !== gripsShown \|\| pulling\.current\.pts !== heldOne\?\.pts\)\) \{ pulling\.current = null; setPullPts\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, gripsShown, heldOne\?\.pts\]\);/.test(reader)
   && /\.dir-part-reader-pulls > span \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-pulls > span::before \{ content: ''; position: absolute; inset: -19px; \}/.test(css)

@@ -494,6 +494,15 @@ const quick = async () => {
   check(full > bare && pressed === full && (await last()).w === w0, `a stamp stays in sight while its handle is pressed, and a tap that slips sizes nothing (ink ${bare}, ${full}, ${pressed})`);
   await fire(0, 116, ['down'], ...way(h, [h[0] + 60, h[1] - 60]), ['up', [h[0] + 60, h[1] - 60]]); await sleep(150);
   check(Math.abs((await last()).w - w0) > 2, `a drag of it sizes the stamp (${w0} to ${(await last()).w})`);
+  // A store that answers late: what is done to a mark shows at once all the same, never when the store has answered.
+  // `like`: once its canvas has been read, Chrome softens edges a little differently, some 100 pixels; a stamp is over 1,000.
+  await g.ev(`localStorage.setItem('hub.fixture.late', '4000')`); const like = (m, n) => Math.abs(m - n) < 300, w1 = (await last()).w, sized = await g.ev(INK), h2 = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-handle').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await fire(0, 117, ['down'], ...way(h2, [h2[0] - 40, h2[1] + 40]), ['up', [h2[0] - 40, h2[1] + 40]]); await sleep(150); const resized = await g.ev(INK);
+  await g.tap('Undo'); await sleep(150); const back = await g.ev(INK), still = (await last()).w === w1;
+  check(still && resized > bare + 1000 && !like(resized, sized) && like(back, sized), `late store: a stamp sized, then undone, shows at once (ink ${bare}, ${sized}, ${resized}, ${back})`);
+  await g.tap('Undo'); await sleep(150); const undone = await g.ev(INK); check(like(undone, full), `late store: a second Undo too (${undone} for ${full})`);
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }))`); await sleep(150); await fire('page', 118, ['down', st], ['up', st]); await sleep(150);
+  const gone = await g.ev(INK); check(like(gone, bare), `late store: an erased stamp goes at once (${gone} for ${bare})`);
   await g.done();
 };
 

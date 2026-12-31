@@ -1641,7 +1641,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
     follow();
   };
-  /** What is chosen or held, read again from the marks. After a write made here too, which draws nothing (`own`): or its handles
+  /** What is chosen or held, read again from the marks. After a line kept here too, which draws nothing (`drawn`): or its handles
    *  stay behind, and the next drag begins from what the mark was. */
   const follow = () => {
     // The chosen stamp follows the marks as they stand: moved or sized (here or on another device) it follows, erased it is let go.
@@ -1660,7 +1660,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return !on ? null : on === was.on && at === was.at && list.length === was.list.length && list.every((h, i) => h.s === was.list[i].s && h.spill === was.list[i].spill) ? was : { ...was, on, list, at };
     });
   };
-  const onInk = useEffectEvent(paintInk), onOwn = useEffectEvent(follow);
+  /** A line just kept is on the page already, and lines come fast (#reader-fast-pen): its own write draws nothing. Any other
+   *  write made here (an Undo, an erase, a size) is drawn at once: the listener can be seconds late. */
+  const drawn = useRef(false);
+  const onInk = useEffectEvent(paintInk), onOwn = useEffectEvent(() => { if (drawn.current) follow(); else paintInk(); });
   useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
   // The browser's own Print prints the whole page, so the ink goes over all of it first. Only if it is not there already:
   // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
@@ -2585,10 +2588,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return null; }
     if (making.current?.p.t === s.tool) making.current.wrote = true;
-    // On the page at once; the listener draws it again with the rest.
+    // On the page at once; the listener draws it again with the rest (`drawn`).
     const cv = onPaper(s) ? woRef.current : inkRef.current;
     if (cv) inRegion(cv, on, ctx => drawMark(ctx, s, decodePts(s.pts), on.ink, picOf));
+    drawn.current = true;
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
+    drawn.current = false;
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };
   };
@@ -2603,7 +2608,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (!held || g.sel.key !== heldKeyOf(held)) { paintInk(); return; }
       const [dx, dy] = keepDelta(held.list.map(h => h.s), g.on, g.xy[n - 2] - g.xy[0], g.xy[n - 1] - g.xy[1]);
       if (Math.hypot(dx, dy) * g.pxPerPt < MOVED_PX / 2) { paintInk(); return; }
-      change(held, s => ({ pts: moved(s, dx, dy).pts }), true);
+      change(held, s => ({ pts: moved(s, dx, dy).pts }));
       return;
     }
     const all = strokesOn(ref), xs = g.xy.filter((_, i) => !(i % 2)), ys = g.xy.filter((_, i) => i % 2);
@@ -2621,7 +2626,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** One change to every picked mark, kept with one Undo: `fn` gives a mark's new fields (or null to leave it), and
    *  what they were is read back from the mark itself (an absent field comes back as removed). */
-  const change = (p: Picked, fn: (s: Stroke) => Fields | null, lifted = false) => {
+  const change = (p: Picked, fn: (s: Stroke) => Fields | null) => {
     const ref = p.on.ref, fwd = new Map<Spill, Record<string, Fields>>(), back = new Map<Spill, Record<string, Fields>>();
     for (const h of p.list) {
       const was = h.s as unknown as Record<string, string | number | undefined>, all = fn(h.s);
@@ -2634,17 +2639,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const step: UndoStep = [...fwd].map(([spill, patch]) => ({ path: ref.path, page: ref.page, spill, patch: back.get(spill) ?? {}, redo: patch }));
     for (const w of step) send(ref, w.spill, w.redo ?? {});
     if (step.length) remember(step);
-    // A write that changed nothing brings no snapshot to draw the marks back: drawn now. Marks that were lifted (a move, a
-    // scale) are drawn where they now are, at once, as a moved stamp is; the kept ink was drawn without them.
-    if (!step.length) { paintInk(); return; }
-    if (!lifted) return;
-    const now = new Map(step.flatMap(w => Object.entries(w.redo ?? {})));
-    for (const h of p.list) {
-      // A mark the change left as it was is drawn too: it was lifted with the rest.
-      const v = now.get(h.id), s = v ? { ...h.s, ...v } as Stroke : h.s; // a field taken off (null) reads as the tool's own, as it will once kept
-      const cv = onPaper(s) ? woRef.current : inkRef.current;
-      if (cv) inRegion(cv, p.on, ctx => drawMark(ctx, s, decodePts(s.pts), onPaper(s) ? undefined : p.on.ink, picOf));
-    }
+    // A write is drawn as it is sent (`onOwn`); a change that wrote nothing still has lifted marks to put back.
+    else paintInk();
   };
   /** New marks, kept on `on`'s page with room (each placed after the ones before it), with ONE Undo for them all. */
   const keepMany = (on: Under, list: readonly Stroke[]): Picked['list'] => {
@@ -2779,7 +2775,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       looking.current = null;
       liftedMany.current = new Set();
       wiped(liveRef.current);
-      change(p, fields, !!live);
+      change(p, fields);
       return;
     }
     looking.current = all;
@@ -2874,7 +2870,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     setPickK(null);
     // The scale the drag reached (never the last render's), and only for the marks it began on.
-    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => scaled(s, r.k, r.cx, r.cy), true);
+    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => scaled(s, r.k, r.cx, r.cy));
     else paintInk();
   };
   // ── A held shape's own handles (#reader-shapes, Newzik's): an end of a line, arrow, bracket or slur, or a side or corner of a
@@ -2939,7 +2935,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     endPull();
     // Where the drag reached, for the shape it began on; a tap moves nothing.
-    if (e.type === 'pointerup' && r.moved && r.key === heldKeyOf(p)) change(p, s => pulled(s, r.f, r.i, r.x, r.y), true);
+    if (e.type === 'pointerup' && r.moved && r.key === heldKeyOf(p)) change(p, s => pulled(s, r.f, r.i, r.x, r.y));
     else paintInk();
   };
   // The keyboard: after the Select tool's actions, which it reaches.

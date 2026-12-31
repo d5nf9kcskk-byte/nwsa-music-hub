@@ -200,8 +200,8 @@ const pills = async (w, h) => {
   const before = { page: await s.ev(PAGE), drawn: await s.ev('drawn') };
   await s.tap('Metronome, '); await s.until(HAS('Close Metronome')); await still(s, before, `${name}: with Auto-dismiss off, the metronome's card`);
   await s.done();
-  // Recording, or with the list of recordings open, the click can still be switched.
-  const r = await open(w, h); await calm(r); const CLICK = `(() => { const b = document.querySelector('.dir-part-reader-footright [role=switch]'), q = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); })()`;
+  // Recording, or with the list of recordings open, the click can still be switched. The bars stay: on a busy Mac they went first.
+  const r = await open(w, h, { settings: { autoHide: false } }); await calm(r); const CLICK = `(() => { const b = document.querySelector('.dir-part-reader-footright [role=switch]'), q = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); })()`;
   if (h > 500) for (const [press, tool] of [['Recordings of this piece', 'sounds'], ['Record', 'takes']]) {
     await r.ev(`document.querySelector('.dir-part-reader [aria-label="${press}"]').click()`); await r.until(`document.querySelector('[data-tool="${tool}"]:not([data-closing])')`); await sleep(500);
     check(await r.ev(CLICK), `${name}: the click can be switched with the ${tool} card open`); await r.shot(`${w}x${h}-${tool}`);

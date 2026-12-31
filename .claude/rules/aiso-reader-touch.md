@@ -84,8 +84,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
 - **Fast marks are never lost** (#reader-fast-pen, 2026-12-31; Grant: "I should be able to mark as quickly as possible, and it
   should be able to catch everything"). The listener answers a write late (in Safari up to seconds, when marks come fast),
   and each answer is the whole page: `watchMarks` lays the writes not yet settled over it (`unheard` in `markStore.ts`),
-  so never draw or read marks from a listener of your own. `store.current` has a new mark the moment `send` returns; the
-  repaint still waits for the answer (`own`). A Pencil's line is never dropped: the next one landing keeps it (`end`, not
+  so never draw or read marks from a listener of your own. `store.current` has a new mark the moment `send` returns. A new
+  line has drawn itself, so its own write paints nothing (`drawn`, in `keepMark` alone); every other write paints at once (`onOwn`). A Pencil's line is never dropped: the next one landing keeps it (`end`, not
   `letGo`), where it lifted is part of it, a palm on the grip gives way to it, and a pen or highlighter line begun on a page
   arrow while marking is a line (its tap presses the arrow; with the tools shut an arrow is only a button). A new early return in `down` lets the Pencil past. Hold to straighten waits `LATE_MS` more, or
   a busy moment bends a line that never stopped. The page takes a stylus's touch for itself (Scribble): not provable off an
