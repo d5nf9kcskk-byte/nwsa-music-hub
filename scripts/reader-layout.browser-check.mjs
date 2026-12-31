@@ -355,6 +355,19 @@ const take = async (w, h) => {
   check(Math.abs(at.x - at.aim) < 1.5, `${w} by ${h}: turned with the bars away, the recorder's card points at its button once they are back (${JSON.stringify(at)})`);
   await t.done();
 };
+/** A phone on its side, its camera at one end (#reader-notch): every button, and every word of a note, is clear of it. */
+const notch = async (w, h) => {
+  const g = await open(w, h, { hints: true }), name = `${w} by ${h}, the camera at the side`, IN = 62;
+  await g.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: IN, right: IN, bottom: 20 } }); await sleep(400);
+  const OUT = sel => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return r.left < ${IN} - 1 || r.right > innerWidth - ${IN} + 1; }).map(b => b.getAttribute('aria-label') ?? b.textContent.slice(0, 20)).join()`;
+  const all = '.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-float button, .dir-part-reader-arrow, .dir-part-reader-tip > *';
+  check(!await g.ev(OUT(all)), `${name}: the buttons and the note are clear of it ${await g.ev(OUT(all))}`); await g.shot(`${w}x${h}-notch`);
+  await g.tap('Got it'); await g.tap('Got it');
+  await g.tap('Setlist: '); await sleep(300);
+  const got = await g.ev(`(() => { const b = document.querySelector('.dir-part-reader-foot [aria-label^="Setlist: "]').getBoundingClientRect(), c = document.querySelector('.dir-part-reader-changes-at[data-at="foot"]'), r = c.firstElementChild.getBoundingClientRect(); return { x: b.left + b.width / 2, tip: c.getBoundingClientRect().right - parseFloat(getComputedStyle(c, '::before').right) - 7, left: r.left }; })()`);
+  check(Math.abs(got.x - got.tip) < 1.5 && got.left >= IN, `${name}: the Setlist is clear of it and points at its button (${JSON.stringify(got)})`);
+  await g.done();
+};
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
 const first = async (w, h, size) => {
   const g = await open(w, h, { size, hints: true }), name = `first time, ${w} by ${h}, ${size || 'normal'} text`;
@@ -363,6 +376,7 @@ const first = async (w, h, size) => {
   const cut = await g.ev(`[...document.querySelectorAll('.dir-part-reader-hint, .dir-part-reader-tip')].map(e => [e.offsetHeight, e.scrollHeight - e.clientHeight].join('/')).join()`);
   console.log(`     ${name}: notes, height and what is cut off: ${cut}`);
   check(!(await g.ev(`[...document.querySelectorAll('.dir-part-reader-tip button, .dir-part-reader-float button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && getComputedStyle(b).visibility === 'visible' && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(b => b.getAttribute('aria-label') ?? b.textContent).join()`)), `${name}: the note's button and the pills are clear of each other and of the bars`);
+  check(await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-pageno'), a = n.getBoundingClientRect(); return getComputedStyle(n).visibility !== 'visible' || ![...document.querySelectorAll('.dir-part-reader-arrow')].some(b => { const r = b.getBoundingClientRect(); return r.width && r.left < a.right && a.left < r.right && r.top < a.bottom && a.top < r.bottom; }); })()`), `${name}: and the page number of the arrows`);
   check(await g.ev(`(() => { const [n, f] = ['.dir-part-reader-pageno', '.dir-part-reader-footright'].map(s => document.querySelector(s)), a = n.getBoundingClientRect(), b = f.getBoundingClientRect(); return getComputedStyle(n).visibility !== 'visible' || a.bottom <= b.top || a.right <= b.left; })()`), `${name}: and the two pills of each other`);
   const NOTE = `document.querySelector('.dir-part-reader-tip')?.innerText ?? ''`;
   await sleep(4500); check(await g.ev(`/^Tap the arrow/.test(${NOTE})`), `${name}: how to turn stays until it is put away`);
@@ -386,9 +400,11 @@ try {
   if (only) await reads(...only);
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
+    await Promise.all([notch(667, 375), notch(874, 402)]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
     await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
     await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
+    await Promise.all([first(402, 714, ''), first(874, 402, '')]);
     await Promise.all([slides(375, 812), slides(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
