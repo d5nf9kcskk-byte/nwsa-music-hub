@@ -20,7 +20,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, orderBy, where, terminate,
+  collection, query, orderBy, where, terminate, writeBatch,
 } from 'firebase/firestore';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
@@ -212,6 +212,13 @@ const m1 = (await getDocs(query(mine(ana), orderBy('at')))).docs[0].id;
 await expect('a player cannot edit a message', 'deny', () => updateDoc(doc(ana.db, 'threads', 'p1', 'messages', m1), { text: 'edited' }));
 await expect('a player cannot delete a message', 'deny', () => deleteDoc(doc(ana.db, 'threads', 'p1', 'messages', m1)));
 
+// Mark sent for many (#select-all): each line looks up its player, and a batch may make 20 lookups.
+for (let i = 0; i < 20; i++) await adminDb.doc(`personnel/many${i}`).set({ name: `Many ${i}`, status: 'Contracted' });
+const lines = (who, n) => { const b = writeBatch(staff[who].db); for (let i = 0; i < n; i++) b.set(doc(collection(staff[who].db, 'threads', `many${i}`, 'messages')), staffMsg(who, { contractId: `k${i}` })); return b.commit(); };
+for (const who of ['owner', 'director']) {
+  await expect(`${who} posts 15 players' Mark sent lines in one batch (SENT_BATCH)`, 'allow', () => lines(who, 15));
+  await expect(`${who} is refused 20 in one batch, which is why SENT_BATCH is there`, 'deny', () => lines(who, 20));
+}
 for (const who of ['owner', 'director']) {
   const c = staff[who];
   await expect(`${who} answers a player, as staff`, 'allow', () => addDoc(mine(c), staffMsg(who)));

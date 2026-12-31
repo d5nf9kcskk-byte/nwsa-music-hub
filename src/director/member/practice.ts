@@ -123,8 +123,9 @@ export function tapTempo(times: readonly number[]): number | null {
   return gap > 0 ? clampBpm(60000 / gap) : null;
 }
 
-/** Quieter than this (RMS of samples in -1..1) is silence: no note is named. */
-const QUIET = 0.01;
+/** Quieter than this (RMS of samples in -1..1, -54 dB) is silence: no note is named. The tuner's microphone has its
+ *  gain control off, so an iPad hands over very small numbers: a higher gate named nothing at all. Noise is CLEAR's job. */
+const QUIET = 0.002;
 /** The repeat must be at least this share as strong as the sound itself, or it is noise. */
 const CLEAR = 0.5;
 /** ...and the first peak this near the strongest one is the note (a later one is an octave below it). */

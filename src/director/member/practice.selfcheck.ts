@@ -31,6 +31,13 @@ for (const hz of [41.2, 110, 196, 440, 442, 1318.5, 3520]) check(centsOff(detect
 check(centsOff(detectPitch(wave(110, [1, 0.9, 0.7, 0.5, 0.3]), RATE), 110) < 5, 'a note with strong overtones is its fundamental');
 check(centsOff(detectPitch(wave(220, [0.3, 1, 0.2]), RATE), 220) < 5, 'and so is one whose second overtone is the loudest');
 check(detectPitch(new Float32Array(N), RATE) === null && detectPitch(wave(440, [1], 0.001), RATE) === null, 'silence, and a sound too soft, name no note');
+// An iPad's microphone with its gain control off (the tuner turns it off) hands over very small numbers: about -50 dB is a note played across a room.
+for (const hz of [98, 440, 1318.5]) check(centsOff(detectPitch(wave(hz, [1, 0.5], 0.004), RATE), hz) < 5, `a quiet microphone still hears ${hz} Hz`);
+{
+  let seed = 11, was = 0;
+  const hiss = Float32Array.from({ length: N }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (was = 0.9 * was + 0.1 * (seed / 2147483648 - 0.5) * 0.05); });
+  check(detectPitch(hiss, RATE) === null, 'broadband hiss above the gate is still no note');
+}
 {
   let seed = 7;
   const noise = Float32Array.from({ length: N }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed / 2147483648 - 0.5) * 0.6; });
@@ -110,6 +117,13 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
 {
   const late = Float32Array.from({ length: 4096 }, (_, i) => (i < 2048 ? 0 : 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100)));
   check(detectPitch(late, 44100) === null, 'silence, then a note, names nothing yet');
+}
+
+// A tuner that reads only zeros (an iPad's audio made before its microphone opened) makes its audio afresh once, then says so.
+{
+  const tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8');
+  check(/buf\.every\(x => x === 0\)/.test(tools) && /zeros === DEAF_READINGS && !remade/.test(tools) && /createMediaStreamSource\(m\.stream\)/.test(tools) && /got && before && /.test(tools) && /'The microphone is sending no sound\.'/.test(tools),
+    'a microphone that sends only zeros is not left looking as if it listens');
 }
 
 // ── #reader-still: a card open over the page leaves the thread the pen writes on alone ──

@@ -61,6 +61,8 @@ A card with two tabs and a settings page.
 - **Tuner**: the note, its hertz and a cents ruler, green when in tune and red
   when not, always with the words beside the colour. Listening starts with the
   tab. The Listen button stays for a device that left the sound asleep.
+  It names notes down to -54 dB, since its microphone runs with gain control
+  off. A microphone that sends nothing but zeros is said in words.
 - **Pitch Pipe**: a wheel of notes, an octave down or up (2 to 6), play and
   stop. The tone stops when the card closes or the Tuner tab opens.
 - **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,

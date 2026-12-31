@@ -14,7 +14,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
-  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  SIDE_ZONE, placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -41,7 +41,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
  * a time, fitted to the screen; on a phone turned sideways, fitted to the
- * width and read by scrolling down. Turn with the left or right third of the
+ * width and read by scrolling down. Turn with the left or right quarter of the
  * page (tap), a swipe, the arrow / Page keys (a page-turn pedal sends these),
  * and the screen stays awake while it is open. A tap or a key moves down the
  * page first while more of it is below, then turns.
@@ -3204,14 +3204,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // In concert mode a tap that slid a little is still a tap; where a Pencil
     // is used it must be short and nearly still (a clean tap), decided here, on the lift.
     if (hand ? hand !== 'tap' : g.moved && !concert) return;
-    // A tap on the left or right third turns, while not zoomed. Read here, by
+    // A tap on the left or right quarter (SIDE_ZONE) turns, while not zoomed. Read here, by
     // where it lands: under the page's hold the click may not reach the side
     // buttons, which stay for the keyboard and screen readers (`press`).
     const w = areaRef.current?.clientWidth ?? 0;
     // In concert mode the whole page turns: a wide strip on the left goes back, the rest goes on.
-    const by = zoomed ? 0 : concert ? (p.x < w * BACK_ZONE ? -1 : 1) : p.x < w / 3 ? -1 : p.x > (w * 2) / 3 ? 1 : 0;
+    const by = zoomed ? 0 : concert ? (p.x < w * BACK_ZONE ? -1 : 1) : p.x < w * SIDE_ZONE ? -1 : p.x > w * (1 - SIDE_ZONE) ? 1 : 0;
     if (by) { lastTap.current = null; step(by); return; }
-    // Double tap: in the middle third, zoom in there; zoomed, anywhere fits the page again.
+    // Double tap: in the middle half, zoom in there; zoomed, anywhere fits the page again.
     const last = lastTap.current;
     if (last && e.timeStamp - last.t < DOUBLE_TAP_MS && dist(last.at, p) < 30) {
       lastTap.current = null;
@@ -3462,7 +3462,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   }, [barOn, barStill, barFollow]);
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
-  const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
+  const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: `${SIDE_ZONE * 100}%`, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
   const markedPages = useMemo(() => new Set(bookmarks.map(b => b.at)), [bookmarks]);
   const startPages = useMemo(() => new Set(pieces.map(p => p.at)), [pieces]);
   /** The page on screen as its number is written: "3", "3–4" side by side, "3½" half turned. */
@@ -3934,7 +3934,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {doc && !zoomed && !draw && !concert && <>
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
           {/* The middle: for a keyboard or a screen reader, what a tap on the middle of the page does (#reader-bars). */}
-          <button data-side style={{ ...side, left: '33.33%' }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
+          <button data-side style={{ ...side, left: `${SIDE_ZONE * 100}%`, width: `${(1 - 2 * SIDE_ZONE) * 100}%` }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
         </>}
         {/* The page arrows (#reader-arrows; Grant, 2026-12-19: "It's not obvious at all how to turn the page"): one visible
