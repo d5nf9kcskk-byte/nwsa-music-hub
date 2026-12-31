@@ -151,6 +151,28 @@ const keeps = async (w, h) => {
   await key('Delete'); check((await g.marks()).length === 3 && !(await g.ev(HELD)), `${name}: Delete takes it away`);
   await g.finger(g.on(0.2, 0.36), g.on(0.6, 0.4)); await sleep(200);
   await key('Escape'); check(!(await g.ev(HELD)) && (await g.marks()).length === 4 && await g.ev(`!!${g.FIND('Done marking')}`), `${name}: Escape lets it go and marking goes on`);
+  // Two dots, one straight after the other, are two Undos (a colour picker's many colours are one).
+  await g.finger(g.on(0.2, 0.44), g.on(0.6, 0.48)); await sleep(200);
+  const col = async () => (await g.marks()).at(-1).color, before = await col();
+  await g.tap('Shapes'); await g.until(CARD); await sleep(300);
+  await g.ev(`${g.FIND('Green')}.click(); setTimeout(() => ${g.FIND('Blue')}.click(), 300)`); await sleep(600);
+  const blue = await col(); await key('z', true); const green = await col(); await key('z', true);
+  check(new Set([before, blue, green]).size === 3 && await col() === before, `${name}: two colours tapped quickly are two Undos (${JSON.stringify([before, green, blue])})`);
+  // Another layer: what was held on this one is let go, or the card would change it from there.
+  await tapPage(0.05, 0.03); check(await g.ev(HELD), `${name}: still held before the layer changes`);
+  await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => /^Everyone with this part/.test(b.textContent.trim())).click()`); await sleep(300);
+  check(!(await g.ev(HELD)), `${name}: another layer lets it go`);
+  await g.done();
+};
+/** With a Pencil in use, the hand shuts the card and the Pencil taps while it rests there: the shape stays held. */
+const rest = async () => {
+  const g = await open(834, 1194), HELD = `!!document.querySelector('.dir-part-reader-held')`, at = g.on(0.05, 0.03);
+  await g.pick('Box'); await g.pen(g.on(0.2, 0.12), g.on(0.6, 0.16)); await sleep(200);
+  await g.tap('Shapes'); await g.until(`!!document.querySelector('.dir-part-reader-shapecard')`); await sleep(700);
+  await g.touch('touchStart', [g.on(0.5, 0.03)]); await g.pen(at, at); await g.touch('touchEnd', []); await sleep(200);
+  check(await g.ev(HELD) && (await g.marks()).length === 1, 'a hand shuts the card as the Pencil taps: the shape stays held');
+  await sleep(700); await g.pen(at, at); await sleep(200);
+  check(!(await g.ev(HELD)) && (await g.marks()).length === 1, 'the Pencil\'s next tap lets it go');
   await g.done();
 };
 const palm = async () => {
@@ -299,6 +321,7 @@ try {
   await tips();
   for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]]) await card(w, h);
   for (const [w, h] of [[834, 1194], [390, 844]]) await keeps(w, h);
+  await rest();
   await palm();
   await otherEnd();
   await lineEnds();

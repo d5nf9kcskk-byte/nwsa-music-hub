@@ -808,11 +808,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [hasClip, setHasClip] = useState(() => clip !== null);
   /** The picked marks being dragged or scaled: left out of the kept ink while they are drawn in hand. */
   const liftedMany = useRef<ReadonlySet<string>>(new Set());
-  /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
-  /** The last touch on the page shut the shapes card. */
-  const cardShut = useRef(false);
+  /** When a touch on the page last shut the shapes card (an event's time). */
+  const cardShut = useRef(-Infinity);
   /** What the shapes card is changing on the shape held, while its slider or picker moves. */
   const looking = useRef<Partial<Style> | null>(null);
+  /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
   const lastRecolour = useRef<{ key: string; t: number; step: UndoStep } | null>(null);
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
@@ -1328,9 +1328,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return erasedStrokes(stamp(), pages.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '', path: ref.path, page: ref.page }));
   };
 
-  /** What the pen writes on changes: Undo starts afresh, so it never reaches into the marks left behind. */
+  /** What the pen writes on changes: Undo starts afresh and what is held is let go, so neither reaches into the
+   *  marks left behind. */
   const aim = (t: 'mine' | LayerKind) => {
-    if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
+    if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); setHeld(null); }
     setTarget(t);
   };
   /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
@@ -2510,7 +2511,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const now = new Map(step.flatMap(w => Object.entries(w.redo ?? {})));
     for (const h of p.list) {
       // A mark the change left as it was is drawn too: it was lifted with the rest.
-      const v = now.get(h.id), s = v ? { ...h.s, ...Object.fromEntries(Object.entries(v).filter(([, f]) => f !== null)) } as Stroke : h.s;
+      const v = now.get(h.id), s = v ? { ...h.s, ...v } as Stroke : h.s; // a field taken off (null) reads as the tool's own, as it will once kept
       const cv = onPaper(s) ? woRef.current : inkRef.current;
       if (cv) inRegion(cv, p.on, ctx => drawMark(ctx, s, decodePts(s.pts), onPaper(s) ? undefined : p.on.ink, picOf));
     }
@@ -2898,9 +2899,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.shape) {
       const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
       const kept = sh && keepMark(g.on, sh, sh.t);
-      // It stays held, so the card changes it. A tap draws nothing and lets it go, unless all it did was shut the card.
+      // It stays held, so the card changes it. A tap draws nothing and lets it go, unless all it did was shut the card (a palm may
+      // have shut it just before the Pencil landed, or after).
       if (kept) setHeld({ on: g.on, at: page, list: [{ ...kept, s: sh }] });
-      else if (!cardShut.current) setHeld(null);
+      else if (g.t0 - cardShut.current > (g.touch ? 0 : PALM_MS)) setHeld(null);
       return;
     }
     if (g.snip) { void takeSnippet(g); return; }
@@ -3145,8 +3147,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  shuts the card. The hand that holds the Pencil does nothing else with that touch, nor does any touch on a page arrow (as
    *  with every panel) or where nothing can be written (beside the paper, a TACET page): it would turn the page. */
   const shutCard = (e: ReactPointerEvent) => {
-    cardShut.current = tool === 'sh' && tray;
-    if (!cardShut.current) return;
+    if (tool !== 'sh' || !tray) return;
+    cardShut.current = e.timeStamp;
     setTray(false);
     if ((e.pointerType === 'touch' && pencil) || (e.target as Element).closest('.dir-part-reader-arrow') || !onPage(e)?.g.ref) { e.stopPropagation(); hushed.current = true; }
   };
@@ -3644,7 +3646,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         e.stopPropagation();
         if (soundCard) { setSoundCard(''); return; }
         const opener = e.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]');
-        if (!(changes || toolBox || sheet || tray)) { if (selNow && selPanel) setSelPanel(null); else setHeld(null); opener?.focus({ preventScroll: true }); return; }
+        if (!(changes || toolBox || sheet || tray)) { if (tool === 'sel' && selNow && selPanel) setSelPanel(null); else setHeld(null); opener?.focus({ preventScroll: true }); return; }
         setSheet(null); setTray(false);
         // A panel goes back to the button that opened it (openSheet keeps it), not to another button left expanded.
         if (changes) closeChanges(); else if (toolBox) closeTool(); else ((sheet && toolsBtn.current) || opener)?.focus({ preventScroll: true });
@@ -4102,7 +4104,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               onLook={(v, done) => {
                 restyle('pen', v);
                 if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c);
-                if (selNow) { if (done && v.c) oneColour(selNow, () => lookHeld(selNow, v, true)); else lookHeld(selNow, v, done); }
+                // Only the picker shows a colour before it is done: a dot is one Undo of its own.
+                if (selNow) { if (done && v.c && looking.current?.c) oneColour(selNow, () => lookHeld(selNow, v, true)); else lookHeld(selNow, v, done); }
               }} />
           )}
           {/* What the Select tool holds (#reader-select): its colour and opacity, and Copy, Cut, Duplicate, Delete and Paste.
