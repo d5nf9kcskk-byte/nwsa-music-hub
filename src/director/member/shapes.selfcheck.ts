@@ -155,6 +155,16 @@ for (const id of ['staff', 'rect', 'rectf', 'oval', 'ovalf', 'cresc', 'dim'] as 
 
 // ── Handles on screen ──
 {
+  {
+    // Thinner than the least, at the page's very top or left: pulled there, it stays on the page.
+    const f0 = { id: 'rect' as const, box: { x0: 0, y0: 0, x1: 2, y1: 2 } }, b0 = pullSide(f0, [-1, -1], -50, -50).box;
+    check(b0.x0 === 0 && b0.y0 === 0 && b0.x1 === 3 && b0.y1 === 3, 'a thin shape at the page\'s edge is pushed out, never off the page');
+  }
+  {
+    // Kept points stop at 0, so a shape pulled against the page's top or left is still known.
+    const kept = (k: ShapeId, ...xy: [number, number, number, number]) => { const s = newShape(k, 'k', 100, 100, 200, 100, 1)!; return findShape({ ...s, pts: pullEnd(s, findShape(s) as Extract<Found, { ends: unknown }>, 1, xy[2], xy[3])!.pts })?.id; };
+    check(kept('slur', 0, 0, 230, 0) === 'slur' && kept('arrow', 0, 0, 1, 150) === 'arrow' && (() => { const s = newShape('slur', 'k', 100, 12, 230, 12, 1)!; return findShape({ ...s, pts: pullEnd(s, { id: 'slur', ends: [100, 20, 220, 20] }, 1, 230, 12)!.pts })?.id === 'slur'; })(), 'a shape against the page\'s top or left keeps its handles');
+  }
   const say = (w: number, h: number) => gripsOf(w, h).map(g => g.join(':')).join(' ');
   check(gripsOf(200, 200).length === 8 && gripsOf(40, 40).length === 4 && gripsOf(10, 10).length === 0 && say(200, 12) === '1:0 0:1 -1:0' && say(12, 200) === '0:-1 1:0 0:1', 'eight handles where there is room, fewer on a small shape, none on a tiny one');
   let close = Infinity;
