@@ -80,7 +80,7 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
   const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const lib = src('../../../functions/src/memberLibrary.ts'), store = src('./markStore.ts'), print = src('../../../functions/src/sectionPrint.ts'), card = src('./LayersCard.tsx');
   const goneFn = lib.slice(lib.indexOf('export async function gone('), lib.indexOf('await ref.delete();'));
-  check(/ownPath\(path, l\.id\)/.test(goneFn) && goneFn.indexOf('ownPath(path, l.id)') < goneFn.indexOf('recursiveDelete(marksRef(db, owner, path))'), 'a deleted piece takes its layers with it, and they go before the list that names them');
+  check(/for \(const l of \(await ownLayers\(db, owner, path\)\)/.test(goneFn) && /ownPath\(path, l\.id\)/.test(goneFn) && goneFn.indexOf('ownPath(path, l.id)') < goneFn.indexOf('recursiveDelete(marksRef(db, owner, path))'), 'a deleted piece takes its layers with it, and they go before the list that names them');
   const take = lib.slice(lib.indexOf('if (offer.marks === true)'), lib.indexOf('await gone(db, bucket, caller.owner, got.fileId);'));
   check(/filter\(l => !l\.hidden\)/.test(take) && /liveOwn\(/.test(take) && !/l\.name/.test(take), 'a sent piece carries no hidden or deleted layer, and no layer\'s name');
   check(take.indexOf('prefs: { own:') > 0 && take.indexOf('prefs: { own:') < take.indexOf("collection('pages').doc(p.id).set("), 'the recipient\'s list is written before any mark on the layer');
