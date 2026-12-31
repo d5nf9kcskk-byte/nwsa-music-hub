@@ -38,18 +38,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
-  // YouTube in the reader (#reader-youtube). AISO only.
-  ...(__ORG_YOUTUBE__ ? [{
-    id: '2026-12-31-reader-youtube',
+  // One row of controls on Personnel (#personnel-view). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-personnel-view',
     personnel: true,
     date: '2026-12-31',
-    title: 'Play a YouTube video beside your music',
-    audience: 'both' as const,
+    title: 'A cleaner Personnel screen',
+    audience: 'staff' as const,
     expires: '2027-01-30',
     bullets: [
-      'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
-      'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
-      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
+      'Personnel now has one row at the top: the concert, a search, View, Export and More. Tick what you want to see in View, and a line above the players says what is being shown.',
+      'Take Roll, Add a person, Contract templates, the Google Sheet and Import are in More. Lists and reports are in Export.',
+      'Under each player is one line, such as “Signed by both · Unpaid · Said yes”. Tap a word to open that player there. Bold and in color means there is something to do.',
     ],
   }] : []),
   // Lists and export takes the place of Reports (#personnel-lists). Personnel orgs only.
@@ -78,6 +78,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open Calendar and tap "Sync to my calendar". Rehearsals and concerts appear in the calendar app you already use, on iPhone, Android or a computer, and changes follow by themselves. You do it once.',
       'Each rehearsal carries what its card says: call time, the music in rehearsal order, dress, place and notes.',
       'It replaces "Add to my calendar", which copied one event and never heard about a change.',
+    ],
+  }] : []),
+  // YouTube in the reader (#reader-youtube). AISO only.
+  ...(__ORG_YOUTUBE__ ? [{
+    id: '2026-12-31-reader-youtube',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Play a YouTube video beside your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
+      'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
+      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.

@@ -270,7 +270,7 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .dir-app :is(.dir-tab, .dir-segment-btn, .pm-chip, .pm-add, .pm-row-btn, .pm-fill,
+  .dir-app :is(.dir-tab, .dir-segment-btn, .pm-add, .pm-row-btn, .pm-fill,
     .dir-link-btn, .clamped-text-toggle, .dir-today-open, .dir-today-ens-chip,
     .dir-up-row, .dir-rail-expand, .dir-select, .pc-call, .pc-check, .pm-needed, .dir-pers-contract-open,
     .dir-tmpl-tokens summary, .dir-linkpick-fold > summary, .dir-day-btn, .dir-when-chip, .whats-new-head,
