@@ -5,6 +5,9 @@ paths:
   - "src/director/member/markings.ts"
   - "src/director/member/member.css"
   - "src/director/member/readerMotion.css"
+  - "src/director/member/shapes.ts"
+  - "src/director/member/ShapesCard.tsx"
+  - "src/director/member/shapesCard.css"
 ---
 
 # The reader under the fingers: the still page, the floating tools, the throw, finger taps
@@ -96,6 +99,9 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   until a line is made. `passThrough` lets that second tap through the bars.
 - **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
+  The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it
+  hands the keyboard back to the reader (`giveBack`), or a pedal would press it. Not the custom colour: an iPad shuts its
+  picker when the keyboard goes, so `onKey` lets a pedal's keys past it.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
 Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
