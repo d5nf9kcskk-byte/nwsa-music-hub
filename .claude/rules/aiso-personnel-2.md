@@ -214,6 +214,13 @@ grouped by section with "an alphabetical sorting option".
 - **The bar never scrolls and is not `overflow: hidden`**: More's card opens up
   over it, and iPhone Safari crops a card to a parent that scrolls. A long
   question scrolls inside `.pers-ask-words`.
+- **Marking many as sent goes in batches of `SENT_BATCH` (15)**, a contract and
+  its thread line together. The rules look up every player a line is written to,
+  and Firestore allows 20 lookups to a batch: 20 players at once were refused
+  whole. Asked of the real rules in `messages-rules.emulator-check.mjs`.
+- **A run of invitations judges each person when their turn comes** (`latest`), so
+  an email from the sheet that arrives halfway is not invited. One run at a time,
+  even after leaving the screen (`inviteRunning`).
 - **"Every call in these dates" stores no list** (`eventIds: []`). Storing
   today's calls would miss one added later. It is drawn only on a contract with
   an ensemble: without one, no calls ticked means none.

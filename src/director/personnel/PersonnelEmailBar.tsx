@@ -31,6 +31,8 @@ interface Props {
   /** Ticked people's Draft contracts, as words. Ready ones have agreement text; Mark as sent leaves the bare ones. */
   readyDrafts: string[];
   bareDrafts: string[];
+  /** A concert is on the screen: its contracts. On the whole roster, each player's newest. */
+  onConcert: boolean;
   onMarkSent: () => void;
   /** Ticked people the Hub can invite: never invited, and invited but not signed in yet (#member-sign-in). */
   inviteNames: string[];
@@ -54,11 +56,13 @@ interface Props {
 const once = (xs: string[], key: (x: string) => string) => [...new Map(xs.map(x => [key(x), x] as const).reverse()).values()].reverse();
 const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
 
-export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bareDrafts, onMarkSent, inviteNames, againNames, notInvited, onInvite, inviting, note, setNote, onExport, onClear, message, setMessage }: Props) {
+export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bareDrafts, onConcert, onMarkSent, inviteNames, againNames, notInvited, onInvite, inviting, note, setNote, onExport, onClear, message, setMessage }: Props) {
   // Asked in the page: window.confirm returns Cancel unseen in embedded browsers (see 4ef872e).
   const [ask, setAsk] = useState<Ask | null>(null);
   /** The mail links already pressed, so a long list sent in parts is not started twice. */
   const [opened, setOpened] = useState<string[]>([]);
+  // The bar can outlive its ticks (a note, a run of invitations): the next people ticked are not asked an old question.
+  if (!people.length && ask) setAsk(null);
   const bar = useRef<HTMLDivElement>(null);
   const start = (a: Ask) => { setNote(''); setOpened([]); setAsk(a); };
   /** Close the question and put the focus back on the button that opened it. */
@@ -91,7 +95,9 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
       {/* It takes the focus, so who is in it is read before anything can be pressed. A long list of names scrolls here. */}
       <div className="pers-ask-words" tabIndex={0} key={label} ref={el => { if (el && !el.dataset.read) { el.dataset.read = '1'; el.focus({ preventScroll: true }); } }}>{words}</div>
       {(ask === 'email' ? mail.length > 0 : ask === 'text' && sms) && (
-        <input className="dir-input" aria-label={ask === 'email' ? 'Subject' : 'Message'} placeholder={ask === 'email' ? 'Subject' : 'Message'} value={message} onChange={e => setMessage(e.target.value)} />
+        <input className="dir-input" aria-label={ask === 'email' ? 'Subject' : 'Message'} placeholder={ask === 'email' ? 'Subject' : 'Message'} value={message}
+          // Another subject would cut the parts in other places, and someone would be in none of them.
+          readOnly={ask === 'email' && mail.length > 1 && opened.length > 0} onChange={e => setMessage(e.target.value)} />
       )}
       <div className="pers-bar-actions">{does}<button className="dir-tool-btn" onClick={back}>{ask === 'invite' || ask === 'sent' ? 'Cancel' : 'Close'}</button></div>
     </div>
@@ -142,7 +148,8 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
             <>
               {readyDrafts.length > 0 && <p>Mark {readyDrafts.length} {readyDrafts.length === 1 ? 'contract' : 'contracts'} as sent: {readyDrafts.join('; ')}? {SENT_NOTE}</p>}
               {bareDrafts.length > 0 && <p>Not sent, because the contract has no agreement text: {bareDrafts.join('; ')}. Open it, press Edit and insert a template first.</p>}
-              {people.length > readyDrafts.length + bareDrafts.length && <p>The other {players(people.length - readyDrafts.length - bareDrafts.length)} selected {people.length - readyDrafts.length - bareDrafts.length === 1 ? 'has' : 'have'} no contract waiting to be sent.</p>}
+              {people.length > readyDrafts.length + bareDrafts.length && <p>The other {players(people.length - readyDrafts.length - bareDrafts.length)} selected {people.length - readyDrafts.length - bareDrafts.length === 1 ? 'has' : 'have'} no {onConcert ? 'contract for this concert' : 'newest contract'} waiting to be sent.</p>}
+              {!onConcert && <p>Only each player's newest contract is looked at here. For an older one, pick its concert first.</p>}
             </>
           ), readyDrafts.length > 0 && <button className="dir-tool-btn main" onClick={() => { back(); onMarkSent(); }}>Mark {readyDrafts.length} as sent</button>)}
         </>
@@ -150,7 +157,7 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
       {(inviting || note) && (
         <div className="pers-note">
           <p role="status">{inviting || note}</p>
-          {!inviting && <button className="pers-bar-clear" onClick={() => { setNote(''); bar.current?.focus(); }}>Close</button>}
+          {!inviting && <button className="pers-bar-clear" onClick={() => { if (!people.length) onClear(); else { setNote(''); bar.current?.focus(); } }}>Close</button>}
         </div>
       )}
     </div>

@@ -13,7 +13,7 @@ import { whenQueued } from '../writeStatus';
 import { useEvents } from '../hooks/useEvents';
 import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
-import { contractReachNote } from './concertRoster';
+import { contractCalls, contractReachNote } from './concertRoster';
 import { deletedServiceIds } from './personnelOrder';
 
 /**
@@ -243,10 +243,16 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   const deleted = deletedServiceIds(form.eventIds, events, eventsLoading);
   // Does this draft call its player to anything (#reach)? Asked of the form as
   // it stands, so ticking a service clears it. A warning; Save still works.
-  const reach = !eventsLoading && contractReachNote({
+  const asItStands = {
     ...contract, personnelId: person.id, status: contract?.status ?? 'Draft',
     eventIds: form.eventIds, startDate: form.startDate, endDate: form.endDate,
-  } as Contract, events);
+  } as Contract;
+  const reach = !eventsLoading && contractReachNote(asItStands, events);
+  /** How many calls "Every call in these dates" is today: fewer than the ticks gave when rehearsals fall before From. */
+  const inDates = contractCalls({ ...asItStands, status: 'Draft', eventIds: [] }, events).filter(e => e.status !== 'Cancelled').length;
+  /** No list, and an "expected #" that was following the ticks goes blank rather than keep their count. */
+  const everyCall = () => setForm(f => ({ ...f, eventIds: [],
+    baseRateQuantity: f.eventIds.length && f.baseRateBasis === 'per-service' && f.baseRateQuantity === String(f.eventIds.length) ? '' : f.baseRateQuantity }));
   function toggleService(id: string) {
     setForm(f => {
       const eventIds = f.eventIds.includes(id) ? f.eventIds.filter(x => x !== id) : [...f.eventIds, id];
@@ -330,8 +336,8 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                     of today's calls would miss the ones added later. With no ensemble, none ticked calls them to nothing. */}
                 {!!contract?.ensembleIds?.length && (
                   <label className="pers-service tick-row">
-                    <input type="checkbox" className="tick" checked={form.eventIds.length === 0} onChange={() => set('eventIds', [])} />
-                    <span><b>Every call in these dates</b>, now and later</span>
+                    <input type="checkbox" className="tick" checked={form.eventIds.length === 0} onChange={everyCall} />
+                    <span><b>Every call in these dates</b>, now and later ({inDates} today). A rehearsal before From is not in it.</span>
                   </label>
                 )}
                 {services.map(e => (

@@ -199,7 +199,10 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(/indeterminate = /.test(tickAll) && /tickState\(/.test(tickAll), 'part ticked is the box\'s own dash, which VoiceOver reads');
   assert(/const shownIds = \[\.\.\.new Set\(/.test(src) && /<TickAll id="pm-all" ids=\{shownIds\}/.test(src), 'Select all is the people on the screen, once each');
   assert(/const chosen = personnel\.filter\(p => selected\.has\(p\.id\)\)/.test(src) && /people=\{chosen\}/.test(src), 'the bar acts on people, never on rows');
-  assert(/checked=\{form\.eventIds\.length === 0\} onChange=\{\(\) => set\('eventIds', \[\]\)\}/.test(form), 'every call in the dates stores no list, so a call added later counts');
+  assert(/checked=\{form\.eventIds\.length === 0\} onChange=\{everyCall\}/.test(form) && /const everyCall = \(\) => setForm\(f => \(\{ \.\.\.f, eventIds: \[\],/.test(form), 'every call in the dates stores no list, so a call added later counts');
+  assert(/await latest\.current\.inviteOne\(now\)/.test(src) && /if \(inviteRunning\) \{/.test(src), 'an invitation is judged when its turn comes, and one run goes out at a time');
+  assert(/inviteList\(invitees\.filter\(p => !draftWaits\(p\)\)/.test(src), 'one who waits on a Draft does not hold an address someone else could be invited at');
+  assert(/chosen=\{new Set\(chosen\.map\(p => p\.id\)\)\}/.test(src), 'Lists and export is about people who are still there');
 }
 
 // 4c. Who the ticks find, which cards stay, and what the page says of the sheet (#personnel-view).

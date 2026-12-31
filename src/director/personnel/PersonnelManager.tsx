@@ -446,19 +446,21 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   // Named with the call it is for: on the whole roster these can be for different concerts.
   const draftWords = (c: Contract) => (concert ? displayName(c.personnelName) : `${displayName(c.personnelName)} (${contractLabel(c as unknown as Record<string, unknown>, events)})`);
   const readyDrafts = selectedDrafts.filter(c => c.termsText?.trim()), bareDrafts = selectedDrafts.filter(c => !c.termsText?.trim());
-  const inv = inviteList(chosen.filter(p => p.status !== 'Inactive'), contacts, members);
   // What inviteOne and invite() would refuse is left out before counting, and named.
   // Staff addresses are known to the Owner only (listing `directors` is theirs);
   // for an Admin the server's own check still refuses one, named in the tally.
   const staffAt = new Set(staffList.map(d => d.email.trim().toLowerCase()));
   const draftWaits = (p: Personnel) => draftBlocksInvite(contractsByPerson[p.id] ?? [], members.some(m => m.personnelId === p.id), todayStr());
   const staffAddress = (p: Personnel) => staffAt.has((contacts[p.id]?.email ?? '').trim().toLowerCase());
-  const toInvite = inv.invite.filter(p => !draftWaits(p) && !staffAddress(p));
+  // One who waits on a Draft is set apart first, so they do not hold a shared address the other could be invited at.
+  const invitees = chosen.filter(p => p.status !== 'Inactive');
+  const inv = inviteList(invitees.filter(p => !draftWaits(p)), contacts, members);
+  const toInvite = inv.invite.filter(p => !staffAddress(p));
   const who = (p: Personnel) => displayName(p.name);
   const notInvited = [
     ...inv.signedIn.map(x => `${who(x.person)} already signs in as ${x.email}`),
-    ...inv.invite.filter(draftWaits).map(p => `${who(p)}'s contract is still a Draft (mark it as sent first)`),
-    ...inv.invite.filter(p => !draftWaits(p) && staffAddress(p)).map(p => `${who(p)}'s address signs in as staff`),
+    ...invitees.filter(draftWaits).map(p => `${who(p)}'s contract is still a Draft (mark it as sent first)`),
+    ...inv.invite.filter(staffAddress).map(p => `${who(p)}'s address signs in as staff`),
     ...inv.shared.map(p => `${who(p)} shares an address that is already another player's sign-in`),
     ...inv.sameAddress.map(p => `${who(p)} shares an address with another player selected here`),
     ...inv.toConfirm.map(p => `${who(p)} has a new email from the sheet to confirm (open their card to use it or keep the old one)`),
@@ -466,20 +468,26 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     ...chosen.filter(p => p.status === 'Inactive').map(p => `${who(p)} is archived`),
   ];
   const invitedBefore = (p: Personnel) => members.some(m => m.personnelId === p.id);
+  // Twenty-seven invitations take a while: each is judged on what is known when its turn comes, not when Send was pressed.
+  const latest = useRef({ inviteOne, personnel });
+  useEffect(() => { latest.current = { inviteOne, personnel }; });
   async function inviteTicked() {
     if (inviting) return;
+    if (inviteRunning) { setNote('The last invitations are still going out. Try again in a minute.'); return; }
+    inviteRunning = true;
     let sent = 0; const failed: string[] = [];
     // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
     try {
       for (const [i, p] of toInvite.entries()) {
         setInviting(`Inviting ${i + 1} of ${toInvite.length}. Keep this page open.`);
-        const said = await inviteOne(p).catch(() => 'failed');
+        const now = latest.current.personnel.find(x => x.id === p.id);
+        const said = !now ? 'no longer on the roster' : now.status === 'Inactive' ? 'archived' : await latest.current.inviteOne(now).catch(() => 'failed');
         if (said === CONFIRM_FIRST && !sent && !failed.length) { setNote(`Nobody was invited. ${CONFIRM_FIRST}`); return; }
         if (said.startsWith('Invitation sent')) sent++; else failed.push(`${who(p)}: ${said.replace(/\.$/, '')}`);
       }
       const tally = `${sent} ${sent === 1 ? 'invitation' : 'invitations'} sent.${sent ? ' Each link works for 14 days.' : ''}`;
       setNote(`${tally}${failed.length ? ` Not sent: ${failed.join('; ')}.` : ''}${notInvited.length ? ` Not invited: ${notInvited.join('; ')}.` : ''}`);
-    } finally { setInviting(''); }
+    } finally { inviteRunning = false; setInviting(''); }
   }
   /** Clear goes away with the bar, so the focus goes to Select all, or to View when nobody is on the screen. */
   const clearTicks = () => { setSelected(new Set()); setNote(''); const all = document.getElementById('pm-all'); if (all) all.focus({ preventScroll: true }); else focusOn('View'); };
@@ -491,7 +499,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     <div className="pm">
       <Suspense fallback={<p className="dir-loading">Loading…</p>}>
         <PersonnelReports
-          people={led.people} doubles={led.doubles} cards={cards} chosen={selected} shown={new Set(shownIds)}
+          people={led.people} doubles={led.doubles} cards={cards} chosen={new Set(chosen.map(p => p.id))} shown={new Set(shownIds)}
           allPeople={personnel} contacts={contacts} contracts={contracts} payments={payments} events={events} concert={concert}
           saidYes={saidYes} rollMarks={rollMarks} office={office} onClose={() => setReportsOpen(false)}
         />
@@ -682,6 +690,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           contacts={contacts}
           readyDrafts={readyDrafts.map(draftWords)}
           bareDrafts={bareDrafts.map(draftWords)}
+          onConcert={Boolean(concert)}
           onMarkSent={() => {
             // A contract goes out with its terms: one with no agreement text stays a Draft.
             // The bar asks first, in the page.
@@ -1152,13 +1161,19 @@ async function concertmasterBatch(others: string[], id: string, on: boolean): Pr
   });
 }
 
+const SENT_BATCH = 15;
+/** Invitations going out, kept outside the screen: leaving Personnel and coming back must not start a second run. */
+let inviteRunning = false;
+
 /**
  * Mark sent (#contract-mail): each contract moves to Sent and, for an Owner
  * or Admin, the player's office thread gets one line saying it is ready,
  * tagged with the contract so the contract's own email stands in for the
- * thread's heads-up email. ONE batch, kept as one: the line never posts
- * without the contract moving, nor the reverse, and a refused batch shows in
- * the save tray. The Personnel level may move a contract but not write a
+ * thread's heads-up email. A contract and its line are always in ONE batch:
+ * the line never posts without the contract moving, nor the reverse, and a
+ * refused batch shows in the save tray. At most SENT_BATCH contracts to a
+ * batch: the rules look up each player a line is written to, and Firestore
+ * refuses a whole batch that needs more than 20 lookups. The Personnel level may move a contract but not write a
  * thread (rules: isStaff), so it moves the contract only; the contract email
  * still tells the player.
  */
@@ -1171,9 +1186,10 @@ async function markSent(list: Contract[], events: CalendarEvent[], office: boole
   const at = Date.now();
   const byName = (currentDirectorName() ?? 'The office').slice(0, 120);
   // A fresh batch on every try: the tray's Retry runs this again, and a committed batch cannot be reused.
-  await trackWrite(going.length === 1 ? 'Contract sent' : 'Contracts sent', () => {
+  const groups = Array.from({ length: Math.ceil(going.length / SENT_BATCH) }, (_, i) => going.slice(i * SENT_BATCH, (i + 1) * SENT_BATCH));
+  await Promise.all(groups.map(group => trackWrite(going.length === 1 ? 'Contract sent' : 'Contracts sent', () => {
     const b = writeBatch(dbRef);
-    for (const c of going) {
+    for (const c of group) {
       // The step from Draft carries when and by whom it was sent (#contract-steps).
       b.update(doc(dbRef, 'contracts', c.id), { status: 'Sent', updatedAt: at, updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole(),
         ...(c.status === 'Draft' ? { sentAt: at, sentBy: currentDirectorName() } : {}) });
@@ -1185,5 +1201,5 @@ async function markSent(list: Contract[], events: CalendarEvent[], office: boole
       }
     }
     return b.commit();
-  }, true);
+  }, true)));
 }
