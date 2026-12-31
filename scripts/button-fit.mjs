@@ -65,10 +65,10 @@ const DEEP = [
   [P, PART, 't:Open the contract', 't:Mark paid'],
   [P, SENT, 't:Pay', '.dir-pers-contract-open'],
   // The contract form, the player's full form, and a contract not yet sent.
-  [P, '.pm-row-btn', 't:History', 't:New contract'],
+  [P, '.pm-row-btn', 't:Pay', 't:New contract'],
   [P, '.pm-row-btn', 't:More details'],
   [P, `${ST}[aria-label^="Contract: Not sent"]`],
-  [P, `${ST}[aria-label^="Contract: Not sent"]`, 't:Open the contract'],
+  [P, `${ST}[aria-label^="Contract: Not sent"]`, 't:Pay', '.dir-pers-contract-open'],
   [P, 'input.tick'],
   // The bar for the ticked players, its questions and its More.
   [P, 'input.tick', '[data-ask=email]'],

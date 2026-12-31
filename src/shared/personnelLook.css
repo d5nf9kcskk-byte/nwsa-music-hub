@@ -592,10 +592,8 @@
   /* A picker button's words, cut with "…" in uiUpdates.css. */
   /* A fixed height is a least height: a second line has room. */
   .dir-app:not(.dir-member) .dir-fm-btn-label { white-space: normal; overflow: visible; }
-  .dir-app:not(.dir-member) .dir-att-btn { height: auto; min-height: 40px; padding-block: 4px; }
-  .dir-app:not(.dir-member) .dir-svc-att-btns .dir-att-btn { min-height: 34px; }
-  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn:not(.dir-btn-sm) { height: auto; min-height: 48px; padding-block: 6px; }
-  .dir-app:not(.dir-member) .dir-btn-sm { height: auto; }
+  .dir-app:not(.dir-member) .dir-att-btn { height: auto; min-height: 48px; padding-block: 4px; }
+  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 6px; }
   .dir-app:not(.dir-member) .dir-rail-item { height: auto; min-height: 44px; }
   /* A picker cannot wrap, so its arrow takes less of the row. */
   .dir-app:not(.dir-member) select.dir-select { padding-right: 28px; }
@@ -625,5 +623,6 @@
   /* A Sent line says who and when in full; on a narrow row its status drops below instead of squeezing it. */
   .dir-app .off-row[aria-expanded] { flex-wrap: wrap; }
   .dir-app .off-row[aria-expanded] > .off-row-main { flex-basis: 180px; }
+  .dir-app .off-row[aria-expanded] > .off-pill { max-width: 100%; margin-left: auto; }
   .dir-app .off-row:not([aria-expanded]) .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 }

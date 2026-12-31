@@ -152,7 +152,7 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
 // Every button holds its words (#button-fit): the one rule, and its two helpers.
 check(/:is\(\.dir-app:not\(\.dir-member\), \.dir-auth\) :is\(button, summary, a\.dir-tool-btn, a\.dir-btn\) \{\s*white-space: normal;\s*max-width: 100%;\s*overflow-wrap: break-word;\s*\}/.test(look),
   'a staff button is as wide as its words, never wider than its row, and wraps between words');
-check(/\.dir-btn:not\(\.dir-btn-sm\) \{ height: auto; min-height: 48px;/.test(look), 'a button\'s height is a least height, so a second line fits');
+check(/\.dir-btn \{ height: auto; min-height: 48px;/.test(look) && /\.dir-att-btn \{ height: auto; min-height: 48px;/.test(look), 'a button\'s height is a least height, so a second line fits');
 check(/\.dir-app \.off-row:not\(\[aria-expanded\]\) \.off-row-sub \{[^}]*-webkit-line-clamp: 2;/.test(look), 'a message preview takes two lines before its "…", and a Sent line (who, when) is never cut');
 
 // The public site measured the same way (Dec 20, 2026), at Normal, Larger and

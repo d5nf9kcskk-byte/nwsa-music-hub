@@ -223,7 +223,7 @@
 .dir-svc-att-row:last-child { border-bottom: none; }
 .dir-svc-att-row .dir-roster-info { flex: 1; min-width: 0; }
 .dir-svc-att-btns { flex: 0 0 auto; width: auto; }
-.dir-svc-att-btns .dir-att-btn { min-height: 34px; font-size: 13px; padding: 0 10px; }
+.dir-svc-att-btns .dir-att-btn { height: 34px; font-size: 13px; padding: 0 10px; }
 @media (min-width: 481px) {
   .dir-svc-att-btns { flex-wrap: nowrap; }
   .dir-svc-att-btns .dir-att-btn { min-width: 0; flex: 0 0 auto; }
