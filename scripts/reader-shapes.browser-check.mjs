@@ -169,6 +169,15 @@ const card = async (w, h) => {
     await g.touch('touchStart', [[edge, h * 0.3]]); await g.touch('touchEnd', []); await sleep(500);
     check(!(await g.ev(OPEN)) && (await at()) === was, `${name}: a tap beside the paper only shuts it`);
   }
+  // On an iPad the page's arrows are in sight beside the card.
+  if (w > 800 && h > 500) {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    const was = await at();
+    await g.tap('Next page'); await sleep(500);
+    check(!(await g.ev(OPEN)) && (await at()) === was, `${name}: a tap on a page arrow only shuts it`);
+    await g.tap('Next page'); await sleep(500);
+    check((await at()) !== was, `${name}: and the next one turns`);
+  }
   // Left open, it goes with marking: the bars hide by themselves again and nothing unseen takes an Escape.
   const leave = async () => {
     await g.tap('Shapes'); await g.until(OPEN); await sleep(300);

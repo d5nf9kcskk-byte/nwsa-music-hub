@@ -1445,7 +1445,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSoundsUsed(true);
     setSoundCard(c);
   };
-  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
+  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); setTray(false); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. */
@@ -3093,12 +3093,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
   };
   /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
-   *  shuts the card. The hand that holds the Pencil does nothing else with that touch, a page arrow included,
-   *  as with every panel; nor does any touch where nothing can be written (beside the paper, a TACET page), or it would turn. */
+   *  shuts the card. The hand that holds the Pencil does nothing else with that touch, nor does any touch on a page arrow (as
+   *  with every panel) or where nothing can be written (beside the paper, a TACET page): it would turn the page. */
   const shutCard = (e: ReactPointerEvent) => {
     if (tool !== 'sh' || !tray) return;
     setTray(false);
-    if ((e.pointerType === 'touch' && pencil) || !onPage(e)?.g.ref) { e.stopPropagation(); hushed.current = true; }
+    if ((e.pointerType === 'touch' && pencil) || (e.target as Element).closest('.dir-part-reader-arrow') || !onPage(e)?.g.ref) { e.stopPropagation(); hushed.current = true; }
   };
   /** Pointer down on a bar while the page is held under it (#reader-pencil). True: it is not the bar's. The Pencil's goes to the
    *  page as a line, and its lift says whether it was a tap on the bar after all (`end`). A hand that rests where the bars
