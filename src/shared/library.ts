@@ -156,8 +156,9 @@ export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked'
   // recDelete (#reader-recordings): and so is deleting a recording.
   // print (sectionPrint.ts): the office's batch of marked parts changes nothing, so it stays while people may still open parts.
   // picture (#reader-pictures): taking a picture's download link off only shuts a door, so it stays too.
+  // recUnshare, shared, sharedSound (#reader-share): stopping a share, and hearing what was shared, are not the reader's to lock either.
   // calls (#office-assign): who a concert calls, for assigning parts, which is not the reader's to lock.
-  return op === 'delete' || op === 'decline' || op === 'audioDelete' || op === 'recDelete' || op === 'print' || op === 'picture' || op === 'calls' ? 'ok' : 'locked';
+  return op === 'delete' || op === 'decline' || op === 'audioDelete' || op === 'recDelete' || op === 'recUnshare' || op === 'shared' || op === 'sharedSound' || op === 'print' || op === 'picture' || op === 'calls' ? 'ok' : 'locked';
 }
 
 /** A picture's size drawn down so its long side is at most `edge`; never drawn up. */

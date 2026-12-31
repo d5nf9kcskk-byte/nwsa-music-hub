@@ -833,14 +833,14 @@ does about it. Colours are #reader-colors (the same file).
   and "100 %" beside the sliders. The Color button still opens the same
   panel. Stamps and Shapes open their trays on the second tap.
 - **Tap the middle to hide the bars** (`barsOff`, `data-bars="off"`). One tap
-  on the middle third hides the top bar and the foot; one more brings them
+  on the middle half of the page (#tap-zones: a quarter each side turns) hides the top bar and the foot; one more brings them
   back. They lie over the page, which does not move or change size (#reader-still). It waits `DOUBLE_TAP_MS` first, so a
   double tap still zooms and is not mistaken for it. Never while marking,
   zoomed (a tap does nothing there, as before) or in concert mode; entering
   Mark or concert mode brings the bars back, and a pending hide is cleared.
   Tab shows them for a keyboard, and a transparent middle button named "Hide
   the buttons" / "Show the buttons" is there for a screen reader. The side
-  thirds turn as before.
+  quarters turn.
 - **The strip of pages** (`PageScrubber.tsx`, #reader-scrubber, one strip
   since 2026-12-20). A row of small pictures of every page sits over the foot
   whenever the bars show: the pages on screen are outlined, a bookmark and

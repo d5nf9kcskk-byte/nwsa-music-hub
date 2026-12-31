@@ -4,7 +4,7 @@ import { byAgreement, calledIds } from './personnelOrder.ts';
 import { payState, takesPayment } from './contractMoney.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
-import { displayName } from '../../shared/personName.ts';
+import { byLastName, displayName } from '../../shared/personName.ts';
 import { QUIET_LEAD } from '../../shared/sheetQuiet.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece, SheetLink } from '../types.ts';
@@ -36,21 +36,26 @@ export const signsIn = (m: Pick<SignInEntry, 'passwordSet' | 'googleSub'>) => Bo
  * in, on ANY address (inviting a new address would remove the sign-in they
  * use; that is the card's deliberate re-invite, never the bar's), anyone whose
  * address is another player's sign-in, anyone with no email the Hub can use,
- * and (counted) anyone with an address from the sheet to confirm.
+ * and anyone with an address from the sheet to confirm. Two ticked players
+ * with one address: the first is invited, the second is named (`sameAddress`),
+ * so one inbox is never sent two invitations.
  */
 export function inviteList<P extends { id: string }>(
   ticked: P[], contacts: Record<string, Pick<PersonnelContact, 'email' | 'emailFromSheet'>>, signIns: SignInEntry[],
-): { invite: P[]; toConfirm: number; noEmail: P[]; signedIn: { person: P; email: string }[]; shared: P[] } {
-  const out = { invite: [] as P[], toConfirm: 0, noEmail: [] as P[], signedIn: [] as { person: P; email: string }[], shared: [] as P[] };
+): { invite: P[]; toConfirm: P[]; noEmail: P[]; signedIn: { person: P; email: string }[]; shared: P[]; sameAddress: P[] } {
+  const out = { invite: [] as P[], toConfirm: [] as P[], noEmail: [] as P[], signedIn: [] as { person: P; email: string }[], shared: [] as P[], sameAddress: [] as P[] };
+  const asked = new Set<string>();
   for (const p of ticked) {
     const c = contacts[p.id];
     const own = signIns.find(m => m.personnelId === p.id && signsIn(m));
     if (own) { out.signedIn.push({ person: p, email: own.email }); continue; }
-    if (emailToConfirm(c)) { out.toConfirm++; continue; }
+    if (emailToConfirm(c)) { out.toConfirm.push(p); continue; }
     if (!invitable(c)) { out.noEmail.push(p); continue; }
-    const at = signIns.find(m => m.email === (c?.email ?? '').trim().toLowerCase());
+    const email = (c?.email ?? '').trim().toLowerCase();
+    const at = signIns.find(m => m.email === email);
     if (at && at.personnelId !== p.id) out.shared.push(p);
-    else out.invite.push(p);
+    else if (asked.has(email)) out.sameAddress.push(p);
+    else { asked.add(email); out.invite.push(p); }
   }
   return out;
 }
@@ -271,6 +276,46 @@ export function shownSections(cards: SectionCard[], v: PersonnelView, has: (p: S
       && inView(v, orchestraPart(p), f => (f === 'open' ? isOpen(card) : has(p, f)))) }))
     .filter(({ card, rows }) => rows.length || (!card.people.length && !matches && v.list === 'all' && card.name !== ''
       && inView(v, orchestraPart({ section: card.name }), f => f === 'open' && isOpen(card))));
+}
+
+// ── Arrange (#select-all): the same people, in other cards ──
+
+export type Arrange = 'section' | 'az' | 'contract' | 'pay';
+/** `on: 'concert'` needs a concert's contracts and payments. */
+export const ARRANGE: { id: Arrange; label: string; on?: 'concert' }[] = [
+  { id: 'section', label: 'By section' }, { id: 'az', label: 'A to Z' },
+  { id: 'contract', label: 'By contract', on: 'concert' }, { id: 'pay', label: 'By pay', on: 'concert' },
+];
+/** Every word rowStatus() can say, in the order its cards stand. */
+export const CONTRACT_ORDER = ['No contract', 'Not sent', 'Sent', 'Signed', 'Signed by both', 'Void'];
+export const PAY_ORDER = ['Unpaid', 'Part paid', 'No total', 'Not due', 'Paid'];
+
+/** A row outside its section says where the player sits: `where`. */
+export type ArrangedRow = SeatRow & { where?: string };
+export interface ArrangedCard { title: string; card: SectionCard; rows: ArrangedRow[] }
+
+/**
+ * The cards on the screen in the order asked for. By section they are what
+ * they were. Otherwise each person is ONE row, A to Z in every card, with all
+ * their sections and chairs after the name, taken from `cards` (so View hiding
+ * one of a doubler's sections does not hide it here). Only a view: it returns
+ * new rows and writes no chair. A card with nobody in it is not made.
+ */
+export function arranged(how: Arrange, shown: { card: SectionCard; rows: SeatRow[] }[], cards: SectionCard[], status: (id: string) => RowStatus): ArrangedCard[] {
+  if (how === 'section') return shown.map(x => ({ ...x, title: x.card.name || 'Podium, staff & unsectioned' }));
+  const ids = new Set(shown.flatMap(x => x.rows.map(r => r.id)));
+  const seats = new Map<string, SeatRow[]>();
+  for (const r of cards.flatMap(c => c.people)) if (ids.has(r.id)) seats.set(r.id, [...(seats.get(r.id) ?? []), r]);
+  const people = [...seats.values()].map((all): ArrangedRow => {
+    // Their own chair first, then the ones they double on.
+    const mine = [...all].sort((a, b) => (a.extraSeat ?? 0) - (b.extraSeat ?? 0));
+    const where = mine.map(r => [r.section?.trim() || r.instrument?.trim(), r.seat].filter(x => x != null && x !== '').join(' ') + (r.principal ? ' · Principal' : '')).filter(Boolean).join(', ');
+    return { ...mine[0], ...(where ? { where } : {}) };
+  }).sort((a, b) => byLastName(a.name, b.name));
+  const one = (title: string, rows: ArrangedRow[]): ArrangedCard[] => (rows.length ? [{ title, rows, card: { name: '', people: rows } }] : []);
+  if (how === 'az') return one('Everyone, A to Z', people);
+  const word = (id: string) => (how === 'contract' ? status(id).contract : status(id).paid);
+  return (how === 'contract' ? CONTRACT_ORDER : PAY_ORDER).flatMap(w => one(w, people.filter(p => word(p.id) === w)));
 }
 
 /** What the page says of the Google Sheet while its box is shut (#personnel-view);

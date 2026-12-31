@@ -285,6 +285,8 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
 /** How often the tuner listens, and how long a note stays up after the sound stops. */
 const LISTEN_MS = 90;
 const HOLD_MS = 1500;
+/** Readings of nothing but zeros before the tuner gives up on its audio. A live microphone is never exactly silent. */
+const DEAF_READINGS = 15;
 type Mic = { ctx: Ctx; stream: MediaStream; node: AnalyserNode };
 const MIC_WORDS = 'The tuner listens through this device\'s microphone only while this tab is showing. The sound stays on this device: it is not recorded, kept or sent.';
 const MIC_REFUSED = __ORG_STANDALONE__
@@ -332,6 +334,8 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   /** The device left the sound asleep (no tap woke it): it hears nothing until Listen is tapped. */
   const [asleep, setAsleep] = useState(false);
+  /** Only zeros arrive, after the audio was made afresh too. */
+  const [deaf, setDeaf] = useState(false);
   const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
   const [tone, setTone] = useState(false);
   const mic = useRef<Mic | null>(null);
@@ -394,12 +398,32 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   useEffect(() => {
     if (state !== 'on') return;
     const buf = new Float32Array(4096);
+    let zeros = 0, remade = false, before: number | null = null;
     const id = window.setInterval(() => {
       const m = mic.current;
       if (!m) return;
       setAsleep(m.ctx.state !== 'running');
       m.node.getFloatTimeDomainData(buf);
-      const hz = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
+      zeros = m.ctx.state === 'running' && buf.every(x => x === 0) ? zeros + 1 : 0;
+      setDeaf(remade && zeros >= DEAF_READINGS);
+      // An iPad can leave audio made before the microphone opened deaf to it: once, make it afresh now that it is open.
+      if (zeros === DEAF_READINGS && !remade) {
+        remade = true;
+        zeros = 0;
+        const ctx = newAudio('play-and-record');
+        if (!ctx) return;
+        const node = ctx.createAnalyser();
+        node.fftSize = 4096;
+        ctx.createMediaStreamSource(m.stream).connect(node);
+        void ctx.resume().catch(() => {});
+        void m.ctx.close().catch(() => {});
+        mic.current = { ctx, stream: m.stream, node };
+        return;
+      }
+      const got = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
+      // Two readings within a semitone of each other: a fan's rumble wanders, and named a new note at every one.
+      const hz = got && before && Math.abs(Math.log2(got / before)) < 1 / 12 ? got : null;
+      before = got;
       setHeard(was => (hz ? { hz, at: now } : was && now - was.at > HOLD_MS ? null : was));
     }, LISTEN_MS);
     return () => window.clearInterval(id);
@@ -483,7 +507,7 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
             {[-30, -20, -10, 0, 10, 20, 30].map(c => <span key={c} style={{ left: `${50 + c}%` }}>{Math.abs(c)}</span>)}
             {n && <i style={{ left: `${50 + Math.max(-50, Math.min(50, n.cents))}%` }} />}
           </div>
-          <p className="dir-reader-tool-said" data-tune={good}>{n ? (ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`) : hearing ? 'Play a note.' : state === 'on' ? 'Tap Listen to start hearing.' : ' '}</p>
+          <p className="dir-reader-tool-said" data-tune={good}>{n ? (ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`) : hearing ? (deaf ? 'The microphone is sending no sound.' : 'Play a note.') : state === 'on' ? 'Tap Listen to start hearing.' : ' '}</p>
           <div className="dir-reader-tool-row">
             <button type="button" className="dir-reader-tool-go" onClick={press} aria-pressed={hearing} disabled={state === 'asking'}>{hearing ? 'Stop listening' : 'Listen'}</button>
           </div>

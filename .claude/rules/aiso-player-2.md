@@ -32,7 +32,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
-  (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
+  (pdf.js legacy, tap zones 25/50/25 (`SIDE_ZONE`, #tap-zones) / swipe / arrow keys, wake lock taken while open
   and dropped on close, refusals swallowed). Never a link or `window.open` to
   the PDF: a Home Screen app on iPhone can lose its way back (WebKit 290847).
   The bytes (from `memberPart`) live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
