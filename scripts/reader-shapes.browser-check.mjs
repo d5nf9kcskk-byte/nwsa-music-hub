@@ -111,6 +111,37 @@ const palm = async () => {
   await g.done();
 };
 
+/** A hairpin dragged by its closed tip, which stays level while the finger goes up or down: the magnifier shows the tip, clear of the finger. */
+const tips = async () => {
+  const g = await open(834, 1194);
+  for (const [word, from, to] of [['Diminuendo', 0.3, 0.6], ['Crescendo', 0.6, 0.3]]) for (const down of [-0.06, 0.06]) {
+    const a = g.on(from, 0.5), b = g.on(to, 0.5 + down);
+    await g.tap('Shapes'); await g.until(g.FIND(word)); await sleep(300); await g.tap(word);
+    let seen = null; await g.finger(a, b, async () => { await sleep(60); seen = await g.ev(GLASS(b)); });
+    check(shows(seen), `${word} by its tip, ${down < 0 ? 'up' : 'down'}: the magnifier shows the tip, clear of the finger (${JSON.stringify(seen)})`);
+    await g.tap('Undo');
+  }
+  await g.done();
+};
+
+/** Two hands on a held line's two ends. */
+const otherEnd = async () => {
+  const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.finger(a, b);
+  await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
+  await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
+  let seen = null;
+  // The Pencil lands on the other end while a finger drags this one: the finger's drag is let go.
+  const old = JSON.stringify(await g.marks()), ENDS = '[...document.querySelectorAll(".dir-part-reader-end")]';
+  await g.finger(b, to, async () => {
+    await g.ev(`(() => { const e = ${ENDS}[0], r = e.getBoundingClientRect(), f = t => e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 78, isPrimary: true, pointerType: 'pen', buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); f('pointerdown'); window.seen = ${GLASS(to)}; f('pointerup'); })()`);
+    seen = await g.ev('window.seen');
+  });
+  check(seen === null && JSON.stringify(await g.marks()) === old, `a Pencil on the other end ends a finger's drag: no magnifier, the line as it was`);
+  await g.done();
+};
+
 /** The end of a held line, dragged: the same magnifier. And none for a mouse. */
 const lineEnds = async () => {
   const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -141,7 +172,9 @@ try {
   await draws(834, 1194, 'finger');
   await draws(1194, 834, 'pen');
   await draws(390, 844, 'finger');
+  await tips();
   await palm();
+  await otherEnd();
   await lineEnds();
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
