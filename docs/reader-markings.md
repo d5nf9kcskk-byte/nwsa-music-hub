@@ -1073,4 +1073,12 @@ line, arrow, staff, box, filled box, circle, filled circle.
   a small phone it lies over most of the page, so its button is the way out.
   It goes with marking, however marking ends. The custom colour keeps the
   keyboard, or an iPad shuts its picker after one colour.
+- **A shape stays held after it is drawn**, with its box and handles. The card
+  changes it as well as the next one: seen while the slider moves, kept once
+  when it is let go, so one drag is one Undo. An arrow is made again at its new
+  size (`resized`). A tap on the page lets it go and draws nothing; a tap that
+  shuts the card does only that. A drag draws the next shape, and that one is
+  held. Another tool, Done and Escape let it go too, and so does the Undo that
+  takes it away. Delete, Copy, Cut, Paste and Duplicate on a keyboard work as in
+  Select. The arrow keys still turn the page, since a pedal sends those.
 - The button on the bar is drawn as the shape picked last, and says its name.

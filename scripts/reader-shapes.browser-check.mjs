@@ -103,6 +103,56 @@ const draws = async (w, h, by) => {
 };
 
 /** A hand that lands before the Pencil's first touch of the reading: it had begun a shape, which goes for the Pencil's. */
+/** A shape stays held after it is drawn (#reader-shapes): the card changes it live, one drag of a slider is one Undo. */
+const keeps = async (w, h) => {
+  const g = await open(w, h), name = `held at ${w} by ${h}`, HELD = `!!document.querySelector('.dir-part-reader-held')`, CARD = `!!document.querySelector('.dir-part-reader-shapecard')`;
+  const one = async () => (await g.marks())[0], tapPage = async (x, y) => { await g.touch('touchStart', [g.on(x, y)]); await g.touch('touchEnd', []); await sleep(200); };
+  const key = async (k, mod) => { await g.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, metaKey: ${!!mod}, bubbles: true, cancelable: true }))`); await sleep(200); };
+  /** How much is painted on the kept ink and on the live canvas. */
+  const inked = () => g.ev(`[...document.querySelectorAll('.dir-part-reader-page canvas.dir-part-reader-ink')].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })`);
+  const slide = async (word, part, mid) => {
+    const [x0, y, x1] = await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[aria-label="${word}"]'); i.scrollIntoView({ block: 'nearest' }); const r = i.getBoundingClientRect(), k = (i.value - i.min) / (i.max - i.min); return [r.left + 14 + (r.width - 28) * k, r.top + r.height / 2, r.left + 14 + (r.width - 28) * ${part}]; })()`);
+    await g.finger([x0, y], [x1, y], mid); await sleep(150);
+  };
+  await g.pick('Arrow');
+  await g.finger(g.on(0.2, 0.12), g.on(0.6, 0.16)); await sleep(200);
+  check(await g.ev(HELD), `${name}: the arrow just drawn is held`);
+  const first = await one();
+  await g.tap('Shapes'); await g.until(CARD); await sleep(300);
+  check(await g.ev(HELD), `${name}: opening the card keeps it held`);
+  let seen = null, stored = null;
+  await slide('Size', 0.8, async () => { seen = await inked(); stored = await one(); });
+  const big = await one(), f = findShape(big);
+  check(seen[0] === 0 && seen[1] > 0 && stored.w === first.w, `${name}: Size is seen on it as the finger moves, and not kept yet (${JSON.stringify(seen)})`);
+  check(big.w > first.w * 1.5 && f?.id === 'arrow' && big.id === first.id, `${name}: let go, it is kept: thicker, still an arrow with a solid head (${first.w} to ${big.w}, ${f?.id})`);
+  await slide('Opacity', 0.4);
+  await g.tap('Red'); await sleep(200);
+  const red = await one();
+  check(red.color === 'r' && red.a < 0.6 && red.w === big.w, `${name}: Opacity and a colour change it too (${JSON.stringify([red.color, red.a, red.w])})`);
+  await key('z', true); check((await one()).color === first.color && (await one()).a === red.a, `${name}: one Undo takes back the colour alone`);
+  await key('z', true); check((await one()).a === first.a && (await one()).w === big.w, `${name}: one Undo takes back the whole drag of Opacity`);
+  await key('z', true); check(JSON.stringify(await one()) === JSON.stringify(first), `${name}: one Undo takes back the whole drag of Size, points and all`);
+  check(await g.ev(HELD), `${name}: and it is still held`);
+  await key('z', true); check((await g.marks()).length === 0 && !(await g.ev(HELD)), `${name}: the Undo that takes the shape away lets it go`);
+  await g.tap('Shapes'); await g.until('!' + CARD).catch(() => {});
+  if (await g.ev(CARD)) await tapPage(0.05, 0.03);
+  // The next one keeps the look. A tap that shuts the card keeps it held; the next tap lets it go and draws nothing.
+  await g.finger(g.on(0.2, 0.12), g.on(0.6, 0.16)); await sleep(200);
+  const next = await one();
+  check(next.color === 'r' && next.w === big.w && next.a === red.a, `${name}: the next shape keeps the look (${JSON.stringify([next.color, next.w, next.a])})`);
+  await g.tap('Shapes'); await g.until(CARD); await sleep(300); await tapPage(0.05, 0.03);
+  check(!(await g.ev(CARD)) && await g.ev(HELD), `${name}: a tap that shuts the card keeps the shape held`);
+  await tapPage(0.05, 0.03);
+  check(!(await g.ev(HELD)) && (await g.marks()).length === 1, `${name}: the next tap lets it go, and draws nothing`);
+  await g.finger(g.on(0.2, 0.2), g.on(0.6, 0.24)); await sleep(200);
+  await g.finger(g.on(0.2, 0.28), g.on(0.6, 0.32)); await sleep(200);
+  check((await g.marks()).length === 3 && await g.ev(`document.querySelectorAll('.dir-part-reader-held').length === 1`), `${name}: a drag beside a held shape draws a new one, and that one is held`);
+  await key('d', true); check((await g.marks()).length === 4 && await g.ev(HELD), `${name}: Duplicate copies it`);
+  await key('Delete'); check((await g.marks()).length === 3 && !(await g.ev(HELD)), `${name}: Delete takes it away`);
+  await g.finger(g.on(0.2, 0.36), g.on(0.6, 0.4)); await sleep(200);
+  await key('Escape'); check(!(await g.ev(HELD)) && (await g.marks()).length === 4 && await g.ev(`!!${g.FIND('Done marking')}`), `${name}: Escape lets it go and marking goes on`);
+  await g.done();
+};
 const palm = async () => {
   const g = await open(834, 1194), a = g.on(0.2, 0.3), b = g.on(0.6, 0.35);
   await g.pick('Box');
@@ -248,6 +298,7 @@ try {
   await draws(390, 844, 'finger');
   await tips();
   for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]]) await card(w, h);
+  for (const [w, h] of [[834, 1194], [390, 844]]) await keeps(w, h);
   await palm();
   await otherEnd();
   await lineEnds();

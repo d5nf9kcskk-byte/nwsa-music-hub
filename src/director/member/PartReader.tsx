@@ -33,7 +33,7 @@ import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
-import { SHAPE_LIST, isShapeId, newShape, placedAt, scaled, type ShapeId } from './shapes';
+import { SHAPE_LIST, isShapeId, newShape, placedAt, resized, scaled, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
@@ -809,6 +809,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The picked marks being dragged or scaled: left out of the kept ink while they are drawn in hand. */
   const liftedMany = useRef<ReadonlySet<string>>(new Set());
   /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
+  /** The last touch on the page shut the shapes card. */
+  const cardShut = useRef(false);
+  /** What the shapes card is changing on the shape held, while its slider or picker moves. */
+  const looking = useRef<Partial<Style> | null>(null);
   const lastRecolour = useRef<{ key: string; t: number; step: UndoStep } | null>(null);
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
@@ -1858,7 +1862,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
   const toggleMark = () => { toggleDraw(); panel.current?.focus({ preventScroll: true }); };
-  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel' && !(t === 'sh' && tool === 'sh')) setHeld(null); };
   const enterConcert = () => {
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
@@ -2632,6 +2636,37 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const recolourPicked = (p: Picked, ink: Color, hi: Color) => {
     if (!p.on.ink) change(p, s => (onPaper(s) ? null : { color: keptColor(s.tool, s.tool === 'hi' ? hi : ink) }));
   };
+  /** The shapes card on the shape held (#reader-shapes): seen as it moves, kept once when let go, with one Undo. */
+  const lookHeld = (p: Picked, v: Partial<Style>, done: boolean) => {
+    const live = looking.current, all = { ...live, ...v };
+    if (!Object.keys(all).length) return;
+    // Pen lines only: something pasted while Shapes is in hand may be a picture or words.
+    const fields = (s: Stroke): Fields | null => (s.tool !== 'pen' ? null : { ...(all.w === undefined ? {} : resized(s, all.w)),
+      ...(all.c === undefined || p.on.ink ? {} : { color: keptColor(s.tool, all.c) }), ...(all.a === undefined ? {} : { a: keptAlpha(s.tool, all.a) ?? null }) });
+    if (done) {
+      looking.current = null;
+      liftedMany.current = new Set();
+      wiped(liveRef.current);
+      change(p, fields, !!live);
+      return;
+    }
+    looking.current = all;
+    if (!live) { liftedMany.current = new Set(p.list.map(h => h.id)); paintInk(); }
+    const cv = wiped(liveRef.current);
+    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) { const s = { ...h.s, ...fields(h.s) } as Stroke; heldMark(ctx, s, s, pxOn(p.on), p.on.ink, picOf); } });
+  };
+  /** One choice in Safari's colour picker, which says each colour on the way: the same marks again within COLOR_MERGE_MS, the
+   *  step under it the last colour's, are one Undo step back to the colour before it. Anything between (an Undo, another
+   *  change) starts afresh. */
+  const oneColour = (p: Picked, recolour: () => void) => {
+    const key = heldKeyOf(p), at = performance.now(), was = lastRecolour.current, top = undo.current.at(-1);
+    recolour();
+    // The step this colour pushed, if it pushed one (nothing changed: none; the stack may be full, so not by length).
+    const step = undo.current.at(-1) !== top ? undo.current.at(-1) : undefined;
+    if (!step) return;
+    const merged = was?.key === key && at - was.t < COLOR_MERGE_MS && undo.current.at(-2) === was.step ? mergeLastTwo() : undefined;
+    lastRecolour.current = { key, t: at, step: merged ?? step };
+  };
   const fadePicked = (p: Picked, a: number) => { setPickA(null); change(p, s => (s.tool === 'wo' ? null : { a: keptAlpha(s.tool, a) ?? null })); };
   /** A handle is taken: a finger's drag of an end is let go, and a Pencil here is a Pencil in use, so the hand beside it is a palm. */
   const takeHandle = (e: ReactPointerEvent) => {
@@ -2753,7 +2788,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!viewOnly) void hand(printOrShare); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // The Select tool's keys, on a keyboard (#reader-select): Delete, and Cmd/Ctrl with C, X, V and D. Never in a box to type in.
-    if (draw && tool === 'sel' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
+    // A shape held after it is drawn takes them too. The arrows always turn the page: a pedal sends those.
+    if (draw && (tool === 'sel' || tool === 'sh') && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
       const h = held && held.at === page ? held : null, k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
       if (h && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deletePicked(h); return; }
       if (mod && k === 'c' && h) { e.preventDefault(); copyPicked(h); return; }
@@ -2861,7 +2897,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.clearTimeout(holdTimer.current);
     if (g.shape) {
       const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
-      if (sh) keepMark(g.on, sh, sh.t);
+      const kept = sh && keepMark(g.on, sh, sh.t);
+      // It stays held, so the card changes it. A tap draws nothing and lets it go, unless all it did was shut the card.
+      if (kept) setHeld({ on: g.on, at: page, list: [{ ...kept, s: sh }] });
+      else if (!cardShut.current) setHeld(null);
       return;
     }
     if (g.snip) { void takeSnippet(g); return; }
@@ -3106,7 +3145,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  shuts the card. The hand that holds the Pencil does nothing else with that touch, nor does any touch on a page arrow (as
    *  with every panel) or where nothing can be written (beside the paper, a TACET page): it would turn the page. */
   const shutCard = (e: ReactPointerEvent) => {
-    if (tool !== 'sh' || !tray) return;
+    cardShut.current = tool === 'sh' && tray;
+    if (!cardShut.current) return;
     setTray(false);
     if ((e.pointerType === 'touch' && pencil) || (e.target as Element).closest('.dir-part-reader-arrow') || !onPage(e)?.g.ref) { e.stopPropagation(); hushed.current = true; }
   };
@@ -3398,9 +3438,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setChosenW(null);
     if (lifted.current === r.sid) { lifted.current = null; wiped(liveRef.current); onInk(); }
   }, [selId]);
-  /** What the Select tool holds, while it is in hand and its page is in view; its box (scaled while its handle moves); and the
+  /** What the Select tool holds (or the shape just drawn), while it is in hand and its page is in view; its box (scaled while its handle moves); and the
    *  opacity its slider starts on (the first mark's). */
-  const selNow = held && draw && tool === 'sel' && held.at === page ? held : null;
+  const selNow = held && draw && (tool === 'sel' || tool === 'sh') && held.at === page ? held : null;
   const selBox = selNow ? boxOf(selNow.list.map(h => h.s)) : null;
   const selBoxNow = selNow && selBox ? boxFrac(selNow.on, pickK === null ? selBox : (() => {
     const cx = (selBox.x0 + selBox.x1) / 2, cy = (selBox.y0 + selBox.y1) / 2;
@@ -3429,9 +3469,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (ending.current && (ending.current.key !== heldShown || !lineShown)) { ending.current = null; setEndAt(null); noLoupe(); }
     if (!liftedMany.current.size || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current || ending.current) return;
     liftedMany.current = new Set();
+    looking.current = null;
     wiped(liveRef.current);
     onInk();
   }, [heldShown, draw, tool, lineShown]);
+  // The card gone while its slider or picker was at work: what was seen is kept.
+  useEffect(() => { if (!tray && looking.current && selNow) lookHeld(selNow, {}, true); }, [tray]);
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
@@ -4056,7 +4099,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {tool === 'sh' && tray && (
             <ShapesCard id={shape} look={styles.pen} colors={pen === 'mine'} recent={recentColors}
               onShape={id => { setShape(id); keepJson(SHAPE_KEY, id); }}
-              onLook={(v, done) => { restyle('pen', v); if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c); }} />
+              onLook={(v, done) => {
+                restyle('pen', v);
+                if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c);
+                if (selNow) { if (done && v.c) oneColour(selNow, () => lookHeld(selNow, v, true)); else lookHeld(selNow, v, done); }
+              }} />
           )}
           {/* What the Select tool holds (#reader-select): its colour and opacity, and Copy, Cut, Duplicate, Delete and Paste.
               It floats over the foot of the page as the stamps' tray does; with nothing held it says how to take marks. */}
@@ -4076,15 +4123,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                       if (el) el.onchange = () => {
                         const c = el.value.toLowerCase();
                         if (!isColor(c)) return;
-                        const key = heldKeyOf(selNow), at = performance.now(), was = lastRecolour.current, top = undo.current.at(-1);
-                        recolourPicked(selNow, c, c);
-                        // The step this colour pushed, if it pushed one (nothing changed: none; the stack may be full, so not by length).
-                        const step = undo.current.at(-1) !== top ? undo.current.at(-1) : undefined;
-                        if (!step) return;
-                        // The same marks again within COLOR_MERGE_MS, the step under it the last colour's: one drag in Safari's
-                        // picker, so one Undo step back to the colour before it. Anything between (an Undo, another change) starts afresh.
-                        const merged = was?.key === key && at - was.t < COLOR_MERGE_MS && undo.current.at(-2) === was.step ? mergeLastTwo() : undefined;
-                        lastRecolour.current = { key, t: at, step: merged ?? step };
+                        oneColour(selNow, () => recolourPicked(selNow, c, c));
                       };
                     }} />
                     <span>Custom</span>
