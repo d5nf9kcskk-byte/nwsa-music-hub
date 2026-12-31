@@ -36,16 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
-  // The 13 shapes (#reader-shapes). Personnel orgs only.
+  // Lists and export takes the place of Reports (#personnel-lists). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-31-reader-shapes',
+    id: '2026-12-31-lists-and-export',
     personnel: true,
     date: '2026-12-31',
-    title: 'Better slurs, hairpins and arrows on your music',
-    audience: 'both' as const,
-    expires: '2027-01-14',
+    title: 'Lists and export on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
     bullets: [
-      'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
+      'Reports on Personnel is now Lists and export. It opens on Promised pay: every player, what they were promised, what is paid and what is left.',
+      'There are also lists for checks to write, cost by section, sign-in, seating, phone numbers, names for the program, open chairs and more. Share, print or copy any of them, or save it as a PDF or CSV.',
+      'Every list is about the players you ticked, or everyone on the screen when nobody is ticked. That now includes the payroll and roster files.',
     ],
   }] : []),
   // The synced calendar (#member-calendar). Personnel orgs only.
@@ -60,6 +62,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open Calendar and tap "Sync to my calendar". Rehearsals and concerts appear in the calendar app you already use, on iPhone, Android or a computer, and changes follow by themselves. You do it once.',
       'Each rehearsal carries what its card says: call time, the music in rehearsal order, dress, place and notes.',
       'It replaces "Add to my calendar", which copied one event and never heard about a change.',
+    ],
+  }] : []),
+  // The 13 shapes (#reader-shapes). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-shapes',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Better slurs, hairpins and arrows on your music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
