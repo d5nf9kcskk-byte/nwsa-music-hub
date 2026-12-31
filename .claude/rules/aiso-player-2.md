@@ -91,7 +91,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
   `playerPage.selfcheck.ts`.
   **Bars hide by themselves; a page scrubber** (#reader-bars-auto, #reader-scrubber; Grant, 2026-12-20, after Newzik).
-  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
+  `BARS_IDLE_MS` (4 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
   under them does not move, #reader-still); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
   marking, in finger mode, concert mode or with a panel open (`quiet` in PartReader). The foot has no padding beyond the
   safe area. With the bars, `PageScrubber.tsx`, the reader's ONE strip of pages (the old sheet behind the page number is
@@ -326,7 +326,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   arrows, Page Up/Down or both; one press is still one page), Show
   miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
   pages: the old `PageStrip` is gone and the page number asks for a page),
-  Auto-dismiss menu bars (the 3 s hide of #reader-bars-auto, on by default),
+  Auto-dismiss menu bars (the 4 s hide of #reader-bars-auto, on by default),
   Animation (the 140 ms turn slide) and Close the toolbar after (3, 6 or 10
   s with nothing touched ends marking; Never, the default, keeps the tools
   until Done). The foot is Newzik's:

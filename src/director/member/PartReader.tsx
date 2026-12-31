@@ -508,7 +508,7 @@ const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
-export const BARS_IDLE_MS = 3000;
+export const BARS_IDLE_MS = 4000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
@@ -1056,7 +1056,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop mode is open (#reader-crop). */
   const [cropping, setCropping] = useState(false);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
-  const [barsOff, setBarsOff] = useState(false);
+  // Undefined until they first come or go: they slide in when they come back, never as the reader opens (readerMotion.css).
+  const [barsOff, setBarsOff] = useState<boolean>();
   /** Whether the page on screen scrolls further up or down: a page arrow is faded only when it has nowhere to go (#reader-arrows). */
   const [edge, setEdge] = useState({ up: false, down: false });
   const edges = () => {
@@ -1190,8 +1191,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The page stays put when the bars come and go (#reader-still; Grant, 2026-12-30: "no hesitation"). Pages are drawn for
   // the whole reader (`drawBox`), which the bars and marking never change, and laid out in the room there is (`roomOf`):
   // a style, never a new drawing.
-  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off, the metronome or tuner open. */
-  const barsStay = draw || concert || !rs.autoHide || (!!toolBox && !barsOff);
+  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off. Never for a card that opens. */
+  const barsStay = draw || concert || !rs.autoHide;
   /** The size pages are drawn for: the reader, or its half beside a score. */
   const drawBox = (): Box => {
     const w = panel.current?.clientWidth ?? 0, h = panel.current?.clientHeight ?? 0;
@@ -3216,15 +3217,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
+  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
+  // Nor while a finger is on the page strip, whatever else lifts.
   // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
-  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound') || panel.current?.querySelector('.dir-part-reader-scrub-peek')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
@@ -3433,7 +3435,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
@@ -3770,7 +3772,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
               <div className="dir-part-reader-page" data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
-                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page} and ${lastOn}` : `page ${page}`} of ${pages}`} />
+                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `page ${page - pFirst + 1}`} of ${pCount}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
                   <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
@@ -3826,19 +3828,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
-      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {cropping && doc && onPart && (
         <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
           onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
       )}
-      {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
+      {rs.minis && doc && pages > 1 && !concert && !draw && (
+        <PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
       )}
       {/* Marking, there is no foot (#reader-toolbar): the tools and their panels are the kit, a holder with no box of its own,
-          and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along. */}
+          and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along.
+          Each has its key: one box made into the other would have its `display` changed half way through a slide. */}
       {draw && !concert ? (
-        <div ref={kitRef} className="dir-part-reader-kit">{pages > 0 && (<>
+        <div key="kit" ref={kitRef} className="dir-part-reader-kit">{pages > 0 && (<>
           {/* The stamps (#reader-stamp-tray): a page each for the musician's groups, the last used and the starred, floating over
               the foot of the page so opening it moves nothing. Tap one (a pick shuts the tray, so the next touch puts it down) or
               drag it on. Its foot sizes the stamp in hand (each keeps its own size), or the stamp chosen on the page. */}
@@ -4148,7 +4151,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
         </>)}</div>
       ) : (
-      <div className="dir-part-reader-foot" ref={measureFoot}>
+      <div key="foot" className="dir-part-reader-foot" ref={measureFoot}>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>

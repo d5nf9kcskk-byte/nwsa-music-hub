@@ -8,5 +8,22 @@
   transition: transform 350ms cubic-bezier(.28, .45, .04, 1);
   transition-timing-function: linear(0 0%, .032 3%, .106 6%, .234 10%, .368 14%, .492 18%, .623 23%, .727 28%, .819 34%, .882 40%, .935 48%, .970 58%, .989 70%, .997 85%, 1 100%);
 }
+/* The bars (#reader-bars-slide): over the page and away again in a fifth of a second, as Newzik's. They are `display: none` once
+   they are away (member.css), so nothing hidden can be pressed or reached; the page under them does not move. The strip and
+   the foot travel together, by both their heights. Never as the reader opens (`data-bars` is not there until they first go).
+   A browser that cannot hold `display` for a transition drops the whole line, and the bars go at once. */
+.dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-hint) {
+  transition: translate 200ms ease-out, opacity 200ms ease-out, display 200ms allow-discrete;
+}
+.dir-part-reader[data-bars="off"] > .dir-part-reader-head { translate: 0 -100%; pointer-events: none; }
+.dir-part-reader[data-bars="off"] > :is(.dir-part-reader-foot, .dir-part-reader-scrub) { translate: 0 calc(var(--foot-h, 56px) + 56px); pointer-events: none; }
+.dir-part-reader[data-bars="off"] > :is(.dir-part-reader-tip, .dir-part-reader-hint) { opacity: 0; }
+@starting-style {
+  .dir-part-reader[data-bars="on"] > .dir-part-reader-head { translate: 0 -100%; }
+  .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-foot, .dir-part-reader-scrub) { translate: 0 calc(var(--foot-h, 56px) + 56px); }
+  .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-tip, .dir-part-reader-hint) { opacity: 0; }
+}
+/* The copy that melts as the reader shuts (hub2Dissolve.ts) is put back in the page, which would start its bars over. */
+.dir-part-reader.hub2-ghost > * { transition: none; }
 /* Reduced motion: the same resting place, with no travel. */
-@media (prefers-reduced-motion: reduce) { [data-glide] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { [data-glide], .dir-part-reader[data-bars] > * { transition: none; } }

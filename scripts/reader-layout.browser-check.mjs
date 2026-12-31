@@ -86,6 +86,7 @@ const reads = async (w, h) => {
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.until(`!/Looking/.test(document.querySelector('[data-tool=sounds]').innerText)`); await still(g, before, `${name}: the recordings`);
   await g.shot(`${w}x${h}-list`);
   await g.tap('Close Recordings');
+  for (const [name2, shut] of [['Tuner', 'Close Tuner'], ['Metronome, ', 'Close Metronome']]) { await g.tap(name2); await g.until(HAS(shut)); await still(g, before, `${name}: the ${name2.toLowerCase().replace(', ', '')}'s card`); await g.tap(shut); }
   await g.until(OFF, 12_000); await still(g, before, `${name}: the bars hidden`);
   await g.key('Tab'); await g.until(`!(${OFF})`); await still(g, before, `${name}: the bars back`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
@@ -119,7 +120,51 @@ const piano = async () => {
   await g.key('Escape'); check(await g.until(`!(${SHOWN})`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), 'Escape shuts the piano, not the part');
   await g.ev(`document.querySelector('.dir-part-reader-scrub button').focus()`);
   await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 6000); await g.key('Tab');
-  check(await g.until(`!document.querySelector('.dir-part-reader').dataset.bars`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
+  check(await g.until(`!(${OFF})`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
+  await g.done();
+};
+/** The bars slide (#reader-bars-slide): stopped half way, the page is where it was; away, nothing of them is left to press. */
+const slides = async (w, h) => {
+  const g = await open(w, h, { motion: true }), name = `${w} by ${h}, sliding`, HELD = '.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub';
+  await calm(g);
+  const MOVES = `document.getAnimations().filter(a => a.transitionProperty && a.effect.target.matches(${JSON.stringify(HELD)}))`;
+  // Half way: every slide is stopped at 100 ms and read there, then let go.
+  const half = async (what, want) => {
+    const got = await g.ev(`(async () => { ${what}; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const all = ${MOVES}; for (const a of all) { a.pause(); a.currentTime = 100; } const page = ${PAGE};
+      const at = all.filter(a => a.transitionProperty === 'translate').map(a => [a.effect.target.className.match(/reader-(head|foot|scrub)/)[1], a.effect.getTiming().duration, Math.round(a.effect.target.getBoundingClientRect()[a.effect.target.matches('.dir-part-reader-head') ? 'bottom' : 'top'])]); for (const a of all) a.play(); return { page, at }; })()`);
+    check(got.page === before.page && got.at.map(a => a[0]).sort().join() === want && got.at.every(a => a[1] === 200), `${name}: half way, ${want} are moving and the page is not (${JSON.stringify(got.at)})`);
+    const y = Object.fromEntries(got.at.map(a => [a[0], a[2]])); check(y.head > 0 && y.head < rest.head && y.scrub > rest.scrub && y.foot - y.scrub === rest.foot - rest.scrub, `${name}: the strip and the foot go together`);
+  };
+  const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
+  const rest = await g.ev(`Object.fromEntries([['head', 'bottom'], ['foot', 'top'], ['scrub', 'top']].map(([n, e]) => [n, Math.round(document.querySelector('.dir-part-reader-' + n).getBoundingClientRect()[e])]))`);
+  const MIDDLE = `document.querySelectorAll('[data-side]')[1].click()`;
+  check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.bars`), `${name}: nothing slides as the reader opens`);
+  await half(MIDDLE, 'foot,head,scrub');
+  check(await g.until(`[...document.querySelectorAll(${JSON.stringify(HELD)})].every(e => getComputedStyle(e).display === 'none')`), `${name}: away, none of them can be pressed or reached`);
+  await still(g, before, `${name}: away`);
+  await half(MIDDLE, 'foot,head,scrub'); await sleep(400); await still(g, before, `${name}: back`);
+  // Turned while the bars were away: the strip has the page in sight as it comes back.
+  await g.ev(MIDDLE); await sleep(400); for (let i = 0; i < 11; i++) await g.key('PageDown'); await g.ev(MIDDLE); await sleep(400);
+  check(await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-scrub [aria-current]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.querySelector('.dir-part-reader').scrollTop === 0; })()`), `${name}: the strip comes back with the page on it`);
+  check(await g.ev(`document.querySelector('.dir-part-reader-scrub [aria-current]').getAttribute('aria-label') === 'Page ' + document.querySelector('.dir-part-reader-pageno').textContent.trim().split(' ')[0]`), `${name}: and names it as the page number does`);
+  check(await g.ev(`document.querySelector('.dir-part-reader > .dir-sr[aria-live]').textContent.endsWith('Page ' + document.querySelector('.dir-part-reader-pageno').textContent.trim().replace(' / ', ' of '))`), `${name}: and it is read out the same way`);
+  // The bars go under a finger on the strip: its lift goes nowhere.
+  const NO = `document.querySelector('.dir-part-reader-pageno').textContent.trim()`, no = await g.ev(NO);
+  const lift = await g.ev(`(async () => { const row = document.querySelector('.dir-part-reader-scrub-row'), r = row.getBoundingClientRect(), p = t => row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + 9 }));
+    p('pointerdown'); ${MIDDLE}; await new Promise(r => setTimeout(r, 400)); const gone = getComputedStyle(row.parentElement).display; p('pointerup'); await new Promise(r => setTimeout(r, 300)); return gone; })()`);
+  check(lift === 'none' && await g.ev(NO) === no, `${name}: a finger that lifts from a strip already gone turns no page`);
+  // Done, stopped at once: the foot is a box of its own from the first frame, or its buttons lie loose on the music.
+  await g.ev(MIDDLE); await sleep(400); await g.tap('Mark'); await g.until(HAS('Done marking'));
+  const [x, y] = await g.at('Done marking');
+  await g.ev(`(() => { window.feet = []; const b = document.elementFromPoint(${x}, ${y}); b.addEventListener('click', () => { const t = performance.now(), look = () => { const f = document.querySelector('.dir-part-reader-foot'); if (f) window.feet.push(getComputedStyle(f).display + Math.round(document.querySelector('.dir-part-reader-room').offsetHeight / 40)); if (performance.now() - t < 400) requestAnimationFrame(look); }; requestAnimationFrame(look); }, { once: true }); })()`);
+  await g.click(x, y); await sleep(600);
+  const feet = await g.ev('[...new Set(window.feet)]');
+  check(feet.length === 1 && feet[0].startsWith('flex'), `${name}: Done puts the foot straight in its place (${feet})`);
+  // Shut: the copy that melts keeps its bars where they were.
+  await g.ev(`(() => { window.tops = []; const look = () => { const h = document.querySelector('.dir-part-reader.hub2-ghost > .dir-part-reader-head'); if (h) window.tops.push(Math.round(h.getBoundingClientRect().top)); requestAnimationFrame(look); }; look(); })()`);
+  await g.ev(`document.querySelector('.dir-part-reader-head button').click()`); await sleep(700);
+  const tops = await g.ev('[...new Set(window.tops)]');
+  check(tops.length === 1 && tops[0] === 0, `${name}: shut, the melting copy's bars stay put (${tops})`);
   await g.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
@@ -150,6 +195,7 @@ try {
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
+    await Promise.all([slides(375, 812), slides(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
   }
 } catch (e) { check(false, String(e?.stack ?? e)); }
