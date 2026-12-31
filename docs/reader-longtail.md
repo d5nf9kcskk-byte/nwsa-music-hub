@@ -232,8 +232,8 @@ of this decision that stands. See `docs/reader-takes.md`.
 
 ### Recordings with any piece (#reader-recordings)
 
-The data, the server, the rules and the screen are built. The reader has no
-button for the screen yet. "Audio with a piece" above stays as it is: the
+The data, the server, the rules and the screen are built, and the screen's
+button is in the reader's foot. "Audio with a piece" above stays as it is: the
 standalone reader and the reader's Recording box use it.
 
 One private list a person. A row names its **piece**, never its file, so the

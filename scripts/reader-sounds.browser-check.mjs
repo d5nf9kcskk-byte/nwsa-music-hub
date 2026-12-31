@@ -202,10 +202,35 @@ const inReader = async (w, h) => {
   check(room >= (w < 375 ? 70 : 80), `${name}: a timeline ${room} px wide`);
   check(at.gap >= 0 && at.gap < 40 && at.top >= 0, `${name}: the card sits just above the foot (${at.gap} px)`);
   await g.tap('Close'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
+  const sounded = await g.ev(SECONDS);
   await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(400);
   await g.shot(`marking-${w}x${h}`);
-  check(await g.ev(`!document.querySelector('.dir-reader-bar') && !document.querySelector('[data-tool=sounds]') && navigator.mediaSession.playbackState !== 'paused'`), `${name}: nothing of it over the marking bar`);
+  check(await g.ev(`!document.querySelector('.dir-reader-bar') && !document.querySelector('[data-tool=sounds]')`), `${name}: nothing of it over the marking bar`);
   await g.tap('Done'); check(await g.until(HAS('Pause')) && await g.ev(`!document.querySelector('[data-tool=sounds]')`), `${name}: Done: still playing, the card still shut`);
+  check(await g.until(`${SECONDS} > ${sounded}`), `${name}: and it played on meanwhile`);
+  // A tap on the middle of the page puts the card away with the bars.
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
+  const off = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`;
+  await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Hide the buttons').click()`);
+  check(await g.until(off) && await g.until(`!document.querySelector('[data-tool=sounds]')`), `${name}: the bars take the card with them`);
+  await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Show the buttons').click()`); await g.until(`!(${off})`);
+  // Every size of text: the cards stand on the foot, and the player's buttons stay in reach.
+  // The first-open notes are put away: at the largest text on the smallest phone they push the whole foot off the screen.
+  if (await g.ev(HAS('Got it'))) await g.tap('Got it');
+  if (await g.ev(`document.querySelector('[aria-label^="Help:"]').getAttribute('aria-pressed') === 'true'`)) await g.tap('Help:');
+  for (const size of ['', 'larger', 'largest']) {
+    await g.ev(`${JSON.stringify(size)} ? document.documentElement.dataset.mSize = ${JSON.stringify(size)} : delete document.documentElement.dataset.mSize`); await sleep(200);
+    await g.tap('Metronome, '); await g.until(`document.querySelector('[data-tool=metro]')`); await sleep(300);
+    const hid = await g.ev(`[...document.querySelectorAll('.dir-reader-bar button')].filter(b => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map(b => b.getAttribute('aria-label')).join()`);
+    check(!hid, `${name}, ${size || 'normal'} text: the metronome's card leaves the player in reach ${hid}`);
+    await g.tap('Recordings of this piece'); await g.until(HAS('Close Recordings'));
+    const long = await g.ev(`(() => { const ul = document.querySelector('[data-tool=sounds] ul'), more = [...Array(12)].map(() => ul.appendChild(ul.firstElementChild.cloneNode(true))), c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); more.forEach(m => m.remove()); return { top: Math.round(c.top), gap: Math.round(f.top - c.bottom) }; })()`);
+    check(long.top >= 0 && long.gap >= 0, `${name}, ${size || 'normal'} text: a long list stays on the screen (${long.top}, ${long.gap})`);
+    await g.tap('Close Recordings'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
+  }
+  await g.ev(`delete document.documentElement.dataset.mSize; document.querySelector('.dir-reader-time input').focus()`);
+  await g.key('ArrowRight'); await sleep(3600);
+  check(!await g.ev(off) && await g.ev(`document.activeElement.type === 'range'`), `${name}: the bars wait while the keys are on the timeline`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
   await g.done();
 };
