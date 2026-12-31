@@ -141,8 +141,8 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
-/** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and the part of theirs it opens. */
-type SetPiece = { title: string; by?: string; mark?: string; part?: { path: string; label: string; sha256?: string }; paths: string[] };
+/** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
+type SetPiece = { title: string; by?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
 /** Where a part was opened from: My parts, or a part request. Parts open only from those (Grant, 2026-12-19). */
 type Where = 'list' | 'requests';
@@ -1090,13 +1090,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const setOf = (concertId: string | undefined, at: Where): OnSet | undefined => {
     const c = concertId ? events.find(e => e.id === concertId) : undefined;
     const list = c ? concertPieces(pieces, c) : [];
-    if (list.length < 2 || !c) return undefined;
+    if (!list.length || !c) return undefined;
     return {
       at,
       rows: list.map(p => {
         const mine = playing(partsOn(p, [c]));
         const state = pieceState(p, mine.length);
-        return { title: p.title, by: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], part: mine[0], paths: mine.map(x => x.path) };
+        return { title: p.title, by: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], mine };
       }),
     };
   };
@@ -1322,6 +1322,10 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     ? createPortal(<div className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'contents' }}>{reader}</div>, document.body)
     : reader;
 
+  /** The part the reader has open, and the way to another of theirs from it (#reader-setlist, #reader-title). */
+  const openPath = reading?.place.kind === 'part' ? reading.place.path : '';
+  const isOpen = (mine: readonly { path: string }[]) => mine.some(p => p.path === openPath);
+  const openOf = (part: SetPiece['mine'][number] | undefined, title: string) => part && (() => { void openPart(part, title, reading!.set!.at, reading!.opener, undefined, reading!.set); });
   return (
     // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
     // which a player has none of. Not block: .dir-app is 100dvh + overflow hidden, and only as a flex column does
@@ -1760,8 +1764,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       {reading && overPage(
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
-            setlist={reading.set?.rows.map(({ part, paths, ...row }) => ({ ...row, here: paths.includes(reading.place.kind === 'part' ? reading.place.path : ''),
-              open: part ? () => { void openPart(part, row.title, reading.set!.at, reading.opener, undefined, reading.set); } : undefined }))}
+            setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isOpen(mine), open: openOf(mine[0], row.title) }))}
+            parts={reading.set?.rows.filter(r => isOpen(r.mine)).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} onTurned={page => {

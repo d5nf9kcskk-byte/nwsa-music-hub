@@ -217,6 +217,43 @@ const pills = async (w, h) => {
   }
   await r.done();
 };
+/** What opens comes out of its button (#reader-cards, #reader-title): it points at it, grows from it in 200 ms, stays on the
+ *  screen, and the page stays where it is. The title lists the program; a menu's group unrolls. */
+const cards = async (w, h) => {
+  const g = await open(w, h, { motion: true }), name = `${w} by ${h}`;
+  await calm(g);
+  const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
+  for (const [button, card] of [['Bookmarks', '[aria-label="Bookmarks"]'], ['More', '[aria-label="More"]'], ['Setlist: ', '[aria-label="Setlist"]'], ['', '[data-at="title"]']]) {
+    const from = button ? `[...document.querySelectorAll('.dir-part-reader button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? '').startsWith('${button}'))` : `document.querySelector('.dir-part-reader-now')`;
+    const got = await g.ev(`(async () => { const b = ${from}, m = b.getBoundingClientRect(), x = m.left + m.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = document.querySelector('.dir-part-reader-sheet${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale');
+      for (const a of all) { a.pause(); a.currentTime = 0; } const small = c.getBoundingClientRect(); for (const a of all) a.finish();
+      const r = c.getBoundingClientRect(), t = getComputedStyle(c.parentElement, '::before'), at = c.parentElement.getBoundingClientRect(), tip = at.right - parseFloat(t.right) - 7;
+      return { ms: all.map(a => a.effect.getTiming().duration).join(), small: [small.width / r.width, small.left, small.right], x, tip, box: [r.left, r.top, r.right, r.bottom], wide: c.scrollWidth - c.clientWidth }; })()`);
+    const what = `${name}: ${button || 'the title'}`.replace(': ', ', ').trim();
+    check(got.ms === '200' && Math.abs(got.small[0] - .15) < .02 && got.small[1] - 2 <= got.x && got.x <= got.small[2] + 2, `${what}: the panel grows out of its button in 200 ms ${JSON.stringify([got.ms, got.small, got.x])}`);
+    check(Math.abs(got.tip - got.x) < 1.5, `${what}: its point is at the button (${got.tip}, ${got.x})`);
+    check(got.box[0] >= 0 && got.box[1] >= 0 && got.box[2] <= w && got.box[3] <= h && got.wide <= 0, `${what}: the panel is on the screen, nothing in it cut off at the side (${got.box.map(Math.round)}, ${got.wide})`);
+    await still(g, before, what);
+    await sleep(250); await g.shot(`${w}x${h}-card-${button.replace(/\W/g, '') || 'title'}`);
+    if (button === 'More') {
+      const rows = await g.ev(`(async () => { [...document.querySelectorAll('.dir-part-reader-row')].find(b => b.textContent.startsWith('Settings')).click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = document.getAnimations().find(a => a.transitionProperty === 'grid-template-rows'); if (!a) return null; a.pause(); a.currentTime = 0; const box = document.querySelector('.dir-part-reader-sub'), was = box.offsetHeight; a.finish(); return [a.effect.getTiming().duration, was, box.offsetHeight]; })()`);
+      check(rows?.[0] === 300 && rows[1] < 4 && rows[2] > 100, `${name}: a group in the menu unrolls in 300 ms (${rows})`);
+    }
+    await g.key('Escape');
+  }
+  await g.tap('Setlist: '); const there = await g.ev(`document.querySelectorAll('.dir-part-reader-setlist > li').length`); await g.key('Escape');
+  await g.ev(`document.querySelector('.dir-part-reader-now').click()`);
+  check(await g.ev(`document.querySelectorAll('[data-at="title"] .dir-part-reader-setlist > li').length`) === there && there > 1, `${name}: the title lists the program`);
+  const said = await g.ev(`document.querySelector('.dir-part-reader-now').innerText`);
+  await g.ev(`[...document.querySelectorAll('[data-at="title"] .dir-part-reader-setlist button')].find(b => !b.disabled && !b.hasAttribute('aria-current')).click()`); await sleep(300);
+  check(!await g.ev(`!!document.querySelector('[data-at="title"]')`) && await g.ev(`document.querySelector('.dir-part-reader-now').innerText`) !== said, `${name}: a tap there goes to that piece and shuts the list`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
+  await g.done();
+  const q = await open(w, h); await q.ev(`document.querySelector('.dir-part-reader-now').click()`);
+  check(await q.ev(`!document.getAnimations().some(a => a.effect.target.closest('.dir-part-reader-changes-at')) && document.querySelector('[data-at="title"]').getBoundingClientRect().width > 200`), `${name}: with reduced motion a panel is just there`);
+  await q.done();
+};
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
 const first = async (w, h, size) => {
   const g = await open(w, h, { size, hints: true }), name = `first time, ${w} by ${h}, ${size || 'normal'} text`;
@@ -252,6 +289,7 @@ try {
     await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
     await Promise.all([slides(375, 812), slides(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
+    for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
   }
 } catch (e) { check(false, String(e?.stack ?? e)); }

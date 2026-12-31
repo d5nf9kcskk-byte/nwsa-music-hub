@@ -196,7 +196,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   }
 
   /** A part off the shelf: this device's copy unless the Hub has posted a newer one, in the one reader, with this person's own marks on it. */
-  async function openHub(p: HubPart, opener: HTMLElement) {
+  async function openHub(p: HubPart, opener?: HTMLElement) {
     setError('');
     setOpening(p.path);
     try {
@@ -401,7 +401,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})}
+              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : () => { void openHub(x, reading.opener); } }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,
