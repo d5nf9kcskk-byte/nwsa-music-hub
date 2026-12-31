@@ -1170,15 +1170,15 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /<Opt Icon=\{Trash2\} word="Clear page"/.test(reader) && /<Opt Icon=\{Trash2\} word="Clear part"/.test(reader),
   'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
 check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(keptJson<unknown\[\]>\(PENS_KEY, \[\]\)\) : FIRST_PENS\)/.test(reader)
-  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 3
+  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 4
   && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*making\.current = null;\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
   && /if \(penAt >= 0\) \{ openSheet\('style', plus\); return; \}\s*flushSync\(\(\) => \{ setSheet\(null\); setTray\(false\); keepPens\(\[\.\.\.pens, penNow\]\); \}\);/.test(reader)
-  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*<Opt Icon=\{Trash2\} word="Remove pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
+  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*\{pens\.length > 1 && <>\s*<Opt Icon=\{ArrowLeft\} word="Move left"[^\n]*off=\{penAt === 0\}[^\n]*\n\s*<Opt Icon=\{ArrowRight\} word="Move right"[^\n]*off=\{penAt === pens\.length - 1\}[^\n]*\n\s*<\/>\}\s*<Opt Icon=\{Trash2\} word="Remove pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
   && /const penRow = pen === 'mine' \? \[\.\.\.pens, /.test(reader) && /data-new=\{i >= pens\.length \|\| undefined\}/.test(reader)
   && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) noteColor\(c\); \};/.test(reader)
   && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\);\s*if \(now - lastNoted\.current >= COLOR_MERGE_MS\) noteBase\.current = recentColors;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.noteBase\.current\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
   && /word="Recent" tip=\{`Recent colour \$\{c\}: one you picked lately`\}/.test(reader),
-  'pens are on the bar as they are made (#reader-setup): one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus keeps the one in hand, Remove pen takes it off; the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
+  'pens are on the bar as they are made (#reader-setup): one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus keeps the one in hand, Remove pen takes it off, Move left and Move right move it (#reader-pen-order); the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
 {
   const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
   const buttons = bar.split('<button').slice(1);

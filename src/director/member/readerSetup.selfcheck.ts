@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, readItems, samePen, type SavedPen } from './readerSetup.ts';
+import { landsAt } from './penDrag.ts';
 import { ACCOUNT_KEY, SETUP_KEYS, claimSetup } from './readerSettings.ts';
 
 const pen = (c: string, a = 1, w = 1.4): SavedPen => ({ t: 'pen', c: c as SavedPen['c'], w, a });
@@ -28,6 +29,14 @@ const RED = pen('r', 0.5), BLACK = pen('k', 0.4), BLUE = pen('b', 0.6);
 assert.deepEqual(mergePens([], [...FIRST_PENS, RED], [...FIRST_PENS, BLUE]), [...FIRST_PENS, BLUE, RED], 'never met: every pen of both, one of each');
 assert.deepEqual(mergePens([RED, BLUE], [BLUE, BLACK], [BLUE, RED]), [BLUE, BLACK], 'taken off here and added here, in the other\'s order');
 assert.equal(mergePens([], Array.from({ length: 20 }, (_, i) => pen('k', 1, 0.5 + i / 10)), Array.from({ length: 20 }, (_, i) => pen('r', 1, 0.5 + i / 10))).length, PENS_MAX);
+// A new order (#reader-pen-order): kept against a pen merely added or taken off elsewhere; the account's when both moved pens.
+assert.deepEqual(mergePens([RED, BLUE], [BLUE, RED], [RED, BLUE, BLACK]), [BLUE, RED, BLACK], 'moved here, added there');
+assert.deepEqual(mergePens([RED, BLUE], [RED, BLUE, BLACK], [BLUE, RED]), [BLUE, RED, BLACK], 'added here, moved there');
+assert.deepEqual(mergePens([RED, BLUE, BLACK], [BLACK, RED, BLUE], [RED, BLACK]), [BLACK, RED], 'moved here, taken off there');
+assert.deepEqual(mergePens([RED, BLUE], [BLACK, RED, BLUE], [RED, BLUE, pen('g')]), [BLACK, RED, BLUE, pen('g')], 'a new pen put first here stays first');
+assert.deepEqual(mergePens([RED, BLUE, BLACK], [BLUE, RED, BLACK], [BLACK, RED, BLUE]), [BLACK, RED, BLUE], 'moved on both: the account\'s');
+// A drag lands past half of a neighbour, and never off the row.
+assert.deepEqual([[4, 4, -170], [4, 4, -150], [2, 4, 21], [2, 4, 23], [1, 4, 900], [0, 4, -900]].map(([f, l, dx]) => landsAt(f, l, dx, 44)), [0, 1, 2, 3, 4, 0]);
 
 // ── Devices ──
 const store = (init: Record<string, unknown> = {}) => {
@@ -78,6 +87,15 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   for (const d of [a, b]) assert.deepEqual(d.get('pens'), [...FIRST_PENS, BLUE], 'a removed pen does not come back');
   const o = h.open(b); b.put('pens', [BLUE, ...FIRST_PENS]); o.stop(); h.open(a).stop();
   assert.deepEqual(a.get('pens'), [BLUE, ...FIRST_PENS], 'a new order is a new order everywhere');
+}
+{ // A new order made with no signal, while another device added a pen (#reader-pen-order).
+  const h = hub(), a = store(), b = store();
+  h.open(a).stop(); h.open(b).stop();
+  const s = h.open(a), order = [FIRST_PENS[4], ...FIRST_PENS.slice(0, 4)];
+  s.net(false); a.put('pens', order); s.settle();
+  const t = h.open(b); b.put('pens', [...FIRST_PENS, RED]); t.stop();
+  s.net(true); s.stop(); h.open(b).stop();
+  for (const d of [a, b]) assert.deepEqual(d.get('pens'), [...order, RED], 'the new order stands, with the new pen');
 }
 { // Two devices with no signal change different things, and both the pens: nothing is lost.
   const h = hub(), a = store(), b = store();
@@ -177,7 +195,7 @@ assert.match(R, /setup\.current\?\.changed\(\); \}, \[styles, pens, recentColors
 assert.match(R, /addEventListener\('storage', tab\)/, 'another tab is heard');
 assert.match(R, /on = m && !m\.wrote && samePen\(m\.p, \{ t, \.\.\.styles\[t\] \}\) \? m : null/, 'a pen that wrote, or is no longer the one in hand, is never changed into another');
 assert.match(R, /<button key=\{i\} ref=\{on \? inRow : undefined\}/, 'the row scrolls to the pen in hand');
-assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current\)/);
+assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current \|\| !!penRowRef\.current\?\.hasAttribute\('data-moving'\)\)/);
 for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);
 /** This device's alone, on purpose. A new key goes here or in SETUP_KEYS. */
 const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'account'];

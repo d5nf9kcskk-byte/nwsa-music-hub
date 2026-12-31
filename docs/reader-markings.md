@@ -298,6 +298,9 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
   written only once a pen is added or removed.
+- **Their order** (#reader-pen-order, 31 Dec 2026): hold a pen and drag it
+  along the row, or Move left and Move right in its settings. The
+  highlighter can be first. The order follows the account with the pens.
 - **Recent colours**: the last 6 custom colours picked, after Custom
   (`hub.partReader.recentColors`). Safari tells the page of every
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
