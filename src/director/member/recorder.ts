@@ -1,4 +1,4 @@
-import { putSound, takeKey, type Take } from './takeStore.ts';
+import { putSound, takeBlob, takeKey, type Take } from './takeStore.ts';
 
 /**
  * Recording a take (#reader-takes) through this device's microphone, into
@@ -97,8 +97,10 @@ export async function openMic(): Promise<MediaStream | MicTrouble> {
  *  `full`: the device has no room. `stuck`: it would not write, for another reason. `gone`: the take was deleted meanwhile.
  *  `dead`: the recorder handed nothing over. */
 export type Ended = 'you' | 'hidden' | 'cut' | 'full' | 'stuck' | 'gone' | 'dead';
-/** `silent`: the microphone sent nothing at all when the take began. */
-export interface Kept { take: Take | null; why: Ended; silent: boolean }
+/** `silent`: the microphone sent nothing at all when the take began. null: this device could not tell. */
+export interface Kept { take: Take | null; why: Ended; silent: boolean | null }
+/** A take this long or shorter may be read whole to look for sound, when its beginning alone cannot be. Longer, it would fill the memory. */
+const WHOLE_MS = 180_000;
 export interface Recording {
   /** Milliseconds since the recorder began, count-in included; -1 before it has. */
   elapsed: () => number;
@@ -112,14 +114,14 @@ export interface Recording {
 
 /**
  * Did nothing at all come from the microphone? A room is never this quiet, a microphone the system has muted is.
- * Only the first seconds are read, away from the loudspeaker's clock, so it cannot disturb the recording.
- * "No" whenever it cannot tell: a warning that is wrong is worse than none.
+ * Read away from the loudspeaker's clock, so it cannot disturb the recording. null: it cannot tell.
+ * The line is three steps of a 16-bit sound, which no room is under.
  */
-async function isDead(sound: Blob): Promise<boolean> {
+async function isDead(sound: Blob): Promise<boolean | null> {
   try {
     const d = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(await sound.arrayBuffer());
-    return d.duration > 1 && d.getChannelData(0).every(v => Math.abs(v) < 1e-5);
-  } catch { return false; }
+    return d.duration > 1 ? d.getChannelData(0).every(v => Math.abs(v) < 1e-4) : null;
+  } catch { return null; }
 }
 
 /**
@@ -135,7 +137,7 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
   takeKey(take);
   rec.start(EVERY_MS);
 
-  let pieces = 0, opening = new Blob(), quiet: Promise<boolean> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
+  let pieces = 0, opening = new Blob(), quiet: Promise<boolean | null> | undefined, stoppedAt = Infinity, began = 0, playing = false, ending = false, over = false, why: Ended = 'you';
   let heard = performance.now(), n = 0;
   let count: ReturnType<typeof setTimeout> | undefined, bye: ReturnType<typeof setInterval> | undefined;
   /** Sound not yet on the disk, oldest first, with how long the take is by its end. A piece leaves only once written. */
@@ -190,8 +192,9 @@ export function record(stream: MediaStream, to: Pick<Take, 'uid' | 'piece'>, { c
     closeMic(stream);
     const wrote = playing ? await write() : true;
     if (wrote !== true) why = wrote;
-    // A short take ends before its first two pieces were looked at.
-    const silent = await Promise.race([quiet ?? isDead(opening), new Promise<boolean>(resolve => { setTimeout(resolve, 1500, false); })]);
+    // A short take ends before its first two pieces were looked at. Where a beginning alone cannot be read, the whole take may be, unless the disk has just failed.
+    const look = async () => await (quiet ?? isDead(opening)) ?? (n && wrote === true && take.ms <= WHOLE_MS ? await isDead(await takeBlob(take)) : null);
+    const silent = await Promise.race([look().catch(() => null), new Promise<null>(resolve => { setTimeout(resolve, 3000, null); })]);
     settle({ take: n && why !== 'gone' ? { ...take } : null, why, silent });
   };
 

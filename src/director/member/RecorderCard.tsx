@@ -27,6 +27,7 @@ const NONE = 'This device gives no microphone here. Close other apps that use it
 
 /** The take is kept, but its beginning at least is empty. */
 const EMPTY = 'No sound came from the microphone when this take began. Listen to it before you keep it.';
+const UNSURE = 'This device could not check that there is sound in this take. Listen to it before you keep it.';
 const SILENT = 'No sound is coming from the microphone. Stop, check that nothing else is using it, and try again.';
 
 /** What to tell the player when it was not they who stopped it. `kept`: there is a take. */
@@ -172,7 +173,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
     void r.done.then(({ take: made, why, silent: empty }) => {
       going.current = null;
       if (dead.current) return;
-      setSaid([endedWords(why, !!made), made && empty ? EMPTY : ''].filter(Boolean).join(' '));
+      setSaid([endedWords(why, !!made), made && empty ? EMPTY : made && empty === null ? UNSURE : ''].filter(Boolean).join(' '));
       if (made) { setTake(made); setTuning(false); setPhase('took'); } else if (old) back(); else if (why === 'you') void ask(); else setPhase('none');
     });
   };

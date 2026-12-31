@@ -26,10 +26,11 @@
       import * as leaving from '/src/director/member/takesAtSignOut.ts';
       const q = new URLSearchParams(location.search);
       const uid = q.get('uid') ?? 'uidA', piece = q.get('piece') ?? 'part/piece1';
+      // ?hush: the same, sending nothing at all.
       // ?hum: a made-up microphone that hums an A, where the browser has none to pretend with (the iPad simulator). Never the Mac's own.
-      if (q.has('hum')) navigator.mediaDevices.getUserMedia = async () => {
+      if (q.has('hum') || q.has('hush')) navigator.mediaDevices.getUserMedia = async () => {
         const ctx = new AudioContext(), hum = ctx.createOscillator(), low = ctx.createGain(), out = ctx.createMediaStreamDestination();
-        low.gain.value = 0.2; hum.connect(low).connect(out); hum.start(); void ctx.resume();
+        low.gain.value = q.has('hush') ? 0 : 0.2; hum.connect(low).connect(out); hum.start(); void ctx.resume();
         return out.stream;
       };
       window.t = { ...store, ...recorder, ...takePlayer, ...leaving, uid, piece };

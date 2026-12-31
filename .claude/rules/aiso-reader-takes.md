@@ -49,6 +49,8 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
 - **`record()` runs inside the tap, with nothing awaited before it** (WebKit 325916 records
   silence otherwise). The microphone is opened first, on its own. The 3, 2, 1 is recorded
   too; `offsetMs` is where the music starts, and the player never plays before it.
+- **A take with no sound is never shown as a good one.** Silent, or not known to have sound (`silent` true or null), is
+  said in words on the card. "Could not tell" is never taken for "there is sound".
 - **Every ending keeps what was played**: hidden, closed, a call, another app, a full
   device, a recorder that hands nothing over for seven seconds. The card says which.
 - **Redo and Save delete nothing.** Redo records another take beside the first. Twice in

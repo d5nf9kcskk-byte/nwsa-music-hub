@@ -125,14 +125,21 @@ const cut = async () => {
   await p.click('Stop recording');
   await finished(p);
   check(await p.ev(here) === 3 && /No sound came/.test(await p.ev('document.body.innerText')), 'and said again on the finished take; the good ones are still there');
-  await p.ev('back()');
+  // Where the beginning of a take cannot be read (Safari may be one), the whole take is; where neither can, that is said.
+  await p.ev(`window.dec = OfflineAudioContext.prototype.decodeAudioData; window.reads = 0; OfflineAudioContext.prototype.decodeAudioData = function (b) { return ++reads === 1 ? Promise.reject(new Error('part')) : dec.call(this, b); }; 1`);
+  await p.click('Redo'); await play(p, 1.8); await p.click('Stop recording'); await finished(p);
+  check(await p.ev('reads') === 2 && /No sound came/.test(await p.ev('document.body.innerText')), 'a beginning that cannot be read: the whole take is, and its silence is said');
+  await p.ev(`OfflineAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('none')); 1`);
+  await p.click('Redo'); await play(p, 1.8); await p.click('Stop recording'); await finished(p);
+  check(/could not check that there is sound/.test(await p.ev('document.body.innerText')), 'a device that can read neither says so, and to listen first');
+  await p.ev('OfflineAudioContext.prototype.decodeAudioData = dec; back()');
   // A full disk.
   await p.click('Redo');
   await play(p, 2.5);
   await p.ev(`const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.full) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; window.full = true; 1`);
   await finished(p);
   const [n, s] = JSON.parse(await p.ev(`t.listTakes(t.uid).then(async l => JSON.stringify([l.length, (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await t.takeBlob(l[0])).arrayBuffer())).duration]))`));
-  check(n === 4 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
+  check(n === 6 && s > 3 && /would not keep any more/.test(await p.ev('document.body.innerText')), `a full device: it stops and says so, and ${s.toFixed(1)} s is a whole take`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await c.gone();
 };

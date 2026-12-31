@@ -98,7 +98,7 @@ function recorderButtons(into: HTMLElement, name: string, stopAfter: number | nu
       open.disabled = false;
       face.textContent = '';
       say(`${name}: ended (${k.why}), ${k.take ? `kept ${(k.take.ms / 1000).toFixed(1)} s, music starts at ${(k.take.offsetMs / 1000).toFixed(2)} s, ${k.take.type}` : 'NOTHING KEPT'}`);
-      if (k.silent) say(`${name}: NO SOUND AT THE START`);
+      if (k.silent !== false) say(`${name}: ${k.silent ? 'NO SOUND AT THE START' : 'COULD NOT LOOK FOR SOUND'}`);
       if (k.take) say(`${name}: ${await measure(await takeBlob(k.take))}`);
       words.textContent = k.take ? 'It is on this iPad. Go on to the next step.' : 'Nothing was kept. Tap "Open the microphone" and try once more.';
       then(k);

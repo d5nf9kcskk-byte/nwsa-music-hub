@@ -86,7 +86,8 @@ To take the page away again: delete `sound-test.html` and `src/director/member/s
 
 - The red clock in the reader's own bar. The card keeps it, and stays while they mark.
 - No level meter. A microphone that sends nothing at all is noticed and said, during the take
-  and after it (seen in Chrome; whether Safari can read the first seconds is for the iPad).
+  and after it. Where a device cannot read the take's beginning, a take of three minutes or less is read whole; where
+  it can read neither, the card says so, and to listen before keeping it.
 - Safari can clear a site not opened for a week when it is used in a tab, not from the Home
   Screen. Not tested here.
 - iOS may clear a site's storage under pressure. The recorder asks it not to.
