@@ -134,7 +134,8 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
   with what the Hub said of it as its label. With no internet the kept copies
   ARE the list. Every time Recordings opens, on ANY page (one of their own
   library too), the Hub is asked about every piece a copy is kept for, and a
-  copy it does not name is deleted: so whatever ended the share (stopped,
+  copy it does not name is deleted (one piece at a time, behind the page's own;
+  not again at a page turn): so whatever ended the share (stopped,
   deleted, the part given away, off the concert, the day after it), the copy
   is gone at the next Recordings opened with internet. The privacy page rests
   on that; never ask less often. Never because an answer failed: then the list says

@@ -245,8 +245,8 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), a => setOldOf({ piece, a })) : undefined), [owner, piece]);
   /** What the orchestra shared with this part, and of which piece that is. The Hub is asked each time the list opens. */
   const [sharedOf, setSharedOf] = useState<{ piece: string; rows: SharedRecording[]; reached: boolean; look: number } | null>(null);
-  const [look, setLook] = useState(0);
-  useEffect(() => { let on = true; void sharedRecordings(owner, piece).then(got => { if (on) setSharedOf({ piece, look, ...got }); }); return () => { on = false; }; }, [owner, piece, look]);
+  const [look, setLook] = useState(0), tidied = useRef(-1);
+  useEffect(() => { let on = true; const tidy = tidied.current !== look; tidied.current = look; void sharedRecordings(owner, piece, tidy).then(got => { if (on) setSharedOf({ piece, look, ...got }); }); return () => { on = false; }; }, [owner, piece, look]);
   // Only what the Hub asks again at the press (recordingShare.ts): this offers it, and grants nothing.
   const mayShare = writesOrchestraLayer(useCurrentDirector()) && owner.startsWith('staff:');
   const [sharing, setSharing] = useState('');

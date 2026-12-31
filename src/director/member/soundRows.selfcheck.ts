@@ -30,9 +30,9 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   // The copies kept on a player's device follow the Hub's answer, and only its answer (#reader-share).
   const rec = (id: string, piece: string): KeptShare => ({ id, piece, kind: 'file', name: id, size: 1, type: 'audio/mpeg', at: 1 });
   const kept = [rec('a', 'part/1'), rec('b', 'part/1'), rec('c', 'part/2'), rec('d', 'part/3')];
-  const run = async (hub: (piece: string) => Promise<KeptShare[]>, piece = 'part/1') => {
+  const run = async (hub: (piece: string) => Promise<KeptShare[]>, piece = 'part/1', tidy = true) => {
     const gone: string[] = [], calls: string[] = [];
-    const got = await sharedNow(piece, kept, { ask: p => { calls.push(p); return hub(p); }, drop: async id => { gone.push(id); }, refused: e => e === 'refused' }, 30);
+    const got = await sharedNow(piece, kept, tidy, { ask: p => { calls.push(p); return hub(p); }, drop: async id => { gone.push(id); }, refused: e => e === 'refused' }, 30);
     await new Promise(r => setTimeout(r, 20));
     return `${got.rows.map(r => r.id)}|${gone.sort()}|${calls}${got.reached ? '' : '|not reached'}`;
   };
@@ -40,7 +40,11 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(await run(async p => kept.filter(k => k.piece === p && k.id !== 'd'), '') === '|d|part/1,part/2,part/3', 'on a page the orchestra shares nothing with, every kept copy is asked about all the same');
   check(await run(async p => { if (p === 'part/2') throw new Error('failed'); return []; }) === '|a,b,d|part/1,part/2,part/3', 'one piece that fails keeps no other from being put right, and loses nothing itself');
   check(await run(async () => { throw new Error('offline'); }) === 'a,b||part/1,part/2,part/3|not reached', 'with no internet: what is kept for this piece, and nothing is dropped');
-  check(await run(() => new Promise(() => {})) === 'a,b||part/1,part/2,part/3|not reached', 'with no answer in time: the same');
+  check(await run(() => new Promise(() => {})) === 'a,b||part/1|not reached', 'with no answer in time: the same');
+  check(await run(async () => [], 'part/1', false) === '|a,b|part/1', 'a page turned with the list open asks about its own piece alone');
+  let busy = 0, most = 0;
+  await run(async () => { most = Math.max(most, ++busy); await new Promise(r => setTimeout(r, 2)); busy--; return []; });
+  check(most === 1, 'never two pieces at once');
   check(await run(async () => { throw 'refused'; }) === '||part/1,part/2,part/3|not reached', 'refused: nothing is offered, nothing is dropped, and it is not called an empty list');
   const whole = Uint8Array.from({ length: 10 }, (_, i) => i), slices = (n: number) => inSlices(n, 4, async from => whole.slice(from, from + 4));
   check((await slices(10)).map(b => [...b]).join() === [...whole].join() && await slices(11).then(() => false, () => true), 'a long sound is joined in order, and one that is short of its size is refused');
@@ -68,7 +72,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   const store = read('./audioStore.ts'), share = read('./ShareWith.tsx');
   check(inList.includes("const mayShare = writesOrchestraLayer(useCurrentDirector()) && owner.startsWith('staff:');") && inList.includes("{mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd"), 'Share is offered to the office alone, on a recording of a posted piece');
   check(inList.includes('{!r.shared && <button type="button" className="dir-reader-sounds-more"'), 'one shared with a player has no More: they cannot rename, delete or pass it on');
-  check(store.split('deletePart(me, SHARED').length === 2 && store.includes('sharedNow(piece, await keptShares(me), { ask, drop: id => deletePart(me, SHARED + id),') && store.includes('return sharedOnDevice(uid(), of,'), 'a kept shared copy is dropped through sharedNow alone');
+  check(store.split('deletePart(me, SHARED').length === 2 && store.includes('sharedNow(piece, await keptShares(me), tidy, { ask, drop: id => deletePart(me, SHARED + id),') && store.includes('sharedOnDevice(uid(), of, tidy,') && store.includes('if (me && uid() === me) await'), 'a kept shared copy is dropped through sharedNow alone');
   check(share.includes('Share only a recording the orchestra may use'), 'the card asks for a recording the orchestra may use');
   check(!!inList && inList.includes('watchRecordings(owner') && !/watchRecordings\(|watchAudio\(|listTakes\(/.test(reader), 'the Hub is listened to by the list alone, which is mounted only while it is open');
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');

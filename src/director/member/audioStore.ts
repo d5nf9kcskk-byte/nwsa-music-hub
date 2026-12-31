@@ -220,18 +220,21 @@ async function keptShares(me: string): Promise<KeptShare[]> {
   return kept.flatMap(p => { try { const r = JSON.parse(p.label) as KeptShare; return p.path === SHARED + r.id ? [r] : []; } catch { return []; } });
 }
 /** `sharedNow` over this device's own copies. */
-export const sharedOnDevice = async (me: string, piece: string, ask: (piece: string) => Promise<SharedRecording[]>) =>
-  sharedNow(piece, await keptShares(me), { ask, drop: id => deletePart(me, SHARED + id), refused: e => e instanceof LibraryRefused });
+export const sharedOnDevice = async (me: string, piece: string, tidy: boolean, ask: (piece: string) => Promise<SharedRecording[]>) =>
+  sharedNow(piece, await keptShares(me), tidy, { ask, drop: id => deletePart(me, SHARED + id), refused: e => e instanceof LibraryRefused });
 
 /** What the orchestra shares with this player's part of this piece, and the copies kept here put right (`sharedNow`). */
-export async function sharedRecordings(owner: string, piece: string): ReturnType<typeof sharedNow> {
+export async function sharedRecordings(owner: string, piece: string, tidy: boolean): ReturnType<typeof sharedNow> {
   // An office account holds no part, and a piece of one's own library has no orchestra. Copies kept here are asked about all the same.
   const of = piece.startsWith('part/') && !owner.startsWith('staff:') ? piece : '';
   if (fxOn) {
     if (of) await new Promise(r => setTimeout(r, fxHub.wait));
     return { rows: fxHub.dead ? [] : fxRec.shared.filter(r => r.piece === of), reached: !of || !fxHub.dead };
   }
-  return sharedOnDevice(uid(), of, async p => (await call<{ recordings: SharedRecording[] }>('shared', { piece: p })).recordings);
+  const now = () => sharedOnDevice(uid(), of, tidy, async p => (await call<{ recordings: SharedRecording[] }>('shared', { piece: p })).recordings);
+  if (of) return now();
+  void now().catch(() => {}); // Nothing to list here, so nothing waits for it.
+  return { rows: [], reached: true };
 }
 
 /** A shared recording's sound: from this device, or from the Hub in pieces (and then kept until sign-out, or until it is not theirs any more). */

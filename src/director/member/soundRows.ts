@@ -47,8 +47,10 @@ export type KeptShare = SharedRecording & { piece: string };
 
 /**
  * What the orchestra shares with this player on this piece now, asked each
- * time Recordings opens. The Hub's answer is the list. It is asked about every
- * piece a copy is kept for too, whichever page is open (`piece` is '' on one
+ * time Recordings opens. The Hub's answer is the list. With `tidy` (each opening, not each page turn with the
+ * list open) it is asked about every other piece a copy is kept for too, one at
+ * a time behind this one, so a whole orchestra opening at once does not crowd
+ * out its own answers; whichever page is open (`piece` is '' on one
  * the orchestra shares nothing with), and a copy it does not name is dropped:
  * so whatever ended the share, the copy is gone the next time Recordings is
  * opened with internet. With no answer in `ms`: the copies kept here (none
@@ -56,7 +58,7 @@ export type KeptShare = SharedRecording & { piece: string };
  * came late by themselves would move the others under a finger). Never
  * dropped because an answer failed.
  */
-export async function sharedNow(piece: string, kept: readonly KeptShare[], hub: {
+export async function sharedNow(piece: string, kept: readonly KeptShare[], tidy: boolean, hub: {
   ask: (piece: string) => Promise<SharedRecording[]>; drop: (id: string) => Promise<void>; refused: (e: unknown) => boolean;
 }, ms = 8000): Promise<{ rows: SharedRecording[]; reached: boolean }> {
   const ask = async (of: string) => {
@@ -65,8 +67,11 @@ export async function sharedNow(piece: string, kept: readonly KeptShare[], hub: 
     return now;
   };
   const here = piece ? ask(piece) : Promise.resolve([]);
-  // Each on its own: one that fails keeps no other from being asked.
-  for (const of of new Set(kept.map(k => k.piece))) if (of !== piece) void ask(of).catch(() => {});
+  // One that fails keeps no other from being asked.
+  if (tidy) void (async () => {
+    await here.catch(() => {});
+    for (const of of new Set(kept.map(k => k.piece))) if (of !== piece) await ask(of).catch(() => {});
+  })();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return { reached: true, rows: await Promise.race([here, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer')), ms); })]) };

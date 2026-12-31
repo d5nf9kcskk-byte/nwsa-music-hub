@@ -252,7 +252,7 @@ const shares = async () => {
     const put = r => t.store.putPart('u', { path: at(r.id), label: JSON.stringify(r), pieceTitle: '', bytes: new Uint8Array(3) }), ids = async u => (await t.store.listParts(u, at(''))).map(k => k.path.slice(-1)).sort().join('');
     for (const r of [rec('A', 'part/1'), rec('B', 'part/2')]) await put(r);
     await t.store.putPart('v', { path: at('A'), label: JSON.stringify(rec('A', 'part/1')), pieceTitle: '', bytes: new Uint8Array(3) });
-    const open = async (piece, ask) => { await t.sharedOnDevice('u', piece, ask); await new Promise(r => setTimeout(r, 200)); out.push(await ids('u')); };
+    const open = async (piece, ask) => { await t.sharedOnDevice('u', piece, true, ask); await new Promise(r => setTimeout(r, 200)); out.push(await ids('u')); };
     await open('', async () => { throw new Error('offline'); });
     await open('', async p => (p === 'part/1' ? [rec('A', p)] : []));
     await open('part/2', async () => []);
