@@ -162,6 +162,29 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On an iPad, a line you drew stopped short and the page behind the music moved. Lines are now whole, and the page stays still.',
     ],
   }] : []),
+  // A sick notice always emails the office (#sick-notice). Personnel orgs only: one for the office, one for players.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-sick-notice-office',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'A sick notice always emails the office',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Players now have an "I am sick" choice under Requests. When one sends it, the office is emailed right away, with no box to tick: who it is and which rehearsal or concert, never what they wrote.',
+      'A player who only writes "I am sick" in Messages does not email you unless they tick the box, so keep looking at Messages.',
+    ],
+  }, {
+    id: '2026-12-31-sick-notice',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'If you are sick',
+    audience: 'public' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open Requests on your page and tap "I am sick". The office is emailed right away. You do not need to say what is wrong.',
+    ],
+  }] : []),
   // Nothing emails anyone without a tick (#email-opt-in). Personnel orgs only: one for the office, one for players.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-email-only-when-ticked',
@@ -173,7 +196,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Announcements and messages stay on the Hub. To email people too, tick the box on that post or message. The box starts empty every time.',
       'Write to players now puts the message on each player\u2019s own page, under Messages, and they answer there. If you tick the box, the email only says they have a message.',
-      'You are not emailed when a player writes, unless the player ticks a box to email the office. Look for the number beside Messages and Requests.',
+      'You are not emailed when a player writes, unless the player ticks a box to email the office or sends a sick notice. Look for the number beside Messages and Requests.',
     ],
   }, {
     id: '2026-12-31-look-in-the-hub',

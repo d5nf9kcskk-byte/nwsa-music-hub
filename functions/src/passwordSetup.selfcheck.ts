@@ -883,13 +883,13 @@ for (const [label, existing] of [
     const mm = squash(noComments(readFileSync(resolve(here, 'memberMessages.ts'), 'utf8')));
     check((mm.match(/db\.doc\(`mail\//g) ?? []).length === 4 && !/collection\('mail'\)/.test(mm), 'memberMessages writes exactly four kinds of mail doc');
     const qt = mm.slice(mm.indexOf('async function queueThrottled('), mm.indexOf('async function alertOffice('));
-    check(/const \[stamp, cap, queued\] = await tx\.getAll\(a\.stampRef, capRef, a\.mailRef\);/.test(qt) && (qt.match(/await tx\.get(All)?\(/g) ?? []).length === 1
+    check(/const \[cap, queued, stamp\] = await tx\.getAll\(capRef, a\.mailRef, \.\.\.\(a\.stampRef \? \[a\.stampRef\] : \[\]\)\);/.test(qt) && (qt.match(/await tx\.get(All)?\(/g) ?? []).length === 1
       && /const next = withinCap\(Number\(cap\.get\('count'\) \?\? 0\), 1, a\.line\);/.test(qt) && /next === null\) return false;/.test(qt)
       && qt.indexOf('tx.set(capRef') > 0 && qt.indexOf('tx.set(capRef') < qt.indexOf('tx.set(a.mailRef, a.mail)'),
       'queueThrottled reads once, and queues a mail only with its place on the day\'s count, in the same transaction');
     const ao = mm.slice(mm.indexOf('async function alertOffice('), mm.indexOf('async function refuse('));
-    check(/return queueThrottled\(db, \{ stampRef: db\.doc\(`officeAlerts\/\$\{personnelId\}`\), mailRef: db\.doc\(`mail\/\$\{mailId\}`\), mail, line: MAIL_LINE\.office, now \}\);/.test(ao),
-      'the office\'s alert queues through it at the office\'s line');
+    check(/return queueThrottled\(db, \{ stampRef: sick \? null : db\.doc\(`officeAlerts\/\$\{personnelId\}`\), mailRef: db\.doc\(`mail\/\$\{mailId\}`\), mail, line: sick \? DAILY_CAP : MAIL_LINE\.office, now \}\);/.test(ao),
+      'the office\'s alert queues through it at the office\'s line, and a sick notice at the whole day\'s');
     const cm = mm.slice(mm.indexOf('export const memberContractMail'));
     check(/await queueThrottled\(db, \{ stampRef: db\.doc\(`contractMail\/\$\{contractId\}`\), mailRef: db\.doc\(`mail\/contract_/.test(cm) && /mail, line: MAIL_LINE\.broadcast, now, \}\);/.test(cm)
       && !/runTransaction|\.create\(|tx\.set\(/.test(cm),
