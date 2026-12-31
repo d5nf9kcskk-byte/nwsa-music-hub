@@ -212,7 +212,8 @@ A build that does not know `tx` or `wo` skips the entry (`isStroke`).
 
 Select is the last tool on the strip (the lasso). With it in hand a player
 draws round marks, or taps one (the top mark under the tap), and the marks
-held show a dashed box with a round handle. Then:
+held show a dashed box with a round handle (one shape alone has handles of
+its own: "The 13 shapes"). Then:
 
 - **Move**: drag inside the box. The marks are drawn in hand while they move
   (left off the kept ink, `liftedMany`) and written as each mark's `pts`.
@@ -399,20 +400,13 @@ takes words away.
   precise eraser cuts a staff into separate lines, and where two pieces
   both hold a retraced part (the top line, a barline) that part draws
   darker below full opacity.
-- **Select** a mark that is one straight line (two points: a Line shape,
-  or a pen or highlighter line held still to straighten) at least
-  `END_GAP_PX` (64px) long on screen and a handle sits on each end; the
-  box's size handle stays, at a corner no end is at (top right when the
-  ends are top left and bottom right). Drag either end; the other stays
-  (`lineEnd`). The end keeps its distance from where it was taken hold of
-  and stays on its part of the page. One Undo. A tap, a Pencil's pressure
-  or a fingertip's jitter under `MOVED_PX` moves nothing. A dot or a short
-  dash keeps the box alone, so it can still be moved.
+- A held line's end handles are now part of every shape's own handles: see
+  "Its own handles" in "The 13 shapes".
 
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
 - A finger or a Pencil putting a stamp down, moving one, drawing a shape (at
-  the end being placed) or dragging the end of a held line gets a round
+  the end being placed) or dragging the end of a held shape gets a round
   glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
   showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
   or shape in hand and a ring where it lands (`placedAt`: a circle's corner,
@@ -1190,4 +1184,24 @@ line, arrow, staff, box, filled box, circle, filled circle.
   there. Another tool, another layer, Done and Escape let it go too, and so does the Undo that
   takes it away. Delete, Copy, Cut, Paste and Duplicate on a keyboard work as in
   Select. The arrow keys still turn the page, since a pedal sends those.
+- **Its own handles**, as in Newzik, on one held shape, with Shapes or Select in
+  hand. A line, arrow, bracket or slur has a hollow square on each end: drag
+  one and the other end stays, under the magnifier, the squares out of sight.
+  A hairpin, staff, box or circle has up to eight solid squares on its frame: a
+  side changes the width or the height alone, a corner both, and the opposite
+  side stays (`pullEnd`, `pullSide`). The line keeps its thickness. A small
+  shape shows fewer (`gripsOf`), and an end shape under `END_GAP_PX` (24px)
+  none. One drag is one Undo; a tap or a jitter under `MOVED_PX` moves nothing.
+- **Most shapes drawn before have them too** (not a slanted hairpin), and so does a pen line held still to
+  straighten: `findShape` knows a mark by making it again. An arrow from before
+  keeps its open head. A mark it does not know (handwriting, a slanted hairpin),
+  a group, or a shape too small keeps the one round handle that sizes the whole.
+  It never guesses.
+- Each square has 44px to touch and the nearest is taken. With Select they reach
+  less far on a small shape, so the shape can still be dragged from between them.
+  With one finger on the page, a second on a square zooms, as anywhere; with one
+  pulling a square, a second on the page ends the pull and turns nothing. An Undo or another device changing the
+  shape mid-pull ends the pull.
+- A shape held with Select stays held when Shapes is tapped, so its size can be
+  changed in the card, which shows the held shape's own size, color and opacity.
 - The button on the bar is drawn as the shape picked last, and says its name.

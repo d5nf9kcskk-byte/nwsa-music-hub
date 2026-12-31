@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  shapePts, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
@@ -553,11 +553,6 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
       && isBox(poly([[0, 0], [80, 0], [80, 40], [0, 40], [0, 0], [40, 0]], 0.6)),
       'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
   }
-  {
-    const ln = newShape('line', 'k', 100, 200, 160, 200, 1)!;
-    check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',
-      'a line\'s end moves on its own (#reader-line-ends): the other end stays');
-  }
   check((['line', 'arrow', 'cresc', 'dim', 'slur', 'rect', 'oval', 'rectf', 'ovalf', 'staff', 'tuplet'] as const).every(k => pts(k, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
   check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
   const ar = pts('arrow');
@@ -849,7 +844,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'one pointer moves the tools, captured by the grip; a second pointer is let be (its click opens nothing), and a drag the grip no longer holds is over');
   check(/onClick=\{e => \{ if \(barDrag\.current\) return; if \(e\.detail > 0 && barDragged\.current\)/.test(reader), 'a click while the tools are moving opens no menu');
   check((code.match(/if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;/g) ?? []).length === 3, 'a pen on the grip counts as the Pencil for the palm rule');
-  check(/if \(trayDrag\.current\) \{[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const grip = barDrag\.current;\s*if \(grip\) \{\s*if \(!pen\) return;\s*barDrag\.current = null;\s*barDragged\.current = true;\s*if \(grip\.moved\) putBar\(barPlace\(grip\.at, grip\.size, grip\.area\)\);\s*\}/.test(reader), 'while the tools move, another touch on the page draws, turns and moves nothing, but the Pencil writes and the tools stay where they were');
+  check(/if \(trayDrag\.current\) \{[^\n]*\n(\s*\/\/[^\n]*\n)*\s*if \(barDrag\.current && !pen\) return;\s*freeGrip\(\);/.test(reader) && /const freeGrip = \(\) => \{\s*const grip = barDrag\.current;\s*if \(!grip\) return;\s*barDrag\.current = null;\s*barDragged\.current = true;\s*if \(grip\.moved\) putBar\(barPlace\(grip\.at, grip\.size, grip\.area\)\);\s*\};/.test(reader), 'while the tools move, another touch on the page draws, turns and moves nothing, but the Pencil writes and the tools stay where they were');
   check(/const barPick = \(e: React\.MouseEvent, at: number\) => \{ putBar\(at\); if \(e\.detail === 0\) closeSheet\(\); else setSheet\(null\); \};/.test(reader)
     && (reader.match(/onClick=\{e => barPick\(e, /g) ?? []).length === 2 && !/putBar\([^)]*\); closeSheet\(\);/.test(reader),
     'a choice tapped in the grip\'s menu leaves the focus off the grip (a pedal turns the page); from a keyboard it goes back to the grip');
@@ -858,7 +853,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const caught = el\.hasAttribute\('data-glide'\), oy = el\.getBoundingClientRect\(\)\.top;\s*barStill\(\);/.test(gripDownSrc) && /moved: caught/.test(gripDownSrc), 'caught mid-slide, the tools stop where they are on screen, and that press opens no menu');
   check(/if \(barDrag\.current\) return;/.test(keys) && /const putBar = \(at: number\) => \{\s*barStill\(\);/.test(code) && /if \(!barDrag\.current\) barStill\(\);/.test(code), 'an arrow key and a turned device end the slide first');
   check(/if \(barDrag\.current && got\) \{ Object\.assign\(barDrag\.current, got\); if \(barDrag\.current\.moved\) barFollow\(\); \}/.test(code), 'a device turned under the finger: the tools stay on the page, in the room there is now');
-  check(/putBar\(barPlace\(grip\.at, grip\.size, grip\.area\)\);\s*\}\s*\/\/[^\n]*\n\s*if \(!pen && barRef\.current\?\.hasAttribute\('data-glide'\)\) \{ hushed\.current = true; return; \}/.test(reader), 'a finger that reaches for the sliding tools and misses leaves no mark; the Pencil still writes');
+  check(/freeGrip\(\);\s*\/\/[^\n]*\n\s*if \(!pen && barRef\.current\?\.hasAttribute\('data-glide'\)\) \{ hushed\.current = true; return; \}/.test(reader), 'a finger that reaches for the sliding tools and misses leaves no mark; the Pencil still writes');
   check(/const barStill = useCallback\(\(\) => \{ stopGlide\(barRef\.current\); barMoving\(false\); \}, \[barMoving\]\);/.test(reader) && /if \(el && rest && glide\(el, 0, d\.at - rest\.home\)\) barMoving\(true\);/.test(code)
     && css.includes('.dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }'), 'panels are out of sight while the tools move, and only then');
   check(/d\.y = e\.clientY;\s*d\.trail\.add\(e\);/.test(code) && /if \(caught\) \{ barMoving\(true\); barFollow\(\); \}/.test(code), 'every move is heard by the throw, and tools caught mid-slide are held where they were caught');
