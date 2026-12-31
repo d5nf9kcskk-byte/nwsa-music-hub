@@ -2467,12 +2467,14 @@ service cloud.firestore {
     // and the device facts the page adds itself, and may say whether it stops
     // them (`blocking`), when (`happenedAt`, the org's clock) and how often.
     // `more` is the optional "Anything else?" of the first two kinds. `email`
-    // is the player's tick to email the office too (#email-opt-in).
+    // is the player's tick to email the office too (#email-opt-in). A sick
+    // notice (`sick`, #sick-notice) carries none, because the office is always
+    // emailed about one; its call and its words are optional.
     function memberRequestOk(d) {
       return d.status == 'pending'
         && d.personnelName is string && d.personnelName.size() <= 120
         && d.label is string && d.label.size() >= 1 && d.label.size() <= 200
-        && d.note is string && d.note.size() >= 1 && d.note.size() <= 1000
+        && d.note is string && (d.note.size() >= 1 || d.kind == 'sick') && d.note.size() <= 1000
         && d.submittedAt is int
         && d.submittedAt <= request.time.toMillis() + 600000
         && d.submittedAt >= request.time.toMillis() - 86400000
@@ -2483,6 +2485,9 @@ service cloud.firestore {
               && d.pieceId is string && d.pieceId.size() <= 128)
           || (d.kind == 'other'
               && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'email']))
+          || (d.kind == 'sick'
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'label', 'note', 'submittedAt', 'status'])
+              && (!('eventId' in d) || (d.eventId is string && d.eventId.size() >= 1 && d.eventId.size() <= 128)))
           || (d.kind == 'appIssue'
               && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'uid', 'appVersion', 'agent', 'screen', 'homeScreen', 'shot',
                 'blocking', 'happenedAt', 'often', 'more', 'email'])
@@ -2674,6 +2679,19 @@ service cloud.firestore {
         // it carries the name the server wrote, and its size is held above.
         allow delete: if readerOpen() && layerStaff() && resource.data.page > 0;
       }
+    }
+
+    // AISO only (#reader-setup; added by scripts/gate-rules.mjs): how a person
+    // has set the reader up (pens, tools, Settings), one doc for the sign-in
+    // account, so it is the same whichever door opened the reader. The
+    // account's alone, staff or player; one JSON text of a held size, which
+    // only that account's own reader ever reads back.
+    match /readerSetup/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if readerOpen() && signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['v'])
+        && request.resource.data.v is string && request.resource.data.v.size() <= 60000;
+      allow list, delete: if false;
     }
 
     // AISO only (#reader-library; added by scripts/gate-rules.mjs): a member's

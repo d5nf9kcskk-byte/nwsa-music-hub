@@ -194,6 +194,26 @@ for (const [who, c] of [['the player', ana], ['the owner (staff)', owner]]) {
 }
 
 // ═══ Shape ═══
+// How a person has set the reader up (#reader-setup): their sign-in account's alone, whichever screen opened it.
+const setupOf = (c, uid = c.uid) => doc(c.db, 'readerSetup', uid);
+for (const [who, c] of [['a player', ana], ['the owner', owner], ['a librarian', librarian]]) {
+  await expect(`${who} reads their setup before there is one`, 'allow', () => getDoc(setupOf(c)));
+  await expect(`${who} keeps their setup`, 'allow', () => setDoc(setupOf(c), { v: '{"pens":[1,[]]}' }));
+  await expect(`${who} reads it back`, 'allow', () => getDoc(setupOf(c)));
+}
+await expect('a player\'s second device reads the same setup', 'allow', () => getDoc(setupOf(ana2, ana.uid)));
+for (const [who, c] of [['another player', ben], ['the owner', owner], ['a librarian', librarian], ['a visitor', visitor], ['a stranger', stranger]]) {
+  await expect(`${who} cannot read a player's setup`, 'deny', () => getDoc(setupOf(c, ana.uid)));
+  await expect(`${who} cannot write a player's setup`, 'deny', () => setDoc(setupOf(c, ana.uid), { v: '{}' }));
+}
+await expect('a stranger has no setup to read', 'deny', () => getDoc(setupOf(stranger)));
+await expect('nobody lists the setups', 'deny', () => getDocs(collection(owner.db, 'readerSetup')));
+await expect('nobody deletes a setup', 'deny', () => deleteDoc(setupOf(ana)));
+await expect('a setup is one text', 'deny', () => setDoc(setupOf(ana), { v: { pens: [] } }));
+await expect('...and nothing beside it', 'deny', () => setDoc(setupOf(ana), { v: '{}', note: 'x' }));
+await expect('...of 60,000 characters at most', 'deny', () => setDoc(setupOf(ana), { v: 'x'.repeat(60001) }));
+await expect('...and that many fit', 'allow', () => setDoc(setupOf(ana), { v: 'x'.repeat(60000) }));
+
 await expect('no key beyond sha256 and strokes', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA, strokes: {}, note: 'x' }));
 await expect('sha256 must be there', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { strokes: {} }));
 await expect('sha256 is a short string', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { sha256: 'a'.repeat(65), strokes: {} }));

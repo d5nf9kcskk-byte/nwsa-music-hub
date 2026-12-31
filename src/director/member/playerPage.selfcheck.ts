@@ -1056,12 +1056,12 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(\{ on: g\.on, at: page, list: \[\{ \.\.\.kept, s: sh \}\] \}\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
-  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*restyle\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
+  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*\/\/[^\n]*\s*\(selNow \? restyle : tune\)\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
   && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
-  && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
-  && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
+  && /onClick=\{\(\) => \{ if \(tool === 'sh'\) tune\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
+  && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) tune\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); one card holds the shapes, colours, size and opacity, and stays open until the page is touched');
 check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\.hypot\(g\.xy\[i\] - g\.xy\[0\], g\.xy\[i \+ 1\] - g\.xy\[1\]\)\);\s*const tap = far < MOVED_PX \/ g\.pxPerPt;\s*const words = tool === 'tx' && tap \? strokesOn\(ref\)\.filter\(h => h\.s\.tool === 'tx' && hitsStroke\(h\.s, g\.xy\[0\], g\.xy\[1\], \(g\.touch \? ERASER_PX \/ 2 : 1\) \/ g\.pxPerPt\)\)\.pop\(\) : undefined;\s*if \(words\) \{ editText\(g\.on, words\); return; \}/.test(reader)
   && /const now = makeText\(window\.prompt\('Change these words', was\) \?\? '', 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === was\) return;\s*send\(on\.ref, h\.spill, \{ \[h\.id\]: \{ s: now \} \}\);\s*remember\(\[\{ path: on\.ref\.path, page: on\.ref\.page, spill: h\.spill, patch: \{ \[h\.id\]: \{ s: was \} \}, redo: \{ \[h\.id\]: \{ s: now \} \} \}\]\);/.test(reader),
@@ -1169,16 +1169,16 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /const t = penOn\(r\.path\), ref = t === 'mine' \? r : \{ \.\.\.r, path: draftPath\(r\.path, t\) \};/.test(reader)
   && /<Opt Icon=\{Trash2\} word="Clear page"/.test(reader) && /<Opt Icon=\{Trash2\} word="Clear part"/.test(reader),
   'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
-check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? keptJson<unknown\[\]>\(PENS_KEY, \[\]\) : FIRST_PENS\)/.test(reader)
-  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 2
-  && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
+check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(keptJson<unknown\[\]>\(PENS_KEY, \[\]\)\) : FIRST_PENS\)/.test(reader)
+  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 3
+  && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*making\.current = null;\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
   && /if \(penAt >= 0\) \{ openSheet\('style', plus\); return; \}\s*flushSync\(\(\) => \{ setSheet\(null\); setTray\(false\); keepPens\(\[\.\.\.pens, penNow\]\); \}\);/.test(reader)
-  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*<Opt Icon=\{Trash2\} word="Remove pen"[^\n]*keepPens\(pens\.filter\(\(_, i\) => i !== penAt\)\)/.test(reader)
+  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*<Opt Icon=\{Trash2\} word="Remove pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
   && /const penRow = pen === 'mine' \? \[\.\.\.pens, /.test(reader) && /data-new=\{i >= pens\.length \|\| undefined\}/.test(reader)
   && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) noteColor\(c\); \};/.test(reader)
   && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\);\s*if \(now - lastNoted\.current >= COLOR_MERGE_MS\) noteBase\.current = recentColors;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.noteBase\.current\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
   && /word="Recent" tip=\{`Recent colour \$\{c\}: one you picked lately`\}/.test(reader),
-  'saved pens are on the bar: one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus keeps the one in hand, Remove pen takes it off; the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
+  'pens are on the bar as they are made (#reader-setup): one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus keeps the one in hand, Remove pen takes it off; the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
 {
   const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
   const buttons = bar.split('<button').slice(1);
@@ -1203,7 +1203,7 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? keptJson<unk
 }
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
-  'the stamps\' sizes, the starred and the last used are kept on this device');
+  'the stamps\' sizes, the starred and the last used are kept (#reader-setup: they follow the account)');
 check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st' && hitsStroke\(h\.s, p\.x, p\.y, e\.pointerType === 'touch' \? ERASER_PX \/ p\.pxPerPt : 0\)\);/.test(reader)
   && /g\.put = hit && c \? \{ grab: \{ \.\.\.hit, dx: p\.x - c\[0\], dy: p\.y - c\[1\] \} \} : \{\};/.test(reader)
   && /if \(!d\) \{ putStamp\(g\.on, glyph, x, y, now\); return; \}/.test(reader)
@@ -1231,7 +1231,7 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.guess\?\.length \? g\.xy\.concat\(g\.guess\) : g\.xy, tool\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel' && !\(t === 'sh' && tool === 'sh'\)\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel' && !\(t === 'sh' && tool === 'sh'\)\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
@@ -2091,8 +2091,12 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a call shows Excused from the roll, and nothing else about time off');
   check(!/Ask for time off|setAskFor|ask=\{/.test(app), 'no call asks for time off any more');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
-  check(/\(\['part', 'appIssue', 'other'\] as const\)/.test(reqSrc) && /\{k === 'part' \? 'Sheet music' : k === 'appIssue' \? 'Issues with the app' : 'Something else'\}/.test(reqSrc) && !/'Time off'|kind === 'timeOff'/.test(reqSrc.slice(0, reqSrc.indexOf('// A time-off request nobody answered'))),
-    'the form offers Sheet music, Issues with the app and Something else, never time off');
+  check(/\(\['sick', 'part', 'appIssue', 'other'\] as const\)/.test(reqSrc) && /\{k === 'sick' \? 'I am sick' : k === 'part' \? 'Sheet music' : k === 'appIssue' \? 'Issues with the app' : 'Something else'\}/.test(reqSrc) && !/'Time off'|kind === 'timeOff'/.test(reqSrc.slice(0, reqSrc.indexOf('// A time-off request nobody answered'))),
+    'the form offers I am sick, Sheet music, Issues with the app and Something else, never time off');
+  // A sick notice always emails the office, so its form promises that and draws no box (#sick-notice).
+  check(/\{sick \? <p [^>]*><strong>The office will be emailed that you are sick\.<\/strong>/.test(reqSrc) && /\.\.\.\(sick \? \{\} : \{ email \}\)/.test(reqSrc) && (reqSrc.match(/<EmailTick/g) ?? []).length === 1,
+    'the sick choice says the office will be emailed, and has no box to tick');
+  check(/getElementById\('m-req-sick'\)/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /id=\{`m-req-\$\{k\}`\}/.test(reqSrc), 'Messages opens the sick choice in Requests');
   check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
     && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
     && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
@@ -2101,7 +2105,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/\.sort\(\(a, b\) => Number\(isBlocking\(b\)\) - Number\(isBlocking\(a\)\)/.test(office) && /\{isBlocking\(r\) \? 'Stopping them · ' : ''\}/.test(office),
     'an app issue that stops the player is first in the office\'s list, and marked');
   check(/Which page were you on\? \(required\)/.test(reqSrc) && /What were you doing, and what do you see on the page\? \(required\)/.test(reqSrc)
-    && /const ready = !!chosen && !!note\.trim\(\);/.test(reqSrc), 'an app issue needs the page and the words');
+    && /const ready = !!chosen && \(sick \|\| !!note\.trim\(\)\);/.test(reqSrc), 'an app issue needs the page and the words');
   check(/type="file" accept=\{SHOT_TYPES\.join\(','\)\}/.test(reqSrc) && /A screenshot of the problem \(optional\)/.test(reqSrc), 'the screenshot is optional, pictures only');
 }
 
@@ -2120,6 +2124,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(JSON.stringify(requestOpens(off('c1'), calls, rows)) === '{"to":"call","eventId":"c1"}', 'time off on a coming call opens that call\'s page');
   check(requestOpens(off('c2'), calls, rows) === null && requestOpens(off('gone'), calls, rows) === null && requestOpens(off(), calls, rows) === null,
     'time off on a cancelled call, a call no longer coming, or no call stays plain');
+  check(requestOpens({ kind: 'sick', eventId: 'c1', label: 'x' }, calls, rows)?.to === 'call', 'a sick notice opens its call too');
   check(requestOpens(off('c1'), calls, rows, true) === null, 'the staff Player view never leaves the staff screen for a call\'s page');
   check(JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows)) === '{"to":"part","pieceId":"p1"}'
     && JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows, true)) === '{"to":"part","pieceId":"p1"}',

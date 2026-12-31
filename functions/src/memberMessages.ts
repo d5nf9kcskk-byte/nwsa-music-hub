@@ -21,7 +21,8 @@
  *                       to the player for an office message, to the office's
  *                       own inbox (ORG.contactEmail) for a player's message.
  *   memberRequestFiled  a player's new request (a part, an app issue) -> the
- *                       same office email, on the same tick.
+ *                       same office email, on the same tick. A sick notice
+ *                       (`kind: 'sick'`, #sick-notice) emails with no tick.
  *   memberContractMail  a person in the Hub makes a contract Sent, changes a
  *                       Sent one in what the player sees, or voids one they
  *                       were sent -> "your contract is ready / was updated /
@@ -29,10 +30,11 @@
  *                       (#contract-mail). Never from the sheet.
  *
  * NO EMAIL WITHOUT A TICK (#email-opt-in): `asksEmail()` is asked before every
- * mail here but the contract's. A doc with no `email`, from an old app copy,
- * sends none.
+ * mail here but the contract's and a player's sick notice. A doc with no
+ * `email`, from an old app copy, sends none.
  *
- * The office's email goes at most every two hours per player, messages and
+ * The office's email goes at most every two hours per player (a sick notice
+ * always goes, once), messages and
  * requests together: one stamp per player (`officeAlerts/{personnelId}`, no
  * rule matches it), claimed in a transaction.
  *
@@ -59,7 +61,7 @@ import { playerEnded } from './memberToken.ts';
 import { alertDuePosts } from './announcementPush.ts';
 import { callWindow, nextDoubles } from './rosterReach.ts';
 import {
-  MAIL_LINE, NOT_TICKED_WORDS, OLD_COPY_WORDS, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, asksEmail, broadcastText, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
+  DAILY_CAP, MAIL_LINE, NOT_TICKED_WORDS, OLD_COPY_WORDS, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, asksEmail, isSickNotice, broadcastText, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
   greetingName, hubLink, isDocId, isStaffEntry, memberMailError, nudgeDue, parseRequest, pingLimitWords, planRecipients, preview, signsInMember, withinCap,
   type BroadcastRequest, type OfficeAlertKind,
 } from './memberMail.ts';
@@ -86,16 +88,17 @@ async function takeCap(db: Firestore, n: number): Promise<boolean> {
  * `mail` doc itself, read once and written in ONE transaction. All or nothing,
  * so a claimed place is always a queued email, and a retried trigger finds
  * its mail and sends nothing twice. The office's alerts and the contract
- * emails both queue through it; there is no other copy of this step.
+ * emails both queue through it; there is no other copy of this step. A null
+ * `stampRef` waits for nothing: once per `mailRef` is its only limit.
  */
-async function queueThrottled(db: Firestore, a: { stampRef: DocumentReference; mailRef: DocumentReference; mail: object; line: number; now: number }): Promise<boolean> {
+async function queueThrottled(db: Firestore, a: { stampRef: DocumentReference | null; mailRef: DocumentReference; mail: object; line: number; now: number }): Promise<boolean> {
   const capRef = db.doc(`memberMailCaps/${capDay(a.now)}`);
   return db.runTransaction(async tx => {
-    const [stamp, cap, queued] = await tx.getAll(a.stampRef, capRef, a.mailRef);
+    const [cap, queued, stamp] = await tx.getAll(capRef, a.mailRef, ...(a.stampRef ? [a.stampRef] : []));
     const next = withinCap(Number(cap.get('count') ?? 0), 1, a.line);
-    if (queued.exists || !nudgeDue(stamp.get('at'), a.now) || next === null) return false;
+    if (queued.exists || !nudgeDue(stamp?.get('at'), a.now) || next === null) return false;
     tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
-    tx.set(a.stampRef, { at: a.now, expireAt: expireIn(86_400_000) });
+    if (a.stampRef) tx.set(a.stampRef, { at: a.now, expireAt: expireIn(86_400_000) });
     tx.set(a.mailRef, a.mail);
     return true;
   });
@@ -106,15 +109,18 @@ async function queueThrottled(db: Firestore, a: { stampRef: DocumentReference; m
  * text. One stamp per player (`officeAlerts/{personnelId}`, server only),
  * shared by messages and requests, up to MAIL_LINE.office (queueThrottled).
  * At most one alert per player every two hours, however many arrive at once.
+ * A sick notice takes no stamp, so a message an hour ago cannot hold it back,
+ * and may use the whole day's count: once per notice, by its mail's id.
  */
-async function alertOffice(db: Firestore, personnelId: string, mailId: string, person: Record<string, unknown>, kind: OfficeAlertKind, now: number): Promise<boolean> {
+async function alertOffice(db: Firestore, personnelId: string, mailId: string, person: Record<string, unknown>, kind: OfficeAlertKind, now: number, call?: string): Promise<boolean> {
   const to = String(ORG.contactEmail ?? '').trim();
   if (!EMAIL_RE.test(to)) return false;
   const mail = buildOfficeAlertMail({
     to, playerName: displayName(String(person.name ?? '')), kind, appName: ORG.appName,
-    url: hubLink(ORG.publicUrl, kind === 'message' ? 'messages' : 'requests'), now,
+    url: hubLink(ORG.publicUrl, kind === 'message' ? 'messages' : 'requests'), now, call,
   });
-  return queueThrottled(db, { stampRef: db.doc(`officeAlerts/${personnelId}`), mailRef: db.doc(`mail/${mailId}`), mail, line: MAIL_LINE.office, now });
+  const sick = kind === 'sick';
+  return queueThrottled(db, { stampRef: sick ? null : db.doc(`officeAlerts/${personnelId}`), mailRef: db.doc(`mail/${mailId}`), mail, line: sick ? DAILY_CAP : MAIL_LINE.office, now });
 }
 
 async function refuse(ref: FirebaseFirestore.DocumentReference, reason: string) {
@@ -385,9 +391,15 @@ export const memberRequestFiled = firestore
       // The rules bind personnelId to the player's own entry; the name comes from the roster, never the request.
       const personnelId = snap.get('personnelId');
       if (!isDocId(requestId) || !isDocId(personnelId)) return;
-      if (!asksEmail(snap.data())) return; // the player did not tick the box (#email-opt-in)
+      const sick = isSickNotice(snap.data()); // emails with no tick (#sick-notice)
+      if (!sick && !asksEmail(snap.data())) return; // the player did not tick the box (#email-opt-in)
       const person = (await db.doc(`personnel/${personnelId}`).get()).data() ?? {};
-      await alertOffice(db, personnelId, `office_request_${requestId}`, person, 'request', Date.now());
+      // Which call, from the calendar and never from the request's own label. A
+      // read that fails leaves the line out: it never costs the email.
+      const eventId = snap.get('eventId');
+      const call = sick && isDocId(eventId) ? await db.doc(`events/${eventId}`).get().catch(() => undefined) : undefined;
+      await alertOffice(db, personnelId, `office_request_${requestId}`, person, sick ? 'sick' : 'request', Date.now(),
+        call?.exists ? contractLabel({ eventIds: [call.id] }, [{ id: call.id, ...call.data() }]) : undefined);
     } catch (err) {
       console.error('memberRequestFiled failed:', errCode(err));
     }

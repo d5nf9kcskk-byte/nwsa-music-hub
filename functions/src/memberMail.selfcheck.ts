@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import {
   BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SEND_AHEAD_MAX_MS, SEND_LATE_LIMIT_MS, SUBJECT_MAX, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail,
-  NOT_TICKED_WORDS, OLD_COPY_WORDS, asksEmail, audienceLine, broadcastText, pingLimitWords, capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
+  NOT_TICKED_WORDS, OLD_COPY_WORDS, asksEmail, isSickNotice, audienceLine, broadcastText, pingLimitWords, capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
 } from './memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -142,13 +142,14 @@ const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8'
 const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function queueThrottled'));
 assert(take.includes('withinCap(used, n, MAIL_LINE.broadcast)'), 'broadcasts and player nudges stop at their line, short of the office\'s and the invitations\' room');
 const queue = src.slice(src.indexOf('async function queueThrottled'), src.indexOf('async function alertOffice'));
-assert(queue.includes('db.runTransaction(') && queue.includes('tx.getAll(a.stampRef, capRef, a.mailRef)') && queue.includes('nudgeDue(stamp.get(\'at\'), a.now)')
+assert(queue.includes('db.runTransaction(') && queue.includes('tx.getAll(capRef, a.mailRef, ...(a.stampRef ? [a.stampRef] : []))') && queue.includes('nudgeDue(stamp?.get(\'at\'), a.now)')
   && /if \(queued\.exists \|\| !nudgeDue/.test(queue) && /tx\.set\(a\.mailRef, a\.mail\)/.test(queue) && !/\.create\(/.test(queue),
   'one throttled send: the stamp, the place on the count and the mail doc in one transaction, all or nothing, once per mail id');
 const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
-assert(alert.includes('ORG.contactEmail') && alert.includes('officeAlerts/${personnelId}') && alert.includes('line: MAIL_LINE.office') && alert.includes('return queueThrottled(db, {'),
+assert(alert.includes('ORG.contactEmail') && alert.includes('officeAlerts/${personnelId}') && alert.includes(': MAIL_LINE.office, now }') && alert.includes('return queueThrottled(db, {'),
   'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, through queueThrottled');
 assert(!/takeCap\(|nudgedAt|runTransaction/.test(alert), 'the alert neither stops at the reserve, nor reads the player\'s nudge stamp, nor keeps a copy of the transaction');
+assert(alert.includes("const sick = kind === 'sick';") && alert.includes('stampRef: sick ? null : db.doc(') && alert.includes('line: sick ? DAILY_CAP : MAIL_LINE.office'), 'a sick notice waits for no earlier alert and may use the whole day');
 assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
 const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf('if (m.contractId !== undefined) return;'));
 assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");
@@ -224,5 +225,12 @@ assert(del.includes("if (typeof raw.email !== 'boolean' && (raw.sendAt === undef
 const oms = src.slice(src.indexOf('export const officeMessageSent'), src.indexOf('export const memberRequestFiled'));
 assert(oms.indexOf('if (m.broadcastId !== undefined)') < oms.indexOf('if (!asksEmail(m)) return;') && oms.indexOf('if (!asksEmail(m)) return;') > 0 && oms.indexOf('if (!asksEmail(m)) return;') < oms.indexOf('alertOffice(')
   && oms.indexOf('alertOffice(') < oms.indexOf('buildNudgeMail('), 'a thread message asks for the tick before either email');
-assert(reqTrigger.indexOf('if (!asksEmail(snap.data())) return;') > 0 && reqTrigger.indexOf('if (!asksEmail(snap.data())) return;') < reqTrigger.indexOf('alertOffice('), "so does a player's request");
+assert(reqTrigger.indexOf('if (!sick && !asksEmail(snap.data())) return;') > 0 && reqTrigger.indexOf('if (!sick && !asksEmail(snap.data())) return;') < reqTrigger.indexOf('alertOffice('), "so does a player's request, a sick notice aside");
+/* ── the one exception: a sick notice emails the office with no tick (#sick-notice) ── */
+assert(reqTrigger.includes('const sick = isSickNotice(snap.data());') && isSickNotice({ kind: 'sick' }) && isSickNotice({ kind: 'sick', email: false } as { kind?: unknown })
+  && [undefined, null, {}, { kind: 'other', note: 'I am sick' }, { kind: 'part', sick: true }, { kind: 'Sick' }].every(d => !isSickNotice(d as { kind?: unknown })), 'only the stored kind makes a sick notice: no flag, and no word in the text');
+assert((src.match(/isSickNotice\(/g) ?? []).length === 1, 'nothing but a filed request is read as a sick notice');
+const sk = buildOfficeAlertMail({ to: 'o@x.org', playerName: 'Ana', kind: 'sick', appName: 'AISO Hub', url: 'https://h/director/requests', now: 7, call: 'Dress, Sat, Jan 2', note: 'fever' } as Parameters<typeof buildOfficeAlertMail>[0]);
+assert(sk.message.subject === 'A player sent a sick notice in the AISO Hub' && /^Ana sent a sick notice/.test(sk.message.text) && sk.message.text.includes('For: Dress, Sat, Jan 2') && sk.message.text.includes('Requests') && !/fever|—/.test(JSON.stringify(sk.message)), 'who, what it is, which call and a link, never what they wrote');
+assert(!/For:|undefined/.test(buildOfficeAlertMail({ to: 'o@x.org', playerName: 'Ana', kind: 'sick', appName: 'H', url: 'https://h/', now: 7 }).message.text), 'no call named, no line for it');
 console.log('memberMail self-check: all pass');

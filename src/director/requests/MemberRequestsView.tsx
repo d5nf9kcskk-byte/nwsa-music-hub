@@ -3,7 +3,7 @@ import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import { useNavigate } from 'react-router';
 import { Bug, CalendarX, MessageSquare, CheckCircle2, FileMusic, Image as ImageIcon, Send, Trash2, Users, X } from 'lucide-react';
-import { KIND_WORD, isBlocking, serviceLabel, shotPath, useMemberRequests, type MemberRequest } from '../hooks/useMemberRequests';
+import { KIND_WORD, isAnswered, isBlocking, serviceLabel, shotPath, useMemberRequests, type MemberRequest } from '../hooks/useMemberRequests';
 import { useEvents } from '../hooks/useEvents';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -22,7 +22,8 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
  * Requests in a personnel org (#member-requests): what players asked the
  * office for, in one list. Sheet music for a piece, or an app issue
  * (#app-issue: the page, what they saw, the device facts, and a screenshot
- * opened with getBlob, never a download URL). Time off is no longer asked
+ * opened with getBlob, never a download URL), or a sick notice (#sick-notice,
+ * which has already emailed the office). Time off is no longer asked
  * (Grant, 2026-12-19); an older time-off request still shows, and approving
  * one still marks the player Excused on that service's roll. Every answer
  * reaches the player as a message in their Hub thread. Loaded lazily by DirectorApp in
@@ -38,7 +39,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
   const { personnel } = usePersonnel();
   const { pieces } = useRepertoire();
   const { today } = orgClock(ORG.timezone);
-  const eventOf = (r: MemberRequest) => (r.kind === 'timeOff' ? events.find(e => e.id === r.eventId) : undefined);
+  const eventOf = (r: MemberRequest) => (r.kind === 'timeOff' || r.kind === 'sick' ? events.find(e => e.id === r.eventId) : undefined);
   const about = (r: MemberRequest) => {
     if (r.kind === 'part') return pieces.find(p => p.id === r.pieceId)?.title ?? r.label;
     if (r.kind === 'appIssue') return r.label;
@@ -70,7 +71,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
     setShots(m => ({ ...m, [id]: url }));
   }
 
-  // An older time-off request for a service today goes first: it is the one that cannot wait.
+  // A sick notice (or an older time-off request) for a service today goes first: it is the one that cannot wait.
   // An app issue that stops the player doing something goes first of all (#app-issue).
   const waiting = requests.filter(r => r.status === 'pending')
     .sort((a, b) => Number(isBlocking(b)) - Number(isBlocking(a)) || Number(isToday(b)) - Number(isToday(a)));
@@ -93,19 +94,19 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
     return (
       <article key={r.id} className={`dir-msg ${r.status === 'pending' ? 'unread' : ''}`}>
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
-          {r.kind === 'timeOff' ? <CalendarX size={17} /> : r.kind === 'appIssue' ? <Bug size={17} /> : r.kind === 'other' ? <MessageSquare size={17} /> : <FileMusic size={17} />}
+          {r.kind === 'timeOff' || r.kind === 'sick' ? <CalendarX size={17} /> : r.kind === 'appIssue' ? <Bug size={17} /> : r.kind === 'other' ? <MessageSquare size={17} /> : <FileMusic size={17} />}
           <span className="dir-msg-from">{lastFirst(who(r))}</span>
           <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them · ' : ''}{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{KIND_WORD[r.kind] ?? 'Request'} · {about(r)}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
-              {r.kind === 'appIssue' || r.kind === 'other' ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}
+              {isAnswered(r) ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}
             </span>
           )}
           <span className="dir-msg-when">{fmtWhen(r.submittedAt)}</span>
         </button>
         {open && (
           <div className="dir-msg-body">
-            <p className="dir-msg-text">{r.note || (r.kind === 'timeOff' ? 'No note.' : '')}</p>
+            <p className="dir-msg-text">{r.note || (r.kind === 'timeOff' || r.kind === 'sick' ? 'No note.' : '')}</p>
             {r.more && <p className="dir-msg-text" style={{ flexBasis: '100%' }}>Anything else: {r.more}</p>}
             {r.kind === 'appIssue' && (r.blocking || r.happenedAt || r.often) && (
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
@@ -140,19 +141,19 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
             )}
             {r.status !== 'pending' && (
               <p className="dir-msg-meta">
-                {r.kind === 'appIssue' || r.kind === 'other' ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}{r.decidedBy ? ` by ${r.decidedBy}` : ''}{r.decidedAt ? `, ${fmtWhen(r.decidedAt)}` : ''}
+                {isAnswered(r) ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}{r.decidedBy ? ` by ${r.decidedBy}` : ''}{r.decidedAt ? `, ${fmtWhen(r.decidedAt)}` : ''}
                 {r.decisionNote ? `: “${r.decisionNote}”` : ''}
               </p>
             )}
             {box && (
               <div style={{ flexBasis: '100%' }}>
                 <label className="dir-msg-meta" htmlFor={`note-${r.id}`} style={{ display: 'block' }}>
-                  {box === 'declined' || r.kind === 'appIssue' || r.kind === 'other' ? 'Your note is sent to the player in their Hub messages.' : 'Optional note. The answer is sent to the player in their Hub messages.'}
+                  {box === 'declined' || isAnswered(r) ? 'Your note is sent to the player in their Hub messages.' : 'Optional note. The answer is sent to the player in their Hub messages.'}
                   {box === 'approved' && r.kind === 'part' && ' Approving does not post a part: assign it in Personnel, under the concert’s Parts.'}
                 </label>
                 <GrowTextarea id={`note-${r.id}`} className="dir-input" rows={3} maxLength={1000} value={note}
                   onChange={e => { setNote(e.target.value); setTaxId(false); }} autoFocus style={{ width: '100%', marginBottom: 8 }}
-                  placeholder={r.kind === 'appIssue' || r.kind === 'other' ? 'What we found, or what to try' : box === 'declined' ? 'Why not, and what to do instead' : 'Anything they should know'} />
+                  placeholder={isAnswered(r) ? r.kind === 'sick' ? 'For example: Thank you, feel better' : 'What we found, or what to try' : box === 'declined' ? 'Why not, and what to do instead' : 'Anything they should know'} />
                 {taxId && <p role="alert" className="dir-msg-meta" style={{ color: 'var(--dir-danger)' }}>{TAX_ID_WORDS}</p>}
                 <EmailTick label="Also email them that they have a message" on={email} onChange={setEmail} disabled={noMail}>{noMail ? NO_MAIL_LEFT : 'The email does not show the answer.'}</EmailTick>
               </div>
@@ -161,9 +162,9 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
               {r.status === 'pending' && !box && (
                 <>
                   <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'approved' }); setNote(''); setEmail(false); setTaxId(false); }}>
-                    <CheckCircle2 size={15} /> {r.kind === 'timeOff' ? 'Approve and mark excused…' : r.kind === 'appIssue' || r.kind === 'other' ? 'Answer…' : 'Approve…'}
+                    <CheckCircle2 size={15} /> {r.kind === 'timeOff' ? 'Approve and mark excused…' : isAnswered(r) ? 'Answer…' : 'Approve…'}
                   </button>
-                  {r.kind !== 'appIssue' && r.kind !== 'other' && (
+                  {!isAnswered(r) && (
                     <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'declined' }); setNote(''); setEmail(false); setTaxId(false); }}>
                       <X size={15} /> Decline…
                     </button>
@@ -172,8 +173,8 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
               )}
               {box && (
                 <>
-                  <button className="dir-tool-btn" disabled={busy || ((box === 'declined' || r.kind === 'appIssue' || r.kind === 'other') && !note.trim())} onClick={() => void answer(r, box)}>
-                    <Send size={15} /> {r.kind === 'appIssue' || r.kind === 'other' ? 'Send answer' : box === 'approved' ? 'Send approval' : 'Send decline'}
+                  <button className="dir-tool-btn" disabled={busy || ((box === 'declined' || isAnswered(r)) && !note.trim())} onClick={() => void answer(r, box)}>
+                    <Send size={15} /> {isAnswered(r) ? 'Send answer' : box === 'approved' ? 'Send approval' : 'Send decline'}
                   </button>
                   <button className="dir-tool-btn" onClick={() => setAnswering(null)}>Cancel</button>
                 </>
@@ -210,7 +211,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
       </div>
       {shown.length === 0 && (
         <div className="dir-messages-empty">
-          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: sheet music, an issue with the app, or something else.'}
+          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: a sick notice, sheet music, an issue with the app, or something else.'}
         </div>
       )}
       {shown.map(row)}
