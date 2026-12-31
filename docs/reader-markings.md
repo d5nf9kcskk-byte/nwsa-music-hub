@@ -229,14 +229,10 @@ snaps straight, from where it began to where it stopped, and from then on
 follows the pointer as a straight line until it is lifted. A line that never
 stops is kept as drawn. The kept mark is an ordinary stroke of two points.
 
-**Shapes** is a tool of its own, after Text: line, arrow, crescendo,
-diminuendo, slur, box, circle, filled box and filled circle (`SHAPES` in
-`markings.ts`). Pick one in its tray (the last one picked is remembered on
+**Shapes** is a tool of its own, after Text: the 13 in "The 13 shapes" below. Pick one in its tray (the last one picked is remembered on
 the device), then drag it out on the page: it follows the pointer and is kept
 on the lift. A shape takes the pen's colour, width and opacity (Color), and on
-a shared layer's draft the layer's colour. A slur bulges to the left of the
-way it was dragged, so dragged left to right it arches over the notes.
-
+a shared layer's draft the layer's colour. 
 A shape is a pen stroke with two optional fields: `k: 1` joins its points
 with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
 sides), and `f: 1` fills it (the filled box and circle). A slur is a plain
@@ -244,8 +240,8 @@ stroke of 25 points, so older builds draw it as it is. An older build draws a
 `k` shape through the same points with softer corners, and a filled one as
 its outline. The eraser takes a filled shape
 anywhere inside it. Select moves, sizes, recolours, copies and deletes shapes
-like any other mark. `makeShape` and `shapePts` are pure and tested in
-`markings.selfcheck.ts`; the batch print draws them through the same
+like any other mark. `newShape` (`shapes.ts`) is pure and tested in
+`shapes.selfcheck.ts`; the batch print draws them through the same
 `drawStroke` (`section-print.emulator-check.mjs` prints every shape).
 
 ## Clear, tool keys and the Undo tap (#reader-trash, 18 Dec 2026, the same request)
@@ -350,8 +346,8 @@ takes words away.
 
 - **Shapes** adds Staff (five lines evenly spaced and a barline at each
   end, filling the box dragged, kept as ONE line so each part is drawn
-  once at any opacity) and Tuplet bracket (a hook at each end, down when
-  drawn left to right, an eighth of its length, 3 to 6 points; its number
+  once at any opacity) and Tuplet bracket (a hook at each end, an
+  eighth of its length, 3 to 6 points; its number
   from the Fingering stamps or Text). `shapePts` in markings.ts. Shape ids
   are not stored: a shape is a pen line like any other. Known: the
   precise eraser cuts a staff into separate lines, and where two pieces
@@ -1040,3 +1036,29 @@ word on a ground, light and dark, on one's own copy and each shared layer.
 
 Custom stamps, hairpins (a shapes tool), pressure-sensitive width. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and
 text, fingerings, a breath mark and white-out, above.) Ink feel with a real Apple Pencil is Grant's test on his iPad.
+
+## The 13 shapes (#reader-shapes, 31 Dec 2026)
+
+Newzik's shapes in Newzik's order (`SHAPE_LIST` in `shapes.ts`): slur up, slur
+down, bracket with hooks down, bracket with hooks up, crescendo, diminuendo,
+line, arrow, staff, box, filled box, circle, filled circle.
+
+- **Up is up whichever way the hand goes.** Slur down and hooks up used to be
+  made only by dragging right to left; now each is a shape of its own, and the
+  direction of the drag changes neither.
+- **A hairpin is level.** It opens as far as the finger goes up or down from
+  where it began, and at least 3 points each side, so it is never a flat line.
+  A crescendo grows to the right, a diminuendo fades to the right. At the top
+  of the page it opens no farther than the room above it, so it stays level.
+- **An arrow's head is solid.** It is one line that fills the head with smaller
+  and smaller triangles, so there is no fill flag, a see-through arrow is no
+  darker anywhere, and print and the shared layers need nothing new.
+- **Nothing says which shape a mark is.** It is an ordinary pen line, as before.
+  `shapePts` in `markings.ts` is how the marks already on pages were drawn. It
+  must not change, or they will not be recognised. Old marks keep their points
+  and look the same.
+- **Made larger with Select, an arrow is made again** at its new ends and width
+  (`scaled`), so its head stays solid. Known: the precise eraser cuts a solid
+  head into several short lines, as it does a staff. The plain eraser takes the
+  arrow whole.
+- The button on the bar is drawn as the shape picked last, and says its name.
