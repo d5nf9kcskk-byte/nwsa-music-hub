@@ -91,6 +91,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Players: a recording shared with your part is in Recordings with that piece, marked From the orchestra. It plays like your own.',
     ],
   }] : []),
+  // A quarter each side turns, half in the middle (#tap-zones). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-tap-zones',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Tapping the page in the reader',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'The middle half of the page now hides or shows the buttons. A quarter on the left goes back, and a quarter on the right goes on.',
+      'The page no longer flashes gray where you tap.',
+    ],
+  }] : []),
   // The 13 shapes (#reader-shapes). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-shapes',

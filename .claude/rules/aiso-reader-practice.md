@@ -41,6 +41,10 @@ must not regress.
   `sayPlaying()`, never `session('playback')`: that would silence an iPhone's
   microphone while the tuner listens. The tuner says it when it lets go. Nothing is recorded or sent: the privacy page
   says so.
+- **The tuner's gate is -54 dB** (`QUIET`). Its microphone runs with gain control off, so an iPad's numbers are tiny;
+  a gate of -40 dB drops a quiet note,
+  and -60 dB lets room hum name notes. A note shows only when two readings agree within a semitone. All zeros is never a quiet room: after `DEAF_READINGS` of them it makes its audio afresh
+  once, then says the microphone is sending no sound.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.
