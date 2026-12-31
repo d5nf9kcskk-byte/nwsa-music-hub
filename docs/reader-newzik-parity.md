@@ -223,7 +223,7 @@ Hub tags each shared layer by colour and shape.
 | Auto-scroll for Lyrics & Chords | Missing | No Lyrics & Chords pieces. | https://support.newzik.com/en/support/solutions/articles/77000586260-newzik-ios-7-9-0-release-notes |
 | Page turns synced to a recording | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153425-synchronizing-page-turns-with-a-media-file |
 | Follow the player through the microphone (marketing only) | Missing | None. | https://newzik.com/en/resources-sheet-music-app/best-sheet-music-app-ai-features |
-| Jumps for repeats, D.S. and coda | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153409-using-jumps-to-create-shortcuts-in-your-piece-for-repeat-signs-coda-signs-etc- |
+| Jumps for repeats, D.S. and coda | Have | "…", Interactivity, Jump: From and To pages side by side, spots placed by a tap and dragged; a tap on a spot goes there (`PlaceMode.tsx`, `MusicSpots.tsx`). Not shown in concert mode. | https://support.newzik.com/en/support/solutions/articles/77000153409-using-jumps-to-create-shortcuts-in-your-piece-for-repeat-signs-coda-signs-etc- |
 | Bookmarks with name and colour, listed, edited | Partial | Name, list and jump, up to 30 a part, kept with the person's marks on every device (`layers.ts`). Missing: colours, and renaming one (remove it and add it again). | https://support.newzik.com/en/support/solutions/articles/77000153404-adding-and-managing-bookmarks |
 | Go to a page | Have | Tap the page number (`goTo` in `PartReader.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000152008-navigating-quickly-through-a-piece |
 | Page thumbnails | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153582-showing-or-hiding-the-page-thumbnails |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 89, Partial 41, Missing 69, Not applicable 9 (208 rows). Updated with the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
+Have 90, Partial 41, Missing 68, Not applicable 9 (208 rows). Updated with jumps (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 
@@ -418,7 +418,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Auto-scroll for Lyrics & Chords (Missing)
 - Page turns synced to a recording (Missing)
 - Follow the player through the microphone (Missing)
-- Jumps for repeats, D.S. and coda (Missing)
 - Bookmarks with name and colour (Partial)
 - Page thumbnails (Missing)
 - Smart Buttons on the page (Missing)

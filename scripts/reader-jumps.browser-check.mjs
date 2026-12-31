@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * The Jump screen (#reader-jumps) in a real Chrome with touches, on its harness. By hand, under a minute.
+ * The Jump screen (#reader-jumps) in a real Chrome with touches, on its harness, then jumps in the reader itself on the
+ * AISO fixtures. By hand, about a minute.
  *
- *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only screen|reader]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -24,8 +25,9 @@ const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-async function open(w, h, query = '') {
-  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank' });
+async function open(w, h, query = '', first = '') {
+  const { result: { browserContextId } } = await raw('Target.createBrowserContext');
+  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
   const send = (m, params) => raw(m, params, sessionId);
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -33,20 +35,28 @@ async function open(w, h, query = '') {
   // A phone on its side has its camera at one end, and iOS keeps clear of both.
   if (h < 500) await send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return; await sleep(50); } check(false, `waited in vain for ${what}`); };
   const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
   const mid = sel => ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const tap = async at => { const xy = typeof at === 'string' ? await mid(at) : at; if (!xy) { check(false, `there is ${at}`); return; } await touch('touchStart', [xy]); await touch('touchEnd', []); await sleep(80); };
   const drag = async (a, b) => { await touch('touchStart', [a]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [[a[0] + ((b[0] - a[0]) * i) / 10, a[1] + ((b[1] - a[1]) * i) / 10]]); await sleep(8); } await touch('touchEnd', []); await sleep(80); };
+  const on2 = () => mid('.dir-part-reader-page');
   /** A place on one of the two pictures, 0 to 1 each way. */
   const on = async (side, x, y) => { const r = await ev(`(() => { const r = document.querySelectorAll('.place-page')[${side}].getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`); return [r[0] + r[2] * x, r[1] + r[3] * y]; };
   const ready = () => until(`document.querySelectorAll('.place-page[aria-busy="false"]').length === 2`, 30_000);
   const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowRight: 39, Escape: 27, Delete: 46, Tab: 9 }[k] }); await sleep(60); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  const all = { on2, send, ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  if (first) {
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
+    await send('Page.navigate', { url: `${base}/director?role=member` });
+    return all;
+  }
   await send('Page.navigate', { url: `${base}/scripts/reader-jumps-harness.html${query}` });
   await until(`document.querySelector('.place-mode')`, 40_000); await ready(); await sleep(450);
-  return { ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.closeTarget', { targetId }) };
+  return all;
 }
 const TICK = '.place-tick', saved = g => g.ev('window.t.saved'), says = g => g.ev(`document.querySelector('.place-said').textContent`);
 const near = (a, b, d = 4) => Math.abs(a - b) <= d;
@@ -146,11 +156,116 @@ async function ways() {
   const j = (await saved(g))?.[0]; check(j?.p === 2 && near(j.x, 245, 4) && near(j.y, 317, 4), `in a concert book the page kept is the part's own (${JSON.stringify(j)})`); await g.done();
 }
 
+// ── In the reader itself ──
+const SPOT = '.spot-on:not(.spot-landed)', LAND = '.spot-landed', PAGENO = `document.querySelector('.dir-part-reader-pageno')?.textContent.trim()`;
+const named = (g, name) => g.ev(`(() => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+const press = async (g, name) => { for (let i = 0; i < 60; i++) { const a = await named(g, name); if (a) { await sleep(320); await g.tap(await named(g, name)); return; } await sleep(50); } check(false, `there is a button ${name}`); };
+const menu = async (g, ...rows) => { await press(g, 'More'); await sleep(350); for (const [i, r] of rows.entries()) if (!rows[i + 1] || !await named(g, rows[i + 1])) await press(g, r); }; // the menu keeps the group that was open
+/** A concert opened as a player. `settings`: the reader's own; `keep`: other things kept on the device. */
+async function reader(w, h, { settings = { autoHide: false }, keep = {} } = {}) {
+  const g = await open(w, h, '', `for (const [k, v] of Object.entries(${JSON.stringify({ 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.partReader.settings': JSON.stringify(settings), ...keep })})) localStorage.setItem(k, v);`);
+  await g.until(`[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music'))`, 40_000);
+  await g.ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
+  await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700);
+  return g;
+}
+/** A jump made by hand: From here on the page in view, To there `ahead` pages on. */
+async function make(g, from, to, ahead = 1) {
+  await menu(g, 'Interactivity', 'Jump'); await g.until(`document.querySelector('.place-mode')`); await g.ready(); await sleep(450);
+  await g.tap(await g.on(0, ...from));
+  for (let i = 0; i < ahead; i++) { await g.tap('.place-side:nth-child(2) .place-slide button:last-child'); await g.ready(); }
+  await g.tap(await g.on(1, ...to)); await g.tap(TICK); await g.until(`!document.querySelector('.place-mode')`); await sleep(120);
+}
+/** Where a spot's middle is on the whole page it belongs to, 0 to 1. */
+const where = (g, sel) => g.ev(`(() => { const s = document.querySelector('${sel}'), b = s?.closest('.dir-part-reader-page')?.getBoundingClientRect(), r = s?.getBoundingClientRect(); return s ? [(r.left + r.width / 2 - b.left) / b.width, (r.top + r.height / 2 - b.top) / b.height] : null; })()`);
+const at = (a, x, y, d = 0.02) => !!a && Math.abs(a[0] - x) < d && Math.abs(a[1] - y) < d;
+const top = (g, sel) => g.ev(`(() => { const s = document.querySelector('${sel}'), r = s.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.spot-on') === s; })()`);
+
+const see = async g => { await g.ev(`document.querySelector('${SPOT}')?.scrollIntoView({ block: 'center' })`); await sleep(120); }; // sideways a page is read down
+async function reads(w, h) {
+  const g = await reader(w, h), name = `reading, ${w} by ${h}`, p1 = await g.ev(PAGENO);
+  await make(g, [0.3, 0.3], [0.6, 0.7]);
+  check(at(await where(g, SPOT), 0.3, 0.3), `${name}: the spot is where it was put (${JSON.stringify(await where(g, SPOT))})`);
+  await see(g); check(await top(g, SPOT), `${name}: nothing lies over the spot`);
+  await g.shot(`read-${w}x${h}`);
+  await g.tap(SPOT); await sleep(200);
+  const p2 = await g.ev(PAGENO);
+  check(p2 !== p1 && at(await where(g, LAND), 0.6, 0.7), `${name}: a tap goes there, and the landing shows (${p1} to ${p2}, ${JSON.stringify(await where(g, LAND))})`);
+  check(await g.ev(`(() => { const r = document.querySelector('${LAND}').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; })()`), `${name}: the landing is on the screen`);
+  check(await g.ev(`document.activeElement.className`) === 'dir-part-reader', `${name}: the keys are the reader's, so a pedal turns`);
+  await g.shot(`land-${w}x${h}`);
+  await g.until(`!document.querySelector('${LAND}')`, 4000);
+  for (let i = 0; i < 12 && await g.ev(PAGENO) !== p1; i++) { await press(g, 'Previous page'); await sleep(150); }
+  check(await g.ev(PAGENO) === p1, `${name}: a page arrow turns as before`);
+  await see(g); await g.tap(SPOT); await sleep(80);
+  const fade = await g.ev(`(() => { const s = document.querySelector('${LAND}'), a = s.getAnimations()[0]; a.pause(); return [100, 1700, 2250, 2690].map(t => { a.currentTime = t; return +(+getComputedStyle(s).opacity).toFixed(1); }); })()`);
+  check(fade.join() === '1,1,0.5,0', `${name}: the landing is whole for 1.8 s and gone 0.9 s later (${fade})`);
+  for (let i = 0; i < 12 && await g.ev(PAGENO) !== p1; i++) { await press(g, 'Previous page'); await sleep(150); }
+  check(!await g.ev(`!!document.querySelector('${LAND}')`), `${name}: a turn away takes the landing with it`);
+  await g.done();
+}
+/** Everything that changes how the page lies: trimmed, half turned, zoomed, two at once, marking, concert mode, another piece. */
+async function lies() {
+  let g = await reader(834, 1194, { keep: { 'hub.partReader.half': '1' } }); const p1 = await g.ev(PAGENO);
+  await make(g, [0.3, 0.2], [0.5, 0.2]);
+  const whole = await g.mid(SPOT);
+  await menu(g, 'Edition', 'Trim margins'); await g.key('Escape'); await sleep(700);
+  const cut = await g.mid(SPOT);
+  check(cut && (Math.abs(cut[0] - whole[0]) > 4 || Math.abs(cut[1] - whole[1]) > 4) && await top(g, SPOT), `trimmed: the spot moves with its music (${whole} to ${cut})`);
+  await g.shot('trimmed');
+  await press(g, 'Next page'); await sleep(300);
+  check(!await g.ev(`!!document.querySelector('${SPOT}')`), 'half turned: the covered half takes its spot with it');
+  await press(g, 'Previous page'); await sleep(300);
+  check(await g.ev(`!!document.querySelector('${SPOT}')`), 'and turned back it is there again');
+  await press(g, 'Mark'); await sleep(300);
+  check(!await g.ev(`!!document.querySelector('${SPOT}')`), 'marking: no spot under the pen'); await press(g, 'Done'); await sleep(300);
+  await menu(g, 'Performance mode'); await sleep(300);
+  check(!await g.ev(`!!document.querySelector('.spot-on')`), 'concert mode: no spot');
+  await g.done();
+  // Zoomed by two fingers: the spot stays on its music, and the landing is brought to the middle.
+  g = await reader(834, 1194); await make(g, [0.5, 0.5], [0.9, 0.9]);
+  for (const k of [0]) { const c = await g.on2(); await g.touch('touchStart', [[c[0] - 60, c[1] + 120], [c[0] + 60, c[1] + 120]]); for (let i = 1; i <= 10; i++) { await g.touch('touchMove', [[c[0] - 60 - i * 12, c[1] + 120], [c[0] + 60 + i * 12, c[1] + 120]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(700 + k); }
+  const z = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().width`);
+  check(z > 1000 && at(await where(g, SPOT), 0.5, 0.5), `zoomed: the spot is on its music (${Math.round(z)} wide, ${JSON.stringify(await where(g, SPOT))})`);
+  await g.tap(SPOT); await sleep(300);
+  check(await g.ev(`(() => { const r = document.querySelector('${LAND}')?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()`), 'zoomed: the landing is brought onto the screen');
+  await g.shot('zoomed'); await g.done();
+  // A spot at the page's edge half way down, where the page arrow is: both can be pressed.
+  g = await reader(375, 812); const b = await g.ev(`(() => { const p = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), a = document.querySelector('.dir-part-reader-arrow[data-to="on"]').getBoundingClientRect(); return [(a.left + a.width / 2 - p.left) / p.width, (a.top + a.height / 2 - p.top) / p.height]; })()`);
+  await make(g, [Math.min(b[0], 0.97), b[1]], [0.5, 0.5]); await sleep(400);
+  check(await top(g, SPOT) && await g.ev(`(() => { const a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), r = a.getBoundingClientRect(), s = document.querySelector('${SPOT}').getBoundingClientRect(); return a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && (r.bottom <= s.top || r.top >= s.bottom); })()`), 'a spot where the page arrow is: the arrow makes room');
+  await g.shot('arrow'); await g.done();
+  return p1;
+}
+
+/** Two pages at once, a single part, and a jump in a later piece of the book. */
+async function more() {
+  let g = await reader(1194, 834); await menu(g, 'Settings', 'Display');
+  await g.shot('display'); await press(g, 'Landscape double page'); await g.key('Escape'); await sleep(700);
+  await make(g, [0.4, 0.4], [0.5, 0.5]);
+  check(await g.ev(`document.querySelectorAll('${SPOT}').length`) === 1 && await top(g, SPOT), 'two pages at once: the spot is there once');
+  const wide = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return r.width > r.height; })()`);
+  check(wide && at(await where(g, SPOT), 0.2, 0.4, 0.03), `two pages at once: on the left page (${JSON.stringify(await where(g, SPOT))})`);
+  await g.tap(SPOT); await sleep(250); check(await g.ev(`!!document.querySelector('${LAND}')`), 'two pages at once: the landing shows'); await g.shot('two'); await g.done();
+  g = await reader(834, 1194); await press(g, 'Next piece'); await sleep(400);
+  const p1 = await g.ev(PAGENO); await make(g, [0.5, 0.4], [0.5, 0.6], 0);
+  await g.tap(SPOT); await sleep(250);
+  check(await g.ev(PAGENO) === p1 && at(await where(g, LAND), 0.5, 0.6), 'the second piece of a book: a jump within its page');
+  await press(g, 'Previous piece'); await g.until(`!document.querySelector('.spot-on')`, 3000); check(true, 'and the first piece has none of it'); await g.done();
+}
+
 try {
   if (server) for (let i = 0; i < 300; i++) { if (await fetch(`${base}/scripts/reader-jumps-harness.html`).then(r => r.ok, () => false)) break; await sleep(100); }
-  await place(834, 1194); // alone first: the server makes the page's parts ready once
-  await Promise.all([[1194, 834], [744, 1133], [375, 812]].map(s => place(...s)));
-  await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
+  const only = arg('--only');
+  if (only !== 'reader') {
+    await place(834, 1194); // alone first: the server makes the page's parts ready once
+    await Promise.all([[1194, 834], [744, 1133], [375, 812]].map(s => place(...s)));
+    await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
+  }
+  if (only !== 'screen') {
+    await (await reader(834, 1194)).done(); // alone first, again
+    await Promise.all([reads(834, 1194).then(() => reads(812, 375)), reads(375, 812).then(more), lies()]);
+  }
   check(!errors.length, `no error on the page ${errors.join('\n')}`);
 } finally {
   await Promise.race([raw('Browser.close'), sleep(2000)]); p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }

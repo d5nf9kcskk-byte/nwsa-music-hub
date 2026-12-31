@@ -32,6 +32,8 @@ import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
+import MusicSpots, { type Landing } from './MusicSpots';
+import { MAX_SPOTS, isJump, swapSpots, type Jump, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
 import { SHAPE_LIST, isShapeId, newShape, placedAt, scaled, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
@@ -579,6 +581,10 @@ const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('n
 /** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
+/** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
+const PlaceMode = lazy(() => import('./PlaceMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./PlaceMode').default })));
+/** Jumps in concert mode: Grant's to decide. Until he does, none shows there. */
+const SPOTS_IN_CONCERT = false;
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
 
@@ -1077,6 +1083,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [concert, setConcert] = useState(false);
   /** Crop mode is open (#reader-crop). */
   const [cropping, setCropping] = useState(false);
+  /** The Jump screen is open (#reader-jumps): the part it is for, which stays while turns led by another go on under it. */
+  const [placing, setPlacing] = useState<{ path: string; page: number } | null>(null);
+  const [landing, setLanding] = useState<Landing | null>(null);
+  /** Tells the spots what is on screen, as each page is painted: they draw themselves again, and the reader does not. */
+  const toSpots = useRef<((r: readonly SpotRegion[]) => void) | null>(null);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
   // Undefined until they first come or go: they slide in when they come back, never as the reader opens (readerMotion.css).
   const [barsOff, setBarsOff] = useState<boolean>();
@@ -1340,6 +1351,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
+    setLanding(null);
     stopFirstOff();
     if (to === page) return;
     setHint(false); // how to turn a page: they know now
@@ -1669,9 +1681,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const news = paths.reduce((n, path) => { const l = layers.get(path), p = prefs.get(path); return n + (l && p ? unseenSends(l, p, seatFor(marks, path)?.by).length : 0); }, 0);
   const anySends = paths.some(path => layerSends(layers.get(path) ?? NO_DOCS).length > 0);
-  const savePrefs = (path: string, p: Partial<PartPrefs>) => {
+  const savePrefs = (path: string, p: Partial<PartPrefs>, failed?: () => void) => {
     const key = keys.current.get(path);
-    if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p);
+    if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p, failed);
     else if (!WRITES) setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
   };
   /** Pick what the pen writes on. A layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
@@ -2075,6 +2087,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       canvas.getContext('2d')?.drawImage(d.c, 0, 0);
       shown.current = d.regions.map(({ pn, ...r }) => ({ ...r, ref: refOf(pn) }));
       shownAt.current = page;
+      toSpots.current?.(shown.current);
       // What was sent since: always, but in concert mode only as the page turns.
       const turned = `${page}|${halfOn}|${spread}`;
       const isTurn = paintedFor.current !== '' && paintedFor.current !== turned;
@@ -2734,6 +2747,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The keyboard: after the Select tool's actions, which it reaches.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     window.clearTimeout(tapTimer.current);
+    if (placing) return; // the Jump screen has its own keys, and the page under it stays
     if (concert) {
       // Every key a pedal sends turns, and nothing else does anything. One
       // press is one page: a held pedal's repeats are ignored, and so is a
@@ -3265,7 +3279,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
   // Only as one of them begins: a pedal that ends finger drawing and goes to the next piece does both in one press.
-  const busy = [recording, draw, concert, cropping, toolBox === 'takes'].map(Number).join('');
+  const busy = [recording, draw, concert, cropping || !!placing, toolBox === 'takes'].map(Number).join('');
   const wasBusy = useRef(busy);
   useEffect(() => {
     if ([...busy].some((b, i) => b > wasBusy.current[i])) callOff();
@@ -3318,6 +3332,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
     if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
   };
+  // Spots on the music (#reader-jumps). They are the part's own (prefs.btn), at its own pages: here is where those are now.
+  const spotsOf = (path: string): readonly Spot[] => prefs.get(path)?.btn ?? [];
+  const pressSpot = (s: Spot, path: string) => {
+    const span = marks?.parts.find(p => p.path === path);
+    if (!span || !isJump(s)) return;
+    if (s.to.p > span.count) { setInkNote('This copy has no such page. Open Jump in the “…” menu to choose another.'); return; }
+    turnTo(span.start + s.to.p - 1);
+    setLanding({ path, at: s.to, n: Date.now() }); // a number of its own, so the same jump again shows again
+    panel.current?.focus({ preventScroll: true }); // the button pressed goes with its page
+  };
+  const placingOn = placing && marks?.parts.find(p => p.path === placing.path);
+  /** The pages of a piece are counted through its parts, as the page number does (#book-pieces). */
+  const placingPlus = placingOn ? placingOn.start - (piecesOn ? pieces[pieceAt(pieces, placingOn.start)]?.at ?? placingOn.start : 1) : 0;
+  const keepJumps = (path: string, jumps: Jump[]) => {
+    savePrefs(path, { btn: swapSpots(spotsOf(path), 'jump', jumps) }, () => setInkNote('Your jumps were not saved. Open Jump and try again.'));
+    setPlacing(null);
+    setSaid(jumps.length ? 'Jumps saved' : 'No jumps on this part');
+  };
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
   const flipBars = () => {
     setBarsOff(off => !off);
@@ -3328,7 +3360,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
+  const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
@@ -3585,6 +3617,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (!e.detail) stopFirstOff(); /* a key's press has no lift */ }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {
+        if (placing) return; // the Jump screen answers its own keys (useModalA11y)
         // Crop is over the page, and Escape leaves it before anything under it.
         if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
@@ -3683,7 +3716,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </>}
               <Row Icon={ChevronsRight} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
               {menuOpen === 'interactivity' && <Sub>
-                <Row word="Jump" go onClick={() => { closeSheet(); goTo(); }} />
+                {onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here
+                  ? <Row word="Jump" go onClick={() => { closeSheet(); setLanding(null); setPlacing({ path: here.path, page: here.page }); }} />
+                  : <Row word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
               {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); panel.current?.focus({ preventScroll: true }); }} />}
               <Row Icon={Info} word="Piece details" go onClick={() => setMenuAt('details')} />
@@ -3958,6 +3993,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     </div>
                   )}
                 </>}
+                {marks && !draw && !placing && (!concert || SPOTS_IN_CONCERT) && !__ORG_STANDALONE__ && (
+                  <MusicSpots ref={set => { toSpots.current = set; set?.(shown.current); }} of={spotsOf} landing={landing} playing={metroOn ? bpm : 0}
+                    onPress={(s, path, touch) => { if (!(touch && hushed.current)) pressSpot(s, path); }} onLanded={() => setLanding(null)} />
+                )}
               </div>
             )}
         </div>
@@ -3999,6 +4038,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {cropping && doc && onPart && (
         <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
           onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
+      )}
+      {placing && placingOn && doc && (
+        <Suspense fallback={null}>
+          <PlaceMode doc={doc} first={placingOn.start} count={Math.min(placingOn.count, pages - placingOn.start + 1)} page={placing.page} plus={placingPlus}
+            jumps={spotsOf(placing.path).filter(isJump)} room={MAX_SPOTS - spotsOf(placing.path).filter(s => !isJump(s)).length}
+            ink={(ctx, p, wo) => { const ref = pageRef(marks!.parts, placingOn.start + p - 1); if (ref) drawMarks(ctx, wo, marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS)); }}
+            onDone={j => keepJumps(placing.path, j)} onCancel={() => setPlacing(null)} />
+        </Suspense>
       )}
       {rs.minis && doc && pages > 1 && !concert && !draw && (
         <PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />

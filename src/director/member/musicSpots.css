@@ -15,6 +15,7 @@
 /* The reader's own side areas (for a key or a screen reader) lie over the page: a spot near an edge would be under them. A tap
    beside a spot turns the page as before, since the stage reads it by its place, and the arrows stay on top. */
 .dir-part-reader-area:has(.spot-on) { position: relative; z-index: 1; }
+.dir-part-reader-stage > [data-side]:focus-visible { z-index: 2; }
 /* Where a jump lands: whole for 1.8 s, then gone over 0.9 s (Newzik's, measured). Its end takes it off (MusicSpots.tsx), so with
    less motion it still ends: it only goes at once. */
 .spot-landed { z-index: 2; pointer-events: none; background: rgba(90, 140, 220, 0.5); animation: spot-fade 2700ms linear both; }
