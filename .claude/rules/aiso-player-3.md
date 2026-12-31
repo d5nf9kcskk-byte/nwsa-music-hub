@@ -7,6 +7,7 @@ paths:
   - "src/shared/libraryAudio.ts"
   - "src/shared/readerLimits.ts"
   - "src/shared/playerLinks.ts"
+  - "src/shared/CalendarSync.tsx"
   - "src/shared/sectionLead.ts"
   - "functions/src/member*.ts"
   - "functions/src/passwordSetup*.ts"
@@ -103,7 +104,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   with no endpoint or no account reports an error rather than waiting. The
   Next rehearsal links to `/event/<id>` through the router ("Details",
   #next-details). The player page offers no calendar download: a blob
-  download does not come back in a Home Screen app on iPhone (WebKit 290847).
+  download does not come back in a Home Screen app on iPhone (WebKit 290847);
+  the calendar syncs instead (#member-calendar, below).
   Pinned in `playerPage.selfcheck.ts`.
 - **No concert-night card** (Grant, 2026-12-19, #next-rehearsal): the stage
   card of 2026-12-11 is gone with the Next call card, and so are
@@ -202,7 +204,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
     and site, absent in the school's functions and the feed script, so the
     school's alerts and NWSA ICS text are unchanged. An updated call's alert
     reads "Today: Updated" and its .ics note "⚠ Updated"; a cancel keeps its
-    note. AISO publishes no feed files (#members-gate). Pinned at the end of
+    note. AISO publishes no feed files (#members-gate); its calendar is
+    #member-calendar, below. Pinned at the end of
     `pushAlerts.selfcheck.ts`, which loads fresh copies with the define on.
   - **A contract lists the calls it covers** (#contract-calls).
     `contractCalls()` in `personnel/concertRoster.ts` is `calledIds()` given
@@ -380,3 +383,38 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   pinned by `csp.selfcheck.mjs`). AISO screen words: player, call, chair,
   Office (the staff side); the Musician view is the Player view.
 
+## The calendar in a person's own calendar app (Dec 31, 2026, #member-calendar)
+
+Grant: "They need to be able to sync it to their own calendar... We don't
+want downloads. We don't want single one-off things that they can add to their
+calendar, because if there's a change, they won't see it."
+
+- **One way out of the Hub: a live calendar by a private link.** The function
+  `memberCalendar` (`functions/src/memberFeed.ts`) serves
+  `/<id>/<token>/calls.ics` (a player's own calls) and `/all.ics` (every
+  event). Never a feed file on the site (#members-gate), never an `.ics`
+  download, never "Add to my calendar" for one event on a personnel build.
+- **The token is the access.** `calendarLinks/<hash of the address>` holds it
+  and no rule matches it: do not add one. Every request asks again for the
+  token, the `directors` entry and the roster row, so a reset link, a removed
+  person and an archived player get nothing at once, and every refusal is the
+  same 404. A failed read is 503, never 404: calendar apps drop a calendar
+  that answers "not found". Never log a link.
+- **A player chooses, staff do not.** A player picks Only my calls or Every
+  AISO event (a player with no contract yet has no calls, and an empty
+  calendar reads as broken); staff always get everything. Calls are
+  `playersCalled()` over the page's own window, so the calendar and the
+  player page agree.
+- **One button, one sheet**: `src/shared/CalendarSync.tsx` (the button) and
+  `member/CalendarSyncSheet.tsx` (loaded on the tap). On the Calendar, an
+  event's page, the player page (never in Player view) and the office's
+  Schedule. A new place uses the same button.
+- What each entry says is `icsDescription` in `src/shared/ics.ts`, shared with
+  the school (`calendars.md`); the program comes from `programOf()` here.
+- The season is kept ten minutes in a warm instance; who is asking and their
+  contracts never are.
+- The privacy page and `aiso-after-concert.mjs` name the link: a change to
+  what it holds changes both.
+
+Pinned in `memberFeed.selfcheck.ts`, `playerPage.selfcheck.ts`,
+`pushAlerts.selfcheck.ts` and `aiso-after-concert.mjs --selfcheck`.

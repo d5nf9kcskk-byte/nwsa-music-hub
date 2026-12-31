@@ -255,6 +255,20 @@ export function concertPieces<T extends Pick<RepertoirePiece, 'id' | 'eventIds'>
     .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
 }
 
+/** What the Next rehearsal rehearses, as words: its own program in rehearsal
+ *  order, else the program of the concert it leads up to (the first live
+ *  concert on or after its day, `from`). A tacet placeholder is not
+ *  repertoire. null: nothing to name. */
+export function rehearsalPieces<P extends Pick<RepertoirePiece, 'id' | 'eventIds' | 'tacet'>>(
+  rehearsal: CalendarEvent, calls: CalendarEvent[], pieces: P[],
+): { list: P[]; from?: CalendarEvent } | null {
+  const own = concertPieces(pieces, rehearsal).filter(p => !p.tacet);
+  if (own.length) return { list: own };
+  const from = calls.find(c => c.type === 'Concert' && c.status !== 'Cancelled' && c.date >= rehearsal.date);
+  const list = from ? concertPieces(pieces, from).filter(p => !p.tacet) : [];
+  return list.length ? { list, from } : null;
+}
+
 /** The concert a player's part request is about (Requests → that concert's
  *  Parts): the next one from `today` whose program holds the piece, by either
  *  side's link (as concertPieces reads it). A request names a piece, not a concert. */

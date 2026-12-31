@@ -741,7 +741,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 9 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|memberLibrary|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 11 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberCalendar(?: POST)?|memberPart|memberLibrary|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -759,7 +759,7 @@ for (const [label, existing] of [
     && /return member;/.test(signedIn),
     'signedInMember answers a player only for a token memberFromToken honours, and null otherwise');
   check(complete.includes("limited = outcome.status === 'limited';") && complete.includes("busy = outcome.status === 'busy';"), 'players: each of the two "your link still works" answers is given for its own reason only');
-  const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberPart')));
+  const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberCalendar')));
   check(/const member = await signedInMember\(idToken\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
   check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
@@ -798,7 +798,7 @@ for (const [label, existing] of [
   }
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
   check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
-    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 6
+    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 7
     && /export const sheetEdited = runWith\(\{ maxInstances: DOORBELL_INSTANCES \}\)\.https\.onRequest\(/.test(index)
     && /const MAX_INSTANCES = 20;/.test(index) && /const DOORBELL_INSTANCES = 50;/.test(index),
     'every HTTPS function defined for a personnel org runs on at most MAX_INSTANCES instances, the sheet doorbell on DOORBELL_INSTANCES');
