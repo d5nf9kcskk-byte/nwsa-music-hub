@@ -1591,7 +1591,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const onInk = useEffectEvent(paintInk);
   useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
-  useEffect(() => () => window.clearTimeout(inkTimer.current), []);
+  // The browser's own Print prints the whole page, so the ink goes over all of it first.
+  useEffect(() => {
+    const all = () => { window.clearTimeout(inkTimer.current); inkStill.current = false; inkNow.current.paint(); }, back = () => inkNow.current.moves();
+    window.addEventListener('beforeprint', all);
+    window.addEventListener('afterprint', back);
+    return () => { window.clearTimeout(inkTimer.current); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
+  }, []);
   // A picture that has just arrived (from this device or Storage) is drawn.
   useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:

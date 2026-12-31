@@ -84,6 +84,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   check(wobble(slur) > 0.08 && wobble(smooth(slur)) < wobble(slur) / 3 && wobble(kept(slur)) < wobble(slur) / 2, 'a slow curve loses its stairs, on screen and as kept');
   const corner = [50, 70].map(grid);
   check(farthest(corner, smooth(el)) < 0.02 && farthest(corner, kept(el)) < 0.2, 'a sharp corner stays where it is');
+  // A corner at any angle, pointing any way: half-pixel steps can make the sample beside the tip turn more than the tip,
+  // and a tip taken for a curve is pulled in. How far a line reaches out at its corner, away from both legs:
+  for (const deg of [90, 118, 145, 165, 180]) for (const tool of ['pen', 'hi'] as const) {
+    let lost = 0;
+    for (let k = 0; k < 90; k++) {
+      const a = k * Math.PI / 45 + 0.013, b = a + deg * Math.PI / 180, bx = Math.cos(a) - Math.cos(b), by = Math.sin(a) - Math.sin(b);
+      const xy = Array.from({ length: 61 }, (_, i) => { const q = (i - 30) * 0.3, w = q < 0 ? a : b; return [grid(100 + Math.cos(w) * q), grid(100 + Math.sin(w) * q)]; }).flat();
+      const out = (l: readonly number[]) => Math.max(...l.map((v, i) => (i % 2 ? -Infinity : ((v - 100) * bx + (l[i + 1] - 100) * by) / Math.hypot(bx, by))));
+      lost = Math.max(lost, out(xy) - out(smooth(xy, tool)));
+    }
+    check(lost < 0.1, `${tool}: a corner that turns ${deg} degrees keeps its tip, whichever way it points (${lost.toFixed(2)}pt lost)`);
+  }
   const tall = (xy: readonly number[]) => { const y = xy.filter((_, i) => i % 2), x = xy.filter((_, i) => !(i % 2)); return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)]; };
   check(tall(kept(three)).every((v, i) => Math.abs(v - tall(three)[i]) < 0.45), 'a small 3 keeps its size');
   // A line that grows changes only near the pen, and by no more than the bound.
@@ -93,6 +105,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   check(same(kept([10, 10, 20, 12]), [10, 10, 20, 12]), 'a quick dash of two points is kept as it is');
   const long = makeStroke('pen', 'k', Array.from({ length: 30000 }, (_, i) => [300 + 200 * Math.sin(i / 7), 400 + 300 * Math.cos(i / 11)]).flat(), 1, undefined, undefined, true);
   check(isStroke(long) && long.pts.length / 6 <= MAX_STROKE_POINTS, 'a long scribble still keeps to the cap of points');
+  const shade = Array.from({ length: 7000 }, (_, i) => [100 + i * 0.02 + 5 * Math.sin(i / 12), 200 + 14 * Math.cos(i / 12)].map(grid)).flat();
+  check(kept(shade).length / 2 <= MAX_STROKE_POINTS && farthest(smooth(shade), kept(shade)) <= 0.3, 'shading past the cap is kept as it was drawn on screen, wobble taken out');
   // Only a hand's pen or highlighter line: a straightened line, white-out and an old caller store what they always did.
   check(same(decodePts(makeStroke('pen', 'k', slur, 1).pts), decodePts(encodePts(thin(slur, 0.12)))), 'a line not drawn by hand is not smoothed');
   check(makeStroke('wo', 'k', slur, 1, undefined, undefined, true).pts === makeStroke('wo', 'k', slur, 1).pts, 'white-out is not smoothed');
