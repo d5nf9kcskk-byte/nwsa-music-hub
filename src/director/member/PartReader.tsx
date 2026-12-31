@@ -26,6 +26,7 @@ import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { pieceKeyOf } from '../../shared/libraryAudio';
 import type { SoundCard } from './ReaderSounds';
+import type { YouTubeDoor } from './ReaderYouTube';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
@@ -504,6 +505,7 @@ const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+declare const __ORG_YOUTUBE__: boolean;
 declare const __ORG_STANDALONE__: boolean;
 /**
  * Marks are written (#reader-addon). Read-only (a lapsed orchestra): every
@@ -574,6 +576,8 @@ const noteFits = (note: HTMLElement | null) => {
 const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
 /** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
 const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
+/** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
+const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -668,7 +672,7 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
  *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
-export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
+export type SetlistRow = { title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 const toSight = (li: HTMLLIElement | null) => {
@@ -1013,6 +1017,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
   const [soundCard, setSoundCard] = useState<SoundCard>('');
   const [soundsUsed, setSoundsUsed] = useState(false);
+  /** YouTube's window, once it is loaded, and where it ends while it is large, from the top of the reader. */
+  const [tube, setTube] = useState<YouTubeDoor | null>(null);
+  const tubeRoom = useRef(0);
+  const tubeEnds = () => (tubeRoom.current ? (panel.current?.getBoundingClientRect().top ?? 0) + tubeRoom.current : -Infinity);
   /** The player is recording now (#reader-takes): nothing opens over its Stop, and no other part opens, which would end it. */
   const [recording, setRecording] = useState(false);
   const [soundBar, setSoundBar] = useState<HTMLElement | null>(null);
@@ -1021,6 +1029,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
   const [sync, setSync] = useState<TurnSync>(null);
   const [metroOn, setMetroOn] = useState(false);
+  /** The pitch pipe is sounding, its card shut or not. */
+  const [toneOn, setToneOn] = useState(false);
+  const tunerPill = useRef<HTMLButtonElement>(null);
   /** The metronome's readout in the pill (the kept tempo) and the press the practice chunk is asked to act on. */
   const [bpm, setBpm] = useState(() => { try { return clampBpm((JSON.parse(localStorage.getItem('hub.partReader.metro') ?? 'null') as { bpm?: unknown } | null)?.bpm); } catch { return clampBpm(undefined); } });
   const [cue, setCue] = useState<Cue | null>(null);
@@ -1219,6 +1230,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (barsStay) { top = Math.max(0, free.top - at.top); bottom = Math.max(0, at.bottom - free.bottom); }
       else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note') ?? []) top += n.offsetHeight;
     }
+    // YouTube's window, large, lies over the top of it for as long as it is there.
+    if (at) top = Math.max(top, tubeEnds() - at.top);
     // The whole page never scrolls, so a scrollbar left from the size before takes nothing off it; a page fitted to the width does.
     const all = a?.offsetHeight ?? 0;
     return { w: (fitsWidth(drawBox(), wide) ? a?.clientWidth : a?.offsetWidth) ?? 0, h: Math.max(1, all - top - bottom), all, top, bottom };
@@ -1367,7 +1380,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // under a recording's timeline, where the foot has grown up over the page (#reader-sound-room).
     const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
     const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
-    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) : 0;
+    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) - Math.max(0, tubeEnds() - box.top) : 0;
     if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.max(40, Math.round(seen * 0.85)));
     else turn(by);
   };
@@ -3279,6 +3292,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
   const pc = piecesOn ? fromPiece : -1;
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
+  /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
+  const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const bookmarkHere = () => {
     if (!here) return;
@@ -3468,7 +3483,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */
   const tools = (
     <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-      <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
+      <button ref={tunerPill} type="button" className="dir-part-reader-icon" data-sounding={toneOn || undefined} onClick={e => { aimAt(e); openTool('tuner'); }} aria-label={toneOn ? 'Tuner, a pitch is sounding' : 'Tuner'} title="Tuner"><TuningFork /></button>
       <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
       <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
     </span>
@@ -3546,6 +3561,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (g?.kind === 'ink' && g.touch && !e.isPrimary && e.timeStamp - g.t0 < TAP_MS && (e.target as Element).closest('.dir-part-reader-arrow, .dir-part-reader > :not(.dir-part-reader-duo)')) letGo(g, e.timeStamp);
         if (e.pointerType === 'touch') { if (e.isPrimary) { touches.current.clear(); palms.current.clear(); } touches.current.add(e.pointerId); }
         if (onBar(e)) e.stopPropagation();
+        // The metronome's and the tuner's cards shut at a tap outside them (#reader-practice). On the page that tap does
+        // nothing else: no turn, no mark, no bars. The pills over the page keep their own doing.
+        const at = e.target as Element;
+        if ((toolBox === 'metro' || toolBox === 'tuner') && !at.closest('.dir-part-reader-changes-at[data-tool], .dir-part-reader-footright')) {
+          setToolBox(null);
+          panel.current?.focus({ preventScroll: true });
+          if (at.closest('.dir-part-reader-duo, .dir-part-reader-scrub')) { hushed.current = true; paneHushed.current = !at.closest('.dir-part-reader-stage'); e.stopPropagation(); }
+        }
       }}
       onPointerCancelCapture={noteLift}
       onPointerUpCapture={e => { noteLift(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
@@ -3827,7 +3850,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
       {toolsUsed && (!concert || sync) && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} cue={cue} erased={erased} onBring={bringBack} concert={concert}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} onTone={setToneOn} recording={recording} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
             takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
@@ -3842,8 +3865,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {soundsUsed && marks && (
         <Suspense fallback={null}>
           <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={marks.ownerId}
-            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES}
+            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES} video={tube ?? undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
+        </Suspense>
+      )}
+      {ReaderYouTube && soundsUsed && marks && (
+        <Suspense fallback={null}>
+          <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
+            onNarrow={() => { if (!soundCard) return; setSoundCard(''); if (!document.activeElement?.closest('.dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); }}
+            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: tubePiece?.title ?? title, composer: tubePiece?.composer ?? '' }} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
@@ -3946,6 +3976,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The gap between the bars: the page lies under them, across the whole reader, and this says what they leave of it (#reader-still). */}
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
       {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}
+      {/* A tone sounds and the tuner's button is away with the bars, or for marking: one is left low on the screen (#reader-practice).
+          It brings the bars back, so the card stands over its pill. */}
+      {toneOn && !concert && (barsOff || draw) && toolBox !== 'tuner' && <button type="button" className="dir-part-reader-drone" aria-label="A pitch is sounding. Open the tuner" title="A pitch is sounding"
+        onClick={e => { setBarsOff(false); aimAt(e); if (tunerPill.current) aims.current['--rd-tool-aim'] = tunerPill.current; openTool('tuner'); }}><TuningFork /></button>}
       {/* The bars away, a turn shows its number for a moment (readerMotion.css): a new one each turn, seen only then. */}
       <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}

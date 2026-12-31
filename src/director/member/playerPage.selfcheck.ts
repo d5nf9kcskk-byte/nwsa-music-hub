@@ -1448,7 +1448,7 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
 check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
-  && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1, piece: entry\.pieceTitle \}\)/.test(app)
+  && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1, composer: entry\.composer, piece: entry\.pieceTitle \}\)/.test(app) && /inBook\.push\(\{ composer: pieces\.find\(p => p\.id === entry\.pieceId\)\?\.composer, path/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
@@ -1542,7 +1542,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     check((reader.match(/\{tools\}/g) ?? []).length === 1 && (reader.match(/\{pill\}/g) ?? []).length === 1
       && ['top">{pill}', 'bottom">{scorePath && pill}{tools}'].every(k => reader.includes(`{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="${k}</div>}`))
       && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; \}/.test(css)
-      && right.indexOf('aria-label="Tuner"') > 0 && /aria-label="Tuner" title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf('aria-label="Tuner"') && right.indexOf('role="switch"') > right.indexOf('beats a minute')
+      && right.indexOf(": 'Tuner'}") > 0 && /: 'Tuner'\} title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf(": 'Tuner'}") && right.indexOf('role="switch"') > right.indexOf('beats a minute')
       && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
       && /<Metronome shown=\{tool === 'metro'\} onRunning=\{onRunning\} onBpm=\{onBpm\} cue=\{cue\} \/>/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'))
       && !/^import ReaderTools|import ReaderTools from/m.test(reader) && /const ReaderTools = lazy\(/.test(reader),

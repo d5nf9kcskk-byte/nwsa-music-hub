@@ -135,7 +135,8 @@ export function PageScrubber({ doc, pages, page, hidden, lastOn, marked, starts,
         // has no pages to measure: the lift goes nowhere.
         onPointerDown={e => { e.stopPropagation(); sliding.current = true; slide(e); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ } }}
         onPointerMove={e => { if (sliding.current) { e.stopPropagation(); slide(e); } }}
-        onPointerUp={e => { e.stopPropagation(); sliding.current = false; setAt(null); if (hidden) return; const go = pageAt(e.clientX); if (go !== page) onGo(go); }}
+        // Only a touch that began here goes anywhere: one that shut a card (PartReader) did not.
+        onPointerUp={e => { e.stopPropagation(); const held = sliding.current; sliding.current = false; setAt(null); if (hidden || !held) return; const go = pageAt(e.clientX); if (go !== page) onGo(go); }}
         onPointerCancel={() => { sliding.current = false; setAt(null); }} onKeyDown={move}>
         {Array.from({ length: n }, (_, i) => from + i).map(p => (
           <button key={p} type="button" data-n={p} tabIndex={p === page ? 0 : -1} aria-current={p >= page && p <= lastOn ? 'page' : undefined}

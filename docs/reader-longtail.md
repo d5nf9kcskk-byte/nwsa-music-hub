@@ -33,7 +33,7 @@ A card that grows from its button and closes back into it. 5 to 360 beats a
 minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
 with the first one marked and accented, up to four clicks inside a beat,
 volume, and seven sounds made in code. A switch starts and stops it, and it
-keeps going with the card shut. Clicks are scheduled on the Web Audio clock, a
+keeps going with the card shut (a tap outside shuts it). Clicks are scheduled on the Web Audio clock, a
 little ahead, so they do not drift when the page is busy. Under 30 a minute
 the tempo cannot be tapped (taps further apart than that start over): type it.
 
@@ -64,7 +64,13 @@ A card with two tabs and a settings page.
   It names notes down to -54 dB, since its microphone runs with gain control
   off. A microphone that sends nothing but zeros is said in words.
 - **Pitch Pipe**: a wheel of notes, an octave down or up (2 to 6), play and
-  stop. The tone stops when the card closes or the Tuner tab opens.
+  stop. The tone goes on with the card shut, so the player reads over a drone,
+  and is stopped by its own button. It also stops when the reader closes, in
+  concert mode, when the Hub goes to the background, when the Tuner tab opens
+  and when a take begins. While it sounds, its button and the tuner's button over the page wear
+  a green glowing ring; with the bars away, or while marking, a ringed tuning
+  fork stays low on the screen, and a tap opens the tuner on the pipe. A tap
+  outside the card shuts it, and on the page does nothing else.
 - **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
   440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
   transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
@@ -349,8 +355,8 @@ deploy; only then publish a site that can upload. Proof:
 ## YouTube in the reader (#reader-youtube, AISO only)
 
 A player finds a video of the piece and plays it in a small window beside the
-music. Built and shown on `youtube-test.html`; the reader has no button for it
-yet. Rules: `.claude/rules/aiso-reader-youtube.md`.
+music. It opens from "Find on YouTube" in the piece's recordings. Rules:
+`.claude/rules/aiso-reader-youtube.md`.
 
 - **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
   wide, in a corner, with a strip above it that holds the grip, Larger and
