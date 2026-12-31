@@ -292,7 +292,7 @@ export const PHONES_LINE = 'The Hub needs an iPhone with iOS 16.4 or newer, or a
  * could not follow the menu-by-menu version this replaced (2026-12-18).
  */
 export const installLine = (hubAt: string): string[] => [
-  `To use the Hub on your phone, you do not need to install anything. Open ${hubAt} in your phone's web browser (Safari on an iPhone, Chrome on Android), sign in, and save it as a bookmark. When the office writes to you, you also get an email with a link to the Hub.`,
+  `To use the Hub on your phone, you do not need to install anything. Open ${hubAt} in your phone's web browser (Safari on an iPhone, Chrome on Android), sign in, and save it as a bookmark. News and messages from the office are in the Hub, and most of them are not sent by email, so please open it often.`,
   'Once you are signed in on your phone, the Hub shows you step by step how to save the bookmark, and how to put a Hub icon on your Home Screen if you want one. An iPhone needs that icon to buzz you when a call changes on the day.',
 ];
 

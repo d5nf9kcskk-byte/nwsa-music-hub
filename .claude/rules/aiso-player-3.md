@@ -306,7 +306,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
     could not find "the square to tap"). The player's phone steps
     (`member/InstallCoach.tsx`) and the invitation (`installLine()` in
     `functions/src/passwordSetup.ts`) say no install is needed and lead with a
-    bookmark and the link in the office's emails; the Home Screen icon comes
+    bookmark, and that most news is in the Hub and not in email (#email-opt-in); the Home Screen icon comes
     after, as optional, and says truthfully what it adds (on an iPhone, alerts
     that buzz). An iPhone menu is named by its look and place: three lines at
     the left end of the address box, three dots at its right end, or the

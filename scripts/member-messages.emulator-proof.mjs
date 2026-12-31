@@ -46,8 +46,9 @@ await db.doc('directors/boss@x.test').set({ roles: ['director'], name: 'Camille 
 await db.doc('directors/asst@x.test').set({ roles: ['assistant'], name: 'Asst' });
 await db.doc('directors/ana@x.test').set({ roles: ['member'], personnelId: 'ana', passwordSet: true });
 
-async function send(id, fields) {
-  await db.doc(`memberMailQueue/${id}`).set({ byEmail: 'boss@x.test', subject: 'Dress, {name}', body: 'Hello {name}.', audience: 'all', queuedAt: 1, ...fields });
+// Ticked by default here, since most of these are about the mail; `email: undefined` is an old app copy.
+async function send(id, { email = true, ...fields }, old = false) {
+  await db.doc(`memberMailQueue/${id}`).set({ byEmail: 'boss@x.test', subject: 'Dress, {name}', body: 'Hello {name}.', audience: 'all', queuedAt: 1, ...(old ? {} : { email }), ...fields });
   const snap = await db.doc(`memberMailQueue/${id}`).get();
   await memberMailSend.run(snap, { params: { queueId: id } });
   return (await db.doc(`memberMailQueue/${id}`).get()).data();
@@ -59,8 +60,11 @@ say(q1.status === 'queued' && q1.counts.send === 2 && q1.counts.noAddress === 1,
 say(JSON.stringify(await mailIds()) === JSON.stringify(['q1_ana', 'q1_ben']), 'one mail doc per person, id = queue id + player id', (await mailIds()).join());
 const mail = (await db.doc('mail/q1_ana').get()).data();
 say(mail.to.length === 1 && mail.to[0] === 'ana@x.test', 'each mail has exactly one recipient (nobody sees anyone else)');
-say(mail.replyTo === 'boss@x.test', 'reply-to is the sender');
-say(mail.message.subject === 'Dress, Ana' && mail.message.text.startsWith('Hello Ana.') && mail.message.text.includes('\nFrom Camille Boss\n') && !/[—–]/.test(mail.message.text), 'the greeting is merged and the sender is named, "From", no dash');
+say(!/Dress|Hello/.test(JSON.stringify(mail.message)) && /sent you a message/.test(mail.message.text) && mail.message.text.includes('https://'), 'the ticked email is a ping: a link, no subject and no text of the message');
+const line = async (p, q) => (await db.doc(`threads/${p}/messages/${q}`).get()).data();
+const l1 = await line('ana', 'q1');
+say(l1?.from === 'staff' && l1.text.startsWith('Dress, Ana\n\nHello Ana.') && l1.byName === 'Camille Boss' && !!(await line('cam', 'q1')) && !!(await line('fay', 'q1')) && !(await line('dee', 'q1')) && q1.counts.hub === 4,
+  'the message itself is in every chosen player\'s thread, with or without an address, and nobody else\'s');
 say(mail.expireAt?.toDate?.() > new Date(Date.now() + 29 * 86400000), 'the mail doc carries expireAt, 30 days out');
 const rows = await toRows('q1');
 say(rows.ana.state === 'queued' && rows.ben.state === 'queued' && rows.cam.state === 'no-address' && !rows.dee && !rows.eli, 'per-player rows: queued, queued, no-address; the sub and the inactive player are not on it');
@@ -70,6 +74,15 @@ say(rows.fay?.state === 'shared' && rows.fay.with === 'Ana Ruiz' && !(await mail
 // ── A retry cannot send twice ──
 await memberMailSend.run(await db.doc('memberMailQueue/q1').get(), { params: { queueId: 'q1' } });
 say((await mailIds()).length === 2, 'running the same request again makes no second mail');
+
+// ── Everyone or nobody ──
+// One player's line cannot be written: nobody else gets one, nobody is emailed,
+// and the request keeps no status, which Sent reads as not sent.
+await db.doc('threads/cam/messages/half').set({ from: 'staff', text: 'in the way', at: 1 });
+const half = await send('half', {});
+say(half.status === undefined && !half.counts && !(await line('ana', 'half')) && !(await mailIds()).some(i => i.startsWith('half_')) && Object.keys(await toRows('half')).length === 0,
+  'a message that cannot reach every player reaches none, emails nobody, and never reads as delivered');
+await db.doc('threads/cam/messages/half').delete();
 
 // ── The extension's verdict reaches the Sent row ──
 const stamp = async (id, delivery) => {
@@ -138,7 +151,7 @@ say(q7.status === 'refused' && !(await mailIds()).some(i => i.startsWith('q7_'))
 const day = new Date().toISOString().slice(0, 10);
 await db.doc(`memberMailCaps/${day}`).set({ count: 299 });
 const q8 = await send('q8', {});
-say(q8.status === 'refused' && /daily limit/.test(q8.reason) && !(await mailIds()).some(i => i.startsWith('q8_')), 'past the daily cap NOTHING is sent (not half a roster)', q8.reason);
+say(q8.status === 'queued' && q8.counts.send === 0 && /daily limit/.test(q8.reason) && !(await mailIds()).some(i => i.startsWith('q8_')) && !!(await line('ben', 'q8')), 'past the daily cap NOBODY is emailed (not half a roster), and the message is still on the Hub', q8.reason);
 say(/resets (today|tomorrow) at \d{1,2}:00 [AP]M E[SD]T/.test(q8.reason) && !/Try tomorrow/.test(q8.reason), 'and the refusal says when the count resets, in Atlanta time', q8.reason);
 await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
 
@@ -157,7 +170,7 @@ await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 await send('s2', { sendAt: Date.now() - 60_000 });
 say(await sendDue(db, Date.now()) === 1, 'a message due on a full day is taken up');
 const s2 = (await db.doc('memberMailQueue/s2').get()).data();
-say(s2.status === 'refused' && /daily limit/.test(s2.reason) && await none('s2_')(), 'and sends NOTHING, with the reason on Sent: the count is the day it goes out on', s2.reason);
+say(s2.status === 'queued' && /Nobody was emailed.*daily limit/.test(s2.reason) && s2.counts.hub === 4 && !!(await line('ana', 's2')) && await none('s2_')(), 'it lands on the Hub and emails nobody, with the reason on Sent: the count is the day it goes out on', s2.reason);
 await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
 await send('s3', { sendAt: Date.now() + 60_000 });
 await db.doc('memberMailQueue/s3').delete();
@@ -168,9 +181,10 @@ say(await sendDue(db, Date.now()) === 0 && await none('s4_')() && (await db.doc(
 
 // ── Office threads ──
 const msg = async (pid, id, data) => {
-  await db.doc(`threads/${pid}/messages/${id}`).set({ at: Date.now(), ...data });
+  await db.doc(`threads/${pid}/messages/${id}`).set({ at: Date.now(), email: true, ...data });
   await officeMessageSent.run(await db.doc(`threads/${pid}/messages/${id}`).get(), { params: { personnelId: pid, messageId: id } });
 };
+const fire = (pid, id) => db.doc(`threads/${pid}/messages/${id}`).get().then(d => officeMessageSent.run(d, { params: { personnelId: pid, messageId: id } }));
 await msg('ana', 'm1', { from: 'member', text: 'Can I get the harp part?' });
 let t = (await db.doc('threads/ana').get()).data();
 say(t.lastFrom === 'member' && t.name === 'Ana Ruiz' && t.lastText.startsWith('Can I'), 'a player\'s message makes the thread summary (inbox row)');
@@ -185,13 +199,13 @@ await msg('ana', 'm2', { from: 'staff', text: 'Yes, pay is $120.', byEmail: 'bos
 const nudge = (await db.doc('mail/nudge_ana_m2').get()).data();
 say(nudge && nudge.to[0] === 'ana@x.test' && !/120|pay/.test(nudge.message.text), 'an office message to a signed-in player sends a nudge with NO message text');
 t = (await db.doc('threads/ana').get()).data();
-say(t.lastFrom === 'staff' && typeof t.nudgedAt === 'number', 'and the thread remembers it');
+say(t.lastFrom === 'staff' && t.nudgedAt === undefined, 'and it is the thread\'s last message');
 await msg('ana', 'm3', { from: 'staff', text: 'One more thing.', byEmail: 'boss@x.test', byName: 'Camille' });
-say(!(await mailIds()).includes('nudge_ana_m3'), 'a second message within two hours sends no second nudge');
+say((await mailIds()).includes('nudge_ana_m3'), 'a second ticked message sends its own: a tick is never held back');
 await msg('ana', 'm4', { from: 'member', text: 'Also the cello part?' });
 say(!(await mailIds()).includes('office_ana_m4'), 'a second message from the player within two hours sends the office no second email');
 const req = async (id, data) => {
-  await db.doc(`memberRequests/${id}`).set({ at: Date.now(), ...data });
+  await db.doc(`memberRequests/${id}`).set({ at: Date.now(), email: true, ...data });
   await memberRequestFiled.run(await db.doc(`memberRequests/${id}`).get(), { params: { requestId: id } });
 };
 await req('r0', { personnelId: 'ana', kind: 'part', text: 'The harp part' });
@@ -218,6 +232,53 @@ say(!(await mailIds()).includes('nudge_gus_m1') && (await db.doc('threads/gus').
 await msg('gus', 'm2', { from: 'staff', text: 'Hello', byEmail: 'boss@x.test', byName: 'Camille' });
 const gn = (await db.doc('mail/nudge_gus_m2').get()).data();
 say(gn && gn.message.text.startsWith('Hi Gus,') && /does not reach the conversation/.test(gn.message.text), 'an ordinary message nudges, greets past the title, and says a reply to it reaches nobody', gn?.message.text.slice(0, 40));
+
+// ── Nobody is emailed without a tick (#email-opt-in) ──
+{
+  const before = (await mailIds()).join(), used = async () => (await db.doc(`memberMailCaps/${day}`).get()).get('count');
+  const count = await used();
+  const u1 = await send('u1', { email: false });
+  say(u1.status === 'queued' && u1.counts.hub === 5 && u1.counts.send === 0 && (await toRows('u1')).ana.state === 'hub' && !!(await line('gus', 'u1')), 'an unticked message to everyone lands on every player\'s page', JSON.stringify(u1.counts));
+  for (const [id, o] of [['u2', {}], ['ann_x_1', { sendAt: 1 }]]) {
+    await db.doc(`memberMailQueue/${id}`).set({ byEmail: 'boss@x.test', subject: 'S', body: 'B', audience: 'all', queuedAt: 1 });
+    if (o.sendAt) { await db.doc(`memberMailQueue/${id}`).update({ sendAt: Date.now() - 1000 }); await sendDue(db, Date.now()); }
+    else await memberMailSend.run(await db.doc(`memberMailQueue/${id}`).get(), { params: { queueId: id } });
+    const d = (await db.doc(`memberMailQueue/${id}`).get()).data();
+    say(d.status === 'refused' && /old copy of the Hub/.test(d.reason) && !(await line('ana', id)), `an old app copy's request (${id}) is refused, in words that say to refresh`);
+  }
+  await db.doc('memberMailQueue/u3').set({ byEmail: 'boss@x.test', subject: 'S', body: 'B', audience: 'all', queuedAt: 1, sendAt: Date.now() - 1000 });
+  await sendDue(db, Date.now());
+  say((await db.doc('memberMailQueue/u3').get()).data().status === 'queued' && !!(await line('ana', 'u3')), 'a message scheduled before the box existed goes on the Hub at its time');
+  const u4 = await send('u4', { email: false, postId: 'post1' });
+  say(u4.status === 'refused' && !(await line('ana', 'u4')), "an announcement's email with no tick is refused, and is no message", u4.reason);
+  for (const v of [undefined, false, 'true', 1]) {
+    await db.doc('threads/gus/messages/n1').delete(); await db.doc('threads/gus/messages/n2').delete(); await db.doc('memberRequests/n3').delete();
+    const o = v === undefined ? {} : { email: v };
+    await db.doc('threads/gus/messages/n1').set({ from: 'staff', text: 'x', at: Date.now(), byEmail: 'boss@x.test', byName: 'C', ...o }); await fire('gus', 'n1');
+    await db.doc('threads/gus/messages/n2').set({ from: 'member', text: 'x', at: Date.now(), ...o }); await fire('gus', 'n2');
+    await db.doc('memberRequests/n3').set({ personnelId: 'gus', kind: 'part', ...o }); await memberRequestFiled.run(await db.doc('memberRequests/n3').get(), { params: { requestId: 'n3' } });
+  }
+  say((await mailIds()).join() === before && (await used()) === count, 'none of these, nor a message or a request with email missing, false, "true" or 1, wrote one email or took a place on the count');
+
+  // A message to many never hides the player's unread message from the office.
+  const g = async () => (await db.doc('threads/gus').get()).data();
+  await fire('gus', 'n2'); await fire('gus', 'u1');
+  const g1 = await g();
+  say(g1.lastFrom === 'member' && g1.broadcastAt >= g1.lastAt, 'a message to many leaves the player\'s own message as the thread\'s last');
+  await fire('fay', 'u1');
+  const f1 = (await db.doc('threads/fay').get()).data();
+  say(f1.lastAt === f1.broadcastAt && f1.lastFrom === 'staff' && f1.name === 'Fay Ruiz', 'a thread with nothing else in it says so (lastAt is broadcastAt)');
+
+  // An announcement's ticked email: the post's words by mail, and no thread line.
+  const a1 = await send('ann1', { postId: 'post1' });
+  const am = (await db.doc('mail/ann1_ana').get()).data();
+  say(a1.status === 'queued' && a1.counts.hub === undefined && am.message.subject === 'Dress, Ana' && am.message.text.startsWith('Hello Ana.') && am.message.text.includes('\nFrom Camille Boss\n') && am.replyTo === 'boss@x.test' && !(await line('ana', 'ann1')),
+    "an announcement's ticked email carries the post and its sender, and is no message on the Hub");
+  await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP });
+  const a2 = await send('ann2', { postId: 'post2' });
+  say(a2.status === 'refused' && /daily limit/.test(a2.reason) && !(await mailIds()).some(i => i.startsWith('ann2_')), 'and over the daily cap it is refused whole', a2.reason);
+  await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
+}
 
 // ── The contract email (#contract-mail) ──
 const contractWrite = async (id, patch, { create = false } = {}) => {
@@ -276,7 +337,7 @@ await contractWrite('k12', { status: 'Void', updatedAt: 10 });
 say((await cmIds()).length === 4, 'voiding a draft nobody was sent is no notice');
 await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 const q9 = await send('q9', { audience: 'person', personnelId: 'ana' });
-say(q9.status === 'refused' && /daily limit/.test(q9.reason), 'once broadcasts have used their share of the day, a broadcast is refused', q9.reason);
+say(/Nobody was emailed/.test(q9.reason) && !(await mailIds()).includes('q9_ana'), 'once broadcasts have used their share of the day, a message emails nobody', q9.reason);
 await msg('dee', 'm1', { from: 'member', text: 'Running late' });
 say((await mailIds()).includes('office_dee_m1') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.broadcast + 1,
   'and an office alert still goes, from the slice kept for it');
