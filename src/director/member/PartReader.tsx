@@ -932,6 +932,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const ownRefs = (ref: PageRef): (PageRef & { own: string })[] => liveOwn(ownOn(ref.path)).filter(l => !l.hidden).map(l => ({ ...ref, path: ownPath(ref.path, l.id), own: l.id }));
   /** The part an own layer's marks space belongs to. */
   const homeOf = (space: string) => marks?.parts.find(p => p.path === space || space.startsWith(`${p.path}#m`));
+  /** The deleted layer a marks space belongs to, if it does. */
+  const goneOn = (space: string) => { const home = homeOf(space); return home && ownOn(home.path).find(l => l.gone && ownPath(home.path, l.id) === space); };
   /** The list of own layers on a part, as stored. It counts once every layer in it has its key, so the pen is never on one with nowhere to write. */
   const takeOwn = async (path: string, raw: unknown) => {
     ownRaw.current.set(path, raw);
@@ -1768,15 +1770,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Gone from under the pen: it goes to a layer that shows. Said only while they are writing on their own (deleting it here
     // moves the pen first, and a shared layer's draft keeps its Undo).
     if (onPart && lost) {
-      setOwnAt(m => { const n = new Map(m); n.delete(onPart); return n; });
+      setOwnAt(m => new Map(m).set(onPart, ownIdOn(onPart)));
       if (target === 'mine') freshUndo();
       if (draw && target === 'mine') setInkNote(`“${lost.name}” was deleted on another device. You are writing on “${ownOn(onPart).find(l => l.id === ownIdOn(onPart))!.name}” now.`);
     }
-    onMarks();
   });
   // One of the player's own layers made, shown, hidden, moved or taken up, here or on another device.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the open list of erased marks is that layer's
+  useEffect(() => { onMarks(); }, [owns, ownAt]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- once, when another device deletes the layer the pen is on
-  useEffect(() => { onOwns(); }, [owns, ownAt]);
+  useEffect(() => { onOwns(); }, [owns, ownAt, onPart]);
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
   const onLayers = useEffectEvent((path: string) => {
     if (!concert) painted.current = newest.current;
@@ -1841,11 +1844,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
       });
       offs.push(listen(false));
-      offs.push(watchPrefs(marks.ownerId, key, d => {
+      offs.push(watchPrefs(marks.ownerId, key, (d, known) => {
         changed.current++;
         setPrefs(m => new Map(m).set(path, readPrefs(d)));
         // The standalone reader has no layers yet: its export reads one marks space a piece.
-        if (!__ORG_STANDALONE__) void takeOwn(path, (d as { prefs?: { own?: unknown } } | undefined)?.prefs?.own);
+        if (!__ORG_STANDALONE__ && known) void takeOwn(path, (d as { prefs?: { own?: unknown } } | undefined)?.prefs?.own);
       }));
       if (!draft) return;
       keys.current.set(draft, draftKey);
@@ -1973,6 +1976,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
 
   const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
     const key = keys.current.get(ref.path), home = homeOf(ref.path), hid = hidden.get(ref.path);
+    const dead = goneOn(ref.path);
+    if (dead) setInkNote(`“${dead.name}” was deleted on another device. What you just wrote is on it: Edit can put it back.`);
     // Nothing is ever written unseen: a hidden layer shows again.
     if (home && !listed.current.has(home.path)) early.current.add(home.path);
     if (home && hid) { saveOwn(home.path, hideOwn(hid.id, false)); setInkNote(`“${hid.name}” is showing again.`); }
@@ -1988,9 +1993,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {
     // Nothing on a layer deleted since: it would change unseen, and Put back would bring it back changed.
-    const gone = (path: string) => { const home = homeOf(path); return !!home && ownOn(home.path).some(l => l.gone && ownPath(home.path, l.id) === path); };
-    let back = from.pop();
-    while (back?.some(w => gone(w.path))) back = from.pop();
+    const next = () => from.pop()?.filter(w => !goneOn(w.path));
+    let back = next();
+    while (back && !back.length) back = next();
     if (back) {
       for (const w of back) send(w, w.spill, w.patch);
       to.push(turnedRound(back));
@@ -2081,7 +2086,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time:
     // on the layer of their own the Pencil was writing on.
     aim('mine');
-    if (!draw && onPart) { const id = ownIdOn(onPart); setOwnAt(m => new Map(m).set(onPart, id)); }
+    // On every part of a book, so that no layer shown or hidden later moves the pen; a part whose list has yet to come waits for it.
+    if (!draw) setOwnAt(new Map(paths.filter(p => listed.current.has(p)).map(p => [p, ownIdOn(p)])));
     if (draw) letSettle(); else tipDone();
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
@@ -4578,7 +4584,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <LayersCard open={sheet === 'layers'} own={ownHere} at={pen === 'mine' ? ownId : pen} owner="You" shared={sharedRows}
             mayAdd={WRITES && onPart && !__ORG_STANDALONE__ ? {
               onOwn: patch => {
-                if (pen === 'mine' && patch[ownId]?.h) setOwnAt(m => new Map(m).set(onPart, ownId)); // the pen stays where they had it
+                // The pen stays where they had it. Off their own layers it comes back to one that shows.
+                if (pen === 'mine') setOwnAt(m => new Map(m).set(onPart, ownId));
+                else if (patch[ownAt.get(onPart) ?? '']?.h) setOwnAt(m => { const n = new Map(m); n.delete(onPart); return n; });
                 saveOwn(onPart, patch);
                 if (pen === 'mine' && patch[ownId]) setInkNote(patch[ownId].h ? `“${penName}” is hidden. Write on it and it shows again.` : '');
               },

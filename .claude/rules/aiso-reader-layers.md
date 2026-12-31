@@ -33,6 +33,8 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
 - **The pen's space comes from `penRef`** and is held by the stroke from the moment it goes down. Never write to `ref.path`
   of a page straight. `pen === 'mine'` means any of the player's own layers; `ownIdOn` says which.
 - **`takeOwn` sets a list only when every layer in it has its key**, or the pen could be on a layer with nowhere to write.
+- **A listener on an own layer stops only when the music closes** (`ownOffs`). Compare a page with the part's path through `homeOf`,
+  never with `on.ref.path`, which is the layer's.
 - **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print, the
   browser's own Print included (`onSheet`: painted again in full colour as the print begins, one row of pixels taller, for Chrome prints a hole where a canvas is cleared at its own size). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.

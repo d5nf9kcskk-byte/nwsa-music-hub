@@ -378,11 +378,12 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
 - **In the reader** (`PartReader.tsx`). `owns` is each part's list, `ownAt` the layer the pen was last on, by part, for as
   long as the music is open. A page's reference is turned into the layer's own (`penRef`) as the pen goes down, and Undo, Redo,
   Erased, Clear, Select, stamps and text all follow it. Undo starts afresh when the pen changes layer. Each layer in use
-  is listened to, hidden ones too; one more layer is one more listener, never a canvas. The list counts only once every layer in it has its key.
+  is listened to, hidden ones too, until the music closes: a change to the list stops no listener, for with no signal a new one is empty. One more layer is one more listener, never a canvas. The list counts only once every layer in it has its key.
 - **Hidden.** Nothing on a hidden layer is drawn, rubbed out, picked or cleared. A line written on it shows it again, all
-  of it, and the reader says so. With the tools shut the Pencil goes to a layer that shows, if there is one.
+  of it, and the reader says so. The pen goes to a layer that shows, if there is one, unless the player hid the one it is on with the tools open.
+  A line written before the list has come goes on the first layer, which then shows if the list says hidden. Undo skips a deleted layer.
 - **Marking opens** on the layer the player was last on, or one that shows if that one is hidden, never on a shared one. In a concert book each part has its own.
-- **Deleted on another device** while the pen is on it: the pen goes to the first layer and the reader says so. What was
+- **Deleted on another device** while the pen is on it: the pen goes to a layer that shows and the reader says so. While they write on a shared layer, nothing is said and that draft keeps its Undo. What was
   written meanwhile is on the deleted layer and comes back with it.
 - **Outside marking** the switches are in More, Settings, Display, once there is more than one layer.
 - **Marks from an older copy of a part**: Keep and Clear this page act on every layer that shows. A hidden one asks when it shows.

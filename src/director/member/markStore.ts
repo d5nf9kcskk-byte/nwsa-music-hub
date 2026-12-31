@@ -180,11 +180,11 @@ export function sendLayers(key: string, pages: readonly (readonly [string, Recor
   return Promise.all(commits).then(() => {});
 }
 
-/** Watch a player's settings doc for one part (read it through readPrefs). */
-export function watchPrefs(ownerId: string, key: string, onChange: (data: unknown) => void): () => void {
+/** Watch a player's settings doc for one part (read it through readPrefs). `known`: false when there is none on this device and no signal to ask the Hub. */
+export function watchPrefs(ownerId: string, key: string, onChange: (data: unknown, known: boolean) => void): () => void {
   const path = `markings/${ownerId}/parts`;
-  if (db) return onSnapshot(doc(db, path, key), snap => onChange(snap.data()), () => {});
-  return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key])) : () => {};
+  if (db) return onSnapshot(doc(db, path, key), snap => onChange(snap.data(), snap.exists() || !snap.metadata.fromCache), () => {});
+  return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */

@@ -148,7 +148,7 @@ const layers = async (w, h, shot) => {
   await g.tap('Done marking'); await sleep(300); await g.ev(`localStorage.setItem('hub.fixture.late', '4000')`);
   check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.draw`), `${name}: marking is done`);
   await g.pen(g.on(0.5, 0.85), g.on(0.8, 0.85)); const lifted = (await g.ev(INKS)).own; await sleep(120); const between = (await g.ev(INKS)).own; await sleep(4200); const settled = (await g.ev(INKS)).own;
-  check(between > n.own + 100 && Math.abs(between - settled) < 60, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
+  check(between > n.own + 100 && settled > between - 60 /* more once it is still: it is drawn sharper (#reader-ink-sharp) */, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
   await g.ev(`localStorage.removeItem('hub.fixture.late')`);
 
   // Out of marking by Escape: no gray is left behind.
@@ -178,7 +178,7 @@ const own = async (w, h, shot) => {
   check((await rows()).startsWith('Bowings* | My marks') && (await bar()).startsWith('Bowings'), `${name}: a new layer goes on top and takes the pen (${await rows()})`);
   let n = await g.ev(INKS); check(!n.own && n.gray > 20, `${name}: their first marks go gray (${JSON.stringify(n)})`);
   await shut(); await g.finger(g.on(0.2, 0.5), g.on(0.6, 0.5)); const wrote = await g.ev(INKS); await sleep(1700); n = await g.ev(INKS);
-  check(wrote.own > 50 && Math.abs(wrote.own - n.own) < 60 && n.gray > 20, `${name}: the line is there before the Hub answers and after (${wrote.own}, ${n.own})`);
+  check(wrote.own > 50 && n.own > wrote.own - 60 && n.gray > 20, `${name}: the line is there before the Hub answers and after (${wrote.own}, ${n.own})`);
   let at = await spaces(); const id = Object.keys(at).find(k => k !== 'my'); check(at.my === 1 && at[id] === 1 && Object.keys(at).length === 2, `${name}: it is kept on the new layer, and the first is as it was (${JSON.stringify(at)})`);
   await g.ev(`localStorage.removeItem('hub.fixture.late')`);
   await g.tap('Undo'); at = await spaces(); check(at.my === 1 && !at[id], `${name}: Undo takes it off its own layer (${JSON.stringify(at)})`); await g.tap('Redo');
@@ -254,7 +254,7 @@ const own = async (w, h, shot) => {
   await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`); if (shot) await g.shot(`own-long-${w}x${h}`);
 
   // The page moved none of it, and a turn there and back keeps every layer.
-  await shut(); n = await g.ev(INKS); await g.tap('Next page'); await sleep(500); await g.tap('Previous page'); await sleep(500); const back = await g.ev(INKS);
+  await shut(); await sleep(900); n = await g.ev(INKS); await g.tap('Next page'); await sleep(500); await g.tap('Previous page'); await sleep(1200); const back = await g.ev(INKS);
   check(Math.abs(back.own - n.own) < 60 && Math.abs(back.gray - n.gray) < 60, `${name}: a turn there and back keeps every layer (${JSON.stringify([n, back])})`);
 
   // In a book, a part whose first layer is hidden: turned to while marking, the pen is on one that shows.
@@ -266,6 +266,7 @@ const own = async (w, h, shot) => {
   for (let i = 0; i < turns; i++) { await g.tap('Next page'); await sleep(500); }
   const was = await spaces(), there = await bar(); await g.finger(g.on(0.2, 0.5), g.on(0.6, 0.5)); at = await spaces();
   check(turns < 30 && there.startsWith('Second') && at.my === was.my && !(await note()).includes('is showing again'), `${name}: turned to a part whose first layer is hidden, the pen is on one that shows (${turns} turns, ${there}, ${JSON.stringify([was, at])})`);
+  await card(); await g.tap('Show My marks'); check((await bar()).startsWith('Second'), `${name}: and showing the other layer does not move the pen (${await bar()})`); await shut();
   for (let i = 0; i < turns; i++) { await g.tap('Previous page'); await sleep(500); }
   await sleep(600); await g.tap('Done marking'); await sleep(300); for (const b of ['More', 'Settings', 'Display']) { await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => (b.ariaLabel ?? b.textContent).startsWith('${b}')).click()`); await sleep(300); } if (shot) await g.shot(`own-more-${w}x${h}`);
   check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-sheet .dir-part-reader-opts button')].some(b => b.innerText.includes('Bowings from'))`) && !await wide(), `${name}: More, Settings, Display shows and hides them too, outside marking (${await wide()})`);
