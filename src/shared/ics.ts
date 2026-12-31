@@ -154,7 +154,8 @@ export interface IcsLookups {
   /**
    * Personnel builds: the title of the concert `program` was borrowed from,
    * when a rehearsal has no order of its own (`rehearsalPieces().from`). The
-   * list is then never called the rehearsal order.
+   * list is then never called the rehearsal order. '' is a concert with no
+   * title; undefined is an order of the rehearsal's own.
    */
   programFrom?: (event: IcsEventLike) => string | undefined;
   /** Personnel builds: the site's address, so an in-app link opens from a calendar. */
@@ -193,6 +194,9 @@ function personnelNotes(event: IcsEventLike, lookups: IcsLookups): string[] {
   if (start === null) {
     if (event.type === 'Concert' || event.type === 'Rehearsal') parts.push('Start time: TBA');
   } else if (call !== null) parts.push(`Start time: ${clock12(start)}`);
+  // With neither, the entry is a whole day and cannot show when it ends.
+  const end = clockToMinutes(event.endTime);
+  if (call === null && start === null && end !== null) parts.push(`End time: ${clock12(end)}`);
   add('Dress: ', event.dress);
   add('', event.slot);
 
@@ -202,7 +206,7 @@ function personnelNotes(event: IcsEventLike, lookups: IcsLookups): string[] {
   if (program.length) {
     const from = given.length ? lookups.programFrom?.(event) : undefined;
     parts.push([
-      from ? `To rehearse, from the ${from} program:`
+      typeof from === 'string' ? `To rehearse, from the ${from.trim() || 'concert'} program:`
         : event.type === 'Rehearsal' || event.type === 'Sectional' ? 'Rehearsal order:' : 'Program:',
       ...program.flatMap((p, i) => [
         `${i + 1}. ${[p.title, p.composer].filter(Boolean).join(', ')}`,
@@ -213,18 +217,25 @@ function personnelNotes(event: IcsEventLike, lookups: IcsLookups): string[] {
   add('Repertoire: ', event.repertoire);
   if (event.notes) add('Notes:\n', richTextToPlain(event.notes, lookups.siteUrl));
 
-  // The rest of the card. An untitled entry's own title already names the group.
+  // The rest of the card. An untitled entry's own title already says the kind
+  // and the groups, except that a combined one's stops at three names.
   const groups = (event.ensembleIds ?? []).map(lookups.ensembleName).filter(Boolean).join(', ');
-  if (event.title) add(`${isSharedBlock(event) ? 'Combined ' : ''}${event.type || 'Event'}: `, groups);
+  const kind = event.type || 'Event';
+  if (groups) {
+    if (event.title || isSharedBlock(event)) parts.push(`${isSharedBlock(event) ? 'Combined ' : ''}${kind}: ${groups}`);
+  } else if (event.title && kind !== 'Event' && !event.title.toLowerCase().includes(kind.toLowerCase())) parts.push(kind);
   add('Unit: ', event.unitInfo);
   const pickup = clockToMinutes(event.pickupTime);
   if (pickup !== null) parts.push(`Pickup: ${clock12(pickup)}`);
-  for (const { label, url } of event.links ?? []) {
-    const href = safeHref(url);
-    if (!href) continue;
+  for (const link of event.links ?? []) {
+    const href = safeHref(link?.url ?? '');
+    if (!href) continue; // one bad link must never stop the whole calendar
+    const label = link.label?.trim();
     // A calendar cannot open "/event/x": the site's address goes in front.
-    if (!href.startsWith('/')) parts.push(`${label}: ${href}`);
-    else parts.push(lookups.siteUrl ? `${label}: ${lookups.siteUrl.replace(/\/$/, '')}${href}` : `${label} (in the Hub)`);
+    const inApp = /^[/.#]/.test(href);
+    if (inApp && !lookups.siteUrl) { if (label) parts.push(`${label} (in the Hub)`); continue; }
+    const address = inApp ? lookups.siteUrl!.replace(/\/$/, '') + href.replace(/^\.?\/?/, '/') : href;
+    parts.push(label ? `${label}: ${address}` : address);
   }
   return parts;
 }
@@ -253,7 +264,8 @@ function personnelSpan(event: IcsEventLike): [string, string] | null {
 function personnelPlace(event: IcsEventLike): string {
   const room = event.location?.trim() ?? '';
   const address = event.venueAddress?.trim() ?? '';
-  if (address.toLowerCase().startsWith(room.toLowerCase())) return address || room;
+  // Whole words only: room "10" is not the start of "10475 Medlock Bridge Rd".
+  if (!room || (address.toLowerCase().startsWith(room.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(address.slice(room.length)))) return address;
   return !address || room.toLowerCase().includes(address.toLowerCase()) ? room : `${room}, ${address}`;
 }
 
