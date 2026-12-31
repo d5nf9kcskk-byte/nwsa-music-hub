@@ -1,8 +1,9 @@
 /* The shapes card (#reader-shapes): what is inside it. Where it stands and how it grows is every panel's (.dir-part-reader-sheet
    in member.css, readerMotion.css), so there is no place and no motion here. Loaded with ShapesCard.tsx. */
 .dir-part-reader-sheet.dir-part-reader-shapecard { width: min(350px, calc(100vw - 12px)); gap: 6px; }
-/* Tall enough for a row of recent colours too: every panel stops at 560px. */
-.dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet.dir-part-reader-shapecard { max-height: min(80vh, var(--bar-room-h)); }
+/* Tall enough for a row of recent colours too: every panel stops at 560px. Not on a phone on its side, where panels open over the
+   tools at 80vh whatever room is beside them (member.css). */
+@media (min-height: 501px) { .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet.dir-part-reader-shapecard { max-height: min(80vh, var(--bar-room-h)); } }
 .dir-part-reader-shape-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border-radius: var(--m-box); background: var(--rd-tile); }
 .dir-part-reader-shape-grid > button { min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: var(--dir-text-muted); cursor: pointer; }
 .dir-part-reader-shape-grid > button[aria-pressed="true"] { background: var(--rd-on); color: var(--rd-on-ink); }

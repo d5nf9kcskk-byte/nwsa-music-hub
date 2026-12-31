@@ -146,6 +146,11 @@ const card = async (w, h) => {
   await g.finger(g.on(0.1, 0.05), g.on(0.3, 0.1));
   const m = (await g.marks()).at(-1);
   check(!(await g.ev(OPEN)) && m && findShape(m)?.id === 'arrow' && m.w > 4 && m.a < 0.8 && m.a > 0.2 && m.color === 'r', `${name}: ${box.over ? 'the next' : 'the first'} drag draws the arrow, red, thick and faint, with the card away (${m && JSON.stringify([m.color, m.w, m.a])})`);
+  // A pedal after a custom colour: the colour box still has the keyboard, and the page turns all the same.
+  await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+  if (h < 500) check(await g.ev(`getComputedStyle(document.querySelector('.dir-part-reader-shapecard')).maxHeight === ${h * 0.8} + 'px'`), `${name}: it is as tall as it can be, wherever the tools are`);
+  for (const key of [' ', 'ArrowRight']) check(await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[type=color]'); i.focus(); i.matches = () => true; return !i.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); })()`), `${name}: ${key === ' ' ? 'Space' : 'an arrow'} turns the page past the colour box`);
+  await g.tap('Shapes'); await g.until('!' + OPEN);
   // Left open, it goes with marking: the bars hide by themselves again and nothing unseen takes an Escape.
   const leave = async () => {
     await g.tap('Shapes'); await g.until(OPEN); await sleep(300);

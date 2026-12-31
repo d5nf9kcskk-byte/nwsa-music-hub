@@ -2757,7 +2757,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
-    if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
+    // Nor on a colour box a touch left with the keyboard; someone who came to it by keyboard opens it with Space.
+    if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && !e.target.matches('input[type="color"]:not(:focus-visible)') && e.target.closest('button, a, input, select, textarea')) return;
     // In a list or a box to type in (the metronome's beats), the arrows are that control's own. A colour box has no use for them.
     if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
