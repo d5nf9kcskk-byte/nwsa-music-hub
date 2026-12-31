@@ -117,6 +117,9 @@ async function smarts() {
   await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-tempo button'); await g.ev(`document.querySelector('.smart-tempo input').focus()`); for (const d of '400') await g.type(d); await g.tap('.smart-card > header button:last-child'); await g.tap(TICK);
   let l = await saved(g); check(l?.length === 2 && l[0].bpm === 95 && l[0].x === 500 && l[1].p === 9 && l[1].bpm === 60, `one is changed, a tempo out of reach is not kept, and the one on another page is as it was (${JSON.stringify(l)})`); await g.done();
   g = await open(834, 1194, '?smart'); await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-card > header button:first-child'); check(!await g.ev(`!!document.querySelector('.smart-card, .place-spot')`), 'the bin takes it off'); await g.tap('.place-round'); check(await saved(g) === null, 'and X keeps nothing'); await g.done();
+  g = await open(834, 1194, '?smart'); const m = await g.mid('.place-spot');
+  await g.touch('touchStart', [m]); await g.touch('touchMove', [[m[0] - 40, m[1] + 40]]); await sleep(60); await g.key('Escape'); await sleep(60);
+  check(await g.ev(`!!document.querySelector('.place-mode')`), 'Escape in the middle of a drag drops nothing'); await g.touch('touchEnd', []); await g.done();
   g = await open(834, 1194, '?smart&short'); check(/A button was on pages/.test(await says(g)), 'a button on a page that is gone is said'); 
   await g.ev(`document.querySelector('.place-middle').focus()`); await g.ev(`document.querySelector('.place-middle').click()`); await sleep(150);
   check(await g.ev(`!!document.activeElement.closest('.smart-card')`), 'made by a key, its card has the focus'); await g.key('Escape');

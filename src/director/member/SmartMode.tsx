@@ -7,6 +7,7 @@ import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Pointe
 import { Check, Gauge, HelpCircle, Minus, Plus, Timer, Trash2, X } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { registerOverlayClose } from '../../shared/overlayBack';
 import { PageSlider, Picture, type InkOf, type Size } from './PlaceMode';
 import { MAX_LABEL, SPOT_BPM, SPOT_W, label, onPage, spotSays, type Smart } from './spots';
 
@@ -57,7 +58,8 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
   /** How tall the page is, in its points: the card goes over the half its button is not in. */
   const [tall, setTall] = useState(792);
   const drag = useRef<{ id: number; i: number; dx: number; dy: number; x: number; y: number } | null>(null);
-  const box = useModalA11y<HTMLDivElement>(() => { if (!drag.current) onCancel(); }, true, { closeOnBack: true });
+  // Not in the middle of a drag. Back has by then used up the history entry that catches it: this puts one back (overlayBack.ts).
+  const box = useModalA11y<HTMLDivElement>(() => { if (drag.current) registerOverlayClose(() => {})(); else onCancel(); }, true, { closeOnBack: true });
   const say = (p: number) => p + plus;
 
   const change = (i: number, v: Partial<Smart>) => setList(l => l.map((s, k) => (k === i ? { ...s, ...v } : s)));

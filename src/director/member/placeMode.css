@@ -90,7 +90,7 @@
 /* A phone on its side: all it has is width. */
 @media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
 /* Upright and not tall (a phone, half of a split iPad): the card keeps to the edge and scrolls, so a button half way down the page is still in sight. */
-@media (max-height: 900px) and (orientation: portrait) {
+@media (max-height: 900px) and (orientation: portrait), (max-width: 560px) and (orientation: portrait) {
   .smart-card { bottom: calc(env(safe-area-inset-bottom) + 6px); max-height: 38dvh; padding-top: 0; }
   .smart-card[data-top] { top: calc(env(safe-area-inset-top) + 60px); }
   .smart-card > header { position: sticky; top: 0; z-index: 1; background: #fff; }
