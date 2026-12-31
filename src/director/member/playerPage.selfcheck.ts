@@ -1064,8 +1064,8 @@ check(/const UNDO_STEPS = 1000;/.test(reader)
   'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
 check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) : null;\s*if \(centre\) showLoupe\(centre\); else noLoupe\(\);/.test(reader)
   && /const noLoupe = \(\) => \{ if \(loupeRef\.current\) loupeRef\.current\.hidden = true; \};/.test(reader)
-  && /const centre = sh && g\.at && !concert \? toScreen\(g\.on, \.\.\.placedAt\(g\.shape, decodePts\(sh\.pts\), g\.xy\[2\], g\.xy\[3\]\)\) : null;\s*if \(centre\) showLoupe\(centre\); else noLoupe\(\);\s*return;/.test(reader)
-  && /const centre = e\.pointerType !== 'mouse' \? toScreen\(p\.on, x, y\) : null;\s*if \(centre\) showLoupe\(centre\);/.test(reader)
+  && /const centre = sh && g\.at && !concert \? toScreen\(g\.on, \.\.\.placedAt\(g\.shape, decodePts\(sh\.pts\), g\.xy\[2\], g\.xy\[3\]\)\) : null;\s*if \(centre\) showLoupe\(centre, g\.at\); else noLoupe\(\);\s*return;/.test(reader)
+  && /const centre = e\.pointerType !== 'mouse' \? toScreen\(p\.on, x, y\) : null;\s*if \(centre\) showLoupe\(centre, \[e\.clientX, e\.clientY\]\);/.test(reader)
   && /return \[r\.left \+ \(x0 \+ \(\(x - \(on\.ox \?\? 0\)\) \/ on\.size\.width\) \* cw\) \* r\.width, r\.top \+ \(\(y - \(on\.oy \?\? 0\)\) \/ on\.size\.height\) \* r\.height\];/.test(reader)
   && /if \('filter' in ctx\) ctx\.filter = look\.filter \|\| 'none';/.test(reader)
   && /if \(\(ink\.put \|\| ink\.shape\) && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
@@ -1074,6 +1074,8 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /liftedMany\.current = new Set\(\);\s*wiped\(liveRef\.current\);\s*noLoupe\(\);\s*setEndAt\(null\);\s*\/\/ Where the drag reached/.test(reader)
   && /const dropEnd = \(\) => \{\s*ending\.current = null;\s*liftedMany\.current = new Set\(\);\s*wiped\(liveRef\.current\);\s*noLoupe\(\);\s*setEndAt\(null\);\s*paintInk\(\);/.test(reader)
   && /if \(ending\.current\?\.touch\) dropEnd\(\);\s*const was = gesture\.current;/.test(reader)
+  && /const takeHandle = \(e: ReactPointerEvent\) => \{\s*if \(ending\.current\?\.touch\) dropEnd\(\);\s*if \(e\.pointerType === 'pen'\) \{ lastPen\.current = e\.timeStamp; if \(!pencil\) setPencil\(true\); \}/.test(reader)
+  && (reader.match(/e\.stopPropagation\(\);\s*takeHandle\(e\);/g) ?? []).length === 2
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
   && /\{marks && <canvas ref=\{loupeRef\} className="dir-part-reader-loupe" width=\{0\} height=\{0\} hidden aria-hidden \/>\}/.test(reader),
   'a finger or a Pencil putting a stamp down, drawing a shape or dragging a line\'s end sees the page under it, larger, above the fingertip and centred where the stamp or the end lands (never a mouse, never in concert mode; More contrast shown), drawn from the reader\'s own canvases as shown, gone when the hand lifts');
