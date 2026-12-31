@@ -328,7 +328,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     scheduleSwap:  'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Players see a red banner automatically.',
     ensembles:     'Create ensembles and open any ensemble\u2019s hub: schedule, repertoire and documents.',
     documents:     'Handbooks, forms and files for players.',
-    requests:      'What players have asked the office for: sheet music, help with an issue in the app (with the page, what they saw and any screenshot), or something else. An issue that is stopping a player comes first. Every answer is sent to the player in their Hub messages.',
+    requests:      'What players have told or asked the office: that they are sick (the office is always emailed about that), sheet music, help with an issue in the app (with the page, what they saw and any screenshot), or something else. An issue that is stopping a player comes first. Every answer is sent to the player in their Hub messages.',
     announcements: 'Post news for players. A new post alerts the phones of players who turned alerts on. An urgent post shows as a red banner. Nobody is emailed unless you tick Also email everyone on that post.',
     messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Section chat links and the Contact Us form are here too.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',

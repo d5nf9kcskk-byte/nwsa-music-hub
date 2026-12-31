@@ -45,7 +45,14 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
           Only the office sees this. For anything about pay, use this, not email.
           {' '}{TAX_ID_WORDS}
         </p>
-        <p style={{ ...mutedStyle, marginTop: 8 }}>Can't make a rehearsal or concert? Use Requests below so the office can excuse you.</p>
+        <p style={{ ...mutedStyle, marginTop: 8 }}>
+          Sick? Do not write it here, where nobody is emailed unless you tick the box. Tap this, and the office is emailed for you.
+        </p>
+        {/* Opens the sick choice in Requests, the one form that carries it (#sick-notice). */}
+        <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }}
+          onClick={() => { const b = document.getElementById('m-req-sick'); b?.click(); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: 'center' }); }}>
+          I am sick
+        </button>
       </section>
       {chats.length > 0 && (
         <section aria-labelledby="m-chat">
