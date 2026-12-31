@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-14',
     bullets: [
-      'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you used last.',
+      'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.

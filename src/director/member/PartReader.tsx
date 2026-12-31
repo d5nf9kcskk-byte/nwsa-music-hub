@@ -32,7 +32,7 @@ import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
-import { SHAPE_LIST, isShapeId, newShape, type ShapeId } from './shapes';
+import { SHAPE_LIST, isShapeId, newShape, scaled, type ShapeId } from './shapes';
 import { ShapeIcon } from './ShapesCard';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
@@ -2642,7 +2642,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     r.k = k;
     setPickK(k);
     const cv = wiped(liveRef.current);
-    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, moved(h.s, 0, 0, k, r.cx, r.cy), pt.pxPerPt, p.on.ink, picOf); });
+    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, scaled(h.s, k, r.cx, r.cy), pt.pxPerPt, p.on.ink, picOf); });
   };
   const pickUp = (e: ReactPointerEvent, p: Picked) => {
     const r = scaling.current;
@@ -2653,7 +2653,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     setPickK(null);
     // The scale the drag reached (never the last render's), and only for the marks it began on.
-    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => moved(s, 0, 0, r.k, r.cx, r.cy), true);
+    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => scaled(s, r.k, r.cx, r.cy), true);
     else paintInk();
   };
   // ── A held line's ends (#reader-line-ends, Newzik's handles on a straight line): drag either; the other stays put ──

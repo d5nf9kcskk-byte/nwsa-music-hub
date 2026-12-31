@@ -52,7 +52,7 @@ export function ShapesCard({ id, look, colors, recent, onShape, onLook }: {
         ))}
         <input type="color" aria-label="Custom colour" title="Custom colour: any colour you like" value={ink} data-on={!dots.some(d => d.c === ink) || undefined}
           onChange={e => { const c = e.target.value.toLowerCase(); if (isColor(c)) onLook({ c }, false); }}
-          ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) onLook({ c }, true); }; }} />
+          ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) onLook({ c }, true); giveBack(el); }; }} />
       </div>}
       {slider('Size', WIDTH_RANGE.pen[0], WIDTH_RANGE.pen[1], 0.1, look.w, `${look.w} pt`, n => ({ w: clampWidth('pen', n) }))}
       {slider('Opacity', MIN_ALPHA, 1, 0.05, look.a, `${Math.round(look.a * 100)} %`, n => ({ a: Math.min(1, Math.max(MIN_ALPHA, Math.round(n * 100) / 100)) }))}

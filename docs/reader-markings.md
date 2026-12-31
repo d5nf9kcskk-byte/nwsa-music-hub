@@ -1048,7 +1048,8 @@ line, arrow, staff, box, filled box, circle, filled circle.
   direction of the drag changes neither.
 - **A hairpin is level.** It opens as far as the finger goes up or down from
   where it began, and at least 3 points each side, so it is never a flat line.
-  A crescendo grows to the right, a diminuendo fades to the right.
+  A crescendo grows to the right, a diminuendo fades to the right. At the top
+  of the page it opens no farther than the room above it, so it stays level.
 - **An arrow's head is solid.** It is one line that fills the head with smaller
   and smaller triangles, so there is no fill flag, a see-through arrow is no
   darker anywhere, and print and the shared layers need nothing new.
@@ -1056,4 +1057,8 @@ line, arrow, staff, box, filled box, circle, filled circle.
   `shapePts` in `markings.ts` is how the marks already on pages were drawn. It
   must not change, or they will not be recognised. Old marks keep their points
   and look the same.
-- The button on the bar is drawn as the shape used last, and says its name.
+- **Made larger with Select, an arrow is made again** at its new ends and width
+  (`scaled`), so its head stays solid. Known: the precise eraser cuts a solid
+  head into several short lines, as it does a staff. The plain eraser takes the
+  arrow whole.
+- The button on the bar is drawn as the shape picked last, and says its name.

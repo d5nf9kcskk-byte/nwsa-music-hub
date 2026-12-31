@@ -10,7 +10,7 @@
  *
  * Imports markings.ts alone (with its .ts, so shapes.selfcheck.ts runs in plain Node). Nothing runs at import.
  */
-import { clampWidth, decodePts, encodePts, keptAlpha, keptColor, sameLine, shapePts, WIDTH, type Box, type Color, type Stroke } from './markings.ts';
+import { clampWidth, decodePts, encodePts, keptAlpha, keptColor, moved, sameLine, shapePts, WIDTH, type Box, type Color, type Stroke } from './markings.ts';
 
 export type ShapeId = 'slur' | 'slurd' | 'tuplet' | 'tupletu' | 'cresc' | 'dim' | 'line' | 'arrow' | 'staff' | 'rect' | 'rectf' | 'oval' | 'ovalf';
 /** In Newzik's order, two to a row. An id a device already keeps as the last shape used keeps its meaning. */
@@ -27,8 +27,9 @@ export const isShapeId = (v: unknown): v is ShapeId => SHAPE_LIST.some(d => d.id
 
 /** A hairpin opens at least this much each side of its middle, so a level drag is never a flat line. */
 const MIN_OPEN = 3;
-/** The least a shape measures along a side that is dragged, in PDF points. */
-const MIN_SIDE = 2;
+/** The shortest drag that is a shape, in PDF points, and the least a side is pulled to: a little more, so rounding to tenths
+ *  can never take a pulled shape under the first. */
+const MIN_SIDE = 2, LEAST_SIDE = 3;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** An arrow with a solid head: the shaft, then the head's edge, then smaller triangles inside it until nothing shows
@@ -44,18 +45,22 @@ function arrowPts(x0: number, y0: number, x1: number, y1: number, w: number): nu
   return out.map(r1);
 }
 
+/** Whether a line runs left to right, in the tenths it is kept in; one straight up and down has no up, so down the page counts. */
+const rightward = (x0: number, y0: number, x1: number, y1: number) => r1(x0) < r1(x1) || (r1(x0) === r1(x1) && y0 <= y1);
+
 /** The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; empty when the drag is too short to be one.
  *  Up is up and a crescendo grows to the right whichever way the hand went. */
 export function shapeLine(id: ShapeId, x0: number, y0: number, x1: number, y1: number, w: number): number[] {
   if (id === 'arrow') return arrowPts(x0, y0, x1, y1, w);
   if (id === 'cresc' || id === 'dim') {
     if (Math.abs(x1 - x0) < MIN_SIDE) return [];
-    const o = Math.max(Math.abs(y1 - y0), MIN_OPEN), lx = Math.min(x0, x1), hx = Math.max(x0, x1), [tip, end] = id === 'cresc' ? [lx, hx] : [hx, lx];
-    return [end, y0 - o, tip, y0, end, y0 + o].map(r1);
+    // Level at the page's top too: no point is kept above it, so it opens no farther than the room there.
+    const mid = Math.max(y0, MIN_OPEN), o = Math.min(Math.max(Math.abs(y1 - y0), MIN_OPEN), mid), lx = Math.min(x0, x1), hx = Math.max(x0, x1), [tip, end] = id === 'cresc' ? [lx, hx] : [hx, lx];
+    return [end, mid - o, tip, mid, end, mid + o].map(r1);
   }
   if (id === 'slur' || id === 'slurd' || id === 'tuplet' || id === 'tupletu') {
     // shapePts bows (and hooks) by the way it is drawn: left to right for up (and hooks down), right to left for the other.
-    const kind = id === 'slurd' ? 'slur' : id === 'tupletu' ? 'tuplet' : id, back = (id === kind) !== (x0 <= x1);
+    const kind = id === 'slurd' ? 'slur' : id === 'tupletu' ? 'tuplet' : id, back = (id === kind) !== rightward(x0, y0, x1, y1);
     return back ? shapePts(kind, x1, y1, x0, y0, w) : shapePts(kind, x0, y0, x1, y1, w);
   }
   return shapePts(id, x0, y0, x1, y1, w);
@@ -87,11 +92,11 @@ export function findShape(s: Stroke): Found | null {
   if (n === 4) return is(shapePts('line', p[0], p[1], p[2], p[3], s.w)) ? { id: 'line', ends: ends(0, 2) } : null;
   if (!s.k) {
     const e = ends(0, n - 2);
-    return is(shapePts('slur', ...e, s.w)) ? { id: e[0] <= e[2] ? 'slur' : 'slurd', ends: e } : null;
+    return is(shapePts('slur', ...e, s.w)) ? { id: rightward(...e) ? 'slur' : 'slurd', ends: e } : null;
   }
   if (n === 8) {
     const e = ends(2, 4);
-    return is(shapePts('tuplet', ...e, s.w)) ? { id: e[0] <= e[2] ? 'tuplet' : 'tupletu', ends: e } : null;
+    return is(shapePts('tuplet', ...e, s.w)) ? { id: rightward(...e) ? 'tuplet' : 'tupletu', ends: e } : null;
   }
   const b = boxFrom(p);
   if (n === 6) {
@@ -126,11 +131,12 @@ export function pullEnd(s: Stroke, f: Extract<Found, { ends: unknown }>, end: 0 
 /** A handle on a box: -1 the left or top side, 1 the right or bottom one, 0 the middle (that direction does not change). */
 export type Grip = readonly [-1 | 0 | 1, -1 | 0 | 1];
 /** A box's side or corner pulled to (x, y): the opposite one stays, width and height change apart, and the line keeps its
- *  thickness. A side stops short of the opposite one; it never turns the shape over. */
-export function pullSide(f: Extract<Found, { box: unknown }>, [gx, gy]: Grip, x: number, y: number): { pts: string; box: Box } {
-  const b = { ...f.box }, least = f.id === 'staff' || f.id === 'cresc' || f.id === 'dim' ? 2 * MIN_OPEN : MIN_SIDE;
-  if (gx < 0) b.x0 = Math.min(x, b.x1 - MIN_SIDE);
-  if (gx > 0) b.x1 = Math.max(x, b.x0 + MIN_SIDE);
+ *  thickness. A side stops short of the opposite one, and at the page's top and left; it never turns the shape over. */
+export function pullSide(f: Extract<Found, { box: unknown }>, [gx, gy]: Grip, toX: number, toY: number): { pts: string; box: Box } {
+  const x = Math.max(0, r1(toX)), y = Math.max(0, r1(toY));
+  const b = { ...f.box }, least = f.id === 'staff' || f.id === 'cresc' || f.id === 'dim' ? 2 * MIN_OPEN : LEAST_SIDE;
+  if (gx < 0) b.x0 = Math.min(x, b.x1 - LEAST_SIDE);
+  if (gx > 0) b.x1 = Math.max(x, b.x0 + LEAST_SIDE);
   if (gy < 0) b.y0 = Math.min(y, b.y1 - least);
   if (gy > 0) b.y1 = Math.max(y, b.y0 + least);
   return { pts: encodePts(fromBox(f.id, b)), box: b };
@@ -141,6 +147,15 @@ export function resized(s: Stroke, to: number): { w: number; pts?: string } {
   const w = clampWidth(s.tool, to), f = findShape(s);
   if (f?.id !== 'arrow' || !('ends' in f)) return { w };
   return { w, ...pullEnd({ ...s, w }, f, 1, f.ends[2], f.ends[3]) };
+}
+
+/** `moved`, for a mark made larger or smaller: an arrow with a solid head is made again at its new ends and width. Its points
+ *  scaled apart would leave bare stripes in the head, since the line stops growing at the pen's widest. */
+export function scaled(s: Stroke, k: number, cx: number, cy: number): { pts: string; w: number } {
+  const m = moved(s, 0, 0, k, cx, cy), f = findShape(s);
+  if (f?.id !== 'arrow' || !('ends' in f) || f.open) return m;
+  const [x0, y0, x1, y1] = f.ends.map((v, i) => (i % 2 ? cy + (v - cy) * k : cx + (v - cx) * k)), pts = shapeLine('arrow', x0, y0, x1, y1, m.w);
+  return pts.length ? { pts: encodePts(pts), w: m.w } : m;
 }
 
 /** The handles a box has room for at `w` by `h` screen pixels: all eight, or fewer on a small one, so two never lie on each

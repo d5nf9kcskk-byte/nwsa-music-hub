@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { decodePts, encodePts, isStroke, makeStroke, markBox, moved, shapePts, type ShapeKind, type Stroke } from './markings.ts';
-import { SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pullEnd, pullSide, resized, shapeLine, type Found, type Grip, type ShapeId } from './shapes.ts';
+import { SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pullEnd, pullSide, resized, scaled, shapeLine, type Found, type Grip, type ShapeId } from './shapes.ts';
 
 let failures = 0;
 const check = (ok: boolean, what: string) => { if (!ok) { failures++; console.error(`FAIL: ${what}`); } };
@@ -32,6 +32,11 @@ for (const [x0, x1] of [[100, 160], [160, 100]]) {
     `a hairpin is level, opens as far as the finger went up or down, and grows (or fades) to the right, drawn ${way}`);
   check(near(ys(shapeLine('cresc', x0, 200, x1, 200, 1)), [197, 200, 203]), 'a level drag still opens: never a flat line');
 }
+{
+  const top = shapeLine('cresc', 100, 20, 200, 60, 1), edge = shapeLine('dim', 100, 1, 200, 40, 1);
+  check(near(ys(top), [0, 20, 40]) && near(ys(edge), [0, 3, 6]), 'at the top of the page a hairpin is still level: it opens no farther than the room above it');
+  check((['slur', 'slurd', 'tuplet', 'tupletu'] as const).every(id => [200, 60].every(y1 => findShape(make(id, 100, 100, 100, y1))?.id === id)), 'one drawn straight up or down is known for what was picked');
+}
 check(SHAPE_LIST.every(d => newShape(d.id, 'k', 100, 200, 101, 200.5, 5) === null), 'a drag under two points is no shape');
 {
   // The head is solid: no spot inside it is farther from the line than half the line's width, at every width.
@@ -52,6 +57,16 @@ check(SHAPE_LIST.every(d => newShape(d.id, 'k', 100, 200, 101, 200.5, 5) === nul
     }
   }
   check(hole <= 0.02, `an arrow's head has no hole in it at any width (${hole.toFixed(3)} pt)`);
+  let torn = 0, lost = 0;
+  for (const w of [0.4, 1.4, 4, 6, 8]) for (const k of [0.3, 1.5, 2, 3, 5]) {
+    const s = make('arrow', 100, 200, 180, 230, w), big = { ...s, ...scaled(s, k, 100, 200) }, p = decodePts(big.pts), f = findShape(big);
+    if (f?.id !== 'arrow' || !('ends' in f) || !near(f.ends, [100, 200, 100 + 80 * k, 200 + 30 * k], 0.2)) lost++;
+    for (let i = 0; i <= 12; i++) for (let j = 0; i + j <= 12; j++) {
+      const [a, b] = [i / 12, j / 12], c = 1 - a - b;
+      torn = Math.max(torn, far(p, a * p[2] + b * p[4] + c * p[6], a * p[3] + b * p[5] + c * p[7]) - big.w / 2);
+    }
+  }
+  check(torn <= 0.02 && !lost, `nor once Select made it larger or smaller, and it is still an arrow (${torn.toFixed(3)} pt, ${lost} lost)`);
   check(decodePts(make('arrow', 100, 200, 180, 200, 0.4).pts).length < 80, 'and it stays a small mark');
 }
 {
@@ -117,6 +132,17 @@ for (const id of ['staff', 'rect', 'rectf', 'oval', 'ovalf', 'cresc', 'dim'] as 
     check(!('w' in to) && now?.id === id && near([now.box.x0, now.box.y0, now.box.x1, now.box.y1], want), `${id}: handle ${g} moves its own side and no other, and leaves the line's thickness`);
     const back = pullSide(f, g, g[0] < 0 ? 900 : 1, g[1] < 0 ? 900 : 1).box;
     check(back.x1 - back.x0 >= 2 && back.y1 - back.y0 >= 2 && (g[0] >= 0 || back.x1 === x1) && (g[0] <= 0 || back.x0 === x0), `${id}: handle ${g} never turns it over`);
+    // Off the page, and hard against the other side from any start: still that shape, and never empty.
+    let bad = 0;
+    for (let i = 0; i < 400; i++) {
+      const x = rnd(20, 90), y = rnd(20, 90), m = make(id, x, y, x + rnd(8, 80), y + rnd(8, 40)), h = box(findShape(m));
+      if (!h) continue;
+      for (const [px, py] of [[-20, -20], [g[0] < 0 ? 900 : -9, g[1] < 0 ? 900 : -9]]) {
+        const pulled = { ...m, pts: pullSide(h, g, px, py).pts };
+        if (!isStroke(pulled) || findShape(pulled)?.id !== id) bad++;
+      }
+    }
+    check(!bad, `${id}: handle ${g} pulled past the page's edge or the other side leaves a whole ${id} (${bad})`);
   }
 }
 
@@ -145,7 +171,7 @@ for (const id of ['staff', 'rect', 'rectf', 'oval', 'ovalf', 'cresc', 'dim'] as 
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8'), card = read('./ShapesCard.tsx'), css = read('./shapesCard.css').replace(/\/\*[\s\S]*?\*\//g, '');
   check(/aria-pressed=\{id === d\.id\} aria-label=\{d\.word\} title=\{d\.word\}/.test(card), 'each drawing on the card has its name');
   check(/onChange=\{e => onLook\(read\(Number\(e\.target\.value\)\), false\)\}\s*ref=\{el => \{ if \(el\) el\.onchange = \(\) => \{ onLook\(read\(Number\(el\.value\)\), true\); giveBack\(el\); \}; \}\}/.test(card), 'a slider says each move live, and once that it was let go');
-  check((card.match(/giveBack\(/g) ?? []).length === 3, 'every control hands the keyboard back to the reader after a touch, for the pedal');
+  check((card.match(/giveBack\(/g) ?? []).length === 4, 'every control hands the keyboard back to the reader after a touch, for the pedal');
   check(!/transition|animation|@keyframes/.test(css), 'no motion of its own: a card grows by readerMotion.css');
 }
 
