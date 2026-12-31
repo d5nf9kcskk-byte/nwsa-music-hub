@@ -32,7 +32,7 @@ import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
 import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
-import { contractTotalCents, paidCents, payState, formatCents, parseCentsInput, startingPayMethod, takesPayment } from './contractMoney';
+import { contractTotalCents, paidCents, formatCents, parseCentsInput, startingPayMethod, takesPayment } from './contractMoney';
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
@@ -41,7 +41,7 @@ import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, inView, viewCount, viewLine, countPeople, pickerYear, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, viewCount, viewLine, countPeople, pickerYear, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard, type SeatRow } from './concertRoster';
 import { PersonnelMenu, MenuGroup, MenuTick, MenuRound, MenuAction } from './PersonnelMenu';
 import { paperCalls } from './paperCalls';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
@@ -141,6 +141,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
   /** What the View menu has ticked (#personnel-view). */
   const [view, setView] = useState<PersonnelView>(SHOW_EVERYONE);
+  // Another concert, or the one on screen going away: its ticks do not carry over.
+  const viewKey = concert?.id ?? ROSTER;
+  const [viewOf, setViewOf] = useState(viewKey);
+  if (viewOf !== viewKey) { setViewOf(viewKey); setView(SHOW_EVERYONE); }
   /** "Players | Parts" on a concert (#part-assignment). */
   const [partsOn, setPartsOn] = useState(partsAsked);
   // The Parts view's "has it" (#reader-fetch-table): the Owner's alone, read only while that view is open.
@@ -212,24 +216,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const q = normalizeText(search.trim());
   /** Search matches accents and all: "Dvorak" finds "Dvořák". */
   const nameMatches = (p: Personnel) => normalizeText(`${p.name} ${displayName(p.name)} ${p.preferredName ?? ''}`).includes(q);
-  const signIns = (pid: string) => members.filter(m => m.personnelId === pid);
-  /** Is this player one of the View menu's "Show only" choices. The menu and the
-   *  row's own words read the same contract, so they agree. */
-  const has = (p: Personnel, f: ShowOnly): boolean => {
+  const has = (p: Pick<Personnel, 'id'>, f: ShowOnly) => {
     const c = concert ? concertContract(p.id) : undefined;
-    switch (f) {
-      case 'unsigned': return !c || !takesPayment(c);
-      case 'unpaid': return !!c && takesPayment(c) && payState(c, paymentsByContract[c.id] ?? []) !== 'paid';
-      case 'unconf': return !saidYes.has(p.id);
-      case 'noemail': return !usableEmail(contacts[p.id]?.email);
-      case 'confirm': return !!emailToConfirm(contacts[p.id]);
-      case 'notinvited': return signIns(p.id).length === 0;
-      case 'invited': return signIns(p.id).length > 0 && !signIns(p.id).some(signsIn);
-      case 'open': return false; // a section's, not a player's: `shows` asks the card
-    }
+    return playerIs(f, { contract: c, payments: c ? paymentsByContract[c.id] ?? [] : [], saidYes: saidYes.has(p.id), contact: contacts[p.id], signIns: members.filter(m => m.personnelId === p.id) });
   };
-  const shows = (card: SectionCard, p: SeatRow) => (view.list !== 'subs' || p.status === 'SubList')
-    && inView(view, orchestraPart(p), f => (f === 'open' ? isOpen(card) : has(p, f)));
   /** The menu's counts: they ignore the search box and what is ticked. Open chairs counts sections. */
   const count = (f: ShowOnly) => {
     if (f !== 'open') return pool.filter(p => has(p, f)).length;
@@ -239,12 +229,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const allRows = cards.flatMap(c => c.people);
   const inPart = (id: string) => countPeople(allRows.filter(p => orchestraPart(p) === id));
   const set = viewCount(view);
-  const shownCards = cards
-    .map(c => ({ card: c, rows: c.people.filter(p => (!q || nameMatches(p)) && shows(c, p)) }))
-    // A section with nobody in it: with everyone shown, or because its chairs are what was asked for.
-    .filter(({ card, rows }) => rows.length || (!q && card.name !== '' && (!set || (view.show.includes('open') && isOpen(card) && inView({ ...view, show: [] }, orchestraPart({ section: card.name }), () => true)))));
+  const shownCards = shownSections(cards, view, has, q ? nameMatches : undefined);
   const shownLine = viewLine(view, countPeople(shownCards.flatMap(x => x.rows)), view.list === 'archived' ? personnel.length : pool.length, search.trim());
-  const showEveryone = () => { setView(SHOW_EVERYONE); setSearch(''); };
+  /** The controls' buttons take the focus when what was pressed goes away. */
+  const tools = useRef<HTMLDivElement>(null);
+  const focusOn = (menu: 'View' | 'More') => tools.current?.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')[menu === 'View' ? 0 : 1]?.focus({ preventScroll: true });
+  const showEveryone = () => { setView(SHOW_EVERYONE); setSearch(''); focusOn('View'); };
+  const shutBox = () => { setBox(null); focusOn('More'); };
   /** Tick or untick one thing in a group of the View menu. */
   const flip = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter(y => y !== x) : [...all, x]);
   /** A concert search that finds nobody on the concert: who on the roster it does find. */
@@ -416,7 +407,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     else money.unsigned += total;
   }
   const canInvite = pool.filter(p => invitable(contacts[p.id])).length;
-  const emailsToConfirm = pool.filter(p => has(p, 'confirm')).length;
+  // Everyone here with an address waiting, whatever View has ticked. The notice goes only once all of them are what is shown.
+  const waiting = (concert ? pool : personnel.filter(p => p.status !== 'Inactive')).filter(p => has(p, 'confirm'));
+  const emailsToConfirm = waiting.length;
+  const waitingShown = view.show.includes('confirm') && waiting.every(p => shownCards.some(x => x.rows.some(r => r.id === p.id)));
   const link = concert ? sheetLinks.find(l => l.id === `concertRoster__${concert.id}`) : undefined;
   const onParts = Boolean(concert) && partsOn;
   const usualFee = useMemo(() => usualFeeCents(contracts.filter(c => c.status !== 'Void' && concert && c.eventIds?.includes(concert.id))), [contracts, concert]);
@@ -451,7 +445,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   return (
     <div className="pm">
       <div className="pm-top">
-        <select className="dir-select pm-concert" aria-label="Concert" value={concertId} onChange={e => { setPicked(e.target.value); setView(SHOW_EVERYONE); setBox(null); }}>
+        <select className="dir-select pm-concert" aria-label="Concert" value={concertId} onChange={e => { setPicked(e.target.value); setBox(null); }}>
           {concerts.map(c => (
             <option key={c.id} value={c.id}>{c.title || 'Concert'} · {formatDate(c.date, { weekday: 'short', month: 'short', day: 'numeric', ...(pickerYear(c.date, today) ? { year: 'numeric' as const } : {}) })}</option>
           ))}
@@ -460,7 +454,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         {!onParts && personnel.length > 0 && (
           <input className="dir-input pm-search" type="search" placeholder="Search players" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search players" />
         )}
-        <div className="pm-tools">
+        <div className="pm-tools" ref={tools}>
           <PersonnelMenu icon={<ListFilter size={17} />} label={set && !onParts ? `View (${set})` : 'View'}>
             {/* Arrange goes here, first. */}
             {!onParts && (
@@ -504,12 +498,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       </div>
 
-      {box === 'words' && <WordsBox onClose={() => setBox(null)} />}
+      {box === 'words' && <WordsBox onClose={shutBox} />}
 
       {concert && office && (
         <SheetLink
           key={concert.id}
-          shown={box === 'sheet'} onShow={() => setBox('sheet')} onClose={() => setBox(null)}
+          shown={box === 'sheet'} onShow={() => setBox('sheet')} onClose={shutBox}
           link={link}
           onLink={tab => linkSheet(concert.id, tab)}
         />
@@ -517,7 +511,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       <div className="pm-lines">
       {onParts ? (
-        <p className="pm-notice">This is who plays each part. <button onClick={() => setPartsOn(false)}>Back to the players</button></p>
+        <p className="pm-notice">This is who plays each part. <button onClick={() => { setPartsOn(false); focusOn('View'); }}>Back to the players</button></p>
       ) : loading ? (
         <p className="pm-sum" role="status">Loading the players…</p>
       ) : personnel.length > 0 && (
@@ -529,9 +523,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           {money.unknown > 0 && <span><b>{money.unknown}</b> with no total</span>}
         </p>
       )}
-      {!onParts && emailsToConfirm > 0 && !view.show.includes('confirm') && (
+      {!onParts && emailsToConfirm > 0 && !waitingShown && (
         <p className="pm-notice">
-          {emailsToConfirm} {emailsToConfirm === 1 ? 'email' : 'emails'} to confirm. <button onClick={() => { setView({ ...SHOW_EVERYONE, list: view.list, show: ['confirm'] }); setSearch(''); }}>Show {emailsToConfirm === 1 ? 'the player' : 'the players'}</button>
+          {emailsToConfirm} {emailsToConfirm === 1 ? 'email' : 'emails'} to confirm. <button onClick={() => { setView({ ...SHOW_EVERYONE, show: ['confirm'] }); setSearch(''); focusOn('View'); }}>Show {emailsToConfirm === 1 ? 'the player' : 'the players'}</button>
         </p>
       )}
       </div>
@@ -596,7 +590,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <div className="dir-empty">
           <Users size={40} />
           <h3>Nothing to show</h3>
-          <p>{q ? `No one${concert ? ' on this concert' : ''} matches “${search}”.` : view.show.join() === 'open' && !view.parts.length ? 'Every section with a chair count is full.' : 'Nobody in this view.'}</p>
+          <p>{q && !set ? `No one${concert ? ' on this concert' : ''} matches “${search}”.` : view.show.join() === 'open' && !view.parts.length ? 'Every section with a chair count is full.' : 'Nobody in this view.'}</p>
           {rosterMatches.length > 0 && (
             <>
               <p>On the roster, not on this concert. Open their card, then Pay, to add them:</p>
@@ -869,11 +863,11 @@ function SectionCardView({ card, rows, concert, contacts, rollTag, selected, ope
       <header className="pm-sec-head">
         <h3>{card.name || 'Podium, staff & unsectioned'}</h3>
         {card.name && (concert && editNeeded ? (
-          <span className="pm-need" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) saveNeed(); }}>
+          <span className="pm-need" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditNeeded(false); } }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) saveNeed(); }}>
             <input
               ref={needRef} className="dir-input pm-needed" type="number" min={0} autoFocus aria-label={`Chairs needed in ${card.name}`}
               defaultValue={card.needed ?? ''}
-              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditNeeded(false); } }}
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
             />
             {/* A full section can still take one more. The press keeps the box's focus, so the tap lands before the box closes. */}
             <button type="button" className="pm-add" onMouseDown={e => e.preventDefault()} onClick={() => { saveNeed(); setAdding(true); }}>Add player</button>
@@ -1034,17 +1028,10 @@ function SheetLink({ link, onLink, shown, onShow, onClose }: {
   // Open sheet: the linked tab itself, built from the link doc (the workbook id and the tab's gid), in a new browser tab.
   const sheetHref = link ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(link.spreadsheetId)}/edit${Number.isInteger(link.sheetId) ? `#gid=${link.sheetId}` : ''}` : '';
   if (!shown) {
-    if (!link || !status) return null;
-    // Never only in the menu: a problem, a sheet gone quiet, and rows it left alone each say so here until they are put right.
-    const said = quiet || status.note;
-    const gone = said.includes(QUIET_LEAD) ? `${said.slice(said.indexOf(QUIET_LEAD)).split(', so ')[0]}.` : '';
-    const left = status.problems?.length ?? 0;
-    const wrong = [
-      status.ok ? '' : `The Google Sheet has a problem: ${status.note}`,
-      status.ok || !status.note.includes(QUIET_LEAD) ? gone : '',
-      left ? `${left} ${left === 1 ? 'row in the Google Sheet was' : 'rows in the Google Sheet were'} left alone.` : '',
-    ].filter(Boolean);
-    return wrong.length ? <p className={`pm-notice${status.ok ? '' : ' bad'}`} role="status"><span>{wrong.join(' ')}</span> <button onClick={onShow}>See the sheet</button></p> : null;
+    // A question left open in the box does not wait there for the next time.
+    if (open || unlinking) { setOpen(false); setUnlinking(false); }
+    const says = sheetSays(status, quiet);
+    return says ? <p className={`pm-notice${status?.ok ? '' : ' bad'}`} role="status"><span>{says}</span> <button onClick={onShow}>See the sheet</button></p> : null;
   }
   const close = () => { setOpen(false); setUnlinking(false); onClose(); };
   if (link && !open) return (

@@ -127,14 +127,22 @@ paramount."
   or an action closes it.
 - **The rules of View are in `concertRoster.ts`** (`PersonnelView`,
   `inView()`): any of the ticks in one group, and every group that has one.
-  People are counted once, though a player who doubles has two rows
-  (`countPeople()`). Open chairs counts sections. Another concert starts with
-  everyone shown.
-- **What is hidden is always said**: the number on View, and "Showing 5 of 27:
-  ..." with "Show everyone" above the players (`viewLine()`).
-- **A problem is on the page, never only in a menu**: a sheet problem, a sheet
-  gone quiet, rows it left alone, emails to confirm, a load error. With its box
-  shut, `SheetLink` draws only those.
+  Who a tick finds is `playerIs()`; which cards stay is `shownSections()` (a
+  section with nobody in it stays until a "Show only" is ticked). People are
+  counted once, though a player who doubles has two rows (`countPeople()`).
+  Open chairs counts sections. Another concert starts with everyone shown.
+- **What View hides is always said**: the number on View, and "Showing 5 of 27:
+  ..." with "Show everyone" above the players (`viewLine()`). A search with no
+  tick is said by its own box.
+- **A problem is on the page, never only in a menu**: a sheet problem, emails
+  to confirm (until all of those players are what is shown), a load error. With
+  its box shut, `SheetLink` draws only `sheetSays()`: a problem, a sheet gone
+  quiet, notes on its rows, and everything a good pass's note says after its
+  counts (a voided contract, rows put back). The counts end with "on the tab.",
+  in `sheetNotes.ts` too; keep them so.
+- **A button that goes away when pressed hands the focus on** (`focusOn()`).
+  iPhone Safari gives a tapped button no focus, so the menu's wrapper has
+  `tabIndex={-1}`: without it every tick closed the menu and was lost.
 - **The sign-in choices and the invite number are the Owner's and Admin's**
   (`showChoices(concert, office)`), and so is the Google Sheet in More. The
   Personnel role sees no empty heading.
@@ -142,4 +150,4 @@ paramount."
   count at the right of the heading opens the chairs needed, with "Add player"
   beside it.
 
-Pinned in `concertRoster.selfcheck.ts` 4a and 4b and `directorRoles.selfcheck.ts`.
+Pinned in `concertRoster.selfcheck.ts` 4a to 4c and `directorRoles.selfcheck.ts`.

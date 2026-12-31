@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
@@ -138,9 +138,54 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
     && /Loading the players…/.test(outside) && /Back to the players/.test(outside), 'a sheet problem, emails to confirm, what is hidden, loading and Parts are said on the page, outside the menus');
   const menuSrc = readFileSync(new URL('./PersonnelMenu.tsx', import.meta.url), 'utf8');
   assert(/<div className="dir-fm pm-menuwrap" tabIndex=\{-1\} ref=\{root\}/.test(menuSrc), 'on an iPhone a tapped choice focuses the menu, not the page behind: without that the menu closed and the tick was lost');
-  const shut = src.slice(src.indexOf('  if (!shown) {'), src.indexOf('  const close = () => {', src.indexOf('  if (!shown) {')));
-  assert(/status\.ok \? '' : `The Google Sheet has a problem: \$\{status\.note\}`/.test(shut) && /QUIET_LEAD/.test(shut) && /status\.problems\?\.length/.test(shut) && /See the sheet<\/button>/.test(shut),
-    'with its box shut, the sheet still says a problem, that it has gone quiet, and rows it left alone');
+  assert(/onKeyDown=\{onArrows\}/.test(menuSrc) && /if \(e\.key !== 'Escape'\) return;[\s\S]*?setRoom\(null\);\s*button\.current\?\.focus/.test(menuSrc) && /addEventListener\('keydown', onKey, true\)/.test(menuSrc), 'arrows move in the menu, and Escape closes it and gives the focus back');
+  assert(/bottom < 284\) b\.scrollIntoView/.test(menuSrc), 'on a short screen the button goes up first, so the last line can be reached');
+  assert(/label=\{set && !onParts \? `View \(\$\{set\}\)` : 'View'\}/.test(page), 'the View button says how many things are set');
+  assert(/if \(viewOf !== viewKey\) \{ setViewOf\(viewKey\); setView\(SHOW_EVERYONE\); \}/.test(src), 'another concert starts with everyone shown');
+  assert(/shownSections\(cards, view, has, q \? nameMatches : undefined\)/.test(src) && /viewLine\(view, countPeople\(shownCards\.flatMap\(x => x\.rows\)\)/.test(src), 'the screen shows what the rules say, and counts people');
+  assert(/return playerIs\(f, \{ contract: c, payments: c \? paymentsByContract\[c\.id\] \?\? \[\] : \[\], saidYes: saidYes\.has\(p\.id\), contact: contacts\[p\.id\], signIns: /.test(src), 'and asks them about this concert\'s contract');
+  assert(/const says = sheetSays\(status, quiet\);\s*return says \? <p className=/.test(src), 'with its box shut the sheet says what sheetSays says');
+  assert(/waiting\.every\(/.test(src) && /emailsToConfirm > 0 && !waitingShown && \(/.test(outside) && /setView\(\{ \.\.\.SHOW_EVERYONE, show: \['confirm'\] \}\)/.test(outside), 'emails to confirm stay said until every one of those players is what is shown');
+  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 3 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
+}
+
+// 4c. Who the ticks find, which cards stay, and what the page says of the sheet (#personnel-view).
+{
+  const base = { payments: [], saidYes: false, signIns: [] };
+  const c = (status: Contract['status']) => k('c', { status, eventIds: ['nyc'] });
+  const is = (f: ShowOnly, o: Partial<PlayerFacts>) => playerIs(f, { ...base, ...o });
+  assert(is('unsigned', {}) && is('unsigned', { contract: c('Sent') }) && !is('unsigned', { contract: c('Signed') }), 'not signed: none, Draft, Sent');
+  assert(is('unpaid', { contract: c('Signed') }) && is('unpaid', { contract: c('Signed'), payments: [{ amountCents: 100 }] }) && !is('unpaid', { contract: c('Signed'), payments: [{ amountCents: 25000 }] }) && !is('unpaid', { contract: c('Sent') }) && !is('unpaid', {}), 'still to pay: signed, and not paid in full');
+  assert(is('unconf', {}) && !is('unconf', { saidYes: true }), 'has not said yes');
+  assert(is('noemail', {}) && !is('noemail', { contact: { id: 'a', email: 'a@example.org' } }), 'no email');
+  assert(is('confirm', { contact: { id: 'a', email: 'a@example.org', emailFromSheet: 'b@example.org' } }) && !is('confirm', { contact: { id: 'a', email: 'a@example.org' } }), 'email to confirm');
+  assert(is('notinvited', {}) && !is('notinvited', { signIns: [{}] }) && is('invited', { signIns: [{}] }) && !is('invited', { signIns: [{ passwordSet: true }] }) && !is('invited', {}), 'not invited; invited and not signed in');
+
+  const seat = (id: string, section: string, status: Personnel['status'] = 'Contracted') => ({ id, name: id, section, status, ensembleIds: [] }) as SeatRow;
+  const cards: SectionCard[] = [
+    { name: 'Violin I', needed: 2, people: [seat('a', 'Violin I'), seat('b', 'Violin I', 'SubList')] },
+    { name: 'Horn', needed: 2, people: [seat('h', 'Horn')] }, { name: 'Harp', needed: 1, people: [] }, { name: 'Tuba', people: [] },
+  ];
+  const see = (o: Partial<PersonnelView>, has: (p: SeatRow, f: ShowOnly) => boolean = () => false, m?: (p: SeatRow) => boolean) =>
+    shownSections(cards, { ...SHOW_EVERYONE, ...o }, has, m).map(x => `${x.card.name}:${x.rows.map(r => r.id).join('')}`).join(' ');
+  assert(see({}) === 'Violin I:ab Horn:h Harp: Tuba:', see({}));
+  assert(see({ parts: ['strings'] }) === 'Violin I:ab Harp:', `an empty string section stays with Strings ticked: ${see({ parts: ['strings'] })}`);
+  assert(see({ show: ['unconf'] }, p => p.id === 'h') === 'Horn:h', 'a "Show only" tick leaves no empty card');
+  assert(see({ show: ['open'] }) === 'Horn:h Harp:', `open chairs: ${see({ show: ['open'] })}`);
+  assert(see({ show: ['open'], parts: ['brass'] }) === 'Horn:h' && see({ list: 'subs' }) === 'Violin I:b' && see({}, undefined, p => p.id === 'a') === 'Violin I:a', 'parts, the sub list and the search narrow it too');
+
+  const says = (note: string, o: { ok?: boolean; problems?: number; quiet?: string } = {}) =>
+    sheetSays({ at: 0, ok: o.ok ?? true, note, problems: Array.from({ length: o.problems ?? 0 }, () => ({ row: 2, why: 'x' })) }, o.quiet ?? '');
+  assert(says('Up to date. 27 players on the tab.') === '' && says('Took 2 changes from the sheet. 27 players on the tab.') === '' && sheetSays(undefined, '') === '', 'a plain good pass says nothing');
+  assert(says('Up to date. 27 players on the tab. A deleted row voided the signed contract of Ann Example.') === 'A deleted row voided the signed contract of Ann Example.', 'a voided contract is on the page');
+  assert(says('Up to date. 27 players on the tab. 2 values the Hub cannot take were put back (a tax ID\'s shape, a word in Seat).') === '2 values the Hub cannot take were put back.', 'a refusal is on the page, in short');
+  assert(says('The sheet is not shared with the Hub.', { ok: false }) === 'The Google Sheet has a problem: The sheet is not shared with the Hub.', 'a problem');
+  const quiet = quietWords(1, QUIET_MS * 2, () => '3:05 PM');
+  assert(says('Up to date. 27 players on the tab.', { quiet }) === `${QUIET_LEAD} not checked in since 3:05 PM.` && says(`Up to date. 27 players on the tab.${quiet}`) === `${QUIET_LEAD} not checked in since 3:05 PM.`, 'gone quiet, from the pass or between passes');
+  assert(says('Up to date. 27 players on the tab.', { problems: 1 }) === 'The Google Sheet has 1 note to read.' && says('Up to date. 27 players on the tab.', { problems: 2 }).includes('2 notes'), 'notes on its rows: some are only news, so never "left alone"');
+  // The real words end their counts the way sheetSays() reads them.
+  const notes = readFileSync(new URL('../../../functions/src/sheetNotes.ts', import.meta.url), 'utf8');
+  assert((notes.match(/ on the tab\.`;/g) ?? []).length === 2, 'both status lines end their counts with "on the tab."');
 }
 assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })]) === 25000, 'usual fee');
 assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' }), k('3', { baseRateBasis: 'per-service' })]) === undefined, 'one flat fee among per-service contracts pre-fills nothing');

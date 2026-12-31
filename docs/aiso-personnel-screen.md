@@ -71,7 +71,8 @@ search, View, Export and More.
 - **One line of numbers**: players, said yes, still to pay, and, only when they
   apply, not signed yet and contracts with no total.
 - **On the page itself, never only in a menu**: a problem with the Google Sheet,
-  the sheet gone quiet, rows it left alone, and emails to confirm.
+  the sheet gone quiet, a contract it voided, notes on its rows, and emails to
+  confirm.
 - **Add in place**: "+ Add player" under a section opens one row. Name, Tab,
   Email, Tab, Fee, Enter. The player is saved and the row stays open, empty,
   for the next one. A name that is already on the roster, once and only once,

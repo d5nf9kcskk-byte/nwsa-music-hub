@@ -5,8 +5,9 @@ import { payState, takesPayment } from './contractMoney.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
 import { displayName } from '../../shared/personName.ts';
+import { QUIET_LEAD } from '../../shared/sheetQuiet.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
-import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece } from '../types.ts';
+import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece, SheetLink } from '../types.ts';
 
 /**
  * The Personnel screen's arithmetic (#aiso-personnel,
@@ -242,6 +243,53 @@ export function orchestraPart(r: Pick<Personnel, 'section' | 'instrument'>): Orc
 /** Is this row in the view: any of the ticks within a group, and every group that has one. */
 export const inView = (v: PersonnelView, part: OrchestraPart, has: (f: ShowOnly) => boolean) =>
   (!v.show.length || v.show.some(has)) && (!v.parts.length || v.parts.includes(part));
+
+/** What "Show only" asks about one player. */
+export interface PlayerFacts { contract?: Contract; payments: { amountCents: number }[]; saidYes: boolean; contact?: PersonnelContact | null; signIns: Pick<SignInEntry, 'passwordSet' | 'googleSub'>[] }
+/** Is this player one of the "Show only" choices. The menu and the row's own
+ *  words read the same contract, so they agree. 'open' is a section's, not a player's. */
+export function playerIs(f: ShowOnly, x: PlayerFacts): boolean {
+  const pays = !!x.contract && takesPayment(x.contract);
+  switch (f) {
+    case 'unsigned': return !pays;
+    case 'unpaid': return pays && payState(x.contract!, x.payments) !== 'paid';
+    case 'unconf': return !x.saidYes;
+    case 'noemail': return !usableEmail(x.contact?.email);
+    case 'confirm': return !!emailToConfirm(x.contact);
+    case 'notinvited': return x.signIns.length === 0;
+    case 'invited': return x.signIns.length > 0 && !x.signIns.some(signsIn);
+    case 'open': return false;
+  }
+}
+
+/** The cards on the screen, each with the rows View and the search leave. A
+ *  section with nobody in it stays while no "Show only" is ticked (its part of
+ *  the orchestra must be), or because its open chairs are what was asked for. */
+export function shownSections(cards: SectionCard[], v: PersonnelView, has: (p: SeatRow, f: ShowOnly) => boolean, matches?: (p: SeatRow) => boolean): { card: SectionCard; rows: SeatRow[] }[] {
+  return cards
+    .map(card => ({ card, rows: card.people.filter(p => (!matches || matches(p)) && (v.list !== 'subs' || p.status === 'SubList')
+      && inView(v, orchestraPart(p), f => (f === 'open' ? isOpen(card) : has(p, f)))) }))
+    .filter(({ card, rows }) => rows.length || (!card.people.length && !matches && v.list === 'all' && card.name !== ''
+      && inView(v, orchestraPart({ section: card.name }), f => f === 'open' && isOpen(card))));
+}
+
+/** What the page says of the Google Sheet while its box is shut (#personnel-view);
+ *  '' when all is well. A good pass's note opens with its counts, up to "on the
+ *  tab.": what follows (a voided contract, rows put back, values refused) is news,
+ *  and news is never only in the menu. `quiet`: quietWords() between passes. */
+export function sheetSays(sync: NonNullable<SheetLink['sync']> | undefined, quiet: string): string {
+  if (!sync) return '';
+  const TAB = ' on the tab.';
+  const at = sync.note.indexOf(TAB);
+  // The long lists of reasons, in brackets, stay in the sheet's own box.
+  const brief = (s: string) => s.replace(/ \([^)]*\)/g, '').trim();
+  const news = sync.ok ? brief((at < 0 ? sync.note : sync.note.slice(at + TAB.length)) + quiet) : `The Google Sheet has a problem: ${brief(sync.note + quiet)}`;
+  const n = sync.problems?.length ?? 0;
+  return [
+    news.includes(QUIET_LEAD) ? news.replace(/, so edits made in the sheet wait.*$/, '.') : news,
+    n ? `The Google Sheet has ${n} ${n === 1 ? 'note' : 'notes'} to read.` : '',
+  ].filter(Boolean).join(' ');
+}
 
 /** How many things are set: the number on the View button. */
 export const viewCount = (v: PersonnelView) => v.show.length + v.parts.length + (v.list === 'all' ? 0 : 1);

@@ -16,8 +16,10 @@ export function PersonnelMenu({ icon, label, children }: { icon: ReactNode; labe
   const button = useRef<HTMLButtonElement>(null);
   const items = () => [...(root.current?.querySelectorAll<HTMLElement>('.pm-menu [role^="menuitem"]') ?? [])];
   const openIt = (b: HTMLElement) => {
+    // Little room below it, as on a phone on its side: the button goes to the top first, so the card's last line can be reached.
+    if (window.innerHeight - b.getBoundingClientRect().bottom < 284) b.scrollIntoView({ block: 'start', behavior: 'instant' });
     const at = b.getBoundingClientRect();
-    setRoom({ tall: Math.max(264, window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) });
+    setRoom({ tall: Math.max(160, window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) });
   };
   const close = () => { setRoom(null); button.current?.focus({ preventScroll: true }); };
 
