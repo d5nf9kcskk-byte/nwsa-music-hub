@@ -33,11 +33,11 @@ A card that grows from its button and closes back into it. 5 to 360 beats a
 minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
 with the first one marked and accented, up to four clicks inside a beat,
 volume, and seven sounds made in code. A switch starts and stops it, and it
-keeps going with the card shut. Clicks are scheduled on the Web Audio clock, a
-little ahead, so they do not drift when the page is busy. Every tempo can be
-tapped, down to 5 (12 seconds a tap). Taps more than 15 seconds apart start
-over. Where one gap is over 2 seconds and half as long again as the one beside
-it (1.4 times), it is a stop or a new tempo and is left out. A double touch
+keeps going with the card shut (a tap outside shuts it). Clicks are scheduled
+on the Web Audio clock, a little ahead, so they do not drift when the page is
+busy. Every tempo can be tapped, down to 5 (12 seconds a tap). Taps more than
+15 seconds apart start over. Where one gap is over 2 seconds and 1.4 times the
+one beside it, it is a stop or a new tempo and is left out. A double touch
 (under 0.06 s) is one tap.
 
 **The beat you can see**: Audible, Visible or Both, Audible to start. A green
@@ -64,8 +64,16 @@ A card with two tabs and a settings page.
 - **Tuner**: the note, its hertz and a cents ruler, green when in tune and red
   when not, always with the words beside the colour. Listening starts with the
   tab. The Listen button stays for a device that left the sound asleep.
+  It names notes down to -54 dB, since its microphone runs with gain control
+  off. A microphone that sends nothing but zeros is said in words.
 - **Pitch Pipe**: a wheel of notes, an octave down or up (2 to 6), play and
-  stop. The tone stops when the card closes or the Tuner tab opens.
+  stop. The tone goes on with the card shut, so the player reads over a drone,
+  and is stopped by its own button. It also stops when the reader closes, in
+  concert mode, when the Hub goes to the background, when the Tuner tab opens
+  and when a take begins. While it sounds, its button and the tuner's button over the page wear
+  a green glowing ring; with the bars away, or while marking, a ringed tuning
+  fork stays low on the screen, and a tap opens the tuner on the pipe. A tap
+  outside the card shuts it, and on the page does nothing else.
 - **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
   440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
   transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
@@ -287,6 +295,39 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 - The privacy page says what is kept, who can play it and how long. The library
   screen's "used" figure counts recordings, and its question before a piece is
   deleted says how many recordings go too.
+
+**Shared with the orchestra** (#reader-share, 2026-12-31;
+`functions/src/recordingShare.ts`). An Owner, Admin or Librarian may share one
+of their own recordings of a posted piece with every part of it, or with some.
+Every part means whoever holds one: a called player whose chair has no posted
+part may read the score and gets nothing.
+It is always a press on one recording, never a side effect of adding one.
+
+```
+library/{owner}/recordings/{id}      ... share: { all: true } | { parts: ["Flute 1", ...] } | null
+recordingShares/{id}                 { owner, piece, at }   server only; finds the row by piece
+```
+
+- `memberLibrary` has four more ops. `recShare` `{ id, all: true }` or
+  `{ id, parts }` shares, or changes the whole choice. `recUnshare` `{ id }`
+  stops. `shared` `{ piece }` answers a player's list for that piece.
+  `sharedSound` `{ id, from }` answers the sound from that byte on, 8 MB at
+  most; the device asks again until it has the size the list gave.
+- Why pieces and not a link: a link works for anybody who has it until it
+  runs out, and needs a signing permission the functions' account does not
+  have. A piece is asked for like a part: sign-in, part and share, each time.
+- Who gets it is `heldParts()`, the part guard's own reading, asked at every
+  list and every piece. A player moved to another part gains or loses it by
+  themselves; so does one taken off the concert, and everyone once the last
+  call for the piece is over. The share itself stays until it is stopped, so a
+  piece played again next season has it again.
+- It stops by itself when the person who shared it is no longer an Owner,
+  Admin or Librarian: nobody else could stop it. Given that role back on the
+  same account, it is heard again. Whoever still has a library here can stop
+  their own at any time, in a read-only reader too.
+- Nothing is copied: the quota, the sweep and the after-concert cleanup see
+  the one row and the one sound they already keep. Deleting the recording
+  removes its share in the same transaction.
 
 **The list and the player bar** (#reader-recordings-list,
 #reader-player-bar; `member/ReaderSounds.tsx`, `member/PlayerBar.tsx`,

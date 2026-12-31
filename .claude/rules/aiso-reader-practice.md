@@ -35,16 +35,33 @@ must not regress.
 - **The click count is `practice.ts`'s** (`takeClick`, `retime`): a change
   that is not of tempo moves no click, and new clicks a beat wait for the next
   beat. Recomputing `next` from "now" on every change doubled clicks.
+- **A tap outside the metronome's or the tuner's card shuts it** (Grant, Dec
+  31). On the page, the score beside it and the strip of pages that tap does
+  nothing else: no turn, no mark, no bars. The pills over the page keep their
+  own doing. The click goes on.
+- **The pipe's tone goes on with the card shut** (Grant, Dec 31), and is turned
+  off only in the tuner: so the Tuner stays mounted, like the Metronome, and
+  draws nothing while shut. It still stops when the reader closes, in concert
+  mode, when the Hub goes to the background and on the Tuner tab. A take stops it
+  too: the microphone would record it.
+- **A tone that sounds is seen and said**: a green glowing ring on its button in
+  the pipe and on the tuner's button over the page; with the bars away, or
+  while marking, one ringed tuning fork low on the screen
+  (`.dir-part-reader-drone`). It opens the tuner on the pipe.
 - **Tapping reaches `BPM_MIN`** (#tap-slow). `TAP_GAP_MS` is worked out from
   it. Past 2 s a gap far off the one before is a new tempo (`tapTempo`):
   raising the limit alone would average a stop into the next tempo. Keep
   shorter gaps averaged: throwing away rough ones broke fast tapping.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
-  the card or the reader closes and when the Hub goes to the background; the
-  pipe's tone stops then too. Anything that starts a sound says so through
+  the card or the reader closes and when the Hub goes to the background.
+  Anything that starts a sound says so through
   `sayPlaying()`, never `session('playback')`: that would silence an iPhone's
   microphone while the tuner listens. The tuner says it when it lets go. Nothing is recorded or sent: the privacy page
   says so.
+- **The tuner's gate is -54 dB** (`QUIET`). Its microphone runs with gain control off, so an iPad's numbers are tiny;
+  a gate of -40 dB drops a quiet note,
+  and -60 dB lets room hum name notes. A note shows only when two readings agree within a semitone. All zeros is never a quiet room: after `DEAF_READINGS` of them it makes its audio afresh
+  once, then says the microphone is sending no sound.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.

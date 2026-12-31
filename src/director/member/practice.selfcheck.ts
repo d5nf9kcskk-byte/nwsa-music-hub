@@ -44,6 +44,13 @@ for (const hz of [41.2, 110, 196, 440, 442, 1318.5, 3520]) check(centsOff(detect
 check(centsOff(detectPitch(wave(110, [1, 0.9, 0.7, 0.5, 0.3]), RATE), 110) < 5, 'a note with strong overtones is its fundamental');
 check(centsOff(detectPitch(wave(220, [0.3, 1, 0.2]), RATE), 220) < 5, 'and so is one whose second overtone is the loudest');
 check(detectPitch(new Float32Array(N), RATE) === null && detectPitch(wave(440, [1], 0.001), RATE) === null, 'silence, and a sound too soft, name no note');
+// An iPad's microphone with its gain control off (the tuner turns it off) hands over very small numbers: about -50 dB is a note played across a room.
+for (const hz of [98, 440, 1318.5]) check(centsOff(detectPitch(wave(hz, [1, 0.5], 0.004), RATE), hz) < 5, `a quiet microphone still hears ${hz} Hz`);
+{
+  let seed = 11, was = 0;
+  const hiss = Float32Array.from({ length: N }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (was = 0.9 * was + 0.1 * (seed / 2147483648 - 0.5) * 0.05); });
+  check(detectPitch(hiss, RATE) === null, 'broadband hiss above the gate is still no note');
+}
 {
   let seed = 7;
   const noise = Float32Array.from({ length: N }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed / 2147483648 - 0.5) * 0.6; });
@@ -125,6 +132,13 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
   check(detectPitch(late, 44100) === null, 'silence, then a note, names nothing yet');
 }
 
+// A tuner that reads only zeros (an iPad's audio made before its microphone opened) makes its audio afresh once, then says so.
+{
+  const tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8');
+  check(/buf\.every\(x => x === 0\)/.test(tools) && /zeros === DEAF_READINGS && !remade/.test(tools) && /createMediaStreamSource\(m\.stream\)/.test(tools) && /got && before && /.test(tools) && /'The microphone is sending no sound\.'/.test(tools),
+    'a microphone that sends only zeros is not left looking as if it listens');
+}
+
 // ── #reader-still: a card open over the page leaves the thread the pen writes on alone ──
 {
   const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -145,6 +159,24 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
   const kept = s.type; s.type = 'auto'; sayPlaying();
   check(kept === 'play-and-record' && s.type === 'playback' && /if \(type\) session\(type\); else sayPlaying\(\);/.test(tools), 'the click says it plays, but never over an open microphone');
   check((tools.match(/session\('playback'\)/g) ?? []).length === 1 && /const letGo = \(\) => \{\n[^\n]*\n {4}if \(holds\.current\) session\('playback'\);/.test(tools), 'and only the tuner, letting go of a microphone it holds, says it outright (the recorder may have it by then): the click then has its normal sound');
+}
+
+// ── An outside tap shuts a card; the pipe's tone goes on behind it (#reader-practice) ──
+{
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const tools = src('./ReaderTools.tsx'), reader = src('./PartReader.tsx'), strip = src('./PageScrubber.tsx');
+  check(/\(toolBox === 'metro' \|\| toolBox === 'tuner'\) && !at\.closest\('\.dir-part-reader-changes-at\[data-tool\], \.dir-part-reader-footright'\)\) \{\s*setToolBox\(null\);/.test(reader)
+    && /if \(at\.closest\('\.dir-part-reader-duo, \.dir-part-reader-scrub'\)\) \{ hushed\.current = true; paneHushed\.current = !at\.closest\('\.dir-part-reader-stage'\); e\.stopPropagation\(\); \}/.test(reader)
+    && /if \(hidden \|\| !held\) return;/.test(strip),
+    'a tap outside the metronome\'s or the tuner\'s card shuts it, and on the page or the strip does nothing else');
+  check(/\{!concert && <Tuner shown=\{tool === 'tuner'\} open=\{asked === 'tuner'\}/.test(tools) && !/if \(open\) return \(\) => \{ hush\(\)/.test(tools)
+    && /useEffect\(\(\) => \(\) => \{ hush\(\); onTone\(false\); \}, \[\]\);/.test(tools) && /if \(document\.hidden\) \{ letGo\(\); hush\(\); setTone\(false\);/.test(tools),
+    'a shut card keeps the tone; the reader closing, concert mode and the background stop it');
+  check(/if \(open\) \{ setSettings\(false\); setA4\(keptA4\(\)\); \}/.test(tools) && /if \(recording\) \{ hush\(\); setTone\(false\); \}/.test(tools)
+    && /recording=\{recording\} cue=\{cue\}/.test(reader),
+    'kept mounted, the card still reads the saved A each time it opens; a take stops the tone');
+  check(/aria-label=\{toneOn \? 'Tuner, a pitch is sounding' : 'Tuner'\}/.test(reader) && /aria-label="A pitch is sounding\. Open the tuner"/.test(reader),
+    'a tone that sounds is said, not only coloured');
 }
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──

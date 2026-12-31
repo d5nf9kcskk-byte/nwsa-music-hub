@@ -16,7 +16,8 @@ import './readerTools.css';
  * pace are kept on this device.
  *
  * The metronome keeps going with its card shut (the player reads while it
- * clicks); the tuner holds the microphone only while its tab is showing.
+ * clicks); the tuner holds the microphone only while its tab is showing. The
+ * pitch pipe's tone goes on with the card shut, until its own button stops it.
  */
 /** What the reader asks of the metronome, counted so a repeat still lands: start or stop (`go`), a tempo (`bpm`; with no
  *  `go` the click is left as it is), or both. Nothing sends `tone` today; the reader's `ask` still names it. */
@@ -285,6 +286,8 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
 /** How often the tuner listens, and how long a note stays up after the sound stops. */
 const LISTEN_MS = 90;
 const HOLD_MS = 1500;
+/** Readings of nothing but zeros before the tuner gives up on its audio. A live microphone is never exactly silent. */
+const DEAF_READINGS = 15;
 type Mic = { ctx: Ctx; stream: MediaStream; node: AnalyserNode };
 const MIC_WORDS = 'The tuner listens through this device\'s microphone only while this tab is showing. The sound stays on this device: it is not recorded, kept or sent.';
 const MIC_REFUSED = __ORG_STANDALONE__
@@ -320,7 +323,7 @@ function Wheel({ at, onPick }: { at: number; onPick: (k: number) => void }) {
   );
 }
 
-function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
+function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open: boolean; close: ReactNode; /** The pitch pipe sounds, or no longer. */ onTone: (on: boolean) => void; recording: boolean }) {
   const [kept] = useState(() => keptNumber(TUNER_KEY) as { shift?: unknown; ref?: unknown; acc?: unknown; tone?: unknown } | null);
   const [a4, setA4] = useState(keptA4);
   const [shift, setShift] = useState(() => clampTranspose(kept?.shift));
@@ -332,10 +335,16 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   /** The device left the sound asleep (no tap woke it): it hears nothing until Listen is tapped. */
   const [asleep, setAsleep] = useState(false);
+  /** Only zeros arrive, after the audio was made afresh too. */
+  const [deaf, setDeaf] = useState(false);
   const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
   const [tone, setTone] = useState(false);
   const mic = useRef<Mic | null>(null);
   const out = useRef<{ ctx: Ctx; osc: OscillatorNode; gain: GainNode } | null>(null);
+  // Shut and opened again, it is on the tab it was on, never left in Settings.
+  const [was, setWas] = useState(open);
+  // The A too: the piano may have changed it since (one saved A, `keptA4`).
+  if (was !== open) { setWas(open); if (open) { setSettings(false); setA4(keptA4()); } }
   /** Counts each letting go: an answer to the microphone question that comes after one is let go too. */
   const turn = useRef(0);
   /** The microphone is the tuner's, or being asked for. Only then may it change the sound settings back: the recorder may have it by now (#reader-takes). */
@@ -381,8 +390,14 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
     return () => { letGo(); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening]);
-  // The card closes: the tone stops too.
-  useEffect(() => { if (open) return () => { hush(); setTone(false); }; }, [open]);
+  // The tone goes on with the card shut. It goes with the tools themselves: the reader closing, or concert mode.
+  useEffect(() => { onTone(tone); }, [tone, onTone]);
+  useEffect(() => { if (out.current) out.current.osc.frequency.value = noteHz(ref, a4); }, [ref, a4]);
+  // A take would pick the tone up, and nothing opens over its Stop to turn it off (#reader-takes).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (recording) { hush(); setTone(false); } }, [recording]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { hush(); onTone(false); }, []);
   // The recorder takes the microphone: let go before it does, in the same breath.
   useEffect(() => onMicTaken(() => { letGo(); setState(s => (s === 'on' || s === 'asking' ? 'off' : s)); setHeard(null); }), []);
   // The Hub goes to the background: the same, so no microphone is held by a page nobody is looking at.
@@ -394,12 +409,32 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   useEffect(() => {
     if (state !== 'on') return;
     const buf = new Float32Array(4096);
+    let zeros = 0, remade = false, before: number | null = null;
     const id = window.setInterval(() => {
       const m = mic.current;
       if (!m) return;
       setAsleep(m.ctx.state !== 'running');
       m.node.getFloatTimeDomainData(buf);
-      const hz = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
+      zeros = m.ctx.state === 'running' && buf.every(x => x === 0) ? zeros + 1 : 0;
+      setDeaf(remade && zeros >= DEAF_READINGS);
+      // An iPad can leave audio made before the microphone opened deaf to it: once, make it afresh now that it is open.
+      if (zeros === DEAF_READINGS && !remade) {
+        remade = true;
+        zeros = 0;
+        const ctx = newAudio('play-and-record');
+        if (!ctx) return;
+        const node = ctx.createAnalyser();
+        node.fftSize = 4096;
+        ctx.createMediaStreamSource(m.stream).connect(node);
+        void ctx.resume().catch(() => {});
+        void m.ctx.close().catch(() => {});
+        mic.current = { ctx, stream: m.stream, node };
+        return;
+      }
+      const got = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
+      // Two readings within a semitone of each other: a fan's rumble wanders, and named a new note at every one.
+      const hz = got && before && Math.abs(Math.log2(got / before)) < 1 / 12 ? got : null;
+      before = got;
       setHeard(was => (hz ? { hz, at: now } : was && now - was.at > HOLD_MS ? null : was));
     }, LISTEN_MS);
     return () => window.clearInterval(id);
@@ -423,6 +458,8 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
     osc.connect(gain).connect(ctx.destination);
     osc.start();
     out.current = { ctx, osc, gain };
+    // A call or Siri stops an iPhone's sound with the page still showing: then nothing says it sounds.
+    ctx.onstatechange = () => { if (out.current?.ctx === ctx && String(ctx.state) === 'interrupted') { hush(); setTone(false); } };
     setTone(true);
   };
   const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepNumber(TUNER_KEY, { shift, ref, acc, tone: wave, ...p });
@@ -435,6 +472,7 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
   const octave = Math.floor(ref / 12) - 1, inOctave = ref % 12;
   const refName = `${NOTES[inOctave]}${octave}`;
   const hearing = state === 'on' && !asleep;
+  if (!shown) return null;
   return (
     <>
       <div className="dir-reader-head">
@@ -483,7 +521,7 @@ function Tuner({ open, close }: { open: boolean; close: ReactNode }) {
             {[-30, -20, -10, 0, 10, 20, 30].map(c => <span key={c} style={{ left: `${50 + c}%` }}>{Math.abs(c)}</span>)}
             {n && <i style={{ left: `${50 + Math.max(-50, Math.min(50, n.cents))}%` }} />}
           </div>
-          <p className="dir-reader-tool-said" data-tune={good}>{n ? (ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`) : hearing ? 'Play a note.' : state === 'on' ? 'Tap Listen to start hearing.' : ' '}</p>
+          <p className="dir-reader-tool-said" data-tune={good}>{n ? (ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`) : hearing ? (deaf ? 'The microphone is sending no sound.' : 'Play a note.') : state === 'on' ? 'Tap Listen to start hearing.' : ' '}</p>
           <div className="dir-reader-tool-row">
             <button type="button" className="dir-reader-tool-go" onClick={press} aria-pressed={hearing} disabled={state === 'asking'}>{hearing ? 'Stop listening' : 'Listen'}</button>
           </div>
@@ -531,7 +569,7 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool: asked, auto, erased, onBring, concert, turns, audio, takes, onRunning, onBpm, cue, onClose }: {
+export default function ReaderTools({ tool: asked, auto, erased, onBring, concert, turns, audio, takes, onRunning, onBpm, onTone, recording, cue, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
@@ -551,6 +589,10 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the pill over the page shows it). */
   onBpm: (n: number) => void;
+  /** The pitch pipe sounds, or no longer (the reader marks its tuner button, and shows one when the bars are away). */
+  onTone: (on: boolean) => void;
+  /** A take is going on: the pipe's tone stops for it. */
+  recording: boolean;
   cue: Cue | null;
   onClose: () => void;
 }) {
@@ -632,7 +674,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
             <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
           </div>}
           {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} cue={cue} />}
-          {tool === 'tuner' && <Tuner open={asked === 'tuner'} close={close} />}
+          {!concert && <Tuner shown={tool === 'tuner'} open={asked === 'tuner'} close={close} onTone={onTone} recording={recording} />}
           {tool === 'auto' && <Auto auto={auto} />}
           {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
           {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}

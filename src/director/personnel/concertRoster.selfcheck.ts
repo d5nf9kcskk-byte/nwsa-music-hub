@@ -9,7 +9,8 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
+import { tickState, withTicks, selectedWords } from './ticks.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
@@ -142,12 +143,66 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(/bottom < 284\) b\.scrollIntoView/.test(menuSrc), 'on a short screen the button goes up first, so the last line can be reached');
   assert(/scroll-margin-top: 8px/.test(readFileSync(new URL('./personnel.css', import.meta.url), 'utf8')), 'and stops just under the header: the page scrolls in a box that starts below it, so nothing is left for the header here');
   assert(/label=\{set && !onParts \? `View \(\$\{set\}\)` : 'View'\}/.test(page), 'the View button says how many things are set');
-  assert(/if \(viewOf !== viewKey\) \{ setViewOf\(viewKey\); setView\(SHOW_EVERYONE\); \}/.test(src), 'another concert starts with everyone shown');
+  assert(/if \(viewOf !== viewKey\) \{ setViewOf\(viewKey\); setView\(SHOW_EVERYONE\); setSelected\(new Set\(\)\); \}/.test(src), 'another concert starts with everyone shown and nobody ticked');
   assert(/shownSections\(cards, view, has, q \? nameMatches : undefined\)/.test(src) && /viewLine\(view, countPeople\(shownCards\.flatMap\(x => x\.rows\)\)/.test(src), 'the screen shows what the rules say, and counts people');
   assert(/return playerIs\(f, \{ contract: c, payments: c \? paymentsByContract\[c\.id\] \?\? \[\] : \[\], saidYes: saidYes\.has\(p\.id\), contact: contacts\[p\.id\], signIns: /.test(src), 'and asks them about this concert\'s contract');
   assert(/const says = sheetSays\(status, quiet\);\s*return says \? <p className=/.test(src), 'with its box shut the sheet says what sheetSays says');
   assert(/waiting\.every\(/.test(src) && /emailsToConfirm > 0 && !waitingShown && \(/.test(outside) && /setView\(\{ \.\.\.SHOW_EVERYONE, show: \['confirm'\] \}\)/.test(outside), 'emails to confirm stay said until every one of those players is what is shown');
-  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 3 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
+  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 4 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
+}
+
+// 4d. Select all and the ways to arrange people (#select-all).
+{
+  const row = (id: string, name: string, section: string, seat?: number, more: Partial<SeatRow> = {}): SeatRow => ({ id, name, section, seat, status: 'Contracted', ...more });
+  // Kay plays Flute 1 and doubles on Piccolo: two rows, one person.
+  const cards: SectionCard[] = [
+    { name: 'Flute', needed: 2, people: [row('kay', 'Kay Zeller', 'Flute', 1, { principal: true }), row('abe', 'Abe Young', 'Flute', 2)] },
+    { name: 'Piccolo', people: [row('kay', 'Kay Zeller', 'Piccolo', undefined, { extraSeat: 2 })] },
+    { name: '', people: [row('bea', 'Bea Adler', '')] },
+  ];
+  const before = JSON.stringify(cards);
+  const all = cards.map(card => ({ card, rows: card.people }));
+  const st: Record<string, { contract: string; paid: string }> = { kay: { contract: 'Signed', paid: 'Paid' }, abe: { contract: 'Not sent', paid: 'Not due' }, bea: { contract: 'Signed', paid: 'Unpaid' } };
+  const status = (id: string) => ({ ...st[id], yes: 'Said yes' }) as ReturnType<typeof rowStatus>;
+  const show = (how: Parameters<typeof arranged>[0], from = all) => arranged(how, from, cards, status).map(c => `${c.title}: ${c.rows.map(r => r.id).join()}`).join(' | ');
+  assert(ARRANGE.map(a => a.label).join() === 'By section,A to Z,By contract,By pay' && ARRANGE.filter(a => !a.on).map(a => a.id).join() === 'section,az', 'four ways on a concert, two on the whole roster');
+  assert(show('section') === 'Flute: kay,abe | Piccolo: kay | Podium, staff & unsectioned: bea', `by section nothing moves: ${show('section')}`);
+  assert(show('az') === 'Everyone, A to Z: bea,abe,kay', `A to Z is by last name, a doubler once: ${show('az')}`);
+  assert(show('contract') === 'Not sent: abe | Signed: bea,kay', `by contract, in the order things happen, no empty card: ${show('contract')}`);
+  assert(show('pay') === 'Unpaid: bea | Not due: abe | Paid: kay', `by pay: ${show('pay')}`);
+  const az = arranged('az', all.slice(1, 2), cards, status);
+  assert(az[0].rows[0].where === 'Flute 1 · Principal, Piccolo' && az[0].rows.length === 1, `every section and chair is said, one hidden by View included: ${az[0].rows[0].where}`);
+  assert(arranged('pay', [], cards, status).length === 0, 'nobody shown, no card');
+  assert(JSON.stringify(cards) === before, 'arranging people writes no chair');
+  // Every word rowStatus() can say has a card, or a person would be on the screen in one arrangement and not in another.
+  const said = new Set<string>();
+  for (const s of [undefined, 'Draft', 'Sent', 'Signed', 'Countersigned', 'Void'] as const) for (const basis of ['flat', 'per-service'] as const) for (const paid of [0, 100, 5000]) {
+    const c = s && { id: 'k', personnelId: 'x', personnelName: 'x', category: 'chair', position: 'x', status: s, baseRateCents: 5000, baseRateBasis: basis } as Contract;
+    const r = rowStatus(c, paid ? [{ id: 'pay', contractId: 'k', amountCents: paid } as never] : [], false);
+    assert(CONTRACT_ORDER.includes(r.contract) && PAY_ORDER.includes(r.paid), `no card for ${r.contract} or ${r.paid}`);
+    said.add(r.contract).add(r.paid);
+  }
+  assert(said.size === CONTRACT_ORDER.length + PAY_ORDER.length, `every card can be reached: ${[...said].join()}`);
+
+  // Ticks are by id: a doubler's two rows tick together and count once.
+  const ids = [...new Set(all.flatMap(x => x.rows.map(r => r.id)))];
+  const ticked = withTicks(new Set(), ids, true);
+  assert(ticked.size === 3 && tickState(ids, ticked) === 'all', 'Select all ticks each person once');
+  const less = withTicks(ticked, ['abe'], false);
+  assert(tickState(ids, less) === 'some' && tickState(['kay'], less) === 'all' && tickState(ids, new Set()) === 'none' && ticked.size === 3, 'one left out is a dash, not a tick');
+  assert([...withTicks(new Set(['gone']), ['abe'], false)].join() === 'gone', 'clearing what is shown leaves a tick that is not shown');
+  assert(selectedWords(['kay', 'abe', 'bea'], new Set(['kay'])) === '3 selected (2 not on screen)' && selectedWords(['kay'], new Set(['kay'])) === '1 selected', 'a ticked person who is not on the screen is counted');
+
+  const src = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const tickAll = readFileSync(new URL('./TickAll.tsx', import.meta.url), 'utf8');
+  const form = readFileSync(new URL('./ContractForm.tsx', import.meta.url), 'utf8');
+  assert(/indeterminate = /.test(tickAll) && /tickState\(/.test(tickAll), 'part ticked is the box\'s own dash, which VoiceOver reads');
+  assert(/const shownIds = \[\.\.\.new Set\(/.test(src) && /<TickAll id="pm-all" ids=\{shownIds\}/.test(src), 'Select all is the people on the screen, once each');
+  assert(/const chosen = personnel\.filter\(p => selected\.has\(p\.id\)\)/.test(src) && /people=\{chosen\}/.test(src), 'the bar acts on people, never on rows');
+  assert(/checked=\{form\.eventIds\.length === 0\} onChange=\{everyCall\}/.test(form) && /const everyCall = \(\) => setForm\(f => \(\{ \.\.\.f, eventIds: \[\],/.test(form), 'every call in the dates stores no list, so a call added later counts');
+  assert(/await latest\.current\.inviteOne\(now\)/.test(src) && /if \(inviteRunning\) \{/.test(src), 'an invitation is judged when its turn comes, and one run goes out at a time');
+  assert(/inviteList\(invitees\.filter\(p => !draftWaits\(p\)\)/.test(src), 'one who waits on a Draft does not hold an address someone else could be invited at');
+  assert(/chosen=\{new Set\(chosen\.map\(p => p\.id\)\)\}/.test(src), 'Lists and export is about people who are still there');
 }
 
 // 4c. Who the ticks find, which cards stay, and what the page says of the sheet (#personnel-view).
@@ -322,11 +377,17 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   ];
   const { invite, toConfirm, noEmail, signedIn, shared } = inviteList(ticked, contacts, signIns);
   assert(invite.map(x => x.id).join() === 'ok,settled,waiting', `invited (an invitation never taken up is sent again): ${invite.map(x => x.id).join()}`);
-  assert(toConfirm === 2, `held back to confirm: ${toConfirm}`);
+  assert(toConfirm.length === 2 && toConfirm.every(x => contacts[x.id as keyof typeof contacts] && !invitable(contacts[x.id as keyof typeof contacts])), `held back to confirm, by name: ${toConfirm.map(x => x.id).join()}`);
   const signed = signedIn.map(x => `${x.person.id}:${x.email}`).join();
   assert(signed === 'invited:in@example.org,google:g@example.org,moved:old@example.net', `a password or a tied Google account signs in, on any address (a new one would remove it): ${signed}`);
   assert(shared.map(x => x.id).join() === 'twin' && noEmail.map(x => x.id).join() === 'name', 'another player\'s address and a name in the Email column are named, not sent');
   assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
+}
+
+// Two ticked people with one address: one invitation, and the second is named (#select-all).
+{
+  const same = inviteList([{ id: 'x' }, { id: 'y' }], { x: { email: 'home@example.org' }, y: { email: 'Home@example.org' } }, []);
+  assert(same.invite.map(x => x.id).join() === 'x' && same.sameAddress.map(x => x.id).join() === 'y', 'one inbox is never sent two invitations');
 }
 
 // ── The day-of call list (#day-of-list) ──

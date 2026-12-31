@@ -1029,3 +1029,6 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
   ctx.lineTo(xy[xy.length - 2], xy[xy.length - 1]);
   ctx.stroke();
 }
+
+/** How much of the page's width, at each side, a tap turns (#tap-zones; Grant, 2026-12-31): a quarter, so the middle is half. */
+export const SIDE_ZONE = 0.25;

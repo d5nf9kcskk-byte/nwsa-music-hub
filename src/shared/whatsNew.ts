@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-select-all',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Select all, and A to Z, on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tick “Select all” above the players, or the tick beside a section’s name. It selects who is on the screen, so you can filter first.',
+      'View now starts with Arrange: By section, A to Z, By contract or By pay.',
+      'The bar for selected people is smaller: Email, Text, Export and More. Before anything goes out it says who is left out and why, and an invitation names everyone it goes to.',
+    ],
+  }] : []),
   // One row of controls on Personnel (#personnel-view). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-personnel-view',
@@ -76,6 +90,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open Calendar and tap "Sync to my calendar". Rehearsals and concerts appear in the calendar app you already use, on iPhone, Android or a computer, and changes follow by themselves. You do it once.',
       'Each rehearsal carries what its card says: call time, the music in rehearsal order, dress, place and notes.',
       'It replaces "Add to my calendar", which copied one event and never heard about a change.',
+    ],
+  }] : []),
+  // A quarter each side turns, half in the middle (#tap-zones). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-tap-zones',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Tapping the page in the reader',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'The middle half of the page now hides or shows the buttons. A quarter on the left goes back, and a quarter on the right goes on.',
+      'The page no longer flashes gray where you tap.',
     ],
   }] : []),
   // The 13 shapes (#reader-shapes). Personnel orgs only.
