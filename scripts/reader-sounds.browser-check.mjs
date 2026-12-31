@@ -3,7 +3,7 @@
  * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
  * scripts/reader-sounds-harness.html and in the reader itself: real presses, real keys, made-up sound. By hand, about a minute.
  *
- *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]  (or tube, plays, ...)
  *
  * Without --url it starts its own dev server. Not an iPad: whether a tap may start a sound
  * that had to be fetched first is Safari's to say.
@@ -186,6 +186,98 @@ const keys = async () => {
   check(!g.errors.length, `no errors ${g.errors}`);
   await g.done();
 };
+/** Shared with the orchestra (#reader-share): the office chooses the parts, and a player finds it with their own. */
+const shares = async () => {
+  const LIST = `document.querySelector('[data-tool=sounds]').innerText`, GO = `document.querySelector('.dir-reader-share-go').textContent`, ALL = 'All parts, and any posted later';
+  const g = await open('office&video', 834, 1194), tick = async (name, sub = false) => {
+    const at = await g.ev(`(() => { const e = [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === ${JSON.stringify(name)} && l.classList.contains('dir-reader-share-part') === ${sub}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + 80, r.y + r.height / 2]; })()`);
+    if (!at) { check(false, `there is a row ${name}`); return; }
+    await g.mouse('mousePressed', ...at); await g.mouse('mouseReleased', ...at); await sleep(60);
+  };
+  await g.until(HAS('More for Largo')); await g.tap('More for Take');
+  check(!await g.ev(HAS('Share with the orchestra')), 'a take is not offered to the orchestra');
+  await g.tap('More for Largo'); await g.tap('Share with the orchestra');
+  check(await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 8`), 'the card lists the parts posted for the piece');
+  check(await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick')].every(t => !t.checked) && ${GO} === 'Choose the parts' && document.querySelector('.dir-reader-share-go').ariaDisabled === 'true'`), 'nothing is chosen for them, and nothing goes');
+  await g.tap('Choose the parts');
+  check(await g.ev(`!!document.querySelector('.dir-reader-share')`), '...and pressing it anyway does nothing');
+  await tick('Violins I', true); await tick('Harp', true);
+  check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'All strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
+  await g.shot('share-834x1194');
+  await tick('All woodwinds'); check(await g.ev(GO) === 'Share with 5 parts', 'a whole section at one tap');
+  await tick(ALL); check(/^Share with all \d+ parts$/.test(await g.ev(GO)), 'all of them at one tap');
+  await tick(ALL); await tick('Violins I', true); await tick('Harp', true);
+  await g.ev(`t.fxHub.refuse = 'The parts of this piece have changed.'`); await g.tap('Share with 2 parts');
+  check(await g.until(`(() => { const n = document.querySelector('.dir-reader-share') && document.querySelector('.dir-reader-sounds-note'), b = document.querySelector('.dir-reader-sounds')?.getBoundingClientRect(), r = n?.getBoundingClientRect(); return r && r.top >= b.top - 1 && r.bottom <= b.bottom && n.textContent.includes('have changed'); })()`) && await g.ev(`${GO} === 'Share with 2 parts'`), 'refused: the card stays as it was, and the Hub\'s words are in sight');
+  // While it saves, neither Escape nor Back leaves the card: the answer would land on another.
+  await g.ev(`t.fxHub.refuse = ''; t.fxHub.wait = 1200`); await g.tap('Share with 2 parts'); await g.key('Escape'); await g.tap('Back'); await sleep(100);
+  check(await g.ev(`!!document.querySelector('.dir-reader-share')`), 'while it saves, Escape and Back wait for the answer');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && ${LIST}.includes('Shared with Harp, Violins I')`), 'the row then says who has it');
+  check(!await g.ev(`/Shared with/.test([...document.querySelectorAll('.dir-reader-sounds li')].filter(l => !l.innerText.includes('Largo')).map(l => l.innerText).join())`), 'and no other row does');
+  g.say({ accept: false }); await g.tap('More for Largo'); await g.tap('Delete');
+  check(/shared with the orchestra, and the players will lose it too/.test(g.asked.at(-1)), 'deleting it says the players lose it too');
+  await g.tap('Change who has it'); await g.until(`${GO} === 'Share with 2 parts'`);
+  check(await g.ev(`[...document.querySelectorAll('.dir-reader-share-part')].filter(l => l.firstChild.checked).map(l => l.textContent).join()`) === 'Harp,Violins I', 'the same card opens on what is chosen now');
+  await g.key('Escape');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && !!document.querySelector('[data-tool=sounds]')`) && await g.ev(`${LIST}.includes('Shared with Harp, Violins I') && !!document.activeElement.closest('[data-tool=sounds]')`), 'Escape goes back to the list and changes nothing, and the keys stay in the card');
+  await g.tap('Change who has it'); await g.tap('Stop sharing');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && !${LIST}.includes('Shared with')`), 'stopped: the row says nothing');
+  await g.tap('More for Watch'); await g.tap('Share with the orchestra'); await g.until(`document.querySelector('.dir-reader-share .tick')`); 
+  // Every part ticked by hand is those parts, and not the ones posted later.
+  for (const name of ['Score (the conductor)', 'All woodwinds', 'All strings']) await tick(name);
+  check(/^Share with \d+ parts$/.test(await g.ev(GO)) && await g.ev(`document.querySelector('.dir-reader-share .tick').indeterminate`), 'every part by hand is not All parts');
+  await tick(ALL); await g.tap('Share with all');
+  check(await g.until(`${LIST}.includes('YouTube. Shared with all parts')`), 'a video is shared the same way');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+  const p = await open('shared&video');
+  check(await p.until(`${HAS('Play The tempo we will take, From the orchestra')} && ${HAS('Play A performance to hear, From the orchestra. YouTube')}`), 'a player finds what is shared with their part, marked From the orchestra');
+  check(await p.ev(`!${HAS('More for The tempo')} && !${HAS('More for A performance')} && ${HAS('More for Largo')}`), 'with nothing to rename, delete or pass on, as their own have');
+  await p.tap('More for Largo'); check(!await p.ev(HAS('Share with the orchestra')), 'and nothing of their own to share');
+  await p.tap('Play The tempo');
+  check(await p.until(HAS('Pause The tempo')) && await p.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '00:20'`) && await p.ev(HAS('Speed and pitch')), 'it plays in the same bar, with speed and pitch');
+  await p.tap('Play A performance'); check(await p.until(HAS('Pause A performance')) && await p.ev(`!${HAS('Speed and pitch')}`), 'and a video in the video\'s window');
+  await p.shot('shared-834x1194');
+  await p.ev(`t.fxHub.wait = 1500; t.setPiece('part/2')`); await sleep(400);
+  check(!await p.ev(`${LIST}.includes('From the orchestra')`), 'on another piece it is not there, not even while the Hub is asked');
+  check(await p.until(HAS('Play For the other piece')) && !await p.ev(HAS('Play The tempo')), 'and then what is shared for that one is');
+  await p.ev(`t.fxHub.wait = 0; t.fxHub.dead = true; t.setPiece('part/1')`);
+  check(await p.until(HAS('Look again')) && await p.ev(`${LIST}.includes('could not be checked just now')`), 'no answer from the Hub is said, never "nothing here"');
+  await p.ev(`t.fxHub.dead = false; t.fxHub.wait = 500`); await p.tap('Look again');
+  check(await p.until(HAS('Looking…')), 'asking again is said');
+  check(await p.until(HAS('Play The tempo')) && !await p.ev(HAS('Look again')), 'and can be asked again');
+  // The device's own store: a copy the Hub no longer names is gone from it, whatever page Recordings was opened on.
+  const left = await p.ev(`(async () => {
+    const at = id => 'members/recordings/shared/' + id, rec = (id, piece) => ({ id, piece, kind: 'file', name: id, size: 3, type: 'audio/wav', at: 1 }), out = [];
+    const put = r => t.store.putPart('u', { path: at(r.id), label: JSON.stringify(r), pieceTitle: '', bytes: new Uint8Array(3) }), ids = async u => (await t.store.listParts(u, at(''))).map(k => k.path.slice(-1)).sort().join('');
+    for (const r of [rec('A', 'part/1'), rec('B', 'part/2')]) await put(r);
+    await t.store.putPart('v', { path: at('A'), label: JSON.stringify(rec('A', 'part/1')), pieceTitle: '', bytes: new Uint8Array(3) });
+    const open = async (piece, ask) => { await t.sharedOnDevice('u', piece, true, ask); await new Promise(r => setTimeout(r, 200)); out.push(await ids('u')); };
+    await open('', async () => { throw new Error('offline'); });
+    await open('', async p => (p === 'part/1' ? [rec('A', p)] : []));
+    await open('part/2', async () => []);
+    out.push(!(await t.store.getPart('u', at('A'))) && await ids('v'));
+    await t.store.clearParts();
+    return out.join();
+  })()`);
+  check(left === 'AB,A,,A', `a kept copy stays while the Hub cannot be reached, goes with its bytes when it is not named, and only on that account (${left})`);
+  check(!p.errors.length, `no errors ${p.errors}`);
+  await p.done();
+  for (const [w, h, more = ''] of [[320, 568], [375, 812], [812, 375], [1194, 834], [375, 812, '&theme=dark']]) {
+    const s = await open(`office${more}`, w, h, true);
+    await s.until(HAS('More for Largo')); await s.tap('More for Largo'); await s.tap('Share with the orchestra'); await s.until(`document.querySelector('.dir-reader-share .tick')`); await sleep(100);
+    const out = await s.ev(`[...document.querySelectorAll('[data-tool=sounds] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className || e.tagName).slice(0, 4).join()`);
+    const small = await s.ev(`[...document.querySelectorAll('.dir-reader-share button, .dir-reader-share .tick-row')].filter(b => b.getBoundingClientRect().height < 43.5).map(b => b.textContent).join()`);
+    const reach = await s.ev(`(() => { const b = document.querySelector('.dir-reader-share-go').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.dir-reader-share-go') !== null; })()`);
+    check(!out && !small && reach, `share card, ${w} by ${h}${more}: on the screen, 44 px, its button always in reach ${out} ${small} ${reach}`);
+    await s.shot(`share-${w}x${h}${more ? '-dark' : ''}`);
+    await s.ev(`t.fxHub.refuse = 'The parts of this piece have changed.'; document.querySelectorAll('.dir-reader-share .tick')[1].click()`); await sleep(100);
+    const down = await s.ev(`(() => { const b = document.querySelector('.dir-reader-sounds'); b.scrollTop = b.scrollHeight; return b.scrollTop; })()`);
+    await s.ev(`document.querySelector('.dir-reader-share-go').click()`);
+    check(down > 0 && await s.until(`(() => { const n = document.querySelector('.dir-reader-sounds-note')?.getBoundingClientRect(), b = document.querySelector('.dir-reader-sounds').getBoundingClientRect(); return n && n.top >= b.top - 1 && n.bottom <= b.bottom + 1; })()`), `share card, ${w} by ${h}${more}: a refusal is in sight from the end of the list (${down})`);
+    await s.done();
+  }
+};
 const looks = async () => {
   for (const [w, h, touch, more = ''] of [[834, 1194], [1194, 834], [744, 1133], [375, 812, true], [320, 568, true], [834, 1194, false, '&theme=dark']]) {
     const g = await open(`video${more}`, w, h, touch);
@@ -207,6 +299,50 @@ const looks = async () => {
   await g.tap('On your other pieces'); await g.tap('More for Largo');
   check(await g.ev(`!${HAS('Rename')} && ${HAS('Delete')}`), 'read-only: a recording can be deleted, not renamed');
   await g.done();
+};
+
+/** A video found with the reader's own Find on YouTube, shared from the office's reader, and the question a player is asked first.
+ *  YouTube is blocked in both pages: the fixtures answer the search, and nothing is sent to it. */
+const tube = async () => {
+  const asks = []; subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
+  const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
+  const reads = async g => {
+    if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
+    while (await g.ev(HAS('Got it'))) await g.tap('Got it');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
+  };
+  const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); await block(g);
+  // The person has said yes to YouTube on this device before: no one agrees to anything here. (The fixtures' person has no id.)
+  await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'staff:undefined' : get.call(this, k); }; })()`);
+  await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
+  await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
+  await reads(g);
+  await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834'); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
+  await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Keep A sample video')); await g.tap('Keep A sample video');
+  await g.ev(`document.querySelector('.dir-reader-tube-name input').focus()`); await g.send('Input.insertText', { text: 'The one we follow' }); await g.key('Enter');
+  check(await g.until(`document.querySelector('.dir-reader-tube-kept')`), 'the real Find on YouTube keeps a video with the piece');
+  await g.ev(`document.querySelector('.dir-reader-tube-sheet header button').click()`); await g.until(`!document.querySelector('.dir-reader-tube-sheet')`);
+  if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
+  await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
+  await g.shot('tube-share-1194x834');
+  check(await g.ev(`document.querySelector('.dir-reader-share').innerText.includes('with “The Blue Danube”.')`), 'the card names the piece, not the part it was opened from');
+  await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Flute 1').firstChild.click()`); await g.tap('Share with 1 part');
+  check(await g.until(`(${LIST}).includes('YouTube. Shared with Flute 1')`), 'and it is shared with a part from there');
+  await g.shot('tube-row-1194x834');
+  check(!g.errors.length, `no errors ${g.errors.slice(0, 2).join(' ')}`);
+  check(asks.length > 0, 'its requests to YouTube are seen here, so none below means none');
+  await g.done(); asks.length = 0;
+  const m = await open('role=member', 834, 1194, false, 'director', HAS('Open all my music')); await block(m);
+  await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: 'The one we follow', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
+  await m.tap('Open all my music'); await reads(m);
+  check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
+  await m.tap('Play The one we follow');
+  check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !asks.length, 'and is asked before anything reaches YouTube, as for any other');
+  await m.shot('tube-asked-834x1194');
+  await m.tap('Not now');
+  check(await m.until(`!document.querySelector('.dir-reader-tube-sheet')`) && !asks.length && !await m.ev(`!!document.querySelector('iframe')`), 'not now: nothing is loaded');
+  check(!m.errors.length, `no errors ${m.errors.slice(0, 2).join(' ')}`);
+  await m.done();
 };
 
 /** The reader itself (PartReader.tsx): its button, its foot, and what marking and concert mode do. */
@@ -267,10 +403,14 @@ try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
-  await Promise.all([plays(), stages(), edits(), keys(), looks()]);
+  const only = arg('--only');
+  if (only) { await ({ plays, stages, edits, keys, looks, shares, tube })[only](); throw null; }
+  await Promise.all([plays(), stages(), edits(), keys()]);
+  await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
+  await tube();
   for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
-} catch (e) { check(false, String(e?.stack ?? e)); }
+} catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);
 rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

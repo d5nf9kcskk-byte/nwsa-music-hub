@@ -1,0 +1,33 @@
+---
+paths:
+  - "src/director/member/PlaceMode.tsx"
+  - "src/director/member/placeMode.css"
+  - "src/director/member/MusicSpots.tsx"
+  - "src/director/member/musicSpots.css"
+  - "src/director/member/spots.ts"
+  - "src/director/member/spots.selfcheck.ts"
+  - "scripts/reader-jumps*"
+---
+
+# Spots on the music: jumps and smart buttons (#reader-jumps, AISO)
+
+Grant, 2026-12-31: "the jump feature needs a whole interactive screen and everything with buttons to be able to drag
+around."
+
+- **One list, two kinds.** `PartPrefs.btn` (`spots.ts`, no imports) holds jumps and smart buttons together, per person
+  per part. It is a list and never a map: prefs are saved by merge, and a map keeps its old keys. A screen that changes one
+  kind hands the other back untouched (`swapSpots`). `readSpots` drops what it cannot read, one spot at a time.
+- **A place is the part file's own page and the page's own points**, as marks are, so trimming, zoom, half turns, two
+  pages at once and a concert book move nothing. Never a reader page, never a fraction of the screen.
+- **Nothing is kept until the tick.** X and Escape drop everything since the screen opened, Delete all included. The tick
+  refuses half a jump and says which spot is missing. The red x takes off the whole jump: half of one does nothing.
+- **A finished jump moves by a drag alone.** A tap on empty music fills an empty side, or begins another jump: a stray tap
+  once moved a finished spot with nothing to bring it back.
+- **A spot on the music is a real button on its place in the page** (`MusicSpots.tsx`, `spotAt`): its touch never reaches the
+  stage, so a tap on it turns no page and a tap beside it does. No spot is printed or saved into a copy.
+- **Nothing on the screen may move the pictures while a finger is down.** The row of jumps and the line of words have
+  their room from the start. A row that came with the first spot once moved the music under the finger.
+- **A tap does nothing until the page it is meant for is drawn**, or the spot lands on music nobody saw.
+- **Whatever is dragged has `touch-action: none` of its own**, or an iPad takes the finger away part of the way. Never on
+  `.dir-part-reader`. Try a drag by touch in the iPad Simulator: Chrome does not show this fault.
+- After a change here run `node scripts/reader-jumps.browser-check.mjs` (under a minute, by hand).

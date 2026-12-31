@@ -1,4 +1,6 @@
-import type { PieceAudio, Recording } from '../../shared/libraryAudio';
+import type { PieceAudio, Recording, RecordingShare, SharedRecording } from '../../shared/libraryAudio';
+import { INSTRUMENT_FAMILIES, instrumentFamily } from '../../shared/instrumentFamily.ts';
+import { partsInScoreOrder } from '../scoreOrder.ts';
 import type { PlayerView } from './takePlayer';
 import { takeName, type Take } from './takeStore.ts';
 
@@ -18,6 +20,8 @@ export interface Row {
   file?: Recording;
   take?: Take;
   old?: PieceAudio;
+  /** One the orchestra shared with this player's part (#reader-share): to play, and nothing else. */
+  shared?: SharedRecording;
 }
 
 const newest = (a: Row, b: Row) => b.at - a.at;
@@ -33,6 +37,72 @@ export function rowsOf(piece: string, saved: readonly Recording[], takes: readon
   ].sort(newest);
   return { here: all.filter(r => piece && r.piece === piece), elsewhere: all.filter(r => !piece || r.piece !== piece) };
 }
+
+/** What the orchestra shared with this player's part of this piece, newest first. Apart from their own rows, so an answer that comes late moves none of those. */
+export const sharedRows = (piece: string, title: string, shared: readonly SharedRecording[]): Row[] =>
+  shared.map(r => ({ key: `s:${r.id}`, name: r.name, piece, title, at: r.at, shared: r })).sort(newest);
+
+/** A shared recording whose sound this device keeps, and the piece it came with. */
+export type KeptShare = SharedRecording & { piece: string };
+
+/**
+ * What the orchestra shares with this player on this piece now, asked each
+ * time Recordings opens. The Hub's answer is the list. With `tidy` (each opening, not each page turn with the
+ * list open) it is asked about every other piece a copy is kept for too, one at
+ * a time behind this one, so a whole orchestra opening at once does not crowd
+ * out its own answers; whichever page is open (`piece` is '' on one
+ * the orchestra shares nothing with), and a copy it does not name is dropped:
+ * so whatever ended the share, the copy is gone the next time Recordings is
+ * opened with internet. With no answer in `ms`: the copies kept here (none
+ * if the Hub refused), and `reached` false, so the list can say so and offer to look again (rows that
+ * came late by themselves would move the others under a finger). Never
+ * dropped because an answer failed.
+ */
+export async function sharedNow(piece: string, kept: readonly KeptShare[], tidy: boolean, hub: {
+  ask: (piece: string) => Promise<SharedRecording[]>; drop: (id: string) => Promise<void>; refused: (e: unknown) => boolean;
+}, ms = 8000): Promise<{ rows: SharedRecording[]; reached: boolean }> {
+  const ask = async (of: string) => {
+    const now = await hub.ask(of);
+    for (const k of kept) if (k.piece === of && !now.some(r => r.id === k.id)) await hub.drop(k.id).catch(() => {});
+    return now;
+  };
+  const here = piece ? ask(piece) : Promise.resolve([]);
+  // One that fails keeps no other from being asked.
+  if (tidy) void (async () => {
+    await here.catch(() => {});
+    for (const of of new Set(kept.map(k => k.piece))) if (of !== piece) await ask(of).catch(() => {});
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return { reached: true, rows: await Promise.race([here, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer')), ms); })]) };
+  } catch (e) {
+    return { reached: false, rows: hub.refused(e) ? [] : kept.filter(k => k.piece === piece) };
+  } finally { clearTimeout(timer); }
+}
+
+/** A sound given out in pieces of `slice`: all of them, or an error. Never half a sound. */
+export async function inSlices(size: number, slice: number, get: (from: number) => Promise<Uint8Array>): Promise<Uint8Array[]> {
+  const got = await Promise.all(Array.from({ length: Math.ceil(size / slice) }, (_, i) => get(i * slice)));
+  if (got.reduce((n, b) => n + b.length, 0) !== size) throw new Error('not all of it came');
+  return got;
+}
+
+/** A piece's posted parts as the share card lists them: the score, then the families in score order. A family no table knows comes last, so no part is ever missing. */
+export interface PartGroup { name: string; parts: string[] }
+export function shareGroups(posted: readonly { label: string; role?: string }[]): PartGroup[] {
+  const names = ['Score', ...INSTRUMENT_FAMILIES.map(f => f.label), 'Other parts'], groups = new Map<string, string[]>(names.map(n => [n, []]));
+  for (const p of partsInScoreOrder(posted)) {
+    // The table knows a bass, not "Basses".
+    const family = p.role === 'score' ? 'Score' : INSTRUMENT_FAMILIES.find(f => f.id === instrumentFamily(p.label.replace(/^(contra|double |string )?basses$/i, 'Double Bass')))?.label ?? 'Other parts';
+    const list = groups.get(family)!;
+    if (!list.includes(p.label)) list.push(p.label);
+  }
+  return [...groups].map(([name, parts]) => ({ name, parts })).filter(g => g.parts.length);
+}
+
+/** Who has it, on its row. */
+export const sharedWith = (share: RecordingShare): string =>
+  'all' in share ? 'all parts' : share.parts.length > 3 ? `${share.parts.length} parts` : share.parts.join(', ');
 
 /** Seconds into the music. Rounded: 16.013 - 3.013 is 12.999..., and a clock that floors it stands still under the arrow keys. */
 export const into = (v: PlayerView): number => Math.max(0, Math.round((v.at - v.from) * 1000) / 1000);
