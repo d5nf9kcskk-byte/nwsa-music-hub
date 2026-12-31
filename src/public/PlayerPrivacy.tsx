@@ -43,7 +43,7 @@ export default function PlayerPrivacy() {
               <li>Your contracts and the payments made to you.</li>
               <li>Which calls you came to.</li>
               <li>Notes the office keeps to help book you.</li>
-              <li>Your messages with the office, the requests you send us (such as sheet music, a problem with the app, or something else), and a record of the emails we send you.</li>
+              <li>Your messages with the office, the requests you send us (such as a sick notice, sheet music, a problem with the app, or something else), and a record of the emails we send you.</li>
               <li>When you report a problem with the app: the page you name, what you write, and, if you give them, a screenshot, whether it is stopping you, when it happened, whether it happened before, and anything else you add. The app adds its own version number, your browser and its version, your screen size, and whether you opened the Hub from your Home Screen.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone. Your phone also keeps the day and time you last opened each part, so it can tell you when a part has changed since. That stays on your phone, and signing out deletes it.</li>
@@ -65,7 +65,7 @@ export default function PlayerPrivacy() {
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
               <li>A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts. They can choose who plays each part. Nothing else of your record is shown to them, and the office sees every change.</li>
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
-              <li>Your requests and problem reports, and any screenshot you add, are seen only by you and the office staff who answer them.</li>
+              <li>Your requests and problem reports, and any screenshot you add, are seen only by you and the office staff who answer them. When you send a sick notice the office is also emailed your name and which rehearsal or concert it is for, never what you wrote.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
               <li>Only these people can send marks to a part for others to see: the office staff who can open the parts, the conductor among them, to any part; a section's principal, to the parts of their own section; and the concertmaster, to every string part.</li>
               <li>If you lead a section and send marks to one of its parts, those marks are shown, with your name and when you sent them, to everyone in the section who has that part and to the office staff who can open it. On a string part the concertmaster sees them too. Other players do not see them. The office can remove them.</li>

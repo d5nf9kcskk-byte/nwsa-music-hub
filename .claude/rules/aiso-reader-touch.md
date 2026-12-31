@@ -101,7 +101,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
   The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it
   hands the keyboard back to the reader (`giveBack`), or a pedal would press it. Not the custom colour: an iPad shuts its
-  picker when the keyboard goes, so `onKey` lets a pedal's keys past it.
+  picker when the keyboard goes, so `onKey` lets a pedal's keys past it. A shape just drawn stays held (`held`, as Select's
+  marks are) and the card changes it live (`lookHeld`): one drag, one write, one Undo. Arrow keys never move it.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
 Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.

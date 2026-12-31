@@ -84,7 +84,7 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
   check(/if \(sheet === 'layers' && !at\.closest\('\.dir-layers, \.dir-part-reader-layerbtn, \.dir-part-reader-duo'\)\) \{ setSheet\(null\); panel\.current\?\.focus/.test(read('./PartReader.tsx')),
     'a tap outside the card shuts it');
   const reader = read('./PartReader.tsx');
-  check(/if \(hidden\.has\(ref\.path\)\) return \[\];/.test(reader), 'nothing on a hidden layer is drawn, rubbed out, picked or cleared');
+  check(/if \(hidden\.has\(ref\.path\)\) return \[\];/.test(reader) && /if \(Object\.values\(patch\)\.some\(l => l\?\.h\)\) setHeld\(null\);/.test(reader), 'nothing on a hidden layer is drawn, rubbed out, held or cleared');
   check(/if \(home && hid\) \{ saveOwn\(home\.path, hideOwn\(hid\.id, false\)\);/.test(reader.slice(reader.indexOf('  const send = ('), reader.indexOf('  const remember = ('))), 'a write on a hidden layer shows it again: every write goes through send');
   check(/keys\.current\.set\(space, await markKey\(space\)\);[^\n]*\n[^\n]*if \(ownRaw\.current\.get\(path\) !== raw\) return;[^\n]*\n[\s\S]{0,60}?setOwns\(/.test(reader), 'a layer takes the pen only once it has somewhere to keep a mark');
   check((reader.match(/writeOwn\(/g) ?? []).length === 1 && !/savePrefs\([^\n]*own/.test(reader), 'the list is saved in one place, as a patch');

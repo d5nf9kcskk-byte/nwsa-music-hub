@@ -22,7 +22,7 @@ export const PLAYER_LINKS: readonly { id: string; label: string; sub: string }[]
   { id: 'm-calls', label: 'Coming up', sub: 'Every call coming up' },
   { id: 'm-parts', label: 'My parts', sub: 'Their parts for each concert' },
   { id: 'm-office', label: 'Messages', sub: 'Their thread with the office' },
-  { id: 'm-requests', label: 'Requests', sub: 'Sheet music and app issues' },
+  { id: 'm-requests', label: 'Requests', sub: 'Sick notices, sheet music and app issues' },
   { id: 'm-pay', label: 'Contract and pay', sub: 'Their contract and payments' },
   { id: 'm-help', label: 'Help', sub: 'Help with the Hub' },
 ];

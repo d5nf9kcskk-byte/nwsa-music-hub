@@ -181,11 +181,11 @@ const own = async (w, h, shot) => {
   await g.tap('Undo'); at = await spaces(); check(at.my === 1 && !at[id], `${name}: Undo takes it off its own layer (${JSON.stringify(at)})`); await g.tap('Redo');
 
   // Hidden while the pen is on it: nothing unseen is rubbed out or cleared, and a line shows it again.
-  await card(); if (shot) await g.shot(`own-${w}x${h}`); await g.tap('Hide Bowings'); n = await g.ev(INKS); check(!n.own && n.gray > 20 && (await note()).includes('“Bowings” is hidden'), `${name}: its eye takes it off, and the reader says what a line does (${JSON.stringify(n)})`); if (shot) await g.shot(`own-hidden-${w}x${h}`);
+  await card(); if (shot) await g.shot(`own-${w}x${h}`); await g.tap('Hide Bowings'); n = await g.ev(INKS); const still = `document.querySelector('.dir-part-reader-page').getBoundingClientRect().top`, top = await g.ev(still); check(!n.own && n.gray > 20 && (await note()).includes('“Bowings” is hidden'), `${name}: its eye takes it off, and the reader says what a line does (${JSON.stringify(n)})`); if (shot) await g.shot(`own-hidden-${w}x${h}`);
   await g.tap('Clear page'); check(!await g.ev('window.asked') && same(await spaces(), { my: 1, [id]: 1 }), `${name}: Clear page does not touch what is hidden`);
   await shut(); await g.tap('Eraser'); await g.finger(g.on(0.4, 0.25), g.on(0.4, 0.6)); check(same(await spaces(), { my: 1, [id]: 1 }), `${name}: the eraser takes nothing unseen, nor from another layer (${JSON.stringify(await spaces())})`);
   await g.ev(`document.querySelector('.dir-part-reader-pens button').click()`); await g.finger(g.on(0.2, 0.7), g.on(0.6, 0.7)); await sleep(150); n = await g.ev(INKS); at = await spaces();
-  check(at[id] === 2 && n.own > wrote.own * 1.5 && (await note()).includes('“Bowings” is showing again'), `${name}: a line on it shows it again, all of it (${JSON.stringify([at, n])})`);
+  check(at[id] === 2 && n.own > wrote.own * 1.5 && (await note()).includes('“Bowings” is showing again') && await g.ev(still) === top, `${name}: a line on it shows it again, all of it, and the page stays where it was (${JSON.stringify([at, n, top, await g.ev(still)])})`);
   const both = at;
 
   // Reading: every layer in its colour. Marking opens on the layer they were on.
@@ -193,6 +193,13 @@ const own = async (w, h, shot) => {
   await g.tap('Mark'); await sleep(300); check((await bar()).startsWith('Bowings'), `${name}: marking opens on the layer they were on`);
   await card(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50 && n.gray > 20 && (await bar()).startsWith('My marks') && !await g.ev(`${g.FIND('Undo')} && !${g.FIND('Undo')}.disabled && !${g.FIND('Undo')}.ariaDisabled`), `${name}: back on the first, the other is gray and Undo starts afresh (${JSON.stringify(n)})`);
   await g.tap('Bowings: write on it');
+
+  // Marks held by Select are let go with their layer: by its eye, and by a change of layer.
+  const held = () => g.ev(`!!document.querySelector('.dir-part-reader-held')`), take = async () => { await shut(); await g.tap('Select'); await g.finger(g.on(0.4, 0.5), g.on(0.4, 0.5)); await sleep(150); return held(); };
+  let took = await take(); await card(); await g.tap('Hide Bowings'); check(took && !await held(), `${name}: its eye lets go of what is held on it (${took})`);
+  await g.tap('Show Bowings'); check(!(await note()).includes('is hidden'), `${name}: shown again, it is not said to be hidden`); took = await take(); await card(); await g.tap('My marks: write on it'); check(took && !await held(), `${name}: and so does a change of layer (${took})`);
+  check(same(await spaces(), both), `${name}: neither changed a mark (${JSON.stringify(await spaces())})`);
+  await g.tap('Bowings: write on it'); await shut(); await g.ev(`document.querySelector('.dir-part-reader-pens button').click()`); await card();
 
   // Its name, on its page.
   await g.tap('About Bowings'); await sleep(400); if (shot) await g.shot(`own-page-${w}x${h}`);

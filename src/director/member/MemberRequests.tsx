@@ -5,7 +5,7 @@ import { ChevronRight, Inbox, Send } from 'lucide-react';
 import { db } from '../firebase';
 import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
-import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
+import { ISSUE_PAGES, KIND_WORD, isAnswered, serviceLabel, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
 import { EmailTick } from '../office/EmailTick';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
@@ -18,7 +18,9 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
  * app (#app-issue: the page they were on and what they saw, both required; a
  * screenshot, whether it stops them, when it happened (the org's clock, filled
  * with now) and whether it happened before, all optional), or something else
- * (`other`: its box is the request, so it is required). Sheet music and app
+ * (`other`: its box is the request, so it is required), or that they are sick
+ * (#sick-notice: the call and a word, both optional; the office is always
+ * emailed, so there is no box to tick). Sheet music and app
  * issues end in an optional "Anything else?" box. Each answer also arrives as a message from the
  * office. Time off is not asked here any more (Grant, 2026-12-19); an older
  * time-off request still shows and can be withdrawn while it waits. `preview`
@@ -32,8 +34,9 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
  * here did not open.
  */
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
-const ANSWER: Record<SendResult | 'taxId' | 'late' | 'dupPiece' | 'noShot' | 'badShot', string> = {
+const ANSWER: Record<SendResult | 'sick' | 'taxId' | 'late' | 'dupPiece' | 'noShot' | 'badShot', string> = {
   sent: 'Sent. The office will answer here and in your messages.',
+  sick: 'Sent. The office is being emailed that you are sick, and will answer here and in your messages.',
   queued: 'Saved on this device. It will send when you are back online.',
   refused: 'The Hub did not accept this. Sign out and sign in again, then try once more.',
   failed: 'That did not send. Check your connection and try again.',
@@ -59,7 +62,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   onOpen: (to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) => void;
   opening: string; openingWord: string; partError: ReactNode;
 }) {
-  const [kind, setKind] = useState<'part' | 'appIssue' | 'other'>('part');
+  const [kind, setKind] = useState<'sick' | 'part' | 'appIssue' | 'other'>('part');
   const [blocking, setBlocking] = useState<NewMemberRequest['blocking']>();
   const [often, setOften] = useState<NewMemberRequest['often']>();
   const nowHere = () => { const c = orgClock(ORG.timezone); return `${c.today}T${c.now}`; };
@@ -77,11 +80,13 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
   const issue = kind === 'appIssue';
   const other = kind === 'other';
-  const options = issue ? ISSUE_PAGES.map(p => ({ id: p, label: p })) : other ? [] : myPieces.map(p => ({ id: p.id, label: p.title }));
+  const sick = kind === 'sick';
+  const options = sick ? calls.map(e => ({ id: e.id, label: serviceLabel(e) })) : issue ? ISSUE_PAGES.map(p => ({ id: p, label: p })) : other ? [] : myPieces.map(p => ({ id: p.id, label: p.title }));
   // Something else has no choice to make: its box is the whole request.
-  const chosen = other ? { id: 'other', label: KIND_WORD.other } : options.find(o => o.id === pick);
-  // Both kinds need their choice and their words.
-  const ready = !!chosen && !!note.trim();
+  // A sick notice may name no call.
+  const chosen = other ? { id: 'other', label: KIND_WORD.other } : options.find(o => o.id === pick) ?? (sick ? { id: '', label: 'no call named' } : undefined);
+  // The others need their choice and their words; a sick notice is enough by itself.
+  const ready = !!chosen && (sick || !!note.trim());
 
   function pickShot(f: File | undefined) {
     if (f && (!SHOT_TYPES.includes(f.type) || f.size >= SHOT_MAX)) { setShot(null); setSent('badShot'); if (shotInput.current) shotInput.current.value = ''; return; }
@@ -92,13 +97,13 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
     if (!chosen) return;
     if (kind === 'part' && askedAlready(requests, kind, chosen.id)) { setSent('dupPiece'); return; }
     // A request is kept until the after-concert cleanup; a tax number never goes in one.
-    if (hasTaxId(note) || hasTaxId(more)) { setSent('taxId'); return; }
+    if (hasTaxId(note) || (!other && !sick && hasTaxId(more))) { setSent('taxId'); return; }
     setSending(true);
     const was = { kind, pick, note, more };
     // A request that waited on this device and was refused later comes back into the form.
     const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setMore(was.more); setSent('late'); };
-    const req: NewMemberRequest = { kind, label: chosen.label, note, email, ...(other ? {} : { more }),
-      ...(issue ? { blocking, often, happenedAt } : kind === 'part' ? { pieceId: chosen.id } : {}) };
+    const req: NewMemberRequest = { kind, label: chosen.label, note, ...(sick ? {} : { email }), ...(other || sick ? {} : { more }),
+      ...(issue ? { blocking, often, happenedAt } : kind === 'part' ? { pieceId: chosen.id } : sick && chosen.id ? { eventId: chosen.id } : {}) };
     const { result, shotSent } = await send(req, onLate, issue ? shot : null)
       .catch(() => ({ result: 'failed' as SendResult, shotSent: false }));
     setSending(false);
@@ -106,14 +111,14 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
       setPick(''); setNote(''); setShot(null); setMore(''); setBlocking(undefined); setOften(undefined); setHappenedAt(nowHere()); setEmail(false);
       if (shotInput.current) shotInput.current.value = '';
     }
-    setSent(issue && shot && (result === 'sent' || result === 'queued') && !shotSent ? 'noShot' : result);
+    setSent(issue && shot && (result === 'sent' || result === 'queued') && !shotSent ? 'noShot' : sick && result === 'sent' ? 'sick' : result);
   }
   // A time-off request nobody answered before its call passed, or was
   // cancelled, is no longer waiting. A waiting one whose call is not among
   // the coming calls is checked against the call itself, read once: an empty
   // `calls` cannot tell "still loading" from "the season is over".
   const [lapsedOn, setLapsedOn] = useState<Record<string, string>>({});
-  const offCalls = (r: MemberRequest) => r.kind === 'timeOff' && r.status === 'pending' && !!r.eventId && !calls.some(e => e.id === r.eventId);
+  const offCalls = (r: MemberRequest) => (r.kind === 'timeOff' || r.kind === 'sick') && r.status === 'pending' && !!r.eventId && !calls.some(e => e.id === r.eventId);
   const unsure = [...new Set(requests.filter(r => offCalls(r) && !(r.eventId! in lapsedOn)).map(r => r.eventId!))].join();
   useEffect(() => {
     if (!unsure || !db) return;
@@ -131,7 +136,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
 
   const [withdrawSaid, setWithdrawSaid] = useState<SendResult | null>(null);
   async function takeBack(r: MemberRequest) {
-    if (!window.confirm(`Withdraw your request (${KIND_WORD[r.kind] ?? 'Request'}: ${r.label})? The office will no longer see it.`)) return;
+    if (!window.confirm(`Withdraw your request (${KIND_WORD[r.kind] ?? 'Request'}: ${r.label})? ${r.kind === 'sick' ? 'The office may already have been emailed about it, so tell them in Messages if you are coming after all.' : 'The office will no longer see it.'}`)) return;
     const result = await withdraw(r, late => setWithdrawSaid(late)).catch((): SendResult => 'failed');
     setWithdrawSaid(result);
     if (result === 'sent' || result === 'queued') setSent(null); // "You already asked" no longer holds
@@ -144,30 +149,30 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
       {!preview && (
         <div style={{ marginBottom: 12 }}>
           <div role="group" aria-label="What is it about" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-            {(['part', 'appIssue', 'other'] as const).map(k => (
-              <button key={k} aria-pressed={kind === k} className={`dir-tool-btn${kind === k ? ' active' : ''}`} style={{ minHeight: 44 }}
+            {(['sick', 'part', 'appIssue', 'other'] as const).map(k => (
+              <button key={k} id={`m-req-${k}`} aria-pressed={kind === k} className={`dir-tool-btn${kind === k ? ' active' : ''}`} style={{ minHeight: 44 }}
                 onClick={() => { setKind(k); setPick(''); setSent(null); if (k === 'appIssue') setHappenedAt(nowHere()); }}>
-                {k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}
+                {k === 'sick' ? 'I am sick' : k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}
               </button>
             ))}
           </div>
-          {options.length === 0 && !other ? (
+          {options.length === 0 && !other && !sick ? (
             <p style={mutedStyle}>No pieces on your coming calls yet.</p>
           ) : (
             <>
               {!other && (
                 <>
-                  <label htmlFor="m-req-pick" style={mutedStyle}>{issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
+                  <label htmlFor="m-req-pick" style={mutedStyle}>{sick ? 'Which rehearsal or concert? (optional)' : issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
                   <select id="m-req-pick" className="dir-input" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
-                    <option value="">Choose…</option>
+                    <option value="">{sick ? 'Not sure, or more than one' : 'Choose…'}</option>
                     {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>
                 </>
               )}
-              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : 'What do you need?'}</label>
+              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : sick ? 'Anything the office should know? (optional)' : 'What do you need?'}</label>
               <GrowTextarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
-                placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : 'For example: a clean copy, the second part, a bowed copy'} />
+                placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : sick ? 'You do not need to say what is wrong' : 'For example: a clean copy, the second part, a bowed copy'} />
               {issue && (
                 <>
                   <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
@@ -202,18 +207,20 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                   <p style={mutedStyle}>The report also tells the office which version of the app you have, your browser and your screen size.</p>
                 </>
               )}
-              {!other && (
+              {!other && !sick && (
                 <>
                   <label htmlFor="m-req-more" style={mutedStyle}>Anything else? (optional)</label>
                   <GrowTextarea id="m-req-more" className="dir-input" rows={2} maxLength={1000} style={field} value={more}
                     onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
                 </>
               )}
-              <EmailTick label="Also email the office that I asked" on={email} onChange={setEmail}>
-                Tick this if it cannot wait. At most one email goes every two hours.
-              </EmailTick>
+              {sick ? <p style={mutedStyle}><strong>The office will be emailed that you are sick.</strong> The email does not show what you write.</p> : (
+                <EmailTick label="Also email the office that I asked" on={email} onChange={setEmail}>
+                  Tick this if it cannot wait. At most one email goes every two hours.
+                </EmailTick>
+              )}
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
-                <Send size={14} /> {sending ? 'Sending…' : issue ? 'Send report' : 'Send request'}
+                <Send size={14} /> {sending ? 'Sending…' : sick ? 'Send sick notice' : issue ? 'Send report' : 'Send request'}
               </button>
               <p role={sent && WARN.has(sent) ? 'alert' : 'status'}
                 style={{ ...mutedStyle, marginTop: 6, ...(sent && WARN.has(sent) ? { color: 'var(--dir-danger)' } : {}) }}>
@@ -243,7 +250,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
             {!to ? <span className="dir-member-req-title">{title}</span>
               : to.to === 'call' ? <Link className="dir-member-req-title dir-member-req-open" to={`/event/${to.eventId}`}><span>{title}</span>{go}</Link>
               : <button type="button" className="dir-member-req-title dir-member-req-open" disabled={busy} onClick={e => onOpen(to, e.currentTarget)}><span>{title}</span>{go}</button>}
-            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || ((r.kind === 'appIssue' || r.kind === 'other') && r.status !== 'pending' ? 'Answered' : STATUS[r.status])}</span>
+            <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || (isAnswered(r) && r.status !== 'pending' ? 'Answered' : STATUS[r.status])}</span>
           </div>
           {r.note && <div style={mutedStyle}>{r.note}</div>}
           {r.more && <div style={mutedStyle}>Also: {r.more}</div>}
