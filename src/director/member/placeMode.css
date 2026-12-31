@@ -11,7 +11,7 @@
 .place-pill { padding: 0 18px; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .place-mode .place-round[aria-label="Help"] { color: var(--blue); }
 .place-mode .place-tick { background: var(--blue); color: #fff; }
-.place-help { flex: none; margin: 0 14px 8px; padding: 12px 16px; border-radius: 14px; background: #fff; font-size: 16px; line-height: 1.4; max-height: 40%; overflow-y: auto; }
+.place-help { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: calc(env(safe-area-inset-left) + 14px); right: calc(env(safe-area-inset-right) + 14px); margin: 0; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3); padding: 12px 16px; border-radius: 14px; background: #fff; font-size: 16px; line-height: 1.4; max-height: 60%; overflow-y: auto; }
 .place-list { flex: none; display: flex; gap: 8px; padding: 2px 14px 6px; overflow-x: auto; }
 .place-list > button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid #8a8a90; border-radius: 999px; background: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
 .place-list > button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
@@ -37,8 +37,10 @@
 .place-spot::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; border-radius: 50%; }
 .place-at[data-on]::before { content: ''; position: absolute; inset: -18%; border: 2px dashed var(--blue); border-radius: 50%; pointer-events: none; animation: place-turn 14s linear infinite; }
 @keyframes place-turn { to { rotate: 360deg; } }
-.place-x { position: absolute; z-index: 1; right: calc(50% + 14px); bottom: calc(50% + 14px); width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: none; touch-action: none; }
-.place-x[data-flip] { right: auto; left: calc(50% + 14px); }
+.place-x { position: absolute; z-index: 1; right: calc(50% + 14px); bottom: calc(50% + 14px); width: 44px; height: 44px; padding: 0; display: grid; place-items: end; border: 0; background: none; touch-action: none; }
+.place-x[data-flip] { right: auto; left: calc(50% + 14px); justify-items: start; }
+/* Near the top it goes under the spot, or on a phone it lies on the other page's slider. */
+.place-x[data-low] { bottom: auto; top: calc(50% + 14px); align-items: start; }
 .place-x > svg { padding: 4px; box-sizing: content-box; border-radius: 50%; background: #c81e1e; color: #fff; }
 /* For the keyboard: out of sight until it has the focus. */
 .place-middle { position: absolute; inset: auto 8px 8px; min-height: 44px; border: 0; border-radius: 12px; background: var(--blue); opacity: 0; pointer-events: none; }
@@ -56,6 +58,6 @@
 /* Narrow and tall: one over the other. */
 @media (max-width: 560px) and (orientation: portrait) { .place-pages { flex-direction: column; gap: 4px; } .place-said { height: 40px; } }
 /* A phone on its side: all it has is width. */
-@media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: 200px; right: 130px; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
+@media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .place-mode, .place-mode *, .place-mode *::before { animation: none !important; transition: none !important; } }
 @media print { .place-mode { display: none; } }

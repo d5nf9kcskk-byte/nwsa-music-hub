@@ -30,6 +30,8 @@ async function open(w, h, query = '') {
   const send = (m, params) => raw(m, params, sessionId);
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+  // A phone on its side has its camera at one end, and iOS keeps clear of both.
+  if (h < 500) await send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return; await sleep(50); } check(false, `waited in vain for ${what}`); };
@@ -54,6 +56,9 @@ async function place(w, h) {
   const g = await open(w, h, '?none'), name = `${w} by ${h}`, BOX = `JSON.stringify([...document.querySelectorAll('.place-page')].map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width]; }))`, still = await g.ev(BOX);
   const fits = await g.ev(`(() => { const out = [...document.querySelectorAll('.place-mode button:not(.place-middle), .place-slide input, .place-page')].filter(b => { const r = b.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }); const [a, b] = [...document.querySelectorAll('.place-page')].map(x => x.getBoundingClientRect()); return { out: out.length, w: Math.round(a.width), h: Math.round(a.height), shape: a.width / a.height, over: b.top >= a.bottom, beside: b.left >= a.right }; })()`);
   check(!fits.out && near(fits.shape, 612 / 792, 0.01) && (w < 560 && h > w ? fits.over : fits.beside), `${name}: everything is on the screen, the pages whole and ${fits.over ? 'one over the other' : 'side by side'} (${JSON.stringify(fits)})`);
+  await g.tap('.place-round[aria-label="Help"]');
+  check(await g.ev(`!!document.querySelector('.place-help')`) && await g.ev(BOX) === still, `${name}: Help opens over the pages and moves nothing`);
+  await g.tap('.place-round[aria-label="Help"]');
   await g.tap(await g.on(0, 0.8, 0.4));
   check((await says(g)).startsWith('Now tap the To page'), `${name}: after the From spot it asks for the To`);
   await g.tap(TICK);
@@ -76,7 +81,11 @@ async function place(w, h) {
 async function pairs() {
   const g = await open(834, 1194);
   check(await g.ev(`document.querySelectorAll('.place-list button').length`) === 3 && await g.ev(`document.querySelectorAll('.place-side:first-child .place-spot').length`) === 2, 'two jumps: two buttons and New jump, both From spots on their page');
-  await g.tap('.place-side:first-child .place-at:not([data-on]) .place-spot'); await g.ready();
+  // A stray tap: another jump begins, and no finished one moves.
+  await g.tap(await g.on(0, 0.3, 0.2));
+  check(await g.ev(`document.querySelectorAll('.place-list button').length`) === 4 && await g.ev(`document.querySelectorAll('.place-side:first-child .place-spot').length`) === 3, 'a tap beside a finished jump begins another');
+  await g.tap('.place-side:first-child .place-x');
+  await g.tap('.place-side:first-child .place-spot[data-i="1"]'); await g.ready();
   check(await g.ev(`document.querySelector('.place-side:nth-child(2) h3').textContent`) === 'To page 1', 'a tap on the other spot takes that jump in hand, and its To page comes up');
   const s = await g.mid('.place-side:first-child .place-at[data-on] .place-spot');
   await g.drag(s, [-300, s[1]]);
@@ -87,6 +96,9 @@ async function pairs() {
   await g.touch('touchStart', [at(2)]); await g.touch('touchMove', [at(4)]); await g.touch('touchMove', [at(7)]); await sleep(60);
   check(await g.ev(`document.querySelector('.place-slide output')?.textContent`) === 'Page 7' && await g.ev(`document.querySelector('.place-side h3').textContent`) === 'From page 2', 'the bubble says the page under the finger, and the picture waits');
   await g.shot('slider');
+  await g.touch('touchMove', [at(2)]); await g.touch('touchEnd', []); await sleep(60);
+  check(!await g.ev(`!!document.querySelector('.place-slide output')`), 'slid there and back: the bubble goes');
+  await g.touch('touchStart', [at(2)]); await g.touch('touchMove', [at(4)]); await g.touch('touchMove', [at(7)]);
   await g.touch('touchEnd', []); await g.ready();
   check(await g.ev(`document.querySelector('.place-side h3').textContent`) === 'From page 7' && !await g.ev(`!!document.querySelector('.place-slide output')`), 'the page changes as the finger lifts');
   await g.tap('.place-side:nth-child(2) .place-x');
@@ -109,6 +121,17 @@ async function ways() {
   await g.ev(`document.querySelector('.place-at[data-on] .place-spot').focus()`); await g.key('ArrowRight'); await g.key('ArrowRight'); await g.tap(TICK);
   check((await saved(g))?.[0].x === 508, 'the arrow keys move a spot');
   await g.done();
+  // A jump taken off while a finger holds a spot: the finger lets go of it.
+  g = await open(834, 1194);
+  for (const press of ['.place-at[data-on] .place-x', '.place-pill']) {
+    const s = await g.mid('.place-side:first-child .place-at[data-on] .place-spot') ?? await g.mid('.place-side:first-child .place-spot');
+    await g.touch('touchStart', [s]); await g.touch('touchMove', [[s[0] + 20, s[1]]]); await g.ev(`document.querySelector('${press}').click()`); await g.touch('touchMove', [[s[0] + 60, s[1] + 60]]); await g.touch('touchEnd', []); await sleep(60);
+    if (press.endsWith('x')) { const n = await g.ev(`JSON.stringify([...document.querySelectorAll('.place-side:first-child .place-at')].map(a => a.style.left))`); check(n === '["49.0196%"]', `the other jump did not move (${n})`); }
+  }
+  await g.tap(TICK); check((await saved(g))?.length === 0, 'Delete all under a held finger'); await g.done();
+  g = await open(1194, 834, '?none');
+  await g.ev(`document.querySelector('.place-middle').focus()`); await g.ev(`document.querySelector('.place-middle').click()`); await sleep(80);
+  check(await g.ev(`document.activeElement.className`) === 'place-spot', 'the spot put in the middle has the focus'); await g.done();
   g = await open(1194, 834); await g.key('Escape');
   check(await g.ev('window.t.closed') === 1, 'Escape closes it, and saves nothing'); await g.done();
   g = await open(1194, 834, '?short'); await g.tap(TICK);
@@ -130,7 +153,7 @@ try {
   await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
   check(!errors.length, `no error on the page ${errors.join('\n')}`);
 } finally {
-  p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }
+  await Promise.race([raw('Browser.close'), sleep(2000)]); p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }
   await sleep(200); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Chrome still letting go */ }
 }
 console.log(failed ? `${failed} failed` : 'all good');

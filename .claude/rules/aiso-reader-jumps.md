@@ -2,6 +2,8 @@
 paths:
   - "src/director/member/PlaceMode.tsx"
   - "src/director/member/placeMode.css"
+  - "src/director/member/MusicSpots.tsx"
+  - "src/director/member/musicSpots.css"
   - "src/director/member/spots.ts"
   - "src/director/member/spots.selfcheck.ts"
   - "scripts/reader-jumps*"
@@ -19,6 +21,10 @@ around."
   pages at once and a concert book move nothing. Never a reader page, never a fraction of the screen.
 - **Nothing is kept until the tick.** X and Escape drop everything since the screen opened, Delete all included. The tick
   refuses half a jump and says which spot is missing. The red x takes off the whole jump: half of one does nothing.
+- **A finished jump moves by a drag alone.** A tap on empty music fills an empty side, or begins another jump: a stray tap
+  once moved a finished spot with nothing to bring it back.
+- **A spot on the music is a real button on its place in the page** (`MusicSpots.tsx`, `spotAt`): its touch never reaches the
+  stage, so a tap on it turns no page and a tap beside it does. No spot is printed or saved into a copy.
 - **Nothing on the screen may move the pictures while a finger is down.** The row of jumps and the line of words have
   their room from the start. A row that came with the first spot once moved the music under the finger.
 - **A tap does nothing until the page it is meant for is drawn**, or the spot lands on music nobody saw.

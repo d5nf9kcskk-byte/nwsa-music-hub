@@ -3,7 +3,7 @@
  *   node --experimental-strip-types src/director/member/spots.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { MAX_LABEL, MAX_SPOTS, SPOT_BPM, onPage, readSpots, spotSays, swapSpots, type Smart, type Spot } from './spots.ts';
+import { MAX_LABEL, MAX_SPOTS, SPOT_BPM, onPage, readSpots, spotAt, spotSays, swapSpots, type Smart, type Spot } from './spots.ts';
 import { NO_PREFS, readPrefs } from './layers.ts';
 import { BPM_MAX, BPM_MIN } from './practice.ts';
 
@@ -31,9 +31,17 @@ check(same(swapSpots([metro, jump], 'jump', [other]), [metro, other]), 'saving t
 check(same(swapSpots([metro, jump], 'smart', [tempo]), [jump, tempo]) && same(swapSpots([metro, jump], 'jump', []), [metro]), 'saving the smart buttons leaves the jumps, and none is none');
 check(same(onPage(4, -5, 900, { width: 612, height: 792 }), { p: 4, x: 0, y: 792 }), 'a spot dragged off the page stays at its edge');
 
+// Where a spot lies on screen: a whole page, the right one of two, a page cut by a trim, the top half of the next page.
+const size = { width: 600, height: 800 }, ref = { path: 'a', page: 1 }, at = (g: Partial<Parameters<typeof spotAt>[0]>, x: number, y: number) => { const s = spotAt({ ref, size, y0: 0, y1: 1, ...g }, x, y); return s && [s.left, s.top].join(' '); };
+check(at({}, 300, 200) === '50% 25%' && at({ x0: 0.5, x1: 1 }, 300, 200) === '75% 25%', 'a spot lies where its page lies');
+check(at({ ox: 60, oy: 80 }, 360, 480) === '50% 50%' && at({ ox: 60, oy: 80 }, 30, 480) === null, 'a trimmed page: the spot stays on its music, and is away with what is cut off');
+check(at({ y1: 0.5 }, 300, 600) === null && at({ y0: 0.5 }, 300, 600) === '50% 75%', 'half a page shows only its own spots');
+
 check(SPOT_BPM[0] === BPM_MIN && SPOT_BPM[1] === BPM_MAX, 'a button takes the tempos the metronome does');
 const css = readFileSync(new URL('./placeMode.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 check(/\.place-page \{[^}]*touch-action: none/.test(css) && /\.place-spot \{[^}]*touch-action: none/.test(css), 'the page and the spots take the finger, or an iPad scrolls instead of dragging');
+const on = readFileSync(new URL('./musicSpots.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+check(/@media print \{ \.spot-page \{ display: none/.test(on) && /reduced-motion: reduce\) \{ \.spot-landed/.test(on), 'no spot is printed, and the fade keeps to reduced motion');
 check(/prefers-reduced-motion: reduce\) \{[^}]*animation: none !important; transition: none !important/.test(css), 'nothing moves by itself for reduced motion');
 
 if (failures) { console.error(`spots.selfcheck: ${failures} failed`); process.exit(1); }

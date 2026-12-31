@@ -34,15 +34,16 @@ function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
   useEffect(() => {
     let dead = false, task: { cancel: () => void } | null = null;
     void (async () => {
-      const page = await doc.getPage(n), size = page.getViewport({ scale: 1 }), scale = PICTURE_PX / size.width, vp = page.getViewport({ scale });
+      const page = await doc.getPage(n), off = document.createElement('canvas');
+      try {
+      const size = page.getViewport({ scale: 1 }), scale = PICTURE_PX / size.width, vp = page.getViewport({ scale });
       // Off screen first: the page before stays up until this one is whole.
-      const off = document.createElement('canvas'), ctx = off.getContext('2d');
+      const ctx = off.getContext('2d');
       off.width = Math.ceil(vp.width); off.height = Math.ceil(vp.height);
       if (dead || !ctx) return;
       const t = page.render({ canvas: off, viewport: vp, annotationMode: 0 });
       task = t;
       await t.promise;
-      letGoUnlessHeld(page);
       const c = canvas.current;
       if (dead || !c) return;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -53,6 +54,8 @@ function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
       c.getContext('2d')?.drawImage(off, 0, 0);
       setDrawn({ n, size: { width: size.width, height: size.height } });
       setBad(0);
+      // Drawn or called off: an iPhone keeps what is not let go by hand, and runs out.
+      } finally { off.width = off.height = 0; letGoUnlessHeld(page); }
     })().catch(() => { if (!dead) setBad(n); });
     return () => { dead = true; task?.cancel(); };
     // The marks as they stand when the page is drawn: none can be made while this screen is up.
@@ -83,7 +86,8 @@ function PageSlider({ word, p, count, say, onGo }: { word: string; p: number; co
         {at !== null && <output aria-hidden>Page {say(at)}</output>}
         {/* React's onChange is each move; the element's own change is the letting go (one a key press). */}
         <input type="range" min={1} max={count} step={1} value={now} disabled={count < 2} aria-label={`${word} page`} aria-valuetext={`Page ${say(now)}`}
-          onChange={e => setAt(Number(e.target.value))} ref={el => { if (el) el.onchange = () => go(Number(el.value)); }} onPointerCancel={() => setAt(null)} />
+          onChange={e => setAt(Number(e.target.value))} ref={el => { if (el) el.onchange = () => go(Number(el.value)); }}
+          onPointerUp={e => { if (Number(e.currentTarget.value) === p) setAt(null); /* there and back again: no change to hear of */ }} onPointerCancel={() => setAt(null)} />
       </span>
       <button type="button" aria-label={`${word}: the page after`} disabled={p >= count} onClick={() => go(p + 1)}><ChevronRight size={22} aria-hidden /></button>
     </div>
@@ -107,20 +111,23 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
 }) {
   // A page that is no longer there (a shorter copy was posted) leaves its spot to be placed again.
   const has = (v: Place) => (v.p <= count ? v : undefined);
-  const [list, setList] = useState<Pair[]>(() => jumps.map(({ p, x, y, to }) => ({ from: has({ p, x, y }), to: has(to) })));
-  const [cur, setCur] = useState(() => { const i = jumps.findIndex(j => j.p === page); return i < 0 ? jumps.length : i; });
+  const [list, setList] = useState<Pair[]>(() => jumps.map(({ p, x, y, to }) => ({ from: has({ p, x, y }), to: has(to) })).filter(v => v.from || v.to));
+  const [cur, setCur] = useState(() => { const i = list.findIndex(v => v.from?.p === page); return i < 0 ? list.length : i; });
   const [at, setAt] = useState<Record<Side, number>>(() => ({ from: page, to: list[cur]?.to?.p ?? page }));
   const [help, setHelp] = useState(false);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => { const n = jumps.length - list.length; return n ? `${n === 1 ? 'A jump was' : `${n} jumps were`} on pages this copy does not have.` : ''; });
   /** The finger that has hold of a spot, and how far from its middle it took it. */
   const drag = useRef<{ id: number; side: Side; i: number; dx: number; dy: number } | null>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
   const say = (p: number) => p + plus;
 
   const pair = list[cur], whole = (v?: Pair) => !!v?.from && !!v.to;
+  /** A finished jump moves by a drag alone: a tap beside it begins another, so a stray touch never moves one. */
+  const next = whole(pair) ? list.length : cur;
   const put = (side: Side, i: number, v: Place) => { setNote(''); setList(l => { const now = [...l]; now[i] = { ...now[i], [side]: v }; return now; }); };
   const choose = (i: number, but?: Side) => { setNote(''); setCur(i); setAt(a => ({ from: but === 'from' ? a.from : list[i]?.from?.p ?? a.from, to: but === 'to' ? a.to : list[i]?.to?.p ?? a.to })); };
   const remove = (i: number) => {
+    drag.current = null; // a finger may still hold a spot: the numbers after this one change
     const left = list.filter((_, k) => k !== i);
     setList(left); setCur(left.length); setNote(`Jump ${i + 1} is off.`);
     box.current?.focus({ preventScroll: true });
@@ -141,9 +148,9 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   const down = (side: Side) => (e: ReactPointerEvent<HTMLElement>, size: Size) => {
     const t = e.target as Element;
     if (drag.current || e.button || t.closest('.place-x')) return;
-    const [x, y] = point(e, size), hit = t.closest<HTMLElement>('.place-spot')?.dataset.i, i = hit ? Number(hit) : cur, was = list[i]?.[side];
+    const [x, y] = point(e, size), hit = t.closest<HTMLElement>('.place-spot')?.dataset.i, i = hit ? Number(hit) : next, was = list[i]?.[side];
     if (!hit && !list[i] && full) { setNote(`This part holds no more than ${room} jumps. Take one off first.`); return; }
-    if (hit && was) { if (i !== cur) choose(i, side); } else put(side, i, onPage(at[side], x, y, size));
+    if (hit && was) { if (i !== cur) choose(i, side); } else { put(side, i, onPage(at[side], x, y, size)); setCur(i); }
     drag.current = { id: e.pointerId, side, i, dx: hit && was ? was.x - x : 0, dy: hit && was ? was.y - y : 0 };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ }
   };
@@ -163,23 +170,26 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
     e.preventDefault();
   };
 
-  const said = note || (!pair?.from ? 'Tap the From page, where you jump from.' : !pair.to ? 'Now tap the To page, where you land.' : 'Drag a spot to move it. The red x takes the jump off.');
+  const said = note || (!pair?.from ? 'Tap the From page, where you jump from.' : !pair.to ? 'Now tap the To page, where you land.' : full ? 'Drag a spot to move it. The red x takes the jump off.' : 'Drag a spot to move it. Tap the music to add another jump.');
   const side = (s: Side) => (
-    <section className="place-side" key={s}>
+    <section className="place-side" data-side={s} key={s}>
       <h3>{WORD[s]} page <b>{say(at[s])}</b></h3>
       <Picture doc={doc} n={first + at[s] - 1} p={at[s]} ink={ink} word={`${WORD[s]} page ${say(at[s])}`} onDown={down(s)} onMove={move(s)} onUp={up}>
         {size => <>
           {list.map((v, i) => { const w = v[s]; return w?.p === at[s] && (
             <span key={i} className="place-at" data-on={i === cur || undefined} style={{ left: `${(w.x / size.width) * 100}%`, top: `${(w.y / size.height) * 100}%`, width: `${SPOT_W * 100}%` }}>
-              <button type="button" className="place-spot" data-i={i} aria-pressed={i === cur} onKeyDown={keys(s, i, size)} onClick={e => { if (!e.detail && i !== cur) choose(i, s); }}
+              <button type="button" className="place-spot" data-i={i} aria-pressed={i === cur} onKeyDown={keys(s, i, size)} onClick={() => { if (i !== cur) choose(i, s); }}
                 aria-label={`Jump ${i + 1}, ${WORD[s]} spot. Arrow keys move it`}>
                 {i !== cur ? <b>{i + 1}</b> : s === 'from' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
               </button>
-              {i === cur && <button type="button" className="place-x" data-flip={w.x < size.width * 0.12 || undefined} aria-label={`Take jump ${i + 1} off`} title="Take this jump off" onClick={() => remove(i)}><X size={14} strokeWidth={3} aria-hidden /></button>}
+              {i === cur && <button type="button" className="place-x" data-flip={w.x < size.width * 0.12 || undefined} data-low={w.y < size.height * 0.24 || undefined} aria-label={`Take jump ${i + 1} off`} title="Take this jump off" onClick={() => remove(i)}><X size={14} strokeWidth={3} aria-hidden /></button>}
             </span>
           ); })}
           {/* For the keyboard and a screen reader, which cannot tap a place on the music. */}
-          {!pair?.[s] && !(full && !pair) && <button type="button" className="place-middle" onClick={e => { if (!e.detail) put(s, cur, onPage(at[s], size.width / 2, size.height / 2, size)); }}>Put the {WORD[s]} spot in the middle</button>}
+          {!pair?.[s] && !(full && !pair) && <button type="button" className="place-middle" onClick={() => {
+            put(s, cur, onPage(at[s], size.width / 2, size.height / 2, size));
+            requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-side="${s}"] .place-at[data-on] .place-spot`)?.focus());
+          }}>Put the {WORD[s]} spot in the middle</button>}
         </>}
       </Picture>
       <PageSlider word={WORD[s]} p={at[s]} count={count} say={say} onGo={p => setAt(a => ({ ...a, [s]: p }))} />
@@ -190,12 +200,12 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
     <div ref={box} className="place-mode" role="dialog" aria-modal="true" aria-label="Jump" tabIndex={-1}>
       <header className="place-top">
         <button type="button" className="place-round" aria-label="Close without saving" title="Close without saving" onClick={onCancel}><X size={22} aria-hidden /></button>
-        <button type="button" className="place-pill" disabled={!list.length} onClick={() => { setList([]); setCur(0); setNote('All jumps are off. The tick keeps that; X puts them back.'); }}>Delete all</button>
+        <button type="button" className="place-pill" disabled={!list.length} onClick={() => { drag.current = null; setList([]); setCur(0); setNote('All jumps are off. The tick keeps that; X puts them back.'); }}>Delete all</button>
         <i />
         <button type="button" className="place-round" aria-label="Help" title="Help" aria-expanded={help} onClick={() => setHelp(h => !h)}><HelpCircle size={22} aria-hidden /></button>
         <button type="button" className="place-round place-tick" aria-label="Save the jumps" title="Save" onClick={done}><Check size={24} aria-hidden /></button>
       </header>
-      {help && <p className="place-help">A jump takes you from one place in this part to another with one tap: a repeat, a D.S., a coda. Choose the two pages with the sliders. Tap the music where you jump from, then where you land. While you read, tap the blue spot to go. The tick saves; X leaves everything as it was.</p>}
+      {help && <p className="place-help">A jump takes you from one place in this part to another with one tap: a repeat, a D.S., a coda. Choose the two pages with the sliders. Tap the music where you jump from, then where you land. Drag a spot to move it; the red x takes the jump off. While you read, tap the blue spot to go. The tick saves; X leaves everything as it was.</p>}
       <div className="place-list" role="group" aria-label="Jumps">
         {list.map((v, i) => (
           <button key={i} type="button" aria-pressed={i === cur} onClick={() => choose(i)} aria-label={`Jump ${i + 1}: from ${v.from ? `page ${say(v.from.p)}` : 'no page yet'} to ${v.to ? `page ${say(v.to.p)}` : 'no page yet'}`}>

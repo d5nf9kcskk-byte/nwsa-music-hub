@@ -46,3 +46,11 @@ export const spotSays = (s: Smart) => s.n || String(s.bpm);
 /** A point of a page kept on the page. */
 export const onPage = (p: number, x: number, y: number, size: { width: number; height: number }): Place =>
   place({ p, x: Math.min(size.width, Math.max(0, x)), y: Math.min(size.height, Math.max(0, y)) });
+
+/** One part's page as it lies on screen: `x0` to `y1` are shares of the view, `ox` and `oy` where the cut begins. */
+export interface SpotRegion { ref: { path: string; page: number } | null; size: { width: number; height: number }; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number }
+/** Where a place lies in the view, or null while it is cut off or under a half page. */
+export function spotAt(g: SpotRegion, x: number, y: number) {
+  const x0 = g.x0 ?? 0, w = (g.x1 ?? 1) - x0, fx = (x - (g.ox ?? 0)) / g.size.width, fy = (y - (g.oy ?? 0)) / g.size.height;
+  return fx < 0 || fx > 1 || fy < g.y0 || fy > g.y1 ? null : { left: `${(x0 + fx * w) * 100}%`, top: `${fy * 100}%`, width: `${SPOT_W * w * 100}%` };
+}
