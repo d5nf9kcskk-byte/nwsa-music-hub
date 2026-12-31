@@ -68,7 +68,7 @@ function TakeNameBox({ take, onName, onFail }: { take: Take; onName: (name: stri
   );
 }
 
-export default function RecorderCard({ uid, piece, shown = true, onClose, onSaved, onBegun }: {
+export default function RecorderCard({ uid, piece, shown = true, onClose, onSaved, onBegun, onRunning }: {
   /** `takesOwner`; '' when nobody is signed in. */
   uid: string;
   /** `pieceKeyOf` the page's file; '' on a page with no piece (TACET). */
@@ -80,8 +80,12 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   onSaved?: () => void;
   /** A recording was begun: keep this card, whatever else opens or shuts, until `onClose`. How it ended is said here and nowhere else. */
   onBegun?: () => void;
+  /** A recording is going on now, or no longer. */
+  onRunning?: (on: boolean) => void;
 }) {
-  const can = !!uid && !!piece;
+  /** The piece the last recording was begun on: a page with no music, turned to since, ends nothing and hides nothing. */
+  const [begun, setBegun] = useState('');
+  const can = !!uid && !!(piece || begun);
   const [phase, setPhase] = useState<Phase>('asking');
   const [since, setSince] = useState(-1);
   const [take, setTake] = useState<Take | null>(null);
@@ -136,6 +140,9 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
       mic.current = null;
     };
   }, [can]);
+  const running = phase === 'on' || phase === 'keeping';
+  const tell = useEffectEvent((on: boolean) => onRunning?.(on));
+  useEffect(() => { if (!running) return; tell(true); return () => tell(false); }, [running]);
   // The button just pressed has gone: the card takes the keys. On the page, Escape would shut the part.
   useEffect(() => { if (shown && document.activeElement === document.body) root.current?.focus({ preventScroll: true }); });
   // Looked at ten times a second, drawn once: the card shows whole seconds (#reader-still).
@@ -149,11 +156,15 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const go = () => {
     const stream = mic.current;
     if (!stream) return;
+    const of = old?.piece ?? (piece || begun);
     let r: Recording;
+    // Something started in the player bar since the card opened. Started later, it is played along with, and that is theirs to choose.
+    quietAll();
     // Redo is of the same piece, wherever the page has turned.
-    try { r = record(stream, { uid, piece: old?.piece ?? piece }, { onSilent: () => { if (!dead.current) setSaid(SILENT); } }); } catch { closeMic(stream); mic.current = null; setPhase('none'); return; }
+    try { r = record(stream, { uid, piece: of }, { onSilent: () => { if (!dead.current) setSaid(SILENT); } }); } catch { closeMic(stream); mic.current = null; setPhase('none'); return; }
     mic.current = null;
     going.current = r;
+    setBegun(of);
     onBegun?.();
     setSaid('');
     setSince(-1);

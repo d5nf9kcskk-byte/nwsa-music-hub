@@ -544,8 +544,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
-  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one. */
-  takes?: { piece: string; onSaved?: () => void };
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one.
+   *  `onRunning`: a recording goes on, or no longer. `listed`: the list of recordings is open, so a finished take's card gives way to it. */
+  takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the foot shows it). */
@@ -560,7 +561,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   /** A recording was begun and its card not closed since. The reader shuts its box when marking starts, and other tools open over it:
    *  neither ends the take. Its clock and Stop stay up. Concert mode ends it, and what was played is kept. */
   const [taking, setTaking] = useState(false);
-  if (concert && taking) setTaking(false);
+  if ((concert || takes?.listed) && taking) setTaking(false);
   const card = isCard(asked);
   const closing = !asked && !concert && !taking && isCard(last);
   useEffect(() => {
@@ -636,7 +637,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
           {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
           {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
           {!concert && takes && RecorderCard && (tool === 'takes' || taking) && <Suspense fallback={null}>
-            <RecorderCard uid={takesOf()} piece={takes.piece} shown={tool === 'takes'} onBegun={() => setTaking(true)} onClose={shutIt} onSaved={takes.onSaved} />
+            <RecorderCard uid={takesOf()} piece={takes.piece} shown={tool === 'takes'} onBegun={() => setTaking(true)} onClose={shutIt} onSaved={takes.onSaved} onRunning={takes.onRunning} />
           </Suspense>}
           {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
         </div>

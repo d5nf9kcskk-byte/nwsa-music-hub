@@ -195,9 +195,12 @@ const screen = async () => {
   check(await p.ev(`!${card}.hidden && !!document.querySelector('[aria-label="Stop recording"]')`), 'the reader shuts its box while recording: the clock and Stop stay');
   await p.ev('t.tool("metro"); t.turn("part/piece2"); 1'); await sleep(300);
   check(await p.ev(`document.querySelector('.dir-reader-rec').offsetParent === null && !!document.querySelector('.dir-reader-metro')`), 'the metronome opens over it');
-  await p.ev('t.tool(null); 1'); await sleep(300);
+  await p.ev('t.tool(null); t.turn(""); 1'); await sleep(900);
+  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]') && mics.at(-1).getTracks()[0].readyState`) === 'live' && await count() === 1, 'a page with no music: the recording goes on');
   await p.click('Stop recording');
   await finished(p);
+  check(/Save/.test(await words()), 'and it ends there with its take on the card');
+  await p.ev('t.turn("part/piece2"); 1');
   // Redo with the box shut: the card stays, and says what came of it.
   await p.click('Redo'); await sleep(500);
   check(await p.ev(`!${card}.hidden && !!document.querySelector('.dir-reader-rec-go')`), 'Redo after marking began: the recorder is still there');
@@ -267,11 +270,15 @@ const inReader = async (w, h) => {
   const tip = await p.ev(`(() => { const m = document.querySelector('.dir-part-reader-recs').getBoundingClientRect(), k = document.querySelector('${CARD}'), r = k.getBoundingClientRect(); return Math.round(Math.abs(r.left + parseFloat(getComputedStyle(k, '::after').left) + 8 - (m.left + m.right) / 2)); })()`);
   check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
   await p.click('Record'); await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
+  const esc = `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1`;
+  await tap('Recordings of this piece'); await sleep(300); await p.ev(esc); await sleep(200); await p.ev(esc); await sleep(500);
+  check(await p.ev(`!document.querySelector('[data-tool=sounds]') && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), `${name} the note button and Escape twice in the middle of a take: Stop is still there, with nothing over it`);
   await tap('Mark this part'); await p.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(500); await shot('marking');
   const mark = await over(CARD, '.dir-part-reader-tools');
-  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`) && (mark === '' || h < 500), `${name} marking in the middle of a take: it goes on, Stop is there, and the marking bar is free ${mark}`);
-  await tap('Done'); await sleep(300);
-  await p.click('Stop recording'); await finished(p); await sleep(300); await shot('took');
+  check(await p.ev(`!!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`) && mark === '', `${name} marking in the middle of a take: it goes on, Stop is there, and the marking bar is free ${mark}`);
+  await p.click('Stop recording'); await finished(p); await sleep(300); await shot('took-marking');
+  const top = await over(CARD, '.dir-part-reader-tools'); check(top === '', `${name} the finished take fits while they mark ${top}`);
+  await tap('Done'); await sleep(300); await shot('took');
   check(await over(CARD, FOOT) === '', `${name} the finished take stands above the foot ${await over(CARD, FOOT)}`);
   await p.click('Save'); await tap('Play Take'); await p.until(btn('Pause')); await sleep(500); await shot('plays');
   const bar = JSON.parse(await p.ev(`JSON.stringify({ rec: !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth, room: Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width), over: document.querySelector('${FOOT}').scrollWidth - document.querySelector('${FOOT}').clientWidth, off: [...document.querySelectorAll('${FOOT} button')].some(b => b.offsetWidth && b.getBoundingClientRect().right > innerWidth) })`));
@@ -279,6 +286,21 @@ const inReader = async (w, h) => {
   await tap('Metronome, '); await sleep(500); await shot('metro');
   check(await over('[data-tool=metro] > *', FOOT) === '', `${name} the metronome stands above the taller foot too ${await over('[data-tool=metro] > *', FOOT)}`);
   check(!p.errors.length, `${name} no errors ${p.errors}`);
+  } finally { await c.gone(); }
+};
+/** A single part, not a book: another part mounts the reader afresh, so it waits for Stop. */
+const onePart = async () => {
+  const c = await chrome('one-part'), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
+  try {
+    const btn = n => `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+    await p.until(btn('Open all my music'), 30_000);
+    await p.ev(`document.querySelectorAll('details').forEach(d => { d.open = true; }); document.querySelector('details .dir-line-item').click(); 1`);
+    await tap('Recordings of this piece'); await tap('Record'); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
+    await p.click('Record'); await sleep(3500); await tap('Next piece: '); await sleep(1500);
+    check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !!document.querySelector('[aria-label="Stop recording"]')`), 'the next piece waits while a take goes on, and says why');
+    await p.click('Stop recording'); await finished(p); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
+    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it has stopped');
+    check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };
 /** The Hub itself, its own Sign out button and the real sign-in library: signed in from what the device kept, with every address but this Mac's shut off. */
@@ -319,9 +341,10 @@ try {
   // A dev server that has not served these files yet reloads the page once it knows what they need: not in the middle of a take.
   { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
   if (process.argv.includes('--signout')) { await signOut(); throw 0; }
-  if (process.argv.includes('--reader')) { for (const s of [[320, 568], [375, 812], [667, 375], [834, 1194], [1194, 834]]) await inReader(...s); throw 0; }
+  if (process.argv.includes('--part')) { await onePart(); throw 0; }
+  if (process.argv.includes('--reader')) { for (const s of [[320, 568], [375, 812], [667, 375], [834, 1194], [1194, 834]]) await inReader(...s); await onePart(); throw 0; }
   // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
-  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
 } catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }

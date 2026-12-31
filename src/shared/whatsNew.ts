@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-29',
     bullets: [
-      'Open your music, tap the note sign at the bottom, then the microphone. It counts 3, 2, 1, then you play. Tap the red button to stop, then Save.',
+      'Open your music, tap the note sign at the bottom, then the microphone, then the red button. It counts 3, 2, 1, then you play. Tap the button again to stop, then Save.',
       'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name, share or delete it.',
       'Your recordings stay on this device only, and nobody else can play one unless you share it. Signing out deletes them, after a warning, so share the ones you want to keep.',
       'Please record only your own playing.',

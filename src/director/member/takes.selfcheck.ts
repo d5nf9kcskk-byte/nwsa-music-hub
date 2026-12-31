@@ -329,7 +329,8 @@ check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.4
   // The reader's own lines: Record in the bar and in the list, the recorder's card, and where a saved take is then seen.
   const by = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const reader = by('./PartReader.tsx'), sounds = by('./ReaderSounds.tsx');
-  check(reader.includes("takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { setSoundsUsed(true); setSoundCard('list'); } } : undefined}")
+  check(reader.includes("takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: setRecording, listed: !!soundCard } : undefined}")
+    && reader.includes("if (c && recording) { openTool('takes'); return; }") && reader.includes('go: s.open && recording ? () => setInkNote(') && reader.includes("if (e.key === 'Escape' && recording && !concert")
     && /onRecord=\{from => \{ aimAt\([^;]*\); openTool\('takes'\); \}\}/.test(reader)
     && sounds.includes("tail={recordBtn()}") && sounds.includes("recordBtn('dir-reader-pill')") && sounds.includes('onRecord && canAdd && piece &&')
     && /signing out deletes it, after a warning/.test(by('./helpWords.ts')),

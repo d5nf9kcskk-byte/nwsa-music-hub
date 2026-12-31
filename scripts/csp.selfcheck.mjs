@@ -196,7 +196,7 @@ if (readerShipped) {
   if (unkept.length) fail(`the service worker does not precache ${unkept.join(', ')}: the metronome and tuner would not open with no signal`);
   // Recordings with a piece (#reader-recordings-list): the same, on an orchestra's build. The standalone reader has no button for them.
   const sounds = assetsNamed(/^(ReaderSounds|SignalsmithStretch)-[\w-]+\.m?js$/);
-  if (playerPageShipped ? sounds.length !== 2 || sounds.some(f => !precached.has(f)) : code.includes('Recordings of this piece')) fail(`the recordings and what changes their pitch are not kept for a hall with no signal, or the standalone reader has their button (found: ${sounds.join(' ') || 'none'})`);
+  if (playerPageShipped ? sounds.length !== 2 || sounds.some(f => !precached.has(f)) : sounds.length || code.includes('Recordings of this piece')) fail(`the recordings and what changes their pitch are not kept for a hall with no signal, or the standalone reader ships them (found: ${sounds.join(' ') || 'none'})`);
 } else if (assetsNamed(/^ReaderTools-/).length) {
   fail('a dist with no parts reader ships its practice tools: a school dist must not change');
 } else if (existsSync(dist('assets/pdfjs-wasm')) || pdfjsFiles.some(f => precached.has(f))) {

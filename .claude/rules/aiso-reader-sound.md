@@ -70,5 +70,7 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   play with no internet): a list that grew by a row under a finger played the wrong one.
 - **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
   `null`, or a person offline is told they have no recordings.
+- **What stands on the foot reads `--foot-h`** (`measureFoot` in `PartReader.tsx`), never a height by screen width: the
+  foot is one row to three, by width, text size and the player bar.
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
   works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.

@@ -1502,11 +1502,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-foot > .dir-part-reader-pageno { padding: 0 8px; }
 }
 /* Recordings (#reader-recordings-list): the button, and the player bar's place once they have been used. Under 1000px the two
-   have a row of their own above the rest, or the timeline is too short to drag. `--foot-h`: the foot's height, for the card that
-   stands on it. On a phone, until then, the metronome and the page number share the second row. */
-.dir-part-reader-foot-sound { --foot-h: 52px; display: flex; flex: 1 1 260px; min-width: 0; }
+   have a row of their own above the rest, or the timeline is too short to drag. `--foot-h` (measureFoot): the foot's height, for the
+   cards that stand on it. On a phone, until then, the metronome and the page number share the second row. */
+.dir-part-reader-foot-sound { display: flex; flex: 1 1 260px; min-width: 0; }
 @media (max-width: 1000px) {
-  .dir-part-reader-foot-sound { --foot-h: 98px; order: -1; flex: 1 0 calc(100% - 64px); }
+  .dir-part-reader-foot-sound { order: -1; flex: 1 0 calc(100% - 64px); }
 }
 @media (min-width: 375px) and (max-width: 1000px) {
   .dir-part-reader-recs:has(+ .dir-part-reader-foot-sound) { order: -1; }
@@ -1515,6 +1515,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-recs:not(:has(+ .dir-part-reader-foot-sound)) + .dir-part-reader-footright { flex: 1 0 55%; justify-content: flex-end; }
 }
 @media (max-width: 374px) {
-  .dir-part-reader-foot-sound { --foot-h: 144px; flex-basis: 100%; }
+  .dir-part-reader-foot-sound { flex-basis: 100%; }
   .dir-part-reader-foot-sound + .dir-part-reader-footright { flex: 1 0 55%; justify-content: flex-end; }
 }
