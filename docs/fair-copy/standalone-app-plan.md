@@ -825,8 +825,9 @@ For the standalone app specifically:
   with the account.
 - **Not built in the Hub, so not promised here**: Rearrange, Smart buttons, Scroll
   mark, Hide the iOS status bar (a web app cannot), MIDI, and the Newzik items
-  Grant excluded (Extract pages, Note Identifier, Smart Annotations, Piano, Share
-  by link, MusicXML, shock detection, face gestures, synchronization).
+  Grant excluded (Extract pages, Note Identifier, Smart Annotations, Share
+  by link, MusicXML, shock detection, face gestures, synchronization). The Hub's
+  piano has no door in this build.
 - **Metronome, tuner and recording** have no button in the Newzik layout. Their
   code is kept. Whether the standalone app brings them back is Grant's call.
 - **A wrapped app may do more than the web app** (Phase 2 onward): hiding the

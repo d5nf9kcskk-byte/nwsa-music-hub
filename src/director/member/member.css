@@ -948,6 +948,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
 :is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
 :is(.dir-part-reader-tip, .dir-part-reader-hint) button { pointer-events: auto; }
+/* Notes give way, the bars never do: at the largest text on a small phone they pushed the whole foot off the screen. A
+   note that is cut (`data-more`, noteFits) takes the finger and scrolls, and its Got it stays in sight. */
+.dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-foot) { flex: none; }
+.dir-part-reader > :is(.dir-part-reader-tip, .dir-part-reader-hint) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.dir-part-reader > .dir-part-reader-tip[data-more] { align-items: flex-start; pointer-events: auto; touch-action: pan-y; }
+.dir-part-reader-tip[data-more] > button { position: sticky; top: 0; background: var(--rd-paper); }
 .dir-part-reader-tip > svg { flex: none; color: var(--rd-accent); }
 .dir-part-reader-tip > span { flex: 1; min-width: 0; }
 .dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -1228,7 +1234,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-cat[data-on]::after { content: ''; position: absolute; top: 5px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
 .dir-part-reader-sheet > * { flex: none; }
-.dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.dir-part-reader-foot > .dir-part-reader-sheet { z-index: 4; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .dir-part-reader-foot > .dir-part-reader-sheet[data-at="start"] { left: 8px; transform: none; }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
@@ -1265,7 +1271,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The Setlist (#reader-setlist): numbered rows, bigger than a list's, the composer under the title, a scroll when long. */
 .dir-part-reader-setlist { margin: 0; padding: 0; list-style: none; max-height: min(60dvh, 520px); overflow-y: auto; overscroll-behavior: contain; }
 .dir-part-reader-setlist > li > button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 2ch 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
-.dir-part-reader-setlist > li > button > span > small { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
+:is(.dir-part-reader-setlist > li, .dir-part-reader-list) > button > span > small { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 .dir-part-reader-setlist > li > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .dir-part-reader-setno { font-variant-numeric: tabular-nums; text-align: right; color: var(--dir-text-muted); }
 .dir-part-reader-setlist > li > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
@@ -1459,10 +1465,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-row-pad { width: 24px; }
 .dir-part-reader-row svg[data-open] { transform: rotate(180deg); }
 .dir-part-reader-sub { display: grid; padding-left: 20px; }
-.dir-part-reader-switch { width: 42px; height: 26px; border-radius: 999px; background: rgb(127 127 127 / 0.35); position: relative; }
-.dir-part-reader-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
-.dir-part-reader-switch[data-on] { background: var(--rd-accent, #2a7); }
-.dir-part-reader-switch[data-on]::after { left: 19px; }
 .dir-part-reader-menu-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 0 6px 4px; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-menu-head > h3 { margin: 0; text-align: center; font-size: var(--m-16); font-weight: 800; }
 .dir-part-reader-menu-note { margin: 10px 14px; font-size: var(--m-15); line-height: 1.4; }
@@ -1489,11 +1491,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-footright { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; margin-right: 8px; flex-wrap: nowrap; }
 .dir-part-reader-metro { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
 .dir-part-reader-metro b { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: left; }
+/* One switch, one knob (the <i>): the foot's, green when on, and the "…" menu's, in the accent. */
 .dir-part-reader-switch { position: relative; width: 46px; height: 28px; margin: 0 4px; border-radius: 999px; border: 0; background: var(--tick-line, #8a8a8a); cursor: pointer; flex: none; }
 .dir-part-reader-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
 .dir-part-reader-switch[aria-checked="true"] { background: #34c759; }
-.dir-part-reader-switch[aria-checked="true"] i { transform: translateX(18px); }
-@media (max-width: 520px) { .dir-part-reader-footright .dir-part-reader-icon:first-child { display: none; } .dir-part-reader-footright { margin-right: 4px; } }
+.dir-part-reader-switch[data-on] { background: var(--rd-accent, #2a7); }
+.dir-part-reader-switch:is([aria-checked="true"], [data-on]) i { transform: translateX(18px); }
+@media (max-width: 520px) { .dir-part-reader-footright { margin-right: 4px; } }
 /* 417px of foot on a 375 to 402px phone put the page number on a line of its own, off the music's height. */
 @media (max-width: 430px) {
   .dir-part-reader-foot:has(> .dir-part-reader-footleft) { gap: 2px; padding-left: 4px; padding-right: 6px; }

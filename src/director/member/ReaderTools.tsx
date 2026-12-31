@@ -577,7 +577,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   /** What had the keys before a card opened, and whether a card was open. */
   const from = useRef<{ el: Element | null; card: boolean }>({ el: null, card: false });
   // A box that opens takes the focus. A card takes it itself, not its Close: a page-turn pedal that sends Space must still turn.
-  // Shut, a card gives it back to the button that opened it, or else to the reader.
+  // Shut, a card gives it back to the button that opened it, or else to the reader; what gave the reader the keys as it shut it (the piano) keeps them there.
   useEffect(() => {
     const was = from.current;
     if (card) {
@@ -587,7 +587,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
       return;
     }
     if (asked) shut.current?.focus({ preventScroll: true });
-    else if (was.card && !concert) {
+    else if (was.card && !concert && !document.activeElement?.matches('.dir-part-reader')) {
       const back = was.el?.isConnected && was.el !== document.body ? was.el : box.current?.closest('.dir-part-reader');
       (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
     }
