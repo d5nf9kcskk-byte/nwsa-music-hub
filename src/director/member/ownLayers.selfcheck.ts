@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { alphaOf, makeStroke, markKey } from './markings.ts';
-import { draftPath, grayed, readPrefs } from './layers.ts';
+import { draftPath, grayed } from './layers.ts';
 import { FIRST, FIRST_NAME, MAX_EVER, MAX_OWN, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, mergeOwn, moveOwn, newLayerId, ownFull, ownPath, putBackOwn, readOwn, renameOwn, type OwnPatch } from './ownLayers.ts';
 
 let failures = 0;
@@ -23,7 +23,7 @@ for (const none of [undefined, null, 'x', [], {}, { [FIRST]: 'x' }]) {
   const l = readOwn(none);
   check(l.length === 1 && l[0].id === FIRST && l[0].name === FIRST_NAME && !l[0].hidden && !l[0].gone, 'with no list, or a broken one, there is the first layer, shown');
 }
-check(readPrefs(null).own.length === 1 && readPrefs({ prefs: { own: { [A]: { n: 'Bowings', o: 1 } } } }).own.map(l => l.name).join() === `Bowings,${FIRST_NAME}`, 'the settings carry the list, top first');
+check(liveOwn(readOwn({ [A]: { n: 'Bowings', o: 1 } })).map(l => l.name).join() === `Bowings,${FIRST_NAME}` && readOwn({ [FIRST]: { h: true, n: 'Mine' } })[0].hidden, 'the list is read top first, and the first layer is renamed and hidden like any');
 check(dropOwn(FIRST, 5) === null && !readOwn({ [FIRST]: { x: 5 } })[0].gone, 'the first layer is never deleted, whatever the settings say');
 
 // ── Changes ──
@@ -32,6 +32,8 @@ check(dropOwn(FIRST, 5) === null && !readOwn({ [FIRST]: { x: 5 } })[0].gone, 'th
   check(names(v) === `Bowings for Friday,${FIRST_NAME}`, 'a new layer goes on top, its name cleaned');
   v = saved(v, addOwn(readOwn(v), B, '   '));
   check(names(v) === `Layer,Bowings for Friday,${FIRST_NAME}`, 'with no name it is "Layer"');
+  const cut = readOwn(addOwn(readOwn({}), A, `${'x'.repeat(39)}🎻🎻`))[0].name;
+  check(cut === `${'x'.repeat(39)}🎻` && readOwn(addOwn(readOwn({}), A, 'a\ud83c'))[0].name === 'a', 'a long name is cut by whole characters');
   check(addOwn(readOwn(v), A, 'Again') === null, 'an id in use is never taken twice');
   v = saved(v, moveOwn(readOwn(v), FIRST, -1));
   check(names(v) === `Layer,${FIRST_NAME},Bowings for Friday`, 'a layer moves one place, the first one too');
@@ -82,9 +84,12 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
   const goneFn = lib.slice(lib.indexOf('export async function gone('), lib.indexOf('await ref.delete();'));
   check(/for \(const l of \(await ownLayers\(db, owner, path\)\)/.test(goneFn) && /ownPath\(path, l\.id\)/.test(goneFn) && goneFn.indexOf('ownPath(path, l.id)') < goneFn.indexOf('recursiveDelete(marksRef(db, owner, path))'), 'a deleted piece takes its layers with it, and they go before the list that names them');
   const take = lib.slice(lib.indexOf('if (offer.marks === true)'), lib.indexOf('await gone(db, bucket, caller.owner, got.fileId);'));
-  check(/filter\(l => !l\.hidden\)/.test(take) && /liveOwn\(/.test(take) && !/l\.name/.test(take), 'a sent piece carries no hidden or deleted layer, and no layer\'s name');
+  check(/const shownLayers = [^\n]*liveOwn\([^\n]*filter\(l => !l\.hidden\)/.test(lib) && /\(await shownLayers\(db, from, srcPath\)\)\.filter\(l => sent\.includes\(l\.id\)\)/.test(take) && !/l\.name/.test(take), 'a sent piece carries no hidden or deleted layer, and no layer\'s name');
   check(take.indexOf('prefs: { own:') > 0 && take.indexOf('prefs: { own:') < take.indexOf("collection('pages').doc(p.id).set("), 'the recipient\'s list is written before any mark on the layer');
   check(/liveOwn\(readOwn\(part\.get\('prefs\.own'\)\)\)/.test(store.slice(store.indexOf('export async function primeMarks'))), 'the offline copy takes every layer');
+  const prime = store.slice(store.indexOf('export async function primeMarks'));
+  check(/read\(await markKey\(ownPath\(path, l\.id\)\)\)/.test(prime), '...each from its own place');
+  check(/setDoc\(doc\(db, path, key\), data, \{ merge: true \}\)/.test(store.slice(store.indexOf('export function writePrefs'), store.indexOf('export function writeOwn'))) && /writePrefs\(ownerId, key, partPath, \{ own: patch \}\)/.test(store), 'the list is saved merged, never whole');
   check(!/markings\/|ownLayers/.test(print.replace(/^\s*(\*|\/\/).*$/gm, '').replace(/from '[^']*'/g, '')), 'the office\'s batch print never reads a person\'s own marks');
   check(!/firebase|markStore|writeMarks|writePrefs/.test(card), 'the card saves nothing itself');
 }

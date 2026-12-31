@@ -15,8 +15,9 @@
  * and Put back brings them all.
  *
  * No imports and nothing run at import: the functions load it bare. Every
- * change is a patch for `prefs.own`. NEVER save an empty patch: a merge of an
- * empty map replaces the whole list. Pinned by ownLayers.selfcheck.ts.
+ * change is a patch for `prefs.own`, saved with writeOwn (markStore.ts) and
+ * nothing else. NEVER save an empty patch: a merge of an empty map replaces
+ * the whole list. Pinned by ownLayers.selfcheck.ts.
  */
 
 /** The first layer: the player's marks on the part itself. It is always there and is never deleted. */
@@ -45,7 +46,8 @@ export type OwnPatch = Record<string, { n?: string; o?: number; h?: boolean; x?:
 
 /** What a layer's marks are keyed on: markKey(ownPath(path, id)). */
 export const ownPath = (path: string, id: string) => (id === FIRST ? path : `${path}#m${id}`);
-export const cleanName = (n: string) => n.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+/** Tidied, and cut by whole characters: half an emoji is not text the Hub's database can keep, and the layer would not save. */
+export const cleanName = (n: string) => [...n.replace(/\p{Surrogate}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, MAX_NAME).join('').trim();
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
@@ -91,7 +93,7 @@ export const dropOwn = (id: string, now = Date.now()): OwnPatch | null => (id ==
 /** Patch: a deleted layer back, shown, with every mark it had. Null when the part can hold no more. */
 export const putBackOwn = (all: readonly OwnLayer[], id: string): OwnPatch | null => (ownFull(all) ? null : { [id]: { x: 0, h: false } });
 
-/** The list with a patch on it, as the Hub's merge leaves it: for a reader that may not save (`!WRITES`) and the fixtures. */
+/** `prefs.own` AS STORED (never readOwn's list) with a patch on it, as the Hub's merge leaves it: for a reader that may not save (`!WRITES`) and the fixtures. */
 export const mergeOwn = (was: unknown, patch: OwnPatch): Record<string, unknown> => {
   const out = { ...obj(was) };
   for (const [id, p] of Object.entries(patch)) out[id] = { ...obj(out[id]), ...p };

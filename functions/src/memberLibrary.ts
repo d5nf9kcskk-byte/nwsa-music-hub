@@ -23,7 +23,7 @@ import {
 } from '../../src/shared/library.ts';
 import { NOT_AUDIO, audioKind, audioPath, cleanRecording, isAudioType, recordingPath, type AudioType } from '../../src/shared/libraryAudio.ts';
 import { IMAGE_ID, isStroke, markImagePath } from '../../src/director/member/markings.ts';
-import { FIRST, MAX_EVER, liveOwn, ownPath, readOwn } from '../../src/director/member/ownLayers.ts';
+import { FIRST, MAX_EVER, MAX_OWN, liveOwn, ownPath, readOwn } from '../../src/director/member/ownLayers.ts';
 import { partKey } from './memberPart.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import { displayName } from '../../src/shared/personName.ts';
@@ -115,6 +115,8 @@ export async function reserve(db: Firestore, caller: LibraryCaller, size: number
 const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`markings/${owner}/parts/${partKey(path)}`);
 /** The member's own layers on one path (#reader-own-layers), deleted ones too: each but the first is a marks space of its own, and only the settings doc names it. */
 const ownLayers = async (db: Firestore, owner: string, path: string) => readOwn((await marksRef(db, owner, path).get()).get('prefs.own'));
+/** ...and the ones they show, the lowest first: what "Send my marks too" sends. */
+const shownLayers = async (db: Firestore, owner: string, path: string) => liveOwn(await ownLayers(db, owner, path)).filter(l => !l.hidden).slice(-MAX_OWN).reverse();
 
 /**
  * One file gone, in the order that leaves nothing behind (security review,
@@ -569,9 +571,12 @@ export async function send(
   // sends from one person would otherwise shut everyone else out of that library until the offers ran out.
   const waiting = (await offers.where('exp', '>', now).select('from').get()).docs;
   if (waiting.length >= MAX_WAITING || waiting.filter(d => d.get('from') === caller.owner).length >= MAX_FROM_ONE) return answer;
+  // The layers they show NOW are the ones they are sending (#reader-own-layers), by id and with no name. One they add or
+  // show after this is not sent, however long the offer waits.
+  const layers = body.marks === true ? (await shownLayers(db, caller.owner, libraryPath(caller.owner, fileId))).map(l => l.id) : [];
   await offers.doc(newId()).set({
     from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: meta.title, composer: meta.composer,
-    size: Number(f.size) || 0, marks: body.marks === true, at: now, exp: now + OFFER_MS,
+    size: Number(f.size) || 0, marks: body.marks === true, layers, at: now, exp: now + OFFER_MS,
   });
   return answer;
 }
@@ -588,7 +593,7 @@ export const officeName = (name: unknown): string => typeof name === 'string' &&
 const MAX_FROM_ONE = 5;
 
 const GONE = 'That piece is no longer there to take.';
-/** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
+/** The most of a sender's marks one accept copies, all their layers together: pages, and the size of their strokes together. */
 const SENT_MARKS_PAGES = 300, SENT_MARKS_BYTES = 8 * 1024 * 1024;
 /** ...and the most pictures on them (#reader-pictures), each a JPEG of at most 2 MB, copied one at a time inside the function's minute. */
 const SENT_PICTURES = 40;
@@ -687,16 +692,21 @@ export async function accept(
     await plain(bucket.file(dstPath));
     if (offer.marks === true) {
       // One page at a time, and no more than SENT_MARKS_BYTES of them: the sender's marks are theirs to make as many as they like, not this function's to hold all at once.
-      let room = SENT_MARKS_BYTES;
+      let room = SENT_MARKS_BYTES, left = SENT_MARKS_PAGES;
       const pictures = new Map<string, string>();
-      // Each layer the sender shows arrives as a layer (#reader-own-layers), the lowest first. One they have hidden or
-      // deleted is not sent, and no name goes with any: the names are the sender's own words, so a layer is "Layer 2".
-      const layers = liveOwn(await ownLayers(db, from, srcPath)).filter(l => !l.hidden).slice(-MAX_EVER).reverse();
+      // Each layer the sender showed when they sent it, and shows still, arrives as a layer (#reader-own-layers). No name
+      // goes with any: those are the sender's own words, so the recipient's are "My marks", "Layer 2", "Layer 3". An offer
+      // from before layers names none, and is of the first.
+      const sent: unknown[] = Array.isArray(offer.layers) ? offer.layers : [FIRST];
+      const layers = (await shownLayers(db, from, srcPath)).filter(l => sent.includes(l.id));
+      let n = 1;
       for (const [i, l] of layers.entries()) {
         const to = ownPath(dstPath, l.id);
-        // The first layer needs naming only where it was not the lowest.
+        // The first layer is always there, with its own name; it is written down only where it was not the lowest.
         let named = l.id === FIRST && !i;
-        for await (const one of marksRef(db, from, ownPath(srcPath, l.id)).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
+        if (left <= 0) break;
+        for await (const one of marksRef(db, from, ownPath(srcPath, l.id)).collection('pages').limit(left).stream()) {
+          left--;
           const p = one as unknown as QueryDocumentSnapshot;
           const raw = p.get('strokes') as unknown;
           // Charged as it was read, live ink or erased: either way this function held it.
@@ -707,7 +717,7 @@ export async function accept(
           const strokes = ownStrokes(raw, pictures);
           if (!Object.keys(strokes).length) continue;
           // The list first, so no mark is ever in a space the settings do not name (`gone` finds them there).
-          if (!named) { await marksRef(db, caller.owner, dstPath).set({ path: dstPath, prefs: { own: { [l.id]: { n: `Layer ${i + 1}`, o: i + 1 } } } }, { merge: true }); named = true; }
+          if (!named) { await marksRef(db, caller.owner, dstPath).set({ path: dstPath, prefs: { own: { [l.id]: { ...(l.id === FIRST ? {} : { n: `Layer ${++n}` }), o: i + 1 } } } }, { merge: true }); named = true; }
           // A page too big to store under its new ids is left behind; the piece still arrives.
           await marksRef(db, caller.owner, to).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: to }).catch(() => {});
         }

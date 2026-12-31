@@ -143,6 +143,11 @@ export function writePrefs(ownerId: string, key: string, partPath: string, prefs
   else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(() => {});
 }
 
+/** Save one change to the player's own layers on a part (#reader-own-layers): the one way the list is written, always a patch and always merged, so it never takes a layer off that another device added. */
+export function writeOwn(ownerId: string, key: string, partPath: string, patch: OwnPatch): void {
+  if (Object.keys(patch).length) writePrefs(ownerId, key, partPath, { own: patch });
+}
+
 /**
  * Read a part's marks once, so the app's own offline copy (firestoreCache.ts)
  * has them before the hall: the settings, which name the player's own layers

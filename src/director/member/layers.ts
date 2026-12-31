@@ -17,11 +17,10 @@
  * reads the key off Object.prototype; security review, 2026-12-13), and text
  * has a size the rules can cap. Everything parsed here is read as untrusted.
  *
- * Loaded by plain Node too (the selfcheck, the emulator check): its
- * imports carry their `.ts`. Pinned by layers.selfcheck.ts.
+ * Loaded by plain Node too (the selfcheck, the emulator check): its one
+ * import carries its `.ts`. Pinned by layers.selfcheck.ts.
  */
 import { alphaOf, liveStrokes, stampBox, type Stroke } from './markings.ts';
-import { readOwn, type OwnLayer } from './ownLayers.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -235,13 +234,12 @@ export const cropPoints = (c: PartCrop, full: { width: number; height: number })
   x: c.x * full.width, y: c.y * full.height, width: c.w * full.width, height: c.h * full.height,
 });
 
+/** The player's own layers are on the same doc, at `prefs.own`, and are not here: they are read by readOwn and saved by writeOwn (ownLayers.ts), never whole. */
 export interface PartPrefs {
   /** The crop box set by hand in Crop mode, on every page of the part (null: none). */
   crop: PartCrop | null;
   /** The shared layers switched off on this part. */
   hide: LayerKind[];
-  /** The player's own layers, deleted ones too, top first (#reader-own-layers). Saved as a patch, never whole: ownLayers.ts. */
-  own: OwnLayer[];
   /** The newest send this player has looked at (ms). */
   seen: number;
   /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to 3), darker ink for a faint scan. */
@@ -260,7 +258,7 @@ export interface PartPrefs {
 export interface Bookmark { p: number; n: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { crop: null, hide: [], own: readOwn(null), seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false };
+export const NO_PREFS: PartPrefs = { crop: null, hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -272,7 +270,6 @@ export function readPrefs(v: unknown): PartPrefs {
   const p = obj(obj(v)?.prefs) ?? {};
   return {
     hide: Array.isArray(p.hide) ? p.hide.filter(isKind) : [],
-    own: readOwn(p.own),
     seen: typeof p.seen === 'number' ? p.seen : 0,
     crop: readCrop(p.crop),
     trim: p.trim === true,

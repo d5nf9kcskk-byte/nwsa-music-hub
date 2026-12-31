@@ -25,6 +25,7 @@
 .dir-layers h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-18); font-weight: 700; text-align: center; }
 .dir-layers h4 { margin: 14px 18px 4px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
 .dir-layers p { margin: 8px 18px; font-size: var(--m-13); }
+.dir-layers .dir-layers-note:empty { margin: 0; }
 .dir-layers ul { margin: 0; padding: 0; list-style: none; }
 .dir-layers li { display: flex; align-items: center; min-height: 56px; padding: 0 8px; border-bottom: 1px solid var(--dir-border); }
 .dir-layers li > i { width: 44px; }

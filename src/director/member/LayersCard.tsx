@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
-import { FIRST, MAX_OWN, NEW_NAME, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, moveOwn, newLayerId, ownFull, putBackOwn, renameOwn, type OwnLayer, type OwnPatch } from './ownLayers';
+import { FIRST, MAX_EVER, MAX_OWN, NEW_NAME, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, moveOwn, newLayerId, ownFull, putBackOwn, renameOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './layersCard.css';
 
 /** The Section or the Orchestra layer, as a row under the player's own. */
@@ -36,7 +36,7 @@ const giveBack = (el: HTMLElement, gone = false) => { if (gone || !el.matches(':
  */
 export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn, onShared, children }: {
   open: boolean;
-  /** PartPrefs.own: every own layer, deleted ones too. */
+  /** readOwn's list: every own layer, deleted ones too. */
   own: readonly OwnLayer[];
   shared: readonly SharedLayer[];
   /** What the pen writes on: an own layer's id, or 'o' or 's'. */
@@ -59,8 +59,10 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
 
   const live = liveOwn(own), gone = goneOwn(own), full = ownFull(own);
   const mine = own.find(l => l.id === page), theirs = shared.find(s => s.kind === page);
+  // A layer that is gone (deleted, on another device too) has no page: the list comes back.
+  const pageOn = inPage && (theirs || (mine && !mine.gone));
   const save = (p: OwnPatch | null) => { if (p) onOwn(p); return !!p; };
-  const TOO_MANY = `${MAX_OWN} layers of your own is the most a part can have. Delete one first.`;
+  const TOO_MANY = full ? `${MAX_OWN} layers of your own is the most a part can have. Delete one first.` : `This part has had ${MAX_EVER} layers, the most it can. Put a deleted one back instead.`;
 
   const add = () => {
     if (full) { setNote(TOO_MANY); return; }
@@ -73,12 +75,12 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
     const n = marks(l.id);
     if (!window.confirm(`Delete “${l.name}”? ${n ? `${count(n)} on this part ${n === 1 ? 'goes' : 'go'} with it.` : 'It has no marks.'} Edit can put it back.`)) return;
     if (!save(dropOwn(l.id))) return;
-    if (at === l.id) onPick(live.find(x => x.id !== l.id)?.id ?? FIRST);
+    if (at === l.id) onPick(live.find(x => x.id !== l.id && !x.hidden)?.id ?? FIRST);
     setInPage(false);
     giveBack(el, true);
   };
-  const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus()); };
-  const leave = (el: HTMLElement) => { setInPage(false); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus()); else giveBack(el); };
+  const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus({ preventScroll: true })); };
+  const leave = (el: HTMLElement) => { setInPage(false); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus({ preventScroll: true })); else giveBack(el); };
 
   const row = (id: string, name: string, hidden: boolean, may: boolean, onEye: () => void, icon?: ReactNode) => (
     <li key={id} data-on={at === id || undefined} data-hidden={hidden || undefined}>
@@ -93,7 +95,7 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
   );
 
   return (
-    <div className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers">
+    <div className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={pageOn ? 'on' : undefined} role="group" aria-label="Layers">
       <div className="dir-layers-in">
         <section className="dir-layers-list">
           <header>
@@ -101,7 +103,8 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
             <h3>Layers</h3>
             <button type="button" className="dir-layers-pill" aria-pressed={edit} onClick={e => { setEdit(!edit); setNote(''); giveBack(e.currentTarget); }}>{edit ? 'Done' : 'Edit'}</button>
           </header>
-          {note && <p role="status">{note}</p>}
+          {/* Always there, so that a screen reader says what comes into it. */}
+          <p role="status" className="dir-layers-note">{note}</p>
           {edit ? <>
             <ul>
               {live.map((l, i) => (
