@@ -892,6 +892,12 @@ runs:
       run: node --experimental-strip-types src/director/member/markings.selfcheck.ts
       shell: bash
 
+    # The shapes (#reader-shapes): how the 13 are drawn, that a shape drawn
+    # before is known for what it is, and that nothing else is taken for one.
+    - name: Check the reader's shapes
+      run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
+      shell: bash
+
     # Shared layers on parts (#reader-layers): a Send sends only the pages
     # that differ and never a tombstone, a reader draws every writer's marks
     # and trusts no doc whose id does not match it, and the log keeps thirty.

@@ -20,3 +20,5 @@
   .dir-part-reader-sheet.dir-part-reader-shapecard { width: min(560px, calc(100vw - 12px)); max-width: none; }
   .dir-part-reader-shape-grid { grid-template-columns: repeat(7, 1fr); }
 }
+/* The bar's button is the shape picked last: thicker lines, since it is small. */
+.dir-part-reader-tools .dir-part-reader-kinds > button > svg[viewBox="0 0 96 64"] { width: 28px; height: 19px; stroke-width: 6; }

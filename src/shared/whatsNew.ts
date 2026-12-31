@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The 13 shapes (#reader-shapes). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-shapes',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Better slurs, hairpins and arrows on your music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you used last.',
+    ],
+  }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-ink-ipad',

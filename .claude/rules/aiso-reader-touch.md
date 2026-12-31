@@ -93,5 +93,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   through `:where`, so its lists scroll; one inside `.dir-part-reader-duo` that scrolls needs a rule of its own.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.
+- **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
+  drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
+  Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
-Pinned in `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
+Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.

@@ -3,7 +3,7 @@
  * handles and Size do. Run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { decodePts, encodePts, isStroke, makeShape, makeStroke, markBox, moved, shapePts, SHAPES, type Stroke } from './markings.ts';
+import { decodePts, encodePts, isStroke, makeStroke, markBox, moved, shapePts, type ShapeKind, type Stroke } from './markings.ts';
 import { SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pullEnd, pullSide, resized, shapeLine, type Found, type Grip, type ShapeId } from './shapes.ts';
 
 let failures = 0;
@@ -17,7 +17,11 @@ const near = (a: readonly number[], b: readonly number[], tol = 0.11) => a.lengt
 const ys = (p: number[]) => p.filter((_, i) => i % 2);
 
 check(SHAPE_LIST.map(d => d.id).join() === 'slur,slurd,tuplet,tupletu,cresc,dim,line,arrow,staff,rect,rectf,oval,ovalf', 'thirteen shapes, in Newzik\'s order');
-check(SHAPES.every(d => isShapeId(d.id)) && !isShapeId('constructor') && !isShapeId(null), 'the shape a device kept last is still one; nothing else is');
+// As players drew them before the 13 (Dec 2026): the same field for field, so what is on their pages is still known.
+const OLD: ShapeKind[] = ['line', 'arrow', 'cresc', 'dim', 'slur', 'rect', 'oval', 'rectf', 'ovalf', 'staff', 'tuplet'];
+const oldShape = (k: ShapeKind, x0: number, y0: number, x1: number, y1: number, w: number): Stroke => ({ tool: 'pen', color: 'k', w, pts: encodePts(shapePts(k, x0, y0, x1, y1, w)), t: 5,
+  ...(k === 'slur' ? {} : { k: 1 as const }), ...(k === 'rectf' || k === 'ovalf' ? { f: 1 as const } : {}) });
+check(OLD.every(isShapeId) && !isShapeId('constructor') && !isShapeId(null), 'the shape a device kept last is still one; nothing else is');
 
 // ── Drawing ──
 for (const [x0, x1] of [[100, 160], [160, 100]]) {
@@ -69,9 +73,8 @@ check(SHAPE_LIST.every(d => newShape(d.id, 'k', 100, 200, 101, 200.5, 5) === nul
   check(!wrong.size, `and never as another (${[...wrong]})`);
 }
 {
-  // As players drew them before: makeShape is what the reader used until now.
-  const old = (k: Parameters<typeof makeShape>[0], x0 = 100, y0 = 200, x1 = 170, y1 = 200) => findShape(makeShape(k, 'k', x0, y0, x1, y1, 5, 1.4)!);
-  check(SHAPES.every(d => old(d.id, 100, 200, 170, d.id === 'cresc' || d.id === 'dim' ? 200 : 230)?.id === d.id), 'every shape a player drew before is known');
+  const old = (k: ShapeKind, x0 = 100, y0 = 200, x1 = 170, y1 = 200) => findShape(oldShape(k, x0, y0, x1, y1, 1.4));
+  check(OLD.every(k => old(k, 100, 200, 170, k === 'cresc' || k === 'dim' ? 200 : 230)?.id === k), 'every shape a player drew before is known');
   check(old('slur', 170, 200, 100, 200)?.id === 'slurd' && old('tuplet', 170, 200, 100, 200)?.id === 'tupletu' && old('cresc', 170, 200, 100, 200)?.id === 'dim', 'one drawn right to left is what it looks like');
   check(old('cresc', 100, 200, 170, 230) === null, 'a slanted hairpin from before keeps the older handle');
 }
@@ -99,7 +102,7 @@ for (const { id } of SHAPE_LIST) {
   check(pullEnd(s, f, 1, f.ends[0] + 1, f.ends[1]) === null, `${id}: ends brought together make no shape (the last one stays)`);
 }
 {
-  const s = makeShape('arrow', 'k', 100, 200, 160, 200, 5, 1.4)!, f = ends(findShape(s))!, to = pullEnd(s, f, 1, 200, 240)!;
+  const s = oldShape('arrow', 100, 200, 160, 200, 1.4), f = ends(findShape(s))!, to = pullEnd(s, f, 1, 200, 240)!;
   check(f.open === true && near(decodePts(to.pts), shapePts('arrow', 100, 200, 200, 240, 1.4)), 'an arrow from before keeps its open head when an end is pulled');
 }
 

@@ -6,12 +6,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
   IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
+import { newShape } from './shapes.ts';
 import { STAMPS } from './stamps.ts';
 import { glide, stopGlide, TRAIL_MS, trail } from './glide.ts';
 
@@ -395,10 +396,10 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
 
-// ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik) ──
+// ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik). shapePts is how marks from before the 13 were drawn,
+// so it never changes; what is drawn now is shapes.selfcheck.ts. ──
 {
   const pts = (k: Parameters<typeof shapePts>[0], x0 = 100, y0 = 200, x1 = 160, y1 = 200) => shapePts(k, x0, y0, x1, y1, 1.4);
-  check(SHAPES.length === 11 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'eleven shapes, each with its word; nothing else is a shape');
   check(pts('tuplet').join() === '100,206,100,200,160,200,160,206' && pts('tuplet', 100, 200, 130, 200)[1] === 203.8 && pts('tuplet', 160, 200, 100, 200)[1] === 194,
     'a tuplet bracket: hooks at both ends, down when drawn left to right (up the other way), an eighth of its length (at most 6)');
   const st = pts('staff', 160, 240, 100, 200), sy = [...new Set(st.filter((_, i) => i % 2))].sort((a, b) => a - b);
@@ -474,11 +475,11 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
       'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
   }
   {
-    const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
+    const ln = newShape('line', 'k', 100, 200, 160, 200, 1)!;
     check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',
       'a line\'s end moves on its own (#reader-line-ends): the other end stays');
   }
-  check(SHAPES.every(d => pts(d.id, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
+  check((['line', 'arrow', 'cresc', 'dim', 'slur', 'rect', 'oval', 'rectf', 'ovalf', 'staff', 'tuplet'] as const).every(k => pts(k, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
   check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
   const ar = pts('arrow');
   check(ar.length === 10 && ar[2] === 160 && ar[3] === 200 && ar[6] === 160 && ar[4] < 160 && ar[8] < 160 && ar[5] < 200 && ar[9] > 200,
@@ -496,16 +497,16 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   const ov = pts('ovalf', 100, 200, 160, 240), oy = ys(ov), ox = ov.filter((_, i) => !(i % 2));
   check(ov.length === 98 && Math.min(...ox) >= 99.9 && Math.max(...ox) <= 160.1 && Math.min(...oy) >= 199.9 && Math.max(...oy) <= 240.1 && ov[0] === ov[96] && ov[1] === ov[97],
     'a circle fills the box it was dragged across, closed');
-  const line = makeShape('line', 'r', 100, 200, 160, 200, 5, 2), slur = makeShape('slur', 'k', 100, 200, 160, 200, 5)!, box = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2, 0.4)!;
+  const line = newShape('line', 'r', 100, 200, 160, 200, 5, 2), slur = newShape('slur', 'k', 100, 200, 160, 200, 5)!, box = newShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2, 0.4)!;
   check(!!line && line.tool === 'pen' && line.k === 1 && line.f === undefined && line.w === 2 && isStroke(line)
-    && slur.k === undefined && box.k === 1 && box.f === 1 && box.a === 0.4 && isStroke(box) && makeShape('line', 'k', 1, 1, 1, 2, 5) === null,
+    && slur.k === undefined && box.k === 1 && box.f === 1 && box.a === 0.4 && isStroke(box) && newShape('line', 'k', 1, 1, 1, 2, 5) === null,
     'a shape is kept as a pen line: straight joins (but a slur), filled for the filled ones, in the pen\'s colour, width and opacity');
   check(!isStroke({ ...box, k: 2 }) && !isStroke({ ...box, f: true }), 'a corner or fill flag is 1 or absent, nothing else');
-  check(hitsStroke(box, 130, 220, 0) && !hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 130, 220, 0) && hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 100.5, 220, 0),
+  check(hitsStroke(box, 130, 220, 0) && !hitsStroke(newShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 130, 220, 0) && hitsStroke(newShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 100.5, 220, 0),
     'a filled shape is found anywhere inside it; an empty one only on its edge');
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => { calls.push(k); }), set: (o, k: string, v) => { o[k] = v; return true; } });
-  const solid = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2)!;
+  const solid = newShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2)!;
   drawStroke(ctx as never, solid, decodePts(solid.pts));
   const sharp = !calls.includes('quadraticCurveTo') && calls.filter(c => c === 'lineTo').length === 4 && calls.includes('closePath') && calls.includes('fill') && !calls.includes('stroke');
   calls.length = 0;
@@ -560,7 +561,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     check(!!end && end.length === 1 && end[0].join() === '10,0,50,0,100,0', 'rubbing an end shortens the line, its other points kept');
     const bend = cutLine([0, 0, 50, 0, 50, 50], 50, 0, 5);
     check(!!bend && bend.length === 2 && bend[0].join() === '0,0,45,0' && bend[1].join() === '50,5,50,50', 'rubbing a corner cuts both sides of it');
-    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(makeShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
+    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(newShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
       'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
   }
   check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
