@@ -3159,7 +3159,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     };
     // The clock runs out twice, the second time a moment later: where the page was busy, the pen's moves are still waiting
     // behind the first, and a line that never stopped was made straight. Any of them starts it again (#reader-fast-pen).
-    holdTimer.current = window.setTimeout(() => { holdTimer.current = window.setTimeout(settle, LATE_MS); }, HOLD_MS);
+    // The second wait running out late itself means the page was busy again: once more.
+    const late = () => {
+      const due = performance.now() + LATE_MS;
+      holdTimer.current = window.setTimeout(() => { if (performance.now() - due > LATE_MS / 2) late(); else settle(); }, LATE_MS);
+    };
+    holdTimer.current = window.setTimeout(late, HOLD_MS);
   };
   const move = (e: ReactPointerEvent) => {
     const ink = gesture.current;

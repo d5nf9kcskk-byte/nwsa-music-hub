@@ -547,7 +547,8 @@ shows this tab's change until the signal is back.
   tools shut, or another tool in hand, an arrow is only a button, as before.
 - After a moment in which the page was busy, "hold still to straighten" could
   run before the moves that were waiting, and bend a line that never stopped.
-  It now waits `LATE_MS` (50 ms) more for them. (A line whose lift never comes at
+  It now waits `LATE_MS` (50 ms) more for them, and again if the page was busy
+  through that wait too. (A line whose lift never comes at
   all still looks held, and may be kept straight.)
 
 Counted with 400 marks on the page and a real Firestore cache, off the network.
