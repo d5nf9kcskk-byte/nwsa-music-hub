@@ -41,7 +41,9 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   The lit row opens nothing. **A part may have to be fetched, and it never comes in over what they began meanwhile**: `open`
   (`SetlistRow`) is given `still`, asks it just before the new part goes up, and drops the part on a no. A take, its open card, marking,
   cropping, concert mode, another choice, a tap on the lit row and closing all say no (`busy`: as each begins, not as it ends). It answers with what went wrong and the reader says it, since the page that
-  used to is covered. A new way to open a part from inside the reader takes `still` too
+  used to is covered. `STOP_FIRST` lies over the page (`.dir-part-reader-over`, no height), so taps go
+  through it, and the next turn, half turn, pedal scroll or touch puts it away (`stopFirstOff`): a touch only if it BEGAN with the note
+  up (`offAtLift`), or the tap or the two fingers that raise it on the last page take it away too. A new way to open a part from inside the reader takes `still` too
   (Repertoire's does not yet: it shuts the reader first).
 - **The icons at the top right are plain lines** with no box; the ink is their edge. Mark is the one filled button (Grant's
   colours, #reader-colors). They are not `dir-tool-btn`: AISO's office look would box them and draw them in gold.
@@ -61,3 +63,10 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   While marking it is away, or its keys lie over the tools; Done brings it back.
 - **Concert mode keeps `ReaderSounds` mounted** (`concert`): silent, nothing shown, and a file being added goes on. When it
   ends, the list opens only if a file is still going up, went in or was refused meanwhile, and says which.
+- **A phone on its side has its camera at one end** (#reader-notch): the bars, the notes, the strip and the page arrows keep
+  clear of it (`--rd-l`, `--rd-r`: the safe area, never `env()` again); so do the cards, marking's layer bar and Crop. The page
+  runs under it. It is a transparent BORDER on the bars, in one rule,
+  since each bar sets its own padding: a new bar joins that rule. What is placed inside a bar by the reader's own x (the foot's
+  panels, the strip's large picture) takes the inset off again. Beside a score the part begins mid-screen: its back arrow has none.
+  On a phone the page number waits while the first-time note is up,
+  or it lies on the page arrow. `notch` in the browser check sets the insets itself.

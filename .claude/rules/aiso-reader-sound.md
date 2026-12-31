@@ -71,7 +71,17 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 - **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
   `null`, or a person offline is told they have no recordings.
 - **What stands on the foot reads `--foot-h`** (`measureFoot` in `PartReader.tsx`), never a height by screen width: the
-  foot is one row to three, by width, text size and the player bar.
+  foot is one row or two, by width, text size and the player bar.
+- **The timeline has room to be dragged** (#reader-sound-room). At 520 px and less it has the row above the buttons to itself (but for the tools' row, below),
+  and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
+  fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
+  with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
+  exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
+  (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay (and the screen
+  is over 500 px high, as every phone this narrow is) that is the
+  tools' own row (`aiso-reader-layout.md`), and the timeline shares it: 192 px kept for the tools, so a slider of 116 px at 320 wide, and no
+  music covered. Beside a score with bars that hide it is the last lines of the part, until they hide; the tools go up with it.
+  Beside a score the page number and the arrows always go up. Never a row kept empty for it. CSS only: nothing is mounted again, so what plays or uploads goes on.
 - **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it

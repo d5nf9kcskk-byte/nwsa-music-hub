@@ -154,7 +154,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
-  /** In the bar as Newzik has it, and at the top of the list: a phone's bar has no room for it beside a timeline (readerSounds.css). */
+  /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
   const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
   const tuneBtn = sound && sound.file?.kind !== 'youtube' && (
     <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>

@@ -297,7 +297,7 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 - "On your other pieces" holds the rest, so a person whose space is full can
   find and delete all of them from any page. A TACET page has only that.
 - The bar is in the reader's foot: speed and pitch, the time so far, a timeline
-  to drag, the whole length, play, repeat. The timeline moves the sound once,
+  to drag (on a phone a row of its own), the whole length, play, repeat. The timeline moves the sound once,
   when it is let go. It drives anything with the `Player` shape in
   `takePlayer.ts`, so a YouTube window can use it too.
 - One sound at a time. It plays on with the list shut, while marking and over

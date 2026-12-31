@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-timeline',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'More room for a recording on a phone',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'When a recording plays in your music on a phone, its timeline is now the width of the screen, so it is easier to drag. Record is beside the other buttons on every phone.',
+    ],
+  }] : []),
   // The title opens the parts and the program (#reader-title). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-title',
