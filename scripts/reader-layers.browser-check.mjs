@@ -208,6 +208,12 @@ const own = async (w, h, shot) => {
 
   // Marks held by Select are let go with their layer: by its eye, and by a change of layer.
   const held = () => g.ev(`!!document.querySelector('.dir-part-reader-held')`), take = async () => { await shut(); await g.tap('Select'); await g.finger(g.on(0.4, 0.5), g.on(0.4, 0.5)); await sleep(150); return held(); };
+  // Moved, what is held goes with the mark at once, long before the Hub has answered (its next drag begins there).
+  const HELD = `(() => { const r = document.querySelector('.dir-part-reader-held')?.getBoundingClientRect(); return r ? Math.round(r.top) : null; })()`;
+  await take(); const heldAt = await g.ev(HELD), far = g.on(0.4, 0.62)[1] - g.on(0.4, 0.5)[1];
+  await g.ev(`localStorage.setItem('hub.fixture.late', '3000')`); await g.finger(g.on(0.4, 0.5), g.on(0.4, 0.62)); await sleep(300); const heldTo = await g.ev(HELD);
+  check(heldAt !== null && heldTo !== null && Math.abs(heldTo - heldAt - far) < 12, `${name}: a held mark moved on a layer of their own keeps its box (${heldAt} to ${heldTo}, by ${Math.round(far)})`);
+  await g.tap('Undo'); await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); await g.ev(`document.querySelector('.dir-part-reader-pens button').click()`);
   let took = await take(); await card(); await g.tap('Hide Bowings'); check(took && !await held(), `${name}: its eye lets go of what is held on it (${took})`);
   await g.tap('Show Bowings'); check(!(await note()).includes('is hidden'), `${name}: shown again, it is not said to be hidden`); took = await take(); await card(); await g.tap('My marks: write on it'); check(took && !await held(), `${name}: and so does a change of layer (${took})`);
   check(same(await spaces(), both), `${name}: neither changed a mark (${JSON.stringify(await spaces())})`);

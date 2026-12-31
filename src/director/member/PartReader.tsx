@@ -1874,7 +1874,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => {
     if (!marks || !ownSpaces) return;
     for (const space of ownSpaces.split('\n')) if (!ownOffs.current.has(space)) ownOffs.current.set(space,
-      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own) => { changed.current++; store.current.set(space, pages); if (!own) onMarks(); }, () => setInkNote(NOT_LOADED)));
+      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(); }, () => setInkNote(NOT_LOADED)));
   }, [marks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
   // A layer switched off or on draws at once.
