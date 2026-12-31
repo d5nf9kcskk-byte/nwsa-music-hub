@@ -168,10 +168,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useDissolvedState(false);
+  /** The bar's typed subject. It goes with the ticks. */
+  const [message, setMessage] = useState('');
   /** On a phone the tools and the summary fold behind one Tools button (personnel.css). */
   const [toolsOpen, setToolsOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  if (!selected.size && message) setMessage('');
   const openContract = openContractId != null ? contracts.find(c => c.id === openContractId) ?? null : null;
 
   const contractsByPerson = useMemo(() => {
@@ -607,6 +610,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {selected.size > 0 && (
         <PersonnelEmailBar
+          message={message} setMessage={setMessage}
           people={personnel.filter(p => selected.has(p.id))}
           contacts={contacts}
           draftCount={selectedDrafts.filter(c => c.termsText?.trim()).length}

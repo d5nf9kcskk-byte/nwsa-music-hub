@@ -126,7 +126,7 @@ export function whoIn(d: ListData): SeatRow[] {
   return [...here, ...d.allPeople.filter(p => d.chosen.has(p.id) && !ids.has(p.id))];
 }
 /** For a list that leaves people out: "6 of 27 players, everyone on the screen". */
-const someOf = (d: ListData, rows: readonly unknown[] | Set<string>) => `${'size' in rows ? rows.size : rows.length} of ${whoWords(d)}`;
+const someOf = (d: ListData, rows: readonly unknown[]) => `${rows.length} of ${whoWords(d)}`;
 export const whoWords = (d: ListData): string => {
   const n = whoIn(d).length;
   return d.chosen.size ? plural(n, 'selected player') : `${plural(n, 'player')}, everyone on the screen`;
@@ -170,45 +170,55 @@ export interface PayRow {
   /** More than one concert, in words. */
   covers: string | null;
   notes: string[];
+  /** Holds a contract, but is not among the people on the screen: archived, or gone from the roster. */
+  gone?: true;
 }
 
 /**
  * Promised pay (#promised-pay), one row per contract. On a concert: through
  * the PEOPLE, never the seat rows (a doubler would be paid twice), each one's
- * `contractFor`. On the whole roster: every contract that is not Void, once by
- * its id, never one concert's figures added to another's.
+ * `contractFor`, and any other SIGNED contract for it (money owed is never
+ * hidden behind a contract that is paid). On the whole roster: every contract
+ * that is not Void, once by its id, never one concert's figures added to
+ * another's.
  */
 export function payRows(d: ListData): PayRow[] {
   const who = whoIn(d);
   const row = (p: { id: string; name: string; section?: string; instrument?: string; seat?: number }, c: Contract | undefined, more: string[] = []): PayRow => {
     const promised = c ? contractTotalCents(c) : null;
     const paid = c ? paidCents(d.payments.filter(x => x.contractId === c.id)) : 0;
-    const over = promised != null && paid > promised ? [`Paid ${formatCents(paid - promised)} more than promised`] : [];
+    const over = promised != null && paid && paid > promised ? [`Paid ${formatCents(paid - promised)} more than promised`] : [];
     return {
       personId: p.id, name: p.name, section: sectionOf(p), seat: p.seat, c, promised, est: !!c && !isFlatFee(c), paid,
       left: c && promised != null && takesPayment(c) ? Math.max(0, promised - paid) : null,
       covers: c ? coversWords(c, d.events) : null, notes: [...more, ...over],
     };
   };
-  const live = d.contracts.filter(c => c.status !== 'Void');
-  if (d.concert) {
-    const k = d.concert;
-    return who.map(p => {
-      const c = contractFor(d.contracts, k, p.id);
-      const other = live.some(x => x.personnelId === p.id && x.id !== c?.id && contractCovers(x, k));
-      return row(p, c, other ? ['Another contract on file'] : []);
-    });
-  }
+  const k = d.concert;
+  // By id, so a contract is never counted twice; on a concert, the ones that call them to it.
   const mine = new Map<string, Map<string, Contract>>();
-  for (const c of live) mine.set(c.personnelId, (mine.get(c.personnelId) ?? new Map()).set(c.id, c));
-  const rows = who.flatMap(p => {
-    const cs = [...(mine.get(p.id)?.values() ?? [])].sort(byAgreement);
-    return cs.length ? cs.map(c => row(p, c, cs.length > 1 ? ['Another contract on file'] : [])) : [row(p, undefined)];
-  });
-  // Money promised to someone archived is still promised.
+  const voided = new Map<string, number>();
+  for (const c of d.contracts) {
+    if (k && !contractCovers({ ...c, status: 'Sent' }, k)) continue;
+    if (c.status === 'Void') voided.set(c.personnelId, (voided.get(c.personnelId) ?? 0) + paidCents(d.payments.filter(x => x.contractId === c.id)));
+    else mine.set(c.personnelId, (mine.get(c.personnelId) ?? new Map()).set(c.id, c));
+  }
+  const of = (p: Parameters<typeof row>[0], more: string[] = []): PayRow[] => {
+    const all = [...(mine.get(p.id)?.values() ?? [])].sort(byAgreement); // the first is `contractFor`'s answer
+    const cs = k ? all.filter((c, i) => !i || takesPayment(c)) : all;
+    const notes = [...more, ...(all.length > 1 ? ['Another contract on file'] : [])];
+    const lost = voided.get(p.id) ? [`${formatCents(voided.get(p.id)!)} was paid on a void contract and is not counted here`] : [];
+    return cs.length ? cs.map((c, i) => row(p, c, i ? notes : [...notes, ...lost])) : [row(p, undefined, [...notes, ...lost])];
+  };
+  const rows = who.flatMap(p => of(p));
+  // Money promised to someone archived, or gone from the roster, is still promised.
   if (isEveryone(d)) {
     const listed = new Set(who.map(p => p.id));
-    for (const [id, cs] of mine) if (!listed.has(id)) for (const c of cs.values()) rows.push(row({ id, name: c.personnelName, section: c.section, seat: c.seat }, c, ['Not on the roster now']));
+    for (const [id, cs] of mine) if (!listed.has(id)) {
+      const c = [...cs.values()][0];
+      const p = d.allPeople.find(x => x.id === id) ?? { id, name: c.personnelName, section: c.section, seat: c.seat };
+      rows.push(...of(p, ['Not on the roster now']).map(r => ({ ...r, gone: true as const })));
+    }
   }
   return rows;
 }
@@ -247,6 +257,11 @@ const payRaw = (r: PayRow, cells: Cell[], cents: number | null = r.promised): Ra
 const whichContracts = (d: ListData) => [
   d.concert ? '' : 'Every contract the Hub still holds, each one counted once. Contracts are cleared some time after a concert, so this is not a full history.',
 ];
+/** Who a pay list is about: the people it was asked for, and anyone it adds because money is still promised to them. */
+const payWho = (d: ListData, rows: PayRow[], some = false) => {
+  const n = (gone: boolean) => new Set(rows.filter(r => !!r.gone === gone).map(r => r.personId)).size;
+  return `${some ? `${n(false)} of ` : ''}${whoWords(d)}${n(true) ? `, and ${n(true)} not on the roster now` : ''}`;
+};
 const estNote = (rows: PayRow[]) => (rows.some(r => r.est) ? '“est.” means the pay depends on how many calls are played.' : '');
 const wideNote = (rows: PayRow[]) => (rows.some(r => r.covers) ? 'A contract for more than one concert shows its full amount and has its own subtotal. The Hub does not know how it divides between them.' : '');
 
@@ -263,6 +278,7 @@ function promisedPay(d: ListData): Made {
     ])),
     totals: payTotals(rows, (p, paid, left) => ['', '', p, paid, left, '', '']),
     notes: [...whichContracts(d), estNote(rows), wideNote(rows)],
+    who: payWho(d, rows),
   };
 }
 
@@ -281,7 +297,7 @@ function stillToPay(d: ListData): Made {
     ], r.left)),
     totals: payTotals(rows, (p, paid, left) => ['', '', p, paid, left, ''], [0]),
     notes: ['Signed contracts only.', ...whichContracts(d), estNote(rows), wideNote(rows)],
-    who: someOf(d, new Set(rows.map(r => r.personId))),
+    who: payWho(d, rows, true),
     none: 'Every signed contract is paid.',
   };
 }
@@ -307,7 +323,7 @@ function checks(d: ListData): Made {
       'Signed contracts with something left to pay.',
       all.length > rows.length ? `${plural(all.length - rows.length, 'signed contract')} left out: no total yet.` : '', estNote(rows), wideNote(rows),
     ],
-    who: someOf(d, new Set(rows.map(r => r.personId))),
+    who: payWho(d, rows, true),
     none: 'No checks to write.',
   };
 }
@@ -319,7 +335,8 @@ function costBySection(d: ListData): Made {
     const sum = (f: (r: PayRow) => number) => rs.reduce((n, r) => n + f(r), 0);
     const [total, doubling, cartage] = [sum(r => r.promised!), sum(r => typed(r, 'Doubling')), sum(r => cartageCents(r.c!.lineItems))];
     const est = rs.some(r => r.est);
-    return [label, String(rs.length), money(total - doubling - cartage, est), money(doubling), money(cartage), money(total, est), money(sum(r => r.paid)), money(sum(r => r.left ?? 0), est)];
+    return [label, String(rs.length), money(total - doubling - cartage, est), money(doubling), money(cartage), money(total, est), money(sum(r => r.paid)),
+      rs.some(r => takesPayment(r.c!)) ? money(sum(r => r.left ?? 0), est) : ''];
   };
   const one = rows.filter(r => !r.covers);
   const wide = rows.filter(r => r.covers);
@@ -336,6 +353,7 @@ function costBySection(d: ListData): Made {
       ...(wide.length ? [{ name: 'More than one concert', section: LAST, cents: -1, cells: cells('Contracts for more than one concert', wide) }] : []),
     ],
     totals: payTotals(payRows(d), (p, paid, left) => [...none, '', p, paid, left].slice(0, 8)),
+    who: payWho(d, rows),
     notes: ['Every contract that is not void, signed or not. A player who doubles is counted once, in their own section. Left counts signed contracts only.', estNote(rows), wideNote(rows)],
   };
 }
@@ -543,11 +561,12 @@ function noW9(d: ListData): Made {
   const year = d.today.slice(0, 4);
   const people = whoIn(d).filter(p => d.contacts[p.id]?.w9Status !== 'on-file');
   return {
-    cols: [{ h: 'Name' }, { h: 'Email', under: true }, { h: 'Phone' }, { h: 'W-9' }, { h: 'Address', under: true, say: false }, { h: `Paid in ${year}`, right: true, say: `paid in ${year}` }],
+    cols: [{ h: 'Name' }, { h: 'Email', under: true }, { h: 'Phone' }, { h: 'W-9' }, { h: 'Address', under: true, say: false },
+      ...(d.office ? [{ h: `Paid in ${year}`, right: true as const, say: `paid in ${year}` }] : [])], // the 1099s' own figure: Owner and Admin only
     raw: people.map(p => {
       const c = d.contacts[p.id];
       const paid = paidCents(d.payments.filter(x => x.personnelId === p.id && x.paidOn?.startsWith(`${year}-`)));
-      return { name: p.name, section: sectionOf(p), seat: p.seat, cents: paid, cells: [lastFirst(p.name), c?.email ?? '', c?.phone ?? '', w9(c), c?.address ?? '', money(paid)] };
+      return { name: p.name, section: sectionOf(p), seat: p.seat, cells: [lastFirst(p.name), c?.email ?? '', c?.phone ?? '', w9(c), c?.address ?? '', ...(d.office ? [money(paid)] : [])] };
     }),
     who: someOf(d, people),
     notes: ['The Hub keeps only whether a W-9 is on file, never a tax number.'],
@@ -594,7 +613,7 @@ export const LISTS: ListDef[] = [
   { id: 'roster', name: 'Roster', group: 'People', orders: BY_NAME, private: true, noShare: true, make: roster },
   { id: 'waiting', name: 'Still waiting on', group: 'To chase', orders: ['contract', 'name', 'section'], private: true, when: onConcert, make: waiting },
   { id: 'open', name: 'Open chairs', group: 'To chase', orders: ['section', 'largest'], when: onConcert, make: openChairs },
-  { id: 'w9', name: 'No W-9 on file', group: 'To chase', orders: ['name', 'section', 'largest'], private: true, make: noW9 },
+  { id: 'w9', name: 'No W-9 on file', group: 'To chase', orders: BY_NAME, private: true, make: noW9 },
   { id: '1099', name: '1099s', group: 'Year end', orders: ['name', 'largest'], private: true, noShare: true, when: d => d.office, make: form1099 },
 ];
 export const listsFor = (d: ListData) => LISTS.filter(l => !l.when || l.when(d));
@@ -660,6 +679,7 @@ export function listCsv(l: ListOut): string {
 
 /** csvValueEscape's guard against a formula, without the quotes a CSV needs. */
 const guarded = (s: string) => {
+  if (/^-\$[\d,]+\.\d\d$/.test(s)) return s; // an amount taken back, not a formula
   const e = csvValueEscape(s.replace(/[\t\r\n]+/g, ' '));
   return e.startsWith('"') ? e.slice(1, -1).replace(/""/g, '"') : e;
 };

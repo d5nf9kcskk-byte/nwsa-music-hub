@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Copy, FileText, Printer, Share2, Sheet } from 'lucide-react';
 import { asFile, downloadPart, isTouch, sharePart } from '../member/partHandOver';
 import { printViaPopup } from '../../shared/printPopup';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { leaveOverlays, registerOverlayClose } from '../../shared/overlayBack';
 import { ORG } from '../../org';
 import { formatDate, todayStr } from '../utils';
 import { paymentYears } from './personnelCsv';
@@ -63,13 +63,19 @@ export function PersonnelReports({ onClose, ...given }: Props) {
   }, []);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
-  useEffect(() => registerOverlayClose(() => close.current()), []);
+  useEffect(() => {
+    const here = window.location.pathname;
+    const drop = registerOverlayClose(() => close.current());
+    // Left by the menu, not closed: the new page is already on top, and taking Back's entry away would pop that page.
+    return () => { if (window.location.pathname === here) drop(); else leaveOverlays(); };
+  }, []);
 
   // What the last press did. It goes when another list or order is picked.
   const [said, setSaid] = useState('');
   /** A file the phone said came too late for its tap: kept, so the next tap hands it on at once. */
   const kept = useRef<{ key: string; file: File } | null>(null);
-  const pick = (then: () => void) => { setSaid(''); kept.current = null; then(); };
+  const picks = useRef(0);
+  const pick = (then: () => void) => { picks.current++; setSaid(''); kept.current = null; then(); };
   // The PDF maker is not on the page until it is wanted; a phone fetches it now, so the first tap is quick enough to share.
   useEffect(() => { if (isTouch()) void import('./listPdf').catch(() => {}); }, []);
 
@@ -77,6 +83,7 @@ export function PersonnelReports({ onClose, ...given }: Props) {
     const name = listFileName(list, data, kind);
     // The words are the key: a payment that lands between two taps makes a new file.
     const key = `${kind}|${order}|${listCsv(list)}`;
+    const asked = picks.current;
     try {
       let file = kept.current?.key === key ? kept.current.file : null;
       if (!file) {
@@ -85,6 +92,7 @@ export function PersonnelReports({ onClose, ...given }: Props) {
       }
       if (!isTouch()) { downloadPart(file); setSaid(`Saved ${name} to your downloads.`); return; }
       const did = await sharePart(file);
+      if (asked !== picks.current) return; // another list is on the page now
       kept.current = did === 'again' ? { key, file } : null;
       setSaid(did === 'again' ? `The ${kind.toUpperCase()} is ready. Tap ${kind.toUpperCase()} once more.` : did ? '' : 'This phone would not take the file. Use Share or Copy.');
     } catch { setSaid(`The ${kind.toUpperCase()} could not be made. Check the connection and try again.`); }

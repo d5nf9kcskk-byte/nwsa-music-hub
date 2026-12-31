@@ -102,6 +102,11 @@ players when any are ticked, else everyone on the screen, and says which.
 - To chase: Still waiting on, Open chairs, No W-9 on file.
 - Year end: 1099s (Owner and Admin).
 
+What changed from Reports: the payroll and roster files now follow the ticked
+or filtered players, as every list does, and the page says so. A sub is marked
+on the sign-in sheet, the day-of list and the sub list, not on the seating
+list. An empty list cannot be sent.
+
 A list with nothing to say here is left out. A new one is one entry in
 `LISTS` in `src/director/personnel/personnelLists.ts`.
 

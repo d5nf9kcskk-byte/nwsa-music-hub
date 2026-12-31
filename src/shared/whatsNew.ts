@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Lists and export takes the place of Reports (#personnel-lists). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-lists-and-export',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Lists and export on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Reports on Personnel is now Lists and export. It opens on Promised pay: every player, what they were promised, what is paid and what is left.',
+      'There are also lists for checks to write, cost by section, sign-in, seating, phone numbers, names for the program, open chairs and more. Share, print or copy any of them, or save it as a PDF or CSV.',
+      'Every list is about the players you ticked, or everyone on the screen when nobody is ticked. That now includes the payroll and roster files.',
+    ],
+  }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-ink-ipad',
@@ -49,18 +63,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   }] : []),
   // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
-  ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-31-lists-and-export',
-    personnel: true,
-    date: '2026-12-31',
-    title: 'Lists and export on Personnel',
-    audience: 'staff' as const,
-    expires: '2027-01-30',
-    bullets: [
-      'Reports on Personnel is now Lists and export. It opens on Promised pay: every player, what they were promised, what is paid and what is left.',
-      'There are also lists for checks to write, cost by section, sign-in, seating, phone numbers, names for the program, open chairs and more. Share, print or copy any of them, or save it as a PDF or CSV.',
-    ],
-  }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-timeline',
     personnel: true,

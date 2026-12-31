@@ -130,6 +130,12 @@ of the cards; `listPdf.ts` makes the PDF and loads only when wanted.
   `takesPayment()`.
 - **Each contract that is not Void counts once**, by id. On the whole roster
   the list says it is what the Hub still holds, since the cleanup deletes.
+- **No money owed is ever hidden.** On a concert a person's row is
+  `contractFor`, and any other SIGNED contract for that concert has a row too.
+  Someone archived or gone from the roster who holds a contract is listed and
+  counted in the heading. Money paid on a void contract is said in Notes.
+- **It is a page, not a drawer, so the menu works over it.** Leaving by the
+  menu calls `leaveOverlays()`; the plain unregister would pop the new page.
 - **Who it is about**: the ticked players, else everyone on the screen. It
   says so on the page and in every file.
 - **A list with pay, phones, addresses or attendance is `private: true`**,

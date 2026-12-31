@@ -32,7 +32,7 @@
 .pl-table .pl-r { text-align: right; white-space: nowrap; }
 .pl-table .pl-r + :not(.pl-r) { padding-left: 24px; }
 .pl-under { display: none; }
-@media (min-width: 700px) { .pl-table td:not(.pl-r) { min-width: 110px; } }
+@media (min-width: 700px) { .pl-table td:not(.pl-r) { min-width: 88px; } }
 @media (max-width: 699.98px) {
   .pl-card { padding: 14px 12px; }
   .pl-table { font-size: 13px; }
@@ -55,3 +55,6 @@
 .pl-print .pl-r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pl-print .pl-totals td { font-weight: 800; }
 .pl-print .signup-sheet-head p { margin: 2px 0 0; }
+.pl-print .pl-r + :not(.pl-r) { padding-left: 16px; }
+.pl-print .pers-print-table tbody { break-inside: auto; } /* a long list starts under its heading, on page 1 */
+.pl-print tr:has(> .pers-print-caption) { break-after: avoid; }

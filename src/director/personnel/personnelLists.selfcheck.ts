@@ -93,6 +93,27 @@ const row = (l: ListOut, name: string) => l.rows.find(r => cellText(r.cells[0]).
     'No contract (2 people)': ['$0.00'],
   }, 'the subtotals, never one mixed total');
 }
+// ── 1b. No money owed is hidden (each of these was found by a reviewer) ──
+{
+  const older = { ...k('both', 7000, 'Signed'), id: 'c-both-old', createdAt: 0 };
+  const two: ListData = { ...base, contracts: [...contracts, older] };
+  same(list('promised', two).rows.filter(r => cellText(r.cells[0]).startsWith('Both')).length, 2, 'two signed contracts for one concert are two rows; the draft stays a note');
+  same(totals(list('promised', two))['Agreed and signed'], ['est. $1,080.00', '$390.00', 'est. $690.00'], 'and both count');
+  same(row(list('owed', two), 'Both')[4], '$70.00', 'the unpaid one is still to pay, though the newer is paid');
+  assert(list('checks', two).rows.some(r => cellText(r.cells[0]) === 'Bo Both'), 'and there is a check to write');
+  const gone: ListData = { ...base, contracts: [...contracts, k('gone', 7000, 'Signed')] };
+  same(row(list('owed', gone), 'Gone')[4], '$70.00', 'someone gone from the roster is still owed, on a concert too');
+  same(list('promised', gone).who, '10 players, everyone on the screen, and 1 not on the roster now', 'and the heading counts them');
+  assert(!payRows({ ...gone, chosen: new Set(['part']) }).some(r => r.gone), 'not when somebody is ticked');
+  assert(!payRows({ ...gone, contracts: [...contracts, k('gone', 7000, 'Signed', { eventIds: ['B'] })] }).some(r => r.gone), 'nor from another concert');
+  const old = person('old', 'Old, Ona', 'Flute', { status: 'Inactive' });
+  same(payRows({ ...roster, allPeople: [...people, old], contracts: [...contracts, k('old', 100, 'Signed')] }).find(r => r.personId === 'old')?.section, 'Flute', 'an archived player keeps their section');
+  const paidVoid: ListData = { ...base, payments: [...payments, pay('c-void', 'void', 5000)] };
+  for (const d of [paidVoid, { ...paidVoid, concert: null }]) assert(row(list('promised', d), 'Void')[6].includes('$50.00 was paid on a void contract'), 'money paid on a void contract is said');
+  same(row(list('cost'), 'Horn').slice(5), ['$300.00', '$0.00', ''], 'a section with nothing signed has nothing left to pay, not $0');
+  same(listCopy({ ...list('promised'), rows: [{ group: '', cells: ['x', '', { cents: -4000 }] }], totals: [] }).text.split('\n').at(-1)!.split('\t')[2], '-$40.00', 'an amount taken back copies as it is');
+  assert(!list('w9', { ...base, office: false }).cols.some(c => c.h.startsWith('Paid')), 'what each was paid in the year is for the Owner and Admin');
+}
 // ── 2. The whole roster: every live contract once, never one concert added to another ──
 {
   const l = list('promised', roster);
