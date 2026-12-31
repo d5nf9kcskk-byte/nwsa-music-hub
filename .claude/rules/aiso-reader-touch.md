@@ -85,12 +85,13 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   Every bar it covers is `touch-action: none` while marking, or an iPad cancels the line; mouse-event tests cannot see that.
   Only a row of the marking bar that holds more than fits (`data-more`, set by `placeTools`) is `pan-x`, so a finger can scroll it.
   A finger already down as the bars come (`palms`) presses nothing when it lifts, or a resting hand picks up the Eraser. The Mark button and the two-finger tap lay the page clear of the bars at once.
-- **The reader's own box is `touch-action: none`** (#reader-ink-ipad, 2026-12-31). The page lies under that box
-  (`z-index: -1` on the stage), and an iPad takes the setting from what is on top: left at auto, it cancelled every line
-  after two points and scrolled the page behind, with `none` on the stage, the area and the canvas. Chrome and scripted
-  pointer events show nothing of it. After any change to how the reader's layers stack or to `touch-action`, draw a line
-  up the page in the iPad Simulator and look for a `pointercancel`. A direct child of the reader is `manipulation`
-  through `:where`, so its lists scroll; one inside `.dir-part-reader-duo` that scrolls needs a rule of its own.
+- **The reader's own box takes no touch** (#reader-ink-ipad, 2026-12-31): `pointer-events: none` while it holds a page,
+  `auto` on its children. The page lies under that box (`z-index: -1` on the stage), and an iPad takes `touch-action` from
+  what is on top: left at auto, it cancelled every line after two points and scrolled the page behind, with `none` on the
+  stage, the area and the canvas. Never `touch-action: none` on the box: it passes down to the bars, and a page zoomed
+  before the part was opened cannot be zoomed back out. A box that scrolls starts again at auto, so lists need nothing.
+  Chrome and scripted pointer events show none of this. After any change to how the reader's layers stack or to
+  `touch-action`, draw a line up the page in the iPad Simulator and look for a `pointercancel`.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.
 

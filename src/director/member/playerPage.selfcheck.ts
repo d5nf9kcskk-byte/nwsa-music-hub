@@ -1691,9 +1691,9 @@ check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-p
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
 // The page is painted UNDER the reader's own box (z-index -1), and an iPad asks the box on top: at auto, every line was
 // cancelled after two points and the page behind scrolled (#reader-ink-ipad, 2026-12-31).
-check(/\n\.dir-part-reader \{ touch-action: none; \}/.test(css) && /\n:where\(\.dir-part-reader > :not\(\.dir-part-reader-duo\)\) \{ touch-action: manipulation; \}/.test(css)
-  && /\nhtml:has\(\.dir-part-reader\) \{ overscroll-behavior: none; \}/.test(css),
-  'the reader\'s own box takes no browser gestures, so an iPad cancels no line; what stands on it still scrolls; the page behind never bounces');
+check(/\n\.dir-part-reader:has\(> \.dir-part-reader-duo\) \{ pointer-events: none; \}\n:where\(\.dir-part-reader > \*\) \{ pointer-events: auto; \}/.test(css)
+  && !/\.dir-part-reader \{[^}]*touch-action/.test(css) && /\nhtml:has\(\.dir-part-reader\) \{ overscroll-behavior: none; \}/.test(css),
+  'the reader\'s own box takes no touch, so an iPad cancels no line, and a pinch on a bar still zooms the screen; the page behind never bounces');
 // Sepia (#reader-sepia): a steady tint, never a filter on a canvas that a turn swaps. Cream paper, black ink, navy surround.
 check(/\.dir-part-reader-page\[data-sepia\] \{ background: #F4EBD9; \}/.test(css) && /\.dir-part-reader-page\[data-sepia\] > canvas:first-child \{ mix-blend-mode: multiply; \}/.test(css)
   && !/data-sepia[^{]*\{ filter:/.test(css) && !/canvas:first-child \{ filter: sepia/.test(css),
