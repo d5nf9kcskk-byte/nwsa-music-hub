@@ -183,6 +183,6 @@ for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', '.
 const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'account'];
 const src = ['PartReader.tsx', 'ReaderTools.tsx', 'readerSettings.ts'].map(f => read(`./${f}`)).join('\n');
 for (const [, k] of src.matchAll(/'hub\.partReader\.(\w+)'/g)) assert.ok([...DEVICE, ...SETUP_KEYS.whole, ...SETUP_KEYS.split].includes(k as never), `hub.partReader.${k}: say whether it follows the account (SETUP_KEYS) or stays on the device`);
-assert.match(read('../components/AuthGate.tsx'), /if \(u\) \{ try \{ claimSetup\(localStorage, u\); \}/, 'the last person\'s setup goes as another signs in');
+assert.match(read('../components/AuthGate.tsx'), /if \(u\) claimSetupHere\(u\);/, 'the last person\'s setup goes as another signs in');
 
 console.log('readerSetup: all checks pass');

@@ -54,6 +54,8 @@ export function claimSetup(ls: Pick<Storage, 'getItem' | 'setItem' | 'removeItem
     ls.setItem(ACCOUNT_KEY, JSON.stringify({ uid: who.uid, tag, base: { t: 0, pens: [] } }));
   } catch { /* private mode: nothing is kept */ }
 }
+/** The same on this device's own storage, for the sign-in screen, which keeps nothing in localStorage itself. */
+export const claimSetupHere = (who: { uid: string; email?: string | null }) => { try { claimSetup(localStorage, who); } catch { /* no storage here */ } };
 /** Which keys a pedal in this mode turns with: arrows, Page Up and Down, or both. Space and Enter always count. */
 export function pedalBy(mode: Pedal, key: string): 1 | -1 | 0 {
   const fwd = mode === 'arrows' ? ['ArrowRight', 'ArrowDown'] : mode === 'pages' ? ['PageDown'] : ['ArrowRight', 'ArrowDown', 'PageDown'];
