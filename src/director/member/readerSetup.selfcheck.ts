@@ -43,13 +43,13 @@ const hub = () => {
   const docs = new Map<string, string>(), on = new Map<string, Set<(v: unknown) => void>>();
   let puts = 0;
   return { docs, get puts() { return puts; }, open(ls: Store, who = ANA, o: { online?: boolean; busy?: () => boolean; refuse?: boolean } = {}) {
-    let online = o.online ?? true, applied = 0, told: ((v: unknown) => void) | undefined;
+    let online = o.online ?? true, slow = false, applied = 0, told: ((v: unknown) => void) | undefined;
     openSetup(ls, who);
     const subs = on.get(who.uid) ?? new Set(); on.set(who.uid, subs);
     const s = keepSetup({ ls, who, busy: o.busy ?? (() => false), apply: () => { applied++; }, now: () => ++clock,
-      watch: f => { told = v => { if (online) f(v); }; subs.add(told); f(online ? docs.get(who.uid) : null); return () => subs.delete(told!); },
-      put: v => { puts++; if (o.refuse) { subs.forEach(f => f(docs.get(who.uid))); return Promise.reject(new Error('refused')); } docs.set(who.uid, v); subs.forEach(f => f(v)); return Promise.resolve(); } });
-    return { ...s, get applied() { return applied; }, net(v: boolean) { online = v; if (v) told!(docs.get(who.uid)); else { online = true; told!(null); online = false; } } };
+      watch: f => { told = v => { if (online && !slow) f(v); }; subs.add(told); f(online ? docs.get(who.uid) : null); return () => subs.delete(told!); },
+      put: (v, was) => { puts++; if (docs.get(who.uid) !== was) return Promise.reject(new Error('changed')); if (o.refuse) { subs.forEach(f => f(docs.get(who.uid))); return Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' })); } docs.set(who.uid, v); subs.forEach(f => f(v)); return Promise.resolve(); } });
+    return { ...s, get applied() { return applied; }, slow(v: boolean) { slow = v; if (!v) told!(docs.get(who.uid)); }, net(v: boolean) { online = v; if (v) told!(docs.get(who.uid)); else { online = true; told!(null); online = false; } } };
   } };
 };
 const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ...ls.get(k), ...v });
@@ -92,6 +92,15 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
     assert.deepEqual({ s: d.get('settings').sepia, m: d.get('settings').minis, f: d.get('stampSize').mf }, { s: true, m: false, f: 20 });
     assert.deepEqual(d.get('pens'), [...FIRST_PENS.slice(1), RED, BLUE]);
   }
+}
+{ // Both write at the same moment, neither having heard of the other's: the second is not written over the first.
+  const h = hub(), a = store(), b = store(), s = h.open(a), t = h.open(b);
+  t.slow(true);
+  a.put('pens', [...FIRST_PENS, RED]); s.settle();
+  b.put('pens', [...FIRST_PENS, BLUE]); t.settle();
+  assert.deepEqual(readItems(h.docs.get(ANA.uid)).pens[1], [...FIRST_PENS, RED], 'nothing is written over a copy it has not seen');
+  t.slow(false); s.stop(); t.stop();
+  for (const d of [a, b]) assert.deepEqual(d.get('pens'), [...FIRST_PENS, RED, BLUE]);
 }
 { // The later change of one thing stands, and a device whose clock is behind still counts as later than what it changed.
   const h = hub(), a = store(), b = store();

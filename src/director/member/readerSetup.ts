@@ -129,15 +129,16 @@ export const SETTLE_MS = 700;
 
 /**
  * Keeps this device and the account one while a reader is open. `watch` tells what the account holds, or null while the
- * Hub is out of reach; `busy`: a stroke is in hand, or concert mode is on, so nothing on screen may change yet; `apply`:
+ * Hub is out of reach; `put` writes a text ONLY over the one it was made from (`was`), so of two devices that write at the
+ * same moment the second is refused, hears of the first, and merges; `busy`: a stroke is in hand, or concert mode is on, so nothing on screen may change yet; `apply`:
  * the device's keys changed, read them again. Call `changed` after any change to a key, `stop` as the reader closes.
  */
 export function keepSetup(o: {
   ls: Store; who: { uid: string; email?: string | null };
-  watch: (on: (v: unknown) => void) => () => void; put: (v: string) => Promise<unknown>;
+  watch: (on: (v: unknown) => void) => () => void; put: (v: string, was: unknown) => Promise<unknown>;
   busy: () => boolean; apply: () => void; now?: () => number;
 }): { changed: () => void; settle: () => void; stop: () => void } {
-  let there: Items | null = null, timer: ReturnType<typeof setTimeout> | undefined, ended = false, sent = '';
+  let there: Items | null = null, was: unknown, timer: ReturnType<typeof setTimeout> | undefined, ended = false, sent = '';
   const later = () => { clearTimeout(timer); if (!ended) timer = setTimeout(settle, SETTLE_MS); };
   function settle() {
     clearTimeout(timer);
@@ -151,12 +152,12 @@ export function keepSetup(o: {
       const got = mergeSetup(at, rec.base, there, now);
       putHere(o.ls, got.at, got.take);
       o.ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, at: got.at, base: got.base }));
-      // The same text is sent once: refused, it stays on this device and goes at the next change or opening, not round and round.
+      // A text the Hub refuses is not sent again until something changes or a reader opens. Any other failure is tried again.
       const v = got.send ? JSON.stringify({ ...there, ...Object.fromEntries(Object.entries(got.at).filter(([, i]) => i[0] > 0)) }) : '';
-      if (v && v !== sent) { sent = v; void o.put(v).catch(() => { /* refused */ }); }
+      if (v && v !== sent) { sent = v; o.put(v, was).catch((e: { code?: string }) => { if (e?.code !== 'permission-denied') { sent = ''; later(); } }); }
       if (got.take.length && !ended) o.apply();
     } catch { /* private mode, or full */ }
   }
-  const off = o.watch(v => { if (ended) return; there = v === null ? null : readItems(v); settle(); });
+  const off = o.watch(v => { if (ended) return; was = v; there = v === null ? null : readItems(v); settle(); });
   return { changed: later, settle, stop: () => { ended = true; settle(); off(); } };
 }

@@ -1152,7 +1152,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (__ORG_STANDALONE__ || !account) return;
     let ls: Storage;
     try { ls = localStorage; } catch { return; }
-    const on = keepSetup({ ls, who: account, watch: f => watchSetup(account.uid, f), put: v => (WRITES ? putSetup(account.uid, v) : Promise.resolve()), busy: () => setupBusy(), apply: () => setupCame() });
+    const on = keepSetup({ ls, who: account, watch: f => watchSetup(account.uid, f), put: (v, was) => (WRITES ? putSetup(account.uid, v, was) : Promise.resolve()), busy: () => setupBusy(), apply: () => setupCame() });
     const hide = () => { if (document.hidden) on.settle(); };
     setup.current = on;
     document.addEventListener('visibilitychange', hide);
@@ -2482,6 +2482,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pages = store.current.get(ref.path);
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return null; }
+    if (making.current?.p.t === s.tool) making.current.wrote = true;
     // On the page at once; the listener draws it again with the rest.
     const cv = onPaper(s) ? woRef.current : inkRef.current;
     if (cv) inRegion(cv, on, ctx => drawMark(ctx, s, decodePts(s.pts), on.ink, picOf));
@@ -3240,7 +3241,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // coming cannot touch it, and with its Undo. Never in concert mode.
         if (kept && e.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__) { toggleMark(); penOpened.current = e.timeStamp; palms.current = new Set(touches.current); }
         else if (!draw) letSettle();
-        if (kept && making.current) making.current.wrote = true;
       }
       else if (ink.put?.grab || ink.sel?.move) { liftedMany.current = new Set(); paintInk(); }
       return;
