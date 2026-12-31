@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- The Jump screen on its own (#reader-jumps), over a made-up part of 12 pages. Never built or shipped: the AISO fixtures
+     server only, at /scripts/reader-jumps-harness.html
+     ?none no jumps yet, ?short the part now has 6 pages, ?one a part of one page, ?first=5 a part inside a concert book.
+     What the tick handed over is in window.t.saved, and on the page. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Jumps harness</title>
+  </head>
+  <body style="margin: 0; font-family: system-ui">
+    <div id="root"></div>
+    <script type="module">
+      import '/src/base.css';
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { PDFDocument, StandardFonts } from 'pdf-lib';
+      import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+      import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+      import PlaceMode from '/src/director/member/PlaceMode.tsx';
+      const q = new URLSearchParams(location.search), first = Number(q.get('first') ?? 1), count = q.has('one') ? 1 : q.has('short') ? 6 : 12;
+      pdfjs.GlobalWorkerOptions.workerSrc = worker;
+      const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
+      for (let n = 1; n < first + count; n++) {
+        const page = pdf.addPage([612, 792]);
+        page.drawText(`Part page ${n - first + 1}`, { x: 40, y: 750, size: 18, font });
+        for (let s = 0; s < 9; s++) for (let l = 0; l < 5; l++) page.drawLine({ start: { x: 40, y: 700 - s * 76 - l * 7 }, end: { x: 572, y: 700 - s * 76 - l * 7 }, thickness: 0.6 });
+      }
+      const doc = await pdfjs.getDocument({ data: await pdf.save() }).promise;
+      const jumps = q.has('none') ? [] : [{ k: 'jump', p: 2, x: 500, y: 300, to: { p: 9, x: 80, y: 200 } }, { k: 'jump', p: 2, x: 300, y: 600, to: { p: 1, x: 80, y: 100 } }];
+      window.t = { saved: null, closed: 0, lost: 0 };
+      addEventListener('pointercancel', () => { window.t.lost++; }, true);
+      function App() {
+        const [open, setOpen] = useState(true);
+        return open ? h(PlaceMode, { doc, first, count, page: q.has('one') ? 1 : 2, jumps, room: 4, ink: (ctx, p, wo) => { if (!wo && p === 2) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } },
+          onDone: l => { window.t.saved = l; setOpen(false); }, onCancel: () => { window.t.closed++; setOpen(false); } })
+          : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap' } }, JSON.stringify(window.t)));
+      }
+      createRoot(document.getElementById('root')).render(h(App));
+    </script>
+  </body>
+</html>
