@@ -275,21 +275,30 @@ export function buildNudgeMail(args: { to: string; recipientName: string; orgNam
  */
 export const hubLink = (publicUrl: string, tab?: string) => new URL(tab ? `director/${tab}` : 'director', publicUrl).href;
 
-export type OfficeAlertKind = 'message' | 'request';
+export type OfficeAlertKind = 'message' | 'request' | 'sick';
+
+/** A player's sick notice (#sick-notice; Grant, 2026-12-31: "Make the office
+ *  get emailed when a player writes in sick"): the ONE player's record that
+ *  emails with no tick. Read from the stored kind, never from a flag and never
+ *  by looking for words in what they wrote. */
+export const isSickNotice = (doc: { kind?: unknown } | null | undefined): boolean => doc?.kind === 'sick';
 
 /**
  * "A player wrote to the office": to the office's own inbox (ORG.contactEmail),
  * so a player who writes "I am sick" on a concert day reaches a person. Who,
  * and where to read it; never what they wrote, which may mention pay. It takes
- * no text to put in, so it cannot carry any.
+ * no text to put in, so it cannot carry any. `call`: which rehearsal or
+ * concert a sick notice names, in the calendar's own words.
  */
-export function buildOfficeAlertMail(args: { to: string; playerName: string; kind: OfficeAlertKind; appName: string; url: string; now: number }): MailDoc & { expireAt: Date } {
+export function buildOfficeAlertMail(args: { to: string; playerName: string; kind: OfficeAlertKind; appName: string; url: string; now: number; call?: string }): MailDoc & { expireAt: Date } {
   const { to, kind, appName, url, now } = args;
   const who = args.playerName.trim().slice(0, 120) || 'A player';
   const [did, screen, verb] = kind === 'message'
     ? ['wrote to the office', 'Messages', 'read it']
+    : kind === 'sick' ? ['sent a sick notice', 'Requests', 'read it']
     : ['sent the office a request', 'Requests', 'answer it'];
-  const text = `${who} ${did} in the ${appName}. Open the Admin Panel, ${screen}, to ${verb}:\n${url}\n\nThis email does not include what they wrote.`;
+  const call = kind === 'sick' && args.call ? `\nFor: ${args.call.slice(0, 200)}\n\n` : ' ';
+  const text = `${who} ${did} in the ${appName}.${call}Open the Admin Panel, ${screen}, to ${verb}:\n${url}\n\nThis email does not include what they wrote.`;
   return {
     to: [to],
     message: { subject: `A player ${did} in the ${appName}`, text, html: `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>` },
