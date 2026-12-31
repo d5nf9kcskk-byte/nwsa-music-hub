@@ -102,7 +102,7 @@ async function smart(w, h) {
   check(await g.ev(`document.querySelector('.smart-label').textContent`) === 'Coda slower th', `${name}: the label shows as it is typed, and no longer than it may be`);
   await g.tap(await g.on(0, 0.9, 0.1));
   check(!await card() && await g.ev(`document.querySelectorAll('.place-spot').length`) === 1, `${name}: a tap beside the card shuts it, and makes no button`);
-  for (const y of [0.45, 0.55]) { const a = await g.mid('.place-spot'); await g.drag(a, await g.on(0, 0.5, y)); await g.tap('.place-spot'); await sleep(320); check(await clear(), `${name}: at ${y} of the page, the card is not over it`); await g.key('Escape'); await sleep(60); check(!await card() && await g.ev(`!!document.activeElement.closest('.place-spot')`), `${name}: Escape shuts the card alone, and goes back to the button`); }
+  for (const y of [0.4, 0.49, 0.55]) { const a = await g.mid('.place-spot'); await g.drag(a, await g.on(0, 0.5, y)); await g.tap('.place-spot'); await sleep(320); check(await clear(), `${name}: at ${y} of the page, the card is not over it`); await g.key('Escape'); await sleep(60); check(!await card() && await g.ev(`!!document.activeElement.closest('.place-spot')`), `${name}: Escape shuts the card alone, and goes back to the button`); }
   const s = await g.mid('.place-spot'), t = await g.on(0, 0.5, 0.8);
   await g.drag([s[0] + 5, s[1] + 5], [t[0] + 5, t[1] + 5]);
   check(!await card(), `${name}: a drag opens no card`);
@@ -348,7 +348,8 @@ try {
   }
   if (!only || only === 'smart') {
     await smart(834, 1194);
-    await Promise.all([smart(375, 812).then(() => smart(1194, 834)), smart(812, 375).then(smarts), smart(320, 568)]);
+    await Promise.all([smart(375, 812).then(() => smart(1194, 834)), smart(812, 375).then(smarts), smart(320, 568).then(() => smart(375, 667))]);
+    await Promise.all([smart(590, 834).then(() => smart(390, 664)), smart(744, 910)]);
   }
   if (!only || only === 'reader') {
     await (await reader(834, 1194)).done(); // alone first, again

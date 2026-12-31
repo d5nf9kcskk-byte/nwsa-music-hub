@@ -57,7 +57,7 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
   /** How tall the page is, in its points: the card goes over the half its button is not in. */
   const [tall, setTall] = useState(792);
   const drag = useRef<{ id: number; i: number; dx: number; dy: number; x: number; y: number } | null>(null);
-  const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
+  const box = useModalA11y<HTMLDivElement>(() => { if (!drag.current) onCancel(); }, true, { closeOnBack: true });
   const say = (p: number) => p + plus;
 
   const change = (i: number, v: Partial<Smart>) => setList(l => l.map((s, k) => (k === i ? { ...s, ...v } : s)));
@@ -71,7 +71,7 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
   const remove = (i: number) => {
     drag.current = null; setMoving(false);
     setList(l => l.filter((_, k) => k !== i)); setCur(null); setNote('That button is off.');
-    box.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => box.current?.focus({ preventScroll: true })); // after the card gives the focus back, perhaps to the button that took its number
   };
   /** The focus goes back to the button the card was for. */
   const shut = () => {
@@ -110,6 +110,7 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
     drag.current = null; setMoving(false); setNote('');
     // Tapped, not dragged: its card. Dragged with another's card open: that card goes, or it would seem to be this one's.
     if (!moving || cur !== d.i) setCur(moving ? null : d.i);
+    if (!moving) requestAnimationFrame(() => card.current?.focus({ preventScroll: true })); // a mouse gave it to the screen as it went down
   };
   /** Under the keyboard: the arrows move it, Delete takes it off, Enter opens its card (a click). */
   const keys = (i: number, size: Size) => (e: ReactKeyboardEvent) => {
