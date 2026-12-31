@@ -61,7 +61,7 @@
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-msg.unread { border-left: 4px solid var(--hub2-plum); }
   /* Controls get the edge only: forty of them on a roster screen. */
-  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-tool-btn, .dir-segment, .dir-mode-toggle, .pm-chip, .dir-tab:not(.active)) {
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-tool-btn, .dir-segment, .dir-mode-toggle, .dir-tab:not(.active)) {
     border: 1px solid var(--dir-border);
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-day-detail { border-radius: var(--dir-radius); }

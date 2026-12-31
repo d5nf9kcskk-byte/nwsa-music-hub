@@ -111,3 +111,35 @@ for all!"
 
 Pinned in `personnelStaffLook.selfcheck.ts`, `partAssignment.selfcheck.ts`
 9c and `playerPage.selfcheck.ts`.
+
+## Personnel's one row of controls (Dec 31, 2026, #personnel-view)
+
+Grant asked for a much cleaner Personnel screen: the filters in one menu, and
+what can be put away put in menus. "Clarity and similarity of look are
+paramount."
+
+- **One row**: the concert, a search, View, Export, More. A new tool is a line
+  in More; a new way to narrow the list is a tick in View. Never a new button,
+  chip, tile or side panel on the page.
+- **One menu** (`PersonnelMenu.tsx`): a small card under its own button, never
+  a sheet from the side. Escape, a tap outside or Tab past the end closes it,
+  and Escape gives focus back to the button. A tick keeps it open; a round mark
+  or an action closes it.
+- **The rules of View are in `concertRoster.ts`** (`PersonnelView`,
+  `inView()`): any of the ticks in one group, and every group that has one.
+  People are counted once, though a player who doubles has two rows
+  (`countPeople()`). Open chairs counts sections. Another concert starts with
+  everyone shown.
+- **What is hidden is always said**: the number on View, and "Showing 5 of 27:
+  ..." with "Show everyone" above the players (`viewLine()`).
+- **A problem is on the page, never only in a menu**: a sheet problem, a sheet
+  gone quiet, rows it left alone, emails to confirm, a load error. With its box
+  shut, `SheetLink` draws only those.
+- **The sign-in choices and the invite number are the Owner's and Admin's**
+  (`showChoices(concert, office)`), and so is the Google Sheet in More. The
+  Personnel role sees no empty heading.
+- **"+ Add player" goes away only when a section is known to be full**; the
+  count at the right of the heading opens the chairs needed, with "Add player"
+  beside it.
+
+Pinned in `concertRoster.selfcheck.ts` 4a and 4b and `directorRoles.selfcheck.ts`.

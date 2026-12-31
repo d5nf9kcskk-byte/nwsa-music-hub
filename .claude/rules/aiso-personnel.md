@@ -157,12 +157,14 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `sheetPlan.selfcheck.ts` §7b and the sheet-push emulator proof 6b.
 - **A concert row says its status in words** (#row-status; Grant,
   2026-12-20: the Sent pill, check and dollar had no key, and signed players
-  showed nothing). Under each name, three labelled columns from
-  `rowStatus()` in `concertRoster.ts`: Contract (None, Not sent, Sent,
-  Signed, Countersigned, Void), Paid (Not due until `takesPayment`, then
-  `payState`: Unpaid, Part paid, Paid, or No total) and Said yes, with a key
-  above the cards. Contract opens the card on History, Paid on Pay, Said yes
-  on Info. This concert's contract is `contractFor`, sorted by `byAgreement`
+  showed nothing). Under each name, ONE LINE of words (Grant's choice,
+  2026-12-31, in place of the three labelled boxes) from `rowStatus()` in
+  `concertRoster.ts`: contract (No contract, Not sent, Sent, Signed, Signed by
+  both, Void), pay (Not due until `takesPayment`, then `payState`: Unpaid, Part
+  paid, Paid, or No total) and Said yes or Has not said yes. Only a word with
+  something to do about it (`rowNeeds()`) is bold and in color. Contract opens
+  the card on History, pay on Pay, yes on Info; each is its own named button.
+  What the words mean is in More. This concert's contract is `contractFor`, sorted by `byAgreement`
   (`personnelOrder.ts`): most agreed first, then newest, so a newer Draft
   never hides a signed contract (`officeCalls` sorts the same way). Never
   bring back an unlabelled icon on a row. Pinned in
@@ -479,9 +481,8 @@ link itself is steps 3 and 4 below; step 5 is not built.
   saved copies and marks are matched to. The module imports nothing at load
   (pdf-lib comes in when a part is measured). Pinned in
   `partBudget.selfcheck.ts`.
-- **Personnel on a phone**: below 600px the tools, tiles and sheet link fold
-  behind one Tools button (a sheet with a sync problem stays shown), and the
-  filters scroll in one row. Section cards, rows, the player card body and the
+- **Personnel on a phone**: the concert, the search, then View, Export and More
+  on one line, at 320px too (#personnel-view). Section cards, rows, the player card body and the
   concert picker use `minmax(0, 1fr)` columns, so nothing slides sideways at
   320px.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in

@@ -5,6 +5,7 @@ import { payState, takesPayment } from './contractMoney.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
 import { displayName } from '../../shared/personName.ts';
+import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece } from '../types.ts';
 
 /**
@@ -184,20 +185,84 @@ export function contractFor(contracts: Contract[], concert: Pick<CalendarEvent, 
     .sort(byAgreement)[0];
 }
 
-/** What a concert row says about a player (#row-status; Grant, 2026-12-20:
- *  the unlabelled Sent pill, check and dollar had no key, and signed players
- *  showed nothing). Three labelled words, all from this concert's contract
- *  (`contractFor`) and its payments: Contract, Paid (only once the contract
- *  takes payment, `takesPayment`; the total test is `payState`), Said yes. */
+/** What a concert row says about a player (#row-status). One line of words
+ *  under the name, contract · pay · said yes: Grant's choice of Dec 31, 2026, in
+ *  place of the three labelled boxes he asked for on Dec 20 (before those, an
+ *  unlabelled pill, check and dollar had no key and signed players showed
+ *  nothing). No column titles, so each word stands on its own. All from this
+ *  concert's contract (`contractFor`) and its payments; pay only once the
+ *  contract takes payment (`takesPayment`; the total test is `payState`). */
 export type RowStatus = { contract: string; paid: string; yes: string };
-export const ROW_CONTRACT: Record<Contract['status'], string> = { Draft: 'Not sent', Sent: 'Sent', Signed: 'Signed', Countersigned: 'Counter\u00ADsigned', Void: 'Void' };
+export const ROW_CONTRACT: Record<Contract['status'], string> = { Draft: 'Not sent', Sent: 'Sent', Signed: 'Signed', Countersigned: 'Signed by both', Void: 'Void' };
 export function rowStatus(c: Contract | undefined, payments: { amountCents: number }[], saidYes: boolean): RowStatus {
   const state = c && takesPayment(c) ? payState(c, payments) : undefined;
   return {
-    contract: c ? ROW_CONTRACT[c.status] : 'None',
+    contract: c ? ROW_CONTRACT[c.status] : 'No contract',
     paid: state === 'paid' ? 'Paid' : state === 'part' ? 'Part paid' : state === 'unpaid' ? 'Unpaid' : state === null ? 'No total' : 'Not due',
-    yes: saidYes ? 'Yes' : 'Not yet',
+    yes: saidYes ? 'Said yes' : 'Has not said yes',
   };
+}
+/** Is there something to do about this status word? Only those are bold and coloured. */
+export const rowNeeds = (word: string) => !['Signed', 'Signed by both', 'Paid', 'Not due', 'Said yes'].includes(word);
+
+// ── What the View menu shows (#personnel-view) ──
+
+export type ShowOnly = 'unsigned' | 'unpaid' | 'unconf' | 'noemail' | 'confirm' | 'open' | 'notinvited' | 'invited';
+export type OrchestraPart = 'strings' | 'woodwind' | 'brass' | 'percussion' | 'other';
+export type WhichList = 'all' | 'subs' | 'archived';
+/** What is ticked in the View menu. Nothing ticked in a group is no limit from it. */
+export interface PersonnelView { show: ShowOnly[]; parts: OrchestraPart[]; list: WhichList }
+export const SHOW_EVERYONE: PersonnelView = { show: [], parts: [], list: 'all' };
+
+/** `words`: how the "Showing 5 of 27" line says it. `on: 'concert'` needs a
+ *  concert; `office` reads sign-ins, which only an Owner or Admin can. */
+export const SHOW_ONLY: { id: ShowOnly; label: string; words: string; on?: 'concert'; office?: true }[] = [
+  { id: 'unsigned', label: 'Contract not signed', words: 'contract not signed', on: 'concert' },
+  { id: 'unpaid', label: 'Signed, still to pay', words: 'signed and still to pay', on: 'concert' },
+  { id: 'unconf', label: 'Has not said yes', words: 'has not said yes', on: 'concert' },
+  { id: 'noemail', label: 'No email we can use', words: 'no email we can use' },
+  { id: 'confirm', label: 'Email to confirm', words: 'email to confirm' },
+  { id: 'open', label: 'Open chairs', words: 'sections with open chairs', on: 'concert' },
+  { id: 'notinvited', label: 'Not invited', words: 'not invited', office: true },
+  { id: 'invited', label: 'Invited, not signed in', words: 'invited but not signed in', office: true },
+];
+export const showChoices = (concert: boolean, office: boolean) => SHOW_ONLY.filter(f => (concert || !f.on) && (office || !f.office));
+
+export const ORCHESTRA_PARTS: { id: OrchestraPart; label: string; words: string }[] = [
+  { id: 'strings', label: 'Strings', words: 'strings' }, { id: 'woodwind', label: 'Woodwinds', words: 'woodwinds' },
+  { id: 'brass', label: 'Brass', words: 'brass' }, { id: 'percussion', label: 'Percussion', words: 'percussion' },
+  { id: 'other', label: 'Everyone else', words: 'the other sections' },
+];
+/** Which part of the orchestra a row sits in: its section there, so a player who doubles is in both. */
+export function orchestraPart(r: Pick<Personnel, 'section' | 'instrument'>): OrchestraPart {
+  const f = instrumentFamily(r.section?.trim() || r.instrument);
+  return f && f !== 'rhythm' && f !== 'voice' ? f : 'other';
+}
+
+/** Is this row in the view: any of the ticks within a group, and every group that has one. */
+export const inView = (v: PersonnelView, part: OrchestraPart, has: (f: ShowOnly) => boolean) =>
+  (!v.show.length || v.show.some(has)) && (!v.parts.length || v.parts.includes(part));
+
+/** How many things are set: the number on the View button. */
+export const viewCount = (v: PersonnelView) => v.show.length + v.parts.length + (v.list === 'all' ? 0 : 1);
+
+/** People, not rows: a player who doubles has a row in each section. */
+export const countPeople = (rows: { id: string }[]) => new Set(rows.map(r => r.id)).size;
+
+/** "Showing 5 of 27: contract not signed or no email we can use, in strings". '' when nothing is set. */
+export function viewLine(v: PersonnelView, shown: number, total: number, search = ''): string {
+  if (!viewCount(v)) return '';
+  const words = <T extends string>(all: { id: T; words: string }[], on: T[]) => all.filter(x => on.includes(x.id)).map(x => x.words).join(' or ');
+  const parts = words(ORCHESTRA_PARTS, v.parts);
+  return `Showing ${shown} of ${total}: ${[
+    words(SHOW_ONLY, v.show), v.list === 'subs' ? 'on the sub list' : v.list === 'archived' ? 'archived' : '', parts && `in ${parts}`, search && `named “${search}”`,
+  ].filter(Boolean).join(', ')}`;
+}
+
+/** A concert's day in the picker: the year only when it is not this season's (July to June), so the words fit a small phone. */
+export function pickerYear(date: string, today: string): boolean {
+  const season = (d: string) => Number(d.slice(0, 4)) - (d.slice(5, 7) < '07' ? 1 : 0);
+  return season(date) !== season(today);
 }
 
 type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;

@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
@@ -75,25 +75,70 @@ assert(contractFor(contracts, concert, 'a')?.id === 'season', 'a season contract
 assert(contractFor(contracts.slice(0, 1), concert, 'a') === undefined, 'voided = off the concert');
 
 // 4a. A concert row's status (#row-status): a newer Draft never hides a signed
-// contract, and the three labelled words come from that one contract.
+// contract, and the three words come from that one contract.
 const signed = k('signed', { eventIds: ['nyc'], status: 'Signed', createdAt: 5 });
 const later = k('later', { eventIds: ['nyc'], status: 'Draft', createdAt: 9 });
 assert(contractFor([later, signed], concert, 'a')?.id === 'signed', 'a signed contract outranks a newer Draft');
 assert(contractFor([later, k('sent', { eventIds: ['nyc'], status: 'Sent', createdAt: 2 })], concert, 'a')?.id === 'sent', 'Sent outranks a newer Draft');
 assert(contractFor([later, k('d2', { eventIds: ['nyc'], createdAt: 1 })], concert, 'a')?.id === 'later', 'among Drafts, the newest');
-const words = (c: Contract | undefined, cents: number[], yes = false) => { const r = rowStatus(c, cents.map(amountCents => ({ amountCents })), yes); return [r.contract.replace('\u00AD', ''), r.paid, r.yes].join('|'); };
-assert(words(undefined, []) === 'None|Not due|Not yet', 'no contract');
-assert(words(later, []) === 'Not sent|Not due|Not yet', 'a Draft reads Not sent, and owes nothing yet');
-assert(words(k('s', { status: 'Sent' }), [], true) === 'Sent|Not due|Yes', 'Sent is not due; said yes');
-assert(words(signed, []) === 'Signed|Unpaid|Not yet', 'signed and nothing paid');
-assert(words(signed, [10000]) === 'Signed|Part paid|Not yet', 'part paid');
-assert(words(k('c', { status: 'Countersigned' }), [25000]) === 'Countersigned|Paid|Not yet', 'paid in full');
-assert(words(k('q', { status: 'Signed', baseRateBasis: 'per-service' }), []) === 'Signed|No total|Not yet', 'no total is said, never read as paid');
+const words = (c: Contract | undefined, cents: number[], yes = false) => { const r = rowStatus(c, cents.map(amountCents => ({ amountCents })), yes); return [r.contract, r.paid, r.yes].join('|'); };
+assert(words(undefined, []) === 'No contract|Not due|Has not said yes', 'no contract');
+assert(words(later, []) === 'Not sent|Not due|Has not said yes', 'a Draft reads Not sent, and owes nothing yet');
+assert(words(k('s', { status: 'Sent' }), [], true) === 'Sent|Not due|Said yes', 'Sent is not due; said yes');
+assert(words(signed, []) === 'Signed|Unpaid|Has not said yes', 'signed and nothing paid');
+assert(words(signed, [10000]) === 'Signed|Part paid|Has not said yes', 'part paid');
+assert(words(k('c', { status: 'Countersigned' }), [25000]) === 'Signed by both|Paid|Has not said yes', 'paid in full');
+assert(words(k('q', { status: 'Signed', baseRateBasis: 'per-service' }), []) === 'Signed|No total|Has not said yes', 'no total is said, never read as paid');
+assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No total', 'Has not said yes'].every(rowNeeds)
+  && !['Signed', 'Signed by both', 'Paid', 'Not due', 'Said yes'].some(rowNeeds), 'only a word with something to do about it is bold and in color');
 {
+  // Grant's choice, 2026-12-31: one line of words, in place of the three labelled boxes of 2026-12-20.
   const src = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
-  assert(src.includes('rowStatus(') && src.includes("className=\"pm-key\""), 'the rows read rowStatus and the screen keeps its key');
-  assert(!/DollarSign|<Check\b/.test(src), 'no unlabelled check or dollar on a row');
-  assert(/onOpen\(p\.id, 'pay'\)/.test(src) && /onOpen\(p\.id, 'history'\)/.test(src), 'Paid opens Pay, Contract opens History');
+  const css = readFileSync(new URL('./personnel.css', import.meta.url), 'utf8');
+  const row = src.slice(src.indexOf('className="pm-status"'), src.indexOf('</li>', src.indexOf('className="pm-status"')));
+  assert(src.includes('rowStatus(') && /label="What the words mean"/.test(src) && src.includes('<WordsBox '), 'the rows read rowStatus and More says what the words mean');
+  assert(!/DollarSign|<Check\b|AtSign/.test(src), 'no unlabelled check, dollar or @ on a row');
+  assert(/onOpen\(p\.id, 'history'\)\} aria-label=\{`Contract: \$\{st\.contract\}/.test(row) && /onOpen\(p\.id, 'pay'\)\} aria-label=\{`Pay: \$\{st\.paid\}/.test(row)
+    && /onOpen\(p\.id, 'info'\)\} aria-label=\{`\$\{st\.yes\}/.test(row), 'contract opens History, pay opens Pay, yes opens Info, each a named button of its own');
+  assert(!/<small>/.test(row), 'no column titles: the words stand on their own');
+  assert(/\.pm-status \{[^}]*flex-wrap: wrap;/.test(css) && /\.pm-status button \{[^}]*white-space: nowrap;/.test(css), 'the line wraps between two statuses, never inside one');
+  assert(/\(pointer: coarse\) \{[^@]*\.pm-status button \{ min-height: 44px; \}/.test(css), 'each status is a 44px tap on a touch screen');
+  assert(/email to confirm<\/small>/.test(src) && /no email<\/small>/.test(src), 'an email to see to is words after the name');
+}
+
+// 4b. The View menu (#personnel-view): any of the ticks in a group, every group that has one, people counted once.
+{
+  const v = (o: Partial<PersonnelView>): PersonnelView => ({ ...SHOW_EVERYONE, ...o });
+  const is = (...on: ShowOnly[]) => (f: ShowOnly) => on.includes(f);
+  assert(inView(SHOW_EVERYONE, 'brass', is()), 'nothing ticked shows everyone');
+  assert(inView(v({ show: ['unsigned', 'noemail'] }), 'brass', is('noemail')) && !inView(v({ show: ['unsigned', 'noemail'] }), 'brass', is('unpaid')), 'any of the ticks in a group');
+  assert(inView(v({ show: ['unsigned'], parts: ['strings', 'brass'] }), 'brass', is('unsigned'))
+    && !inView(v({ show: ['unsigned'], parts: ['strings'] }), 'brass', is('unsigned')) && !inView(v({ show: ['unsigned'], parts: ['brass'] }), 'brass', is()), 'and every group that has one');
+  assert(countPeople([{ id: 'a' }, { id: 'b' }, { id: 'a' }]) === 2, 'a player who doubles is one person');
+  assert(orchestraPart({ section: 'Violin II', instrument: 'Violin' }) === 'strings' && orchestraPart({ section: 'Piccolo' }) === 'woodwind' && orchestraPart({ section: 'Horn' }) === 'brass'
+    && orchestraPart({ section: 'Timpani' }) === 'percussion' && orchestraPart({ section: 'Piano' }) === 'other' && orchestraPart({ section: '' }) === 'other' && orchestraPart({ instrument: 'Harp' }) === 'strings', 'the parts of the orchestra');
+  assert(viewLine(SHOW_EVERYONE, 27, 27, 'smith') === '', 'no line while nothing is set');
+  assert(viewLine(v({ show: ['noemail', 'unsigned'] }), 5, 27) === 'Showing 5 of 27: contract not signed or no email we can use', viewLine(v({ show: ['noemail', 'unsigned'] }), 5, 27));
+  assert(viewLine(v({ show: ['unpaid'], parts: ['brass', 'strings'], list: 'subs' }), 2, 80, 'Lee') === 'Showing 2 of 80: signed and still to pay, on the sub list, in strings or brass, named “Lee”', 'every group is said');
+  assert(viewCount(v({ show: ['unpaid', 'open'], parts: ['brass'], list: 'archived' })) === 4, 'the number on the View button');
+  const ids = (c: boolean, o: boolean) => showChoices(c, o).map(f => f.id).join();
+  assert(ids(true, true) === 'unsigned,unpaid,unconf,noemail,confirm,open,notinvited,invited' && ids(false, true) === 'noemail,confirm,notinvited,invited', 'the choices on a concert and on the whole roster');
+  assert(ids(true, false) === 'unsigned,unpaid,unconf,noemail,confirm,open' && ids(false, false) === 'noemail,confirm', 'the sign-in choices are the Owner\'s and Admin\'s only, and nobody else sees an empty group');
+  assert(!pickerYear('2027-01-03', '2026-12-31') && pickerYear('2026-05-01', '2026-12-31') && pickerYear('2027-08-01', '2026-12-31'), 'the picker says the year only for another season');
+
+  const src = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const page = src.slice(src.indexOf('<div className="pm">'), src.indexOf('{open && (\n        <PlayerCard'));
+  const menus = page.match(/<PersonnelMenu [\s\S]*?<\/PersonnelMenu>/g) ?? [];
+  const outside = menus.reduce((s, m) => s.replace(m, ''), page);
+  assert(menus.length === 2, 'two menus: View and More');
+  assert(/showChoices\(Boolean\(concert\), office\)\.map/.test(menus[0]) && !/canInvite/.test(outside) && /f\.id === 'notinvited' \? `\$\{canInvite\}/.test(menus[0]), 'the menu asks showChoices with the role, and the invite number is only on a gated choice');
+  assert(/concert && office && <MenuAction [^\n]*label="Google Sheet"/.test(menus[1]), 'the Google Sheet is the Owner\'s and Admin\'s');
+  assert(['Take Roll', 'Add a person', 'Contract templates', 'Google Sheet', 'Import a spreadsheet', 'What the words mean'].every(w => menus[1].includes(`label="${w}"`)) && !src.includes('dir-fab'), 'every tool is in More, and the round + no longer covers a row');
+  assert(/<SheetLink/.test(outside) && /emailsToConfirm > 0/.test(outside) && /to confirm\. <button/.test(outside) && /shownLine && \(/.test(outside) && /Show everyone<\/button>/.test(outside)
+    && /Loading the players…/.test(outside) && /Back to the players/.test(outside), 'a sheet problem, emails to confirm, what is hidden, loading and Parts are said on the page, outside the menus');
+  const shut = src.slice(src.indexOf('  if (!shown) {'), src.indexOf('  const close = () => {', src.indexOf('  if (!shown) {')));
+  assert(/status\.ok \? '' : `The Google Sheet has a problem: \$\{status\.note\}`/.test(shut) && /QUIET_LEAD/.test(shut) && /status\.problems\?\.length/.test(shut) && /See the sheet<\/button>/.test(shut),
+    'with its box shut, the sheet still says a problem, that it has gone quiet, and rows it left alone');
 }
 assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })]) === 25000, 'usual fee');
 assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' }), k('3', { baseRateBasis: 'per-service' })]) === undefined, 'one flat fee among per-service contracts pre-fills nothing');
@@ -299,7 +344,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   // tab opens in a new browser tab, built from the link doc and nothing typed.
   assert(mgr.includes("const sheetHref = link ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(link.spreadsheetId)}/edit${Number.isInteger(link.sheetId) ? `#gid=${link.sheetId}` : ''}` : '';"),
     'Open sheet is built from the link doc: its workbook id and, when there is one, its tab gid');
-  const linked = mgr.slice(mgr.indexOf('if (link && !open) return ('), mgr.indexOf("if (!open) return <div className={`pm-sheet${fold}`}>"));
+  const linked = mgr.slice(mgr.indexOf('if (link && !open) return ('), mgr.indexOf('<form className="pm-sheet pm-sheet-form"'));
   const opener = /<a className="dir-tool-btn" href=\{sheetHref\} target="_blank" rel="noopener noreferrer"[^>]*>Open sheet<\/a>/.exec(linked);
   assert(opener && linked.indexOf('Change tab') > opener.index && linked.indexOf('>Unlink</button>', opener.index) > opener.index,
     'Open sheet sits beside Change tab and Unlink and opens in a new tab with rel="noopener noreferrer"');
@@ -416,12 +461,12 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
     && /useState<string \| null>\(partsAsked \? initialEventId \?\? null : null\)/.test(mgr) && /useState\(partsAsked\);/.test(mgr)
     && /useState\(Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
   'a part request lands on that concert with Parts open, and not on the roll');
-  assert(/<ClipboardList size=\{15\} \/> Take Roll<\/button>/.test(mgr) && !/\/> Attendance<\/button>/.test(mgr), 'the roll button says Take Roll');
+  assert(/label="Take Roll" onPick=\{\(\) => setAttendanceOpen\(true\)\}/.test(mgr) && !/label="Attendance"/.test(mgr), 'the roll\'s line in More says Take Roll');
   const at = (ms: number) => new Date(ms).toISOString();
   const now = Date.UTC(2026, 11, 11, 20);
   assert(quietWords(now - 60_000, now, at) === '' && quietWords(now - QUIET_MS, now, at).startsWith(` ${QUIET_LEAD} not checked in since `)
     && quietWords(0, now, at).includes('never checked in'), 'quiet after QUIET_MS, never before');
-  assert(/const quiet = status && !status\.note\.includes\(QUIET_LEAD\) \? quietWords\(status\.at, now, at\) : '';/.test(mgr)
+  assert(/const quiet = status && !status\.note\.includes\(QUIET_LEAD\) \? quietWords\(status\.at, now, sheetTime\) : '';/.test(mgr)
     && /\{status\.note\}\{quiet\}/.test(mgr), 'the sheet link adds the quiet words once, from the last pass\'s time, even when no pass ran since');
   const notes = readFileSync(new URL('../../../functions/src/sheetNotes.ts', import.meta.url), 'utf8');
   assert(/return quietWords\(heardAt, now, ms => WHEN\.format\(ms\)\);/.test(notes) && /export \{ QUIET_MS \};/.test(notes),
