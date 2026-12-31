@@ -140,6 +140,7 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(/<div className="dir-fm pm-menuwrap" tabIndex=\{-1\} ref=\{root\}/.test(menuSrc), 'on an iPhone a tapped choice focuses the menu, not the page behind: without that the menu closed and the tick was lost');
   assert(/onKeyDown=\{onArrows\}/.test(menuSrc) && /if \(e\.key !== 'Escape'\) return;[\s\S]*?setRoom\(null\);\s*button\.current\?\.focus/.test(menuSrc) && /addEventListener\('keydown', onKey, true\)/.test(menuSrc), 'arrows move in the menu, and Escape closes it and gives the focus back');
   assert(/bottom < 284\) b\.scrollIntoView/.test(menuSrc), 'on a short screen the button goes up first, so the last line can be reached');
+  assert(/scroll-margin-top: 8px/.test(readFileSync(new URL('./personnel.css', import.meta.url), 'utf8')), 'and stops just under the header: the page scrolls in a box that starts below it, so nothing is left for the header here');
   assert(/label=\{set && !onParts \? `View \(\$\{set\}\)` : 'View'\}/.test(page), 'the View button says how many things are set');
   assert(/if \(viewOf !== viewKey\) \{ setViewOf\(viewKey\); setView\(SHOW_EVERYONE\); \}/.test(src), 'another concert starts with everyone shown');
   assert(/shownSections\(cards, view, has, q \? nameMatches : undefined\)/.test(src) && /viewLine\(view, countPeople\(shownCards\.flatMap\(x => x\.rows\)\)/.test(src), 'the screen shows what the rules say, and counts people');

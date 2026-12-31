@@ -318,7 +318,7 @@
 .pm-top > .pm-search { flex: 1 1 200px; width: auto; min-width: 0; min-height: 44px; }
 /* A menu's card hangs from its button, and on a phone from this whole line. */
 .pm-tools { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; position: relative; }
-.pm-tools > .dir-tool-btn, .pm-menuwrap > .dir-tool-btn { min-height: 44px; padding: 9px 16px; gap: 6px; font-size: 15px; scroll-margin-top: 104px; }
+.pm-tools > .dir-tool-btn, .pm-menuwrap > .dir-tool-btn { min-height: 44px; padding: 9px 16px; gap: 6px; font-size: 15px; scroll-margin-top: 8px; }
 .pm-tools > .pm-menuwrap { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .dir-app .pm-menuwrap > .dir-tool-btn[aria-expanded="true"] { background: var(--dir-blue); border-color: var(--dir-blue); color: #fff; --aiso-mark: var(--hub2-sun); }
 .pm-menuwrap > .pm-menu { left: auto; right: 0; width: 330px; min-width: 0; max-width: calc(100vw - 32px); overscroll-behavior: contain; }
