@@ -4,6 +4,7 @@ paths:
   - "src/director/member/readerSetup.selfcheck.ts"
   - "src/director/member/readerSettings.ts"
   - "src/director/member/PartReader.tsx"
+  - "src/director/member/penDrag.ts"
 ---
 
 # The reader's setup follows the account (#reader-setup)
@@ -20,7 +21,14 @@ the same for every single view."
   purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
   automatic turn's seconds, one-time hints, the open part, the metronome, tuner, pitch and piano.
 - **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
-  order; `mergePens` needs no change for it.
+  order. When only one device moved a pen since the two agreed, its order stands and what the other added goes at the end;
+  when both did, the account's stands (`mergePens`).
+- **Any pen can go in any place** (#reader-pen-order; Grant, 2026-12-31: "If I want the highlighter to be first, I should be
+  able to"). Hold a pen, then drag it along the row (`penDrag.ts`), or Move left and Move right in its settings, which is
+  the way for a keyboard and a screen reader: keep both. The drag moves transforms only, saves once at the drop through `movePen`,
+  and never changes the pen in hand. A tap, a second tap and a swipe stay what they were; a palm lifts nothing; a cancel
+  puts the pen back. Nothing from the account comes in while a pen is held (`setupBusy`). A pen shown but not saved is
+  saved where it is dropped; on a full bar it cannot be moved. After a change, drag one by touch in the iPad Simulator.
 - localStorage stays what the reader draws from. The later change of one item stands. The pens are merged as a list
   against what the two last agreed on (`base`), so both devices' new pens stay and a removed pen does not come back.
 - **This device's own save, coming back, is not news** (`own`, `agreed`): it moves `base` and nothing else. Without that, a

@@ -35,6 +35,7 @@ import { CropMode } from './CropMode';
 import MusicSpots, { type Landing } from './MusicSpots';
 import { MAX_SPOTS, isJump, swapSpots, type Smart, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
+import { dragPens, scrollerOf } from './penDrag';
 import { SHAPE_LIST, isShapeId, newShape, placedAt, resized, scaled, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import './readerMotion.css';
@@ -378,7 +379,7 @@ const PENS_KEY = 'hub.partReader.pens';
 /** The pens' row scrolls to the pen in hand, once, as it is taken up: a pen just made is never out of sight at the end. Only
  *  the row moves (scrollIntoView could move the page while the bar is still gliding in). */
 const inRow = (b: HTMLElement | null) => {
-  const row = b?.parentElement;
+  const row = b?.parentElement && scrollerOf(b.parentElement);
   if (!b || !row) return;
   const p = b.getBoundingClientRect(), r = row.getBoundingClientRect();
   if (p.right > r.right) row.scrollLeft += p.right - r.right;
@@ -782,6 +783,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [pens, setPens] = useState<SavedPen[]>(keptPens);
   const [recentColors, setRecentColors] = useState<Color[]>(keptColors);
   const keepPens = (next: SavedPen[]) => { setPens(next); keepJson(PENS_KEY, next); };
+  const penRowRef = useRef<HTMLSpanElement>(null);
   /** The pen being made with the pen in hand (changedPen), and whether it has written: then any change is another pen. */
   const making = useRef<{ p: SavedPen; wrote: boolean } | null>(null);
   /** One tool's colour, width or opacity changes, and is kept for next time. */
@@ -1183,7 +1185,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The setup follows the account (#reader-setup, readerSetup.ts), whichever door opened this reader. What another device
   // changed is put on here while no hand is on the page, and never in concert mode.
   const setup = useRef<ReturnType<typeof keepSetup> | null>(null);
-  const setupBusy = useEffectEvent(() => concert || !!gesture.current);
+  const setupBusy = useEffectEvent(() => concert || !!gesture.current || !!penRowRef.current?.hasAttribute('data-moving'));
   const setupCame = useEffectEvent(() => {
     setStyles(keptStyles()); setPens(keptPens()); setRecentColors(keptColors()); setEraseMode(keptErase()); setShape(keptShape());
     setStampSizes(keptJson(STAMP_SIZE_KEY, {})); setFavs(keptJson(STAMP_FAV_KEY, [])); setRecent(keptJson(STAMP_RECENT_KEY, [])); setRs(readSettings());
@@ -3598,6 +3600,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (next) restyle(next.t, { c: next.c, w: next.w, a: next.a });
     closeSheet();
   };
+  /** A pen takes another place on the bar (#reader-pen-order), dropped there or by Move left and Move right; the pen in hand stays in
+   *  hand. One shown but not saved yet is saved where it is put. The buttons are by place, so the focus goes with the pen. */
+  const movePen = (from: number, to: number) => {
+    const p = penRow[from], next = pens.filter((_, i) => i !== from), row = penRowRef.current;
+    next.splice(to, 0, p);
+    flushSync(() => { keepPens(next); setSaid(`${penWords(p)}: place ${to + 1} of ${next.length}`); });
+    const was = row?.children[from], now = row?.children[to] as HTMLButtonElement | undefined;
+    if (now && toolsBtn.current === was) toolsBtn.current = now;
+    if (document.activeElement === was) now?.focus({ preventScroll: true });
+  };
+  /** Move left and Move right. At an end the button that was pressed goes out, and the focus goes to the other. */
+  const nudgePen = (e: React.MouseEvent<HTMLButtonElement>, by: 1 | -1) => {
+    const b = e.currentTarget;
+    movePen(penAt, penAt + by);
+    if (b.disabled) (by < 0 ? b.nextElementSibling as HTMLElement | null : b.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
+  };
   /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
   /** When the last custom colour was kept: Safari fires the picker's change on every colour chosen, so notes this close
    *  together are one choice, and the newest replaces the one before. */
@@ -3710,6 +3728,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       barStill();
     };
   }, [barOn, barStill, barFollow]);
+  /** The pens' order by hand (#reader-pen-order, penDrag.ts), while they are on the bar. */
+  const penLast = useEffectEvent((from: number) => (from < 0 || from >= Math.min(penRow.length, PENS_MAX) ? -1 : from < pens.length ? pens.length - 1 : pens.length));
+  const penPalm = useEffectEvent((e: PointerEvent) => { if (e.pointerType === 'pen') lastPen.current = e.timeStamp; return e.pointerType === 'touch' && e.timeStamp - lastPen.current < PALM_MS; });
+  const penDrop = useEffectEvent((from: number, to: number) => movePen(from, to));
+  useEffect(() => {
+    const row = penRowRef.current;
+    return row ? dragPens(row, { last: i => penLast(i), ignore: e => penPalm(e), lifted: () => { setSheet(null); setTray(false); }, drop: (from, to) => penDrop(from, to) }) : undefined;
+  }, [barOn, pen]);
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: `${SIDE_ZONE * 100}%`, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
@@ -4430,6 +4456,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </>}
               {/* The saved pen in hand (#reader-pens) is taken off the bar here; its marks stay. */}
               {styled && (tool === 'pen' || tool === 'hi') && penAt >= 0 && <div className="dir-part-reader-opts">
+                {pens.length > 1 && <>
+                  <Opt Icon={ArrowLeft} word="Move left" tip={`Move left: put the ${penWords(penNow)}, one place earlier on the bar. Or hold it on the bar and drag it`} off={penAt === 0} onClick={e => nudgePen(e, -1)} />
+                  <Opt Icon={ArrowRight} word="Move right" tip={`Move right: put the ${penWords(penNow)}, one place later on the bar. Or hold it on the bar and drag it`} off={penAt === pens.length - 1} onClick={e => nudgePen(e, 1)} />
+                </>}
                 <Opt Icon={Trash2} word="Remove pen" tip={`Remove pen: take the ${penWords(penNow)}, off the bar`} onClick={removePen} />
               </div>}
             </div>
@@ -4503,12 +4533,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <span className="dir-part-reader-strip">
             {/* The pens (#reader-pens): one tap takes one up, a second opens its colour, size and opacity. Plus keeps the pen in hand,
                 or, kept already, opens the colours to make another. */}
-            {penRow.length > 0 && <span className="dir-part-reader-pens" role="group" aria-label="Pens">
+            {penRow.length > 0 && <span ref={penRowRef} className="dir-part-reader-pens" role="group" aria-label="Pens">
               {penRow.map((p, i) => {
                 const on = tool === p.t && samePen(p, penNow);
                 return (
                   <button key={i} ref={on ? inRow : undefined} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
-                    aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}`}
+                    aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}. Hold it and drag to move it along the bar`}
                     onClick={e => {
                       if (on) { openSheet('style', e.currentTarget); return; }
                       setSheet(null); setTray(false);
