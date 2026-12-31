@@ -80,6 +80,14 @@ const draws = async (w, h, by) => {
   await g.shot(`${w}x${h}-${by}`);
   const n = (await g.marks()).length;
   await g.tap('Undo'); check((await g.marks()).length === n - 1, `${name}: one Undo takes one shape`);
+  if (by === 'pen') {
+    // A palm: a hand lying on the page while the Pencil draws, and one that moves after it, leave nothing of their own.
+    const was = (await g.marks()).length;
+    await g.finger(g.on(0.5, 0.7), g.on(0.5, 0.72), () => g.pen(g.on(0.2, 0.3), g.on(0.5, 0.4)));
+    check((await g.marks()).length === was + 1, `${name}: with a hand on the page the Pencil's shape is the only mark (${(await g.marks()).length - was})`);
+    await g.finger(g.on(0.5, 0.5), g.on(0.52, 0.6));
+    check((await g.marks()).length === was + 1, `${name}: a hand that moves after the Pencil draws no shape`);
+  }
   await g.done();
 };
 
