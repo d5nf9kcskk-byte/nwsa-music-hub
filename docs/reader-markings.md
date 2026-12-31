@@ -799,12 +799,18 @@ does about it. Colours are #reader-colors (the same file).
 
 - **The top bar, reading.** Always in this order: the way out on the left
   (Close; in a book or a setlist its name with a back arrow; a phone shows
-  the X or arrow alone); the piece and part on the page in the middle (in a
-  book with pieces a button, "Piece 2 of 5" under it, that lists the pieces
-  to jump to); Mark, Bookmarks, Score, Save, Print (Share on a phone) and More on the right
+  the X or arrow alone); the piece and part on the page in the middle (a grey
+  button when there is somewhere else to go, #reader-title: it lists the
+  person's own parts of this piece, then the program, and a tap opens one. A part
+  that has to be fetched says "Opening ..." there, never comes in over a take or
+  marking begun meanwhile, and says in the reader why it did not come);
+  Mark, Bookmarks, Score, Save, Print (Share on a phone) and More on the right
   (Save and Print came out of More on 2026-12-19, #reader-file-top). Undo and Send appear
   there when they have something to do (Undo once there is a mark to undo:
-  a Pencil writes in concert mode too). Concert mode shows the title and the lock
+  a Pencil writes in concert mode too). Bookmarks, Save, Print and More are plain
+  line icons with no box; the one whose panel is open is filled. A panel grows out
+  of its own button in a fifth of a second and points at it (#reader-cards), here
+  and on the marking bar; with reduced motion it is just there. Concert mode shows the title and the lock
   and nothing else, as before.
 - **The marking bar** (#reader-two-rows, 30 Dec 2026). While marking there is no
   top bar. One floating bar, the whole width, holds everything, in Newzik's two

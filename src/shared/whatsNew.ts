@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The title opens the parts and the program (#reader-title). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-title',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Tap the title to go to another piece',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'In your music, tap the title at the top. It lists the pieces on the program, and your other parts of this piece if you have more than one. Tap one to open it.',
+    ],
+  }] : []),
   // The page number and the tools float over the page (#reader-pills). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-pills',
