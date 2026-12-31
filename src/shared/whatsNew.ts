@@ -46,6 +46,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Open Calendar and tap "Sync to my calendar". Rehearsals and concerts appear in the calendar app you already use, on iPhone, Android or a computer, and changes follow by themselves. You do it once.',
+      'Each rehearsal carries what its card says: call time, the music in rehearsal order, dress, place and notes.',
       'It replaces "Add to my calendar", which copied one event and never heard about a change.',
     ],
   }] : []),

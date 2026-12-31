@@ -10,8 +10,12 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Firestore } from 'firebase-admin/firestore';
-import { callsOf, linkFor, linkId, parsePath, programOf, readSeason, serveMemberFeed } from './memberFeed.ts';
+// The feed runs in a personnel bundle, whose entries carry the whole card
+// (#personnel-ics), so the module is loaded with the define on.
+import type * as Feed from './memberFeed.ts';
 import type { CalendarEvent } from '../../src/director/types.ts';
+(globalThis as { __ORG_PERSONNEL__?: boolean }).__ORG_PERSONNEL__ = true;
+const { callsOf, linkFor, linkId, parsePath, programOf, readSeason, serveMemberFeed } = await import('./memberFeed.ts') as typeof Feed;
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -29,7 +33,7 @@ const store: Record<string, Doc> = {
   'personnel/p4': { status: 'Inactive' },
   'ensembles/orch': { name: 'Orchestra' }, 'ensembles/winds': { name: 'Wind Quintet' },
   'events/r0': { type: 'Rehearsal', title: 'Last week', date: '2027-02-20', startTime: '19:00', ensembleIds: ['orch'] },
-  'events/r1': { type: 'Rehearsal', title: 'First rehearsal', date: '2027-03-10', startTime: '19:00', endTime: '21:30', ensembleIds: ['orch'] },
+  'events/r1': { type: 'Rehearsal', title: 'First rehearsal', date: '2027-03-10', startTime: '19:00', endTime: '21:30', ensembleIds: ['orch'], callTime: '18:30', dress: 'Street clothes', notes: 'Park in Lot B', links: [{ label: 'The concert', url: '/event/c1' }] },
   'events/q1': { type: 'Concert', title: 'Quintet concert', date: '2027-03-12', startTime: '19:00', ensembleIds: ['winds'], pieceIds: ['quintet'] },
   'events/r2': { type: 'Rehearsal', title: 'Dress', date: '2027-03-13', startTime: '10:00', ensembleIds: ['orch'], pieceIds: ['dvorak', 'brahms'], status: 'Cancelled' },
   'events/c1': { type: 'Concert', title: 'Spring concert', date: '2027-03-14', startTime: '19:30', ensembleIds: ['orch'], pieceIds: ['brahms', 'dvorak'], pieceMovements: { dvorak: [1] } },
@@ -82,17 +86,22 @@ const none = await ask(`/${fresh}/calls.ics`);
 check(none?.startsWith('BEGIN:VCALENDAR') && none.endsWith('END:VCALENDAR') && titles(none) === '', 'a player with no calls yet gets an empty calendar, not a refusal');
 const office = await linkFor(db, 'office@example.com', false);
 check(titles(await ask(`/${office}/calls.ics`)) === everything && titles(await ask(`/${office}/all.ics`)) === everything, 'staff get every service on either link');
-check(mine?.includes('REFRESH-INTERVAL;VALUE=DURATION:PT1H'), 'the calendar asks to be looked at every hour');
+check(mine?.split('REFRESH-INTERVAL;VALUE=DURATION:PT1H').length === 2, 'the calendar asks, once, to be looked at every hour');
 
 // ── The music, in order ──
 {
   const season = await readSeason(db, TODAY);
   const program = (which: 'calls' | 'all', events: CalendarEvent[], id: string) =>
-    programOf(season, events, which, events.find(e => e.id === id)!).map(p => [p.title, ...p.movements].join('/')).join(' | ');
+    programOf(season, events, which, events.find(e => e.id === id)!).pieces.map(p => [p.title, ...(p.movements ?? [])].join('/')).join(' | ');
   const calls = callsOf('p1', Object.values(store).filter(d => d.personnelId === 'p1'), season.events, TODAY);
   check(program('calls', calls, 'r2') === 'Symphony No. 8/I. Allegro/II. Adagio | Tragic Overture', 'a rehearsal with its own program keeps its own order');
   check(program('calls', calls, 'r1') === 'Tragic Overture | Symphony No. 8/II. Adagio', 'one without takes the concert\'s, with the movements that concert plays, and no tacet card');
   check(program('all', season.events, 'r1') === 'Tragic Overture | Symphony No. 8/II. Adagio', 'on the whole calendar a rehearsal takes its own orchestra\'s concert, not another group\'s sooner one');
+  // What a calendar app is sent, unfolded (#personnel-ics writes the words).
+  const said = (title: string) => (mine ?? '').replace(/\r\n /g, '').split('BEGIN:VEVENT').find(v => v.includes(`SUMMARY:${title}\r\n`)) ?? '';
+  check(said('First rehearsal').includes('To rehearse\\, from the Spring concert program:\\n1. Tragic Overture\\, Brahms\\n2. Symphony No. 8\\, Dvořák\\n   • II. Adagio'), 'a borrowed program says which concert it is from');
+  check(said('[CANCELLED] Dress').includes('Rehearsal order:\\n1. Symphony No. 8'), 'a rehearsal\'s own program is its rehearsal order');
+  check(said('First rehearsal').includes('Lot B') && said('First rehearsal').includes('Call time: 6:30 PM') && said('First rehearsal').includes('Dress: Street clothes') && said('First rehearsal').includes('https://') , 'the notes, the call time, the dress and a link that opens are in the entry');
 }
 
 // ── Refused, all alike ──

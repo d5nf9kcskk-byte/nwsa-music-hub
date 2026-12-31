@@ -20,7 +20,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { icsCalendar, icsEvent } from '../../src/shared/ics.ts';
+import { icsCalendar, icsEvent, type IcsLookups, type IcsProgramPiece } from '../../src/shared/ics.ts';
 import { callsUntil } from '../../src/shared/memberView.ts';
 import { concertPieces, rehearsalPieces } from '../../src/director/personnel/concertRoster.ts';
 import { playersCalled } from '../../src/director/personnel/personnelOrder.ts';
@@ -95,40 +95,40 @@ export function callsOf(personnelId: string, contracts: { status?: unknown }[], 
   ];
 }
 
-export interface ProgramPiece { title: string; composer?: string; movements: string[] }
-
 /** The music of one service, in order: its own program, else, for a
  *  rehearsal, the concert it leads up to (rehearsalPieces, the player page's
  *  own answer), with the movements that concert plays. On the whole calendar
- *  that is the next concert of the rehearsal's own group. */
-export function programOf(season: Season, list: CalendarEvent[], which: 'calls' | 'all', e: CalendarEvent): ProgramPiece[] {
+ *  that is the next concert of the rehearsal's own group. `from` names the
+ *  concert when the list is borrowed, so it is never called the rehearsal order. */
+export function programOf(season: Season, list: CalendarEvent[], which: 'calls' | 'all', e: CalendarEvent): { pieces: IcsProgramPiece[]; from?: string } {
   const shares = (c: CalendarEvent) => (c.ensembleIds ?? []).some(id => (e.ensembleIds ?? []).includes(id));
   const found = e.type === 'Rehearsal'
     ? rehearsalPieces(e, which === 'all' ? list.filter(shares) : list, season.pieces)
     : { list: concertPieces(season.pieces, e).filter(p => !p.tacet), from: undefined };
-  return (found?.list ?? []).map(p => ({
-    title: p.title, composer: p.composer,
-    movements: eventPieceMovements(found?.from ?? e, p).map(m => m.title).filter(Boolean),
-  }));
+  return {
+    from: found?.from && (found.from.title || 'concert'),
+    pieces: (found?.list ?? []).map(p => ({
+      title: p.title, composer: p.composer,
+      movements: eventPieceMovements(found?.from ?? e, p).map(m => m.title).filter(Boolean),
+    })),
+  };
 }
 
 /** The calendar itself, from the events it lists. */
 export function memberIcs(season: Season, list: CalendarEvent[], which: 'calls' | 'all'): string {
-  const byId = new Map(list.map(e => [e.id, e]));
-  const lookups = {
-    ensembleName: (id: string) => season.ensembles.get(id) || undefined,
-    program: (event: { id: string }) => {
-      const e = byId.get(event.id);
-      return e ? programOf(season, list, which, e) : [];
-    },
+  const music = new Map(list.map(e => [e.id, programOf(season, list, which, e)]));
+  const lookups: IcsLookups = {
+    ensembleName: id => season.ensembles.get(id) || undefined,
+    program: e => music.get(e.id)?.pieces ?? [],
+    programFrom: e => music.get(e.id)?.from,
+    siteUrl: ORG.publicUrl,
   };
   return icsCalendar(
     `${ORG.ics.namePrefix} ${which === 'calls' ? 'my calls' : 'calendar'}`,
     `${which === 'calls' ? 'The calls you are on.' : 'Every rehearsal and concert.'} Kept up to date by ${ORG.appName}. This link is yours alone.`,
     list.map(e => icsEvent(e, lookups, BRANDING)),
     BRANDING,
-    // How often to look again, for the calendar apps that ask the file.
-  ).replace('METHOD:PUBLISH', 'METHOD:PUBLISH\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\nX-PUBLISHED-TTL:PT1H');
+  );
 }
 
 /** The season is the same for everyone, so one read serves every calendar app
