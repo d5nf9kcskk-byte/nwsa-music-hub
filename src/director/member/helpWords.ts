@@ -14,11 +14,11 @@
  * Zero imports, so the self-check loads it under plain Node.
  */
 
-/** One stop on "Show me around". `target`: a selector for what it points at (a section's heading, or the Aa button). */
+/** Bare, so a build without YouTube in the reader has no word of it; typeof, for the checks plain Node runs. */
 declare const __ORG_YOUTUBE__: boolean;
 const YOUTUBE = typeof __ORG_YOUTUBE__ !== 'undefined' && __ORG_YOUTUBE__ ? 'Tap Find on YouTube there to look for a video of the piece and play it beside your music. ' : '';
 
-/** Bare, so a build without YouTube in the reader has no word of it; typeof, for the checks plain Node runs. */
+/** One stop on "Show me around". `target`: a selector for what it points at (a section's heading, or the Aa button). */
 export interface TourStep { title: string; text: string; target: string }
 
 export const TOUR_STEPS: readonly TourStep[] = [
