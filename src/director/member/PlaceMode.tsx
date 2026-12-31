@@ -14,7 +14,7 @@ import './placeMode.css';
 
 type Side = 'from' | 'to';
 type Pair = Partial<Record<Side, Place>>;
-type Size = { width: number; height: number };
+export type Size = { width: number; height: number };
 /** Draws the player's marks on one page of the part, in its points: `wo`, what lies under the ink. */
 export type InkOf = (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => void;
 
@@ -23,7 +23,7 @@ const WORD = { from: 'From', to: 'To' } as const;
 const PICTURE_PX = 1000;
 
 /** One page, as large as its room allows. `children` lie on it once it is drawn, placed by its size in points. */
-function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
+export function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
   doc: PDFDocumentProxy; n: number; p: number; ink?: InkOf; word: string;
   onDown: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onMove: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onUp: (e: ReactPointerEvent<HTMLElement>) => void;
   children: (size: Size) => ReactNode;
@@ -75,7 +75,7 @@ function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
 }
 
 /** The page a picture shows. The bubble follows the finger; the picture changes as it lifts. */
-function PageSlider({ word, p, count, say, onGo }: { word: string; p: number; count: number; say: (p: number) => number; onGo: (p: number) => void }) {
+export function PageSlider({ word, p, count, say, onGo }: { word: string; p: number; count: number; say: (p: number) => number; onGo: (p: number) => void }) {
   const [at, setAt] = useState<number | null>(null);
   const go = (n: number) => { setAt(null); if (n !== p) onGo(n); };
   const now = at ?? p;
@@ -122,8 +122,9 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   const say = (p: number) => p + plus;
 
   const pair = list[cur], whole = (v?: Pair) => !!v?.from && !!v.to;
-  /** A finished jump moves by a drag alone: a tap beside it begins another, so a stray touch never moves one. */
-  const next = whole(pair) ? list.length : cur;
+  /** A finished jump moves by a drag alone: a tap beside it begins another, so a stray touch never moves one.
+   *  One half made is finished first. */
+  const half = list.findIndex(v => !whole(v)), next = !whole(pair) ? cur : half < 0 ? list.length : half;
   const put = (side: Side, i: number, v: Place) => { setNote(''); setList(l => { const now = [...l]; now[i] = { ...now[i], [side]: v }; return now; }); };
   const choose = (i: number, but?: Side) => { setNote(''); setCur(i); setAt(a => ({ from: but === 'from' ? a.from : list[i]?.from?.p ?? a.from, to: but === 'to' ? a.to : list[i]?.to?.p ?? a.to })); };
   const remove = (i: number) => {
@@ -134,10 +135,10 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   };
   const full = list.length >= room;
   const done = () => {
-    const kept = list.map((v, i) => ({ v, i })).filter(({ v }) => v.from || v.to), half = kept.find(({ v }) => !whole(v));
-    if (!half) { onDone(kept.map(({ v }) => ({ k: 'jump', ...v.from!, to: v.to! }))); return; }
-    choose(half.i);
-    setNote(`Jump ${half.i + 1} has no ${half.v.from ? 'To' : 'From'} spot. Tap the ${half.v.from ? 'To' : 'From'} page, or the red x.`);
+    const kept = list.map((v, i) => ({ v, i })).filter(({ v }) => v.from || v.to), open = kept.find(({ v }) => !whole(v));
+    if (!open) { onDone(kept.map(({ v }) => ({ k: 'jump', ...v.from!, to: v.to! }))); return; }
+    choose(open.i);
+    setNote(`Jump ${open.i + 1} has no ${open.v.from ? 'To' : 'From'} spot. Tap the ${open.v.from ? 'To' : 'From'} page, or the red x.`);
   };
 
   /** The page's points under a finger. */
@@ -149,7 +150,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
     const t = e.target as Element;
     if (drag.current || e.button || t.closest('.place-x')) return;
     const [x, y] = point(e, size), hit = t.closest<HTMLElement>('.place-spot')?.dataset.i, i = hit ? Number(hit) : next, was = list[i]?.[side];
-    if (!hit && !list[i] && full) { setNote(`This part holds no more than ${room} jumps. Take one off first.`); return; }
+    if (!hit && !list[next] && full) { setNote(`This part holds no more than ${room} jumps. Take one off first.`); return; }
     if (hit && was) { if (i !== cur) choose(i, side); } else { put(side, i, onPage(at[side], x, y, size)); setCur(i); }
     drag.current = { id: e.pointerId, side, i, dx: hit && was ? was.x - x : 0, dy: hit && was ? was.y - y : 0 };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ }

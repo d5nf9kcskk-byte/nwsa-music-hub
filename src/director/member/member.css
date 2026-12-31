@@ -1121,6 +1121,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-tools .dir-part-reader-swatch { display: grid; place-items: center; width: 24px; height: 24px; }
 .dir-part-reader-tools .dir-part-reader-dot { width: 27px; height: 27px; overflow: hidden; }
 .dir-part-reader-dot > svg { display: block; width: 100%; height: 100%; }
+/* A pen held to be moved along the row (#reader-pen-order): over the others, on the bar's own ground. */
+.dir-part-reader-tools .dir-part-reader-pens > button[data-held] { position: relative; z-index: 1; background: var(--rd-paper); color: var(--rd-ink); box-shadow: inset 0 0 0 2px var(--rd-accent); cursor: grabbing; }
 /* A pen not saved yet: a broken edge until plus keeps it. */
 .dir-part-reader-tools button[data-new]:not([aria-pressed="true"]) { box-shadow: none; outline: 2px dashed var(--rd-muted); outline-offset: -4px; }
 .dir-part-reader-tools .dir-part-reader-plus { color: var(--rd-accent); }

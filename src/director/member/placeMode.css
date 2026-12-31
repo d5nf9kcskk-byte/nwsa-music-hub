@@ -42,6 +42,36 @@
 /* Near the top it goes under the spot, or on a phone it lies on the other page's slider. */
 .place-x[data-low] { bottom: auto; top: calc(50% + 14px); align-items: start; }
 .place-x > svg { padding: 4px; box-sizing: content-box; border-radius: 50%; background: #c81e1e; color: #fff; }
+
+/* The Smart buttons screen (SmartMode.tsx): the same page and slider, one of each, and a card for the button in hand. */
+.place-top > h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; text-align: center; }
+.place-at[data-k="metro"] > .place-spot { background: rgba(124, 58, 237, 0.3); color: #4c1d95; }
+.place-at[data-k="tempo"] > .place-spot { background: rgba(192, 38, 211, 0.26); color: #701a75; }
+.smart-label { position: absolute; top: 100%; left: 50%; translate: -50% 1px; padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.9); font-size: 13px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.place-at[data-k="metro"] > .smart-label { color: #4c1d95; }
+.place-at[data-k="tempo"] > .smart-label { color: #701a75; }
+/* Over the half of the page its button is not in. */
+.smart-card { position: absolute; z-index: 3; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 64px); translate: -50% 0; box-sizing: border-box; width: min(380px, 100vw - 20px); max-height: 50dvh; overflow-y: auto; padding: 6px 16px 14px; border-radius: 18px; background: #fff; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.3); cursor: auto; font-size: 16px; touch-action: pan-y; transition: opacity 250ms, scale 250ms cubic-bezier(.2, .7, .2, 1); }
+@starting-style { .smart-card { opacity: 0; scale: 0.6; } }
+.smart-card[data-top] { bottom: auto; top: calc(env(safe-area-inset-top) + 92px); }
+.smart-card > header { display: flex; align-items: center; justify-content: space-between; }
+.smart-card:focus { outline: none; }
+.smart-card h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.smart-card > header > button { min-width: 48px; height: 44px; padding: 0; border: 0; background: none; font-weight: 600; }
+.place-mode .smart-card > header > button:first-child { color: #c81e1e; text-align: left; }
+.place-mode .smart-card > header > button:last-child { color: var(--blue); text-align: right; }
+.smart-card fieldset { margin: 0; padding: 0; border: 0; }
+.smart-card legend { padding: 0; font-weight: 600; }
+.smart-card fieldset > label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid #d5d5da; }
+.smart-card input[type="radio"] { width: 20px; height: 20px; margin: 0; accent-color: var(--blue); }
+.smart-name { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-weight: 600; }
+.smart-card input[type="text"] { box-sizing: border-box; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid #77777d; border-radius: 10px; background: #fff; color: #1d1d1f; font: inherit; font-weight: 400; -webkit-user-select: text; user-select: text; }
+.smart-card input[aria-invalid] { border-color: #c81e1e; }
+.smart-name > input { flex: 1; }
+.smart-tempo { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px 10px; }
+.smart-tempo > button { height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: #ececef; }
+.smart-tempo > input[type="text"] { text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+.smart-tempo > input[type="range"] { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--blue); touch-action: none; }
 /* For the keyboard: out of sight until it has the focus. */
 .place-middle { position: absolute; inset: auto 8px 8px; min-height: 44px; border: 0; border-radius: 12px; background: var(--blue); opacity: 0; pointer-events: none; }
 .place-mode .place-middle { color: #fff; }
@@ -59,5 +89,18 @@
 @media (max-width: 560px) and (orientation: portrait) { .place-pages { flex-direction: column; gap: 4px; } .place-said { height: 40px; } }
 /* A phone on its side: all it has is width. */
 @media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
+/* Upright and not tall (a phone, half of a split iPad): the card keeps to the edge and scrolls, so a button half way down the page is still in sight. */
+@media (max-height: 900px) and (orientation: portrait), (max-width: 560px) and (orientation: portrait) {
+  .smart-card { bottom: calc(env(safe-area-inset-bottom) + 6px); max-height: 38dvh; padding-top: 0; }
+  .smart-card[data-top] { top: calc(env(safe-area-inset-top) + 60px); }
+  .smart-card > header { position: sticky; top: 0; z-index: 1; background: #fff; }
+}
+/* Wider than tall: the music keeps to the left from the start, and the card has the right. */
+@media (orientation: landscape) {
+  .place-mode:has(> .smart-said) { --card: min(380px, 50vw - 24px); }
+  .place-mode:has(> .smart-said) .place-pages { padding-right: calc(env(safe-area-inset-right) + var(--card) + 24px); }
+  .smart-card, .smart-card[data-top] { left: auto; right: calc(env(safe-area-inset-right) + 10px); translate: none; top: calc(env(safe-area-inset-top) + 92px); bottom: auto; width: var(--card); max-height: calc(100dvh - 100px); }
+}
+@media (orientation: landscape) and (max-height: 500px) { .place-mode:has(> .smart-said) .place-top > h2 { text-align: left; } .smart-card, .smart-card[data-top] { top: 60px; bottom: 8px; max-height: none; } }
 @media (prefers-reduced-motion: reduce) { .place-mode, .place-mode *, .place-mode *::before { animation: none !important; transition: none !important; } }
 @media print { .place-mode { display: none; } }

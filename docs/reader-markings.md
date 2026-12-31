@@ -12,8 +12,23 @@ own crop and rotation applied, origin at the top-left). Never screen pixels.
 Zoom, the sideways fit and the device's size never move a mark. This is the
 rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 
-Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
-six characters each, in one string per stroke.
+A pen or highlighter line drawn by hand is cleaned once, as it is kept (Clean
+lines, below). Everything else is thinned (Ramer-Douglas-Peucker). Points are
+stored to a tenth of a point, six characters each, in one string per stroke.
+
+**Clean lines** (#reader-smooth, 31 Dec 2026; Grant: "They should be smoothed
+out... it needs to correct for some of the handwriting, very, very slightly").
+An iPad gives the pen's place in steps of half a CSS pixel, about 0.37 pt on a
+whole page, so a slow curve arrived as stairs; thinning then left points far
+apart, which drew as flats. `smooth()` in `markings.ts` moves each point to a
+parabola through its neighbours: up to 20 pt each way on a gentle curve, less
+in a small letter, never across a sharp corner. No point moves more than
+`SMOOTH_MOST` (0.4 pt; a highlighter's 0.8), and the ends and corners do not
+move. `spaced()` then picks the points to store along the drawn line, at most
+5 pt apart. The line in hand goes through the same `smooth()`, so nothing jumps
+as the pen lifts. Not smoothed: a line held into a clean shape, Shapes,
+white-out, and what the precise eraser leaves of a line. Marks kept before this
+are not touched: `drawStroke` is as it was, so they are exactly where they were.
 
 **Colour, size and opacity** (#reader-palette, #reader-opacity, 19 Dec 2026;
 Grant: "all the main colors available on any marking either normal or
@@ -77,13 +92,15 @@ Nothing to save or cancel: every stroke is saved as it is made.
   redo, three colour dots, and page arrows the Pencil can tap. It stays
   until Done; it does not fade or put itself away, and it moves only when
   the player moves it (Moving the tools, below).
-- **Strokes** are a fixed width, lightly smoothed. Nothing reads pressure,
+- **Strokes** are a fixed width, cleaned very slightly (Clean lines, above). Nothing reads pressure,
   which can be zero in a Home Screen web app.
 - The eraser end, or eraser button, of an Android or Windows pen rubs out,
   whatever tool is picked.
 - Each ink layer holds at most about a screenful of pixels however far the
-  page is zoomed, so zoomed-in ink is a little softer and the reader holds
-  one page image plus two screen-sized ink layers.
+  page is zoomed. When a zoomed page is still, the ink lies over the part on
+  screen alone, as sharp as the screen (#reader-ink-sharp). While the page
+  moves it covers all of the page, a little softer, so no mark is missing from
+  what comes into sight.
 
 ## Stamps (added 2026-12-13, Grant's request; the tray of 155 on 2026-12-18)
 
@@ -282,6 +299,9 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
   written only once a pen is added or removed.
+- **Their order** (#reader-pen-order, 31 Dec 2026): hold a pen and drag it
+  along the row, or Move left and Move right in its settings. The
+  highlighter can be first. The order follows the account with the pens.
 - **Recent colours**: the last 6 custom colours picked, after Custom
   (`hub.partReader.recentColors`). Safari tells the page of every
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
@@ -517,6 +537,67 @@ Firestore on the device from the second visit after a sign-in (CLAUDE.md,
 "Firestore local cache"), so marks made with no signal upload when it comes
 back. In the first session after a sign-in the queue is memory only: marks made
 offline there are lost if the app is closed before the signal returns.
+
+## Marks made fast (#reader-fast-pen, 31 Dec 2026)
+
+Grant, on his iPad: some quick marks were missed, and "I should be able to
+mark as quickly as possible, and it should be able to catch everything."
+
+**Kept marks left the screen.** Every write was kept. But the listener tells
+the reader of a write only once the device's own store has answered it, and
+each answer is the whole page, so the reader wiped the page and drew it
+without the marks made since. The faster the marks came, the longer the queue.
+`watchMarks` now lays the writes not yet settled over what the listener says, in
+order, each until the Hub has kept or refused it. (Not until the listener shows
+the value: an older answer can look like it, and ink just rubbed out came back
+for a moment.) A refused mark comes off the page. Nothing stored changed. One
+limit: with no signal and the same part open in two tabs, a mark changed in both
+shows this tab's change until the signal is back.
+
+**Lines that were lost or changed**, each found by scripted pen events:
+
+- A Pencil landing before the last lift was heard threw the held line away. It
+  is kept now, with its own Undo. A finger's is still dropped.
+- A dot (a tap) could be kept and never drawn in Safari: the page heard the pen
+  at one spot more than once, which made a line of no length. It is a dot now,
+  and dots kept before show too.
+- Of a flick the page may hear only where it began and ended: it was kept as a
+  dot. Where the pen lifts is now part of the line.
+- A palm on the marking bar's grip stopped the Pencil. The palm gives way.
+- With marking opened by its button, a pen or highlighter line that began on a
+  page arrow was lost. It is a line now; a tap still turns the page, right
+  after a mark too (it left a dot when the Pencil had opened marking). With the
+  tools shut, or another tool in hand, an arrow is only a button, as before.
+- After a moment in which the page was busy, "hold still to straighten" could
+  run before the moves that were waiting, and bend a line that never stopped.
+  It now waits `LATE_MS` (50 ms) more for them, and again if the page was busy
+  through that wait too. (A line whose lift never comes at
+  all still looks held, and may be kept straight.)
+
+Counted with 400 marks on the page and a real Firestore cache, off the network.
+Safari 27.2 is the iPad mini Simulator; the Mac was busy (load 280 to 1,000), so
+these are counts, not speeds.
+
+| what was sent | before | now |
+|---|---|---|
+| Safari: 60 short lines, no gap: off the screen 1.5 s later | 39 | 0 |
+| Safari: the same, 4.5 s later | 19 | 0 |
+| Safari: 240 lines, 0 to 30 ms apart: gone from the screen at some time | 208 | 0 |
+| 40 lines, each begun before the last lift is heard: kept (Safari and Chrome) | 1 | 40 |
+| 40 flicks: kept as lines | 0 | 40 |
+| 10 lines while a palm holds the grip: kept | 0 | 10 |
+| 2 lines begun on a page arrow: kept | 0 | 2 |
+| 5 waves, the page busy for 700 ms in each: bent | 5 | 0 |
+
+Not the cause, and left alone: drawing the line in hand. A line of 4,000 points
+is drawn whole each frame and still ran at 60 frames a second in Safari.
+
+**Scribble.** An iPad with Scribble on holds back a Pencil's touches to see
+whether they are handwriting, and developers have reported quick strokes that
+never reach the page (https://developer.apple.com/forums/thread/662874). The
+known cure is for the page to take the touch for itself, so the reader does
+(`touchstart` and `touchmove`, a stylus on the page only, never on a button).
+Neither the Simulator nor Chrome has a Pencil: this one is not proven.
 
 ## Size
 

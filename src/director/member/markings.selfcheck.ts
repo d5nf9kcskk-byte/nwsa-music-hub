@@ -10,7 +10,7 @@ import {
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
-  IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
+  smooth, SMOOTH_MOST, IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { newShape } from './shapes.ts';
 import { STAMPS } from './stamps.ts';
@@ -37,6 +37,80 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const s = makeStroke('pen', 'k', scribble, 1);
   check(isStroke(s) && s.pts.length / 6 <= MAX_STROKE_POINTS, 'one stroke never stores more than its cap of points');
   check(makeStroke('hi', 'r', [1, 1, 9, 9], 5).w > makeStroke('pen', 'r', [1, 1, 9, 9], 5).w, 'the highlighter is wider than the pen');
+}
+
+// ── Lines cleaned as they are kept (#reader-smooth) ──
+{
+  // What an iPad gives for a slow curve: half a CSS pixel at a time, about 0.37pt on a whole page.
+  const STEP = 0.37, grid = (v: number) => Math.round(v / STEP) * STEP;
+  const hand = (n: number, at: (u: number) => [number, number]) => Array.from({ length: n }, (_, i) => at(i / (n - 1)).map(grid)).flat();
+  const slur = hand(120, u => [100 + 90 * u, 200 - 14 * Math.sin(Math.PI * u)]);
+  const three = hand(40, u => (u < 0.5 ? [100 + 3 * Math.sin(u * 2 * Math.PI), 100 + 6 * u * 2] : [100 + 3.4 * Math.sin((u * 2 - 1) * Math.PI), 106 + 6 * (u * 2 - 1)]));
+  const el = [...hand(30, u => [50, 50 + 20 * u]), ...hand(30, u => [50 + 14 * u, 70])];
+  // The largest distance from any point of `a` to the line through `b`.
+  const farthest = (a: readonly number[], b: readonly number[]) => {
+    let m = 0;
+    for (let i = 0; i < a.length; i += 2) {
+      let d = Infinity;
+      for (let j = 0; j + 3 < b.length; j += 2) {
+        const x = b[j + 2] - b[j], y = b[j + 3] - b[j + 1], t = Math.max(0, Math.min(1, ((a[i] - b[j]) * x + (a[i + 1] - b[j + 1]) * y) / (x * x + y * y || 1)));
+        d = Math.min(d, Math.hypot(a[i] - b[j] - x * t, a[i + 1] - b[j + 1] - y * t));
+      }
+      m = Math.max(m, d);
+    }
+    return m;
+  };
+  // How much a line's direction jumps about, in radians a step, taken every 2pt along it.
+  const wobble = (xy: readonly number[]) => {
+    const p: number[] = [xy[0], xy[1]];
+    for (let i = 2; i < xy.length; i += 2) if (Math.hypot(xy[i] - p[p.length - 2], xy[i + 1] - p[p.length - 1]) >= 2) p.push(xy[i], xy[i + 1]);
+    let sum = 0, n = 0, was = NaN;
+    for (let i = 2; i < p.length; i += 2) { const a = Math.atan2(p[i + 1] - p[i - 1], p[i] - p[i - 2]); if (!Number.isNaN(was)) { sum += (a - was) ** 2; n++; } was = a; }
+    return Math.sqrt(sum / n);
+  };
+  const kept = (xy: number[], tool: 'pen' | 'hi' = 'pen') => decodePts(makeStroke(tool, 'k', xy, 1, undefined, undefined, true).pts);
+  const ends = (xy: readonly number[]) => [...xy.slice(0, 2), ...xy.slice(-2)];
+  for (const [name, xy] of [['slur', slur], ['3', three], ['L', el]] as const) for (const tool of ['pen', 'hi'] as const) {
+    const most = SMOOTH_MOST * (tool === 'hi' ? 2 : 1), s = smooth(xy, tool), k = kept(xy, tool);
+    check(farthest(s, xy) <= most + 1e-9 && farthest(xy, s) <= most + 0.2, `${name}, ${tool}: no point of a cleaned line is more than ${most}pt from where the pen was`);
+    check(same(ends(s), ends(xy)) && ends(k).every((v, i) => Math.abs(v - ends(xy)[i]) <= 0.05 + 1e-9), `${name}, ${tool}: the two ends stay where the pen put them`);
+    check(farthest(k, s) <= 0.15 && farthest(s, k) <= 0.15, `${name}, ${tool}: the line kept is the line that was on screen as it was drawn`);
+  }
+  // A level line with a stray sample here and there: only the bound itself keeps those from being pulled all the way back.
+  const stray = Array.from({ length: 150 }, (_, i) => [100 + i * 0.7, 300 + (i % 15 === 7 ? 0.5 : 0)]).flat();
+  const went = (tool: 'pen' | 'hi', by: number) => { const xy = stray.map((v, i) => (i % 2 && v > 300 ? 300 + by : v)), s = smooth(xy, tool); return s.length === xy.length ? Math.max(...xy.map((_, i) => (i % 2 ? 0 : Math.hypot(s[i] - xy[i], s[i + 1] - xy[i + 1])))) : NaN; };
+  check(Math.abs(went('pen', 0.5) - SMOOTH_MOST) < 1e-6 && Math.abs(went('hi', 1) - 2 * SMOOTH_MOST) < 1e-6, 'a stray sample is moved as far as the bound and no farther');
+  check(SMOOTH_MOST <= 0.45, 'the correction stays very slight');
+  check(wobble(slur) > 0.08 && wobble(smooth(slur)) < wobble(slur) / 3 && wobble(kept(slur)) < wobble(slur) / 2, 'a slow curve loses its stairs, on screen and as kept');
+  const corner = [50, 70].map(grid);
+  check(farthest(corner, smooth(el)) < 0.02 && farthest(corner, kept(el)) < 0.2, 'a sharp corner stays where it is');
+  // A corner at any angle, pointing any way: half-pixel steps can make the sample beside the tip turn more than the tip,
+  // and a tip taken for a curve is pulled in. How far a line reaches out at its corner, away from both legs:
+  for (const deg of [90, 118, 145, 165, 180]) for (const tool of ['pen', 'hi'] as const) {
+    let lost = 0;
+    for (let k = 0; k < 90; k++) {
+      const a = k * Math.PI / 45 + 0.013, b = a + deg * Math.PI / 180, bx = Math.cos(a) - Math.cos(b), by = Math.sin(a) - Math.sin(b);
+      const xy = Array.from({ length: 61 }, (_, i) => { const q = (i - 30) * 0.3, w = q < 0 ? a : b; return [grid(100 + Math.cos(w) * q), grid(100 + Math.sin(w) * q)]; }).flat();
+      const out = (l: readonly number[]) => Math.max(...l.map((v, i) => (i % 2 ? -Infinity : ((v - 100) * bx + (l[i + 1] - 100) * by) / Math.hypot(bx, by))));
+      lost = Math.max(lost, out(xy) - out(smooth(xy, tool)));
+    }
+    check(lost < 0.1, `${tool}: a corner that turns ${deg} degrees keeps its tip, whichever way it points (${lost.toFixed(2)}pt lost)`);
+  }
+  const tall = (xy: readonly number[]) => { const y = xy.filter((_, i) => i % 2), x = xy.filter((_, i) => !(i % 2)); return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)]; };
+  check(tall(kept(three)).every((v, i) => Math.abs(v - tall(three)[i]) < 0.45), 'a small 3 keeps its size');
+  // A line that grows changes only near the pen, and by no more than the bound.
+  const part = smooth(slur.slice(0, 160)), whole = smooth(slur);
+  check(farthest(part, whole) <= SMOOTH_MOST, 'a growing line does not jump about behind the pen');
+  check(same(kept([10, 10]), [10, 10]) && same(kept([10, 10, 10, 10]), [10, 10, 10, 10]) && same(smooth([]), []), 'a dot stays a dot');
+  check(same(kept([10, 10, 20, 12]), [10, 10, 20, 12]), 'a quick dash of two points is kept as it is');
+  const long = makeStroke('pen', 'k', Array.from({ length: 30000 }, (_, i) => [300 + 200 * Math.sin(i / 7), 400 + 300 * Math.cos(i / 11)]).flat(), 1, undefined, undefined, true);
+  check(isStroke(long) && long.pts.length / 6 <= MAX_STROKE_POINTS, 'a long scribble still keeps to the cap of points');
+  const shade = Array.from({ length: 7000 }, (_, i) => [100 + i * 0.02 + 5 * Math.sin(i / 12), 200 + 14 * Math.cos(i / 12)].map(grid)).flat();
+  check(kept(shade).length / 2 <= MAX_STROKE_POINTS && farthest(smooth(shade), kept(shade)) <= 0.3, 'shading past the cap is kept as it was drawn on screen, wobble taken out');
+  // Only a hand's pen or highlighter line: a straightened line, white-out and an old caller store what they always did.
+  check(same(decodePts(makeStroke('pen', 'k', slur, 1).pts), decodePts(encodePts(thin(slur, 0.12)))), 'a line not drawn by hand is not smoothed');
+  check(makeStroke('wo', 'k', slur, 1, undefined, undefined, true).pts === makeStroke('wo', 'k', slur, 1).pts, 'white-out is not smoothed');
+  check(same(Object.keys(makeStroke('pen', 'k', slur, 1, undefined, undefined, true)).sort(), Object.keys(makeStroke('pen', 'k', slur, 1)).sort()), 'nothing new is stored');
 }
 
 // ── What counts as a stroke ──
@@ -198,6 +272,9 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   calls.length = 0;
   drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
+  calls.length = 0;
+  drawStroke(ctx, { tool: 'pen', color: 'k', w: 2 }, [3, 3, 3, 3, 3, 3]);
+  check(calls.join() === 'beginPath(0),arc(5),fill(0)', 'a tap heard at one spot more than once is a dot too: Safari draws no line of no length');
 }
 
 // ── Stamps (#reader-stamps, #reader-stamp-tray): each one entry in the page's strokes, merged as a stroke is ──
@@ -767,7 +844,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'one pointer moves the tools, captured by the grip; a second pointer is let be (its click opens nothing), and a drag the grip no longer holds is over');
   check(/onClick=\{e => \{ if \(barDrag\.current\) return; if \(e\.detail > 0 && barDragged\.current\)/.test(reader), 'a click while the tools are moving opens no menu');
   check((code.match(/if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;/g) ?? []).length === 3, 'a pen on the grip counts as the Pencil for the palm rule');
-  check(/if \(trayDrag\.current\) \{[^\n]*\n(\s*\/\/[^\n]*\n)*\s*if \(barDrag\.current\) return;/.test(reader), 'while the tools move, another touch on the page draws, turns and moves nothing');
+  check(/if \(trayDrag\.current\) \{[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const grip = barDrag\.current;\s*if \(grip\) \{\s*if \(!pen\) return;\s*barDrag\.current = null;\s*barDragged\.current = true;\s*if \(grip\.moved\) putBar\(barPlace\(grip\.at, grip\.size, grip\.area\)\);\s*\}/.test(reader), 'while the tools move, another touch on the page draws, turns and moves nothing, but the Pencil writes and the tools stay where they were');
   check(/const barPick = \(e: React\.MouseEvent, at: number\) => \{ putBar\(at\); if \(e\.detail === 0\) closeSheet\(\); else setSheet\(null\); \};/.test(reader)
     && (reader.match(/onClick=\{e => barPick\(e, /g) ?? []).length === 2 && !/putBar\([^)]*\); closeSheet\(\);/.test(reader),
     'a choice tapped in the grip\'s menu leaves the focus off the grip (a pedal turns the page); from a keyboard it goes back to the grip');
@@ -776,7 +853,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const caught = el\.hasAttribute\('data-glide'\), oy = el\.getBoundingClientRect\(\)\.top;\s*barStill\(\);/.test(gripDownSrc) && /moved: caught/.test(gripDownSrc), 'caught mid-slide, the tools stop where they are on screen, and that press opens no menu');
   check(/if \(barDrag\.current\) return;/.test(keys) && /const putBar = \(at: number\) => \{\s*barStill\(\);/.test(code) && /if \(!barDrag\.current\) barStill\(\);/.test(code), 'an arrow key and a turned device end the slide first');
   check(/if \(barDrag\.current && got\) \{ Object\.assign\(barDrag\.current, got\); if \(barDrag\.current\.moved\) barFollow\(\); \}/.test(code), 'a device turned under the finger: the tools stay on the page, in the room there is now');
-  check(/if \(barDrag\.current\) return;[^\n]*\n[^\n]*\n\s*if \(!pen && barRef\.current\?\.hasAttribute\('data-glide'\)\) \{ hushed\.current = true; return; \}/.test(reader), 'a finger that reaches for the sliding tools and misses leaves no mark; the Pencil still writes');
+  check(/putBar\(barPlace\(grip\.at, grip\.size, grip\.area\)\);\s*\}\s*\/\/[^\n]*\n\s*if \(!pen && barRef\.current\?\.hasAttribute\('data-glide'\)\) \{ hushed\.current = true; return; \}/.test(reader), 'a finger that reaches for the sliding tools and misses leaves no mark; the Pencil still writes');
   check(/const barStill = useCallback\(\(\) => \{ stopGlide\(barRef\.current\); barMoving\(false\); \}, \[barMoving\]\);/.test(reader) && /if \(el && rest && glide\(el, 0, d\.at - rest\.home\)\) barMoving\(true\);/.test(code)
     && css.includes('.dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }'), 'panels are out of sight while the tools move, and only then');
   check(/d\.y = e\.clientY;\s*d\.trail\.add\(e\);/.test(code) && /if \(caught\) \{ barMoving\(true\); barFollow\(\); \}/.test(code), 'every move is heard by the throw, and tools caught mid-slide are held where they were caught');

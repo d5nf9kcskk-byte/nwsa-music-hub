@@ -30,10 +30,17 @@ export const cleanPens = (v: unknown): SavedPen[] => (Array.isArray(v) ? v as un
 export const samePen = (p: SavedPen, q: SavedPen) => p.t === q.t && paintOf(p.t, p.c) === paintOf(q.t, q.c) && p.w === q.w && p.a === q.a;
 const has = (list: readonly SavedPen[], p: SavedPen) => list.some(q => samePen(p, q));
 
+/** The pens were put in another order since `base`: more than taken off, or added at the end. */
+const moved = (base: readonly SavedPen[], list: readonly SavedPen[]) =>
+  [...base.filter(p => has(list, p)), ...list.filter(p => !has(base, p))].some((p, i) => !list[i] || !samePen(p, list[i]));
+
 /** Two devices' lists since they last agreed (`base`): the account's order, less what was taken off here, then what was
- *  added here. With no base (each had pens before there was an account copy) it is every pen of both. */
-export const mergePens = (base: readonly SavedPen[], here: readonly SavedPen[], there: readonly SavedPen[]): SavedPen[] =>
-  [...there.filter(p => has(here, p) || !has(base, p)), ...here.filter(p => !has(there, p) && !has(base, p))].slice(0, PENS_MAX);
+ *  added here. The order is this device's when only this one moved a pen (#reader-pen-order). With no base (each had pens before
+ *  there was an account copy) it is every pen of both. */
+export function mergePens(base: readonly SavedPen[], here: readonly SavedPen[], there: readonly SavedPen[]): SavedPen[] {
+  const [lead, rest] = moved(base, here) && !moved(base, there) ? [here, there] : [there, here];
+  return [...lead.filter(p => has(rest, p) || !has(base, p)), ...rest.filter(p => !has(lead, p) && !has(base, p))].slice(0, PENS_MAX);
+}
 
 /** The pen in hand is changed to `next`. `making`: the pen this same hand has been making, which changes where it stands;
  *  null, a new one goes on the end, and the pen it began as stays. So every pen made is kept, with no Plus to know about. */

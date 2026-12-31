@@ -38,6 +38,61 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Jumps on the music (#reader-jumps). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-jumps',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Jumps and metronome buttons on your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'With your music open, tap the three dots, then Interactivity, then Jump.',
+      'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
+      'While you read, tap the spot and the music goes there.',
+      'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
+      'Only you see your jumps and buttons, and they do not show in performance mode.',
+    ],
+  }] : []),
+  // Marks made fast (#reader-fast-pen). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-fast-pen',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Mark your music as fast as you like',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Quick marks with an Apple Pencil all stay on the page. Before, some of them went away for a few seconds, and a few were lost.',
+      'While you are marking, a pen line can begin on top of a page arrow. A tap on the arrow still turns the page.',
+    ],
+  }] : []),
+  // Clean pen lines in the reader (#reader-smooth, #reader-ink-sharp). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-clean-lines',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Cleaner pen lines on the music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'What you write with the pen or the highlighter is now smooth, with small wobbles taken out. Letters, numbers and corners keep their shape.',
+      'Marks are sharp when you zoom in. Marks made before stay exactly as they were.',
+    ],
+  }] : []),
+  // The pens in any order (#reader-pen-order). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-order',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Put your pens in any order',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'While you mark, hold a pen or highlighter on the bar, then drag it where you want it. The order is the same in every score, part and Music Library file, and on every device you sign in on.',
+      'Or tap a pen twice and use Move left and Move right.',
+    ],
+  }] : []),
   // The reader's setup follows the account (#reader-setup). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-setup',
