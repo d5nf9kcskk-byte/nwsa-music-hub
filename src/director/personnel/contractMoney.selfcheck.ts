@@ -178,7 +178,9 @@ for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-
   const manager = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   const markSent = manager.slice(manager.indexOf('async function markSent('));
   assert(markSent.includes("...(c.status === 'Draft' ? { sentAt: at, sentBy: currentDirectorName() } : {})"), 'Mark sent stamps a Draft it sends');
-  assert(/return b\.commit\(\);\n {2}\}, true\);/.test(markSent), 'Mark sent asks for the reload words');
+  assert(/return b\.commit\(\);\n {2}\}, true\)/.test(markSent), 'Mark sent asks for the reload words');
+  // 27 at once was refused whole: 20 lookups to a batch, one of them the signer's own entry (#select-all).
+  assert(Number(/const SENT_BATCH = (\d+);/.exec(manager)?.[1]) <= 15 && /for \(const c of group\) \{/.test(markSent), 'Mark sent never puts more players in a batch than the rules can look up');
 }
 
 // ── A contract's fee is never below zero: the rules and the form both say so ──
