@@ -208,7 +208,7 @@ export function requestOpens(
   rows: readonly { piece: { id: string; title: string }; parts: readonly unknown[] }[],
   staffView = false,
 ): RequestOpens | null {
-  if (r.kind === 'timeOff') {
+  if (r.kind === 'timeOff' || r.kind === 'sick') {
     const call = r.eventId ? calls.find(e => e.id === r.eventId) : undefined;
     return call && !isCancelled(call) && !staffView ? { to: 'call', eventId: call.id } : null;
   }
