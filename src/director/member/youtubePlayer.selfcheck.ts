@@ -4,6 +4,7 @@
  * Run: node --experimental-strip-types src/director/member/youtubePlayer.selfcheck.ts
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { CARD_LEAST, LOAD_MS, TUBE, cardRoom, clearAtTop, landing, standsAt, steer, type Corner, type TubeView } from './youtubePlayer.ts';
 
@@ -166,5 +167,29 @@ tube.again(); tube.end();
 assert.deepEqual([hear, knocks()], [null, 0], 'ended, it neither listens nor knocks');
 heardBy = () => assert.fail('and says nothing');
 mock.timers.tick(LOAD_MS);
+
+// ── What only a browser shows, so that it is not taken out by mistake ──
+const windowSrc = readFileSync(new URL('./ReaderYouTube.tsx', import.meta.url), 'utf8');
+assert.match(windowSrc, /const play = \(\) => \{ clearTheWay\(\);/, 'on a phone the list of recordings goes before a video is asked to play, or it is hidden and silent');
+assert.match(windowSrc, /clearTheWay\(\); rest\(corner, ''\); back\(\);/, 'and before a video put away is brought back');
+assert.match(windowSrc, /querySelector\(':scope > \.dir-part-reader-foot'\) \?\? reader\)\.clientWidth >= WIDE/, 'a phone on its side is measured between its notches');
+assert.match(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8'), /onNarrow=\{\(\) => \{ if \(!soundCard\) return; setSoundCard\(''\);/, 'the reader closes its list when the window asks');
+assert.equal(windowSrc.match(/const large = big && [^;,]*&& !away[;,]/g)?.length, 2, 'put away it is never large: drawn and measured alike');
+
+// ── The words Grant approved on 2026-12-31, word for word: a change goes to him first ──
+const words = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\{\/\*.*?\*\/\}/gs, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+const has = (file: string, all: string[]) => { const page = words(file); for (const w of all) assert.ok(page.includes(w), `${file} no longer says: ${w}`); };
+has('./ReaderYouTube.tsx', [
+  'Before you use YouTube here',
+  'The videos come from YouTube, which belongs to Google. When you search, the Hub sends YouTube your words, but not your name. When you see its pictures or play a video, YouTube learns your internet address, which video it is, and the kind of device and browser you have. It may save cookies on this device and show ads. The Hub never tells YouTube your name or your email.',
+  'By pressing “I agree”, you agree to the YouTube Terms of Service and to the Hub’s privacy page.',
+  'YouTube Terms of Service What the Hub keeps about you Google Privacy Policy',
+]);
+has('../../public/PlayerPrivacy.tsx', [
+  'The reader can find and play videos from YouTube. It does this with YouTube API Services, which belong to Google. Nothing goes to YouTube until you agree to it in the reader and then search or open a video.',
+  'When you search, the Hub sends your words to YouTube without your name. It keeps the list of videos that comes back, so that for the next day another player who looks for the same piece gets it at once. It does not keep who searched for it. It counts how many searches each person makes in a day, because YouTube allows the whole orchestra 100. The lists and the counts are deleted within about a week.',
+  'When you see the pictures beside the videos or play one, they come to your phone or tablet straight from YouTube. YouTube then learns your internet address, which video it is, the kind of device and browser you have, and that you are using the Hub. It may save cookies or similar information on your device and show its own ads. The Hub never tells YouTube your name or your email. What YouTube does with what it learns is in the Google Privacy Policy. The YouTube Terms of Service apply to the videos.',
+  'The Hub does not sell your information or share it with anyone outside the office. {__ORG_YOUTUBE__ && \'The one exception is what YouTube learns if you use it in the reader, described above. \'}',
+]);
 
 console.log('youtube window self-check: ok');

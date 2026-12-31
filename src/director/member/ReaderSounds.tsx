@@ -18,6 +18,9 @@ import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeSt
 import './readerTools.css';
 import './readerSounds.css';
 
+/** Bare: a build without YouTube in the reader has no word of it (#reader-youtube). */
+declare const __ORG_YOUTUBE__: boolean;
+
 /**
  * Recordings with the piece on the page, as Newzik has them
  * (#reader-recordings-list; docs/reader-longtail.md). The reader mounts this
@@ -346,7 +349,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
       {ready && saved && settled && sharedOf.reached && !here.length && !given.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
         : canAdd ? `No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.${mayShare && piece.startsWith('part/') ? ' You can then share one with the orchestra.' : ''}`
           : 'No recordings of this piece. The reader is read-only for this orchestra, so none can be added.'}</p>}
-      {settled && video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
+      {__ORG_YOUTUBE__ && settled && video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
       {settled && elsewhere.length > 0 && <details><summary>On your other pieces ({elsewhere.length})</summary><ul>{elsewhere.map(r => row(r, true))}</ul></details>}
       {space > 0 && <p>Your recordings use {mb(space)} of your space.</p>}
     </div>

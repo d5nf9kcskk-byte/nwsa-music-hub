@@ -30,8 +30,10 @@ export const isVideoId = (v: unknown): v is string => typeof v === 'string' && I
  */
 export function videoIn(text: string): string | null {
   const found = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be)(?:\/[^\s<>"']*)?/i.exec(text);
-  // A letter or a dot right before it is another site's name ("notyoutube.com").
-  if (!found || /[\w.@/-]/.test(text[found.index - 1] ?? ' ')) return null;
+  if (!found) return null;
+  // A letter or a dot right before it is another site's name ("notyoutube.com"). With its own https:// it is a link
+  // even straight after the words in the search box, where a paste puts it.
+  if (!/^https?:/i.test(found[0]) && /[\w.@/-]/.test(text[found.index - 1] ?? ' ')) return null;
   let url: URL;
   try { url = new URL(/^https?:/i.test(found[0]) ? found[0] : `https://${found[0]}`); } catch { return null; }
   const [first = '', second = ''] = url.pathname.split('/').filter(Boolean);

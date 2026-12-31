@@ -26,6 +26,7 @@ import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { pieceKeyOf } from '../../shared/libraryAudio';
 import type { SoundCard } from './ReaderSounds';
+import type { YouTubeDoor } from './ReaderYouTube';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
@@ -504,6 +505,7 @@ const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+declare const __ORG_YOUTUBE__: boolean;
 declare const __ORG_STANDALONE__: boolean;
 /**
  * Marks are written (#reader-addon). Read-only (a lapsed orchestra): every
@@ -574,6 +576,8 @@ const noteFits = (note: HTMLElement | null) => {
 const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
 /** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
 const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
+/** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
+const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -668,7 +672,7 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
  *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
-export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
+export type SetlistRow = { title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 const toSight = (li: HTMLLIElement | null) => {
@@ -1013,6 +1017,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
   const [soundCard, setSoundCard] = useState<SoundCard>('');
   const [soundsUsed, setSoundsUsed] = useState(false);
+  /** YouTube's window, once it is loaded, and where it ends while it is large, from the top of the reader. */
+  const [tube, setTube] = useState<YouTubeDoor | null>(null);
+  const tubeRoom = useRef(0);
+  const tubeEnds = () => (tubeRoom.current ? (panel.current?.getBoundingClientRect().top ?? 0) + tubeRoom.current : -Infinity);
   /** The player is recording now (#reader-takes): nothing opens over its Stop, and no other part opens, which would end it. */
   const [recording, setRecording] = useState(false);
   const [soundBar, setSoundBar] = useState<HTMLElement | null>(null);
@@ -1222,6 +1230,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (barsStay) { top = Math.max(0, free.top - at.top); bottom = Math.max(0, at.bottom - free.bottom); }
       else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note') ?? []) top += n.offsetHeight;
     }
+    // YouTube's window, large, lies over the top of it for as long as it is there.
+    if (at) top = Math.max(top, tubeEnds() - at.top);
     // The whole page never scrolls, so a scrollbar left from the size before takes nothing off it; a page fitted to the width does.
     const all = a?.offsetHeight ?? 0;
     return { w: (fitsWidth(drawBox(), wide) ? a?.clientWidth : a?.offsetWidth) ?? 0, h: Math.max(1, all - top - bottom), all, top, bottom };
@@ -1370,7 +1380,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // under a recording's timeline, where the foot has grown up over the page (#reader-sound-room).
     const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
     const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
-    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) : 0;
+    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) - Math.max(0, tubeEnds() - box.top) : 0;
     if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.max(40, Math.round(seen * 0.85)));
     else turn(by);
   };
@@ -3282,6 +3292,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
   const pc = piecesOn ? fromPiece : -1;
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
+  /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
+  const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const bookmarkHere = () => {
     if (!here) return;
@@ -3853,8 +3865,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {soundsUsed && marks && (
         <Suspense fallback={null}>
           <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={marks.ownerId}
-            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES}
+            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES} video={tube ?? undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
+        </Suspense>
+      )}
+      {ReaderYouTube && soundsUsed && marks && (
+        <Suspense fallback={null}>
+          <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
+            onNarrow={() => { if (!soundCard) return; setSoundCard(''); if (!document.activeElement?.closest('.dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); }}
+            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: tubePiece?.title ?? title, composer: tubePiece?.composer ?? '' }} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
 import { MAX_RECORDING_NAME, cleanRecordingName } from '../../shared/libraryAudio';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { MAX_SEARCH_WORDS, agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
+import { agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
 import { ORG } from '../../org';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -12,7 +12,7 @@ import { glide, stopGlide, trail } from './glide';
 import { LibraryRefused, call } from './libraryStore';
 import { sayPlaying } from './practice';
 import { onMicTaken } from './recorder';
-import { soundsNow } from './takePlayer';
+import { NO_VIEW, soundsNow } from './takePlayer';
 import { CORNERS, CORNER_WORDS, cardRoom, clearAtTop, landing, standsAt, steer, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
@@ -45,14 +45,19 @@ export interface YouTubeProps {
   aside?: boolean;
   /** Where the large window ends, in points from the top of the reader: the page starts there. 0 while it is small, away or closed. */
   onRoom?: (points: number) => void;
+  /** Asked to play where the window and the open list of recordings do not both fit: the list is to go. */
+  onNarrow?: () => void;
 }
 
+/** Gone at sign-out (`clearParts` in partStore.ts names it too). */
 const AGREED = 'hub.youtubeAgreed';
 const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
 /** In points: the strip above the video, the least YouTube allows a video, and the handle under a large one with its line. */
 const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
 /** The pills over the page strip take this much, and count from this height of the reader on. */
 const PILLS = 56, TALL = 900;
+/** From this width on, between a phone's notches, the window and the list of recordings stand side by side. */
+const WIDE = 840;
 /** A phone held sideways (readerYouTube.css has the same number). */
 const LOW = 480;
 /** What the reader leaves the window. `top`, `bottom`: what it keeps clear of there, the notch and the home bar included. `start`: where a
@@ -179,7 +184,7 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
         <button type="button" onClick={onClose} aria-label="Close"><X size={22} aria-hidden="true" /></button>
       </header>
       <form onSubmit={go} role="search">
-        <input type="search" enterKeyHint="search" value={text} maxLength={link === null ? MAX_SEARCH_WORDS : 500} aria-label="Search YouTube, or paste a link" placeholder="Search, or paste a link"
+        <input type="search" enterKeyHint="search" value={text} maxLength={500} aria-label="Search YouTube, or paste a link" placeholder="Search, or paste a link"
           onChange={e => setText(e.target.value)} />
         <button type="submit" data-main="" disabled={!searchWords(text) || now.busy}>{link === null ? 'Search' : 'Open link'}</button>
       </form>
@@ -195,7 +200,7 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
 
 const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
-export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom }: YouTubeProps) {
+export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onNarrow }: YouTubeProps) {
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
   /** The video in the window. '' with a frame: closed, and its frame kept a little. */
@@ -209,7 +214,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const [asked, setAsked] = useState(0);
   const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, head: 0, notes: 0, foot: 0, page: 0, stands: 'br', two: false, cap: 0 });
   const { top, bottom, start: began, page } = room;
-  const large = big && !room.two;
+  // Put away it is small: it was pushed off beside a score, and the score may have gone since.
+  const large = big && !room.two && !away;
   const tube = useRef<Tube | null>(null);
   const seen = useRef(AT_REST);
   /** Who asked for the video in the window, and is told of it. */
@@ -228,7 +234,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
   const pull = useRef<{ id: number; y: number; h: number } | null>(null);
 
-  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: { rate: v.rate, semis: 0, cents: 0 }, loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  /** One object until the speed changes: the bar is drawn again only when something on it differs (`viewKept`). */
+  const tune = useRef(NO_VIEW.tune);
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
@@ -260,7 +268,19 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
   const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) go(); };
-  const play = () => { if (hidden.current) { goOn.current = true; back(); } else go(); };
+  // The player bar keeps an old `play`: it asks for today's list, not the one that was open then.
+  const narrowNow = useRef(onNarrow);
+  useEffect(() => { narrowNow.current = onNarrow; });
+  /** On a phone the list of recordings leaves the window no place, so it would neither show nor play. In the same tap, or YouTube may not start. */
+  const clearTheWay = () => {
+    const reader = layer.current?.parentElement;
+    if (!narrowNow.current || !reader || reader.clientHeight >= TALL) return;
+    // The foot's borders are the notches (#reader-notch): what is inside them is what there is.
+    if ((reader.querySelector(':scope > .dir-part-reader-foot') ?? reader).clientWidth >= WIDE) return;
+    flushSync(narrowNow.current);
+    flushSync(() => layNow.current());
+  };
+  const play = () => { clearTheWay(); if (hidden.current) { goOn.current = true; back(); } else go(); };
 
   /** The video in the window, its frame made if there is none: at once, so a play in the same tap reaches it. */
   const start = (id: string, to: ((v: VideoView) => void) | null) => {
@@ -356,7 +376,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const bare = { head: top, notes, foot };
     // The large one's own top: the page was laid out under it, and must not move as marking begins.
     const start = draw && room.page === page && room.start ? room.start : top;
-    const large = big && !twoUp(reader), w = el.offsetWidth, h = el.offsetHeight;
+    const large = big && !twoUp(reader) && !away, w = el.offsetWidth, h = el.offsetHeight;
     // The marking tools and the piano can be anywhere: the small one stands between them and the nearer end of the page.
     let tools = 0, low = foot;
     for (const b of [kit?.querySelector('.dir-part-reader-tools'), piano]) {
@@ -567,7 +587,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       {away && !out && (
         <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={e => {
           // A key pressed it: the keys go on to the window. A finger's go to the reader, or a pedal would press what it touched.
-          rest(corner, ''); back(); if (e.detail) toReader(); else box.current?.querySelector('button')?.focus();
+          clearTheWay(); rest(corner, ''); back(); if (e.detail) toReader(); else box.current?.querySelector('button')?.focus();
         }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
