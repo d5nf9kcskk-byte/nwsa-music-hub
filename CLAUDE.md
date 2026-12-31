@@ -97,13 +97,14 @@ via `src/org/index.ts` (`ORG`). Rules:
   personnel dist carrying a field-trip file or school names. A module loaded
   by plain Node uses `typeof __ORG_PERSONNEL__ !== 'undefined' &&
   __ORG_PERSONNEL__`. No staff push or feed doors on personnel builds (Phone
-  alerts, Subscribe, My calendar; pinned in `pushAlerts.selfcheck.ts`). A
+  alerts, Subscribe, My calendar; pinned in `pushAlerts.selfcheck.ts`); the one
+  calendar is Sync to my calendar, a private link each (#member-calendar). A
   player's own Alerts on this phone card is the one door (#player-push). Personnel
   forms are open-only (players have no roster record). The urgent banner's
   Edit is `isStaffMember()` there, since players have `directors` entries.
   On a personnel build the hidden gesture jokes in `whimsy.ts` return ''
   (NoteBurst draws nothing), the event page draws no floating action bar (the
-  day sheet holds the one Add to my calendar), and an event chip has no
+  day sheet holds the one Sync to my calendar), and an event chip has no
   ensemble monogram. `csp.selfcheck.mjs` fails a personnel dist that carries
   a joke sentence or `pub-event-actionbar`. A personnel-only prop on a shared
   element goes in a gated spread, `{...(__ORG_PERSONNEL__ ? { prop: value } :
