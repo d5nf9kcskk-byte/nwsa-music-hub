@@ -3772,7 +3772,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
               <div className="dir-part-reader-page" data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
-                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page} and ${lastOn}` : `page ${page}`} of ${pages}`} />
+                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `page ${page - pFirst + 1}`} of ${pCount}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
                   <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
@@ -3828,7 +3828,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
-      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {cropping && doc && onPart && (
         <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}

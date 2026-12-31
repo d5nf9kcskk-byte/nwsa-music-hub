@@ -789,7 +789,7 @@ check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input,
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
   'Home, End, and a page number typed from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
-check(/aria-live="polite">\{pages \? `\$\{lastOn > page \? `Pages \$\{page\} and \$\{lastOn\}` : `Page \$\{page\}`\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), and the page has a name');
+check(/aria-live="polite">\{pages \? `\$\{pc >= 0 && page === pFirst \? `\$\{pieces\[pc\]\.title\}\. ` : ''\}\$\{lastOn > page \? `Pages \$\{page - pFirst \+ 1\} and \$\{lastOn - pFirst \+ 1\}` : `Page \$\{page - pFirst \+ 1\}`\} of \$\{pCount\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), by the piece in a book, which is named as it begins, and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
 check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
@@ -1857,7 +1857,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
     check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
-    const footAt = reader.indexOf('<div ref={kitRef} className="dir-part-reader-kit">');
+    const footAt = reader.indexOf('<div key="kit" ref={kitRef} className="dir-part-reader-kit">');
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot and the marking tools, so hiding the bars does not silence them');
