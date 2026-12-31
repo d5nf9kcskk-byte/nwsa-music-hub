@@ -1088,8 +1088,14 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-chosen { position: absolute; z-index: 1; box-sizing: border-box; min-width: 28px; min-height: 28px; transform: translate(-50%, -50%); border: 1.5px dashed #1d4ed8; pointer-events: none; }
 .dir-part-reader-handle { position: absolute; right: -34px; bottom: -34px; width: 30px; height: 30px; box-sizing: border-box; border: 3px solid white; border-radius: 50%; background: #1d4ed8; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); pointer-events: auto; touch-action: none; cursor: nwse-resize; }
 .dir-part-reader-handle::before { content: ''; position: absolute; inset: -10px; }
-.dir-part-reader-handle-tr { top: -34px; bottom: auto; cursor: nesw-resize; }
-.dir-part-reader-page > .dir-part-reader-end { right: auto; bottom: auto; z-index: 1; transform: translate(-50%, -50%); background: #0f766e; cursor: move; }
+/* A held shape's own handles (#reader-shapes, Newzik's): small squares, hollow on its ends and solid round a box, each with 44 px
+   to touch. While an end is dragged its handles hide, but stay in place: the finger is still on one. */
+.dir-part-reader-held[data-by] { min-width: 0; min-height: 0; border-color: #1d4ed8; }
+.dir-part-reader-held[data-by="ends"] { border-color: transparent; }
+.dir-part-reader-pulls > span { position: absolute; z-index: 1; width: 11px; height: 11px; box-sizing: border-box; transform: translate(-50%, -50%); border: 2.5px solid #1d4ed8; background: #1d4ed8; pointer-events: auto; touch-action: none; cursor: move; }
+.dir-part-reader-pulls > span::before { content: ''; position: absolute; inset: -19px; }
+.dir-part-reader-pulls[data-by="ends"] > span { background: white; }
+.dir-part-reader-pulls[data-by="ends"][data-on] > span { opacity: 0; }
 /* The tool or the pen in hand (#reader-colors): filled in the marking colour, its disc ringed; the shape says it, not the
    colour alone. A button whose panel is open: filled as everything open is. */
 .dir-part-reader-tools button[aria-pressed="true"],

@@ -221,10 +221,19 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
   // `partPath`, `partName`: which file these marks are on and which music, in the clear (the key is only a hash).
   // The name is what brings them back when the piece is programmed again under a new file.
   const on = partPath ? { path: partPath, part: partName } : undefined;
-  if (db) {
+  const fxWrite = (): Promise<void> => {
+    const all = fxRead(), was = all[path]?.[pageDocId(page, spill)] ?? {};
+    all[path] = { ...all[path], [pageDocId(page, spill)]: { ...was, ...pageWrite({}, null, sha256, on), strokes: applyPatch(was.strokes, patch) } };
+    try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
+    fxSubs.get(path)?.forEach(f => f());
+    return Promise.resolve();
+  };
+  // A fixture can answer late, as the Hub does: so many ms after each write (reader-shapes.browser-check.mjs).
+  const late = !db && FIXTURES_ON ? Number(localStorage.getItem('hub.fixture.late')) : 0;
+  if (db || late) {
     // Its own object, so that Redo sending one patch twice is two writes to settle.
     const mine = { ...patch };
-    const id = pageDocId(page, spill), sent = setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true });
+    const id = pageDocId(page, spill), sent = db ? setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true }) : new Promise(r => setTimeout(r, late)).then(fxWrite);
     if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), mine, sha256));
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
     const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
@@ -234,11 +243,5 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
     // ponytail: with no signal, a second tab's change to a mark this tab has just changed too shows here only once both are kept.
     return sent.then(() => { settled(); markSubs.get(path)?.forEach(f => f(false, { id, patch: mine })); }, e => { settled(); tell(false); throw e; });
   }
-  if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
-  const all = fxRead();
-  const was = all[path]?.[pageDocId(page, spill)] ?? {};
-  all[path] = { ...all[path], [pageDocId(page, spill)]: { ...was, ...pageWrite({}, null, sha256, on), strokes: applyPatch(was.strokes, patch) } };
-  try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
-  fxTell(path);
-  return Promise.resolve();
+  return FIXTURES_ON ? fxWrite() : Promise.reject(new Error('no database'));
 }
