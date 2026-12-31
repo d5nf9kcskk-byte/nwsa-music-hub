@@ -906,7 +906,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [bmFind, setBmFind] = useState('');
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); const bar = el.closest('header'); if (bar) document.documentElement.style.setProperty('--rd-sheet-top', `${Math.round(bar.getBoundingClientRect().bottom)}px`); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
@@ -1014,7 +1014,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
   const [sync, setSync] = useState<TurnSync>(null);
   const [metroOn, setMetroOn] = useState(false);
-  /** The foot's metronome readout (the kept tempo) and the press the practice chunk is asked to act on. */
+  /** The metronome's readout in the pill (the kept tempo) and the press the practice chunk is asked to act on. */
   const [bpm, setBpm] = useState(() => { try { return clampBpm((JSON.parse(localStorage.getItem('hub.partReader.metro') ?? 'null') as { bpm?: unknown } | null)?.bpm); } catch { return clampBpm(undefined); } });
   const [cue, setCue] = useState<Cue | null>(null);
   // Loaded while reading, so the switch's first press can sound inside the tap (a phone keeps a sound begun later silent).
@@ -3838,7 +3838,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>
       {/* The gap between the bars: the page lies under them, across the whole reader, and this says what they leave of it (#reader-still). */}
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
-      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{tools}</div>}
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}
       {/* The bars away, a turn shows its number for a moment (readerMotion.css): a new one each turn, seen only then. */}
       <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}

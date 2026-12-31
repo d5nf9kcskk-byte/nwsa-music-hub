@@ -109,8 +109,8 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
 .hub2-ghost .dir-reader-flash { display: none; }
 .dir-reader-flash[data-on] { visibility: visible; }
 @media print { .dir-reader-flash { display: none; } }
-/* The tuner, the metronome and the recorder open from their buttons at the foot's right (#reader-foot-right):
-   the card grows out of the bottom right, with a point down to the buttons, and shrinks back
+/* The tuner, the metronome and the recorder open from their own buttons (#reader-foot-right):
+   the card grows out of its button, with a point down to the buttons, and shrinks back
    into it. It is as tall as what is in it, and scrolls only where the screen is shorter. It stands on the
    foot, whose height the reader measures (`--foot-h`): one row to three, by width, text size and the player bar. */
 .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) { position: fixed; z-index: 4; right: 8px; bottom: calc(var(--foot-h, 56px) + 12px); height: auto; }
@@ -119,14 +119,20 @@ input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 
 .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes::after { content: ''; position: absolute; right: max(12px, calc(var(--rd-tool-aim, 48px) - 16px)); bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid var(--dir-border); border-bottom: 1px solid var(--dir-border); transform: rotate(45deg); }
 .dir-part-reader-changes-at[data-closing]:is([data-tool="metro"], [data-tool="tuner"], [data-tool="takes"]) > .dir-part-reader-changes { animation: rd-tool-shrink 180ms ease-in forwards; pointer-events: none; }
 /* The tuner and the metronome open from their pill (#reader-pills), so they stand on that: the strip, if it is there, and the
-   pill's own 52px. A phone on its side has no height to spare: there they stand on the foot, over the pill, with no tip. */
-.dir-part-reader { --rd-strip-h: 0px; }
-.dir-part-reader:has(> .dir-part-reader-scrub) { --rd-strip-h: 51px; }
+   pill's own 52px. A phone on its side has no height to spare: there they stand on the foot, over the pill, with no tip.
+   On a phone the recorder is as wide as the screen, so it stands over the pill too: the click can be switched during a take. */
 @media (min-height: 501px) {
   .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) { bottom: calc(var(--foot-h, 56px) + var(--rd-strip-h) + 64px); }
   .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes { max-height: calc(100vh - var(--foot-h, 56px) - var(--rd-strip-h) - 80px); max-height: calc(100dvh - var(--foot-h, 56px) - var(--rd-strip-h) - 80px - env(safe-area-inset-top)); }
 }
+@media (min-height: 501px) and (max-width: 640px) {
+  .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"] { bottom: calc(var(--foot-h, 56px) + var(--rd-strip-h) + 64px); }
+  .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes { max-height: calc(100vh - var(--foot-h, 56px) - var(--rd-strip-h) - 80px); max-height: calc(100dvh - var(--foot-h, 56px) - var(--rd-strip-h) - 80px - env(safe-area-inset-top)); }
+  .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes::after { display: none; }
+}
 @media (max-height: 500px) { .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes::after { display: none; } }
+/* The bars away, its button is too: no tip at nothing. */
+.dir-part-reader[data-bars="off"] .dir-part-reader-changes-at > .dir-part-reader-changes::after { display: none; }
 /* Record is at the left of the foot, by the recordings: so is its card, with the tip over the button. */
 .dir-part-reader-changes-at[data-tool="takes"] { right: auto; left: 8px; }
 .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes { transform-origin: clamp(20px, calc(100vw - var(--rd-tool-aim, 48px) - 8px), calc(100% - 20px)) 100%; }

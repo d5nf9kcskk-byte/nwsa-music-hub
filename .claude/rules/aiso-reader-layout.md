@@ -28,9 +28,11 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   Got it, a turned page or a tap on the middle.
 - **The page number and the tools float over the page** (#reader-pills): `.dir-part-reader-float`, one holder under the top bar
   and one over the strip, each `height: 0`, so nothing is measured and the page keeps its room. Their one exception is `data-stay`
-  (Auto-dismiss off): there the tools take a row, or they lie on the last stave for good. They are the reader's own children,
+  (Auto-dismiss off) over 500px of height: there the tools take a row, or they lie on the last stave for good. The holders
+  take no touch, only the pills do. With the score over the part (upright screen) the number is at the lower left, since under
+  the top bar is the score. A cut note, or any note at 500px of height or less, hides both. They are the reader's own children,
   so they fade with the bars; name them wherever the bars are named. The tuner and the metronome's cards stand on the tools'
-  pill (`--rd-strip-h`), and at 500px of height or less on the foot, over it, with no tip. The number a turn shows with the bars
+  pill (`--rd-strip-h`), on a phone the recorder and the list of recordings too (the click must stay in reach during a take), and at 500px of height or less on the foot, over it, with no tip. The number a turn shows with the bars
   away is `.dir-part-reader-flash`: a new element each turn (`key`), moved by `readerMotion.css` alone, no timer, no touch.
 - **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an

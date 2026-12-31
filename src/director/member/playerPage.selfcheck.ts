@@ -1526,8 +1526,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('  );', reader.indexOf('<span className="dir-part-reader-footright"')));
     check((reader.match(/\{tools\}/g) ?? []).length === 1 && (reader.match(/\{pill\}/g) ?? []).length === 1
-      && ['top">{pill}', 'bottom">{tools}'].every(k => reader.includes(`{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="${k}</div>}`))
-      && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; \}/.test(css)
+      && ['top">{pill}', 'bottom">{scorePath && pill}{tools}'].every(k => reader.includes(`{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="${k}</div>}`))
+      && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; \}/.test(css)
       && right.indexOf('aria-label="Tuner"') > 0 && /aria-label="Tuner" title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf('aria-label="Tuner"') && right.indexOf('role="switch"') > right.indexOf('beats a minute')
       && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
       && /<Metronome shown=\{tool === 'metro'\} onRunning=\{onRunning\} onBpm=\{onBpm\} cue=\{cue\} \/>/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'))
@@ -1788,9 +1788,12 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   // Words on a ground that a rule sets apart from its colour: the title's piece line, headings, the page count, tiles, tints.
   const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile'], ['muted', 'mark-tint']] as const;
   check(filled.length >= 12, `the reader's filled states are measured (${filled.length} pairs found)`);
+  check(/--rd-pill: var\(--rd-paper\);/.test(plain) && /@supports \(color: color-mix\(in srgb, red, blue\)\) \{ \.dir-part-reader \{ --rd-pill: color-mix\(in srgb, var\(--rd-paper\) 88%, transparent\); \} \}/.test(plain), 'the pills over the page are solid where a browser cannot mix colours, never bare words on the music');
   let worst = 99;
   for (const th of ['light', 'dark'] as const) for (const layer of ['', 'o', 's']) {
     const c = theme(th, layer);
+    // A pill lets 12% of the page through: its words are measured over a white page and over a black note.
+    c.pill = ['#ffffff', '#000000'].map(under => blend(c.paper, under, 0.88)).sort((a, b) => ratio(c.ink, a) - ratio(c.ink, b))[0];
     for (const [fg, bg] of [...filled, ...words]) {
       const r = ratio(c[fg] ?? '#000000', c[bg] ?? '#000000');
       worst = Math.min(worst, r);

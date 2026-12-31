@@ -911,6 +911,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-acts > .dir-tool-btn:disabled { opacity: 0.45; cursor: default; }
 /* Mark: the one filled button while reading, in the marking colour, so the way to write is plain (Newzik's pencil). */
 .dir-part-reader-acts > .dir-part-reader-markbtn { background: var(--rd-mark) !important; color: var(--rd-mark-ink) !important; }
+/* Its pencil is the words' colour: AISO's look draws an office button's icon in gold, which is this one's own colour in the dark. */
+.dir-part-reader-acts > .dir-part-reader-markbtn > svg { color: inherit !important; }
 .dir-part-reader-acts > .dir-part-reader-markbtn:not(:focus-visible) { border-color: var(--rd-mark) !important; }
 /* Send: the layer's colour (set where it is drawn), with a light ring so it stands out on a bar of the same colour. */
 .dir-part-reader-acts > .dir-part-reader-send { border-color: var(--rd-mark-ink) !important; }
@@ -1221,15 +1223,31 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* What floats over the page (#reader-pills): the page number under the top bar, the tools over the strip, both at the right.
    Their holders have no height, so they take nothing from the page. Only where the bars stay for good (Auto-dismiss off)
    do the tools have a row of their own: there they would lie on the last stave for the whole piece. */
-.dir-part-reader-float { position: relative; z-index: 1; flex: none; height: 0; }
-.dir-part-reader-float > * { position: absolute; right: calc(8px + env(safe-area-inset-right)); }
+.dir-part-reader-float { position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; }
+.dir-part-reader-float > * { position: absolute; pointer-events: auto; right: calc(8px + env(safe-area-inset-right)); }
 .dir-part-reader-float[data-at="top"] > * { top: 8px; }
 .dir-part-reader-float[data-at="bottom"] > * { bottom: 8px; }
-.dir-part-reader[data-stay] > .dir-part-reader-float[data-at="bottom"] { height: 60px; }
+@media (min-height: 501px) { .dir-part-reader[data-stay] > .dir-part-reader-float[data-at="bottom"] { height: 60px; } }
+/* A note that is cut has no room to spare, nor has a phone on its side with any: they wait until it is put away. */
+.dir-part-reader:has(> .dir-part-reader-tip[data-more]) > .dir-part-reader-float { visibility: hidden; }
+@media (max-height: 500px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float { visibility: hidden; } }
+/* With the score over the part, what is under the top bar is the score, with buttons of its own: the page number is the
+   part's, so it is down at the left, across from the tools. */
+.dir-part-reader-float[data-at="bottom"] > .dir-part-reader-pageno { right: auto; left: calc(8px + env(safe-area-inset-left)); bottom: 13px; }
+@media (orientation: landscape) { .dir-part-reader-float[data-at="bottom"] > .dir-part-reader-pageno { display: none; } }
+@media (orientation: portrait) {
+  .dir-part-reader:has(> .dir-part-reader-duo[data-on]) > .dir-part-reader-float[data-at="top"] { display: none; }
+  .dir-part-reader:has(> .dir-part-reader-duo[data-on]) > .dir-part-reader-flash { top: calc(50% + 8px); }
+}
 /* The smallest phone on its side: both stand beside the page arrow, not on it. */
 @media (max-height: 360px) { .dir-part-reader-float > * { right: calc(40px + env(safe-area-inset-right)); } }
+/* The pills let a little of the page through; an iPad too old to mix colours gets them solid, never with nothing behind the words. */
+.dir-part-reader { --rd-pill: var(--rd-paper); --rd-strip-h: 0px; }
+@supports (color: color-mix(in srgb, red, blue)) { .dir-part-reader { --rd-pill: color-mix(in srgb, var(--rd-paper) 88%, transparent); } }
+/* How tall the strip of pages is, for the cards that stand over it. */
+.dir-part-reader:has(> .dir-part-reader-scrub) { --rd-strip-h: 51px; }
 /* The page number (#reader-colors): a pill, as Newzik's counter is; tap it to go to a page. A finger has 44px of it. */
-:is(.dir-part-reader-pageno, .dir-part-reader-flash) { min-height: 34px; display: inline-flex; align-items: center; padding: 0 14px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-muted); background: color-mix(in srgb, var(--rd-paper) 88%, transparent); color: var(--rd-ink); font: inherit; font-size: var(--m-18); font-weight: 800; font-variant-numeric: tabular-nums; white-space: pre; }
+:is(.dir-part-reader-pageno, .dir-part-reader-flash) { min-height: 34px; display: inline-flex; align-items: center; padding: 0 14px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-muted); background: var(--rd-pill); color: var(--rd-ink); font: inherit; font-size: var(--m-18); font-weight: 800; font-variant-numeric: tabular-nums; white-space: pre; }
 .dir-part-reader-pageno { cursor: pointer; }
 .dir-part-reader-pageno::after { content: ''; position: absolute; inset: -5px; }
 /* A turn's number while the bars are away: at the top right of the screen, and never in the way of a touch. */
@@ -1251,7 +1269,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-sheet > * { flex: none; }
 .dir-part-reader-foot > .dir-part-reader-sheet { z-index: 4; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .dir-part-reader-foot > .dir-part-reader-sheet[data-at="start"] { left: 8px; transform: none; }
-.dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
+/* No taller than the room under the bar, which is two rows on a phone (`--rd-sheet-top`, from openSheet). */
+.dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; max-height: min(70vh, 560px, 100vh - var(--rd-sheet-top, 60px) - 12px - env(safe-area-inset-bottom)); }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
 .dir-part-reader-principal { width: min(392px, calc(100vw - 12px)); }
@@ -1503,7 +1522,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-scrub-row > button > svg { position: absolute; top: 1px; right: 1px; color: var(--rd-on); }
 
 /* Newzik's bottom right (#reader-foot-right): the tuning fork, the tempo and the click's switch, one pill over the page. */
-.dir-part-reader-footright { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-muted); background: color-mix(in srgb, var(--rd-paper) 88%, transparent); color: var(--rd-ink); }
+.dir-part-reader-footright { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-muted); background: var(--rd-pill); color: var(--rd-ink); }
 .dir-part-reader-metro { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
 .dir-part-reader-metro b { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: left; }
 /* One switch, one knob (the <i>): the foot's, green when on, and the "…" menu's, in the accent. */

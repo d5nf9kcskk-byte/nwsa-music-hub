@@ -196,9 +196,26 @@ const pills = async (w, h) => {
   const s = await open(w, h, { settings: { autoHide: false } }); await calm(s);
   const page = await s.ev(RECT('.dir-part-reader-page')), low = await s.ev(RECT('.dir-part-reader-footright'));
   if (h > 500) check(page.b <= low.t + 1, `${name}: with Auto-dismiss off the page ends above the tools (${Math.round(page.b)} and ${Math.round(low.t)})`);
+  else check(await s.ev(`document.querySelector('.dir-part-reader-float[data-at="bottom"]').offsetHeight`) === 0, `${name}: with Auto-dismiss off the tools take no row from a phone on its side`);
   const before = { page: await s.ev(PAGE), drawn: await s.ev('drawn') };
   await s.tap('Metronome, '); await s.until(HAS('Close Metronome')); await still(s, before, `${name}: with Auto-dismiss off, the metronome's card`);
   await s.done();
+  // Recording, or with the list of recordings open, the click can still be switched.
+  const r = await open(w, h); await calm(r); const CLICK = `(() => { const b = document.querySelector('.dir-part-reader-footright [role=switch]'), q = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); })()`;
+  if (h > 500) for (const [press, tool] of [['Recordings of this piece', 'sounds'], ['Record', 'takes']]) {
+    await r.ev(`document.querySelector('.dir-part-reader [aria-label="${press}"]').click()`); await r.until(`document.querySelector('[data-tool="${tool}"]:not([data-closing])')`); await sleep(500);
+    check(await r.ev(CLICK), `${name}: the click can be switched with the ${tool} card open`); await r.shot(`${w}x${h}-${tool}`);
+  }
+  if (h > 500) { await r.key('Escape'); await sleep(300); }
+  check(await r.ev(`(() => { const b = document.querySelector('.dir-part-reader-markbtn'); return getComputedStyle(b.querySelector('svg')).color === getComputedStyle(b).color; })()`), `${name}: Mark's pencil is the colour of its words`);
+  // The score beside the part: the number is over the part, and nothing of the score's is under it.
+  await r.tap('More'); await r.ev(`[...document.querySelectorAll('.dir-part-reader-row, .dir-part-reader button')].find(b => /^Score beside/.test(b.textContent.trim()) || b.getAttribute('aria-label') === 'Score beside the part').click()`);
+  if (await r.until(`document.querySelector('.dir-part-reader-duo[data-on] .dir-study-pane canvas')`, 15000)) {
+    await sleep(600); await r.shot(`${w}x${h}-score`);
+    const hit = await r.ev(`(() => { const ok = b => { const q = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }, part = document.querySelector('.dir-part-reader-duo > .dir-part-reader-stage').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-pageno')].filter(b => b.offsetWidth), n = all[0]?.getBoundingClientRect(); return { covered: [...document.querySelectorAll('.dir-study-pane button, .dir-part-reader-float button')].filter(b => b.offsetWidth && !b.disabled && !ok(b)).map(b => b.getAttribute('aria-label') ?? b.textContent), one: all.length, over: !!n && n.left >= part.left && n.top >= part.top - 9 && n.right <= part.right + 1 }; })()`);
+    check(!hit.covered.length && hit.one === 1 && hit.over, `${name}: beside the score the page number is over the part, and covers none of the score's buttons (${JSON.stringify(hit)})`);
+  }
+  await r.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
 const first = async (w, h, size) => {
@@ -207,6 +224,7 @@ const first = async (w, h, size) => {
   check(!await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-float button, .dir-part-reader-tip button')), `${name}: every button is on the screen ${await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-float button, .dir-part-reader-tip button'))}`);
   const cut = await g.ev(`[...document.querySelectorAll('.dir-part-reader-hint, .dir-part-reader-tip')].map(e => [e.offsetHeight, e.scrollHeight - e.clientHeight].join('/')).join()`);
   console.log(`     ${name}: notes, height and what is cut off: ${cut}`);
+  check(!(await g.ev(`[...document.querySelectorAll('.dir-part-reader-tip button, .dir-part-reader-float button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && getComputedStyle(b).visibility === 'visible' && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(b => b.getAttribute('aria-label') ?? b.textContent).join()`)), `${name}: the note's button and the pills are clear of each other and of the bars`);
   const NOTE = `document.querySelector('.dir-part-reader-tip')?.innerText ?? ''`;
   await sleep(4500); check(await g.ev(`/^Tap the arrow/.test(${NOTE})`), `${name}: how to turn stays until it is put away`);
   await g.tap('Got it'); check(await g.until(`/^You can write/.test(${NOTE})`), `${name}: Got it, then it says the pen is there`);
@@ -216,7 +234,9 @@ const first = async (w, h, size) => {
   await g.key('Escape'); check(await g.until(`!${NOTE}`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), `${name}: Escape puts Help away, not the part`);
   await g.tap('More'); await g.tap('Help'); await g.until(`/^Tap the arrow/.test(${NOTE})`);
   check(await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-tip'); return n.hasAttribute('data-more') === n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).pointerEvents === (n.hasAttribute('data-more') ? 'auto' : 'none'); })()`), `${name}: a note takes the finger only when it is cut`);
-  await (w < 600 ? g.key('PageDown') : g.tap('Next page')); check(await g.until(`!${NOTE}`), `${name}: and turning a page puts it away`);
+  // On its side a page is read down first, so it takes some presses.
+  for (let i = 0; i < (h > 500 ? 1 : 14) && await g.ev(`!!(${NOTE})`); i++) await (w < 600 ? g.key('PageDown') : g.tap('Next page'));
+  check(await g.until(`!${NOTE}`), `${name}: and turning a page puts it away`);
   await g.done();
 };
 
@@ -228,6 +248,7 @@ try {
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
+    await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
     await Promise.all([slides(375, 812), slides(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
