@@ -123,6 +123,28 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
   holds 10, a recording 25), each asked in full.
 - Read-only reader: hearing, listing and stopping still work; sharing does not.
 - No email and no alert goes out with a share.
+- **On screen** (`ShareWith.tsx`, in the Recordings card; `shareGroups` for its
+  sections): offered under a recording's three dots to `writesOrchestraLayer`
+  on a `staff:` owner, for a posted piece only, never a take. Nothing is
+  ticked for them. `all` is sent only when its own box was ticked: every part
+  by hand is those parts, not the ones posted later. A player's shared row (`Row.shared`) has no three dots.
+  Shared rows stand under the player's own, and what is below waits for them.
+- **On a player's device** (`sharedNow`, decided on purpose): a shared sound
+  they play is kept at `members/recordings/shared/<id>` in the parts' store,
+  with what the Hub said of it as its label. With no internet the kept copies
+  ARE the list. Every time Recordings opens, on ANY page (one of their own
+  library too), the Hub is asked about every piece a copy is kept for, and a
+  copy it does not name is deleted (one piece at a time, behind the page's own;
+  not again at a page turn): so whatever ended the share (stopped,
+  deleted, the part given away, off the concert, the day after it), the copy
+  is gone at the next Recordings opened with internet. The privacy page rests
+  on that; never ask less often. Never because an answer failed: then the list says
+  so, with a button to look again (a late row would move the others). Until then the copy stays,
+  as a kept part does; sign-out deletes everything. A video keeps nothing, so
+  with no internet it is not listed.
+- The privacy page has the one exception to "only you", in words Grant
+  approves: sharing with anyone else, or more roles that share, changes it.
 
-Proved in `scripts/recording-share.emulator-check.mjs`; pinned in
-`libraryAudio.selfcheck.ts`.
+Proved in `scripts/recording-share.emulator-check.mjs` and, on screen,
+`scripts/reader-sounds.browser-check.mjs` (`--only shares`); pinned in
+`libraryAudio.selfcheck.ts` and `soundRows.selfcheck.ts`.
