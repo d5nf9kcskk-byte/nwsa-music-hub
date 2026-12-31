@@ -110,10 +110,10 @@ const piano = async () => {
   const play = async () => { await g.tap('More'); await g.until(HAS('Piece details')); await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); return g.until(SHOWN); };
   await g.tap('Tuner'); await g.until(HAS('Close Tuner')); await play();
   check(await g.until(`document.activeElement.className === 'dir-part-reader'`), 'over an open tuner, the piano leaves the keys with the reader');
-  await g.ev(`document.querySelector('.dir-reader-piano').style.setProperty('--pi-y', '160px')`);
-  await g.tap('Setlist: '); await sleep(200);
+  await g.ev(`document.querySelector('.dir-reader-piano').style.setProperty('--pi-y', '160px')`); await sleep(200);
+  await g.tap('Setlist: '); await g.until(`document.querySelector('.dir-part-reader-setlist button')`);
   check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-setlist button')].every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) || b.disabled; })`), 'the Setlist opens over the piano, not under it');
-  await g.key('Escape');
+  await g.key('Escape'); check(await g.ev(SHOWN), 'Escape shuts the Setlist first');
   await g.tap('Mark'); check(await g.until(`!(${SHOWN})`) && await g.ev(HAS('Done')), 'marking puts the piano away, and Done is there');
   await g.tap('Done'); check(await g.until(SHOWN), 'and Done brings it back');
   await g.key('Escape'); check(await g.until(`!(${SHOWN})`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), 'Escape shuts the piano, not the part');
