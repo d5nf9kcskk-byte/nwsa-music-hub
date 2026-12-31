@@ -302,6 +302,15 @@ async function gestures() {
   await pen('mousePressed', ...q); for (let i = 1; i <= 10; i++) { await pen('mouseMoved', q[0] + i * 9, q[1] + i * 3); await sleep(10); } await pen('mouseReleased', q[0] + 90, q[1] + 30, 0); await sleep(500);
   check(await g.ev(PAGE) === p1 && !await g.ev(`!!document.querySelector('${SPOT}')`), 'a Pencil line from a spot is a line, and marking begins');
   await g.shot('pencil'); await g.done();
+  // A spot that hangs over the paper's edge: the Pencil presses it there too, and its line from there is nothing, never a turn.
+  const w = await reader(1194, 834), first = await w.ev(PAGE), nib = (type, x, y, buttons = 1) => w.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
+  await make(w, [0.999, 0.5], [0.5, 0.3]);
+  const [ex, ey] = await w.ev(`(() => { const s = document.querySelector('${SPOT}').getBoundingClientRect(); return [s.right - 6, s.top + s.height / 2]; })()`), edge = await w.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().right`);
+  check(ex > edge, `the spot hangs over the paper (${Math.round(ex)} past ${Math.round(edge)})`);
+  await nib('mousePressed', ex, ey); for (let i = 1; i <= 10; i++) { await nib('mouseMoved', ex - i * 14, ey + i); await sleep(10); } await nib('mouseReleased', ex - 140, ey + 10, 0); await sleep(500);
+  check(await w.ev(PAGE) === first && !await w.ev(`!!document.querySelector('${LAND}')`), 'a Pencil line from beside the paper turns nothing, and is no jump');
+  await nib('mousePressed', ex, ey); await nib('mouseReleased', ex, ey, 0); await sleep(300);
+  check(await w.ev(PAGE) !== first, 'its tap there jumps'); await w.done();
 }
 
 /** Smart buttons while they read: one starts and stops the click, one only changes its tempo, and the jumps stay. */
