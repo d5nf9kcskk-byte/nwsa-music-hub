@@ -110,8 +110,8 @@ export const writtenHz = (hz: number, semis: number) => hz * 2 ** (semis / 12);
 
 /** A gap this long between taps starts the count again: the slowest tempo's beat, and a quarter more for a late finger (#tap-slow). */
 const TAP_GAP_MS = 1.25 * (60000 / BPM_MIN);
-/** Taps this close are one finger touching twice (the fastest tempo is 167 ms a beat). */
-const BOUNCE_MS = 100;
+/** Taps this close are one finger touching twice. Not higher: at 360 (167 ms a beat) a rough finger lands 95 ms apart. */
+const BOUNCE_MS = 60;
 /** Gaps up to this are averaged however unlike they are: a finger is rough at speed. */
 const ROUGH_MS = 2000;
 /** Past that, one gap this many times another is a stop or a new tempo. */

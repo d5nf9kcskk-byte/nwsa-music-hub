@@ -38,7 +38,7 @@ little ahead, so they do not drift when the page is busy. Every tempo can be
 tapped, down to 5 (12 seconds a tap). Taps more than 15 seconds apart start
 over. Where one gap is over 2 seconds and half as long again as the one beside
 it (1.4 times), it is a stop or a new tempo and is left out. A double touch
-(under 0.1 s) is one tap.
+(under 0.06 s) is one tap.
 
 **The beat you can see**: Audible, Visible or Both, Audible to start. A green
 frame 10 px thick with square corners round the screen, cut on and off with no

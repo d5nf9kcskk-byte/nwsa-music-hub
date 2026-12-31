@@ -32,6 +32,7 @@ check(tapTempo([0, 1500, 3000, 5500, 6833]) === 45, 'nor one between two slow te
 check(tapTempo([0, 12000, 24000, 25000]) === 60, 'a much faster tap counts at once');
 check(tapTempo([0, 8000, 8500, 9000]) === 120, 'a lone tap left behind is dropped');
 check(tapTempo([0, 10]) === null && tapTempo([0, 500, 1000, 1030, 1500]) === 120 && tapTempo([0, 12000, 12050, 24000]) === BPM_MIN, 'a finger touching twice is one tap');
+check(tapTempo([0, 170, 340, 435, 675, 770, 1010, 1180])! >= 350, 'rough taps under 100 ms apart still count at the fastest');
 check(tapTempo([0, 300, 450, 750]) === 240 && tapTempo([0, 500, 1000, 1900, 2800]) === 86, 'rough gaps of 2 seconds or less are averaged');
 
 // ── The tuner's ear ──
