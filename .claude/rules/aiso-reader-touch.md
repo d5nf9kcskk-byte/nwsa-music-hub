@@ -18,7 +18,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   `drawBox()`, the reader's own size, and laid out by CSS size in `roomOf()`. Never put the page area's size, the bars,
   `draw` or `zoom` into what throws `viewCache` away: that redrew 24 to 48 pages under the pen each time. Bars that
   come and go lie over the page and it does not move; it clears bars that stay (marking, concert mode, Auto-dismiss off)
-  and notes. What is in sight is `.dir-part-reader-room`, the gap between the bars: `step` scrolls by it, the tools live
+  and notes. What is in sight is `.dir-part-reader-room`, the gap between the bars: `step` scrolls by it (less what a recording's timeline covers), the tools live
   in it. Zoomed in, a turn shows the kept page at once and the sharp one after.
 - **Nothing heavy under the hand** (#reader-still). `ahead()` waits for `CALM_MS` after a mark, and ends when no more pages
   fit (`worth`; before, each turn of a long part drew every page past the memory cap again, without end). `off` counts a

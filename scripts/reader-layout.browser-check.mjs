@@ -438,10 +438,10 @@ const plays = async (w, h) => {
     // The narrow row beside the tools holds an hour's times, and the words of a file that will not play, at the largest text.
     if (what === 'Auto-dismiss off, no strip') {
       const fits = `(() => { const t = document.querySelector('.dir-reader-time'), r = document.createRange(); r.selectNodeContents(t); const a = r.getBoundingClientRect(), b = t.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.right <= b.right + 1; })()`;
-      await g.ev(`(() => { document.documentElement.dataset.mSize = 'largest'; for (const s of document.querySelectorAll('.dir-reader-time > :not(input)')) s.textContent = '1:12:58'; })()`); await sleep(300);
-      check(await g.ev(fits), `${w} by ${h}: an hour's times fit the narrow row at the largest text`);
-      await g.ev(`document.querySelector('.dir-reader-time').textContent = 'This device cannot play that recording.'`); await sleep(100);
-      check(await g.ev(fits), `${w} by ${h}: and so do the words of a file that will not play`);
+      // Written and measured in one go: the recording is playing, and would write its own time back.
+      await g.ev(`void (document.documentElement.dataset.mSize = 'largest')`); await sleep(300);
+      check(await g.ev(`(() => { for (const s of document.querySelectorAll('.dir-reader-time > :not(input)')) s.textContent = '1:12:58'; return ${fits}; })()`), `${w} by ${h}: an hour's times fit the narrow row at the largest text`);
+      check(await g.ev(`(() => { document.querySelector('.dir-reader-time').textContent = 'This device cannot play that recording.'; return ${fits}; })()`), `${w} by ${h}: and so do the words of a file that will not play`);
     }
     // A piece with no Setlist has no piece before or after: its arrows give way too, or Record is alone on a row.
     await g.ev(`document.querySelector('.dir-part-reader-foot [title="Setlist"]')?.remove()`);

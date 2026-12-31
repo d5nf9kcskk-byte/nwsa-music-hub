@@ -1376,7 +1376,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
     const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
     const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) : 0;
-    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round(seen * 0.85));
+    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.max(40, Math.round(seen * 0.85)));
     else turn(by);
   };
 
