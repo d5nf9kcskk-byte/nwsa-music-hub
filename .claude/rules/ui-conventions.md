@@ -343,8 +343,7 @@ These change the school site and AISO alike, on purpose.
   name takes two lines, then the logo and at the narrowest Share step aside
   before anything is squeezed, and on a phone the Display menu hangs from its
   right edge; Home's tiles, Coming up rows, page titles, an event's date and
-  Add to my calendar wrap by words, and its Google / Apple choice is never
-  wider than its row; the month grid's columns may shrink; the tab bar's
+  Sync to my calendar wrap by words; the month grid's columns may shrink; the tab bar's
   words get smaller only on the narrowest bar. Pinned in the same self-check.
 
 ## Tick lists: one box, one row (Dec 2026, #tick-lists)

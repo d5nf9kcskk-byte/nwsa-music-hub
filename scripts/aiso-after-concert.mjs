@@ -159,6 +159,7 @@ export const DELETE_LABELS = {
   mail: 'Emails already sent or failed',
   parentMessages: 'Messages from the website Contact form',
   passwordSetup: 'Invitation and password links of removed players',
+  calendarLinks: 'Private calendar links of people with no sign-in left',
   loginEvents: 'Sign-in history of removed players',
   activityLog: 'Activity history of removed players',
   pushSubscriptions: 'Phone alert records of Inactive players',
@@ -333,6 +334,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       personnelContacts: d.personnelContacts.filter(c => gone.has(c.id)),
       directors: memberEntries,
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
+      // A synced calendar's private link (#member-calendar): of no use once its sign-in is gone, by this run or by hand.
+      calendarLinks: (d.calendarLinks ?? []).filter(l => goneEmails.has(l.email) || !d.directors.some(e => e.id === l.email)),
       loginEvents: d.loginEvents.filter(pastSignIn),
       activityLog: d.activityLog.filter(pastSignIn),
       // A phone's alerts go with the player's sign-in (#player-push).
@@ -419,7 +422,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     await rows(plan.tabs, (b, id) => b.delete(db.doc(`sheetState/${id}`)));
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
-      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
+      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'calendarLinks', 'loginEvents', 'activityLog',
       'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
@@ -460,7 +463,7 @@ export const accountsLeft = r => (r.errors ?? []).filter(e => e.error?.code !== 
 
 const COLLECTIONS = ['events', 'contracts', 'payments', 'paymentLog', 'serviceAttendance', 'concertPersonnel', 'personnel',
   'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks',
-  'loginEvents', 'activityLog', 'parentMessages', 'signInLocks'];
+  'loginEvents', 'activityLog', 'parentMessages', 'signInLocks', 'calendarLinks'];
 
 /** Everything planCleanup reads, each doc with its ref and update time; with `bucket`, the pictures on marks too. */
 export async function readAll(db, bucket) {
@@ -606,6 +609,7 @@ async function selfcheck() {
       { id: 'boss@x', roles: ['owner'] },
     ],
     passwordSetup: [{ id: 's1', email: 'c@x' }, { id: 's2', email: 'a@x' }, { id: 's3', email: 'f@x' }],
+    calendarLinks: [{ id: 'q1', email: 'c@x' }, { id: 'q2', email: 'b@x' }, { id: 'q3', email: 'boss@x' }, { id: 'q4', email: 'removed-by-hand@x' }],
     loginEvents: [{ id: 'l1', email: 'c@x', role: 'member' }, { id: 'l2', email: 'b@x', role: 'member' },
       { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
@@ -772,6 +776,8 @@ async function selfcheck() {
   assert.equal(ids(p.del.directors), 'c@x,f@x');
   assert.deepEqual(p.accounts, ['u3', 'u6']);
   assert.equal(ids(p.del.passwordSetup), 's1,s3');
+  // A calendar link goes with its sign-in, this run's (c@x) or one taken away by hand; a held-back player's and staff's stay.
+  assert.equal(ids(p.del.calendarLinks), 'q1,q4');
   // A player's sign-in history goes with their sign-in (c@x, f@x), and with one
   // already gone (old@x); a held-back player's (b@x) and staff records stay.
   assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');

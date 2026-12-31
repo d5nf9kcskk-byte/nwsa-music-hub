@@ -161,10 +161,9 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(/\.pub-app \.pub-header \.pub-brand > span:last-child \{ white-space: normal;/, 'the orchestra\'s name takes two lines, never "Symphony Or..."');
   has(/\.pub-app \.pub-header \.share-btn-field \{ position: absolute;/, 'Share\'s copy-the-link box hangs under the header instead of pushing Menu off');
   has(/\.pub-app \.pub-daysheet-row:has\(> \.pub-daysheet-time\) > \* \{ flex: 1 1 0; min-width: auto; overflow-wrap: break-word; \}/, 'an event\'s date keeps whole words ("Decemb / er" at 280px)');
-  has(/\.pub-app \.pub-atc-btn \{ white-space: normal; \}/, 'Add to my calendar wraps inside its button');
+  has(/\.pub-app \.pub-subscribe-btn \{ white-space: normal; min-height: 44px; \}/, 'Sync to my calendar wraps inside its button');
   has(/@container pubtabs \(max-width: 199\.98px\) \{\s*\.pub-app \.pub-tabbar-btn \{ font-size: 9px; \}/, 'the tab bar\'s words never touch at 280px, Largest');
   has(/\.pub-app \.pub-header \.pub-textsize-wrap \{ position: static; \}\s*\.pub-app \.pub-header \.pub-textsize-menu \{ right: 6px;/, 'on a phone the Display menu hangs from the header\'s right edge (text size was cut off at the left)');
-  has(/\.pub-app \.pub-ev2-foot \.pub-atc-tip \{ max-width: min\(230px, 100cqi\); \}/, 'the Google / Apple choice stays inside its card');
   has(/\.pub-app \.pub-cal-grid \{ grid-template-columns: repeat\(7, minmax\(0, 1fr\)\); \}/, 'the month grid\'s Saturday column stays on screen');
   has(/\.pub-app \.pub-h1 \{ overflow-wrap: break-word;/, 'a one-word page title breaks rather than running off ("Announcements")');
 }

@@ -946,7 +946,7 @@ they lift it up the first time, the marking bar should show up on the screen."
   the marks any dot that near is one, for the 2 seconds. The bars take no pan of
   the browser's while marking (`touch-action: none`), or an iPad would cancel the
   line as it begins; the tools only from 700 px, where they need no scrolling. The
-  reader's own box takes none either (#reader-ink-ipad): the page is painted under
+  reader's own box takes no touch at all (#reader-ink-ipad): the page is painted under
   it, and an iPad asks the box on top. A second
   tap on the same spot takes that dot back and presses the button. A hand that was
   resting as the tools came, or lands on them in the next half second, presses

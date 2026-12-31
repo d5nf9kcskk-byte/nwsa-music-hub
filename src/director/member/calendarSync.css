@@ -1,0 +1,42 @@
+/* "Sync to my calendar" (#member-calendar, personnel builds only). One sheet
+   for the public pages, the player page and the office, so it takes only the
+   look's own colours, which each of those sets, and is solid. The overlay
+   itself is .pub-subw-overlay: its box, and the melt (hub2Dissolve.ts).
+   Sizes are rem times the player's own Aa choice (memberScale.css). */
+.cal-sync { --cs: calc(1rem * var(--m-zoom, 1)); --cs-line: color-mix(in srgb, var(--hub2-ink) 26%, transparent); }
+.cal-sync-sheet {
+  width: 100%; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--hub2-surface); color: var(--hub2-ink);
+  border: 1px solid var(--cs-line); border-radius: 18px 18px 0 0;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  font-size: calc(var(--cs) * 15 / 16); line-height: 1.45; outline: none;
+}
+@media (min-width: 640px) {
+  .cal-sync { align-items: center; padding: 24px 16px; }
+  .cal-sync-sheet { max-width: 480px; border-radius: 18px; padding-bottom: 18px; }
+}
+.cal-sync-sheet p { margin: 0 0 12px; }
+.cal-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cal-sync-head h2 { margin: 0; font-size: calc(var(--cs) * 19 / 16); font-weight: 700; color: inherit; }
+.cal-sync-sheet button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
+.cal-sync-x { width: 44px; flex: none; display: grid; place-items: center; border: 0; background: none; }
+
+.cal-sync-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.cal-sync-tabs button { flex: 1; padding: 6px 4px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-size: calc(var(--cs) * 14 / 16); font-weight: 600; line-height: 1.2; }
+.cal-sync-tabs button[aria-pressed="true"] { border-color: var(--hub2-ink); background: var(--hub2-ink); color: var(--hub2-surface); }
+
+.cal-sync-sheet ol { margin: 0 0 14px; padding-left: 22px; }
+.cal-sync-sheet li + li { margin-top: 6px; }
+.cal-sync-sheet .cal-sync-go {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-bottom: 8px; padding: 8px 12px;
+  border: 0; border-radius: 12px; background: var(--hub2-ink); color: var(--hub2-surface); font-weight: 700; text-decoration: none;
+}
+.cal-sync-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+/* 16px at least: an iPhone zooms the page on a smaller box. */
+.cal-sync-link input { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: max(16px, var(--cs)); text-overflow: ellipsis; }
+.cal-sync-link button, .cal-sync-reset button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-weight: 600; }
+.cal-sync-sheet .cal-sync-quiet { color: var(--hub2-muted); font-size: calc(var(--cs) * 14 / 16); }
+.cal-sync-error { padding: 10px 12px; border: 1px solid currentColor; border-radius: 12px; font-weight: 600; }
+.cal-sync-reset { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-sync-reset p { flex-basis: 100%; margin: 0; }
+.cal-sync-plain { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 2px; }

@@ -376,7 +376,7 @@ export function PublicSignup() {
                   </span>
                   {/* Hand-typed slot labels carry no date — offering a
                       calendar button there would save the wrong day. */}
-                  {s.event && <AddToCalendarButton event={s.event} />}
+                  {__ORG_PERSONNEL__ ? null : s.event && <AddToCalendarButton event={s.event} />}
                 </div>
               ))}
             </div>
@@ -436,7 +436,7 @@ export function PublicSignup() {
                   <span className="pub-signup-booked-when">
                     <CalendarClock size={15} aria-hidden="true" /> {s.label}
                   </span>
-                  {s.def && (
+                  {__ORG_PERSONNEL__ ? null : s.def && (
                     <AddToCalendarButton
                       event={slotCalendarEvent(s.form, s.booking.questionId, s.booking.slotIndex)!}
                     />

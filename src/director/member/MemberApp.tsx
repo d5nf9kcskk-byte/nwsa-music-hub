@@ -18,6 +18,7 @@ import { useSignupForms } from '../hooks/useSignups';
 import { homeAnnouncementOrder, useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
 import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
+import { CalendarSync } from '../../shared/CalendarSync';
 import { PostMark, PostText } from '../../shared/PostText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
@@ -1501,7 +1502,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     {/* The rehearsal's own page, in the app (#next-details). */}
                     {!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || 'Rehearsal'} /></p>}
                     {/* With nothing under Coming up, the calendar link stays here (Coming up holds it otherwise). */}
-                    {!preview && after.length === 0 && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+                    {!preview && after.length === 0 && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <a href={`${base}calendar`}>Full calendar</a></p>}
                   </div>
                 </>
               )}
@@ -1530,7 +1531,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     </li>
                   ))}
                 </ul>
-                {!preview && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+                {!preview && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <a href={`${base}calendar`}>Full calendar</a></p>}
               </section>
             )}
 
