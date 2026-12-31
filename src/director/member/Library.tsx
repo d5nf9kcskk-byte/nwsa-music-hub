@@ -196,7 +196,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   }
 
   /** A part off the shelf: this device's copy unless the Hub has posted a newer one, in the one reader, with this person's own marks on it. */
-  async function openHub(p: HubPart, opener?: HTMLElement) {
+  /** `still`: from inside the reader (SetlistRow in PartReader.tsx), which is asked before it is replaced and says what went wrong itself. */
+  async function openHub(p: HubPart, opener?: HTMLElement, still?: () => boolean): Promise<string | undefined> {
     setError('');
     setOpening(p.path);
     try {
@@ -214,17 +215,22 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       }
       if (!bytes) throw new Error('no bytes');
       await loadReader();
+      const sha256 = await sha256Hex(bytes);
+      if (still && !still()) return undefined;
       setReading({
         key: p.path, bytes, opener, note: unkept ? NOT_KEPT : undefined,
         title: partWords(p.piece, p.label), fileName: partFileName(p.piece, p.label),
         // Keyed by the part's own path: the same marks as in a setlist and in Repertoire.
-        marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
+        marks: { ownerId: owner, parts: wholePart(p.path, sha256, partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
       });
     } catch {
-      setError(__ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      const text = __ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`;
+      if (still) return text;
+      setError(text);
     } finally {
       setOpening('');
     }
+    return undefined;
   }
   const shelved = useMemo(() => searchShelf(shelf, query), [shelf, query]);
 
@@ -402,7 +408,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
             <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})}
-              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : () => { void openHub(x, reading.opener); } }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
+              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : still => openHub(x, reading.opener, still) }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,

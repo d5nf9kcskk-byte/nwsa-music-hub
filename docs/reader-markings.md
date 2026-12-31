@@ -801,7 +801,9 @@ does about it. Colours are #reader-colors (the same file).
   (Close; in a book or a setlist its name with a back arrow; a phone shows
   the X or arrow alone); the piece and part on the page in the middle (a grey
   button when there is somewhere else to go, #reader-title: it lists the
-  person's own parts of this piece, then the program, and a tap opens one);
+  person's own parts of this piece, then the program, and a tap opens one. A part
+  that has to be fetched says "Opening ..." there, never comes in over a take or
+  marking begun meanwhile, and says in the reader why it did not come);
   Mark, Bookmarks, Score, Save, Print (Share on a phone) and More on the right
   (Save and Print came out of More on 2026-12-19, #reader-file-top). Undo and Send appear
   there when they have something to do (Undo once there is a mark to undo:

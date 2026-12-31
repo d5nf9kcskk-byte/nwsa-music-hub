@@ -674,9 +674,18 @@ const AUTO_FRAME_MS = 100;
 const NO_PIECES: readonly BookPiece[] = [];
 
 /** One piece of a single part's concert program (#reader-setlist): `open` opens its part in this same reader; none (no part
- *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open. */
-export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
+ *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
+ *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
+ *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
+export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
+/** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
+const toSight = (li: HTMLLIElement | null) => {
+  const box = li?.closest<HTMLElement>('.dir-part-reader-sheet'), list = li?.parentElement;
+  if (!li || !box || !list || box.querySelector('[aria-current]') !== li.firstElementChild) return;
+  box.scrollTop = li.offsetTop - box.clientHeight / 2;
+  list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
+};
 
 export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
@@ -1043,6 +1052,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The Changes button and its list: focus goes into the list when it opens, and back to the button when it shuts. */
   const changesBtn = useRef<HTMLButtonElement>(null);
   const changesBox = useRef<HTMLDivElement>(null);
+  /** The part asked for from the title or the Setlist, while it is fetched. To record, to write, concert mode or closing calls it off. */
+  const [going, setGoing] = useState<{ id: number; title: string } | null>(null);
+  const trip = useRef(0);
   /** Said to a screen reader only: a send that went. */
   const [said, setSaid] = useState('');
   /** Each page's trimmed box, found once (null: nothing to trim). */
@@ -1205,14 +1217,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return !scorePath || concert ? { w, h } : h >= w ? { w, h: h / 2 } : { w: w / 2, h };
   };
   /** The room the page is laid out in: its area, less what lies over it for good. Bars that come and go lie over the page
-   *  and count for nothing; bars that stay (`barsStay`) and notes do. */
+   *  and count for nothing; bars that stay (`barsStay`) and notes do, but for the one a take makes (`data-over`): it goes with the take. */
   const roomOf = () => {
     const a = areaRef.current, at = a?.getBoundingClientRect(), free = roomRef.current?.getBoundingClientRect();
     let top = 0, bottom = 0;
     // Beside a score there is no gap to measure: the area is already what the bars leave.
     if (at && free?.width) {
       if (barsStay) { top = Math.max(0, free.top - at.top); bottom = Math.max(0, at.bottom - free.bottom); }
-      else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note') ?? []) top += n.offsetHeight;
+      else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note:not([data-over])') ?? []) top += n.offsetHeight;
     }
     // The whole page never scrolls, so a scrollbar left from the size before takes nothing off it; a page fitted to the width does.
     const all = a?.offsetHeight ?? 0;
@@ -1398,13 +1410,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const closeTool = () => { setToolBox(null); toolsBtn.current?.focus({ preventScroll: true }); };
   /** A card points at the button that opened it, in px from the right edge: the tuner's and metronome's box by --rd-tool-aim
    *  (readerTools.css), a panel by --rd-sheet-aim (member.css). Two, since a box can stay up while a panel opens. */
+  const aims = useRef<Record<string, Element>>({});
   const aimAt = (e: { currentTarget: Element }, name: '--rd-tool-aim' | '--rd-sheet-aim' = '--rd-tool-aim') => {
     const r = e.currentTarget.getBoundingClientRect();
+    aims.current[name] = e.currentTarget;
     document.documentElement.style.setProperty(name, `${Math.round(window.innerWidth - r.left - r.width / 2)}px`);
     // A panel under the top bar is no taller than the room below the bar, which is two rows on a phone.
     const head = e.currentTarget.closest('header');
     if (head) document.documentElement.style.setProperty('--rd-sheet-top', `${Math.round(head.getBoundingClientRect().bottom)}px`);
   };
+  // The device turned, or the window changed: the bar is laid out anew, some of it a render later, so it is measured after that.
+  const aimAgain = useEffectEvent(() => { for (const [name, el] of Object.entries(aims.current)) if (el.getBoundingClientRect().width) aimAt({ currentTarget: el }, name as '--rd-tool-aim'); });
+  useEffect(() => {
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => aimAgain())));
+    if (panel.current) ro.observe(panel.current);
+    return () => ro.disconnect();
+  }, []);
   const openSounds = (c: SoundCard) => {
     if (c && recording) { openTool('takes'); return; }
     if (c) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); }
@@ -3189,13 +3210,25 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const piecesOn = pieces.length > 1;
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
+  useEffect(() => () => { trip.current++; setGoing(null); }, [recording, draw, concert]);
+  const travel = (s: SetlistRow) => s.open && (() => {
+    if (recording) { setInkNote(STOP_FIRST); return; }
+    const id = ++trip.current;
+    setInkNote('');
+    setGoing({ id, title: s.title });
+    setSaid(`Opening ${s.title}`);
+    void Promise.resolve(s.open?.(() => trip.current === id && gesture.current?.kind !== 'ink')).then(bad => {
+      setGoing(g => (g?.id === id ? null : g));
+      if (bad && trip.current === id) setInkNote(bad);
+    });
+  });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
   const setRows: { title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
     ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: s.open && recording ? () => setInkNote(STOP_FIRST) : s.open })) : [];
+    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
-  const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: s.open && recording ? () => setInkNote(STOP_FIRST) : s.open })) : [];
+  const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
   const titled = setlistOn || partRows.length > 0;
   const hereRow = setRows.findIndex(r => r.here);
@@ -3407,7 +3440,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const rowList = (rows: typeof setRows, count = true) => (
       <ol className="dir-part-reader-list dir-part-reader-setlist">
         {rows.map((r, i) => (
-          <li key={i}>
+          <li key={i} ref={r.here ? toSight : undefined}>
             <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
               <b className="dir-part-reader-setno" aria-hidden>{count && i + 1}</b>
               <span>{r.title}{r.by && <small>{r.by}</small>}</span>
@@ -3513,7 +3546,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-title">
           {titled && !concert ? (
             <button type="button" className="dir-part-reader-now" aria-expanded={sheet === 'title'} onClick={e => openSheet('title', e.currentTarget)} title={partRows.length ? 'Your parts of this piece, and the program' : 'The program: go to another piece'}>
-              <span><b>{book ? nowLine : title}</b>{piecesOn && <small>Piece {fromPiece + 1} of {pieces.length}</small>}</span><ChevronDown size={18} aria-hidden />
+              <span><b>{going ? `Opening ${going.title}…` : book ? nowLine : title}</b>{piecesOn && <small>Piece {fromPiece + 1} of {pieces.length}</small>}</span><ChevronDown size={18} aria-hidden />
             </button>
           ) : book && !concert ? <b>{nowLine}</b> : <>
             <b>{title}</b>
@@ -3694,7 +3727,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {!concert && inkNote && <p className="dir-part-reader-note" data-over={inkNote === STOP_FIRST || undefined} role="alert">{inkNote}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} points.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
@@ -3790,7 +3823,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
-      <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}>
+      <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}
+        onPointerDownCapture={e => { if (sheet && !draw && !(e.target as Element).closest('.dir-part-reader-stage')) { setSheet(null); e.stopPropagation(); } }}>
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}

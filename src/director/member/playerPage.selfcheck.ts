@@ -660,10 +660,10 @@ for (const s of [500, 502, 503, 504]) {
   check(!(e instanceof PartRefused) && e instanceof PartUnavailable && !/internet/i.test(e.message), `${s} is not a refusal: the kept copy opens, and with none the words do not blame the connection`);
 }
 check(/if \(!res\.ok\) throw partAnswerError\(res\.status, await res\.json\(\)\.catch\(\(\) => null\)\);/.test(app), 'a non-OK memberPart answer goes through partAnswerError');
-check(/if \(err instanceof PartRefused\) setPartError\(\{ text: err\.message, at \}\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
+check(/if \(err instanceof PartRefused\) fail\(err\.message\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
 check(/setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL, at \}\)/.test(app), 'the part book shows the Hub\'s words too');
 check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
-check(/\} else setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL, at \}\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
+check(/\} else fail\(err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
 // Shown where the player tapped: under My parts, or under a part request. Parts open from nowhere else (Grant, 2026-12-19).
 check(!/errorLine\('top'\)/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /type Where = 'list' \| 'requests';/.test(app) && /openPart\(part, piece\.title, 'list', e\.currentTarget, undefined, setOf\(concertId, 'list'\)\)/.test(app),
   'a part that fails says so under My parts, where it was tapped');
@@ -1224,7 +1224,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
   // One score at a time (#reader-phone-memory; Grant, 2026-12-20): a whole concert in one book closed iPhone Safari.
   check(/hubParts: \[s\], fetchHubPart,/.test(scores) && /items: \[\{ k: 'part' as const, path: s\.path/.test(scores)
-    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, here: j === at, open: \(\) => \{ void open\(b, opener, j\); \} \}\)\)/.test(scores)
+    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)
     && /\{\.\.\.\(reading\.setlist \? \{ setlist: reading\.setlist \} : \{\}\)\}/.test(library),
     'a score book opens one score at a time; the reader\'s Setlist opens the others');
   // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
@@ -1627,8 +1627,8 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
     'the top bar has no Setlist, Prev piece or Next piece; the foot\'s left corner holds previous, Setlist, next (disabled at the ends), and the Setlist opens as a popover above it');
   check(/setlist\?: readonly SetlistRow\[\];/.test(reader) && /pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader)
     && /const setOf = \(concertId: string \| undefined, at: Where\): OnSet \| undefined => \{/.test(app) && /place, startPage, set \}/.test(app)
-    && /part && \(\(\) => \{ void openPart\(part, title, reading!\.set!\.at, reading!\.opener, undefined, reading!\.set\); \}\)/.test(app)
-    && /here: isOpen\(mine\), open: openOf\(mine\[0\], row\.title\) \}\)\)\}/.test(app),
+    && /part && \(\(still: \(\) => boolean\) => openPart\(part, title, reading!\.set!\.at, reading!\.opener, undefined, reading!\.set, still\)\)/.test(app)
+    && /here: isHere\(\{ mine, \.\.\.row \}\), open: isOpen\(mine\) \? undefined : openOf\(mine\[0\], row\.title\) \}\)\)\}/.test(app),
     'a part opened from a concert carries the concert\'s program, and a tap in its Setlist opens that piece\'s part in the same reader, the way My parts opens it, with the program again');
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
@@ -1816,7 +1816,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     && /\.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking shows the bar in the marking colour, with Done filled in it, and frames the page');
   check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here';/.test(reader)
-    && /<b>\{book \? nowLine : title\}<\/b>\{piecesOn && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
+    && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 
@@ -1874,7 +1874,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   }
   // The title (#reader-title): this person's other parts of the piece, then the program. Never a part that is not theirs.
   check(/const partRows = parts\.length > 1 \? /.test(reader) && /const titled = setlistOn \|\| partRows\.length > 0;/.test(reader)
-    && /parts=\{reading\.set\?\.rows\.filter\(r => isOpen\(r\.mine\)\)\.flatMap\(r => r\.mine\.map\(/.test(app) && /const mine = playing\(partsOn\(p, \[c\]\)\);[^}]*PIECE_MARK\[state\], mine \};/.test(app)
+    && /parts=\{reading\.set\?\.rows\.filter\(isHere\)\.flatMap\(r => r\.mine\.map\(/.test(app) && /const mine = playing\(partsOn\(p, \[c\]\)\);[^}]*PIECE_MARK\[state\], mine \};/.test(app)
     && !/shelf/.test(app.slice(app.indexOf('<PartReader key='), app.indexOf('</Suspense>', app.indexOf('<PartReader key=')))),
     'the title lists a player\'s own parts of the piece (the ones My parts lists) and the concert\'s program; the office\'s own list is the office\'s alone');
   // A card's point and its growth come from the button that opened it (#reader-cards).
@@ -2319,7 +2319,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader-duo\[data-on\] \{ display: contents; \}\s*\.dir-study-pane \{ display: none; \}/.test(css)
     && /\.dir-part-reader-duo \{ display: contents; \}/.test(css),
     'Print from a part never puts the score beside it on paper, and the stage keeps its layout while no score shows');
-  check(/<div ref=\{duoRef\} className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}>/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
+  check(/<div ref=\{duoRef\} className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}\s/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
     'the reader always holds the stage in one box (no remount when the score comes and goes), and offers the score of the part on the page');
 }
 
