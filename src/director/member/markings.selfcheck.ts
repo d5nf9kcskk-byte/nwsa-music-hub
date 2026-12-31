@@ -10,7 +10,7 @@ import {
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
-  IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
+  smooth, SMOOTH_MOST, IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { newShape } from './shapes.ts';
 import { STAMPS } from './stamps.ts';
@@ -37,6 +37,66 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   const s = makeStroke('pen', 'k', scribble, 1);
   check(isStroke(s) && s.pts.length / 6 <= MAX_STROKE_POINTS, 'one stroke never stores more than its cap of points');
   check(makeStroke('hi', 'r', [1, 1, 9, 9], 5).w > makeStroke('pen', 'r', [1, 1, 9, 9], 5).w, 'the highlighter is wider than the pen');
+}
+
+// ── Lines cleaned as they are kept (#reader-smooth) ──
+{
+  // What an iPad gives for a slow curve: half a CSS pixel at a time, about 0.37pt on a whole page.
+  const STEP = 0.37, grid = (v: number) => Math.round(v / STEP) * STEP;
+  const hand = (n: number, at: (u: number) => [number, number]) => Array.from({ length: n }, (_, i) => at(i / (n - 1)).map(grid)).flat();
+  const slur = hand(120, u => [100 + 90 * u, 200 - 14 * Math.sin(Math.PI * u)]);
+  const three = hand(40, u => (u < 0.5 ? [100 + 3 * Math.sin(u * 2 * Math.PI), 100 + 6 * u * 2] : [100 + 3.4 * Math.sin((u * 2 - 1) * Math.PI), 106 + 6 * (u * 2 - 1)]));
+  const el = [...hand(30, u => [50, 50 + 20 * u]), ...hand(30, u => [50 + 14 * u, 70])];
+  // The largest distance from any point of `a` to the line through `b`.
+  const farthest = (a: readonly number[], b: readonly number[]) => {
+    let m = 0;
+    for (let i = 0; i < a.length; i += 2) {
+      let d = Infinity;
+      for (let j = 0; j + 3 < b.length; j += 2) {
+        const x = b[j + 2] - b[j], y = b[j + 3] - b[j + 1], t = Math.max(0, Math.min(1, ((a[i] - b[j]) * x + (a[i + 1] - b[j + 1]) * y) / (x * x + y * y || 1)));
+        d = Math.min(d, Math.hypot(a[i] - b[j] - x * t, a[i + 1] - b[j + 1] - y * t));
+      }
+      m = Math.max(m, d);
+    }
+    return m;
+  };
+  // How much a line's direction jumps about, in radians a step, taken every 2pt along it.
+  const wobble = (xy: readonly number[]) => {
+    const p: number[] = [xy[0], xy[1]];
+    for (let i = 2; i < xy.length; i += 2) if (Math.hypot(xy[i] - p[p.length - 2], xy[i + 1] - p[p.length - 1]) >= 2) p.push(xy[i], xy[i + 1]);
+    let sum = 0, n = 0, was = NaN;
+    for (let i = 2; i < p.length; i += 2) { const a = Math.atan2(p[i + 1] - p[i - 1], p[i] - p[i - 2]); if (!Number.isNaN(was)) { sum += (a - was) ** 2; n++; } was = a; }
+    return Math.sqrt(sum / n);
+  };
+  const kept = (xy: number[], tool: 'pen' | 'hi' = 'pen') => decodePts(makeStroke(tool, 'k', xy, 1, undefined, undefined, true).pts);
+  const ends = (xy: readonly number[]) => [...xy.slice(0, 2), ...xy.slice(-2)];
+  for (const [name, xy] of [['slur', slur], ['3', three], ['L', el]] as const) for (const tool of ['pen', 'hi'] as const) {
+    const most = SMOOTH_MOST * (tool === 'hi' ? 2 : 1), s = smooth(xy, tool), k = kept(xy, tool);
+    check(farthest(s, xy) <= most + 1e-9 && farthest(xy, s) <= most + 0.2, `${name}, ${tool}: no point of a cleaned line is more than ${most}pt from where the pen was`);
+    check(same(ends(s), ends(xy)) && ends(k).every((v, i) => Math.abs(v - ends(xy)[i]) <= 0.05 + 1e-9), `${name}, ${tool}: the two ends stay where the pen put them`);
+    check(farthest(k, s) <= 0.15 && farthest(s, k) <= 0.15, `${name}, ${tool}: the line kept is the line that was on screen as it was drawn`);
+  }
+  // A level line with a stray sample here and there: only the bound itself keeps those from being pulled all the way back.
+  const stray = Array.from({ length: 150 }, (_, i) => [100 + i * 0.7, 300 + (i % 15 === 7 ? 0.5 : 0)]).flat();
+  const went = (tool: 'pen' | 'hi', by: number) => { const xy = stray.map((v, i) => (i % 2 && v > 300 ? 300 + by : v)), s = smooth(xy, tool); return s.length === xy.length ? Math.max(...xy.map((_, i) => (i % 2 ? 0 : Math.hypot(s[i] - xy[i], s[i + 1] - xy[i + 1])))) : NaN; };
+  check(Math.abs(went('pen', 0.5) - SMOOTH_MOST) < 1e-6 && Math.abs(went('hi', 1) - 2 * SMOOTH_MOST) < 1e-6, 'a stray sample is moved as far as the bound and no farther');
+  check(SMOOTH_MOST <= 0.45, 'the correction stays very slight');
+  check(wobble(slur) > 0.08 && wobble(smooth(slur)) < wobble(slur) / 3 && wobble(kept(slur)) < wobble(slur) / 2, 'a slow curve loses its stairs, on screen and as kept');
+  const corner = [50, 70].map(grid);
+  check(farthest(corner, smooth(el)) < 0.02 && farthest(corner, kept(el)) < 0.2, 'a sharp corner stays where it is');
+  const tall = (xy: readonly number[]) => { const y = xy.filter((_, i) => i % 2), x = xy.filter((_, i) => !(i % 2)); return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)]; };
+  check(tall(kept(three)).every((v, i) => Math.abs(v - tall(three)[i]) < 0.45), 'a small 3 keeps its size');
+  // A line that grows changes only near the pen, and by no more than the bound.
+  const part = smooth(slur.slice(0, 160)), whole = smooth(slur);
+  check(farthest(part, whole) <= SMOOTH_MOST, 'a growing line does not jump about behind the pen');
+  check(same(kept([10, 10]), [10, 10]) && same(kept([10, 10, 10, 10]), [10, 10, 10, 10]) && same(smooth([]), []), 'a dot stays a dot');
+  check(same(kept([10, 10, 20, 12]), [10, 10, 20, 12]), 'a quick dash of two points is kept as it is');
+  const long = makeStroke('pen', 'k', Array.from({ length: 30000 }, (_, i) => [300 + 200 * Math.sin(i / 7), 400 + 300 * Math.cos(i / 11)]).flat(), 1, undefined, undefined, true);
+  check(isStroke(long) && long.pts.length / 6 <= MAX_STROKE_POINTS, 'a long scribble still keeps to the cap of points');
+  // Only a hand's pen or highlighter line: a straightened line, white-out and an old caller store what they always did.
+  check(same(decodePts(makeStroke('pen', 'k', slur, 1).pts), decodePts(encodePts(thin(slur, 0.12)))), 'a line not drawn by hand is not smoothed');
+  check(makeStroke('wo', 'k', slur, 1, undefined, undefined, true).pts === makeStroke('wo', 'k', slur, 1).pts, 'white-out is not smoothed');
+  check(same(Object.keys(makeStroke('pen', 'k', slur, 1, undefined, undefined, true)).sort(), Object.keys(makeStroke('pen', 'k', slur, 1)).sort()), 'nothing new is stored');
 }
 
 // ── What counts as a stroke ──
