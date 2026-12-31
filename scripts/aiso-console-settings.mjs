@@ -417,7 +417,7 @@ if (process.argv.includes('--selfcheck')) {
   const tube = readFileSync(new URL('../functions/src/youtubeSearch.ts', import.meta.url), 'utf8');
   check(['youtubeSearches', 'youtubeUse'].every(g => TTL_GROUPS.includes(g) && tube.includes(g)) && (tube.match(/expireAt: new Date\(now \+ (2 \* )?DAY_MS\)/g) ?? []).length === 3,
     '10: TTL covers the YouTube answers and the day\'s counts, which carry expireAt as a date');
-  check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /collection\('to'\)\.doc\([^)]*\)\.set\(\{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
+  check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /batch\.create\(ref\.collection\('to'\)\.doc\([^)]*\), \{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
 
   // The workflow: main only, AISO's key only, the input never in a shell line.
   const wf = readFileSync(new URL('../.github/workflows/aiso-console-settings.yml', import.meta.url), 'utf8');

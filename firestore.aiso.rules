@@ -2379,13 +2379,17 @@ service cloud.firestore {
     // player, sent / failed / no-address under `to/`. The doc carries no
     // address: recipients are read from `personnelContacts` by the function.
     // `byEmail` is bound to the caller so a reply goes to the real sender.
+    // `email` (#email-opt-in) is the sender's tick: the function emails nobody
+    // without it. `postId` marks an announcement's own email.
     // `call` names one event (`eventId`); the function works out who it calls.
     // `sendAt` (#send-later) is a time to send at, up to 366 days ahead: the
     // function's minute sweep sends it then. Until something claims it (no
     // `status`), any staff member may cancel it by deleting it.
     function memberMailOk() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['byEmail', 'subject', 'body', 'audience', 'section', 'personnelId', 'eventId', 'queuedAt', 'sendAt'])
+      return d.keys().hasOnly(['byEmail', 'subject', 'body', 'audience', 'section', 'personnelId', 'eventId', 'queuedAt', 'sendAt', 'email', 'postId'])
+        && (!('email' in d) || d.email is bool)
+        && (!('postId' in d) || (d.postId is string && d.postId.size() >= 1 && d.postId.size() <= 128))
         && (!('sendAt' in d) || (d.sendAt is int && d.sendAt > 0 && d.sendAt <= request.time.toMillis() + 31622400000))
         && d.byEmail == request.auth.token.email
         && d.subject is string && d.subject.size() >= 1 && d.subject.size() <= 150
@@ -2462,7 +2466,8 @@ service cloud.firestore {
     // the sender's account (`uid`, which the screenshot's Storage rule reads)
     // and the device facts the page adds itself, and may say whether it stops
     // them (`blocking`), when (`happenedAt`, the org's clock) and how often.
-    // `more` is the optional "Anything else?" of the first two kinds.
+    // `more` is the optional "Anything else?" of the first two kinds. `email`
+    // is the player's tick to email the office too (#email-opt-in).
     function memberRequestOk(d) {
       return d.status == 'pending'
         && d.personnelName is string && d.personnelName.size() <= 120
@@ -2471,15 +2476,16 @@ service cloud.firestore {
         && d.submittedAt is int
         && d.submittedAt <= request.time.toMillis() + 600000
         && d.submittedAt >= request.time.toMillis() - 86400000
+        && (!('email' in d) || d.email is bool)
         && (!('more' in d) || (d.more is string && d.more.size() <= 1000))
         && ((d.kind == 'part'
-              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'pieceId', 'label', 'note', 'submittedAt', 'status', 'more'])
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'pieceId', 'label', 'note', 'submittedAt', 'status', 'more', 'email'])
               && d.pieceId is string && d.pieceId.size() <= 128)
           || (d.kind == 'other'
-              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status']))
+              && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'email']))
           || (d.kind == 'appIssue'
               && d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'label', 'note', 'submittedAt', 'status', 'uid', 'appVersion', 'agent', 'screen', 'homeScreen', 'shot',
-                'blocking', 'happenedAt', 'often', 'more'])
+                'blocking', 'happenedAt', 'often', 'more', 'email'])
               && isBoundAccount(d.uid)
               && d.appVersion is string && d.appVersion.size() <= 80
               && d.agent is string && d.agent.size() <= 500
@@ -2493,10 +2499,12 @@ service cloud.firestore {
     // The shape of one message. `at` may not be forged far from now (it sorts
     // the thread), and the text ceiling is the whole defence against a flood.
     // Staff may tag a line with the contract it is about (Mark sent's line):
-    // the contract's own email then stands in for the message nudge.
+    // the contract's own email then stands in for the ping. `email` is the
+    // writer's tick (#email-opt-in): without it the function emails nobody.
     function threadMessageOk(from, pid) {
       let d = request.resource.data;
-      return d.keys().hasOnly(from == 'staff' ? ['from', 'text', 'at', 'byEmail', 'byName', 'contractId'] : ['from', 'text', 'at'])
+      return d.keys().hasOnly(from == 'staff' ? ['from', 'text', 'at', 'byEmail', 'byName', 'contractId', 'email'] : ['from', 'text', 'at', 'email'])
+        && (!('email' in d) || d.email is bool)
         && d.from == from
         && (!('contractId' in d) || (d.contractId is string && d.contractId.size() >= 1 && d.contractId.size() <= 128))
         && d.text is string && d.text.size() >= 1 && d.text.size() <= 2000

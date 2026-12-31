@@ -6,7 +6,7 @@ import { loadPushClient, memberAlertsId, refreshMemberAlerts, turnOffMemberAlert
 /** Why this phone, as it is open now, cannot turn alerts on (pushSupport). */
 const SUPPORT: Record<Exclude<PushClient.PushSupport, 'ok'>, string> = {
   // #phone-setup: say what a player keeps without it, so a bookmark still reads as enough.
-  'ios-needs-home-screen': 'An iPhone or iPad can buzz you only when the Hub is opened from an icon on your Home Screen (iOS 16.4 or later). Put it there, open the Hub from that icon, and turn alerts on there. You do not need this to read your messages: when the office writes to you, you also get an email saying so, and the Hub shows every change whenever you open it.',
+  'ios-needs-home-screen': 'An iPhone or iPad can buzz you only when the Hub is opened from an icon on your Home Screen (iOS 16.4 or later). Put it there, open the Hub from that icon, and turn alerts on there. You do not need this to read your messages: the Hub shows every message and every change whenever you open it.',
   unsupported: 'This browser cannot get alerts. On a phone, use the Hub from your Home Screen.',
   blocked: 'Notifications are blocked for the Hub on this phone. Allow them in Settings, then come back here.',
 };

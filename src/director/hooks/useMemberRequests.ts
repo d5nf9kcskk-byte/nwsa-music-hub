@@ -25,7 +25,7 @@ import type { CalendarEvent } from '../types';
  * the office can still answer them. A player writes one as themself (firestore.rules
  * `memberRequests`) and reads only their own; Owner/Director read and answer
  * every one. An answer goes to the player as an office message in their
- * thread (`threads/{personnelId}`), never email. Approving time off writes the
+ * thread (`threads/{personnelId}`), and as a ping by email only if ticked. Approving time off writes the
  * Excused mark on that service's roll (`serviceAttendance`, the same doc the
  * Attendance sheet writes, id `eventId__personnelId`).
  */
@@ -66,8 +66,10 @@ export interface MemberRequest {
   often?: 'once' | 'always';
   /** part and appIssue, optional: "Anything else?". */
   more?: string;
+  /** The player ticked "Also email the office" (#email-opt-in): the function emails nobody without it. */
+  email?: boolean;
 }
-export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note' | 'blocking' | 'happenedAt' | 'often' | 'more'>;
+export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note' | 'blocking' | 'happenedAt' | 'often' | 'more' | 'email'>;
 
 /** The words for each kind, on the player's page and the office's. */
 export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue', other: 'Something else' };
@@ -132,8 +134,9 @@ export function useMemberRequests() {
    *  first is refused by the rules, and then none of the three is written.
    *  `about` is what the request is really for (the service or piece the ids
    *  name), never the label the player typed. False when the write failed
-   *  (trackWrite has already said so). */
-  async function decide(r: MemberRequest, status: 'approved' | 'declined', note: string, about = r.label): Promise<boolean> {
+   *  (trackWrite has already said so). `email`: the office ticked the box, so
+   *  the player is emailed that they have a message (#email-opt-in). */
+  async function decide(r: MemberRequest, status: 'approved' | 'declined', note: string, about = r.label, email = false): Promise<boolean> {
     const decidedAt = Date.now();
     const decidedBy = (currentDirectorName() ?? 'The office').slice(0, 120); // the rules' ceiling
     const decisionNote = note.trim();
@@ -153,7 +156,7 @@ export function useMemberRequests() {
     }
     if (!db || !auth?.currentUser?.email) return false;
     const dbRef = db;
-    const email = auth.currentUser.email;
+    const me = auth.currentUser.email;
     // A fresh batch on every try: the tray's Retry runs this again, and a committed batch cannot be reused.
     return !!await trackWrite('Request answer', () => {
       const b = writeBatch(dbRef);
@@ -163,7 +166,7 @@ export function useMemberRequests() {
       });
       b.update(doc(dbRef, 'memberRequests', r.id), { status, decidedAt, decidedBy, ...(decisionNote ? { decisionNote } : {}) });
       b.set(doc(collection(dbRef, 'threads', r.personnelId, 'messages')),
-        { from: 'staff', text: text.slice(0, 2000), at: decidedAt, byEmail: email, byName: decidedBy });
+        { from: 'staff', text: text.slice(0, 2000), at: decidedAt, byEmail: me, byName: decidedBy, ...(email ? { email: true } : {}) });
       return b.commit().then(() => true);
     });
   }
@@ -199,7 +202,7 @@ export function useMyRequests(personnelId: string, personnelName: string) {
     const more = req.kind !== 'other' && req.more?.trim() ? { more: req.more.trim().slice(0, 1000) } : {};
     const row = {
       personnelId, personnelName: personnelName.slice(0, 120), kind: req.kind, label: req.label.slice(0, 200), note: req.note.trim().slice(0, 1000),
-      submittedAt: Date.now(), status: 'pending' as const, ...more,
+      submittedAt: Date.now(), status: 'pending' as const, ...more, ...(req.email ? { email: true } : {}),
       ...(issue ? {
         uid: auth?.currentUser?.uid ?? '', ...deviceFacts(), shot: !!shot,
         ...(req.blocking ? { blocking: req.blocking } : {}),

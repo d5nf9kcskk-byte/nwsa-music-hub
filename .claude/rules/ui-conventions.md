@@ -427,7 +427,8 @@ unticked, with a date and a time when ticked and "Up for 1 day / 3 days /
 1 week" quick fills. One plain sentence under it. Write to players uses the
 same rows ("Send now", "Send later"). Do not split it into two sections
 again. On personnel builds "Also email everyone" (#announce-email) is the
-block's third row, a child of `WhenCard`; another option joins the same way.
+block's third row, a child of `WhenCard`, unticked at every open and in no
+draft (#email-opt-in); another option joins the same way.
 `src/shared/whenPick.ts` is the one reading of the times, pinned with the
 block's shape by `whenPick.selfcheck.ts`.
 

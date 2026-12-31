@@ -124,6 +124,12 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot target a section without naming it`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'section' })));
   await expect(`${who} cannot target a person without naming them`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'person' })));
   await expect(`${who} cannot forge a result on the request`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { status: 'sent' })));
+  // The email box (#email-opt-in) is true or false; `postId` marks an announcement's email.
+  await expect(`${who} queues one with the email box ticked`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { email: true })));
+  await expect(`${who} queues one with it not ticked`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { email: false })));
+  await expect(`${who} cannot write the box as text`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { email: 'true' })));
+  await expect(`${who} queues an announcement's email`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { email: true, postId: 'post1' })));
+  await expect(`${who} cannot name a post longer than an id`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { email: true, postId: 'x'.repeat(129) })));
   // Send later (#send-later): a time to send at, up to 366 days ahead.
   await expect(`${who} queues one to send later`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: now() + 86400000 })));
   await expect(`${who} cannot set a send time as text`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { sendAt: '2027-01-01' })));
@@ -176,6 +182,9 @@ const msg = (o = {}) => ({ from: 'member', text: 'Can I get the cello part early
 const staffMsg = (who, o = {}) => ({ from: 'staff', text: 'Yes, it is in your Hub.', at: now(), byEmail: `${who}@orchestra.test`, byName: 'Camille', ...o });
 const mine = c => collection(c.db, 'threads', 'p1', 'messages');
 await expect('a player writes to the office, in their own thread', 'allow', () => addDoc(mine(ana), msg()));
+await expect('a player ticks the email box on a message', 'allow', () => addDoc(mine(ana), msg({ email: true })));
+await expect('a player cannot write the box as text', 'deny', () => addDoc(mine(ana), msg({ email: 'true' })));
+await expect('a player cannot mark a message as one to many', 'deny', () => addDoc(mine(ana), msg({ broadcastId: 'q1' })));
 await expect('a player cannot post as staff', 'deny', () => addDoc(mine(ana), msg({ from: 'staff' })));
 await expect('a player cannot add a staff-only key (byEmail)', 'deny', () => addDoc(mine(ana), msg({ byEmail: 'director@orchestra.test' })));
 await expect('a player cannot tag a message with a contract', 'deny', () => addDoc(mine(ana), msg({ contractId: 'k1' })));
@@ -206,6 +215,9 @@ await expect('a player cannot delete a message', 'deny', () => deleteDoc(doc(ana
 for (const who of ['owner', 'director']) {
   const c = staff[who];
   await expect(`${who} answers a player, as staff`, 'allow', () => addDoc(mine(c), staffMsg(who)));
+  await expect(`${who} answers with the email box ticked`, 'allow', () => addDoc(mine(c), staffMsg(who, { email: true })));
+  await expect(`${who} cannot write the box as a number`, 'deny', () => addDoc(mine(c), staffMsg(who, { email: 1 })));
+  await expect(`${who} cannot mark an answer as a message to many`, 'deny', () => addDoc(mine(c), staffMsg(who, { broadcastId: 'q1' })));
   await expect(`${who} cannot answer under another staff member's address`, 'deny', () => addDoc(mine(c), staffMsg(who, { byEmail: 'nobody@orchestra.test' })));
   await expect(`${who} cannot answer without a name`, 'deny', () => addDoc(mine(c), { from: 'staff', text: 'hi', at: now(), byEmail: `${who}@orchestra.test` }));
   await expect(`${who} posts Mark sent's line, tagged with its contract`, 'allow', () => addDoc(mine(c), staffMsg(who, { contractId: 'k1' })));
@@ -282,6 +294,10 @@ await expect('anything else is bounded', 'deny', () => addDoc(reqs(ana), issue({
 await expect('a sheet music request may say anything else', 'allow', () => addDoc(reqs(ana), partReq({ more: 'A paper copy is fine.' })));
 await expect('a sheet music request carries no app-issue answers', 'deny', () => addDoc(reqs(ana), partReq({ blocking: 'yes' })));
 const otherReq = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'other', label: 'Something else', note: 'Can I bring a page turner?', submittedAt: now(), status: 'pending', ...o });
+for (const [k, make] of [['sheet music', partReq], ['an app issue', issue], ['something else', otherReq]]) {
+  await expect(`${k}: the email box may be ticked`, 'allow', () => addDoc(reqs(ana), make({ email: true })));
+  await expect(`${k}: the box is true or false`, 'deny', () => addDoc(reqs(ana), make({ email: 'yes' })));
+}
 await expect('a player asks for something else', 'allow', () => addDoc(reqs(ana), otherReq()));
 await expect('something else needs its words', 'deny', () => addDoc(reqs(ana), otherReq({ note: '' })));
 await expect('something else carries no other keys', 'deny', () => addDoc(reqs(ana), otherReq({ more: 'x' })));

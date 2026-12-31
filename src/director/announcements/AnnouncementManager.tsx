@@ -50,8 +50,6 @@ interface AnnFields {
   title: string;
   body: string;
   ensembleId: string | null;
-  /** "Also email everyone" is ticked (#announce-email, personnel orgs only). */
-  emailAll?: boolean;
   /** The sections the phone alert is for; none = everyone (#announce-push, personnel orgs only). */
   sections?: string[];
   pinned: boolean;
@@ -453,7 +451,6 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   // condition is a build-time literal, so the hook order is fixed for any one
   // build, and a school build folds both lines away.
   /* eslint-disable react-hooks/rules-of-hooks */
-  const emailAll = __ORG_PERSONNEL__ ? useState(start.emailAll === true) : undefined;
   const emailStep = __ORG_PERSONNEL__ ? useRef<AnnounceEmailHandle>(null) : undefined;
   // Whose phones the alert goes to (#announce-push), the same way.
   const alertTo = __ORG_PERSONNEL__ ? useState<string[]>(start.sections ?? []) : undefined;
@@ -524,8 +521,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [draftId] = useState(() => draft?.id ?? (announcement ? `edit-${announcement.id}` : newDraftId()));
   const editId = announcement?.id;
   const baseUpdatedAt = draft?.data.baseUpdatedAt ?? announcement?.updatedAt;
-  // The draft keeps "Also email everyone" too (#announce-email), on personnel builds.
-  const draftJson = JSON.stringify(__ORG_PERSONNEL__ ? { ...draftFields, emailAll: emailAll![0] } : draftFields);
+  // "Also email everyone" is never in the draft: it starts unticked every time (#email-opt-in).
+  const draftJson = JSON.stringify(draftFields);
   useEffect(() => {
     if (dirty) putDraft<AnnDraft>('announcement', owner, draftId, { editId, baseUpdatedAt, fields: JSON.parse(draftJson) as AnnFields });
     else dropDraft('announcement', owner, draftId);
@@ -796,8 +793,8 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
               <Suspense fallback={null}>
                 <AnnounceAlert sections={alertTo![0]} onChange={alertTo![1]} isUp={isUp}
                   group={ensembles.find(e => e.id === ensembleId)?.name} />
-                <AnnounceEmail handle={emailStep!} on={emailAll![0]} onChange={emailAll![1]} everyone={ensembleId === null}
-                  at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft} />
+                <AnnounceEmail handle={emailStep!} everyone={ensembleId === null}
+                  at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} />
               </Suspense>
             ) : null}
           </WhenCard>

@@ -40,7 +40,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Questions for the office',
     target: '#m-office',
-    text: 'Write to the office in Messages. A person reads every message. Their answer shows here, and an email tells you it is waiting.',
+    text: 'Write to the office in Messages. A person reads every message. Their answer shows here, so come back and look. The Hub does not email you every time.',
   },
   {
     title: 'Bigger words',
