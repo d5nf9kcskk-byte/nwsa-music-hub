@@ -1324,6 +1324,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
     setTarget(t);
   };
+  /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
+   *  pedal, or the lift of a tap. The lift, not its click: a tap that asks for the next piece says it as it lifts. */
+  const stopFirstOff = () => setInkNote(n => (n === STOP_FIRST ? '' : n));
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     if (!pages) return; // still opening: a pedal now would lose the page it opens on
     if (!autoTurn.current) setAuto(false);
@@ -1337,8 +1340,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     landAt.current = land;
     letSettle();
     setPage(to);
-    // "You are recording" lies over what is under it, so what they do next puts it away: a turn, or a tap (the reader's own click).
-    setInkNote(n => (n === STOP_FIRST ? '' : n));
+    stopFirstOff();
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** Can the page scroll? A whole page never does, though a scroll bar that takes room (Windows) says so while it slides in. */
@@ -1349,6 +1351,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     window.clearTimeout(barsTimer.current);
     if (!pages) return;
+    stopFirstOff();
     const a = areaRef.current;
     const whole = !zoomed && !!a && (!scrolls() || a.scrollHeight <= a.clientHeight + 1);
     if (!autoTurn.current) setAuto(false);
@@ -1362,6 +1365,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const step = (by: 1 | -1) => {
     window.clearTimeout(barsTimer.current);
     setAuto(false);
+    stopFirstOff();
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
     // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still).
@@ -3522,8 +3526,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.pointerType === 'touch') { if (e.isPrimary) { touches.current.clear(); palms.current.clear(); } touches.current.add(e.pointerId); }
         if (onBar(e)) e.stopPropagation();
       }}
-      onPointerUpCapture={e => { touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
-      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (inkNote === STOP_FIRST) setInkNote(''); }}
+      onPointerUpCapture={e => { stopFirstOff(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
+      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (!e.detail) stopFirstOff(); /* a key's press has no lift */ }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {
         // Crop is over the page, and Escape leaves it before anything under it.

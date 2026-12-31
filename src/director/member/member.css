@@ -1057,7 +1057,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* A short screen (a phone on its side): two rows that scroll sideways, so every page of stamps is reached; a sideways
    swipe scrolls them, and a stamp still drags up out of the tray onto the page. */
 @media (max-height: 500px) {
-  .dir-part-reader-tray { max-height: none; width: min(820px, calc(100vw - 12px)); }
+  .dir-part-reader-tray { max-height: none; width: min(820px, calc(100vw - 12px - 2 * max(var(--rd-l), var(--rd-r)))); } /* in the middle, so the wider side counts twice */
   .dir-part-reader-tray-grid { grid-template-columns: none; grid-template-rows: repeat(2, 52px); grid-auto-flow: column; grid-auto-columns: 52px; min-height: 0; overflow: auto hidden; }
   .dir-part-reader-tray-grid > button { touch-action: pan-x; }
   .dir-part-reader-tray-grid > p { grid-row: 1 / -1; grid-column: auto; width: max-content; }
@@ -1209,7 +1209,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
-.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
+.dir-part-reader-changes { position: absolute; top: 6px; right: var(--at); width: min(380px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
 .dir-part-reader-changes > ul { list-style: none; margin: 0 0 8px; padding: 0; }
 .dir-part-reader-changes li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-changes li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -1584,14 +1584,18 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-foot-sound .dir-reader-time { order: -1; flex: 1 0 100%; min-height: 40px; }
 }
 /* Bars that stay, or the score beside, leave the page only what they do not take, so a row more would push it up in the middle of a
-   phrase. There the timeline takes the page strip's place, and its exact height. */
+   phrase. There the timeline takes the page strip's place, and its exact height. With no strip (switched off, or one page) it
+   lies on the row the tools have where the bars stay, or on the foot of the part beside a score, and the tools float just over it. */
 @media (max-width: 520px) {
-  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) { --rd-strip-h: 0px; }
-  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-scrub { display: none; }
-  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-foot { row-gap: 0; }
-  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-scrub):has(> .dir-part-reader-foot .dir-reader-time) .dir-reader-time { box-sizing: border-box; height: 51px; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) { --rd-strip-h: 0px; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-scrub { display: none; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-foot { row-gap: 0; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) .dir-reader-time { box-sizing: border-box; height: 51px; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-foot { margin-top: -51px; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-float[data-at="bottom"] > * { margin-bottom: 51px; }
 }
 /* No room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
 @media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
   .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
+  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft:not(:has(> [title="Setlist"]))::after { display: none; }
 }

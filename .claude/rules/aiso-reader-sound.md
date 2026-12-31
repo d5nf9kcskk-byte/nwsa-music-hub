@@ -76,8 +76,10 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
   fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
   with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
-  exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). CSS only: nothing
-  is mounted again, so what plays or uploads goes on.
+  exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
+  (switched off, or one page) the foot grows UPWARD (`margin-top: -51px`) and the tools float over it: where the bars stay, onto
+  the row the tools have there, so no music is covered; beside a score with bars that hide, onto the last lines of the part until
+  they hide. Never a row kept empty for it. CSS only: nothing is mounted again, so what plays or uploads goes on.
 - **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
