@@ -256,11 +256,20 @@ export function smooth(xy: readonly number[], tool: Tool = 'pen'): number[] {
   const fixed = new Uint8Array(n), T = X.map((_, i) => turn(i, 2));
   fixed[0] = fixed[n - 1] = 1;
   for (let i = 1; i < n - 1; i++) {
-    if (T[i] < 1.2 || turn(i, 1) < T[i] * 0.75) continue;
+    if (T[i] < 1.05) continue;
     let top = true;
     for (let j = i - 1; top && j > 0 && S[i] - S[j] < 2; j--) top = T[j] < T[i];
     for (let j = i + 1; top && j < n - 1 && S[j] - S[i] < 2; j++) top = T[j] <= T[i];
-    if (top) fixed[i] = 1;
+    if (!top) continue;
+    // The sample that turns most may be the one beside the tip. The tip is the one that sticks out farthest.
+    let a = i, b = i, tip = i, far = 0;
+    while (a > 0 && S[i] - S[a] < 2) a--;
+    while (b < n - 1 && S[b] - S[i] < 2) b++;
+    for (let j = a + 1; j < b; j++) {
+      const d = Math.hypot(X[j] - X[a], Y[j] - Y[a]) + Math.hypot(X[j] - X[b], Y[j] - Y[b]);
+      if (d > far) { far = d; tip = j; }
+    }
+    if (turn(tip, 1) >= T[i] * 0.65) fixed[tip] = 1;
   }
   let px = 0, py = 0;
   /** The parabola round point `i` over `h` each way: its place there in px, py. False: it strays too far from the points. */
@@ -375,7 +384,8 @@ function spaced(xy: readonly number[]): number[] {
 export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, w?: number, a?: number, hand = false): Stroke {
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   if (hand && (tool === 'pen' || tool === 'hi')) {
-    const line = spaced(smooth(xy, tool));
+    xy = smooth(xy, tool);
+    const line = spaced(xy);
     if (line.length / 2 <= MAX_STROKE_POINTS) return withAlpha({ tool, color: keptColor(tool, color), w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(line), t }, a);
   }
   let out = thin(xy, tol);
