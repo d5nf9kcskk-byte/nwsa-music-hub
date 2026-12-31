@@ -46,6 +46,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-14',
     bullets: [
       'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
+      'While you place the end of a shape, a magnifier shows what is under your finger.',
     ],
   }] : []),
   // The synced calendar (#member-calendar). Personnel orgs only.

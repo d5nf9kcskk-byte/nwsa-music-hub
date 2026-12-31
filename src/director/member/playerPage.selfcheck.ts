@@ -1062,21 +1062,24 @@ check(/const UNDO_STEPS = 1000;/.test(reader)
   && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
   && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
   'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
-check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) : null;\s*if \(centre\) showLoupe\(centre\);\s*else if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) : null;\s*if \(centre\) showLoupe\(centre\); else noLoupe\(\);/.test(reader)
+  && /const noLoupe = \(\) => \{ if \(loupeRef\.current\) loupeRef\.current\.hidden = true; \};/.test(reader)
+  && /const centre = sh && g\.at && !concert \? toScreen\(g\.on, g\.xy\[2\], g\.xy\[3\]\) : null;\s*if \(centre\) showLoupe\(centre\); else noLoupe\(\);\s*return;/.test(reader)
+  && /const centre = e\.pointerType !== 'mouse' \? toScreen\(p\.on, x, y\) : null;\s*if \(centre\) showLoupe\(centre\);/.test(reader)
   && /return \[r\.left \+ \(x0 \+ \(\(x - \(on\.ox \?\? 0\)\) \/ on\.size\.width\) \* cw\) \* r\.width, r\.top \+ \(\(y - \(on\.oy \?\? 0\)\) \/ on\.size\.height\) \* r\.height\];/.test(reader)
   && /if \('filter' in ctx\) ctx\.filter = look\.filter \|\| 'none';/.test(reader)
-  && /if \(ink\.put && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
-  && /if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/.test(reader)
-  && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+  && /if \(\(ink\.put \|\| ink\.shape\) && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
+  && (reader.match(/if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/g) ?? []).length === 2
+  && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); noLoupe\(\);/.test(reader)
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
   && /\{marks && <canvas ref=\{loupeRef\} className="dir-part-reader-loupe" width=\{0\} height=\{0\} hidden aria-hidden \/>\}/.test(reader),
-  'a finger or a Pencil putting a stamp down sees the page under it, larger, above the fingertip and centred where the stamp lands (never a mouse, never in concert mode; More contrast shown), drawn from the reader\'s own canvases as shown, gone when the stamp lands');
+  'a finger or a Pencil putting a stamp down, drawing a shape or dragging a line\'s end sees the page under it, larger, above the fingertip and centred where the stamp or the end lands (never a mouse, never in concert mode; More contrast shown), drawn from the reader\'s own canvases as shown, gone when the hand lifts');
 check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.tool === 'pen' \|\| selNow\.list\[0\]\.s\.tool === 'hi'\) && !selNow\.list\[0\]\.s\.f\s*\? \(xy => \(xy\.length === 4 && Math\.hypot\(xy\[2\] - xy\[0\], xy\[3\] - xy\[1\]\) \* pxOn\(selNow\.on\) >= END_GAP_PX \? xy : null\)\)\(decodePts\(selNow\.list\[0\]\.s\.pts\)\) : null;/.test(reader)
   && /\{<span className=\{lineNow && \(lineNow\[2\] - lineNow\[0\]\) \* \(lineNow\[3\] - lineNow\[1\]\) > 0 \? 'dir-part-reader-handle dir-part-reader-handle-tr' : 'dir-part-reader-handle'\} onPointerDown=\{e => pickDown\(e, selNow\)\}/.test(reader)
   && /ending\.current = \{ id: e\.pointerId, end, key: heldKeyOf\(p\), x, y, dx: x - pt\.x, dy: y - pt\.y, sx: e\.clientX, sy: e\.clientY, moved: false \};/.test(reader)
   && /const x = Math\.min\(Math\.max\(pt\.x \+ r\.dx, ox\), ox \+ width\), y = Math\.min\(Math\.max\(pt\.y \+ r\.dy, oy \+ p\.on\.y0 \* height\), oy \+ p\.on\.y1 \* height\);/.test(reader)
   && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => lineEnd\(s, r\.end, r\.x, r\.y\), true\);/.test(reader)
-  && /if \(ending\.current && \(ending\.current\.key !== heldShown \|\| !lineShown\)\) \{ ending\.current = null; setEndAt\(null\); \}/.test(reader)
+  && /if \(ending\.current && \(ending\.current\.key !== heldShown \|\| !lineShown\)\) \{ ending\.current = null; setEndAt\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, lineShown\]\);/.test(reader)
   && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, fitsWidth\(box, wide\)\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)

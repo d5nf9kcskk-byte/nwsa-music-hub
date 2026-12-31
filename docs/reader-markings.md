@@ -365,15 +365,17 @@ takes words away.
 
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
-- A finger or a Pencil putting a stamp down, or moving one, gets a round
+- A finger or a Pencil putting a stamp down, moving one, drawing a shape (at
+  the end being placed) or dragging the end of a held line gets a round
   glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
   showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
-  in hand and a ring where it lands. Below the finger near the top of the
+  or shape in hand and a ring where it lands. Below the finger near the top of the
   screen; never off the side. Never for a mouse (the pointer hides
   nothing), never in concert mode.
 - Drawn from the reader's own canvases (`showLoupe`), each as the screen
   shows it: the marks multiplied, white-out over the page. Nothing is
-  stored; it hides when the stamp lands (`clearLive`).
+  stored; it hides when the hand lifts (`noLoupe`). There is one glass: a new
+  thing that is placed by hand uses it, never a second one.
 
 ## Snippets and pictures (#reader-pictures, 19 Dec 2026, the same request)
 
