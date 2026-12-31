@@ -295,7 +295,7 @@ const onePart = async () => {
     const btn = n => `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
     await p.until(btn('Open all my music'), 30_000);
     await p.ev(`document.querySelectorAll('details').forEach(d => { d.open = true; }); document.querySelector('details .dir-line-item').click(); 1`);
-    await tap('Recordings of this piece'); await tap('Record'); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
+    await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
     await p.click('Record'); await sleep(3500); await tap('Next piece: '); await sleep(1500);
     check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !!document.querySelector('[aria-label="Stop recording"]')`), 'the next piece waits while a take goes on, and says why');
     await p.click('Stop recording'); await finished(p); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
