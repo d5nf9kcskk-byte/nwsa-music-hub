@@ -19,6 +19,7 @@ import { fmtFullDate, fmtShortDate, formatLang } from '../shared/dates';
 import { changeNoteFor } from '../shared/changeNoteEs';
 import { isSharedBlock, sharedBlockLabel } from '../shared/sharedBlock';
 import { AddToCalendarButton } from './components/AddToCalendar';
+import { CalendarSync } from '../shared/CalendarSync';
 import { concertDayLine, cancelledNotPersonalLine } from '../shared/whimsy';
 import { getLang } from '../shared/i18n';
 import { useEggCheer } from '../shared/useEggCheer';
@@ -202,7 +203,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
                   </div>
                 )}
               </div>
-              {!cancelled && <AddToCalendarButton event={event} ensembleName={primaryEnsembleName} variant="primary" />}
+              {!cancelled && (__ORG_PERSONNEL__ ? <CalendarSync className="pub-subscribe-btn" /> : <AddToCalendarButton event={event} ensembleName={primaryEnsembleName} variant="primary" />)}
               {!cancelled && event.venueAddress?.trim() && (
                 <a
                   className="pub-daysheet-directions"
@@ -377,7 +378,7 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
   return (
     <div className="pub-daysheet">
       <div className="pub-daysheet-head"><Music size={15} style={{ verticalAlign: '-2px' }} /> {t('event.daySheet')}</div>
-      {!cancelled && <AddToCalendarButton event={event} ensembleName={ensembleName} variant="primary" />}
+      {!cancelled && (__ORG_PERSONNEL__ ? <CalendarSync className="pub-subscribe-btn" /> : <AddToCalendarButton event={event} ensembleName={ensembleName} variant="primary" />)}
       {!cancelled && event.venueAddress?.trim() && (
         <a
           className="pub-daysheet-directions"

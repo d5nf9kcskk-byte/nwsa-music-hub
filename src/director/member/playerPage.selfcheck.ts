@@ -2154,6 +2154,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(forSections({}) === '' && forSections({ sections: ['Violin I'] }) === 'For Violin I' && forSections({ sections: ['A', 'B', 'C'] }) === 'For A, B and C'
     && forSections({ sections: 'Violin I' as unknown as string[] }) === 'For Violin I' && forSections({ sections: ['Viola', ''] }) === 'For Viola'
     && /\{forSections\(a\) && <span style=\{quietChip\}>/.test(app), 'a post for some sections says which, and is still shown to everyone');
+  check(/<li>If you sync the calendar to your own: a private link made for you/.test(readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8')), 'the privacy page names the calendar link (#member-calendar)');
   const alerts = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'), privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/buzzes when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
   const todo = readFileSync(new URL('./PlayerTodo.tsx', import.meta.url), 'utf8');
@@ -2257,13 +2258,19 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     // Home Screen app on iPhone cannot hand back (#parts-reader).
     && !/AddToCalendar/.test(app) && !/pub-atc/.test(sheet),
     'the Next rehearsal links to its own page through the router, and the player page offers no calendar download');
+  // The calendar syncs instead (#member-calendar): one button, opening on the
+  // player's own calls, and never in Player view, where the link would be the
+  // staff member's.
+  const syncs = app.split('<CalendarSync').length - 1;
+  check(syncs === 2 && (app.match(/\{!preview && (after\.length === 0 && )?<p className="dir-member-more"><CalendarSync first="calls"/g) ?? []).length === syncs,
+    'the player page syncs a calendar, on the player\'s own calls first, and never in Player view');
   const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
   check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
     'the Player view\'s bar leaves the tab order while a part is open');
 }
 
 // ── The members' pages on a personnel build: one orchestra's words, no
-// school gesture jokes, one Add to my calendar on an event page. Each is a
+// school gesture jokes, one Sync to my calendar on an event page. Each is a
 // ternary on an existing child or expression, so the school's build is
 // unchanged ──
 {
@@ -2271,7 +2278,24 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const look = readFileSync(new URL('../../shared/personnelLook.css', import.meta.url), 'utf8');
   check(/\{__ORG_PERSONNEL__ \? null : !cancelled && \(\s*<>\s*<div className="pub-event-actionbar-spacer/.test(pub('PublicEvent.tsx'))
     && !/pub-event-actionbar/.test(look),
-    'a personnel event page has no floating bar: the day sheet holds the one Add to my calendar and the labelled call time');
+    'a personnel event page has no floating bar: the day sheet holds the one Sync to my calendar and the labelled call time');
+  // Nothing on a personnel build hands over one event or a file: a copy never
+  // hears of a change (Grant, 2026-12-31, #member-calendar).
+  for (const f of ['PublicEvent.tsx', 'PublicSignup.tsx', 'components/PubEventCard.tsx']) {
+    const src = pub(f);
+    const doors = src.split('<AddToCalendarButton').length - 1;
+    const shut = (src.match(/\{__ORG_PERSONNEL__ \? null : s\.(event|def) && \(?\s*<AddToCalendarButton/g) ?? []).length
+      + (src.match(/\(__ORG_PERSONNEL__ \? <CalendarSync className="pub-subscribe-btn" \/> : <AddToCalendarButton/g) ?? []).length
+      + (/\{__ORG_PERSONNEL__ \? null : !cancelled && \(\s*<>\s*<div className="pub-event-actionbar-spacer/.test(src) ? 1 : 0)
+      + (/const showAddToCal = __ORG_PERSONNEL__ \? false : /.test(src) && src.includes('{showAddToCal && <AddToCalendarButton') ? 1 : 0);
+    check(doors > 0 && doors === shut, `${f}: no "Add to my calendar" on a personnel build (${shut} of ${doors} doors shut)`);
+  }
+  const cal = pub('PublicCalendar.tsx');
+  check(/\{__ORG_PERSONNEL__ \? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" \/><\/div> : \(/.test(cal),
+    'the Calendar page offers Sync to my calendar on a personnel build');
+  const sync = readFileSync(new URL('./CalendarSyncSheet.tsx', import.meta.url), 'utf8');
+  check(!/new Blob|\bdownload\b|localStorage|console\./.test(sync) && /'Authorization'|Authorization: `Bearer/.test(sync),
+    'the sync sheet downloads nothing, keeps nothing on the device and logs nothing');
   check(/\{__ORG_PERSONNEL__ && orderedEnsembles\.length === 1 \? 'Our ensemble' : t\('home\.ourEnsembles'\)\}/.test(pub('PublicHome.tsx')),
     'Home says "Our ensemble" to an orchestra with one');
   const ann = pub('PublicAnnouncements.tsx');
