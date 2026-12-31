@@ -318,7 +318,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   MusicXML, Note Identifier, Smart Annotations, Rearrange (no such feature), Scroll mark, shock detection, face gestures,
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
-  Settings live per device in `member/readerSettings.ts` (one localStorage
+  Settings live in `member/readerSettings.ts` and follow the account (#reader-setup; one localStorage
   key, `hub.partReader.settings`, zero imports): Sepia, "Pencil writes
   when it touches the page" (#reader-pencil), Turn pages with fingers, Next piece
   after last page, Show next piece title, and the pedal mode (`pedalBy`:
