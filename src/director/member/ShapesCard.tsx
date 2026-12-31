@@ -35,6 +35,8 @@ export function ShapesCard({ id, look, colors, recent, onShape, onLook }: {
       <span>{word}</span>
       {/* React's onChange is each move; the element's own change is the letting go (one a key press). */}
       <input type="range" min={min} max={max} step={step} value={value} aria-label={word} aria-valuetext={said} onChange={e => onLook(read(Number(e.target.value)), false)}
+        // Let go where it began, a slider says no change: the keyboard goes back all the same.
+        onPointerUp={e => { window.setTimeout(giveBack, 0, e.currentTarget); }}
         ref={el => { if (el) el.onchange = () => { onLook(read(Number(el.value)), true); giveBack(el); }; }} />
       <output>{said}</output>
     </label>
@@ -50,9 +52,11 @@ export function ShapesCard({ id, look, colors, recent, onShape, onLook }: {
         {dots.map(d => (
           <button key={d.word} type="button" aria-pressed={ink === d.c} aria-label={d.word} title={d.word} onClick={e => { onLook({ c: d.c }, true); giveBack(e.currentTarget); }}><i style={{ background: d.c }} /></button>
         ))}
-        <input type="color" aria-label="Custom colour" title="Custom colour: any colour you like" value={ink} data-on={!dots.some(d => d.c === ink) || undefined}
+        {/* An iPad says `change` at every colour, and closes its picker if the keyboard goes: so no giveBack here (the reader's
+            onKey lets a pedal's arrows by). Its swatch must be seen: with opacity 0 a tap never opens the picker there. */}
+        <input type="color" aria-label="Custom colour" title="Custom colour: any colour you like" value={ink}
           onChange={e => { const c = e.target.value.toLowerCase(); if (isColor(c)) onLook({ c }, false); }}
-          ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) onLook({ c }, true); giveBack(el); }; }} />
+          ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) onLook({ c }, true); }; }} />
       </div>}
       {slider('Size', WIDTH_RANGE.pen[0], WIDTH_RANGE.pen[1], 0.1, look.w, `${look.w} pt`, n => ({ w: clampWidth('pen', n) }))}
       {slider('Opacity', MIN_ALPHA, 1, 0.05, look.a, `${Math.round(look.a * 100)} %`, n => ({ a: Math.min(1, Math.max(MIN_ALPHA, Math.round(n * 100) / 100)) }))}

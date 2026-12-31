@@ -177,8 +177,9 @@ check(placedAt('line', [0, 0, 5, 5], 5, 5).join() === '5,5', 'any other shape: u
 {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8'), card = read('./ShapesCard.tsx'), css = read('./shapesCard.css').replace(/\/\*[\s\S]*?\*\//g, '');
   check(/aria-pressed=\{id === d\.id\} aria-label=\{d\.word\} title=\{d\.word\}/.test(card), 'each drawing on the card has its name');
-  check(/onChange=\{e => onLook\(read\(Number\(e\.target\.value\)\), false\)\}\s*ref=\{el => \{ if \(el\) el\.onchange = \(\) => \{ onLook\(read\(Number\(el\.value\)\), true\); giveBack\(el\); \}; \}\}/.test(card), 'a slider says each move live, and once that it was let go');
-  check((card.match(/giveBack\(/g) ?? []).length === 4, 'every control hands the keyboard back to the reader after a touch, for the pedal');
+  check(/onChange=\{e => onLook\(read\(Number\(e\.target\.value\)\), false\)\}[^<]*?onPointerUp=\{e => \{ window\.setTimeout\(giveBack, 0, e\.currentTarget\); \}\}\s*ref=\{el => \{ if \(el\) el\.onchange = \(\) => \{ onLook\(read\(Number\(el\.value\)\), true\); giveBack\(el\); \}; \}\}/.test(card), 'a slider says each move live, and once that it was let go');
+  check((card.match(/giveBack\(/g) ?? []).length === 3, 'drawings, dots and sliders hand the keyboard back to the reader after a touch, for the pedal');
+  check(/<input type="color"[^<]*?if \(isColor\(c\)\) onLook\(\{ c \}, true\); \}; \}\} \/>/.test(card) && !/color-swatch/.test(css), 'the colour picker opens on an iPad, and stays open from one colour to the next');
   check(!/transition|animation|@keyframes/.test(css), 'no motion of its own: a card grows by readerMotion.css');
 }
 

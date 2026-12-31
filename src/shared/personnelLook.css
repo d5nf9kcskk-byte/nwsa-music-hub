@@ -414,13 +414,12 @@
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player { gap: 5px; padding: 0 8px; }
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player > .dir-header-word { width: min-content; white-space: normal; font-size: 12px; line-height: 1.15; text-align: left; }
 }
-/* The player page's header, the same way: the logo yields, "Sign out" stands on two lines, and a player's own name
-   is read whole, on two lines when it needs them ("Dominik Ko…" at 390px, "Do…" at 320px). With bigger words
-   (data-m-size) "Sign out" has a row of its own already and stays on one line. */
+/* The player page's header, the same way: the logo yields and a player's own name is read whole, on two lines when
+   it needs them ("Dominik Ko…" at 390px, "Do…" at 320px). "Sign out" stays on one line (#signout-one-line): when
+   the name needs the width, Aa and Sign out take their own row (playerHelp.css). */
 @media screen and (max-width: 480px) {
   :root .dir-app.dir-member > .dir-header .dir-header-mark { display: none; }
   :root .dir-app.dir-member > .dir-header h1.dir-header-title { white-space: normal; line-height: 1.15; }
-  :root:not([data-m-size]) .dir-app.dir-member > .dir-header .dir-member-signout > span { width: min-content; white-space: normal; line-height: 1.15; text-align: left; }
 }
 /* Under 375px the name had about 18px (only "…" at 320, nothing at 280), so
    Player view shows its eye alone there; the button keeps its name for screen
