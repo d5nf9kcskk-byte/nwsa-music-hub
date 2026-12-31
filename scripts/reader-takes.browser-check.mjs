@@ -296,9 +296,11 @@ const onePart = async () => {
     await p.until(btn('Open all my music'), 30_000);
     await p.ev(`document.querySelectorAll('details').forEach(d => { d.open = true; }); document.querySelector('details .dir-line-item').click(); 1`);
     await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
-    await p.click('Record'); await sleep(3500); await tap('Next piece: '); await sleep(1500);
+    await p.click('Record'); await sleep(3500); await tap('Tuner'); await sleep(500);
+    check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !document.querySelector('[data-tool=tuner]')`), 'the tuner does not take the microphone from a take, and it is said');
+    await tap('Next piece: '); await sleep(1500);
     check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !!document.querySelector('[aria-label="Stop recording"]')`), 'the next piece waits while a take goes on, and says why');
-    await p.click('Stop recording'); await finished(p); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
+    await p.click('Stop recording'); await finished(p); check(await p.ev(`!/You are recording/.test(document.body.innerText)`), 'the word on it goes when the take ends'); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
     await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it has stopped');
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }

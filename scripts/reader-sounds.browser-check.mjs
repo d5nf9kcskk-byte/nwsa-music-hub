@@ -221,7 +221,7 @@ const inReader = async (w, h) => {
   for (const size of ['', 'larger', 'largest']) {
     await g.ev(`${JSON.stringify(size)} ? document.documentElement.dataset.mSize = ${JSON.stringify(size)} : delete document.documentElement.dataset.mSize`); await sleep(200);
     await g.tap('Metronome, '); await g.until(`document.querySelector('[data-tool=metro]')`); await sleep(300);
-    const hid = await g.ev(`[...document.querySelectorAll('.dir-reader-bar button')].filter(b => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map(b => b.getAttribute('aria-label')).join()`);
+    const hid = await g.ev(`[...document.querySelectorAll('.dir-reader-bar button')].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map(b => b.getAttribute('aria-label')).join()`);
     check(!hid, `${name}, ${size || 'normal'} text: the metronome's card leaves the player in reach ${hid}`);
     await g.tap('Recordings of this piece'); await g.until(HAS('Close Recordings'));
     const long = await g.ev(`(() => { const ul = document.querySelector('[data-tool=sounds] ul'), more = [...Array(12)].map(() => ul.appendChild(ul.firstElementChild.cloneNode(true))), c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); more.forEach(m => m.remove()); return { top: Math.round(c.top), gap: Math.round(f.top - c.bottom) }; })()`);

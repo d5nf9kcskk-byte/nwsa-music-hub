@@ -560,6 +560,8 @@ function TuningFork() {
 }
 
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
+/** What a tap that would end a recording says instead (#reader-takes). */
+const STOP_FIRST = 'You are recording. Tap Stop first.';
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -1384,7 +1386,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSoundsUsed(true);
     setSoundCard(c);
   };
-  const openTool = (t: ReaderTool) => { setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
+  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. */
@@ -3165,7 +3167,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
   const setRows: { title: string; by?: string; mark?: string; page?: number; here: boolean; go?: () => void }[] = piecesOn
     ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, page: p.at, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: s.open && recording ? () => setInkNote('You are recording. Tap Stop first, then open another piece.') : s.open })) : [];
+    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: s.open && recording ? () => setInkNote(STOP_FIRST) : s.open })) : [];
   const setlistOn = setRows.length > 1;
   const hereRow = setRows.findIndex(r => r.here);
   /** The piece before or after the one on the page that has something to open. */
@@ -3689,7 +3691,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
-            takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: setRecording, listed: !!soundCard } : undefined}
+            takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}

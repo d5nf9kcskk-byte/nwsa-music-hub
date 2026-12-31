@@ -35,7 +35,7 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   while they mark. `reader-takes.browser-check.mjs --reader` measures it.
 - **Nothing on the screen ends a recording but Stop and Close** (`recording` in `PartReader.tsx`). A page with no music
   goes on with the piece it was begun on. The list and Speed and pitch do not open over Stop, Escape does nothing, and
-  another part (which mounts the reader afresh) waits, with a word on why. Closing the reader or concert mode ends it, kept.
+  another part (which mounts the reader afresh) and the tuner wait, with a word on why. Closing the reader or concert mode ends it, kept.
   Play in the bar during a take is allowed: they play along. What sounds when it begins is stopped.
 - **Only a Record button opens the card**, since opening it asks for the microphone. Once a recording was begun it
   stays, whatever tool opens or shuts over it, until Close, Save or Delete (`onBegun`, `onClose`): how it ended is
