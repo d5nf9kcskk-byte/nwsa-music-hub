@@ -4,8 +4,6 @@ paths:
   - "src/director/member/readerYouTube.css"
   - "src/director/member/youtubePlayer.ts"
   - "src/director/member/youtubePlayer.selfcheck.ts"
-  - "src/director/member/youtubeTest.tsx"
-  - "youtube-test.html"
   - "src/shared/youtube.ts"
   - "functions/src/youtubeSearch.ts"
   - "functions/src/youtubeSearch.selfcheck.ts"
@@ -64,14 +62,25 @@ row in the piece's recordings (#reader-recordings).
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
   Simulator, where the window works though YouTube plays nothing.
+- **On a phone the list of recordings goes when a video is asked to play**
+  (`clearTheWay()`): the timeline, the page strip and the list leave the window
+  no corner, so it would be hidden and paused with nothing said. In the same
+  tap, before `play()`, or YouTube may refuse to start. "Bring the video back"
+  does the same. A phone on its side counts between its notches. A tablet keeps
+  the list.
+- **Put away it is never large** (`&& !away`, drawn and measured alike): the
+  score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not
   for a sheet, a card, or marking, or the page jumps (#reader-still). It has no
   large size beside a score, and the metronome's green frame starts under it.
 - **The keys go somewhere** after Close and "Bring the video back": never left
   on the page's body, where a pedal does nothing.
 - **Asked once before anything reaches YouTube**, for each person on a device
-  (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
-  page's are Grant's to approve, and change together with what the code does.
+  (`hub.youtubeAgreed` holds the owner's id, and `clearParts()` drops it at
+  sign-out). Its words and the privacy
+  page's are the ones Grant approved (2026-12-31), pinned word for word in
+  `youtubePlayer.selfcheck.ts`. A change to them, or to what the code keeps or
+  sends, goes to him first.
 - **The page policy names two addresses and AISO's build alone has them**:
   the player's `/embed/` and `https://i.ytimg.com` for the pictures.
   `csp.selfcheck.mjs` fails AISO without them and any other build with them.
@@ -92,5 +101,5 @@ row in the piece's recordings (#reader-recordings).
 
 Pinned in `youtubePlayer.selfcheck.ts`, `youtubeSearch.selfcheck.ts`,
 `passwordSetup.selfcheck.ts` and `csp.selfcheck.mjs`; the limits and refusals
-proved in `scripts/youtube-search.emulator-check.mjs`. To see it without the
-reader: `VITE_ORG=aiso VITE_FIXTURES=1`, then `/youtube-test.html`.
+proved in `scripts/youtube-search.emulator-check.mjs`. To see it: `VITE_ORG=aiso
+VITE_FIXTURES=1`, open a part, the note sign, "Find on YouTube".

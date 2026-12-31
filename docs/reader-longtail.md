@@ -355,8 +355,8 @@ deploy; only then publish a site that can upload. Proof:
 ## YouTube in the reader (#reader-youtube, AISO only)
 
 A player finds a video of the piece and plays it in a small window beside the
-music. Built and shown on `youtube-test.html`; the reader has no button for it
-yet. Rules: `.claude/rules/aiso-reader-youtube.md`.
+music. It opens from "Find on YouTube" in the piece's recordings. Rules:
+`.claude/rules/aiso-reader-youtube.md`.
 
 - **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
   wide, in a corner, with a strip above it that holds the grip, Larger and

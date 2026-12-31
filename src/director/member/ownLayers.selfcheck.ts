@@ -1,0 +1,100 @@
+/**
+ * A player's own layers (#reader-own-layers): what the list holds, that no
+ * change to it can lose a layer or its marks, and that the card, the copies
+ * and the clean-up all know of them. Run:
+ *   node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
+ */
+import { readFileSync } from 'node:fs';
+import { alphaOf, makeStroke, markKey } from './markings.ts';
+import { draftPath, grayed } from './layers.ts';
+import { FIRST, FIRST_NAME, MAX_EVER, MAX_OWN, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, mergeOwn, moveOwn, newLayerId, ownFull, ownPath, putBackOwn, readOwn, renameOwn, type OwnPatch } from './ownLayers.ts';
+
+let failures = 0;
+const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
+const names = (v: unknown) => liveOwn(readOwn(v)).map(l => l.name).join();
+/** What the Hub holds after each patch, saved in turn. A refused change (null) fails here. */
+const saved = (v: unknown, ...ps: (OwnPatch | null)[]) => ps.reduce<unknown>((s, p) => { check(p && Object.keys(p).length > 0, 'a change that is saved is never an empty patch: a merge of one would empty the list'); return p ? mergeOwn(s, p) : s; }, v);
+const A = 'aaaaaaaa', B = 'bbbbbbbb';
+
+// ── The marks a player always had are the first layer, where they always were ──
+check(ownPath('a/b.pdf', FIRST) === 'a/b.pdf', 'the first layer is the part\'s own path: nothing is moved');
+check(new Set(await Promise.all([ownPath('a/b.pdf', FIRST), ownPath('a/b.pdf', A), ownPath('a/b.pdf', B), draftPath('a/b.pdf', 'o'), draftPath('a/b.pdf', 's')].map(markKey))).size === 5, 'every layer and every draft has a key of its own');
+for (const none of [undefined, null, 'x', [], {}, { [FIRST]: 'x' }]) {
+  const l = readOwn(none);
+  check(l.length === 1 && l[0].id === FIRST && l[0].name === FIRST_NAME && !l[0].hidden && !l[0].gone, 'with no list, or a broken one, there is the first layer, shown');
+}
+check(liveOwn(readOwn({ [A]: { n: 'Bowings', o: 1 } })).map(l => l.name).join() === `Bowings,${FIRST_NAME}` && readOwn({ [FIRST]: { h: true, n: 'Mine' } })[0].hidden, 'the list is read top first, and the first layer is renamed and hidden like any');
+check(dropOwn(FIRST, 5) === null && !readOwn({ [FIRST]: { x: 5 } })[0].gone, 'the first layer is never deleted, whatever the settings say');
+
+// ── Changes ──
+{
+  let v = saved({}, addOwn(readOwn({}), A, '  Bowings   for  Friday '));
+  check(names(v) === `Bowings for Friday,${FIRST_NAME}`, 'a new layer goes on top, its name cleaned');
+  v = saved(v, addOwn(readOwn(v), B, '   '));
+  check(names(v) === `Layer,Bowings for Friday,${FIRST_NAME}`, 'with no name it is "Layer"');
+  const cut = readOwn(addOwn(readOwn({}), A, `${'x'.repeat(39)}🎻🎻`))[0].name;
+  check(cut === `${'x'.repeat(39)}🎻` && readOwn(addOwn(readOwn({}), A, 'a\ud83c'))[0].name === 'a', 'a long name is cut by whole characters');
+  check(addOwn(readOwn(v), A, 'Again') === null, 'an id in use is never taken twice');
+  v = saved(v, moveOwn(readOwn(v), FIRST, -1));
+  check(names(v) === `Layer,${FIRST_NAME},Bowings for Friday`, 'a layer moves one place, the first one too');
+  check(moveOwn(readOwn(v), B, -1) === null && moveOwn(readOwn(v), A, 1) === null && moveOwn(readOwn(v), 'zzzzzzzz', 1) === null, 'no further than the ends');
+  v = saved(v, renameOwn(readOwn(v), B, 'Breaths'), hideOwn(B, true));
+  check(readOwn(v)[0].name === 'Breaths' && readOwn(v)[0].hidden, 'a layer is renamed and hidden');
+  check(renameOwn(readOwn(v), B, ' ') === null && renameOwn(readOwn(v), B, 'Breaths') === null, 'no name, or the same one, changes nothing');
+  v = saved(v, dropOwn(B, 100), dropOwn(A, 200));
+  check(names(v) === FIRST_NAME && goneOwn(readOwn(v)).map(l => l.id).join() === `${A},${B}`, 'deleted layers are out of the list and can be named, the latest first');
+  v = saved(v, putBackOwn(readOwn(v), B));
+  check(names(v) === `Breaths,${FIRST_NAME}` && !readOwn(v)[0].hidden, 'Put back brings one back where it was, shown');
+}
+
+// ── Two devices with no signal: neither one's layer is lost ──
+{
+  const both = saved({}, addOwn(readOwn({}), A, 'iPad'), addOwn(readOwn({}), B, 'Phone'));
+  check(liveOwn(readOwn(both)).length === 3, 'a layer added on each of two devices: both are there');
+  const mixed = saved(both, renameOwn(readOwn(both), A, 'Mine'), hideOwn(A, true));
+  check(readOwn(mixed).some(l => l.id === A && l.name === 'Mine' && l.hidden), 'a name from one and an eye from the other both stand');
+}
+
+// ── The most there can be ──
+{
+  let v: unknown = {};
+  while (!ownFull(readOwn(v))) v = saved(v, addOwn(readOwn(v), newLayerId(), 'x'));
+  check(liveOwn(readOwn(v)).length === MAX_OWN && addOwn(readOwn(v), A, 'x') === null, 'a part holds so many and no more');
+  const [top] = readOwn(v);
+  v = saved(v, dropOwn(top.id, 1), addOwn(readOwn(mergeOwn(v, { [top.id]: { x: 1 } })), A, 'x'));
+  check(putBackOwn(readOwn(v), top.id) === null, 'Put back is refused when the part is full');
+  check(liveOwn(readOwn(mergeOwn(v, { [B]: { n: 'from another device', o: 99 } }))).length === MAX_OWN + 1, 'one too many from another device is shown, never hidden');
+  const many = Object.fromEntries(Array.from({ length: MAX_EVER }, (_, i) => [String(i).padStart(8, '0'), { n: 'x', x: 1 }]));
+  check(addOwn(readOwn(many), A, 'x') === null, 'no more are ever made than the Hub clears away');
+}
+check(Array.from({ length: 200 }, newLayerId).every(id => readOwn({ [id]: {} }).length === 2), 'every id that is made is one that is read');
+check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h: 1, x: -4 } }).length === 2, 'a key that is no id is passed over, and a broken field reads as nothing');
+
+// ── Gray: a mark is not changed by being shown gray ──
+{
+  const pen = makeStroke('pen', 'r', [1, 1, 9, 9], 1), before = JSON.stringify(pen), g = grayed(pen), wo = makeStroke('wo', 'k', [1, 1, 9, 9], 1);
+  check(JSON.stringify(pen) === before && g.pts === pen.pts && alphaOf(g) < alphaOf(pen) && alphaOf(g) > 0.3, 'gray is a copy, see-through, and the mark itself is as it was');
+  check(grayed(wo) === wo, 'white-out still covers');
+}
+
+// ── Everything that knows a part's marks knows these too ──
+{
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const lib = src('../../../functions/src/memberLibrary.ts'), store = src('./markStore.ts'), print = src('../../../functions/src/sectionPrint.ts'), card = src('./LayersCard.tsx');
+  const goneFn = lib.slice(lib.indexOf('export async function gone('), lib.indexOf('await ref.delete();'));
+  check(/for \(const l of \(await ownLayers\(db, owner, path\)\)/.test(goneFn) && /ownPath\(path, l\.id\)/.test(goneFn) && goneFn.indexOf('ownPath(path, l.id)') < goneFn.indexOf('recursiveDelete(marksRef(db, owner, path))'), 'a deleted piece takes its layers with it, and they go before the list that names them');
+  const take = lib.slice(lib.indexOf('if (offer.marks === true)'), lib.indexOf('await gone(db, bucket, caller.owner, got.fileId);'));
+  check(/const shownLayers = [^\n]*liveOwn\([^\n]*filter\(l => !l\.hidden\)/.test(lib) && /\(await shownLayers\(db, from, srcPath\)\)\.filter\(l => sent\.includes\(l\.id\)\)/.test(take) && !/l\.name/.test(take), 'a sent piece carries no hidden or deleted layer, and no layer\'s name');
+  check(take.indexOf('prefs: { own:') > 0 && take.indexOf('prefs: { own:') < take.indexOf("collection('pages').doc(p.id).set("), 'the recipient\'s list is written before any mark on the layer');
+  check(/liveOwn\(readOwn\(part\.get\('prefs\.own'\)\)\)/.test(store.slice(store.indexOf('export async function primeMarks'))), 'the offline copy takes every layer');
+  const prime = store.slice(store.indexOf('export async function primeMarks'));
+  check(/read\(await markKey\(ownPath\(path, l\.id\)\)\)/.test(prime), '...each from its own place');
+  check(/setDoc\(doc\(db, path, key\), data, \{ merge: true \}\)/.test(store.slice(store.indexOf('export function writePrefs'), store.indexOf('export function writeOwn'))) && /writePrefs\(ownerId, key, partPath, \{ own: patch \}\)/.test(store), 'the list is saved merged, never whole');
+  check(/if \(Object\.keys\(patch\)\.length\) writePrefs\(/.test(store), 'an empty patch is never saved');
+  check(/const shownLayers = [^\n]*\.slice\(-MAX_OWN\)\.reverse\(\)/.test(lib), 'a sent piece carries no more layers than a part may have');
+  check(!/markings\/|ownLayers/.test(print.replace(/^\s*(\*|\/\/).*$/gm, '').replace(/from '[^']*'/g, '')), 'the office\'s batch print never reads a person\'s own marks');
+  check(!/firebase|markStore|writeMarks|writePrefs/.test(card), 'the card saves nothing itself');
+}
+
+if (failures) { console.error(`ownLayers.selfcheck: ${failures} failed`); process.exit(1); }
+console.log('ownLayers.selfcheck: all pass');

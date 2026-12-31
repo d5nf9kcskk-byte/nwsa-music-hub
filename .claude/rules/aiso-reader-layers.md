@@ -1,0 +1,35 @@
+---
+paths:
+  - "src/director/member/ownLayers.ts"
+  - "src/director/member/ownLayers.selfcheck.ts"
+  - "src/director/member/LayersCard.tsx"
+  - "src/director/member/layersCard.css"
+  - "src/director/member/layers.ts"
+  - "src/director/member/markStore.ts"
+---
+
+# A player's own layers on a part (#reader-own-layers)
+
+Grant, 2026-12-31: "what happened to layers and the way that the layers show under marking?" Newzik's layers,
+for the player's own marks. The shared Section and Orchestra layers are `aiso-player-2.md` and
+`docs/reader-layers.md`. How it works in full: that file, "Layers of your own".
+
+- **The first layer is the marks a player always had**, on the part's own path (`ownPath(path, 'my')` is `path`). It is
+  never moved, rewritten or deleted. Every other layer is one more private marks space at
+  `markKey(ownPath(path, id))`, as a draft is, so the rules needed no change. Never give a layer the id `o` or `s`.
+- **The list is a MAP by id** on the part's settings doc (`prefs.own`), saved by `writeOwn` alone, as patches with a merge. Never save it whole
+  and never as a list: two devices that each added a layer with no signal would lose one, and the marks on it with it.
+  Never save an empty patch (a merge of an empty map replaces the list).
+- **Delete sets `x`; the marks are not touched** and Put back returns them. Anything that takes a part's marks away for
+  good reads the list FIRST and the settings doc goes LAST (`gone()` in `memberLibrary.ts`), or a layer is left behind
+  that nothing names.
+- **Anything new that reads or copies a part's marks asks for every layer**, not the part's path alone. The
+  standalone reader's export does not yet: it gets no layers before it does.
+- **Names are the player's own words.** They never leave their settings: a sent piece carries the layers they show
+  as "Layer 2", never a hidden or a deleted one, nor one made or shown after the Send (the offer names them by id).
+- **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print.
+- **`MAX_OWN` (8) limits adding, never showing.** One too many from a second device is still drawn.
+- **The card saves nothing itself** and its motion is in `layersCard.css`, with none for reduced motion.
+
+Pinned in `ownLayers.selfcheck.ts`; the data is proved in `scripts/layers.emulator-check.mjs` and
+`scripts/library.emulator-check.mjs`.

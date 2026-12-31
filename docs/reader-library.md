@@ -200,7 +200,7 @@ overwrite or delete another's files. What it found, and what was done:
   once rebuilt under the new ids, erased ink that was read but not
   charged, or thousands of pages written one at a time. Ink is charged as
   it is read, erased or not; a page that will not store is left behind;
-  300 pages at most travel.
+  300 pages at most travel, every layer counted together.
 - A commit right at the ten-minute edge could return a piece that the
   sweep then deleted. A ticket past its time is never checked in.
 - The cleanup's marks loop could still reach a `staff:` id through a

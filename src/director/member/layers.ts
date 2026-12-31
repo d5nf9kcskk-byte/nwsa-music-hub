@@ -20,7 +20,7 @@
  * Loaded by plain Node too (the selfcheck, the emulator check): its one
  * import carries its `.ts`. Pinned by layers.selfcheck.ts.
  */
-import { liveStrokes, stampBox, type Stroke } from './markings.ts';
+import { alphaOf, liveStrokes, stampBox, type Stroke } from './markings.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -187,6 +187,16 @@ export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
   return [Math.max(3, xy[0] - dx), Math.max(3, xy[1] - dy)];
 };
 
+/**
+ * A mark on a layer that is not the one being written on, while the marking
+ * tools are open (#reader-own-layers): drawn in GRAY_INK and see-through.
+ * On the SCREEN only, and only then: never in reading, concert mode, Save or
+ * Print, which draw with the same code. White-out stays paper white, or what
+ * it covers would come through.
+ */
+export const GRAY_INK = '#6b7280';
+export const grayed = (m: Stroke): Stroke => (m.tool === 'wo' ? m : { ...m, a: alphaOf(m) * 0.45 });
+
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
 /** A crop box (#reader-crop): where the printed part sits on every page, as fractions of the page (0 to 1, top-left origin). */
 export interface PartCrop { x: number; y: number; w: number; h: number }
@@ -224,6 +234,7 @@ export const cropPoints = (c: PartCrop, full: { width: number; height: number })
   x: c.x * full.width, y: c.y * full.height, width: c.w * full.width, height: c.h * full.height,
 });
 
+/** The player's own layers are on the same doc, at `prefs.own`, and are not here: they are read by readOwn and saved by writeOwn (ownLayers.ts), never whole. */
 export interface PartPrefs {
   /** The crop box set by hand in Crop mode, on every page of the part (null: none). */
   crop: PartCrop | null;
