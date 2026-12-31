@@ -249,6 +249,9 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
   const once = (part: string) => sched.split(part).length === 2 && school.includes(part) && !theirs.includes(part);
   check(theirs.includes('setQuickAdding(true)') && once('<FilteredCalendarSubscribe'),
     'ScheduleView: Subscribe and Changes only are hidden on a personnel build');
+  // Its one calendar is the private link (#member-calendar), which the school's half never shows.
+  check(theirs.includes('<CalendarSync className="dir-tool-btn" />') && !school.includes('<CalendarSync'),
+    'ScheduleView: a personnel build syncs by the private link, the school by its own feeds');
   check(once('setMyCalOpen(v => !v)'),
     'ScheduleView: My calendar is hidden on a personnel build');
   check(/\{!__ORG_PERSONNEL__ && me\?\.email && !assistantMode/.test(sched),

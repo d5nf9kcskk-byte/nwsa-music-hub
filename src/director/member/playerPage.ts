@@ -1,8 +1,10 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, isFlatFee, paidCents, payState } from '../personnel/contractMoney';
 import { seatLabel } from '../personnel/personnelOrder';
-import { concertPieces, contractCalls, type BookEntry } from '../personnel/concertRoster';
-import type { CalendarEvent, Contract, Payment, Personnel, RepertoirePiece } from '../types';
+import { contractCalls, type BookEntry } from '../personnel/concertRoster';
+import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
+// Beside concertPieces, where the synced calendar's function reads it too (#member-calendar).
+export { rehearsalPieces } from '../personnel/concertRoster';
 import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
 import { fmtMonthDay, fmtMonthDayYear } from '../../shared/dates';
 import { isUpdated, type PartsOpened } from './partStore';
@@ -37,20 +39,6 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   const rehearsal = live.find(e => e.type !== 'Concert');
   const ahead = rehearsal ? calls.slice(0, calls.indexOf(rehearsal)).filter(isCancelled) : [];
   return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)).slice(0, 5) };
-}
-
-/** What the Next rehearsal rehearses, as words: its own program in rehearsal
- *  order, else the program of the concert it leads up to (the first live
- *  concert on or after its day, `from`). A tacet placeholder is not
- *  repertoire. null: nothing to name. */
-export function rehearsalPieces<P extends Pick<RepertoirePiece, 'id' | 'eventIds' | 'tacet'>>(
-  rehearsal: CalendarEvent, calls: CalendarEvent[], pieces: P[],
-): { list: P[]; from?: CalendarEvent } | null {
-  const own = concertPieces(pieces, rehearsal).filter(p => !p.tacet);
-  if (own.length) return { list: own };
-  const from = calls.find(c => c.type === 'Concert' && !isCancelled(c) && c.date >= rehearsal.date);
-  const list = from ? concertPieces(pieces, from).filter(p => !p.tacet) : [];
-  return list.length ? { list, from } : null;
 }
 
 /** "Call 6:30 PM · Starts 7:30 PM" when there is a call time, so a player never

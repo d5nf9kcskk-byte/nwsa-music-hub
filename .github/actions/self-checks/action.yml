@@ -854,6 +854,12 @@ runs:
       run: node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
       shell: bash
 
+    # The synced calendar (#member-calendar): a private link each, a player's
+    # own calls or everything, every refusal alike, and no token in a log.
+    - name: Check the players' synced calendar
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs functions/src/memberFeed.selfcheck.ts
+      shell: bash
+
     # A contract names the person it points at (#contract-name): a roster
     # rename reaches unsigned contracts, never a signed one.
     - name: Check contracts follow a roster rename

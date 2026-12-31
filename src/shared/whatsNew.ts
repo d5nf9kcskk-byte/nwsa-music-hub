@@ -50,6 +50,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Every list is about the players you ticked, or everyone on the screen when nobody is ticked. That now includes the payroll and roster files.',
     ],
   }] : []),
+  // The synced calendar (#member-calendar). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-member-calendar',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Sync the calendar to your own',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open Calendar and tap "Sync to my calendar". Rehearsals and concerts appear in the calendar app you already use, on iPhone, Android or a computer, and changes follow by themselves. You do it once.',
+      'Each rehearsal carries what its card says: call time, the music in rehearsal order, dress, place and notes.',
+      'It replaces "Add to my calendar", which copied one event and never heard about a change.',
+    ],
+  }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-ink-ipad',

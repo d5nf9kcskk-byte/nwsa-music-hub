@@ -59,7 +59,11 @@
  *                   unchanged from index.ts. Staff have no Phone alerts door
  *                   on a personnel build, so nothing calls it today.
  *
- * Nothing else in index.ts is exported here: the feeds, check-in, tallies,
+ *   memberCalendar  the calendar synced to a person's own calendar app, by a
+ *                   private link of their own: a player's calls, or every
+ *                   service (memberFeed.ts, #member-calendar).
+ *
+ * Nothing else in index.ts is exported here: its feeds, check-in, tallies,
  * student mail and the drafter are the school's.
  */
 import { https, firestore, runWith } from 'firebase-functions/v1';
@@ -74,7 +78,7 @@ import { getStorage } from 'firebase-admin/storage';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
-import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
+import { isMemberEntry, memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { markRow, rowId } from './memberRows.ts';
@@ -91,6 +95,8 @@ import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
+import { linkFor, serveMemberFeed } from './memberFeed.ts';
+import { FEED_CACHE_CONTROL } from './feedCache.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
 import { fcm } from './announcementPush.ts';
@@ -437,6 +443,59 @@ export const memberHome = capped.onRequest(async (req, res) => {
     res.status(200).json({ ok: true, view: sections.length ? { ...view, sections } : view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+    refuse(500, 'That did not work on our side. Try again in a moment.');
+  }
+});
+
+/**
+ * The calendar in a person's own calendar app (#member-calendar, memberFeed.ts).
+ *
+ *   POST { op: 'link' | 'reset' }, Bearer token   a listed person's own link,
+ *        { ok: true, link: '<id>/<token>', player }. Reset makes a new one, and
+ *        the old one stops at once. `player`: they may choose their own calls.
+ *   GET  /<id>/<token>/calls.ics or /all.ics      what the calendar app reads.
+ *
+ * A calendar app cannot sign in, so the GET takes the link alone, and every
+ * refusal is one 404. Never log a link: it opens the calendar.
+ */
+export const memberCalendar = capped.onRequest(async (req, res) => {
+  if (cors(req, res, 'Content-Type, Authorization')) return;
+  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
+  if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    try {
+      const body = await serveMemberFeed(getFirestore(), req.path, orgClock(ORG.timezone).today);
+      if (body === null) { res.status(404).type('text/plain').send('Not found'); return; }
+      res.set('Cache-Control', FEED_CACHE_CONTROL);
+      res.set('Content-Type', 'text/calendar; charset=utf-8');
+      res.set('Content-Disposition', 'inline; filename="calendar.ics"');
+      res.status(200).send(body);
+    } catch (err) {
+      // Not a 404, which can make a calendar app drop the calendar.
+      console.error('memberCalendar failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+      res.status(503).type('text/plain').send('Temporarily unavailable');
+    }
+    return;
+  }
+  const op: unknown = req.body?.op;
+  if (req.method !== 'POST' || (op !== 'link' && op !== 'reset')) { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  const idToken = bearer(req);
+  if (!idToken) { refuse(401, SIGNED_OUT); return; }
+  try {
+    const member = await signedInMember(idToken);
+    let email = member?.email;
+    if (member) {
+      const personnelId = member.director.personnelId;
+      if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
+      if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
+    } else {
+      const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
+      if (staff?.director && !isMemberEntry(staff.director)) email = staff.email;
+    }
+    if (!email) { refuse(401, SIGNED_OUT); return; }
+    res.status(200).json({ ok: true, link: await linkFor(getFirestore(), email, op === 'reset'), player: !!member });
+  } catch (err) {
+    console.error('memberCalendar POST failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });
