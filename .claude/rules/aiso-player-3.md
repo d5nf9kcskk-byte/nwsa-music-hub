@@ -242,7 +242,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
     alone.
   - **The player header at 200% zoom**: below 280px Sign out is its icon
     alone (its `aria-label` is "Sign out"), the logo hides, and the name
-    wraps (`overflow-wrap: anywhere`). On a phone the menu strip is 92%
+    wraps. **"Sign out" is one line at every width and text size**
+    (#signout-one-line): the name wraps between words beside Aa and Sign out,
+    which drop to their own row only when a word would break (the brand is
+    `width: min-content`, so the h1 must stay `overflow-wrap: break-word`,
+    never `anywhere`). On a phone the menu strip is 92%
     `--dir-bg` under the look, so nothing shows through it. Sign out's pill
     rules start `.dir-app.dir-member > .dir-header` so they outrank the
     staff header's 44px squares in `uiUpdates.css` (0,4,0); at 0,3,0 the
