@@ -186,7 +186,7 @@ type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: n
  *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
 type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
-  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean }
+  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
       /** When the first finger went down (-Infinity: not known), and whether the first finger up ended a still, short tap. */
@@ -580,11 +580,11 @@ const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('no
 const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
 /** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
-/** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 /** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
 const PlaceMode = lazy(() => import('./PlaceMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./PlaceMode').default })));
 /** Jumps in concert mode: Grant's to decide. Until he does, none shows there. */
 const SPOTS_IN_CONCERT = false;
+/** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
 
@@ -1863,6 +1863,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHeld(null);
     setInkNote('');
     // Marking: no page turns by itself under the pen, and no box over the page.
+    setLanding(null); // the spots go meanwhile, and it must not show again after
     setAuto(false);
     setToolBox(null);
     setSoundCard('');
@@ -1888,6 +1889,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolsUsed(!!sync);
     setMetroOn(false);
     setAuto(false);
+    setLanding(null);
     zoomAt(1, undefined, false);
     setConcert(true);
     // Off every button: a pedal that sends Space or Enter must press nothing.
@@ -2960,7 +2962,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
     if (ending.current?.touch) dropEnd();
     const was = gesture.current;
-    const touch = e.pointerType === 'touch';
+    const touch = e.pointerType === 'touch', spot = (e.target as Element).closest<HTMLElement>('.spot-on');
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */
     const inks = pen && !!(WRITES && marks && ready) && (draw || rs.direct);
     // Only a pen that writes makes a finger a palm: one that turns pages changes nothing of what fingers do.
@@ -2985,6 +2987,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       try { stage.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
       if (startInk(e)) {
         if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
+        // A Pencil's tap on a spot presses it, and its line from there is a line, as on a bar (`onBar`).
+        const g = gesture.current;
+        if (spot && g?.kind === 'ink') g.over = spot;
         return;
       }
       gesture.current = null;
@@ -2993,7 +2998,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (pen) return;
     }
     // Settings → Annotations → Turn pages with fingers off: once a Pencil is in use, a finger outside Mark does nothing.
-    if (!rs.fingers && pencil && touch && !draw) return;
+    if (!rs.fingers && pencil && touch && !draw && !spot) return;
     // The hand that holds the Pencil is not a tap, a swipe or a pinch.
     if (role === 'none' || (touch && e.timeStamp - lastPen.current < PALM_MS)) return;
     // A pen that moves the page takes over from two fingers: they keep their zoom.
@@ -3006,7 +3011,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current;
     const scroll = { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 };
     if (pointers.current.size === 1) {
-      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen };
+      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen, spot };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
@@ -3163,6 +3168,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           lastPen.current = e.timeStamp;
           dotOn.current = null;
           inkAt.current = { x: -Infinity, y: -Infinity };
+          if (!draw) letSettle();
           if (e.type === 'pointerup') { if (again) undoLast(); ink.over?.click(); }
           return;
         }
@@ -3231,6 +3237,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // In concert mode a tap that slid a little is still a tap; where a Pencil
     // is used it must be short and nearly still (a clean tap), decided here, on the lift.
     if (hand ? hand !== 'tap' : g.moved && !concert) return;
+    // On a spot on the music (#reader-jumps): that is what it presses, and nothing of the page.
+    if (g.spot) { lastTap.current = null; g.spot.click(); return; }
     // A tap on the left or right quarter (SIDE_ZONE) turns, while not zoomed. Read here, by
     // where it lands: under the page's hold the click may not reach the side
     // buttons, which stay for the keyboard and screen readers (`press`).
@@ -3334,17 +3342,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   // Spots on the music (#reader-jumps). They are the part's own (prefs.btn), at its own pages: here is where those are now.
   const spotsOf = (path: string): readonly Spot[] => prefs.get(path)?.btn ?? [];
+  /** Where a part lies in what is open. One that is in a book twice: the copy on screen. */
+  const spanOf = (path: string) => marks?.parts.find(p => p.path === path && page >= p.start && page < p.start + p.count) ?? marks?.parts.find(p => p.path === path);
+  /** Added to a page of the part to say it: the pages of a piece are counted through its parts, as the page number does (#book-pieces). */
+  const plusOf = (span: { start: number }) => span.start - (piecesOn ? pieces[pieceAt(pieces, span.start)]?.at ?? span.start : 1);
   const pressSpot = (s: Spot, path: string) => {
-    const span = marks?.parts.find(p => p.path === path);
+    const span = spanOf(path);
+    panel.current?.focus({ preventScroll: true }); // the button pressed goes with its page, and a pedal's Space must not press it again
     if (!span || !isJump(s)) return;
     if (s.to.p > span.count) { setInkNote('This copy has no such page. Open Jump in the “…” menu to choose another.'); return; }
     turnTo(span.start + s.to.p - 1);
     setLanding({ path, at: s.to, n: Date.now() }); // a number of its own, so the same jump again shows again
-    panel.current?.focus({ preventScroll: true }); // the button pressed goes with its page
   };
-  const placingOn = placing && marks?.parts.find(p => p.path === placing.path);
-  /** The pages of a piece are counted through its parts, as the page number does (#book-pieces). */
-  const placingPlus = placingOn ? placingOn.start - (piecesOn ? pieces[pieceAt(pieces, placingOn.start)]?.at ?? placingOn.start : 1) : 0;
+  const placingOn = placing && spanOf(placing.path);
   const keepJumps = (path: string, jumps: Jump[]) => {
     savePrefs(path, { btn: swapSpots(spotsOf(path), 'jump', jumps) }, () => setInkNote('Your jumps were not saved. Open Jump and try again.'));
     setPlacing(null);
@@ -3617,7 +3627,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (!e.detail) stopFirstOff(); /* a key's press has no lift */ }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {
-        if (placing) return; // the Jump screen answers its own keys (useModalA11y)
+        // The Jump screen answers its own keys (useModalA11y). Until it has come, Escape calls it off, and never shuts the part.
+        if (placing) { if (e.key === 'Escape' && !panel.current?.querySelector('.place-mode')) { e.stopPropagation(); setPlacing(null); } return; }
         // Crop is over the page, and Escape leaves it before anything under it.
         if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
@@ -3716,8 +3727,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </>}
               <Row Icon={ChevronsRight} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
               {menuOpen === 'interactivity' && <Sub>
-                {onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here
-                  ? <Row word="Jump" go onClick={() => { closeSheet(); setLanding(null); setPlacing({ path: here.path, page: here.page }); }} />
+                {/* Only once the part's settings have come: a list saved over an unread one would drop what it holds. */}
+                {onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs.has(here.path)
+                  ? <Row word="Jump" go onClick={() => { closeSheet(); setAuto(false); setLanding(null); setPlacing({ path: here.path, page: here.page }); }} />
                   : <Row word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
               {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); panel.current?.focus({ preventScroll: true }); }} />}
@@ -3995,7 +4007,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 </>}
                 {marks && !draw && !placing && (!concert || SPOTS_IN_CONCERT) && !__ORG_STANDALONE__ && (
                   <MusicSpots ref={set => { toSpots.current = set; set?.(shown.current); }} of={spotsOf} landing={landing} playing={metroOn ? bpm : 0}
-                    onPress={(s, path, touch) => { if (!(touch && hushed.current)) pressSpot(s, path); }} onLanded={() => setLanding(null)} />
+                    say={(path, p) => { const on = spanOf(path); return on ? p + plusOf(on) : p; }}
+                    onPress={(s, path, e) => { if (!e.detail || e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) pressSpot(s, path); }} onLanded={() => setLanding(null)} />
                 )}
               </div>
             )}
@@ -4041,7 +4054,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {placing && placingOn && doc && (
         <Suspense fallback={null}>
-          <PlaceMode doc={doc} first={placingOn.start} count={Math.min(placingOn.count, pages - placingOn.start + 1)} page={placing.page} plus={placingPlus}
+          <PlaceMode doc={doc} first={placingOn.start} count={Math.min(placingOn.count, pages - placingOn.start + 1)} page={placing.page} plus={plusOf(placingOn)}
             jumps={spotsOf(placing.path).filter(isJump)} room={MAX_SPOTS - spotsOf(placing.path).filter(s => !isJump(s)).length}
             ink={(ctx, p, wo) => { const ref = pageRef(marks!.parts, placingOn.start + p - 1); if (ref) drawMarks(ctx, wo, marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS)); }}
             onDone={j => keepJumps(placing.path, j)} onCancel={() => setPlacing(null)} />

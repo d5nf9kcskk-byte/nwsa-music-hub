@@ -3,24 +3,24 @@
  * that lies on its place in the page. Where a jump lands shows its spot for a moment, and fades (musicSpots.css).
  * It is told what is on screen (`ref`), so a trim, a half turn, two pages or a book need nothing here.
  */
-import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import { ArrowDown, ArrowUp, Gauge, Timer } from 'lucide-react';
 import { isJump, spotAt, spotSays, type Place, type Spot, type SpotRegion } from './spots';
 import './musicSpots.css';
 
 export interface Landing { path: string; at: Place; n: number }
 
-const hold = (e: ReactPointerEvent) => e.stopPropagation();
-
-export default function MusicSpots({ ref, of, landing, playing, onPress, onLanded }: {
+export default function MusicSpots({ ref, of, landing, playing, say, onPress, onLanded }: {
   /** Takes what is on screen, each time a page is painted. */
   ref: Ref<(r: readonly SpotRegion[]) => void>;
   of: (path: string) => readonly Spot[];
   landing: Landing | null;
   /** The tempo the click runs at now, or 0. */
   playing: number;
-  /** `touch`: a finger or the mouse pressed it, not a key. */
-  onPress: (s: Spot, path: string, touch: boolean) => void;
+  /** A page of the part as the reader says it. */
+  say: (path: string, p: number) => number;
+  /** Its click. The reader's own gestures hear a finger, the Pencil and the mouse on it first, and click it for a tap. */
+  onPress: (s: Spot, path: string, e: ReactMouseEvent) => void;
   onLanded: () => void;
 }) {
   const [regions, setRegions] = useState<readonly SpotRegion[]>([]);
@@ -40,7 +40,7 @@ export default function MusicSpots({ ref, of, landing, playing, onPress, onLande
   // A page arrow lies over the page's edge at mid-height. Where a spot is under it, the arrow goes up out of its way.
   const first = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const stage = first.current?.closest<HTMLElement>('.dir-part-reader-stage'), arrows = [...stage?.querySelectorAll<HTMLElement>('.dir-part-reader-arrow') ?? []];
+    const stage = first.current?.closest<HTMLElement>('.dir-part-reader-stage'), area = first.current?.closest('.dir-part-reader-area'), arrows = [...stage?.querySelectorAll<HTMLElement>('.dir-part-reader-arrow') ?? []];
     const place = () => {
       const spots = [...stage?.querySelectorAll('.spot-on') ?? []].map(s => s.getBoundingClientRect());
       for (const el of arrows) {
@@ -50,8 +50,9 @@ export default function MusicSpots({ ref, of, landing, playing, onPress, onLande
       }
     };
     place();
+    area?.addEventListener('scroll', place, { passive: true });
     const late = window.setTimeout(place, 300); // the bars and the fit settle after the paint
-    return () => { window.clearTimeout(late); for (const el of arrows) el.style.translate = ''; };
+    return () => { window.clearTimeout(late); area?.removeEventListener('scroll', place); for (const el of arrows) el.style.translate = ''; };
   });
   return <><span ref={first} className="spot-page" />{regions.map((g, r) => {
     if (!g.ref) return null;
@@ -62,8 +63,7 @@ export default function MusicSpots({ ref, of, landing, playing, onPress, onLande
         if (!at) return null;
         const on = s.k === 'metro' && playing === s.bpm;
         return <button key={i} type="button" className="spot-on" data-k={s.k} style={at} aria-pressed={s.k === 'metro' ? on : undefined}
-          aria-label={isJump(s) ? 'Jump' : s.k === 'metro' ? `${s.n ? `${s.n}. ` : ''}Metronome at ${s.bpm}` : `${s.n ? `${s.n}. ` : ''}Tempo ${s.bpm}`}
-          onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onClick={e => onPress(s, path, e.detail > 0)}>
+          aria-label={isJump(s) ? `Jump to page ${say(path, s.to.p)}` : s.k === 'metro' ? `${s.n ? `${s.n}. ` : ''}Metronome at ${s.bpm}` : `${s.n ? `${s.n}. ` : ''}Tempo ${s.bpm}`} onClick={e => onPress(s, path, e)}>
           {isJump(s) ? <ArrowUp aria-hidden /> : <>{s.k === 'metro' ? <Timer aria-hidden /> : <Gauge aria-hidden />}<b>{spotSays(s)}</b></>}
         </button>;
       })}

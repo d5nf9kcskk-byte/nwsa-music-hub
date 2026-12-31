@@ -1534,7 +1534,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
     'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
-  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here\s*\? <Row word="Jump" go onClick=\{\(\) => \{ closeSheet\(\); setLanding\(null\); setPlacing\(/.test(menu) && /word="Export to PDF"/.test(menu)
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <Row word="Jump" go onClick=\{\(\) => \{ closeSheet\(\); setAuto\(false\); setLanding\(null\); setPlacing\(/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
@@ -1543,6 +1543,9 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !placing/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
+  check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink'\) g\.over = spot;/.test(reader) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
+    'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
+  check(/here && prefs\.has\(here\.path\)\s*\? <Row word="Jump"/.test(reader), 'Jump waits for the saved list, or its tick would write over it');
   check(/const SPOTS_IN_CONCERT = false;/.test(reader) && /\{marks && !draw && !placing && \(!concert \|\| SPOTS_IN_CONCERT\) && !__ORG_STANDALONE__ && \(\s*<MusicSpots /.test(reader), 'no spot in concert mode, while marking or in the standalone reader');
   check(/swapSpots\(spotsOf\(path\), 'jump', jumps\)/.test(reader), 'the jumps are saved over the list as it is now, so the smart buttons stay');
   check(/\{!__ORG_STANDALONE__ && <Row Icon=\{Piano\} word="Piano" onClick=/.test(menu) && /<Row Icon=\{CircleHelp\} word="Help"/.test(menu) && /const ReaderPiano = lazy\(\(\) => __ORG_STANDALONE__ \?/.test(reader) && /\{piano && !concert && !draw && \(/.test(reader),

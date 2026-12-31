@@ -158,6 +158,8 @@ async function ways() {
 
 // ── In the reader itself ──
 const SPOT = '.spot-on:not(.spot-landed)', LAND = '.spot-landed', PAGENO = `document.querySelector('.dir-part-reader-pageno')?.textContent.trim()`;
+/** The page in view, said while marking too. */
+const PAGE = `document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label')`;
 const named = (g, name) => g.ev(`(() => { const e = [...document.querySelectorAll('button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 const press = async (g, name) => { for (let i = 0; i < 60; i++) { const a = await named(g, name); if (a) { await sleep(320); await g.tap(await named(g, name)); return; } await sleep(50); } check(false, `there is a button ${name}`); };
 const menu = async (g, ...rows) => { await press(g, 'More'); await sleep(350); for (const [i, r] of rows.entries()) if (!rows[i + 1] || !await named(g, rows[i + 1])) await press(g, r); }; // the menu keeps the group that was open
@@ -238,6 +240,35 @@ async function lies() {
   return p1;
 }
 
+/** What begins on a spot is the page's as much as a tap is the spot's: a pinch, a two-finger tap, a swipe, a Pencil's line. */
+async function gestures() {
+  const g = await reader(834, 1194), p1 = await g.ev(PAGE), wide = () => g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().width`);
+  await make(g, [0.5, 0.5], [0.5, 0.3]);
+  const s = await g.mid(SPOT), was = await wide();
+  await g.touch('touchStart', [s]); await g.touch('touchStart', [s, [s[0] + 90, s[1]]]);
+  for (let i = 1; i <= 10; i++) { await g.touch('touchMove', [s, [s[0] + 90 + i * 15, s[1]]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(700);
+  check(await wide() > was * 1.5 && await g.ev(PAGE) === p1, `a pinch with a finger on a spot zooms, and turns nothing (${Math.round(was)} to ${Math.round(await wide())})`);
+  const c = await g.on2(); await g.tap([c[0] + 200, 600]); await g.tap([c[0] + 200, 600]); await sleep(700);
+  const t = await g.mid(SPOT);
+  await g.drag(t, [t[0] - 200, t[1]]); await sleep(300);
+  check(await g.ev(PAGE) !== p1 && !await g.ev(`!!document.querySelector('${LAND}')`), 'a swipe from a spot turns the page, and is no jump');
+  await press(g, 'Previous page'); await sleep(500);
+  await g.touch('touchStart', [t]); await g.touch('touchStart', [t, [t[0] + 120, t[1]]]); await sleep(40); await g.touch('touchEnd', []);
+  await g.until(`document.querySelector('[aria-label="Done"], [aria-label^="Done"]')`, 3000);
+  check(await g.ev(PAGE) === p1, 'a two-finger tap with one on a spot opens the tools'); await sleep(900); await press(g, 'Done'); await sleep(500);
+  // Marking just after a jump: the landing does not come back when it is done.
+  await g.tap(SPOT); await sleep(150); await press(g, 'Mark'); await sleep(200); await press(g, 'Done'); await sleep(300);
+  check(!await g.ev(`!!document.querySelector('${LAND}')`), 'a landing cut short by marking does not show again');
+  await press(g, 'Previous page'); await sleep(500);
+  const pen = (type, x, y, buttons = 1) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
+  const q = await g.mid(SPOT);
+  await pen('mousePressed', ...q); await pen('mouseReleased', ...q, 0); await sleep(300);
+  check(await g.ev(PAGE) !== p1 && await g.ev(`!!document.querySelector('${LAND}')`), 'a Pencil tap on a spot jumps'); await press(g, 'Previous page'); await sleep(500);
+  await pen('mousePressed', ...q); for (let i = 1; i <= 10; i++) { await pen('mouseMoved', q[0] + i * 9, q[1] + i * 3); await sleep(10); } await pen('mouseReleased', q[0] + 90, q[1] + 30, 0); await sleep(500);
+  check(await g.ev(PAGE) === p1 && !await g.ev(`!!document.querySelector('${SPOT}')`), 'a Pencil line from a spot is a line, and marking begins');
+  await g.shot('pencil'); await g.done();
+}
+
 /** Two pages at once, a single part, and a jump in a later piece of the book. */
 async function more() {
   let g = await reader(1194, 834); await menu(g, 'Settings', 'Display');
@@ -264,7 +295,7 @@ try {
   }
   if (only !== 'screen') {
     await (await reader(834, 1194)).done(); // alone first, again
-    await Promise.all([reads(834, 1194).then(() => reads(812, 375)), reads(375, 812).then(more), lies()]);
+    await Promise.all([reads(834, 1194).then(() => reads(812, 375)), reads(375, 812).then(more), lies().then(gestures)]);
   }
   check(!errors.length, `no error on the page ${errors.join('\n')}`);
 } finally {

@@ -23,11 +23,14 @@ around."
   refuses half a jump and says which spot is missing. The red x takes off the whole jump: half of one does nothing.
 - **A finished jump moves by a drag alone.** A tap on empty music fills an empty side, or begins another jump: a stray tap
   once moved a finished spot with nothing to bring it back.
-- **A spot on the music is a real button on its place in the page** (`MusicSpots.tsx`, `spotAt`): its touch never reaches the
-  stage, so a tap on it turns no page and a tap beside it does. No spot is printed or saved into a copy.
+- **A spot on the music is a real button on its place in the page** (`MusicSpots.tsx`, `spotAt`). Its touch goes to the
+  stage like any other, which remembers the spot (`spot` on the gesture, `ink.over` for the Pencil) and clicks it for a
+  still tap: so a pinch, a swipe, a two-finger tap or a Pencil's line may begin on one. Kept from the stage, a pinch with
+  one finger on a spot turned the page. A tap beside it turns the page. No spot is printed or saved into a copy.
 - **In the reader** `MusicSpots` is told what is on screen as each page is painted (`toSpots`), so a turn does not draw the
   reader again. A tap goes to the page and shows the landing (1.8 s, then a 0.9 s fade), brought to the middle once; any
-  other turn takes it away (`turnTo`). Focus goes back to the reader, or a pedal's Space presses the spot again. No spot
+  other turn, marking and concert mode take it away. Jump is offered only once the part's settings have come (`prefs.has`):
+  a list saved over an unread one drops what it holds. Focus goes back to the reader, or a pedal's Space presses the spot again. No spot
   while marking (it would take the pen), nor in the standalone reader. A page arrow moves up from a spot it would cover.
 - **Concert mode shows no spot** (`SPOTS_IN_CONCERT`, false). Whether it should is Grant's to answer, and nobody else's.
 - **The saved list is made at the tick** from the settings as they are then, and a refused save is said (`failed` in
