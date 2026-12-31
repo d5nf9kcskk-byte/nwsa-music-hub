@@ -54,13 +54,25 @@ people it calls, then the rest of the roster's sections, in score order.
 ## Step 1: the screen
 
 Personnel opens on the next concert. A picker switches concerts, or to the
-whole roster.
+whole roster. One row of controls (#personnel-view, 2026-12-31): the concert, a
+search, View, Export and More.
 
-- **Section cards** in the concert's section order, each with "seated/needed"
-  and a fill bar. Rows show seat, name, and three marks: said yes, paid, no
-  usable email.
-- **Filters**: Everyone, Unpaid, No usable email, Not confirmed, Open chairs.
-  On the whole roster: Everyone, No usable email, Sub list, Archived.
+- **Section cards** in the concert's section order, each with "seated/needed".
+  Rows show seat, name, "no email" or "email to confirm" when it applies, and
+  one line of words: contract, pay, said yes. Bold and in color means there is
+  something to do.
+- **View** is one menu of ticks. Show only: contract not signed; signed, still
+  to pay; has not said yes; no email we can use; email to confirm; open chairs;
+  and, for the Owner and Admin, not invited and invited, not signed in. Then the
+  part of the orchestra. On the whole roster, which list: everyone, sub list or
+  archived. On a concert, look at: players or parts. Any tick in a group counts,
+  and every group with a tick must agree. A line above the players says what is
+  being shown, with "Show everyone".
+- **One line of numbers**: players, said yes, still to pay, and, only when they
+  apply, not signed yet and contracts with no total.
+- **On the page itself, never only in a menu**: a problem with the Google Sheet,
+  the sheet gone quiet, a contract it voided, notes on its rows, and emails to
+  confirm.
 - **Add in place**: "+ Add player" under a section opens one row. Name, Tab,
   Email, Tab, Fee, Enter. The player is saved and the row stays open, empty,
   for the next one. A name that is already on the roster, once and only once,
@@ -83,9 +95,11 @@ whole roster.
   `importPlan.ts`): a value shaped like a Social Security or employer id is
   refused and never stored.
 
-The old tools stay: Attendance, Import, Contract templates, and the
-tick-and-email bar (invite to sign in, mark sent). Reports is now Lists and
-export.
+The tools are in More: Take Roll, Add a person, Contract templates, Google
+Sheet, Import a spreadsheet, and What the words mean. Lists and
+export opens from Export.
+The tick-and-email bar (invite to sign in, mark sent) comes up when players are
+ticked.
 
 ### Lists and export (#personnel-lists)
 
