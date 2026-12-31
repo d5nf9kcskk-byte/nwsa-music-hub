@@ -2,6 +2,8 @@ import './chairRow.css';
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { scoreMatch } from '../../shared/fuzzy';
+import { TickAll } from './TickAll';
+import { withTicks } from './ticks';
 
 /** Someone who may be put on the chair. */
 export interface ChairPerson {
@@ -95,6 +97,12 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
               <input className="dir-input" type="search" autoComplete="off" placeholder="Name, instrument or part" aria-label="Find a player" value={q} onChange={e => setQ(e.target.value)} />
               <p className="chair-note" aria-live="polite">{ticked.length} selected{hidden ? `, ${hidden} hidden by the search` : ''}</p>
             </>
+          )}
+          {shown.length > 1 && (
+            <label className="tick-row chair-all">
+              <TickAll ids={shown.map(p => p.id)} ticked={new Set(ticked)} onChange={on => setTicked(xs => [...withTicks(new Set(xs), shown.map(p => p.id), on)])} />
+              <span>Select all {shown.length}{shown.length < all.length ? ' shown' : ''}</span>
+            </label>
           )}
           <div className="tick-list">
             {shown.map(p => {

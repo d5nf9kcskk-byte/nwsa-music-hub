@@ -84,7 +84,7 @@ for (const m of ['match /sheetLinks/{linkId} {', 'match /threads/{pid} {', 'matc
 }
 const pm = src('./personnel/PersonnelManager.tsx');
 assert(/concert && office && \(\s*<SheetLink/.test(pm), 'Link the personnel sheet: Owner and Admin only');
-assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('toConfirm={office ? toConfirm : 0}') && pm.includes('showChoices(Boolean(concert), office)'), 'Invite N, its "not invited" line, and the View menu\'s sign-in choices with the invite number: Owner and Admin only');
+assert(pm.includes('inviteNames={office ?') && pm.includes('againNames={office ?') && pm.includes('notInvited={office ? notInvited : []}') && pm.includes('showChoices(Boolean(concert), office)'), 'Invite N, its "not invited" line, and the View menu\'s sign-in choices with the invite number: Owner and Admin only');
 assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
 assert(/const me = useCurrentDirector\(\);\s*const office = runsTheOffice\(me\);[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
 // #reader-layers (Grant, 2026-12-14): a sign-in in use is the Owner's alone to remove; the card says so and offers no button.
