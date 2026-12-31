@@ -329,8 +329,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (turned) { for (const b of bars) if (b) b.style.transition = 'none'; delete reader.dataset.bars; }
     const head = own('dir-part-reader-head'), where = own('dir-part-reader-where'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
     const under = (e: HTMLElement | null) => (e?.offsetHeight ? e.offsetTop + e.offsetHeight : 0);
-    const from = reader.getBoundingClientRect();
-    const seenAt = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.x - from.x, y: r.y - from.y, w: r.width, h: r.height }; };
+    const all = reader.getBoundingClientRect();
+    const seenAt = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.x - all.x, y: r.y - all.y, w: r.width, h: r.height }; };
     /** Where a card stands once it is there: it grows into its place. */
     const placed = (e: HTMLElement): Box => {
       let x = 0, y = 0;
@@ -356,31 +356,35 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // The large one's own top: the page was laid out under it, and must not move as marking begins.
     const start = draw && room.page === page && room.start ? room.start : top;
     const large = big && !twoUp(reader), w = el.offsetWidth, h = el.offsetHeight;
-    // Under a note, a large one gives way at its top. Where a small one would not fit then, the note is under it: no video goes for a note.
-    if (large || foot - notes >= h + 8) top = Math.max(top, notes);
     // The marking tools and the piano can be anywhere: the small one stands between them and the nearer end of the page.
-    let high = top, low = foot;
+    let tools = 0, low = foot;
     for (const b of [kit?.querySelector('.dir-part-reader-tools'), piano]) {
       if (!b || !(b as HTMLElement).offsetHeight) continue;
       const r = b === piano ? placed(piano) : seenAt(b);
       if (large) over.push(r);
       else if (r.y + r.h / 2 > page / 2) low = Math.min(low, r.y);
-      else high = Math.max(high, r.y + r.h);
+      else tools = Math.max(tools, r.y + r.h);
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
     const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
-    const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
-    const largeAt: Box = { x: 0, y: top, w: wide, h: Math.max(SHORTEST, start + tallAt(asked, page, start) - top) };
-    // The tools or the piano, dragged to the middle of a phone, may leave too little at either end.
-    const squeezed = (high > top || low < foot) && low - high < h + 8;
-    // Put away, its tab keeps off what is open too.
-    const tab: Box = { x: away === 'left' ? 0 : wide - 46 - right, y: corner[0] === 't' ? high + 40 : low - 130, w: 46 + (away === 'left' ? left : right), h: 90 };
-    // Cropping has the whole screen.
-    const stands = own('crop-mode') ? '' : away ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
+    const cropping = !!own('crop-mode');
+    /** Where it stands with the page's room beginning at `from`. */
+    const put = (from: number) => {
+      const high = Math.max(from, tools);
+      const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
+      const largeAt: Box = { x: 0, y: from, w: wide, h: Math.max(SHORTEST, start + tallAt(asked, page, start) - from) };
+      // Put away, its tab keeps off what is open too.
+      const tab: Box = { x: away === 'left' ? 0 : wide - 46 - right, y: corner[0] === 't' ? high + 40 : low - 130, w: 46 + (away === 'left' ? left : right), h: 90 };
+      // The tools or the piano, dragged to the middle of a phone, may leave too little at either end.
+      const squeezed = (high > top || low < foot) && low - high < h + 8;
+      const stands = cropping ? '' : away ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
+      return { stands, top: large ? from : high, now: large ? largeAt : at(stands || corner) };
+    };
+    // Clear of a note where it can be. No video goes for a note: with no place left it lies over it.
+    const noted = put(Math.max(top, notes)), { stands, now, top: from } = noted.stands ? noted : put(top);
     // A tool's card under a window at the top is as tall as what is left there, and scrolls.
-    const now = large ? largeAt : at(stands || corner);
     const caps = stands && !away && (large || stands[0] === 't') ? over.filter(o => o.gives && o.x < now.x + now.w && now.x < o.x + o.w).map(o => cardRoom(now, o)) : [];
-    const next: Room = { top: large ? top : high, bottom: page - (large ? foot : low), start, ...bare, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
+    const next: Room = { top: from, bottom: page - (large ? foot : low), start, ...bare, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
     if ((Object.keys(next) as (keyof Room)[]).some(k => next[k] !== room[k])) setRoom(next);
   };
   const layNow = useRef(lay);
