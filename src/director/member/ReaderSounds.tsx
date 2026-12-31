@@ -8,9 +8,9 @@ import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
-import { clock } from './recorder';
+import { clock, onMicTaken } from './recorder';
 import { rowsOf, viewKept, type Row } from './soundRows';
-import { NO_VIEW, makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import './readerTools.css';
 import './readerSounds.css';
@@ -75,6 +75,8 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   };
   // Leaving (the part closed, concert mode): no sound outlives this.
   useEffect(() => () => { turn.current++; live.current?.close(); live.current = null; try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch { /* none */ } }, []);
+  // The microphone opens (a recording, the tuner): what is loaded falls silent, a video's window too, and one still being fetched is let go, or it would start in the middle of the take.
+  useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
   const titled = (name: string) => { try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
   const begin = (p: Player, name: string) => { titled(name); p.play(); };
@@ -96,10 +98,11 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
         });
         if (!made) { if (mine === turn.current) stop(); return; }
       } else {
+        const begun = inTap();
         const blob = r.take ? await takeBlob(r.take) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
-        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell);
+        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun);
       }
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;

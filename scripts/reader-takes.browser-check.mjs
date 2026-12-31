@@ -215,6 +215,8 @@ const screen = async () => {
   await p.ev('t.turn("part/piece1"); 1');
   const row = `[aria-label^="Play Slow: 1/2,"]`;
   await p.until(`document.querySelector('${row}')`);
+  await p.ev(`document.querySelector('${row}').click(); dispatchEvent(new Event('hub:mic-taken')); 1`); await sleep(1200);
+  check(await p.ev(`!!document.querySelector('${row}') && !document.querySelector('.dir-reader-bar [aria-label="Pause"]')`), 'the microphone opens while a sound is still being read: it never starts');
   await p.ev(`document.querySelector('${row}').click()`);
   check(await p.until(`document.querySelector('[aria-label^="Pause Slow: 1/2,"]') && Number(document.querySelector('[aria-label="Place in Slow: 1/2"]').value) > 0`), 'one tap in the list plays it, in the one player bar');
   // The recorder opens while it plays: it stops, and the name typed for a failed write is said.
