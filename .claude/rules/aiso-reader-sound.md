@@ -132,10 +132,12 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
 - **On a player's device** (`sharedNow`, decided on purpose): a shared sound
   they play is kept at `members/recordings/shared/<id>` in the parts' store,
   with what the Hub said of it as its label. With no internet the kept copies
-  ARE the list. When the Hub answers, a kept copy it does not name is deleted,
-  for this piece at once and once a visit for the others: so a player who lost
-  the part, or whose concert is over, loses the sound at the next Recordings
-  they open online. Never because an answer failed: then the list says
+  ARE the list. Every time Recordings opens, on ANY page (one of their own
+  library too), the Hub is asked about every piece a copy is kept for, and a
+  copy it does not name is deleted: so whatever ended the share (stopped,
+  deleted, the part given away, off the concert, the day after it), the copy
+  is gone at the next Recordings opened with internet. The privacy page rests
+  on that; never ask less often. Never because an answer failed: then the list says
   so, with a button to look again (a late row would move the others). Until then the copy stays,
   as a kept part does; sign-out deletes everything. A video keeps nothing, so
   with no internet it is not listed.

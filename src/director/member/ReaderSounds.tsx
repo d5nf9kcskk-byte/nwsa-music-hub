@@ -199,7 +199,7 @@ function Card({ name, closing, onClose, action, children }: { name: string; clos
     const back = from.current?.isConnected && from.current !== document.body ? from.current : me?.closest('.dir-part-reader');
     (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
   }, [closing]);
-  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { if (box.current?.contains(document.activeElement)) box.current.focus({ preventScroll: true }); }); };
+  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { const at = document.activeElement; if (box.current?.contains(at) && !at?.matches('[tabindex="-1"]')) box.current.focus({ preventScroll: true }); }); };
   return (
     <div className="dir-part-reader-changes-at" data-tool="sounds" data-closing={closing || undefined} inert={closing || undefined}>
       <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={name} onClick={calm}
@@ -244,9 +244,9 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   // The one recording an older version hung on a piece of the person's own library.
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), a => setOldOf({ piece, a })) : undefined), [owner, piece]);
   /** What the orchestra shared with this part, and of which piece that is. The Hub is asked each time the list opens. */
-  const [sharedOf, setSharedOf] = useState<{ piece: string; rows: SharedRecording[]; reached: boolean } | null>(null);
+  const [sharedOf, setSharedOf] = useState<{ piece: string; rows: SharedRecording[]; reached: boolean; look: number } | null>(null);
   const [look, setLook] = useState(0);
-  useEffect(() => { let on = true; void sharedRecordings(owner, piece).then(got => { if (on) setSharedOf({ piece, ...got }); }); return () => { on = false; }; }, [owner, piece, look]);
+  useEffect(() => { let on = true; void sharedRecordings(owner, piece).then(got => { if (on) setSharedOf({ piece, look, ...got }); }); return () => { on = false; }; }, [owner, piece, look]);
   // Only what the Hub asks again at the press (recordingShare.ts): this offers it, and grants nothing.
   const mayShare = writesOrchestraLayer(useCurrentDirector()) && owner.startsWith('staff:');
   const [sharing, setSharing] = useState('');
@@ -263,7 +263,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   const ready = (!!saved && !!takes && (!piece.startsWith('lib/') || oldOf?.piece === piece)) || late;
   const { here, elsewhere } = rowsOf(piece, ready ? saved ?? [] : [], (ready && takes) || [], ready ? old : null);
   /** Below one's own rows, and what is under them waits for them: no row moves under a finger. */
-  const settled = sharedOf?.piece === piece, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows) : [];
+  const settled = sharedOf?.piece === piece, looking = settled && sharedOf.look !== look, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows) : [];
   const choosing = saved?.find(r => r.id === sharing);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
 
@@ -342,7 +342,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
       {ready && saved !== undefined && !settled && <p>Looking for more…</p>}
       {given.length > 0 && <ul aria-label="From the orchestra">{given.map(r => row(r))}</ul>}
       {given.length > 0 || !settled || sharedOf.reached ? null : <p>What the orchestra shares could not be checked just now.</p>}
-      {settled && !sharedOf.reached && <div className="dir-reader-tool-row"><button type="button" onClick={() => { setSharedOf(null); setLook(n => n + 1); }}>{given.length ? 'Look for more from the orchestra' : 'Look again'}</button></div>}
+      {settled && !sharedOf.reached && <div className="dir-reader-tool-row"><button type="button" aria-disabled={looking || undefined} onClick={() => { if (!looking) setLook(n => n + 1); }}>{looking ? 'Looking…' : given.length ? 'Look for more from the orchestra' : 'Look again'}</button></div>}
       {ready && saved && settled && sharedOf.reached && !here.length && !given.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
         : canAdd ? `No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.${mayShare && piece.startsWith('part/') ? ' You can then share one with the orchestra.' : ''}`
           : 'No recordings of this piece. The reader is read-only for this orchestra, so none can be added.'}</p>}

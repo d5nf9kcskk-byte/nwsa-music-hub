@@ -203,14 +203,14 @@ export async function postedParts(piece: string): Promise<{ label: string; role?
 
 /** Share one, or change who has it. null: stop sharing it. */
 export async function shareRecording(id: string, share: RecordingShare | null): Promise<void> {
-  if (fxOn) { if (fxHub.refuse) throw new LibraryRefused(fxHub.refuse); fxRows(fxRec.rows.map(({ share: _was, ...r }) => (r.id !== id ? { ...r, ...(_was ? { share: _was } : {}) } : { ...r, ...(share ? { share } : {}) }))); return; }
+  if (fxOn) { await new Promise(r => setTimeout(r, fxHub.wait)); if (fxHub.refuse) throw new LibraryRefused(fxHub.refuse); fxRows(fxRec.rows.map(({ share: _was, ...r }) => (r.id !== id ? { ...r, ...(_was ? { share: _was } : {}) } : { ...r, ...(share ? { share } : {}) }))); return; }
   if (share) await call('recShare', { id, ...share }); else await call('recUnshare', { id });
 }
 
 /** A fixture build's word for what the orchestra shared. */
 export const fxShare = (rows: (SharedRecording & { piece: string })[], sounds: Blob[]) => { fxRec.shared = rows; rows.forEach((r, i) => fxRec.sound.set(r.id, sounds[i])); };
 
-/** What a fixture's Hub does next: refuses with these words, or takes this long over a list, or does not answer it. */
+/** What a fixture's Hub does next: refuses with these words, or takes this long to answer, or does not answer it. */
 export const fxHub = { refuse: '', wait: 0, dead: false };
 
 /** Where this device keeps a shared recording it has played. What the Hub said of it goes in the copy's label, so with no internet the kept ones are the list. */
@@ -219,29 +219,19 @@ async function keptShares(me: string): Promise<KeptShare[]> {
   const kept = me ? await listParts(me, SHARED).catch(() => []) : [];
   return kept.flatMap(p => { try { const r = JSON.parse(p.label) as KeptShare; return p.path === SHARED + r.id ? [r] : []; } catch { return []; } });
 }
-/** The pieces whose kept copies the Hub has been asked about since the app was opened. */
-const asked = new Set<string>();
+/** `sharedNow` over this device's own copies. */
+export const sharedOnDevice = async (me: string, piece: string, ask: (piece: string) => Promise<SharedRecording[]>) =>
+  sharedNow(piece, await keptShares(me), { ask, drop: id => deletePart(me, SHARED + id), refused: e => e instanceof LibraryRefused });
 
-/**
- * What the orchestra shared with this player's part of this piece. With no
- * answer from the Hub: the ones kept on this device. With one: a kept copy it
- * no longer lists is deleted, here and (once a visit) for the other pieces
- * too, so a player who lost a part loses what came with it. Never deleted
- * because an answer failed.
- */
+/** What the orchestra shares with this player's part of this piece, and the copies kept here put right (`sharedNow`). */
 export async function sharedRecordings(owner: string, piece: string): ReturnType<typeof sharedNow> {
-  // An office account holds no part, and a piece of one's own library has no orchestra.
-  if (!piece.startsWith('part/') || owner.startsWith('staff:')) return { rows: [], reached: true };
+  // An office account holds no part, and a piece of one's own library has no orchestra. Copies kept here are asked about all the same.
+  const of = piece.startsWith('part/') && !owner.startsWith('staff:') ? piece : '';
   if (fxOn) {
-    await new Promise(r => setTimeout(r, fxHub.wait));
-    return { rows: fxHub.dead ? [] : fxRec.shared.filter(r => r.piece === piece), reached: !fxHub.dead };
+    if (of) await new Promise(r => setTimeout(r, fxHub.wait));
+    return { rows: fxHub.dead ? [] : fxRec.shared.filter(r => r.piece === of), reached: !of || !fxHub.dead };
   }
-  const me = uid(), kept = await keptShares(me);
-  return sharedNow(piece, kept, asked, {
-    ask: async of => (await call<{ recordings: SharedRecording[] }>('shared', { piece: of })).recordings,
-    drop: id => deletePart(me, SHARED + id),
-    refused: e => e instanceof LibraryRefused,
-  });
+  return sharedOnDevice(uid(), of, async p => (await call<{ recordings: SharedRecording[] }>('shared', { piece: p })).recordings);
 }
 
 /** A shared recording's sound: from this device, or from the Hub in pieces (and then kept until sign-out, or until it is not theirs any more). */

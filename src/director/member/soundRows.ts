@@ -46,30 +46,32 @@ export const sharedRows = (piece: string, title: string, shared: readonly Shared
 export type KeptShare = SharedRecording & { piece: string };
 
 /**
- * What the orchestra shares with this player on this piece now. The Hub's
- * answer is the list, and a kept copy it no longer names is dropped, for this
- * piece and (once a visit, `asked`) for the others, so a player who lost a
- * part loses what came with it. With no answer in `ms`: the copies kept here,
- * and `reached` false, so the list can say so and offer to look again (rows
- * that came late by themselves would move the others under a finger).
- * Never dropped because an answer failed.
+ * What the orchestra shares with this player on this piece now, asked each
+ * time Recordings opens. The Hub's answer is the list. It is asked about every
+ * piece a copy is kept for too, whichever page is open (`piece` is '' on one
+ * the orchestra shares nothing with), and a copy it does not name is dropped:
+ * so whatever ended the share, the copy is gone the next time Recordings is
+ * opened with internet. With no answer in `ms`: the copies kept here (none
+ * if the Hub refused), and `reached` false, so the list can say so and offer to look again (rows that
+ * came late by themselves would move the others under a finger). Never
+ * dropped because an answer failed.
  */
-export async function sharedNow(piece: string, kept: readonly KeptShare[], asked: Set<string>, hub: {
+export async function sharedNow(piece: string, kept: readonly KeptShare[], hub: {
   ask: (piece: string) => Promise<SharedRecording[]>; drop: (id: string) => Promise<void>; refused: (e: unknown) => boolean;
 }, ms = 8000): Promise<{ rows: SharedRecording[]; reached: boolean }> {
   const ask = async (of: string) => {
     const now = await hub.ask(of);
-    asked.add(of);
     for (const k of kept) if (k.piece === of && !now.some(r => r.id === k.id)) await hub.drop(k.id).catch(() => {});
     return now;
   };
-  const here = ask(piece), others = [...new Set(kept.map(k => k.piece))].filter(of => of !== piece && !asked.has(of));
-  void here.then(async () => { for (const of of others) await ask(of); }).catch(() => {});
+  const here = piece ? ask(piece) : Promise.resolve([]);
+  // Each on its own: one that fails keeps no other from being asked.
+  for (const of of new Set(kept.map(k => k.piece))) if (of !== piece) void ask(of).catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return { reached: true, rows: await Promise.race([here, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer')), ms); })]) };
   } catch (e) {
-    return hub.refused(e) ? { reached: true, rows: [] } : { reached: false, rows: kept.filter(k => k.piece === piece) };
+    return { reached: false, rows: hub.refused(e) ? [] : kept.filter(k => k.piece === piece) };
   } finally { clearTimeout(timer); }
 }
 

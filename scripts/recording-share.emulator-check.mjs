@@ -27,6 +27,7 @@ import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { libraryStaff, recBegin, recDelete, sweepAll } from '../functions/src/memberLibrary.ts';
 import { recShare, recUnshare, sharedSound, sharedWithMe } from '../functions/src/recordingShare.ts';
 import { servePart } from '../functions/src/memberPart.ts';
+import { sharedNow } from '../src/director/member/soundRows.ts';
 import { SOUND_SLICE, pieceKeyOf, recordingPath } from '../src/shared/libraryAudio.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-recording-share';
@@ -115,10 +116,22 @@ const list = async (c, clock = CLOCK, piece = LARGO) => ((await sharedWithMe(adm
 const hear = (c, id, from = 0, clock = CLOCK) => sharedSound(adminDb, bucket, c.me, { id, from }, clock);
 /** Exactly these players are told of it and can hear it; everyone else, staff included, gets nothing. */
 const everyone = { ana, ben, cy, dee, eli, owner, admin2, librarian, manager, assistant };
+/** Whether a copy of it on this player's phone is still there once they open Recordings on another piece, with internet: the phone's own code over the server's own answer. */
+async function staysOnPhone(c, id, clock) {
+  let there = true; const asked = [];
+  await sharedNow(OTHER, [{ id, piece: LARGO, kind: 'file', name: 'kept', size: 1, at: 1 }], {
+    ask: piece => { const p = sharedWithMe(adminDb, c.me, piece, clock).then(a => { if (a.status !== 200) throw new Error(a.message); return a.recordings; }); asked.push(p); return p; },
+    drop: async () => { there = false; }, refused: () => false,
+  });
+  await Promise.all(asked); await new Promise(r => setTimeout(r));
+  return there;
+}
+/** Exactly these players find it, hear it, and keep a copy of it they had. */
 async function reaches(label, id, name, who, clock = CLOCK) {
   const got = await Promise.all(Object.entries(everyone).map(async ([k, c]) => {
     const told = (await list(c, clock)).split(',').includes(name), heard = (await hear(c, id, 0, clock)).status;
-    return (told && heard === 200) ? k : !told && heard === 404 ? '' : `${k}?${told}/${heard}`;
+    const kept = await staysOnPhone(c, id, clock);
+    return (told && heard === 200 && (kept || piece !== LARGO)) ? k : !told && heard === 404 && !kept ? '' : `${k}?${told}/${heard}/${kept}`;
   }));
   say(got.filter(Boolean).join() === who.join(), label, `wanted ${who.join() || 'nobody'}, got ${got.filter(Boolean).join() || 'nobody'}`);
 }

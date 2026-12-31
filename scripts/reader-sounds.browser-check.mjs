@@ -209,7 +209,9 @@ const shares = async () => {
   await tick(ALL); await tick('Violins I', true); await tick('Harp', true);
   await g.ev(`t.fxHub.refuse = 'The parts of this piece have changed.'`); await g.tap('Share with 2 parts');
   check(await g.until(`(() => { const n = document.querySelector('.dir-reader-share') && document.querySelector('.dir-reader-sounds-note'), b = document.querySelector('.dir-reader-sounds')?.getBoundingClientRect(), r = n?.getBoundingClientRect(); return r && r.top >= b.top - 1 && r.bottom <= b.bottom && n.textContent.includes('have changed'); })()`) && await g.ev(`${GO} === 'Share with 2 parts'`), 'refused: the card stays as it was, and the Hub\'s words are in sight');
-  await g.ev(`t.fxHub.refuse = ''`); await g.tap('Share with 2 parts');
+  // While it saves, neither Escape nor Back leaves the card: the answer would land on another.
+  await g.ev(`t.fxHub.refuse = ''; t.fxHub.wait = 1200`); await g.tap('Share with 2 parts'); await g.key('Escape'); await g.tap('Back'); await sleep(100);
+  check(await g.ev(`!!document.querySelector('.dir-reader-share')`), 'while it saves, Escape and Back wait for the answer');
   check(await g.until(`!document.querySelector('.dir-reader-share') && ${LIST}.includes('Shared with Harp, Violins I')`), 'the row then says who has it');
   check(!await g.ev(`/Shared with/.test([...document.querySelectorAll('.dir-reader-sounds li')].filter(l => !l.innerText.includes('Largo')).map(l => l.innerText).join())`), 'and no other row does');
   g.say({ accept: false }); await g.tap('More for Largo'); await g.tap('Delete');
@@ -241,8 +243,24 @@ const shares = async () => {
   check(await p.until(HAS('Play For the other piece')) && !await p.ev(HAS('Play The tempo')), 'and then what is shared for that one is');
   await p.ev(`t.fxHub.wait = 0; t.fxHub.dead = true; t.setPiece('part/1')`);
   check(await p.until(HAS('Look again')) && await p.ev(`${LIST}.includes('could not be checked just now')`), 'no answer from the Hub is said, never "nothing here"');
-  await p.ev(`t.fxHub.dead = false`); await p.tap('Look again');
+  await p.ev(`t.fxHub.dead = false; t.fxHub.wait = 500`); await p.tap('Look again');
+  check(await p.until(HAS('Looking…')), 'asking again is said');
   check(await p.until(HAS('Play The tempo')) && !await p.ev(HAS('Look again')), 'and can be asked again');
+  // The device's own store: a copy the Hub no longer names is gone from it, whatever page Recordings was opened on.
+  const left = await p.ev(`(async () => {
+    const at = id => 'members/recordings/shared/' + id, rec = (id, piece) => ({ id, piece, kind: 'file', name: id, size: 3, type: 'audio/wav', at: 1 }), out = [];
+    const put = r => t.store.putPart('u', { path: at(r.id), label: JSON.stringify(r), pieceTitle: '', bytes: new Uint8Array(3) }), ids = async u => (await t.store.listParts(u, at(''))).map(k => k.path.slice(-1)).sort().join('');
+    for (const r of [rec('A', 'part/1'), rec('B', 'part/2')]) await put(r);
+    await t.store.putPart('v', { path: at('A'), label: JSON.stringify(rec('A', 'part/1')), pieceTitle: '', bytes: new Uint8Array(3) });
+    const open = async (piece, ask) => { await t.sharedOnDevice('u', piece, ask); await new Promise(r => setTimeout(r, 200)); out.push(await ids('u')); };
+    await open('', async () => { throw new Error('offline'); });
+    await open('', async p => (p === 'part/1' ? [rec('A', p)] : []));
+    await open('part/2', async () => []);
+    out.push(!(await t.store.getPart('u', at('A'))) && await ids('v'));
+    await t.store.clearParts();
+    return out.join();
+  })()`);
+  check(left === 'AB,A,,A', `a kept copy stays while the Hub cannot be reached, goes with its bytes when it is not named, and only on that account (${left})`);
   check(!p.errors.length, `no errors ${p.errors}`);
   await p.done();
   for (const [w, h, more = ''] of [[320, 568], [375, 812], [812, 375], [1194, 834], [375, 812, '&theme=dark']]) {
@@ -253,6 +271,10 @@ const shares = async () => {
     const reach = await s.ev(`(() => { const b = document.querySelector('.dir-reader-share-go').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.dir-reader-share-go') !== null; })()`);
     check(!out && !small && reach, `share card, ${w} by ${h}${more}: on the screen, 44 px, its button always in reach ${out} ${small} ${reach}`);
     await s.shot(`share-${w}x${h}${more ? '-dark' : ''}`);
+    await s.ev(`t.fxHub.refuse = 'The parts of this piece have changed.'; document.querySelectorAll('.dir-reader-share .tick')[1].click()`); await sleep(100);
+    const down = await s.ev(`(() => { const b = document.querySelector('.dir-reader-sounds'); b.scrollTop = b.scrollHeight; return b.scrollTop; })()`);
+    await s.ev(`document.querySelector('.dir-reader-share-go').click()`);
+    check(down > 0 && await s.until(`(() => { const n = document.querySelector('.dir-reader-sounds-note')?.getBoundingClientRect(), b = document.querySelector('.dir-reader-sounds').getBoundingClientRect(); return n && n.top >= b.top - 1 && n.bottom <= b.bottom + 1; })()`), `share card, ${w} by ${h}${more}: a refusal is in sight from the end of the list (${down})`);
     await s.done();
   }
 };
