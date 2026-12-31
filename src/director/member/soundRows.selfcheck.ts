@@ -1,7 +1,7 @@
 /** The reader's recordings list and player bar (#reader-recordings-list). Run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts */
 import { readFileSync } from 'node:fs';
 import type { Recording } from '../../shared/libraryAudio.ts';
-import { into, rowsOf, viewKept } from './soundRows.ts';
+import { into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
 import type { PlayerView } from './takePlayer.ts';
 
 let failed = 0;
@@ -27,6 +27,31 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(rowsOf('lib/x', saved, [], old).here[0].old === old && !Object.values(rowsOf('', [], [], old)).flat().length, 'an older version\'s one recording is a row of its library piece');
 }
 {
+  // The copies kept on a player's device follow the Hub's answer, and only its answer (#reader-share).
+  const rec = (id: string, piece: string): KeptShare => ({ id, piece, kind: 'file', name: id, size: 1, type: 'audio/mpeg', at: 1 });
+  const kept = [rec('a', 'part/1'), rec('b', 'part/1'), rec('c', 'part/2'), rec('d', 'part/3')];
+  const run = async (hub: (piece: string) => Promise<KeptShare[]>, asked = new Set<string>()) => {
+    const gone: string[] = [], calls: string[] = [];
+    const got = await sharedNow('part/1', kept, asked, { ask: p => { calls.push(p); return hub(p); }, drop: async id => { gone.push(id); }, refused: e => e === 'refused' }, 30);
+    await new Promise(r => setTimeout(r, 20));
+    return `${got.map(r => r.id)}|${gone}|${calls}`;
+  };
+  check(await run(async p => (p === 'part/1' ? [rec('b', p), rec('n', p)] : p === 'part/2' ? [rec('c', p)] : [])) === 'b,n|a,d|part/1,part/2,part/3', 'the list is the Hub\'s, and a kept copy it does not name goes, on this piece and the others');
+  check(await run(async () => [rec('a', 'part/1')], new Set(['part/2', 'part/3'])) === 'a|b|part/1', 'the other pieces are asked about once a visit');
+  check(await run(async () => { throw new Error('offline'); }) === 'a,b||part/1', 'with no internet: what is kept for this piece, and nothing is dropped');
+  check(await run(() => new Promise(() => {})) === 'a,b||part/1', 'with no answer in time: the same');
+  check(await run(async () => { throw 'refused'; }) === '||part/1', 'refused: nothing is offered');
+}
+{
+  // Shared with the orchestra (#reader-share).
+  const got = sharedRows('part/1', 'Largo', [{ id: 'a', kind: 'file', name: 'First', size: 9, type: 'audio/mpeg', at: 1 }, { id: 'b', kind: 'youtube', name: 'Second', video: 'aaaaaaaaaaa', size: 0, at: 2 }]);
+  check(got.map(r => r.name).join() === 'Second,First' && got.every(r => r.shared && !r.file && !r.take && !r.old && r.piece === 'part/1') && !rowsOf('part/1', saved, takes, null).here.some(r => got.some(g => g.key === r.key)), 'what the orchestra shared: rows of their own kind, newest first, never taken for the player\'s own');
+  const part = (label: string, role?: string) => ({ label, role });
+  const groups = shareGroups([part('Basses'), part('Violins II'), part('Timpani'), part('Flute 2'), part('Horn 1-2'), part('Score', 'score'), part('Violins I'), part('Kazoo'), part('Harp'), part('Flute 1'), part('Celesta')]);
+  check(JSON.stringify(groups.map(g => [g.name, ...g.parts])) === JSON.stringify([['Score', 'Score'], ['Woodwinds', 'Flute 1', 'Flute 2'], ['Brass', 'Horn 1-2'], ['Percussion', 'Timpani'], ['Keys / rhythm', 'Celesta'], ['Strings', 'Harp', 'Violins I', 'Violins II', 'Basses'], ['Other parts', 'Kazoo']]), `the share card: the score, then the sections in score order, and a part nobody knows is still there (${JSON.stringify(groups)})`);
+  check(sharedWith({ all: true }) === 'all parts' && sharedWith({ parts: ['Flute 1', 'Oboe'] }) === 'Flute 1, Oboe' && sharedWith({ parts: ['a', 'b', 'c', 'd'] }) === '4 parts', 'a row says who has it');
+}
+{
   const v: PlayerView = { playing: true, at: 13.1, from: 3, to: 63, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' };
   check(viewKept(v, { ...v, at: 13.9 }) === v, 'inside one second nothing is drawn again');
   check(viewKept(v, { ...v, at: 14.01 }) !== v && viewKept({ ...v, from: 3.5 }, { ...v, from: 3.5, at: 13.6 }) !== v, 'the next second is, counted from where the music starts');
@@ -37,6 +62,11 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
 {
   const list = read('./ReaderSounds.tsx'), bar = read('./PlayerBar.tsx'), css = read('./readerSounds.css'), library = read('./Library.tsx');
   const [reader, inList] = list.split('\nfunction List(');
+  const store = read('./audioStore.ts'), share = read('./ShareWith.tsx');
+  check(inList.includes("const mayShare = writesOrchestraLayer(useCurrentDirector()) && owner.startsWith('staff:');") && inList.includes("{mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd"), 'Share is offered to the office alone, on a recording of a posted piece');
+  check(inList.includes('{!r.shared && <button type="button" className="dir-reader-sounds-more"'), 'one shared with a player has no More: they cannot rename, delete or pass it on');
+  check(store.split('deletePart(me, SHARED').length === 2 && store.includes('drop: id => deletePart(me, SHARED + id),'), 'a kept shared copy is dropped through sharedNow alone');
+  check(share.includes('Share only a recording the orchestra may use'), 'the card asks for a recording the orchestra may use');
   check(!!inList && inList.includes('watchRecordings(owner') && !/watchRecordings\(|watchAudio\(|listTakes\(/.test(reader), 'the Hub is listened to by the list alone, which is mounted only while it is open');
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');
   // The player says it itself: a second way to start a sound would forget to.
@@ -51,8 +81,8 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');
   const privacy = read('../../public/PlayerPrivacy.tsx');
   for (const words of [
-    'The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone.',
-    'Only you can play your recordings or see their names. The office\'s screens do not show them, and they are never sent along when you send a piece to another player.',
+    'The recordings you add to a piece: an audio file, with the name you give it. For a YouTube video, the Hub keeps only which video it is and your name for it. Add only a recording you may keep a copy of. One you add or play is saved on your phone, and signing out deletes it from the phone. If the orchestra shares a recording with your part, playing it saves a copy on your phone the same way.',
+    'Only you can play your recordings or see their names. The office\'s screens do not show them, and they are never sent along when you send a piece to another player. The one exception is a recording that the Hub\'s owner, an admin or the librarian added and chose to share: the players who have the parts it was shared with see its name and can play it, until the sharing stops.',
     'A recording is deleted at once when you delete it, or when you delete the piece of your own library it is with. Otherwise it is kept and deleted with your library.',
   ]) check(privacy.includes(`<li>${words}</li>`), `the privacy page has the words Grant approved: ${words.slice(0, 50)}`);
 }

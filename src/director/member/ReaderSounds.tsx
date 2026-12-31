@@ -2,14 +2,17 @@ import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type Reac
 import { createPortal } from 'react-dom';
 import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
-import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording } from '../../shared/libraryAudio';
-import { addRecording, deleteRecording, fetchAudio, fetchRecording, removeAudio, renameRecording, takesOf, watchAudio, watchRecordings } from './audioStore';
+import { useCurrentDirector } from '../currentDirector';
+import { writesOrchestraLayer } from '../scopedRoles';
+import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
+import { addRecording, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { clock, onMicTaken } from './recorder';
-import { rowsOf, viewKept, type Row } from './soundRows';
+import ShareWith from './ShareWith';
+import { rowsOf, sharedRows, sharedWith, viewKept, type Row } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import './readerTools.css';
@@ -35,6 +38,8 @@ export interface VideoWith {
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
+/** A video, of one's own or shared: it plays in its own window. */
+const filmOf = (r: Row | null) => { const f = r?.file ?? r?.shared; return f?.kind === 'youtube' ? f : null; };
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
@@ -105,16 +110,17 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
     try {
       let made: Player | null;
-      if (r.file?.kind === 'youtube') {
-        if (!video || !r.file.video) throw new Error('no window');
-        made = await video.open(r.file.video, v => {
+      const film = filmOf(r);
+      if (film) {
+        if (!video || !film.video) throw new Error('no window');
+        made = await video.open(film.video, v => {
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
         });
         if (!made) { if (mine === turn.current) stop(); return; }
       } else {
         const begun = inTap();
-        const blob = r.take ? await takeBlob(r.take) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
+        const blob = r.take ? await takeBlob(r.take) : r.shared ? await fetchShared(r.piece, r.shared) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
         made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun);
@@ -123,10 +129,10 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       live.current = made;
       setPlayer(made);
       begin(made, r.name);
-    } catch {
+    } catch (e) {
       if (mine !== turn.current) return;
       stop();
-      setNote(`“${r.name}” ${r.take ? 'could not be read on this device.' : 'could not be fetched. It needs the internet the first time on each device.'}`);
+      setNote(e instanceof LibraryRefused ? `“${r.name}”: ${e.message}` : `“${r.name}” ${r.take ? 'could not be read on this device.' : 'could not be fetched. It needs the internet the first time on each device.'}`);
     }
   };
 
@@ -156,7 +162,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const card = show || last;
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
   const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
-  const tuneBtn = sound && sound.file?.kind !== 'youtube' && (
+  const tuneBtn = sound && !filmOf(sound) && (
     <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
@@ -168,7 +174,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
           action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
           {card === 'tune'
             ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
-            : <List {...{ owner, piece, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
+            : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
               onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
               onNamed={(r, name) => { if (loaded.current !== r.key) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
@@ -219,8 +225,8 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
 }
 
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
-function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
-  owner: string; piece: string; canAdd: boolean; video?: VideoWith;
+function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
+  owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
   playing: string; waiting: boolean; on: boolean;
   onPick: (r: Row) => void; onGone: (r: Row) => void; onNamed: (r: Row, name: string) => void; onNote: (s: string) => void; children: ReactNode;
@@ -237,6 +243,12 @@ function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGon
   useEffect(() => watchRecordings(owner, setSaved), [owner]);
   // The one recording an older version hung on a piece of the person's own library.
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), a => setOldOf({ piece, a })) : undefined), [owner, piece]);
+  /** What the orchestra shared with this part, and of which piece that is. The Hub is asked each time the list opens. */
+  const [sharedOf, setSharedOf] = useState<{ piece: string; rows: SharedRecording[] } | null>(null);
+  useEffect(() => { let on = true; void sharedRecordings(owner, piece).then(rows => { if (on) setSharedOf({ piece, rows }); }); return () => { on = false; }; }, [owner, piece]);
+  // Only what the Hub asks again at the press (recordingShare.ts): this offers it, and grants nothing.
+  const mayShare = writesOrchestraLayer(useCurrentDirector()) && owner.startsWith('staff:');
+  const [sharing, setSharing] = useState('');
   const readTakes = () => listTakes(takesOf()).then(setTakes, () => setTakes([])); // no store on this device: no takes
   useEffect(() => { void readTakes(); }, []);
 
@@ -247,6 +259,9 @@ function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGon
   const old = oldOf?.piece === piece ? oldOf.a : null;
   const ready = (!!saved && !!takes && (!piece.startsWith('lib/') || oldOf?.piece === piece)) || late;
   const { here, elsewhere } = rowsOf(piece, ready ? saved ?? [] : [], (ready && takes) || [], ready ? old : null);
+  /** Below one's own rows, and what is under them waits for them: no row moves under a finger. */
+  const settled = sharedOf?.piece === piece, given = ready && settled ? sharedRows(piece, title, sharedOf.rows) : [];
+  const choosing = saved?.find(r => r.id === sharing);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
 
   const act = async (r: Row, what: 'rename' | 'delete' | 'share') => {
@@ -258,7 +273,7 @@ function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGon
         if (r.take) await renameTake(r.take, typed); else await renameRecording(owner, r.file!.id, typed);
         onNamed(r, cleanRecordingName(typed) || r.name);
       } else if (what === 'delete') {
-        if (!window.confirm(`Delete “${r.name}”? ${r.take ? 'It is only on this device, so nothing can bring it back.' : 'It is deleted from the Hub and from all your devices. This cannot be undone.'}`)) return;
+        if (!window.confirm(`Delete “${r.name}”? ${r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}`)) return;
         if (r.take) await deleteTake(r.take); else if (r.old) await removeAudio(owner, r.piece.slice(4)); else await deleteRecording(owner, r.file!.id);
         onGone(r);
       } else {
@@ -276,38 +291,55 @@ function List({ owner, piece, canAdd, video, playing, waiting, on, onPick, onGon
     }
   };
 
+  const setShare = async (r: Recording, share: RecordingShare | null) => {
+    onNote('');
+    try { await shareRecording(r.id, share); setSharing(''); setMore(''); } catch (e) { onNote(`“${r.name}”: ${said(e)}`); }
+  };
+
   const row = (r: Row, far = false) => {
-    const pending = (r.file ?? r.old)?.state === 'pending', noWindow = r.file?.kind === 'youtube' && !video, now = r.key === playing;
-    const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : r.file?.kind === 'youtube' ? 'YouTube' : mb(r.file?.size ?? r.old?.size ?? 0);
+    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = r.key === playing, share = r.file?.share;
+    const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? 'YouTube' : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
+    const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
       <li key={r.key} data-now={now || undefined}>
         <div>
           <button type="button" className="dir-reader-sounds-go" disabled={pending || noWindow} aria-disabled={(now && waiting) || undefined} aria-current={now || undefined}
-            aria-label={`${now && on ? 'Pause' : 'Play'} ${r.name}, ${about}`} onClick={() => onPick(r)}>
+            aria-label={`${now && on ? 'Pause' : 'Play'} ${r.name}, ${who}${about}${to}`} onClick={() => onPick(r)}>
             {now && on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
-            <span><b>{r.name}</b><small>{far ? `${r.title}. ` : ''}{about}</small></span>
+            <span><b>{r.name}</b><small>{far ? `${r.title}. ` : ''}{who}{about}{to}</small></span>
           </button>
-          <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>
+          {!r.shared && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
         </div>
         {more === r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
           {canAdd && !pending && !r.old && <button type="button" onClick={() => { void act(r, 'rename'); }}>Rename</button>}
           {r.take && <button type="button" onClick={() => { void act(r, 'share'); }}>{isTouch() ? 'Share' : 'Save a copy'}</button>}
+          {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
+            ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
+            : share && <button type="button" onClick={() => { void setShare(r.file!, null); }}>Stop sharing</button>)}
           <button type="button" onClick={() => { void act(r, 'delete'); }}>Delete</button>
         </div>}
       </li>
     );
   };
+  if (choosing) return (
+    <div ref={box} className="dir-reader-tool dir-reader-sounds">
+      {children}
+      <ShareWith key={choosing.id} recording={choosing} onShare={share => setShare(choosing, share)} onBack={() => setSharing('')} />
+    </div>
+  );
   return (
     <div ref={box} className="dir-reader-tool dir-reader-sounds">
       {children}
       {saved === null && late && <p role="alert">Your recordings on the Hub could not be read just now. Check the connection.</p>}
       {(!ready || saved === undefined) && <p>Looking…</p>}
       {here.length > 0 && <ul>{here.map(r => row(r))}</ul>}
-      {ready && saved && !here.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
-        : canAdd ? 'No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.'
+      {ready && saved !== undefined && !settled && <p>Looking for more…</p>}
+      {given.length > 0 && <ul aria-label="From the orchestra">{given.map(r => row(r))}</ul>}
+      {ready && saved && settled && !here.length && !given.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
+        : canAdd ? `No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.${mayShare && piece.startsWith('part/') ? ' You can then share one with the orchestra.' : ''}`
           : 'No recordings of this piece. The reader is read-only for this orchestra, so none can be added.'}</p>}
-      {video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
-      {elsewhere.length > 0 && <details><summary>On your other pieces ({elsewhere.length})</summary><ul>{elsewhere.map(r => row(r, true))}</ul></details>}
+      {settled && video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
+      {settled && elsewhere.length > 0 && <details><summary>On your other pieces ({elsewhere.length})</summary><ul>{elsewhere.map(r => row(r, true))}</ul></details>}
       {space > 0 && <p>Your recordings use {mb(space)} of your space.</p>}
     </div>
   );

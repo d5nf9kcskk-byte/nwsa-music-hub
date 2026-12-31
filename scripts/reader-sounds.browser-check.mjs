@@ -3,7 +3,7 @@
  * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
  * scripts/reader-sounds-harness.html and in the reader itself: real presses, real keys, made-up sound. By hand, about a minute.
  *
- *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a tap may start a sound
  * that had to be fetched first is Safari's to say.
@@ -186,6 +186,65 @@ const keys = async () => {
   check(!g.errors.length, `no errors ${g.errors}`);
   await g.done();
 };
+/** Shared with the orchestra (#reader-share): the office chooses the parts, and a player finds it with their own. */
+const shares = async () => {
+  const LIST = `document.querySelector('[data-tool=sounds]').innerText`, GO = `document.querySelector('.dir-reader-share-go').textContent`;
+  const g = await open('office&video', 834, 1194), tick = async (name, sub = false) => {
+    const at = await g.ev(`(() => { const e = [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === ${JSON.stringify(name)} && l.classList.contains('dir-reader-share-part') === ${sub}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + 80, r.y + r.height / 2]; })()`);
+    if (!at) { check(false, `there is a row ${name}`); return; }
+    await g.mouse('mousePressed', ...at); await g.mouse('mouseReleased', ...at); await sleep(60);
+  };
+  await g.until(HAS('More for Largo')); await g.tap('More for Take');
+  check(!await g.ev(HAS('Share with the orchestra')), 'a take is not offered to the orchestra');
+  await g.tap('More for Largo'); await g.tap('Share with the orchestra');
+  check(await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 8`), 'the card lists the parts posted for the piece');
+  check(await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick')].every(t => !t.checked) && ${GO} === 'Choose the parts' && document.querySelector('.dir-reader-share-go').ariaDisabled === 'true'`), 'nothing is chosen for them, and nothing goes');
+  await g.tap('Choose the parts');
+  check(await g.ev(`!!document.querySelector('.dir-reader-share')`), '...and pressing it anyway does nothing');
+  await tick('Violins I', true); await tick('Harp', true);
+  check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
+  await g.shot('share-834x1194');
+  await tick('Woodwinds'); check(await g.ev(GO) === 'Share with 5 parts', 'a whole section at one tap');
+  await tick('All parts'); check(/^Share with all \d+ parts$/.test(await g.ev(GO)), 'all of them at one tap');
+  await tick('All parts'); await tick('Violins I', true); await tick('Harp', true);
+  await g.tap('Share with 2 parts');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && ${LIST}.includes('Shared with Harp, Violins I')`), 'the row then says who has it');
+  check(!await g.ev(`/Shared with/.test([...document.querySelectorAll('.dir-reader-sounds li')].filter(l => !l.innerText.includes('Largo')).map(l => l.innerText).join())`), 'and no other row does');
+  g.say({ accept: false }); await g.tap('More for Largo'); await g.tap('Delete');
+  check(/shared with the orchestra, and the players will lose it too/.test(g.asked.at(-1)), 'deleting it says the players lose it too');
+  await g.tap('Change who has it'); await g.until(`${GO} === 'Share with 2 parts'`);
+  check(await g.ev(`[...document.querySelectorAll('.dir-reader-share-part')].filter(l => l.firstChild.checked).map(l => l.textContent).join()`) === 'Harp,Violins I', 'the same card opens on what is chosen now');
+  await g.key('Escape');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && !!document.querySelector('[data-tool=sounds]')`) && await g.ev(`${LIST}.includes('Shared with Harp, Violins I') && !!document.activeElement.closest('[data-tool=sounds]')`), 'Escape goes back to the list and changes nothing, and the keys stay in the card');
+  await g.tap('Change who has it'); await g.tap('Stop sharing');
+  check(await g.until(`!document.querySelector('.dir-reader-share') && !${LIST}.includes('Shared with')`), 'stopped: the row says nothing');
+  await g.tap('More for Watch'); await g.tap('Share with the orchestra'); await g.until(`document.querySelector('.dir-reader-share .tick')`); await tick('All parts'); await g.tap('Share with all');
+  check(await g.until(`${LIST}.includes('YouTube. Shared with all parts')`), 'a video is shared the same way');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+  const p = await open('shared&video');
+  check(await p.until(`${HAS('Play The tempo we will take, From the orchestra')} && ${HAS('Play A performance to hear, From the orchestra. YouTube')}`), 'a player finds what is shared with their part, marked From the orchestra');
+  check(await p.ev(`!${HAS('More for The tempo')} && !${HAS('More for A performance')} && ${HAS('More for Largo')}`), 'with nothing to rename, delete or pass on, as their own have');
+  await p.tap('More for Largo'); check(!await p.ev(HAS('Share with the orchestra')), 'and nothing of their own to share');
+  await p.tap('Play The tempo');
+  check(await p.until(HAS('Pause The tempo')) && await p.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '00:20'`) && await p.ev(HAS('Speed and pitch')), 'it plays in the same bar, with speed and pitch');
+  await p.tap('Play A performance'); check(await p.until(HAS('Pause A performance')) && await p.ev(`!${HAS('Speed and pitch')}`), 'and a video in the video\'s window');
+  await p.shot('shared-834x1194');
+  await p.ev(`t.setPiece('part/2')`); await sleep(300);
+  check(!await p.ev(`${LIST}.includes('From the orchestra')`), 'on another piece it is not there');
+  check(!p.errors.length, `no errors ${p.errors}`);
+  await p.done();
+  for (const [w, h, more = ''] of [[320, 568], [375, 812], [812, 375], [1194, 834], [375, 812, '&theme=dark']]) {
+    const s = await open(`office${more}`, w, h, true);
+    await s.until(HAS('More for Largo')); await s.tap('More for Largo'); await s.tap('Share with the orchestra'); await s.until(`document.querySelector('.dir-reader-share .tick')`); await sleep(100);
+    const out = await s.ev(`[...document.querySelectorAll('[data-tool=sounds] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.className || e.tagName).slice(0, 4).join()`);
+    const small = await s.ev(`[...document.querySelectorAll('.dir-reader-share button, .dir-reader-share .tick-row')].filter(b => b.getBoundingClientRect().height < 43.5).map(b => b.textContent).join()`);
+    const reach = await s.ev(`(() => { const b = document.querySelector('.dir-reader-share-go').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.dir-reader-share-go') !== null; })()`);
+    check(!out && !small && reach, `share card, ${w} by ${h}${more}: on the screen, 44 px, its button always in reach ${out} ${small} ${reach}`);
+    await s.shot(`share-${w}x${h}${more ? '-dark' : ''}`);
+    await s.done();
+  }
+};
 const looks = async () => {
   for (const [w, h, touch, more = ''] of [[834, 1194], [1194, 834], [744, 1133], [375, 812, true], [320, 568, true], [834, 1194, false, '&theme=dark']]) {
     const g = await open(`video${more}`, w, h, touch);
@@ -267,10 +326,13 @@ try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
-  await Promise.all([plays(), stages(), edits(), keys(), looks()]);
+  const only = arg('--only');
+  if (only) { await ({ plays, stages, edits, keys, looks, shares })[only](); throw null; }
+  await Promise.all([plays(), stages(), edits(), keys()]);
+  await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
   for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
-} catch (e) { check(false, String(e?.stack ?? e)); }
+} catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);
 rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

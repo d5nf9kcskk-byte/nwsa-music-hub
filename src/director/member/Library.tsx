@@ -10,7 +10,7 @@ import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } 
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath, type Recording } from '../../shared/libraryAudio';
 import { watchRecordings } from './audioStore';
-import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
+import { LibraryRefused, callBytes, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import type { ScoreDoor } from './StudyView';
 import { Offers, SendForm } from './LibrarySend';
@@ -185,7 +185,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     setError('');
     setOpening(`batch:${p.id}`);
     try {
-      const [bytes] = await Promise.all([callPdf('print', { pieceId: p.id, paths }), loadReader()]);
+      const [bytes] = await Promise.all([callBytes('print', { pieceId: p.id, paths }, 'application/pdf'), loadReader()]);
       setReading({ key: `batch:${p.id}:${paths.join('|')}`, bytes, opener, title: `${p.title}: marked parts`, fileName: partFileName(p.title, 'Marked parts') });
       setBatch(null);
     } catch (err) {

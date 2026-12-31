@@ -123,6 +123,23 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
   holds 10, a recording 25), each asked in full.
 - Read-only reader: hearing, listing and stopping still work; sharing does not.
 - No email and no alert goes out with a share.
+- **On screen** (`ShareWith.tsx`, in the Recordings card; `shareGroups` for its
+  sections): offered under a recording's three dots to `writesOrchestraLayer`
+  on a `staff:` owner, for a posted piece only, never a take. Nothing is
+  ticked for them. A player's shared row (`Row.shared`) has no three dots.
+  Shared rows stand under the player's own, and what is below waits for them.
+- **On a player's device** (`sharedNow`, decided on purpose): a shared sound
+  they play is kept at `members/recordings/shared/<id>` in the parts' store,
+  with what the Hub said of it as its label. With no internet the kept copies
+  ARE the list. When the Hub answers, a kept copy it does not name is deleted,
+  for this piece at once and once a visit for the others: so a player who lost
+  the part, or whose concert is over, loses the sound at the next Recordings
+  they open online. Never because an answer failed. Until then the copy stays,
+  as a kept part does; sign-out deletes everything. A video keeps nothing, so
+  with no internet it is not listed.
+- The privacy page has the one exception to "only you", in words Grant
+  approves: sharing with anyone else, or more roles that share, changes it.
 
-Proved in `scripts/recording-share.emulator-check.mjs`; pinned in
-`libraryAudio.selfcheck.ts`.
+Proved in `scripts/recording-share.emulator-check.mjs` and, on screen,
+`scripts/reader-sounds.browser-check.mjs` (`--only shares`); pinned in
+`libraryAudio.selfcheck.ts` and `soundRows.selfcheck.ts`.

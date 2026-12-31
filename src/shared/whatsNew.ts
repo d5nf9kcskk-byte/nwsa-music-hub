@@ -78,6 +78,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'It replaces "Add to my calendar", which copied one event and never heard about a change.',
     ],
   }] : []),
+  // Recordings shared with the orchestra (#reader-share). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-share',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Share a recording with the orchestra',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Owner, Admin and Librarian: in Recordings, tap the three dots beside one of yours, then Share with the orchestra. Choose all the parts, whole sections or single parts. Nothing is shared until you press Share, and you can change it or stop it at any time.',
+      'Players: a recording shared with your part is in Recordings with that piece, marked From the orchestra. It plays like your own.',
+    ],
+  }] : []),
   // The 13 shapes (#reader-shapes). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-shapes',
