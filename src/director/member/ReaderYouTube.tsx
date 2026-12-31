@@ -360,7 +360,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     };
     const over: Over[] = [];
     for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') });
-    for (const c of kit?.querySelectorAll(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) over.push(seenAt(c));
+    for (const c of kit?.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) if (c.offsetHeight) over.push(seenAt(c)); // the layers' card is there while shut
     for (const c of piano?.querySelectorAll(':scope .dir-reader-piano-card') ?? []) over.push(seenAt(c));
     // By place in the page, not on the screen: a bar may be on its way in.
     // On a phone held sideways the page strip goes under it, or the window would reach over the top bar.
