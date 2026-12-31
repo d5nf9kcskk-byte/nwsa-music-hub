@@ -972,6 +972,14 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    its own gestures (touch-action: none), so a pinch zooms the part, never
    the screen. */
 .dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; }
+/* An iPad reads a box's touch-action from what is painted on top, and the page lies UNDER the reader's own box (z-index -1,
+   below): with the box left at auto it took every stroke for a scroll of the page behind, and cancelled the line after two
+   points (#reader-ink-ipad). So the box itself says none. What stands on it says manipulation, or its lists would not
+   scroll (Safari hands none down to every auto inside); :where, so any rule of its own wins. And the page behind the
+   reader never bounces, whatever is dragged. Chrome shows none of this: try a line in the iPad Simulator. */
+.dir-part-reader { touch-action: none; }
+:where(.dir-part-reader > :not(.dir-part-reader-duo)) { touch-action: manipulation; }
+html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* The page keeps its size when the bars come and go (#reader-still): it lies across the whole reader, under the bars, so
    showing or hiding them, or marking, draws nothing again. The gap says what the bars leave of it, for the marking tools
    and for a page that must clear bars that stay. Beside a score the two panes stand between the bars instead. On screen
