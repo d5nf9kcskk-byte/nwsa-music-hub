@@ -816,6 +816,26 @@ export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): 
   return out;
 }
 
+/**
+ * What was written on one page doc and the Hub has not settled yet (#reader-fast-pen): each write in order, and what they come
+ * to together. Firestore answers a write only once this device's own store has it, tens of milliseconds later and far more when
+ * marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
+ */
+export type Unheard = { sha256?: string; writes: readonly StrokePatch[]; strokes: StrokePatch };
+const lay = (strokes: StrokePatch, patch: StrokePatch) => { for (const [id, v] of Object.entries(patch)) strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string]; };
+export function addUnheard(was: Unheard | undefined, patch: StrokePatch, sha256 = was?.sha256): Unheard {
+  const strokes: StrokePatch = { ...was?.strokes };
+  lay(strokes, patch);
+  return { sha256, writes: [...was?.writes ?? [], patch], strokes };
+}
+/** One write is settled, kept or refused: the listener's page is right about it, and only the others still lie over it. Never
+ *  sooner: an answer that looks like the newest value may be older than a write still waiting (a mark moved and put back). */
+export function settleUnheard(w: Unheard, patch: StrokePatch): Unheard | undefined {
+  const writes = w.writes.filter(p => p !== patch), strokes: StrokePatch = {};
+  for (const p of writes) lay(strokes, p);
+  return writes.length ? { ...w, writes, strokes } : undefined;
+}
+
 // ── Size: a page doc stays well under Firestore's 1 MiB ──
 export const MAX_DOC_BYTES = 600_000;
 /**
@@ -1164,7 +1184,8 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
   ctx.lineWidth = w;
   ctx.strokeStyle = ctx.fillStyle = paint;
   ctx.beginPath();
-  if (xy.length <= 2) { // a dot
+  // A dot, however often the pen said it was there (it presses harder and lighter): Safari draws nothing for a line of no length (#reader-fast-pen).
+  if (xy.every((v, i) => v === xy[i % 2])) {
     ctx.arc(xy[0], xy[1], w / 2, 0, Math.PI * 2);
     ctx.fill();
     return;

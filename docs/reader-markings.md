@@ -541,6 +541,67 @@ Firestore on the device from the second visit after a sign-in (CLAUDE.md,
 back. In the first session after a sign-in the queue is memory only: marks made
 offline there are lost if the app is closed before the signal returns.
 
+## Marks made fast (#reader-fast-pen, 31 Dec 2026)
+
+Grant, on his iPad: some quick marks were missed, and "I should be able to
+mark as quickly as possible, and it should be able to catch everything."
+
+**Kept marks left the screen.** Every write was kept. But the listener tells
+the reader of a write only once the device's own store has answered it, and
+each answer is the whole page, so the reader wiped the page and drew it
+without the marks made since. The faster the marks came, the longer the queue.
+`watchMarks` now lays the writes not yet settled over what the listener says, in
+order, each until the Hub has kept or refused it. (Not until the listener shows
+the value: an older answer can look like it, and ink just rubbed out came back
+for a moment.) A refused mark comes off the page. Nothing stored changed. One
+limit: with no signal and the same part open in two tabs, a mark changed in both
+shows this tab's change until the signal is back.
+
+**Lines that were lost or changed**, each found by scripted pen events:
+
+- A Pencil landing before the last lift was heard threw the held line away. It
+  is kept now, with its own Undo. A finger's is still dropped.
+- A dot (a tap) could be kept and never drawn in Safari: the page heard the pen
+  at one spot more than once, which made a line of no length. It is a dot now,
+  and dots kept before show too.
+- Of a flick the page may hear only where it began and ended: it was kept as a
+  dot. Where the pen lifts is now part of the line.
+- A palm on the marking bar's grip stopped the Pencil. The palm gives way.
+- With marking opened by its button, a pen or highlighter line that began on a
+  page arrow was lost. It is a line now; a tap still turns the page, right
+  after a mark too (it left a dot when the Pencil had opened marking). With the
+  tools shut, or another tool in hand, an arrow is only a button, as before.
+- After a moment in which the page was busy, "hold still to straighten" could
+  run before the moves that were waiting, and bend a line that never stopped.
+  It now waits `LATE_MS` (50 ms) more for them, and again if the page was busy
+  through that wait too. (A line whose lift never comes at
+  all still looks held, and may be kept straight.)
+
+Counted with 400 marks on the page and a real Firestore cache, off the network.
+Safari 27.2 is the iPad mini Simulator; the Mac was busy (load 280 to 1,000), so
+these are counts, not speeds.
+
+| what was sent | before | now |
+|---|---|---|
+| Safari: 60 short lines, no gap: off the screen 1.5 s later | 39 | 0 |
+| Safari: the same, 4.5 s later | 19 | 0 |
+| Safari: 240 lines, 0 to 30 ms apart: gone from the screen at some time | 208 | 0 |
+| 40 lines, each begun before the last lift is heard: kept (Safari and Chrome) | 1 | 40 |
+| 40 flicks: kept as lines | 0 | 40 |
+| 10 lines while a palm holds the grip: kept | 0 | 10 |
+| 2 lines begun on a page arrow: kept | 0 | 2 |
+| 5 waves, the page busy for 700 ms in each: bent | 5 | 0 |
+
+Not the cause, and left alone: drawing the line in hand. A line of 4,000 points
+is drawn whole each frame and still ran at 60 frames a second in Safari.
+
+**Scribble.** An iPad with Scribble on holds back a Pencil's touches to see
+whether they are handwriting, and developers have reported quick strokes that
+never reach the page (https://developer.apple.com/forums/thread/662874). The
+known cure is for the page to take the touch for itself, so the reader does
+(`touchstart` and `touchmove`, a stylus on the page only, never on a button).
+Neither the Simulator nor Chrome has a Pencil: this one is not proven.
+
 ## Size
 
 A page doc takes at most 600,000 bytes of strokes and 1,000 strokes (Firestore
