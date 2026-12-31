@@ -131,6 +131,8 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
           ), sms && <a className="dir-tool-btn main" href={sms}>Open the text</a>)}
           {ask === 'invite' && question('Confirm invitations', (
             <>
+              {/* First, because the names under it can run past the fold, and an iPhone shows no scroll bar. */}
+              {invites > 0 && notInvited.length > 0 && <p><b>{invites} of the {people.length} selected.</b> {notInvited.length} left out: see the end for who and why.</p>}
               {inviteNames.length > 0 && <p>Email a Hub invitation to {players(inviteNames.length)}: {inviteNames.join(', ')}? Each gets a link to choose a password.</p>}
               {againNames.length > 0 && <p>{inviteNames.length ? 'And send another' : 'Send another invitation'} to {players(againNames.length)} invited before who {againNames.length === 1 ? 'has' : 'have'} not signed in: {againNames.join(', ')}?</p>}
               {notInvited.length > 0 && <p>{invites ? 'Not invited' : 'Nobody here to invite'}: {notInvited.join('; ')}.</p>}

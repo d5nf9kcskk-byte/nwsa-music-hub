@@ -175,11 +175,14 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(arranged('pay', [], cards, status).length === 0, 'nobody shown, no card');
   assert(JSON.stringify(cards) === before, 'arranging people writes no chair');
   // Every word rowStatus() can say has a card, or a person would be on the screen in one arrangement and not in another.
-  for (const s of [undefined, 'Draft', 'Sent', 'Signed', 'Countersigned', 'Void'] as const) for (const cents of [0, 5000]) for (const paid of [0, 100, 5000]) {
-    const c = s && { id: 'k', personnelId: 'x', personnelName: 'x', category: 'chair', position: 'x', status: s, baseRateCents: cents, baseRateBasis: 'flat' } as Contract;
+  const said = new Set<string>();
+  for (const s of [undefined, 'Draft', 'Sent', 'Signed', 'Countersigned', 'Void'] as const) for (const basis of ['flat', 'per-service'] as const) for (const paid of [0, 100, 5000]) {
+    const c = s && { id: 'k', personnelId: 'x', personnelName: 'x', category: 'chair', position: 'x', status: s, baseRateCents: 5000, baseRateBasis: basis } as Contract;
     const r = rowStatus(c, paid ? [{ id: 'pay', contractId: 'k', amountCents: paid } as never] : [], false);
     assert(CONTRACT_ORDER.includes(r.contract) && PAY_ORDER.includes(r.paid), `no card for ${r.contract} or ${r.paid}`);
+    said.add(r.contract).add(r.paid);
   }
+  assert(said.size === CONTRACT_ORDER.length + PAY_ORDER.length, `every card can be reached: ${[...said].join()}`);
 
   // Ticks are by id: a doubler's two rows tick together and count once.
   const ids = [...new Set(all.flatMap(x => x.rows.map(r => r.id)))];
