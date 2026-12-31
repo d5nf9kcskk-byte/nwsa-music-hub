@@ -223,6 +223,26 @@ if (personnelShipped) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
 }
 
+// YouTube in the reader (#reader-youtube), both ways. AISO's site only (keyed
+// on its own logo, which every other org's build prunes): refused, the video
+// window stays black and the list has no pictures, and nothing says why. Any
+// other site's policy names nothing of YouTube, and no build but AISO's ships
+// the search or the window. script-src never opens to YouTube: its script
+// would run with all of the Hub in reach, and the window needs none.
+const PLAYER = 'https://www.youtube-nocookie.com/embed/', PICTURES = 'https://i.ytimg.com';
+const aisoShipped = existsSync(dist('aiso-logo.png'));
+const youtubeFiles = assetsNamed(/^ReaderYouTube-/);
+if (aisoShipped) {
+  requires('frame-src', PLAYER, 'The reader\'s video window is YouTube\'s player in a frame.');
+  requires('img-src', PICTURES, 'The pictures in the reader\'s YouTube list.');
+} else if (/youtu|ytimg/i.test(policy)) {
+  fail('the policy names YouTube on a site that is not AISO\'s: a school\'s policy must not change');
+} else if (youtubeFiles.length) {
+  fail(`${youtubeFiles.join(', ')}: YouTube in the reader ships on AISO only (features.youtube)`);
+}
+const opened = Object.entries(directives).filter(([, v]) => v.some(x => /youtu|ytimg/i.test(x))).map(([k, v]) => `${k} ${v.filter(x => /youtu|ytimg/i.test(x)).join(' ')}`).sort().join('; ');
+if (aisoShipped && opened !== `frame-src ${PLAYER}; img-src ${PICTURES}`) fail(`the policy opens more to YouTube than its player and its pictures: ${opened}`);
+
 // The calendar import's proxy (IcsImport.tsx), both ways. The school's import
 // fetches a calendar address through corsproxy.io, so its policy keeps it. A
 // personnel site imports a calendar FILE only: its policy names no
@@ -371,7 +391,7 @@ if (playerPageShipped) for (const f of readdirSync(new URL('../dist/assets/', im
 }
 if (playerPageShipped && readerShipped && !['SignalsmithStretch', 'RecorderCard', 'takesAtSignOut'].every(n => readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => f.startsWith(`${n}-`)))) fail('the reader\'s recorder did not ship whole');
 // The iPad sound test (#reader-takes, sound-test.html): AISO's build only, in no index and in no phone's offline copy,
-// and YouTube's frame is allowed on that page alone.
+// and YouTube's own site is framed on that page alone (the reader's window has its own line above).
 const SOUND_TEST = new URL('../dist/sound-test.html', import.meta.url);
 if (existsSync(SOUND_TEST)) {
   const page = readFileSync(SOUND_TEST, 'utf8');
@@ -380,7 +400,6 @@ if (existsSync(SOUND_TEST)) {
   if (!page.includes('noindex')) fail('sound-test.html must say noindex');
   if (readFileSync(new URL('../dist/sw.js', import.meta.url), 'utf8').includes('sound-test')) fail('sound-test.html is in the offline copy every player downloads');
 }
-if (directives['frame-src']?.some(v => v.includes('youtube'))) fail('YouTube is allowed on the app itself: only the sound test may frame it today');
 if (!directives['script-src']?.some(v => v.startsWith("'sha256-"))) {
   fail('script-src must carry the sha256 hashes of the inline boot scripts');
 }

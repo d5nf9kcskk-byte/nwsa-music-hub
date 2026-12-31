@@ -70,6 +70,8 @@ const element = (url: string, keepPitch: boolean, a = new Audio()) => {
 let sounding: { pause(): void } | null = null;
 /** Pause whatever is playing: the microphone is about to open. */
 export const quietAll = () => { sounding?.pause(); };
+/** This one sounds from now on, and what did is paused. A video's window says so too (#reader-youtube). */
+export const soundsNow = (p: { pause(): void }) => { if (sounding !== p) quietAll(); sounding = p; };
 
 /** `fromS` and `toS`: the part of the file that is music (a take's count-in is not); `toS` Infinity, to its end: that is told, never stopped at, since the length a browser gives an MP3 is a guess until it has been played. Times told and asked are the file's own. */
 export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void, begun?: HTMLAudioElement): Player {
@@ -108,7 +110,7 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
     // The system stops it too: a call, headphones pulled out, another app's music. `paused`: this is told late, and by then a repeat may have started it again.
     a.onpause = () => { if (a === now && want && a.paused && !a.ended && !closed) { want = false; say(); } };
     // And starts it: the lock screen's own Play. `!a.paused`: this too is told late.
-    a.onplay = () => { if (a === now && !want && !a.paused && !closed) { if (sounding !== me) quietAll(); sounding = me; want = true; say(); } };
+    a.onplay = () => { if (a === now && !want && !a.paused && !closed) { soundsNow(me); want = true; say(); } };
     a.onerror = () => { if (a === now && !closed) { want = false; trouble = 'sound'; say(); } };
   };
   listen(plain);
@@ -162,8 +164,7 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
 
   const me: Player = {
     play() {
-      if (sounding !== me) quietAll();
-      sounding = me;
+      soundsNow(me);
       // With its ring switch off, an iPhone plays nothing from a page that has not said it plays music.
       sayPlaying();
       want = true;

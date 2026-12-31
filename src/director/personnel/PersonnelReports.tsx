@@ -31,11 +31,8 @@ function focusSoon(find: () => HTMLElement | null) {
   return () => clearInterval(id);
 }
 
-/** Back to the button that opened it, or to Tools, which holds it on a phone. */
-const opener = () => {
-  const el = document.querySelector<HTMLElement>('[data-opens="lists"]');
-  return el?.getClientRects().length ? el : document.querySelector<HTMLElement>('.pm-tools-toggle');
-};
+/** Back to the button that opened it: Export, in Personnel's row of controls. */
+const opener = () => document.querySelector<HTMLElement>('[data-opens="lists"]');
 
 /** Can this phone hand such a file on? A computer downloads it. */
 const canHand = (type: string, name: string) => !isTouch() || !!navigator.canShare?.({ files: [new File(['%'], name, { type })] });

@@ -46,6 +46,12 @@ const READER_BUILT = READER !== 'off';
  * src/reader/ReaderApp.tsx when this is true, and to the Hub otherwise.
  */
 const STANDALONE = ORG.features.standalone === true;
+/**
+ * YouTube in the reader (#reader-youtube): the search sheet and the video
+ * window. It needs a reader that is on, and an orchestra's own server.
+ */
+const YOUTUBE = ORG.features.youtube === true;
+if (YOUTUBE && (READER !== 'on' || STANDALONE)) throw new Error('features.youtube needs features.reader "on" and an orchestra\'s server: YouTube opens from the reader');
 /** The iPad sound test (#reader-takes): one page, AISO's build only, linked from nowhere. Deleting sound-test.html takes it out. */
 const SOUND_TEST = ORG_ID === 'aiso' && existsSync(resolve(ROOT, 'sound-test.html'));
 if (STANDALONE && !READER_BUILT) throw new Error('features.standalone needs features.reader "on" or "read-only": it is the reader alone');
@@ -62,7 +68,7 @@ if (STANDALONE && !READER_BUILT) throw new Error('features.standalone needs feat
 /** App Check's reCAPTCHA (Fraud Defense) script origins (see script-src below). */
 const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'];
 
-function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, personnel: boolean, reader: boolean): Plugin {
+function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, personnel: boolean, reader: boolean, youtube: boolean): Plugin {
   return {
     name: 'nwsa-csp',
     apply: 'build',
@@ -100,7 +106,8 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
           // Without these the browser refuses the image and the page shows an
           // empty box, which reads as "the upload didn't work" (see the
           // media-src note below — this is the same omission, one directive up).
-          "img-src 'self' data: blob: https://*.googleusercontent.com https://firebasestorage.googleapis.com",
+          // i.ytimg.com: the pictures in the reader's YouTube list (#reader-youtube), AISO only.
+          `img-src 'self' data: blob: https://*.googleusercontent.com https://firebasestorage.googleapis.com${youtube ? ' https://i.ytimg.com' : ''}`,
           // MEDIA IS ITS OWN DIRECTIVE and does NOT fall back to connect-src.
           // Storage was already listed for connect-src (that is the upload), so
           // submitting a playing exam worked and playing one back did not: the
@@ -164,6 +171,10 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             // The parts reader's Print (personnel orgs only) loads the part,
             // already in memory, into a hidden frame as a blob: URL.
             ...(personnel ? ['blob:'] : []),
+            // The reader's video window (#reader-youtube, AISO only): YouTube's
+            // player and nothing else of YouTube. No YouTube script runs in our
+            // own page: the window is steered by messages (youtubePlayer.ts).
+            ...(youtube ? ['https://www.youtube-nocookie.com/embed/'] : []),
             // The iPad sound test's YouTube try, on that page alone.
             ...(soundTest ? ['https://www.youtube.com'] : []),
           ].join(' '),
@@ -482,6 +493,8 @@ export default defineConfig(({ mode }) => {
     // The standalone reader, a BARE boolean for the same reason: `false`
     // folds, so a school's and an orchestra's bundle hold none of it.
     __ORG_STANDALONE__: JSON.stringify(STANDALONE),
+    // YouTube in the reader (#reader-youtube), a BARE boolean for the same reason.
+    __ORG_YOUTUBE__: JSON.stringify(YOUTUBE),
     // Build stamp shown in the director menu (#stale-client). MUST stay
     // deterministic: the deploy cron rebuilds the SAME commit every 4 hours
     // to refresh ICS feeds, and anything that varies between those rebuilds
@@ -589,7 +602,7 @@ export default defineConfig(({ mode }) => {
         // touches the SW: src/director/member/partStore.ts.)
       },
     }),
-    cspPlugin(authDomain, functionsOrigin, ORG.features.personnel, READER_BUILT),
+    cspPlugin(authDomain, functionsOrigin, ORG.features.personnel, READER_BUILT, YOUTUBE),
     swStamp(),
   ],
   };

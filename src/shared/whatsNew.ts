@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // One row of controls on Personnel (#personnel-view). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-personnel-view',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'A cleaner Personnel screen',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Personnel now has one row at the top: the concert, a search, View, Export and More. Tick what you want to see in View, and a line above the players says what is being shown.',
+      'Take Roll, Add a person, Contract templates, the Google Sheet and Import are in More. Lists and reports are in Export.',
+      'Under each player is one line, such as “Signed by both · Unpaid · Said yes”. Tap a word to open that player there. Bold and in color means there is something to do.',
+    ],
+  }] : []),
   // Lists and export takes the place of Reports (#personnel-lists). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-lists-and-export',

@@ -102,6 +102,7 @@
     "absenceReport": false,
     "personnel": true,
     "reader": "on",
+    "youtube": true,
     "bannerDrafter": false,
     "googleConfirm": true,
     "sendLater": true,

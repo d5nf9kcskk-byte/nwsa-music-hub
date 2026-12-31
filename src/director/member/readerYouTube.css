@@ -1,0 +1,99 @@
+/* YouTube in the reader (#reader-youtube): the window, the search and the question. Loaded with ReaderYouTube.tsx only.
+   No motion here: a thrown window slides by readerMotion.css. Nothing is ever drawn over the video, not even its corners. */
+.dir-reader-tube { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.dir-reader-tube > * { pointer-events: auto; }
+/* A tap beside a sheet closes it, and never turns the page under it. */
+.dir-reader-tube[data-sheet] { pointer-events: auto; background: rgb(14 27 51 / 0.45); }
+.dir-reader-tube :is(button, a) { font: inherit; -webkit-tap-highlight-color: transparent; }
+.dir-reader-tube :is(button, a, input, [role="separator"]):focus-visible { outline: 3px solid #e2b257; outline-offset: -3px; }
+
+.dir-reader-tube-box {
+  position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: min(400px, calc(100% - 24px));
+  background: #0e1b33; color: #f4efe4; border: 1px solid #e2b257; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.dir-reader-tube-box[data-at^="t"] { top: calc(var(--tube-top) + 8px); }
+.dir-reader-tube-box[data-at^="b"] { bottom: calc(var(--tube-bottom) + 8px); }
+.dir-reader-tube-box[data-at$="l"] { left: calc(12px + var(--rd-l, 0px)); }
+.dir-reader-tube-box[data-at$="r"] { right: calc(12px + var(--rd-r, 0px)); }
+.dir-reader-tube-box[data-away] { box-shadow: none; }
+.dir-reader-tube-box[data-away="left"] { left: auto; right: 100%; }
+.dir-reader-tube-box[data-away="right"] { right: auto; left: 100%; }
+.dir-reader-tube-box[data-out] { visibility: hidden; }
+/* YouTube asks for 200 by 200 at least. */
+.dir-reader-tube-box > iframe { display: block; flex: none; width: 100%; height: max(200px, calc(min(400px, 100vw - 24px) * 9 / 16)); border: 0; background: #000; }
+.dir-reader-tube-box[data-moving] > iframe { pointer-events: none; }
+.dir-reader-tube-box[data-big] { top: var(--tube-top); bottom: auto; left: 0; right: 0; width: 100%; height: var(--tube-tall); border-width: 0 0 1px; padding: 0 var(--rd-r, 0px) 0 var(--rd-l, 0px); }
+.dir-reader-tube-box[data-big] > iframe { flex: 1; min-height: 200px; }
+
+.dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: 44px; }
+.dir-reader-tube-strip > button { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
+.dir-reader-tube-grip[aria-disabled] { cursor: default; }
+.dir-reader-tube-grip > svg { flex: none; }
+.dir-reader-tube-grip > span { font-size: var(--m-13, 13px); line-height: 1.2; text-align: left; }
+.dir-reader-tube-wrong > p { margin: 0; padding: 4px 12px 10px; font-size: var(--m-15, 15px); line-height: 1.35; }
+.dir-reader-tube-wrong :is(button, a) { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-right: 14px; padding: 0; border: 0; background: none; color: #e2b257; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.dir-reader-tube-pull { flex: none; display: grid; place-items: center; height: 24px; touch-action: none; cursor: ns-resize; }
+.dir-reader-tube-pull > i { width: 48px; height: 5px; border-radius: 3px; background: #e2b257; }
+
+.dir-reader-tube-tab { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: content-box; width: 44px; height: 88px; padding: 0; border: 1px solid #e2b257; background: #0e1b33; color: #f4efe4; cursor: pointer; }
+.dir-reader-tube-tab[data-at$="l"] { left: 0; padding-left: var(--rd-l, 0px); border-left: 0; border-radius: 0 12px 12px 0; }
+.dir-reader-tube-tab[data-at$="r"] { right: 0; padding-right: var(--rd-r, 0px); border-right: 0; border-radius: 12px 0 0 12px; }
+.dir-reader-tube-tab[data-at^="t"] { top: calc(var(--tube-top) + 40px); }
+.dir-reader-tube-tab[data-at^="b"] { bottom: calc(var(--tube-bottom) + 40px); }
+.dir-reader-tube-mark { width: 28px; height: 28px; flex: none; }
+
+.dir-reader-tube-sheet {
+  position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 12px); transform: translateX(-50%); box-sizing: border-box;
+  display: flex; flex-direction: column; width: min(620px, calc(100% - 16px)); max-height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid var(--dir-border, #8886); border-radius: 18px; outline: none;
+  background: var(--dir-bg, #fffdf8); color: var(--dir-text, #0e1b33); box-shadow: 0 12px 40px rgb(0 0 0 / 0.4); font-size: var(--m-16, 16px); line-height: 1.45;
+}
+.dir-reader-tube-sheet h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--m-18, 18px); }
+.dir-reader-tube-sheet p { margin: 10px 0 0; }
+.dir-reader-tube-sheet a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--rd-accent, inherit); font-weight: 700; }
+.dir-reader-tube-links { display: flex; flex-wrap: wrap; column-gap: 18px; }
+/* In reach also where the words are longer than the screen. */
+.dir-reader-tube-answer { position: sticky; bottom: -16px; display: flex; justify-content: flex-end; gap: 8px; margin: 12px -16px -16px; padding: 8px 16px 16px; background: var(--dir-bg, #fffdf8); }
+.dir-reader-tube-sheet :is(.dir-reader-tube-answer, form) button { min-height: 44px; padding: 0 16px; border: 1px solid var(--dir-border, #8886); border-radius: 999px; background: none; color: inherit; font-weight: 700; cursor: pointer; }
+.dir-reader-tube-sheet button[data-main] { background: var(--rd-accent, #0e1b33); border-color: transparent; color: var(--dir-bg, #fffdf8); }
+.dir-reader-tube-sheet button:disabled { opacity: 0.45; cursor: default; }
+.dir-reader-tube-sheet input { box-sizing: border-box; min-width: 0; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--dir-border, #8888); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); }
+
+.dir-reader-tube-sheet[data-kind="search"] { height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden; padding-bottom: 6px; }
+.dir-reader-tube-sheet > header { flex: none; display: flex; align-items: center; justify-content: space-between; }
+.dir-reader-tube-sheet > header > button { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px 0 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tube-sheet > form { flex: none; display: flex; gap: 8px; margin-top: 8px; }
+.dir-reader-tube-sheet > form > button { flex: none; }
+.dir-reader-tube-found { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dir-reader-tube-found > p:empty { margin: 0; }
+.dir-reader-tube-sheet > footer { flex: none; border-top: 1px solid var(--dir-border, #8886); }
+.dir-reader-tube-found ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.dir-reader-tube-found li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 4px; padding: 8px 0; border-top: 1px solid var(--dir-border, #8886); }
+.dir-reader-tube-video { display: grid; grid-template-columns: 128px 1fr; gap: 12px; align-items: start; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.dir-reader-tube-picture { display: grid; place-items: center; width: 128px; height: 72px; background: #0e1b33; color: #f4efe4; }
+.dir-reader-tube-picture > img { width: 100%; height: 100%; object-fit: cover; }
+.dir-reader-tube-video b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
+.dir-reader-tube-video small { display: block; margin-top: 2px; font-size: var(--m-13, 13px); opacity: 0.85; }
+.dir-reader-tube-add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tube-name { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+.dir-reader-tube-name > label { flex: 1 1 220px; font-size: var(--m-13, 13px); font-weight: 700; }
+.dir-reader-tube-name > p { flex-basis: 100%; margin: 0; }
+.dir-reader-tube-kept { grid-column: 1 / -1; font-weight: 700; }
+/* A phone on its side: as small as YouTube lets it be, so the bars stay in reach. */
+@media (max-height: 480px) {
+  .dir-reader-tube-box:not([data-big]) { width: min(320px, calc(100% - 24px)); }
+  .dir-reader-tube-box:not([data-big]) > iframe { height: 200px; }
+  /* Safari's own bars leave a phone on its side some 260 points: there it covers a bar, before its own buttons leave the screen. */
+  .dir-reader-tube-box:not([data-big]) { max-height: 100%; overflow: hidden; }
+  .dir-reader-tube-box[data-at^="t"]:not([data-big]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="b"]:not([data-big]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-big] { top: max(0px, min(var(--tube-top), calc(100% - var(--tube-tall)))); }
+}
+@media (min-height: 481px) { .dir-part-reader[data-tube] > .dir-part-reader-duo:not([data-on]) .dir-part-reader-arrow { top: calc(50% + var(--tube-room) / 2); } }
+/* The metronome's green frame goes round what a large window leaves: YouTube allows nothing over the video. */
+.dir-part-reader[data-tube] .dir-reader-flash { top: var(--tube-end); }
+/* A tool's card under a window at the top is as tall as what is left there, and scrolls. */
+.dir-part-reader.dir-part-reader[data-tube-cap] .dir-part-reader-changes-at[data-tool] > .dir-part-reader-changes { max-height: var(--tube-cap); }
+@media (max-width: 479px) { .dir-reader-tube-name > label { flex-basis: 100%; } }
