@@ -376,7 +376,7 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
 - **Delete** sets `x`. The marks stay stored and unseen, as an erased mark does; Edit lists what was deleted, with Put
   back. The first layer cannot be deleted; Clear part takes its marks off.
 - **Sending a piece with marks** copies each layer the sender showed when they sent it and shows still; 300 pages at most,
-  every layer together. Hidden and deleted ones stay behind, and so does one made or shown since. The names do too:
+  every layer together, and the lowest eight layers where two devices made a ninth. Hidden and deleted ones stay behind, and so does one made or shown since. The names do too:
   the recipient gets "My marks", "Layer 2", "Layer 3".
 - **Deleting a piece** deletes the marks on every layer of it, then the list. A run that dies between finds them again.
 - **Kept for offline** (`primeMarks`): the list, then the marks on every layer in use.

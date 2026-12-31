@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
 import { FIRST, MAX_EVER, MAX_OWN, NEW_NAME, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, moveOwn, newLayerId, ownFull, putBackOwn, renameOwn, type OwnLayer, type OwnPatch } from './ownLayers';
@@ -59,8 +59,13 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
 
   const live = liveOwn(own), gone = goneOwn(own), full = ownFull(own);
   const mine = own.find(l => l.id === page), theirs = shared.find(s => s.kind === page);
-  // A layer that is gone (deleted, on another device too) has no page: the list comes back.
-  const pageOn = inPage && (theirs || (mine && !mine.gone));
+  // A layer that is gone (deleted on another device, or another part is on the page) has no page: the list comes back, and stays.
+  if (inPage && !theirs && !(mine && !mine.gone)) setInPage(false);
+  // Whatever had the keyboard on a page that slid away hands it to the reader.
+  useEffect(() => {
+    const el = document.activeElement;
+    if (!inPage && el instanceof HTMLElement && el.closest('.dir-layers-page')) giveBack(el, true);
+  }, [inPage]);
   const save = (p: OwnPatch | null) => { if (p) onOwn(p); return !!p; };
   const TOO_MANY = full ? `${MAX_OWN} layers of your own is the most a part can have. Delete one first.` : `This part has had ${MAX_EVER} layers, the most it can. Put a deleted one back instead.`;
 
@@ -95,7 +100,7 @@ export function LayersCard({ open, own, shared, at, marks, owner, onPick, onOwn,
   );
 
   return (
-    <div className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={pageOn ? 'on' : undefined} role="group" aria-label="Layers">
+    <div className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers">
       <div className="dir-layers-in">
         <section className="dir-layers-list">
           <header>

@@ -90,6 +90,8 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
   const prime = store.slice(store.indexOf('export async function primeMarks'));
   check(/read\(await markKey\(ownPath\(path, l\.id\)\)\)/.test(prime), '...each from its own place');
   check(/setDoc\(doc\(db, path, key\), data, \{ merge: true \}\)/.test(store.slice(store.indexOf('export function writePrefs'), store.indexOf('export function writeOwn'))) && /writePrefs\(ownerId, key, partPath, \{ own: patch \}\)/.test(store), 'the list is saved merged, never whole');
+  check(/if \(Object\.keys\(patch\)\.length\) writePrefs\(/.test(store), 'an empty patch is never saved');
+  check(/const shownLayers = [^\n]*\.slice\(-MAX_OWN\)\.reverse\(\)/.test(lib), 'a sent piece carries no more layers than a part may have');
   check(!/markings\/|ownLayers/.test(print.replace(/^\s*(\*|\/\/).*$/gm, '').replace(/from '[^']*'/g, '')), 'the office\'s batch print never reads a person\'s own marks');
   check(!/firebase|markStore|writeMarks|writePrefs/.test(card), 'the card saves nothing itself');
 }
