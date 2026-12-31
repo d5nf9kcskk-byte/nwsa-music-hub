@@ -64,7 +64,21 @@ const DEEP = [
   [P, PART, 't:Open the contract'],
   [P, PART, 't:Open the contract', 't:Mark paid'],
   [P, SENT, 't:Pay', '.dir-pers-contract-open'],
+  // The contract form, the player's full form, and a contract not yet sent.
+  [P, '.pm-row-btn', 't:History', 't:New contract'],
+  [P, '.pm-row-btn', 't:More details'],
+  [P, `${ST}[aria-label^="Contract: Not sent"]`],
+  [P, `${ST}[aria-label^="Contract: Not sent"]`, 't:Open the contract'],
   [P, 'input.tick'],
+  // The bar for the ticked players, its questions and its More.
+  [P, 'input.tick', '[data-ask=email]'],
+  [P, 'input.tick', '[data-ask=text]'],
+  [P, 'input.tick', '.pers-bar .pm-menuwrap > button'],
+  [P, 'input.tick', '.pers-bar .pm-menuwrap > button', 't:Invite'],
+  [P, 'input.tick', '.pers-bar .pm-menuwrap > button', 't:as sent'],
+  [P, 't:View', 't:A to Z'],
+  [P, 't:View', 't:By contract'],
+  [P, 't:View', 't:By pay'],
   ['/director/messages', 't:New'],
   ['/director/messages', 't:Sent'],
   ['/director/messages', 't:Sent', '.off-row'],
@@ -341,8 +355,8 @@ async function sweep() {
         for (const s of steps) {
           const maybe = s.startsWith('?');
           got = await t.ev(`${STEP}(${JSON.stringify(maybe ? s.slice(1) : s)})`);
-          // A busy machine can be slow to draw it: one more look before giving up.
-          if (!got && !maybe) { await sleep(2000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
+          // A busy machine can be slow to draw it: look again for a while before giving up.
+          for (let again = 0; !got && !maybe && again < 8; again++) { await sleep(1000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
           if (got) await sleep(450); else if (!maybe) break; else got = true;
         }
         if (!got) { skipped.add(screen); }
