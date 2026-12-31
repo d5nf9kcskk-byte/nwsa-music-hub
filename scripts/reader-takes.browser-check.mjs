@@ -291,7 +291,7 @@ const inReader = async (w, h) => {
   check(await over(CARD, FOOT) === '', `${name} the finished take stands above the foot ${await over(CARD, FOOT)}`);
   await p.click('Save'); await tap('Play Take'); await p.until(btn('Pause')); await sleep(500); await shot('plays');
   const bar = JSON.parse(await p.ev(`JSON.stringify({ rec: !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth, room: Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width), over: document.querySelector('${FOOT}').scrollWidth - document.querySelector('${FOOT}').clientWidth, off: [...document.querySelectorAll('${FOOT} button')].some(b => b.offsetWidth && b.getBoundingClientRect().right > innerWidth) })`));
-  check(bar.rec === w > 430 && bar.room >= (w < 375 ? 70 : 80) && !bar.over && !bar.off, `${name} it plays: a timeline ${bar.room} px wide, Record ${bar.rec ? 'beside it' : 'in the list only'}, all of the foot on the screen`);
+  check(bar.rec && bar.room >= (w < 375 ? 210 : w <= 520 ? 270 : 160) && !bar.over && !bar.off, `${name} it plays: a timeline ${bar.room} px wide, Record ${bar.rec ? 'there' : 'missing'}, all of the foot on the screen`);
   await tap('Metronome, '); await sleep(500); await shot('metro');
   check(await over('[data-tool=metro] > *', FOOT) === '', `${name} the metronome stands above the taller foot too ${await over('[data-tool=metro] > *', FOOT)}`);
   check(!p.errors.length, `${name} no errors ${p.errors}`);
