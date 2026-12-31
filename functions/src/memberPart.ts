@@ -110,7 +110,8 @@ const rightsRefusal = (a: Access, today: string) => rightsBlock(partRights(poste
  * The posted parts of one piece that are this player's now, by the names the
  * Hub posts them under (#reader-share, recordingShare.ts): each one asked as
  * memberPart asks it (partAllowed, then the hire rights), so what is shared
- * with a part reaches exactly the players the Hub would hand that part to.
+ * with a part reaches the players the Hub would hand that part to. Each entry
+ * by its own name and rights (memberPart reads the first one on a path).
  * A score every called player may read (`study`, #study-scores) is nobody's
  * part, so it is left out: the score is the conductor's.
  */

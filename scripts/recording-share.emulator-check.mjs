@@ -24,7 +24,7 @@ import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
-import { recBegin, recDelete, sweepAll } from '../functions/src/memberLibrary.ts';
+import { libraryStaff, recBegin, recDelete, sweepAll } from '../functions/src/memberLibrary.ts';
 import { recShare, recUnshare, sharedSound, sharedWithMe } from '../functions/src/recordingShare.ts';
 import { servePart } from '../functions/src/memberPart.ts';
 import { SOUND_SLICE, pieceKeyOf, recordingPath } from '../src/shared/libraryAudio.ts';
@@ -227,6 +227,14 @@ await adminDb.doc('repertoire/pc7').update({ memberParts: PARTS.map(p => (p.labe
   const heard = await hear(ana, A);
   say(got.status === 403 && heard.status === 404, 'a part the Hub holds back for its hire rights holds back what is shared with it', `${got.status}/${heard.status}`);
 }
+await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS, partsLicence: { status: 'rental' } });
+{
+  const got = await servePart(adminDb, bucket, 'p1', 'members/parts/pc7/Flute 1.pdf', CLOCK);
+  const heard = await hear(ana, A);
+  say(got.status === 403 && heard.status === 404, '...and so does a hired set with no word on the part itself', `${got.status}/${heard.status}`);
+}
+await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS.map(p => ({ ...p, path: PARTS[1].path })) });
+await reaches('two names on one file are two parts: only the chosen name\'s player gets it', A, 'Reference', ['ana', 'cy']);
 await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS });
 
 // ═══ All parts, and the score ═══
@@ -287,6 +295,7 @@ say(!(await pointer(A).get()).exists && !(await rowRef(owner.me.owner, A).get())
   await entry.set({ ...was, boundUid: 'another-account' });
   await reaches('...or their entry names another sign-in account', D, 'Bowings', []);
   await entry.set({ ...was, roles: ['personnel'] });
+  say(libraryStaff({ roles: ['personnel'] }) && !libraryStaff({ roles: ['assistant'] }), 'the sign-in lets a Personnel Manager as far as their own recordings, and an Assistant not');
   status('no longer one who may share, they can still stop it', await recUnshare(adminDb, librarian.me, D), 200);
   await entry.set(was);
   await reaches('...and then it is stopped for good', D, 'Bowings', []);
