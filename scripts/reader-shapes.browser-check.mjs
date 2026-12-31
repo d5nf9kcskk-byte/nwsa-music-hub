@@ -457,9 +457,12 @@ const quick = async () => {
   const went = (m, n, i) => Math.hypot(ends(n)[2 * i] - ends(m)[2 * i], ends(n)[2 * i + 1] - ends(m)[2 * i + 1]) > 20;
   const last = async () => (await g.marks()).at(-1), way = (p, q) => Array.from({ length: 6 }, (_, i) => ['move', [p[0] + ((q[0] - p[0]) * (i + 1)) / 6, p[1] + ((q[1] - p[1]) * (i + 1)) / 6]]);
   await g.pick('Line'); await g.pen(a, b); await two();
+  /** How much ink the page has. */
+  const INK = `(() => { const c = document.querySelectorAll('.dir-part-reader-ink')[0], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; })()`;
   // The second pull begins before the store has answered the first.
   await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`);
-  await fire(1, 101, ['down'], ...way(b, c), ['up', c]); await sleep(150);
+  await fire(1, 101, ['down'], ...way(b, c), ['up', c]); await sleep(150); const pulled = await g.ev(INK);
+  check(pulled > 1000, `late store: a line just pulled is on the page at once (ink ${pulled})`);
   const none = await last(); await fire(1, 102, ['down'], ...way(c, d), ['up', d]);
   await sleep(1900); await g.ev(`localStorage.removeItem('hub.fixture.late')`);
   const far = await last(), at = await g.ev(`(() => { const r = document.querySelectorAll('.dir-part-reader-pulls > span')[1].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
@@ -486,7 +489,6 @@ const quick = async () => {
   await fire('page', 111, ['down', g.on(0.9, 0.9)], ['up', g.on(0.9, 0.9)]); await sleep(150);
   check(await size() !== k0, 'a scale whose lift was never heard is kept when the Pencil lands on the page');
   // A stamp's handle: pressed, the stamp stays in sight; a tap that slips a little sizes nothing; a drag does.
-  const INK = `(() => { const c = document.querySelectorAll('.dir-part-reader-ink')[0], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; })()`;
   await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS' }))`); await sleep(200); const bare = await g.ev(INK), st = g.on(0.4, 0.9);
   await fire('page', 114, ['down', st], ['up', st]); await g.until(`document.querySelector('.dir-part-reader-handle')`); await sleep(300);
   const full = await g.ev(INK), w0 = (await last()).w, h = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-handle').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
@@ -503,6 +505,13 @@ const quick = async () => {
   await g.tap('Undo'); await sleep(150); const undone = await g.ev(INK); check(like(undone, full), `late store: a second Undo too (${undone} for ${full})`);
   await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }))`); await sleep(150); await fire('page', 118, ['down', st], ['up', st]); await sleep(150);
   const gone = await g.ev(INK); check(like(gone, bare), `late store: an erased stamp goes at once (${gone} for ${bare})`);
+  // Many marks under one touch of the eraser: the page is painted once for them all.
+  const dots = [0, 1, 2, 3].map(i => g.on(0.7 + i * 0.002, 0.8)); await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP' }))`); await sleep(150);
+  for (const [i, q] of dots.entries()) { await fire('page', 120 + i, ['down', q], ['move', [q[0] + 20, q[1] + 20]], ['up', [q[0] + 20, q[1] + 20]]); await sleep(50); }
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }))`); await sleep(150);
+  await g.ev(`(() => { window.wipes = 0; const clear = CanvasRenderingContext2D.prototype.clearRect; CanvasRenderingContext2D.prototype.clearRect = function (...a) { if (this.canvas === document.querySelectorAll('.dir-part-reader-ink')[0]) window.wipes++; return clear.apply(this, a); }; })()`);
+  await fire('page', 130, ['down', [dots[0][0] + 10, dots[0][1] + 10]], ['up', [dots[0][0] + 10, dots[0][1] + 10]]); await sleep(150);
+  const wipes = await g.ev('window.wipes'), left = await g.ev(INK); check(wipes >= 1 && wipes <= 2 && like(left, bare), `late store: four marks under one touch of the eraser, painted once (${wipes} paints, ink ${left} for ${bare})`);
   await g.done();
 };
 

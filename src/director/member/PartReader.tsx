@@ -1661,9 +1661,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     });
   };
   /** A line just kept is on the page already, and lines come fast (#reader-fast-pen): its own write draws nothing. Any other
-   *  write made here (an Undo, an erase, a size) is drawn at once: the listener can be seconds late. */
-  const drawn = useRef(false);
-  const onInk = useEffectEvent(paintInk), onOwn = useEffectEvent(() => { if (drawn.current) follow(); else paintInk(); });
+   *  write made here (an Undo, an erase, a size) is drawn at once: the listener can be seconds late. Once for all that one touch
+   *  wrote (`owing`): an eraser takes many marks in one move. */
+  const drawn = useRef(false), owing = useRef(false);
+  const onInk = useEffectEvent(paintInk), onOwn = useEffectEvent(() => {
+    follow();
+    if (drawn.current || owing.current) return;
+    owing.current = true;
+    queueMicrotask(() => { owing.current = false; onInk(); });
+  });
   useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
   // The browser's own Print prints the whole page, so the ink goes over all of it first. Only if it is not there already:
   // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
@@ -2639,7 +2645,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const step: UndoStep = [...fwd].map(([spill, patch]) => ({ path: ref.path, page: ref.page, spill, patch: back.get(spill) ?? {}, redo: patch }));
     for (const w of step) send(ref, w.spill, w.redo ?? {});
     if (step.length) remember(step);
-    // A write is drawn as it is sent (`onOwn`); a change that wrote nothing still has lifted marks to put back.
+    // A write is drawn by itself (`onOwn`); a change that wrote nothing still has lifted marks to put back.
     else paintInk();
   };
   /** New marks, kept on `on`'s page with room (each placed after the ones before it), with ONE Undo for them all. */

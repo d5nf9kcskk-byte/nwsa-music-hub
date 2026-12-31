@@ -1019,7 +1019,7 @@ check(/aria-label="Select: draw round marks, or tap one, to move, size, colour, 
 check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\[k, f\]\) => \(was\[k\] \?\? null\) !== f\)\);/.test(reader)
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
   && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+else paintInk\(\);\s*\};/.test(reader)
-  && /const drawn = useRef\(false\);\s*const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{ if \(drawn\.current\) follow\(\); else paintInk\(\); \}\);/.test(reader)
+  && /const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{\s*follow\(\);\s*if \(drawn\.current \|\| owing\.current\) return;\s*owing\.current = true;\s*queueMicrotask\(\(\) => \{ owing\.current = false; onInk\(\); \}\);\s*\}\);/.test(reader)
   && (reader.match(/drawn\.current = true;/g) ?? []).length === 1 && /drawn\.current = true;\s*send\([^\n]*\n\s*drawn\.current = false;/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
