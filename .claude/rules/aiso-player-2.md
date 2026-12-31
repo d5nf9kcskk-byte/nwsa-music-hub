@@ -130,8 +130,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   as before. Nothing to save, and NO TIMER in it but the 400 ms a closing two-finger tap waits and the half second new bars let a tap through: the tool strip
   (one bar floating over the page: pen, highlighter, eraser, stamps, text,
   white-out, and Color, whose panel holds the colours and line sizes;
-  page arrows the Pencil can tap) stays until Done; the tool in hand and
-  Undo are always in the header, and Redo beside Undo while marking. An
+  page arrows the Pencil can tap) stays until Done; the tool in hand,
+  Undo, Redo and Done are always on it (#reader-two-rows). An
   Apple Pencil's first line starts marking
   (#reader-pencil). **Pen or finger is `pointerRole()` in `member/markings.ts`**
   (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark
@@ -305,7 +305,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   bookmark, Save, Print (Save and Print keep #reader-file-top's rules:
   `canSave()`, `sharesInstead()`, not `viewOnly`, not in concert mode or
   while marking), then "…". Each icon says its name in its label and
-  tooltip. The writing bar (while marking) keeps its words. Bookmarks is
+  tooltip. Marking, there is no top bar (#reader-two-rows). Bookmarks is
   Newzik's panel: title, a + at the left, a search box, and with none one
   "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
   Edition (Crop = trim margins), Interactivity (Jump = go to page), Piece
@@ -386,7 +386,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a bar under the top bar holds both choices side by side,
+  With Mark on, a row at the top of the page holds both choices side by side,
   "Only me" and "Everyone with this part", and a standing line in the
   layer's colour; never go back to one button that flips. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the

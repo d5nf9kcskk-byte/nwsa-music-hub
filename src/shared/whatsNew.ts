@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The marking bar in two rows, with the pens on it (#reader-two-rows, #reader-pens). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-two-rows',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Your pens are one tap away while you mark',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Move the bar by the gray handle in its middle.',
+    ],
+  }] : []),
   // The Pencil starts marking (#reader-pencil; Grant, 2026-12-30). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-pencil',
@@ -73,7 +87,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-29',
     bullets: [
-      'When you mark your music, the tools float over the page. Drag them up or down by Move and let go, or give them a push and they slide to the top or bottom.',
+      'When you mark your music, the tools float over the page. Drag them up or down by the gray handle and let go, or give them a push and they slide to the top or bottom.',
       'The bar under the page is gone while you mark, so you see more music.',
       'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
     ],
@@ -454,7 +468,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Save and Print are their own buttons at the top now, no longer inside More. On a phone, Print is called Share and opens the share sheet. More still holds "With marks", to choose whether your copy carries your marks.',
       'Tap the page number for a strip of small pictures of every page, and tap one to go there.',
       'Tap the middle of the page to hide the bars and see more music. Tap it again to bring them back.',
-      'While you mark, the top bar shows the layer you write on, the page arrows, Undo and Redo, and a large Done. Tap the tool in your hand again for its colour and size.',
+      'While you mark, the marking bar shows the layer you write on, the page arrows, Undo and Redo, and Done. Tap the tool in your hand again for its colour and size.',
     ],
   }] : []),
   // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
@@ -662,7 +676,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'Marking a part: Color, Save pen keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
+      'Marking a part: plus, beside your pens, keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
       'Your last custom colours wait after Custom, and the pen can now be up to 8 points thick.',
     ],
   }] : []),

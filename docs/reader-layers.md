@@ -499,7 +499,7 @@ Especially for someone that doesn't normally use digital parts? Also, the
 marking function being able to write to layers should also be available in
 the book that is created."
 
-**The control.** While Mark is on, a bar sits under the top bar (the page
+**The control.** While Mark is on, a row sits at the top of the page (the page
 is laid out clear of it) for anyone who has a seat on any part
 that is open. It holds two choices side by side, each with words about who
 sees the mark: **Only me** ("My own marks") and **Everyone with this part**
@@ -538,7 +538,7 @@ each Send.
   and says how many other parts of the book have marks that are not sent
   with it. Other parts' drafts are kept as drafts, never sent with it and
   never dropped. When the part on the page has nothing to send but another
-  does, the top bar shows "N not sent", which turns to the next such part.
+  does, the top bar (the marking bar while marking) shows "N not sent", which turns to the next such part.
 - The Menu's Layers switches, the Changes list (the part on the page first)
   and the hand-over check all follow the part on the page; the listeners
   were already per part.
