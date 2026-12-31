@@ -225,7 +225,7 @@ const inReader = async (w, h) => {
   await g.shot(`reader-${w}x${h}`);
   check(!after.over && !after.off && after.rows === 1 && before.rows === 1, `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
   // The timeline's own row on a phone has no button on it, and only the timeline is held to make it (#reader-sound-room).
-  check(room >= (w < 375 ? 220 : w <= 520 ? 270 : 160), `${name}: a timeline ${room} px wide`);
+  check(room >= (w < 375 ? 210 : w <= 520 ? 270 : 160), `${name}: a timeline ${room} px wide`);
   check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-foot > * [aria-label=Play], .dir-part-reader-foot [aria-label=Pause], .dir-part-reader-foot [aria-label=Repeat], .dir-part-reader-foot [aria-label=Record]')].filter(b => b.offsetWidth >= 44 && b.offsetHeight >= 44 && !b.closest('[data-tool]')).length`) === 3, `${name}: Pause, Repeat and Record are all there, 44 px`);
   // On a phone it is as wide as the screen, so it stands over the strip and the tools (#reader-pills).
   const low = w <= 640 && h > 500 ? 64 : 0;

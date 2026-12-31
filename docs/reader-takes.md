@@ -4,8 +4,7 @@ Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. St
 day: naming, sharing, deleting, sign-out, the takes in the reader's one list of recordings, and its
 Record button. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
 
-Record is the microphone in the player bar, as in Newzik, and at the top of the list. On a phone
-(430 px and less) it leaves the bar once something is loaded, since the timeline needs the room.
+Record is the microphone in the player bar, as in Newzik, and at the top of the list.
 
 ## The parts
 

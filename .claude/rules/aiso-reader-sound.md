@@ -71,7 +71,11 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 - **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
   `null`, or a person offline is told they have no recordings.
 - **What stands on the foot reads `--foot-h`** (`measureFoot` in `PartReader.tsx`), never a height by screen width: the
-  foot is one row to three, by width, text size and the player bar.
+  foot is one row or two, by width, text size and the player bar.
+- **The timeline has room to be dragged** (#reader-sound-room). At 520 px and less it has the row above the buttons to itself,
+  and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
+  fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way, since the Setlist beside them has both;
+  with no Setlist they stay. CSS only: nothing is mounted again, so what plays or uploads goes on.
 - **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
