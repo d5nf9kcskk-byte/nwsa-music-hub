@@ -93,7 +93,7 @@
 }
 @media (min-height: 481px) { .dir-part-reader[data-tube] > .dir-part-reader-duo:not([data-on]) .dir-part-reader-arrow { top: calc(50% + var(--tube-room) / 2); } }
 /* The metronome's green frame goes round what a large window leaves: YouTube allows nothing over the video. */
-.dir-part-reader[data-tube] .dir-reader-flash { top: var(--tube-room); }
+.dir-part-reader[data-tube] .dir-reader-flash { top: var(--tube-end); }
 /* A tool's card under a window at the top is as tall as what is left there, and scrolls. */
 .dir-part-reader.dir-part-reader[data-tube-cap] .dir-part-reader-changes-at[data-tool] > .dir-part-reader-changes { max-height: var(--tube-cap); }
 @media (max-width: 479px) { .dir-reader-tube-name > label { flex-basis: 100%; } }

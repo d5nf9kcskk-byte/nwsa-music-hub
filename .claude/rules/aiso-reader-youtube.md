@@ -56,7 +56,8 @@ row in the piece's recordings (#reader-recordings).
   shorter than `CARD_LEAST`. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
   A note alone never keeps a video away: with no room clear of it, the
-  window lies over the note.
+  window lies over the note. (Under the row over the marking tools on a
+  phone held sideways there may be no room for either, and then it goes.)
 - **Its grip and its pull handle have `touch-action: none` of their own**, or
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
