@@ -400,8 +400,9 @@ the panel with Write on, Showing and This page.
 - **While marking, every layer but the pen's is gray and see-through**, at once, and in its own colours again when marking
   ends. `drawMarks` is told which layer stays bright by the screen alone (`paintInk`), only while marking. Save, Print,
   reading and concert mode never are, and the browser's own Print lifts the gray for as long as it prints.
-  White-out stays white, or what it covers would show.
-- Turning the gray on or off draws the marks again, never the page. After a Pencil's first line it comes once that line is kept.
+  White-out and pictures stay as they are, or what they cover would show.
+- Turning the gray on or off draws the marks again, never the page. After a Pencil's first line it comes once that line is kept, and
+  a new mark counts as kept from the lift, before the Hub answers.
 
 Checked in Chrome by `scripts/reader-layers.browser-check.mjs`.
 

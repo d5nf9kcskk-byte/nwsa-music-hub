@@ -423,7 +423,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.
     const come = new MutationObserver(soon);
-    come.observe(reader, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'data-closing', 'data-on', 'data-draw', 'data-bars'] });
+    come.observe(reader, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'data-closing', 'data-on', 'data-open', 'data-draw', 'data-bars'] });
     reader.addEventListener('transitionend', soon);
     watch();
     return () => { cancelAnimationFrame(due); come.disconnect(); size.disconnect(); reader.removeEventListener('transitionend', soon); };

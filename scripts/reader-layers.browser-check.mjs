@@ -106,11 +106,15 @@ const layers = async (w, h, shot) => {
   await g.tap('Show Orchestra layer'); await g.tap('About Orchestra layer'); await sleep(400);
   if (shot) await g.shot(`layers-page-${w}x${h}`);
   check(await g.ev(`document.querySelector('.dir-layers').dataset.page === 'on' && document.querySelector('.dir-layers-page').innerText.includes('The office writes on this layer')`), `${name}: its page says who writes there`);
-  await g.tap('Back to the layers'); await sleep(350);
+  const again = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); };
+  // Escape from there, after a tap on the gear, shuts the card and not the part.
+  await g.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`); await sleep(250);
+  check(!await g.ev(CARD) && await g.ev(`!!document.querySelector('.dir-part-reader')`), `${name}: Escape on a layer's page shuts the card, not the part`);
+  await again();
 
   // Any tap outside shuts it, as the metronome's and the tuner's cards do: on the bar it does its own work too, on the page nothing else.
   const free = sel => g.ev(`(() => { const e = ${sel}, r = e.getBoundingClientRect(); for (let y = r.top + 8; y < Math.min(r.bottom, innerHeight); y += 12) for (let x = r.left + r.width / 2; x < r.right - 8; x += 12) if (e.contains(document.elementFromPoint(x, y)) || e === document.elementFromPoint(x, y)) return [x, y]; return null; })()`);
-  const undo = await free(g.FIND('Undo')), page = await free(`document.querySelector('.dir-part-reader-page')`), again = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); };
+  const undo = await free(g.FIND('Undo')), page = await free(`document.querySelector('.dir-part-reader-page')`);
   if (undo) {
     await g.finger(undo, undo); await sleep(250); check(!await g.ev(CARD) && !(await g.marks()).length, `${name}: Undo on the bar undoes and shuts the card`);
     await g.tap('Redo'); await sleep(200); check((await g.marks()).length === 1, `${name}: and Redo brings the line back`); await again();
@@ -135,6 +139,16 @@ const layers = async (w, h, shot) => {
   await g.tap('Done marking'); await sleep(300); n = await g.ev(INKS); check(n.green > 20 && !n.gray, `${name}: reading, every layer is in its own colour (${JSON.stringify(n)})`);
   await g.pen(g.on(0.1, 0.8), g.on(0.3, 0.82)); await g.until(g.FIND('Done marking')); await sleep(200);
   n = await g.ev(INKS); check((await g.marks()).length === kept + 2 && n.gray > 20 && !n.green, `${name}: the Pencil's first line is kept, then the other layer goes gray (${JSON.stringify(n)})`);
+
+  // The same with an answer from the Hub that comes later than the lift, as it always does: the line never leaves the screen.
+  await g.tap('Done marking'); await sleep(300); await g.ev(`localStorage.setItem('hub.fixture.late', '400')`);
+  await g.pen(g.on(0.5, 0.85), g.on(0.8, 0.85)); const lifted = (await g.ev(INKS)).own; await sleep(120); const between = (await g.ev(INKS)).own; await sleep(600); const settled = (await g.ev(INKS)).own;
+  check(between > n.own + 100 && Math.abs(between - settled) < 60, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
+  await g.ev(`localStorage.removeItem('hub.fixture.late')`);
+
+  // Out of marking by Escape and into concert mode: no gray is left behind.
+  await g.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`); await sleep(400);
+  n = await g.ev(INKS); check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.draw`) && n.green > 20 && !n.gray, `${name}: Escape ends marking and the colours are back (${JSON.stringify(n)})`);
   await g.done();
 };
 

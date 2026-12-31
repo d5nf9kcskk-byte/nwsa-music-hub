@@ -74,7 +74,8 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
 {
   const pen = makeStroke('pen', 'r', [1, 1, 9, 9], 1), before = JSON.stringify(pen), g = grayed(pen), wo = makeStroke('wo', 'k', [1, 1, 9, 9], 1);
   check(JSON.stringify(pen) === before && g.pts === pen.pts && alphaOf(g) < alphaOf(pen) && alphaOf(g) > 0.3, 'gray is a copy, see-through, and the mark itself is as it was');
-  check(grayed(wo) === wo, 'white-out still covers');
+  const im = { ...wo, tool: 'im' } as typeof wo;
+  check(grayed(wo) === wo && grayed(im) === im, 'white-out and a picture still cover what is under them');
 }
 
 // ── Everything that knows a part's marks knows these too ──

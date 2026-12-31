@@ -14,7 +14,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
-  SIDE_ZONE, placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  SIDE_ZONE, placeStroke, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -1563,7 +1563,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const onInk = useEffectEvent(paintInk);
   // Marking begins or ends, or the pen goes to another layer: the others go gray or come back. The marks alone are drawn, never
-  // the page (#reader-still). By a Pencil's first line this comes after the line is kept, never under the pen.
+  // the page (#reader-still). By a Pencil's first line this comes after the line is kept (`keepMark`), never under the pen.
   useEffect(() => { onInk(); }, [draw, concert, target]);
   // The browser's own Print puts the screen's marks on paper: in full colour, whatever the pen is on.
   useEffect(() => {
@@ -2472,6 +2472,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // On the page at once; the listener draws it again with the rest.
     const cv = onPaper(s) ? woRef.current : inkRef.current;
     if (cv) inRegion(cv, on, ctx => drawMark(ctx, s, decodePts(s.pts), on.ink, picOf));
+    // And among the kept marks at once: the Hub's listener answers a moment later, and a redraw before then (marking opening after a
+    // Pencil's first line, a page turned) would take the line off the screen until it did.
+    if (pages) {
+      const doc = pageDocId(ref.page, place.spill), was = pages.get(doc);
+      store.current.set(ref.path, new Map(pages).set(doc, { ...was, sha256: ref.sha256, strokes: applyPatch(was?.strokes, { [id]: s }) }));
+    }
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };

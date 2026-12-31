@@ -20,7 +20,7 @@
  * Loaded by plain Node too (the selfcheck, the emulator check): its one
  * import carries its `.ts`. Pinned by layers.selfcheck.ts.
  */
-import { alphaOf, liveStrokes, stampBox, type Stroke } from './markings.ts';
+import { alphaOf, liveStrokes, onPaper, stampBox, type Stroke } from './markings.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -191,11 +191,11 @@ export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
  * A mark on a layer that is not the one being written on, while the marking
  * tools are open (#reader-own-layers): drawn in GRAY_INK and see-through.
  * On the SCREEN only, and only then: never in reading, concert mode, Save or
- * Print, which draw with the same code. White-out stays paper white, or what
- * it covers would come through.
+ * Print, which draw with the same code. White-out and pictures lie on the paper
+ * and stay as they are, or what they cover would come through.
  */
 export const GRAY_INK = '#6b7280';
-export const grayed = (m: Stroke): Stroke => (m.tool === 'wo' ? m : { ...m, a: alphaOf(m) * 0.45 });
+export const grayed = (m: Stroke): Stroke => (onPaper(m) ? m : { ...m, a: alphaOf(m) * 0.45 });
 
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
 /** A crop box (#reader-crop): where the printed part sits on every page, as fractions of the page (0 to 1, top-left origin). */

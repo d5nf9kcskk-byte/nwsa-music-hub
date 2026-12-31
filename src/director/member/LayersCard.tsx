@@ -84,7 +84,7 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
     setInPage(false);
     giveBack(el, true);
   };
-  const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus({ preventScroll: true })); };
+  const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus({ preventScroll: true })); else giveBack(el); };
   const leave = (el: HTMLElement) => { setInPage(false); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus({ preventScroll: true })); else giveBack(el); };
 
   const row = (id: string, name: string, hidden: boolean, may: boolean, onEye?: () => void, icon?: ReactNode) => (

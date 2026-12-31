@@ -50,7 +50,9 @@ const fxPut = (path: string, docs: readonly (readonly [string, Record<string, un
     all[path] = { ...all[path], [id]: merge && was ? { ...was, ...d, ...(d.prefs ? { prefs: fxPrefs(was.prefs, d.prefs as Record<string, unknown>) } : {}) } : d };
   }
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
-  fxSubs.get(path)?.forEach(f => f());
+  // The Hub's own answer comes after the write, never within it. A check can ask for that, and for how late (ms).
+  const late = Number(localStorage.getItem('hub.fixture.late'));
+  if (late) setTimeout(() => fxSubs.get(path)?.forEach(f => f()), late); else fxSubs.get(path)?.forEach(f => f());
   return Promise.resolve();
 };
 

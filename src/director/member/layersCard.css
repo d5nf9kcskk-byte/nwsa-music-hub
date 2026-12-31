@@ -39,6 +39,8 @@
 .dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
 .dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
 .dir-layers li[data-on] > :is(button, .dir-layers-name) { color: inherit; }
+/* A shared layer's shape has its colour inline, which the blue would swallow. */
+.dir-layers li[data-on] > .dir-layers-name > svg { color: inherit !important; }
 .dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }
 .dir-layers input { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px; padding: 0 12px; border: 1px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: max(16px, var(--m-16)); }
 .dir-layers-owner { display: flex; align-items: center; gap: 10px; }
@@ -55,7 +57,7 @@
 /* What comes in can be reached from its first moment. */
 .dir-layers:not([data-page]) .dir-layers-list, .dir-layers[data-page] .dir-layers-page { transition: translate 300ms ease-out, filter 300ms ease-out; }
 .dir-layers-page { visibility: hidden; translate: 100% 0; }
-.dir-layers[data-page] .dir-layers-page { visibility: visible; translate: 0 0; }
+.dir-layers[data-page] .dir-layers-page { visibility: inherit; translate: 0 0; }
 .dir-layers[data-page] .dir-layers-list { visibility: hidden; translate: -30% 0; filter: brightness(.85); }
 @starting-style { .dir-part-reader .dir-part-reader-sheet.dir-layers[data-open="on"] { scale: .15; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dir-part-reader .dir-part-reader-sheet.dir-layers, .dir-layers-in > section { transition: none !important; } }
