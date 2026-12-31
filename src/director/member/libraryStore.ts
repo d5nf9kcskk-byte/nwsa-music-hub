@@ -100,8 +100,8 @@ export async function call<T = object>(op: string, body: object, fn = 'memberLib
   return answer;
 }
 
-/** The same call, for the one op that answers a PDF (`print`, the office's batch of marked parts). A refusal still comes as words. */
-export async function callPdf(op: string, body: object): Promise<Uint8Array> {
+/** The same call, for an op that answers a file: a PDF (`print`, the office's batch of marked parts) or a sound (`sharedSound`). A refusal still comes as words. */
+export async function callBytes(op: string, body: object, type: string): Promise<Uint8Array> {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   const user = auth?.currentUser;
   if (!projectId || !user) throw new Error('signed out');
@@ -110,7 +110,7 @@ export async function callPdf(op: string, body: object): Promise<Uint8Array> {
     headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ op, ...body }),
   });
-  if (res.ok && res.headers.get('Content-Type')?.includes('application/pdf')) return new Uint8Array(await res.arrayBuffer());
+  if (res.ok && res.headers.get('Content-Type')?.includes(type)) return new Uint8Array(await res.arrayBuffer());
   const answer = await res.json().catch(() => null) as { message?: string } | null;
   if (res.status >= 400 && res.status < 500 && answer?.message) throw new LibraryRefused(answer.message);
   throw new Error(`memberLibrary ${res.status}`);

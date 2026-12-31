@@ -35,3 +35,14 @@
 @media (prefers-reduced-motion: reduce) {
   .dir-part-reader-changes-at[data-tool="sounds"] > .dir-part-reader-changes { animation: none !important; }
 }
+/* Who in the orchestra gets a recording (#reader-share): the tick rows of tick.css, a part under its section, and the buttons always in reach. */
+.dir-reader-share > p { margin: 0 0 8px; color: var(--dir-text-muted); }
+.dir-reader-share > p:first-child { color: inherit; overflow-wrap: anywhere; }
+.dir-reader-share > p:focus { outline: none; }
+.dir-reader-sounds:has(.dir-reader-share-foot) { scroll-padding-bottom: 76px; }
+.dir-reader-share .tick-row { overflow-wrap: anywhere; }
+.dir-reader-share .dir-reader-share-part { padding-left: 42px; }
+.dir-reader-share-parts > * + * { border-top: 1px solid var(--dir-border); }
+.dir-reader-share-foot { position: sticky; bottom: -6px; padding: 10px 0 8px; background: var(--dir-bg, #fff); border-top: 1px solid var(--dir-border); }
+.dir-reader-tool-row > .dir-reader-share-go { background: var(--rd-run); color: var(--rd-run-ink); border-color: var(--rd-run); }
+.dir-reader-share-go[aria-disabled] { opacity: 0.5; cursor: default; }
