@@ -49,8 +49,8 @@ async function open(w, h) {
   };
   const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
   const finger = async (a, b, mid) => { const l = line(a, b); await touch('touchStart', [l[0]]); for (const q of l.slice(1)) { await touch('touchMove', [q]); await sleep(8); } await mid?.(); await touch('touchEnd', []); await sleep(120); };
-  const pen = async (a, b) => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
-    f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } f('pointerup', l.at(-1)); })()`); await sleep(120); };
+  const pen = async (a, b, seen = 'null') => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
+    f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
   /** Every mark kept and not erased, oldest first. */
   const marks = async () => Object.values(JSON.parse(await ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.entries(d.strokes ?? {})).filter(([, s]) => s && !s.x).map(([k, s]) => ({ id: k, ...s })).sort((a, b) => a.t - b.t);
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
@@ -64,6 +64,11 @@ async function open(w, h) {
   return { ev, until, tap, finger, pen, touch, marks, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 
+/** The magnifier: null while it is away, else how far its middle is from (x, y) sideways, whether it is clear of that point,
+ *  and whether ink shows within its ring. */
+const GLASS = ([x, y]) => `(() => { const l = document.querySelector('.dir-part-reader-loupe'); if (!l || l.hidden) return null; const r = l.getBoundingClientRect(), n = Math.round(l.width / 16), d = l.getContext('2d').getImageData(l.width / 2 - n, l.height / 2 - n, 2 * n, 2 * n).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 2] < 90) dark++; return { side: Math.abs(r.left + r.width / 2 - ${x}), clear: r.bottom < ${y} || r.top > ${y}, ink: dark > 0 }; })()`;
+const shows = (s, edge, bare) => !!s && s.clear && (s.ink || bare) && (edge || s.side < 3);
+
 /** Every shape, picked in the card and drawn. */
 const draws = async (w, h, by) => {
   const g = await open(w, h), name = `${w} by ${h}, ${by}`;
@@ -73,7 +78,10 @@ const draws = async (w, h, by) => {
     const [from, to] = i % 2 ? [b, a] : [a, b];
     await g.tap('Shapes'); await g.until(g.FIND(d.word)); await sleep(300); await g.tap(d.word); // once it has grown, or the button moves from under the finger
     check(await g.ev(`!!${g.FIND(`Shapes: ${d.word}`)}`), `${name}: the button says ${d.word}`);
-    await g[by](from, to);
+    let seen = null;
+    if (by === 'pen') seen = await g.pen(from, to, GLASS(to)); else await g.finger(from, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); });
+    check(shows(seen, to[0] < 80 || to[0] > w - 80, d.id.startsWith('oval')) && // a circle's line never reaches the corner dragged
+      await g.ev(GLASS(to)) === null, `${name}: ${d.word}: the magnifier shows the end being placed, clear of it, and goes on the lift (${JSON.stringify(seen)})`);
     const now = await g.marks(), got = now.length === was + 1 ? findShape(now.at(-1)) : null;
     check(got?.id === d.id, `${name}: ${d.word} is drawn and kept, one mark (${now.length - was}, ${got?.id})`);
   }
@@ -85,9 +93,77 @@ const draws = async (w, h, by) => {
     const was = (await g.marks()).length;
     await g.finger(g.on(0.5, 0.7), g.on(0.5, 0.72), () => g.pen(g.on(0.2, 0.3), g.on(0.5, 0.4)));
     check((await g.marks()).length === was + 1, `${name}: with a hand on the page the Pencil's shape is the only mark (${(await g.marks()).length - was})`);
+    await sleep(1500); // past PALM_MS, so it is the Pencil having been used that stops it
     await g.finger(g.on(0.5, 0.5), g.on(0.52, 0.6));
     check((await g.marks()).length === was + 1, `${name}: a hand that moves after the Pencil draws no shape`);
   }
+  await g.done();
+};
+
+/** A hand that lands before the Pencil's first touch of the reading: it had begun a shape, which goes for the Pencil's. */
+const palm = async () => {
+  const g = await open(834, 1194), a = g.on(0.2, 0.3), b = g.on(0.6, 0.35);
+  await g.tap('Shapes'); await g.until(g.FIND('Box')); await sleep(300); await g.tap('Box');
+  await g.finger(g.on(0.5, 0.7), g.on(0.7, 0.8), () => g.pen(a, b));
+  const now = await g.marks(), f = now[0] && findShape(now[0]), at = f && 'box' in f ? f.box : null;
+  const wide = at && (at.x1 - at.x0) / (at.y1 - at.y0), want = (b[0] - a[0]) / (b[1] - a[1]);
+  check(now.length === 1 && f?.id === 'rect' && Math.abs(wide / want - 1) < 0.1, `a hand down before the Pencil: the one mark is the Pencil's box (${now.length}, ${f?.id}, ${wide?.toFixed(2)} for ${want.toFixed(2)})`);
+  await g.done();
+};
+
+/** A hairpin dragged by its closed tip, which stays level while the finger goes up or down: the magnifier shows the tip, clear of the finger. */
+const tips = async () => {
+  const g = await open(834, 1194);
+  for (const [word, from, to] of [['Diminuendo', 0.3, 0.6], ['Crescendo', 0.6, 0.3]]) for (const down of [-0.06, 0.06]) {
+    const a = g.on(from, 0.5), b = g.on(to, 0.5 + down);
+    await g.tap('Shapes'); await g.until(g.FIND(word)); await sleep(300); await g.tap(word);
+    let seen = null; await g.finger(a, b, async () => { await sleep(60); seen = await g.ev(GLASS(b)); });
+    check(shows(seen), `${word} by its tip, ${down < 0 ? 'up' : 'down'}: the magnifier shows the tip, clear of the finger (${JSON.stringify(seen)})`);
+    await g.tap('Undo');
+  }
+  await g.done();
+};
+
+/** Two hands on a held line's two ends. */
+const otherEnd = async () => {
+  const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.finger(a, b);
+  await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
+  await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
+  let seen = null;
+  // The Pencil lands on the other end while a finger drags this one: the finger's drag is let go.
+  const old = JSON.stringify(await g.marks()), ENDS = '[...document.querySelectorAll(".dir-part-reader-end")]';
+  await g.finger(b, to, async () => {
+    await g.ev(`(() => { const e = ${ENDS}[0], r = e.getBoundingClientRect(), f = t => e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 78, isPrimary: true, pointerType: 'pen', buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); f('pointerdown'); window.seen = ${GLASS(to)}; f('pointerup'); })()`);
+    seen = await g.ev('window.seen');
+  });
+  check(seen === null && JSON.stringify(await g.marks()) === old, `a Pencil on the other end ends a finger's drag: no magnifier, the line as it was`);
+  await g.done();
+};
+
+/** The end of a held line, dragged: the same magnifier. And none for a mouse. */
+const lineEnds = async () => {
+  const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.finger(a, b);
+  await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
+  await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
+  let seen = null;
+  await g.finger(b, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); await g.shot('line-end'); });
+  check(shows(seen) && await g.ev(GLASS(to)) === null && (await g.marks()).length === 1, `a held line's end is dragged under the magnifier, which goes on the lift (${JSON.stringify(seen)})`);
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  const m = (type, [x, y]) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await m('mousePressed', g.on(0.2, 0.7)); await m('mouseMoved', g.on(0.4, 0.72)); await m('mouseMoved', g.on(0.5, 0.75)); await sleep(60);
+  seen = await g.ev(GLASS(to)); await m('mouseReleased', g.on(0.5, 0.75)); await sleep(120);
+  check(seen === null && (await g.marks()).length === 2, 'a mouse draws a shape with no magnifier');
+  // The Pencil comes down while a finger drags the end: the drag is let go, the magnifier with it, and the line is as it was.
+  await g.tap('Select'); await g.touch('touchStart', [[(a[0] + to[0]) / 2, (a[1] + to[1]) / 2]]); await g.touch('touchEnd', []);
+  await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
+  const was = JSON.stringify(await g.marks()), away = g.on(0.5, 0.85);
+  let first = null;
+  await g.finger(to, b, async () => { await sleep(60); first = await g.ev(GLASS(b)); await g.pen(away, [away[0] + 3, away[1] + 3]); seen = await g.ev(GLASS(b)); });
+  check(first !== null && seen === null && JSON.stringify(await g.marks()) === was, `a Pencil coming down ends a finger's drag of a line's end: no magnifier, the line as it was`);
   await g.done();
 };
 
@@ -96,6 +172,10 @@ try {
   await draws(834, 1194, 'finger');
   await draws(1194, 834, 'pen');
   await draws(390, 844, 'finger');
+  await tips();
+  await palm();
+  await otherEnd();
+  await lineEnds();
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
