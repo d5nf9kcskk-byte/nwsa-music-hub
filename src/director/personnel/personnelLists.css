@@ -1,0 +1,57 @@
+/* Lists and export (#personnel-lists), in the place of the player cards. The
+   same card, gold line, headings and pills as the rest of the office. */
+.pl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 8px; }
+.pl-back { justify-self: start; }
+.pl-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px;
+  background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: 24px;
+}
+.pl h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+.pl h2:focus { outline: none; }
+.pl-picks { display: flex; flex-wrap: wrap; gap: 12px; }
+.pl-picks label { display: grid; gap: 4px; flex: 1 1 200px; min-width: 0; max-width: 360px; font-size: 13px; font-weight: 700; }
+.pl-picks .dir-select { width: 100%; min-height: 44px; }
+.pl-about { display: grid; gap: 4px; font-size: 13px; color: var(--dir-text-muted); }
+.pl-about p { margin: 0; }
+.pl-about b { color: var(--dir-text); }
+.pl-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl .dir-tool-btn { min-height: 44px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+:root[data-hub2="on"] body .dir-app .pl .dir-tool-btn.pl-main,
+:root[data-hub2="on"] body .dir-app .pl .dir-tool-btn.pl-main > svg { color: white; }
+:root body .dir-app .pl .dir-tool-btn.pl-main { background: var(--dir-primary); border-color: transparent; color: white; }
+.pl-said { margin: 0; font-size: 13px; font-weight: 700; }
+.pl-said:empty { display: none; }
+.pl-none { margin: 0; padding: 14px 0; font-size: 15px; }
+.pl-scroll { overflow-x: auto; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pl-table :is(th, td) { padding: 7px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--dir-border); }
+.pl-table thead th { font-size: 13px; vertical-align: bottom; color: var(--aiso-head, var(--dir-text)); }
+.pl-table tbody th { font-weight: 700; }
+.pl-table .pl-group th { padding-top: 14px; font-size: 13px; color: var(--aiso-head, var(--dir-text)); }
+.pl-table tfoot :is(th, td) { font-weight: 700; }
+.pl-table .pl-r { text-align: right; white-space: nowrap; }
+.pl-table .pl-r + :not(.pl-r) { padding-left: 24px; }
+.pl-under { display: none; }
+@media (min-width: 700px) { .pl-table td:not(.pl-r) { min-width: 110px; } }
+@media (max-width: 699.98px) {
+  .pl-card { padding: 14px 12px; }
+  .pl-table { font-size: 13px; }
+  .pl-table .pl-wide { display: none; }
+  .pl-table :is(th, td) { padding-inline: 4px; }
+  .pl-table :is(th, td):first-child { padding-left: 0; }
+  .pl-table :is(th, td):last-child { padding-right: 0; }
+  .pl-table tfoot { font-size: 12px; }
+  /* "est." stands over its amount, so three amounts fit beside a name. An amount itself never breaks. */
+  .pl-table .pl-r { white-space: normal; }
+  .pl-table tbody th { overflow-wrap: anywhere; min-width: 72px; }
+  .pl-under { display: grid; gap: 1px; font-weight: 400; color: var(--dir-text-muted); overflow-wrap: anywhere; }
+}
+@media (max-width: 359.98px) {
+  .pl-table, .pl-table tfoot { font-size: 11px; }
+  .pl-table :is(th, td) { padding-inline: 3px; }
+  .pl-table tbody th { min-width: 60px; }
+}
+/* Paper. */
+.pl-print .pl-r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-print .pl-totals td { font-weight: 800; }
+.pl-print .signup-sheet-head p { margin: 2px 0 0; }

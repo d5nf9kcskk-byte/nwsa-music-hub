@@ -1,5 +1,5 @@
 import './personnel.css';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { UserPlus, Users, FileText, ClipboardList, Upload, Download, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
 import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
@@ -31,7 +31,6 @@ import { ContractTemplatesView } from './ContractTemplatesView';
 import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
 import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
-import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput, startingPayMethod, takesPayment } from './contractMoney';
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
@@ -51,6 +50,9 @@ import { PAY_METHODS } from '../types';
 import { ORG } from '../../org';
 import { QUIET_LEAD, quietWords } from '../../shared/sheetQuiet';
 import { useMinuteTick } from '../hooks/useAnnouncements';
+import { useDissolvedState } from '../../shared/hub2Dissolve';
+
+const PersonnelReports = lazy(() => import('./PersonnelReports').then(m => ({ default: m.PersonnelReports })));
 
 /**
  * The paid roster (#personnel), as an app (#aiso-personnel,
@@ -165,7 +167,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [contractEdit, setContractEdit] = useState<{ person: Personnel; contract: Contract | null } | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [reportsOpen, setReportsOpen] = useState(false);
+  const [reportsOpen, setReportsOpen] = useDissolvedState(false);
   /** On a phone the tools and the summary fold behind one Tools button (personnel.css). */
   const [toolsOpen, setToolsOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
@@ -443,6 +445,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   ];
   const isEmpty = !loading && personnel.length === 0;
 
+  // Lists and export takes the place of the cards (#personnel-lists).
+  if (reportsOpen) return (
+    <div className="pm">
+      <Suspense fallback={<p className="dir-loading">Loading…</p>}>
+        <PersonnelReports
+          people={led.people} doubles={led.doubles} cards={cards} chosen={selected} shown={new Set(shownCards.flatMap(x => x.rows.map(p => p.id)))}
+          allPeople={personnel} contacts={contacts} contracts={contracts} payments={payments} events={events} concert={concert}
+          saidYes={saidYes} rollMarks={rollMarks} office={office} onClose={() => setReportsOpen(false)}
+        />
+      </Suspense>
+    </div>
+  );
+
   return (
     <div className="pm">
       <div className="pm-top">
@@ -460,7 +475,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </button>
         <div className={`pm-tools${toolsOpen ? ' open' : ''}`}>
           <button className="dir-tool-btn" onClick={() => setAttendanceOpen(true)}><ClipboardList size={15} /> Take Roll</button>
-          {personnel.length > 0 && <button className="dir-tool-btn" onClick={() => setReportsOpen(true)}><Download size={15} /> Reports</button>}
+          {personnel.length > 0 && <button className="dir-tool-btn" data-opens="lists" onClick={() => setReportsOpen(true)}><Download size={15} /> Lists and export</button>}
           <button className="dir-tool-btn" onClick={() => setImportOpen(true)}><Upload size={15} /> Import</button>
           <button className="dir-tool-btn" onClick={() => setTemplatesOpen(true)}><FileText size={15} /> Contract templates</button>
         </div>
@@ -752,16 +767,6 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {attendanceOpen && (
         <ServiceAttendanceSheet personnel={personnel} contracts={contracts} ensembles={ensembles} initialEventId={initialEventId} onClose={() => setAttendanceOpen(false)} />
-      )}
-      {reportsOpen && (
-        <PersonnelReports
-          people={concert ? led.people : personnel.filter(p => p.status !== 'Inactive')}
-          contacts={contacts}
-          contracts={concert ? contracts.filter(c => c.eventIds?.includes(concert.id) || pool.some(p => concertContract(p.id)?.id === c.id)) : contracts}
-          payments={payments} events={events} concert={concert}
-          office={office} allPayments={payments} allPeople={personnel} allContracts={contracts} allEvents={events}
-          onClose={() => setReportsOpen(false)}
-        />
       )}
       {importOpen && (
         <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} held={personnel.map(p => ({ ...contacts[p.id], ...p }))} onClose={() => setImportOpen(false)} />
