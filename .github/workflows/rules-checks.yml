@@ -76,6 +76,7 @@ on:
       - 'scripts/member-messages.emulator-proof.mjs'
       - 'scripts/markings.emulator-check.mjs'
       - 'src/director/member/markings.ts'
+      - 'src/director/member/shapes.ts'
       - 'scripts/layers.emulator-check.mjs'
       - 'src/director/member/layers.ts'
       - 'scripts/reader-addon.emulator-check.mjs'

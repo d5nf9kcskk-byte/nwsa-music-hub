@@ -22,7 +22,8 @@ import { getStorage } from 'firebase-admin/storage';
 import { PDFDict, PDFDocument, PDFName, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { MAX_BATCH_BYTES, sectionPrint } from '../functions/src/sectionPrint.ts';
 import { partKey } from '../functions/src/memberPart.ts';
-import { makeShape, makeStamp, makeStroke, makeText } from '../src/director/member/markings.ts';
+import { makeStamp, makeStroke, makeText } from '../src/director/member/markings.ts';
+import { newShape } from '../src/director/member/shapes.ts';
 import { STAMPS } from '../src/director/member/stamps.ts';
 import { layerDocId, layerPagesPath, publishedPage } from '../src/director/member/layers.ts';
 
@@ -78,9 +79,9 @@ await send(F1, 'o', 'staff:librarian', 1, [
   makeStroke('hi', 'k', [80, 220, 320, 220], t++),
   makeStroke('wo', 'k', [360, 150, 520, 150], t++),
   makeText('cresc. poco a poco → f', 'r', 80, 280, t++),
-  ...[['cresc', 80, 330, 180, 330], ['dim', 200, 330, 300, 330], ['slur', 320, 350, 440, 350], ['arrow', 460, 380, 540, 330],
+  ...[['cresc', 80, 330, 180, 338], ['dim', 200, 330, 300, 338], ['slur', 320, 350, 440, 350], ['slurd', 320, 355, 440, 355], ['tuplet', 460, 385, 540, 385], ['tupletu', 460, 400, 540, 400], ['staff', 360, 395, 440, 415], ['arrow', 460, 380, 540, 330],
     ['rectf', 80, 360, 120, 395], ['ovalf', 140, 360, 180, 395], ['rect', 200, 360, 240, 395], ['oval', 260, 360, 300, 395], ['line', 320, 385, 440, 385]]
-    .map(([k, ...xy]) => makeShape(k, 'k', ...xy, t++)),
+    .map(([k, ...xy]) => newShape(k, 'k', ...xy, t++)),
   ...STAMPS.map((d, i) => makeStamp(d.id, 'k', 40 + (i % 18) * 30, 480 + Math.floor(i / 18) * 30, t++, 12)),
   makeStroke('pen', 'r', [400, 300], t++), // a dot
 ]);
