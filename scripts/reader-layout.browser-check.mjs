@@ -305,6 +305,7 @@ try {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
     await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
+    await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
     await Promise.all([slides(375, 812), slides(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));

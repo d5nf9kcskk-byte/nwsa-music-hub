@@ -1234,9 +1234,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-float[data-at="top"] > * { top: 8px; }
 .dir-part-reader-float[data-at="bottom"] > * { bottom: 8px; }
 @media (min-height: 501px) { .dir-part-reader[data-stay] > .dir-part-reader-float[data-at="bottom"] { height: 60px; } }
-/* A note that is cut has no room to spare, nor has a phone on its side with any: they wait until it is put away. */
-.dir-part-reader:has(> .dir-part-reader-tip[data-more]) > .dir-part-reader-float { visibility: hidden; }
-@media (max-height: 500px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float { visibility: hidden; } }
+/* A note can leave too little page for both (noteFits): they wait until it is put away. */
+.dir-part-reader:has(> .dir-part-reader-tip[data-tight]) > .dir-part-reader-float { visibility: hidden; }
 /* With the score over the part, what is under the top bar is the score, with buttons of its own: the page number is the
    part's, so it is down at the left, across from the tools. */
 .dir-part-reader-float[data-at="bottom"] > .dir-part-reader-pageno { right: auto; left: calc(8px + env(safe-area-inset-left)); bottom: 13px; }

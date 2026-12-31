@@ -570,11 +570,13 @@ const measureFoot = (foot: HTMLDivElement | null) => {
   ro.observe(foot);
   return () => ro.disconnect();
 };
-/** A note that is cut (the largest text on a small screen) takes the finger, so it scrolls; whole, it lets it through to the page. */
+/** A note that is cut (the largest text on a small screen) takes the finger, so it scrolls; whole, it lets it through to the page.
+ *  `data-tight`: it leaves less page than the number and the tools need one above the other, so those wait until it is put away. */
 const noteFits = (note: HTMLElement | null) => {
   if (!note) return;
-  const ro = new ResizeObserver(() => { note.toggleAttribute('data-more', note.scrollHeight > note.clientHeight + 1); });
-  ro.observe(note);
+  const room = () => note.parentElement?.querySelector<HTMLElement>('.dir-part-reader-room');
+  const ro = new ResizeObserver(() => { note.toggleAttribute('data-more', note.scrollHeight > note.clientHeight + 1); note.toggleAttribute('data-tight', (room()?.offsetHeight ?? 0) < 110); });
+  for (const el of [note, room()]) if (el) ro.observe(el);
   return () => ro.disconnect();
 };
 /** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
