@@ -5,6 +5,9 @@ paths:
   - "src/director/member/markings.ts"
   - "src/director/member/member.css"
   - "src/director/member/readerMotion.css"
+  - "src/director/member/shapes.ts"
+  - "src/director/member/ShapesCard.tsx"
+  - "src/director/member/shapesCard.css"
 ---
 
 # The reader under the fingers: the still page, the floating tools, the throw, finger taps

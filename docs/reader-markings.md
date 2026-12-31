@@ -1071,4 +1071,6 @@ line, arrow, staff, box, filled box, circle, filled circle.
   its button and Escape. What it changes is the pen's own colour, size and
   opacity. On a shared layer it has no colours, since the layer has its own. On
   a small phone it lies over most of the page, so its button is the way out.
+  It goes with marking, however marking ends. The custom colour keeps the
+  keyboard, or an iPad shuts its picker after one colour.
 - The button on the bar is drawn as the shape picked last, and says its name.

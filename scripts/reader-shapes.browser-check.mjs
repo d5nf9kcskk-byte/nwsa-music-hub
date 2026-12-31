@@ -133,7 +133,7 @@ const card = async (w, h) => {
   await g.tap('Shapes'); await g.until(OPEN); await sleep(400);
   // Over the page's own top: a small phone, where only the button is left to shut it.
   const box = await g.ev(`(() => { const Y = ${g.on(0.1, 0.05)[1]}, c = document.querySelector('.dir-part-reader-shapecard'), r = c.getBoundingClientRect(); return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, all: c.scrollHeight <= c.clientHeight + 1, r: [r.left, r.top, r.right, r.bottom].map(Math.round), over: r.top <= Y + 8, small: [...c.querySelectorAll('button, input')].filter(b => b.getBoundingClientRect().height < 28).length }; })()`);
-  check(box.in && box.small === 0, `${name}: is whole on the screen (${JSON.stringify(box)})`);
+  check(box.in && box.small === 0 && (box.all || h === 568), `${name}: is whole on the screen (${JSON.stringify(box)})`);
   await g.shot(`card-${w}x${h}`);
   await g.tap('Arrow'); await g.tap('Red'); 
   const slide = async (word, part) => { const [x0, y, x1] = await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[aria-label="${word}"]'); i.scrollIntoView({ block: 'nearest' }); const r = i.getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.right]; })()`); await g.finger([x0 + (x1 - x0) * 0.3, y], [x0 + (x1 - x0) * part, y]); };
@@ -146,11 +146,23 @@ const card = async (w, h) => {
   await g.finger(g.on(0.1, 0.05), g.on(0.3, 0.1));
   const m = (await g.marks()).at(-1);
   check(!(await g.ev(OPEN)) && m && findShape(m)?.id === 'arrow' && m.w > 4 && m.a < 0.8 && m.a > 0.2 && m.color === 'r', `${name}: ${box.over ? 'the next' : 'the first'} drag draws the arrow, red, thick and faint, with the card away (${m && JSON.stringify([m.color, m.w, m.a])})`);
+  // Left open, it goes with marking: the bars hide by themselves again and nothing unseen takes an Escape.
+  const leave = async () => {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    await g.ev(`${g.FIND('Done marking')}.click()`); await g.until(`!document.querySelector('.dir-part-reader').hasAttribute('data-draw')`);
+    check(!(await g.ev(OPEN)), `${name}: Done takes it away`);
+    check(await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 9000), `${name}: and the bars hide by themselves after`);
+  };
+  // Pressed and let go where it was, a slider keeps no keyboard.
   if (!box.over) {
     await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    const [sx, sy] = await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[aria-label="Size"]'), r = i.getBoundingClientRect(); i.focus(); return [r.left + r.width * (i.value - i.min) / (i.max - i.min), r.top + r.height / 2]; })()`);
+    await g.touch('touchStart', [[sx, sy]]); await g.touch('touchEnd', []); await sleep(100);
+    check(await g.ev(`document.activeElement?.type !== 'range'`), `${name}: a slider touched and not moved keeps no keyboard`);
     await g.touch('touchStart', [g.on(0.1, 0.02)]); await g.touch('touchEnd', []); await sleep(100);
     check(!(await g.ev(OPEN)) && (await g.marks()).length === 1, `${name}: a tap on the page only shuts it`);
   }
+  await leave();
   await g.done();
 };
 

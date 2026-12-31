@@ -1878,8 +1878,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
   useEffect(() => () => { window.clearTimeout(unlockTimer.current); window.clearTimeout(barsTimer.current); window.clearTimeout(throughTimer.current); }, []);
   // Marking opened or ended some other way (Done, a pedal, concert mode, closing) meanwhile: a waiting two-finger tap shuts nothing.
-  // A stamp another finger was carrying out of the tray goes with the tray.
-  useEffect(() => () => { window.clearTimeout(tapTimer.current); if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); } }, [draw]);
+  // The stamps' tray and the shapes card go with marking, however it ends: left open unseen, they kept the bars up and took an
+  // Escape. A stamp another finger was carrying out of the tray goes too.
+  useEffect(() => () => { setTray(false); window.clearTimeout(tapTimer.current); if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); } }, [draw]);
   useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
@@ -2757,8 +2758,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
-    // In a list or a box to type in (the metronome's beats), the arrows are that control's own.
-    if (e.target instanceof Element && e.target.closest('select, input, textarea')) return;
+    // In a list or a box to type in (the metronome's beats), the arrows are that control's own. A colour box has no use for them.
+    if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
     if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) stopDraw(); step(1); }
@@ -3088,7 +3089,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
   };
   /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
-   *  shuts the card. The hand that holds the Pencil does nothing else with that touch. */
+   *  shuts the card. The hand that holds the Pencil does nothing else with that touch, a page arrow included,
+   *  as with every panel. */
   const shutCard = (e: ReactPointerEvent) => {
     if (tool !== 'sh' || !tray) return;
     setTray(false);
@@ -4019,7 +4021,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {tool === 'sh' && tray && (
             <ShapesCard id={shape} look={styles.pen} colors={pen === 'mine'} recent={recentColors}
               onShape={id => { setShape(id); keepJson(SHAPE_KEY, id); }}
-              onLook={(v, done) => { restyle('pen', v); if (done && v.c) noteColor(v.c); }} />
+              onLook={(v, done) => { restyle('pen', v); if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c); }} />
           )}
           {/* What the Select tool holds (#reader-select): its colour and opacity, and Copy, Cut, Duplicate, Delete and Paste.
               It floats over the foot of the page as the stamps' tray does; with nothing held it says how to take marks. */}
