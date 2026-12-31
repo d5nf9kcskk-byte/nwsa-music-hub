@@ -35,8 +35,8 @@ export function ShapesCard({ id, look, colors, recent, onShape, onLook }: {
       <span>{word}</span>
       {/* React's onChange is each move; the element's own change is the letting go (one a key press). */}
       <input type="range" min={min} max={max} step={step} value={value} aria-label={word} aria-valuetext={said} onChange={e => onLook(read(Number(e.target.value)), false)}
-        // Let go where it began, a slider says no change: the keyboard goes back all the same.
-        onPointerUp={e => { window.setTimeout(giveBack, 0, e.currentTarget); }}
+        // Let go where it began, a slider says no change: the keyboard goes back all the same, and so does the shape held.
+        onPointerUp={e => { const el = e.currentTarget; window.setTimeout(() => { onLook({}, true); giveBack(el); }); }}
         ref={el => { if (el) el.onchange = () => { onLook(read(Number(el.value)), true); giveBack(el); }; }} />
       <output>{said}</output>
     </label>

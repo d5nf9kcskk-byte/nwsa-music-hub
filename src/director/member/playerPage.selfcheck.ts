@@ -1019,7 +1019,7 @@ check(/aria-label="Select: draw round marks, or tap one, to move, size, colour, 
 check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\[k, f\]\) => \(was\[k\] \?\? null\) !== f\)\);/.test(reader)
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
   && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+if \(!step\.length\) \{ paintInk\(\); return; \}\s*if \(!lifted\) return;/.test(reader)
-  && /const v = now\.get\(h\.id\), s = v \? \{ \.\.\.h\.s, \.\.\.Object\.fromEntries\(Object\.entries\(v\)\.filter\(\(\[, f\]\) => f !== null\)\) \} as Stroke : h\.s;/.test(reader)
+  && /const v = now\.get\(h\.id\), s = v \? \{ \.\.\.h\.s, \.\.\.v \} as Stroke : h\.s;/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
   && /const place = placeStroke\(docs, strokeBytes\(id, s\), now\);/.test(reader)
@@ -1029,8 +1029,8 @@ check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: kep
   && /change\(p, s => \(s\.tool === 'wo' \? null : \{ a: keptAlpha\(s\.tool, a\) \?\? null \}\)\)/.test(reader),
   'a colour for marks held: the highlighter\'s own shade on a highlight, never on white-out, a picture or a shared layer; an opacity never on white-out');
 check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
-  && /if \(draw && tool === 'sel' && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
-  'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand and never in a box to type in');
+  && /if \(draw && \(tool === 'sel' \|\| tool === 'sh'\) && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
+  'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand (or a shape just drawn) and never in a box to type in');
 check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
   && /const pickDown = \(e: ReactPointerEvent, p: Picked\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader)
   && /if \(!held \|\| g\.sel\.key !== heldKeyOf\(held\)\) \{ paintInk\(\); return; \}/.test(reader)
@@ -1044,7 +1044,7 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
   && /const step = undo\.current\.at\(-1\) !== top \? undo\.current\.at\(-1\) : undefined;\s*if \(!step\) return;/.test(reader)
   && /const merged = was\?\.key === key && at - was\.t < COLOR_MERGE_MS && undo\.current\.at\(-2\) === was\.step \? mergeLastTwo\(\) : undefined;\s*lastRecolour\.current = \{ key, t: at, step: merged \?\? step \};/.test(reader)
   && /\{ \.\.\.w, patch: fields\(w\.patch, c\.patch\), redo: fields\(c\.redo, w\.redo\) \}/.test(reader)
-  && /if \(!\(changes \|\| toolBox \|\| sheet \|\| tray\)\) \{ if \(selNow && selPanel\) setSelPanel\(null\); else setHeld\(null\);/.test(reader)
+  && /if \(!\(changes \|\| toolBox \|\| sheet \|\| tray\)\) \{ if \(tool === 'sel' && selNow && selPanel\) setSelPanel\(null\); else setHeld\(null\);/.test(reader)
   && /return \[Math\.max\(Math\.min\(0, x0 - b\.x0\), Math\.min\(dx, Math\.max\(0, x1 - b\.x1\)\)\), Math\.max\(Math\.min\(0, y0 - b\.y0\), Math\.min\(dy, Math\.max\(0, y1 - b\.y1\)\)\)\];/.test(reader)
   && /const ToolIcon = tool === 'sel' \? Lasso :/.test(reader)
   && /if \(!e\.repeat\) pastePicked\(\);/.test(reader) && /if \(!e\.repeat\) duplicatePicked\(h\);/.test(reader)
@@ -1055,10 +1055,10 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
 check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapDrawn\(ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
-  && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
-  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{ restyle\('pen', v\); if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\); \}\} \/>/.test(reader)
+  && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(\{ on: g\.on, at: page, list: \[\{ \.\.\.kept, s: sh \}\] \}\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
+  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*restyle\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
-  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
+  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
@@ -1219,7 +1219,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) && !inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray, the bars or the moved marking tools it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*return !!s && !!keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,700}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*return !!s && !!keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -1231,7 +1231,7 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.guess\?\.length && !g\.snap && !g\.straight \? g\.xy\.concat\(g\.guess\) : g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel' && !\(t === 'sh' && tool === 'sh'\)\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
@@ -1696,7 +1696,7 @@ check(/ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
   'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
 check(/\n {4}aim\('mine'\);\s+if \(draw\) letSettle\(\); else tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+\/\/[^\n]*\n\s+setSaid\(draw \? 'Done marking\.' : 'Marking\.'\);\s+setDraw\(!draw\);/.test(reader)
-  && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
+  && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); setHeld\(null\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
   && /name: me\?\.name && !me\.name\.includes\('@'\) \? me\.name : '' \}/.test(staffParts)

@@ -146,6 +146,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
       'While you place the end of a shape, a magnifier shows what is under your finger.',
       'Tap Shapes for one card with every shape, the colors, the size and the opacity. It stays open while you choose.',
+      'A shape stays selected after you draw it, so you can change its color, size and opacity right away. Tap the page to let it go.',
     ],
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
