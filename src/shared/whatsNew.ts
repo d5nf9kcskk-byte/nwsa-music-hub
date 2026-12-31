@@ -133,7 +133,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'While you place the end of a shape, a magnifier shows what is under your finger.',
       'Tap Shapes for one card with every shape, the colors, the size and the opacity. It stays open while you choose.',
       'A shape stays selected after you draw it, so you can change its color, size and opacity right away. Tap the page to let it go.',
-      'Drag the small squares on a selected shape to move one end, or to make it wider or taller. It works on shapes you drew before, too: tap one with Select.',
+      'Drag the small squares on a selected shape to move one end, or to make it wider or taller. It works on most shapes you drew before, too: tap one with Select. (A slanted hairpin keeps its one round handle.)',
     ],
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.

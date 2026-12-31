@@ -1085,11 +1085,15 @@ line, arrow, staff, box, filled box, circle, filled circle.
   side stays (`pullEnd`, `pullSide`). The line keeps its thickness. A small
   shape shows fewer (`gripsOf`), and an end shape under `END_GAP_PX` (24px)
   none. One drag is one Undo; a tap or a jitter under `MOVED_PX` moves nothing.
-- **Shapes drawn before have them too**, and so does a pen line held still to
+- **Most shapes drawn before have them too** (not a slanted hairpin), and so does a pen line held still to
   straighten: `findShape` knows a mark by making it again. An arrow from before
   keeps its open head. A mark it does not know (handwriting, a slanted hairpin),
   a group, or a shape too small keeps the one round handle that sizes the whole.
   It never guesses.
 - Each square has 44px to touch and the nearest is taken. With Select they reach
   less far on a small shape, so the shape can still be dragged from between them.
+  A second finger on one zooms, as anywhere. An Undo or another device changing the
+  shape mid-pull ends the pull.
+- A shape held with Select stays held when Shapes is tapped, so its size can be
+  changed in the card.
 - The button on the bar is drawn as the shape picked last, and says its name.

@@ -89,7 +89,7 @@ const SAME = 0.25;
 
 export function findShape(s: Stroke): Found | null {
   if (s.tool !== 'pen' && s.tool !== 'hi') return null;
-  const p = decodePts(s.pts), n = p.length, is = (pts: number[]) => pts.length > 0 && sameLine(p, pts, SAME);
+  const p = decodePts(s.pts), n = p.length, is = (pts: number[]) => pts.length > 0 && sameLine(p, pts.map(v => Math.max(0, v)), SAME); // kept points stop at the page's top and left
   const ends = (i: number, j: number): [number, number, number, number] => [p[i], p[i + 1], p[j], p[j + 1]];
   if (s.f) {
     const b = boxFrom(p);
