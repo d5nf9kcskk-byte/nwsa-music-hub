@@ -57,7 +57,9 @@ export function PersonnelMenu({ icon, label, children }: { icon: ReactNode; labe
   }
 
   return (
-    <div className="dir-fm pm-menuwrap" ref={root} onBlur={e => { if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setRoom(null); }}>
+    // tabIndex: Safari gives a tapped button no focus, but its nearest focusable parent. Without one here that is the page
+    // behind, and the menu would close before the tap counts.
+    <div className="dir-fm pm-menuwrap" tabIndex={-1} ref={root} onBlur={e => { if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setRoom(null); }}>
       <button
         ref={button} type="button" className="dir-tool-btn" aria-haspopup="menu" aria-expanded={open}
         onClick={e => (open ? close() : openIt(e.currentTarget))}

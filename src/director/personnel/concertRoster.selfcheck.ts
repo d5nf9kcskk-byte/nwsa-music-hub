@@ -136,6 +136,8 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(['Take Roll', 'Add a person', 'Contract templates', 'Google Sheet', 'Import a spreadsheet', 'What the words mean'].every(w => menus[1].includes(`label="${w}"`)) && !src.includes('dir-fab'), 'every tool is in More, and the round + no longer covers a row');
   assert(/<SheetLink/.test(outside) && /emailsToConfirm > 0/.test(outside) && /to confirm\. <button/.test(outside) && /shownLine && \(/.test(outside) && /Show everyone<\/button>/.test(outside)
     && /Loading the players…/.test(outside) && /Back to the players/.test(outside), 'a sheet problem, emails to confirm, what is hidden, loading and Parts are said on the page, outside the menus');
+  const menuSrc = readFileSync(new URL('./PersonnelMenu.tsx', import.meta.url), 'utf8');
+  assert(/<div className="dir-fm pm-menuwrap" tabIndex=\{-1\} ref=\{root\}/.test(menuSrc), 'on an iPhone a tapped choice focuses the menu, not the page behind: without that the menu closed and the tick was lost');
   const shut = src.slice(src.indexOf('  if (!shown) {'), src.indexOf('  const close = () => {', src.indexOf('  if (!shown) {')));
   assert(/status\.ok \? '' : `The Google Sheet has a problem: \$\{status\.note\}`/.test(shut) && /QUIET_LEAD/.test(shut) && /status\.problems\?\.length/.test(shut) && /See the sheet<\/button>/.test(shut),
     'with its box shut, the sheet still says a problem, that it has gone quiet, and rows it left alone');
