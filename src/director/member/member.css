@@ -948,14 +948,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
 :is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
 :is(.dir-part-reader-tip, .dir-part-reader-hint) button { pointer-events: auto; }
-/* Notes give way, the bars never do: at the largest text on a small phone they pushed the whole foot off the screen. There
-   (a phone has no Pencil to let through) a note that is cut scrolls, and its Got it stays in sight. */
+/* Notes give way, the bars never do: at the largest text on a small phone they pushed the whole foot off the screen. A
+   note that is cut (`data-more`, noteFits) takes the finger and scrolls, and its Got it stays in sight. */
 .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-foot) { flex: none; }
 .dir-part-reader > :is(.dir-part-reader-tip, .dir-part-reader-hint) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-@media (max-width: 599px) {
-  .dir-part-reader > .dir-part-reader-tip { align-items: flex-start; pointer-events: auto; touch-action: pan-y; }
-  .dir-part-reader-tip > button { position: sticky; top: 0; background: var(--rd-paper); }
-}
+.dir-part-reader > .dir-part-reader-tip[data-more] { align-items: flex-start; pointer-events: auto; touch-action: pan-y; }
+.dir-part-reader-tip[data-more] > button { position: sticky; top: 0; background: var(--rd-paper); }
 .dir-part-reader-tip > svg { flex: none; color: var(--rd-accent); }
 .dir-part-reader-tip > span { flex: 1; min-width: 0; }
 .dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -1236,7 +1234,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-cat[data-on]::after { content: ''; position: absolute; top: 5px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
 .dir-part-reader-sheet > * { flex: none; }
-.dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.dir-part-reader-foot > .dir-part-reader-sheet { z-index: 4; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .dir-part-reader-foot > .dir-part-reader-sheet[data-at="start"] { left: 8px; transform: none; }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }

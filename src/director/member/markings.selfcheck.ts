@@ -659,7 +659,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
-  check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(draw\) letSettle\(\); else tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
+  check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(draw\) letSettle\(\); else tipDone\(\);/.test(reader) && /onClick=\{\(\) => gotIt\(tipDone\)\}>Got it<\/button>/.test(reader),
     'the tip goes at the end of the first mark (a Pencil with Mark off too), at Mark, or at Got it');
   // #reader-colors: Mark is ALWAYS the one filled button of the top bar, and Done the one filled button of the marking bar, both
   // in the marking colour, so the way in and the way out of marking are plain.

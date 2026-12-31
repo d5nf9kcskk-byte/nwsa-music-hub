@@ -86,7 +86,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const staged = useEffectEvent(() => {
     if (onStage.current === concert) return;
     onStage.current = concert;
-    if (concert) { stop(); setNote(''); } else if (adding || note || added) onShow('list');
+    if (concert) stop(); else if (adding || note || added) onShow('list');
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the sound must stop as the stage begins, and only this knows it
   useEffect(() => { staged(); }, [concert]);
@@ -150,7 +150,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   if (show && show !== last) setLast(show);
   useEffect(() => {
     if (show || !last) return;
-    const id = window.setTimeout(() => { setLast(''); if (!onStage.current) setAdded(''); }, CLOSE_MS);
+    const id = window.setTimeout(() => { setLast(''); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;

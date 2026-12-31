@@ -83,7 +83,7 @@ const reads = async (w, h) => {
   check(!await g.ev(OFF), `${name}: the bars wait while the piano is open`);
   await g.key('Escape');
   check(await g.until(`!document.querySelector('.dir-reader-piano') && document.querySelector('.dir-part-reader')`), `${name}: Escape shuts the piano, not the part`);
-  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await still(g, before, `${name}: the recordings`);
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.until(`!/Looking/.test(document.querySelector('[data-tool=sounds]').innerText)`); await still(g, before, `${name}: the recordings`);
   await g.shot(`${w}x${h}-list`);
   await g.tap('Close Recordings');
   await g.until(OFF, 12_000); await still(g, before, `${name}: the bars hidden`);
@@ -104,6 +104,24 @@ const numbers = async () => {
   await g.tap('Setlist: '); check(!await g.ev(`/p\\. \\d/.test(document.querySelector('.dir-part-reader-setlist').innerText)`), 'the Setlist names no page of the whole book');
   await g.done();
 };
+/** The piano with the rest: what opens lies over it, marking puts it away, and the keys go where they should. */
+const piano = async () => {
+  const g = await open(375, 812), SHOWN = `!!document.querySelector('.dir-reader-piano')`;
+  const play = async () => { await g.tap('More'); await g.until(HAS('Piece details')); await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); return g.until(SHOWN); };
+  await g.tap('Tuner'); await g.until(HAS('Close Tuner')); await play();
+  check(await g.until(`document.activeElement.className === 'dir-part-reader'`), 'over an open tuner, the piano leaves the keys with the reader');
+  await g.ev(`document.querySelector('.dir-reader-piano').style.setProperty('--pi-y', '160px')`);
+  await g.tap('Setlist: '); await sleep(200);
+  check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-setlist button')].every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) || b.disabled; })`), 'the Setlist opens over the piano, not under it');
+  await g.key('Escape');
+  await g.tap('Mark'); check(await g.until(`!(${SHOWN})`) && await g.ev(HAS('Done')), 'marking puts the piano away, and Done is there');
+  await g.tap('Done'); check(await g.until(SHOWN), 'and Done brings it back');
+  await g.key('Escape'); check(await g.until(`!(${SHOWN})`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), 'Escape shuts the piano, not the part');
+  await g.ev(`document.querySelector('.dir-part-reader-scrub button').focus()`);
+  await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 6000); await g.key('Tab');
+  check(await g.until(`!document.querySelector('.dir-part-reader').dataset.bars`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
+  await g.done();
+};
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
 const first = async (w, h, size) => {
   const g = await open(w, h, { size, hints: true }), name = `first time, ${w} by ${h}, ${size || 'normal'} text`;
@@ -117,6 +135,9 @@ const first = async (w, h, size) => {
   await g.tap('Got it'); check(await g.until(`!${NOTE}`), `${name}: Got it, and the page is clear`);
   await g.tap('More'); await g.tap('Help'); check(await g.until(`/^Tap the arrow/.test(${NOTE})`), `${name}: Help in the menu says it again`);
   // At the largest text on a phone the note lies over the arrow; a pedal still turns.
+  await g.key('Escape'); check(await g.until(`!${NOTE}`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), `${name}: Escape puts Help away, not the part`);
+  await g.tap('More'); await g.tap('Help'); await g.until(`/^Tap the arrow/.test(${NOTE})`);
+  check(await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-tip'); return n.hasAttribute('data-more') === n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).pointerEvents === (n.hasAttribute('data-more') ? 'auto' : 'none'); })()`), `${name}: a note takes the finger only when it is cut`);
   await (w < 600 ? g.key('PageDown') : g.tap('Next page')); check(await g.until(`!${NOTE}`), `${name}: and turning a page puts it away`);
   await g.done();
 };
@@ -127,7 +148,7 @@ try {
   await (await open(834, 1194)).done();
   if (only) await reads(...only);
   else {
-    await Promise.all([numbers(), first(320, 568, 'largest')]);
+    await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
     for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
   }

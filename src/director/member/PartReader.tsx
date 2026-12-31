@@ -570,8 +570,15 @@ const measureFoot = (foot: HTMLDivElement | null) => {
   ro.observe(foot);
   return () => ro.disconnect();
 };
+/** A note that is cut (the largest text on a small screen) takes the finger, so it scrolls; whole, it lets it through to the page. */
+const noteFits = (note: HTMLElement | null) => {
+  if (!note) return;
+  const ro = new ResizeObserver(() => { note.toggleAttribute('data-more', note.scrollHeight > note.clientHeight + 1); });
+  ro.observe(note);
+  return () => ro.disconnect();
+};
 /** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
-const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: () => <p className="dir-part-reader-note">The piano will not open here. Close the part and try again.</p> })));
+const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
 /** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
 const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
@@ -718,6 +725,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
   const [markTip, setMarkTip] = useState(markTipDue);
   /** The player has found the pen (they wrote, or opened the tools) or said Got it: the tip goes, on this device. */
+  /** Got it: the note goes, and the reader takes the keys its button had, or Escape would shut the part. */
+  const gotIt = (put: () => void) => { put(); panel.current?.focus({ preventScroll: true }); };
   const tipDone = () => { if (!markTip) return; setMarkTip(false); try { localStorage.setItem(MARK_TIP_KEY, '1'); } catch { /* private mode: it shows again */ } };
   /** The reader page a pen or finger tried to write on where there is no part (a TACET page): the note shows on that page only. */
   const [tacetTry, setTacetTry] = useState(0);
@@ -3215,7 +3224,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
-  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); } });
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
@@ -3445,8 +3454,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
-        // The piano lies over the page: Escape shuts it before it ends marking or shuts the part.
-        if (e.key === 'Escape' && piano && !concert && !(changes || toolBox || sheet || tray || selNow || soundCard)) { e.stopPropagation(); setPiano(false); return; }
+        // The piano lies over the page: Escape shuts it before it shuts the part. Marking, it is away (its keys would lie over the tools).
+        if (e.key === 'Escape' && piano && !draw && !concert && !(changes || toolBox || sheet || tray || selNow || soundCard)) { e.stopPropagation(); setPiano(false); return; }
+        if (e.key === 'Escape' && hint && !draw && !concert && !(changes || toolBox || sheet || tray || selNow || soundCard)) { e.stopPropagation(); gotIt(() => setHint(false)); return; }
         // While marking, with nothing open over the page, Escape ends marking (there is no Close while the marking bar is up).
         if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
         // Never the part while it records: only Stop and Close end a recording.
@@ -3708,7 +3718,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {piano && !concert && (
+      {piano && !concert && !draw && (
         <Suspense fallback={null}><ReaderPiano onClose={() => { setPiano(false); panel.current?.focus({ preventScroll: true }); }} /></Suspense>
       )}
       {/* Recordings: beside the page, and still there with its card shut or while marking, so the sound goes on. In concert mode
@@ -3720,17 +3730,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>
       )}
-      {!concert && !draw && hint && <p className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
-        <button type="button" onClick={() => setHint(false)}>Got it</button></p>}
+      {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
+        <button type="button" onClick={() => gotIt(() => setHint(false))}>Got it</button></p>}
       {/* The pen, said until it has been found, once the first-time note is put away (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
           here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
       {!concert && !draw && !hint && WRITES && marks && ready && markTip && (
-        <p className="dir-part-reader-tip" role="note">
+        <p ref={noteFits} className="dir-part-reader-tip" role="note">
           <PenLine size={16} aria-hidden />
           <span>{book
             ? `You can write on any part here: tap Mark${rs.direct ? ', or use an Apple Pencil' : ''}. A mark stays on its part wherever you open it.`
             : `You can write on this part: tap Mark${rs.direct ? ', or use an Apple Pencil' : ''}.`}</span>
-          <button type="button" onClick={tipDone}>Got it</button>
+          <button type="button" onClick={() => gotIt(tipDone)}>Got it</button>
         </p>
       )}
       {!concert && !draw && rs.nextTitle && pages > 0 && lastOn >= pages && nextRow && <p className="dir-part-reader-hint" role="status">Next: {nextRow.title}</p>}
