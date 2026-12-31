@@ -44,7 +44,8 @@ must not regress.
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.
-- **On a phone the foot is two rows**: the card stands above both.
+- **The card stands over its pill** (#reader-pills), and on a phone's side on the foot. With a recording loaded a phone's
+  foot is two rows: it stands above both.
 - **Nothing here slows the pen** (#reader-still). All of it runs on the thread the pen writes on. The tuner's sums go
   through a Fourier transform (`detectPitch`: adding every pair took 4 ms a reading on a fast Mac, eleven times a
   second). The tempo is told to the reader once the slider rests (`FOOT_MS`), since telling it draws the whole reader.

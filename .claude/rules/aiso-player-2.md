@@ -91,7 +91,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
   `playerPage.selfcheck.ts`.
   **Bars hide by themselves; a page scrubber** (#reader-bars-auto, #reader-scrubber; Grant, 2026-12-20, after Newzik).
-  `BARS_IDLE_MS` (3 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
+  `BARS_IDLE_MS` (4 s) after the last touch, key or turn, the top bar and foot hide (`data-bars="off"`; the page
   under them does not move, #reader-still); a tap on the middle brings them back, side taps still turn. Never while a pointer is down,
   marking, in finger mode, concert mode or with a panel open (`quiet` in PartReader). The foot has no padding beyond the
   safe area. With the bars, `PageScrubber.tsx`, the reader's ONE strip of pages (the old sheet behind the page number is
@@ -130,8 +130,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   as before. Nothing to save, and NO TIMER in it but the 400 ms a closing two-finger tap waits and the half second new bars let a tap through: the tool strip
   (one bar floating over the page: pen, highlighter, eraser, stamps, text,
   white-out, and Color, whose panel holds the colours and line sizes;
-  page arrows the Pencil can tap) stays until Done; the tool in hand and
-  Undo are always in the header, and Redo beside Undo while marking. An
+  page arrows the Pencil can tap) stays until Done; the tool in hand,
+  Undo, Redo and Done are always on it (#reader-two-rows). An
   Apple Pencil's first line starts marking
   (#reader-pencil). **Pen or finger is `pointerRole()` in `member/markings.ts`**
   (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark
@@ -305,16 +305,17 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   bookmark, Save, Print (Save and Print keep #reader-file-top's rules:
   `canSave()`, `sharesInstead()`, not `viewOnly`, not in concert mode or
   while marking), then "…". Each icon says its name in its label and
-  tooltip. The writing bar (while marking) keeps its words. Bookmarks is
+  tooltip. Marking, there is no top bar (#reader-two-rows). Bookmarks is
   Newzik's panel: title, a + at the left, a search box, and with none one
   "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
   Edition (Crop = trim margins), Interactivity (Jump = go to page), Piece
   details, Share and export (Export to PDF = Save with marks, only for a part
   the person was handed, never a view-only score), Settings (Display,
-  Annotations, Page turn, Bluetooth pedal, each a page with a back arrow).
+  Annotations, Page turn, Bluetooth pedal, each a page with a back arrow), Help.
+  Piano stands above Piece details (#reader-piano).
   After them, the Hub's own rows: Score beside the part, Principal, Assign,
   Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
-  MusicXML, Note Identifier, Smart Annotations, Piano, Rearrange and Smart
+  MusicXML, Note Identifier, Smart Annotations, Rearrange and Smart
   buttons (no such feature), Scroll mark, shock detection, face gestures,
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
@@ -325,15 +326,14 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   arrows, Page Up/Down or both; one press is still one page), Show
   miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
   pages: the old `PageStrip` is gone and the page number asks for a page),
-  Auto-dismiss menu bars (the 3 s hide of #reader-bars-auto, on by default),
+  Auto-dismiss menu bars (the 4 s hide of #reader-bars-auto, on by default),
   Animation (the 140 ms turn slide) and Close the toolbar after (3, 6 or 10
   s with nothing touched ends marking; Never, the default, keeps the tools
   until Done). The foot is Newzik's:
-  previous and next piece, the setlist and help at the left, the page number
-  at the right. The metronome, tuner, recording, automatic turns and Turn
-  together have NO door any more (Newzik's menu as Grant took it has none);
-  their code stays in the lazy `ReaderTools.tsx` chunk, which still serves
-  Erased marks. Pinned in `playerPage.selfcheck.ts`. **The reader's Tools**
+  previous and next piece (long arrows), the setlist, then recordings. The page number, the
+  tuner and the metronome float over the page (#reader-pills). Automatic turns
+  and Turn together have NO door (Newzik's menu as Grant took it has none);
+  their code stays in the lazy `ReaderTools.tsx` chunk. Pinned in `playerPage.selfcheck.ts`. **The reader's Tools**
   (#reader-longtail, spec `docs/reader-longtail.md`) are that chunk. All of it is ONE lazy chunk
   (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
   do not import it statically, or the school's bundle changes. Nothing in
@@ -386,7 +386,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a bar under the top bar holds both choices side by side,
+  With Mark on, a row at the top of the page holds both choices side by side,
   "Only me" and "Everyone with this part", and a standing line in the
   layer's colour; never go back to one button that flips. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the

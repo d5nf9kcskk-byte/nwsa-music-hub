@@ -3,6 +3,10 @@ paths:
   - "src/shared/libraryAudio.ts"
   - "src/director/member/audioStore.ts"
   - "src/director/member/ReaderAudio.tsx"
+  - "src/director/member/ReaderSounds.tsx"
+  - "src/director/member/PlayerBar.tsx"
+  - "src/director/member/soundRows.ts"
+  - "src/director/member/readerSounds.css"
   - "functions/src/memberLibrary.ts"
   - "scripts/library-audio.emulator-check.mjs"
   - "scripts/aiso-after-concert.mjs"
@@ -12,7 +16,8 @@ paths:
 # Recordings with any piece (#reader-recordings, personnel orgs)
 
 Spec: `docs/reader-longtail.md`, "Recordings with any piece". The data, the
-server and the rules; no screen yet.
+server, the rules, the list and the player bar. Its button is in the reader's foot.
+What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it back in `globIgnores`.
 
 - **A recording belongs to a piece, never to a file.** `pieceKeyOf(path)` in
   `src/shared/libraryAudio.ts` is the one answer. Never key one by a part's
@@ -51,3 +56,33 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 `aiso-after-concert.mjs --selfcheck`; proved in
 `scripts/library-audio.emulator-check.mjs` and
 `scripts/reader-addon.emulator-check.mjs`.
+- **One player bar, one sound** (#reader-player-bar). `PlayerBar` drives any
+  `Player` (`takePlayer.ts`): a recording, a take, a YouTube window. A new kind
+  of sound gives it a `Player`; never a second bar or a second play row.
+  Every Play goes through `sayPlaying()`, and one that must fetch its sound first calls
+  `inTap()` before it waits: Safari refuses a sound first played seconds after the tap.
+- **`ReaderSounds` holds all of it**: what is loaded, the clock, the timeline, the
+  upload. The reader holds one word (`show`) and gives a place in the foot
+  (`bar`). `viewKept` lets a new time through once a second.
+- **Every recording can be found and deleted from any page**, "On your other
+  pieces" included, or a person whose space is full is stuck.
+- **Rows wait for both answers** (the Hub and the device; 1.5 s at most, since takes
+  play with no internet): a list that grew by a row under a finger played the wrong one.
+- **An empty list from this device's own cache is no answer** (`watchRecordings`): it says
+  `null`, or a person offline is told they have no recordings.
+- **What stands on the foot reads `--foot-h`** (`measureFoot` in `PartReader.tsx`), never a height by screen width: the
+  foot is one row or two, by width, text size and the player bar.
+- **The timeline has room to be dragged** (#reader-sound-room). At 520 px and less it has the row above the buttons to itself (but for the tools' row, below),
+  and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
+  fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
+  with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
+  exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
+  (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay (and the screen
+  is over 500 px high, as every phone this narrow is) that is the
+  tools' own row (`aiso-reader-layout.md`), and the timeline shares it: 192 px kept for the tools, so a slider of 116 px at 320 wide, and no
+  music covered. Beside a score with bars that hide it is the last lines of the part, until they hide; the tools go up with it.
+  Beside a score the page number and the arrows always go up. Never a row kept empty for it. CSS only: nothing is mounted again, so what plays or uploads goes on.
+- **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
+  (`stages` in the browser check).
+- **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
+  works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.

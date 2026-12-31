@@ -1,4 +1,4 @@
-import type { Player, PlayerView, Tune } from './takePlayer';
+import type { Player, PlayerView } from './takePlayer';
 
 /**
  * YouTube's player, steered from outside (#reader-youtube, AISO only;
@@ -17,7 +17,7 @@ export const TUBE_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export const LOAD_MS = 15_000;
 
 /** What the bar under the page is told of a video: a take's own shape. `closed`: the window was closed on its own. */
-export type VideoView = PlayerView & { from: number; to: number; tune: Tune; closed?: true };
+export type VideoView = PlayerView & { closed?: true };
 export type VideoPlayer = Player;
 
 /** offline: no internet. load: the player did not come. owner: YouTube refuses to play it here. gone: no such video. video: it broke while playing. */

@@ -131,7 +131,7 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
   sayPlaying();
   const kept = s.type; s.type = 'auto'; sayPlaying();
   check(kept === 'play-and-record' && s.type === 'playback' && /if \(type\) session\(type\); else sayPlaying\(\);/.test(tools), 'the click says it plays, but never over an open microphone');
-  check((tools.match(/session\('playback'\)/g) ?? []).length === 2 && /const letGo = \(\) => \{\n[^\n]*\n {4}session\('playback'\);/.test(tools), 'and only the tuner, letting go of its microphone, says it outright: the click then has its normal sound');
+  check((tools.match(/session\('playback'\)/g) ?? []).length === 1 && /const letGo = \(\) => \{\n[^\n]*\n {4}if \(holds\.current\) session\('playback'\);/.test(tools), 'and only the tuner, letting go of a microphone it holds, says it outright (the recorder may have it by then): the click then has its normal sound');
 }
 
 // ── Pure: the file imports nothing and runs nothing when loaded ──

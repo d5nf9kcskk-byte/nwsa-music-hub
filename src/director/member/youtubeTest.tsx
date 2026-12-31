@@ -10,9 +10,8 @@ import './readerMotion.css';
 import ReaderYouTube, { type YouTubeDoor } from './ReaderYouTube';
 import type { VideoPlayer, VideoView } from './youtubePlayer';
 
-const tests = window as unknown as { told: VideoView[]; player: VideoPlayer | null; stopped: number };
+const tests = window as unknown as { told: VideoView[]; player: VideoPlayer | null };
 tests.told = [];
-tests.stopped = 0;
 
 // eslint-disable-next-line react-refresh/only-export-components -- a page of its own, reloaded whole
 function Page() {
@@ -44,7 +43,7 @@ function Page() {
           <button type="button" id="slow" onClick={() => player.current?.tune({ rate: 0.5, semis: 0, cents: 0 })}>Half speed</button>
           <output id="view">{view ? `${view.at.toFixed(1)} of ${view.to.toFixed(0)}${view.trouble ? ` ${view.trouble}` : ''}${view.closed ? ' closed' : ''}` : ''}</output>
         </div>
-        <ReaderYouTube ref={door} owner="test-person" piece={{ key: 'mozart-40', title: 'Symphony No. 40', composer: 'Wolfgang Amadeus Mozart' }} aside={aside} onRoom={setRoom} onPlay={() => { tests.stopped++; }} />
+        <ReaderYouTube ref={door} owner="test-person" piece={{ key: 'mozart-40', title: 'Symphony No. 40', composer: 'Wolfgang Amadeus Mozart' }} aside={aside} onRoom={setRoom} />
       </div>
     </div>
   );

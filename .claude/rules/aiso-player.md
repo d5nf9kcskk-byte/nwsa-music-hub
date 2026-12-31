@@ -139,7 +139,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   opened from a concert's row in My parts, `setOf()` in `MemberApp.tsx` hands the reader
   the concert's program (`setlist`), and a tap opens that piece's first part through the
   same `openPart`, carrying the program again. Previous and Next step one piece. The
-  book's piece list lives here only; Bookmarks is the player's own. Nothing stored.
+  same list is under the title too (#reader-title), and nowhere else; Bookmarks is the player's own. Nothing stored.
   Pinned in `playerPage.selfcheck.ts`.
   **My parts is ONE list per concert** (Grant, 2026-12-19: "This is way too
   confusing. All of this should be within one source"). `music` in

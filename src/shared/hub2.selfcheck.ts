@@ -474,9 +474,11 @@ let ambientLoops = 0;
     // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.
     const motion = strip(read('../director/member/readerMotion.css'));
     assert.deepEqual([...motion.matchAll(/(?<![\w-])((?:animation|transition)(?:-[a-z-]+)?)\s*:\s*([\w-]+)/g)].map(m => `${m[1]}: ${m[2]}`),
-      ['transition: transform', 'transition-timing-function: linear', 'transition: none'], 'readerMotion.css: the slide is one transition of the transform, and nothing else moves');
-    assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: one transition is all of it');
-    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\] \{ transition: none; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
+      ['transition: transform', 'transition-timing-function: linear', 'transition: translate', 'transition: opacity', 'transition: scale', 'transition: grid-template-rows', 'transition: none', 'transition: none', 'transition: none', 'transition: opacity'], 'readerMotion.css: the throw is one transition of the transform, the bars one of their own place, a turn\'s number one of its opacity, a panel one of its scale, a menu\'s group one of its height, and nothing else moves');
+    // The bars slide over the page (#reader-bars-slide): a fifth of a second, away means display none, and not as the reader opens.
+    assert.ok(motion.includes('transition: translate 200ms ease-out, opacity 200ms ease-out, display 200ms allow-discrete;') && /@starting-style \{\s*\.dir-part-reader\[data-bars="on"\] > /.test(motion) && !/@starting-style \{[^@]*data-bars="off"/.test(motion), 'readerMotion.css: the bars slide in 200 ms and only once they have been away');
+    assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: transitions are all of it');
+    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\], \.dir-part-reader\[data-bars\] > \* \{ transition: none; \} \.dir-part-reader :is\(\.dir-part-reader-sheet, \.dir-part-reader-tray, \.dir-part-reader-sub, \.dir-part-reader-changes\), \.dir-part-reader-changes-at::before \{ transition: none !important; \} \.dir-part-reader\[data-bars\] > \.dir-part-reader-flash \{ transition: opacity 0s 600ms; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
     assert.match(read('../director/member/PartReader.tsx'), /import '\.\/readerMotion\.css';/, 'PartReader.tsx loads its own motion sheet');
     const slide = strip(read('../director/member/glide.ts'));
     assert.ok(/el\.setAttribute\('data-glide', ''\);\s*el\.style\.transform = '';/.test(slide) && !/^\s*import /m.test(slide) && !/setTimeout|requestAnimationFrame/.test(slide), 'glide.ts: turns that transition on, with no clock of its own and no imports');

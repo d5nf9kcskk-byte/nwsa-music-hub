@@ -107,11 +107,11 @@ moved the controls to where Newzik keeps them.
 
 | | Newzik | Hub before | Hub now |
 |---|---|---|---|
-| Colour of the reader | Plain while reading; the bar changes while writing | Everything the same pale grey, in every mode | The top bar is plain paper while reading and turns the marking colour while writing, in light and dark: the palette's plum for your own copy (navy at AISO since Grant's navy and gold, 19 Dec; gold in dark), green for the Orchestra layer, violet for the Section layer. The tools strip is tinted the same colour and the page wears a frame in it |
-| How you know you are writing | The bar becomes a writing bar with a big Done | Only the bottom strip changed | The whole top bar becomes the writing bar: "Marking" over the layer the pen is on (tap it for the layers), the page arrows, Undo and Redo, and a large filled Done. Mark itself is the one filled button while reading |
+| Colour of the reader | Plain while reading; the bar changes while writing | Everything the same pale grey, in every mode | The top bar is plain paper while reading; writing, the marking bar takes its place in the marking colour, in light and dark: the palette's plum for your own copy (navy at AISO since Grant's navy and gold, 19 Dec; gold in dark), green for the Orchestra layer, violet for the Section layer. The bar is tinted and edged in the same colour and the page wears a frame in it |
+| How you know you are writing | The bar becomes a writing bar with a big Done | Only the bottom strip changed | The top bar goes. One floating bar in two rows holds the page arrows, the layer the pen is on (tap it for the layers), a filled Done, the bin, Undo and Redo, the pens and the tools (#reader-two-rows). Mark itself is the one filled button while reading |
 | The way out | X or back arrow, top left | An X with no word | Top left, always: an X and "Close"; in a book or a setlist a back arrow and its name. On a phone the arrow or X alone, to keep the title's room |
 | The title | Piece and part in the middle | The book's name only; in a concert book nothing said which piece was on the page | In the middle: the piece and part on the page. In a book with pieces it is a button with a small down-arrow and "Piece 2 of 5"; tap it for the list of pieces and jump |
-| The page number | A pill, top right, tap to type a page | Plain numbers in the foot | A filled pill in the foot, "3 / 12". Tap it to type a page; the strip of pages is always over the foot with the bars |
+| The page number | A pill, top right, tap to type a page | Plain numbers in the foot | A filled pill over the page, top right, "3 / 12". Tap it to type a page; the strip of pages is always over the foot with the bars |
 | What is chosen | Filled or underlined in one accent colour | A thin grey ring | Filled navy with cream words (cream with navy words in dark): the open panel's button, the tool in hand, a setting that is on, the bookmark you are on, the page on screen in the strip |
 | Something running | The control is lit | A small dot | The button turns gold while the metronome, automatic turns or turning together run |
 | Panels | A window next to the control, with a title | A grey box | The same box with a coloured edge on top and headings in the accent, opening under the button that owns it: Bookmarks, More and the pieces under the top bar, the groups and the pages above the foot |
@@ -139,7 +139,7 @@ rule there writes as `background: var(--rd-a); color: var(--rd-b)` must read at
 | Name | Light | Dark | Used for |
 |---|---|---|---|
 | `--rd-paper` / `--rd-ink` | cream, navy | deep navy, cream | the bars and panels while reading |
-| `--rd-mark` / `--rd-mark-ink` | plum (navy at AISO), cream | gold, navy | marking: the top bar, Mark, the tool in hand, the frame |
+| `--rd-mark` / `--rd-mark-ink` | plum (navy at AISO), cream | gold, navy | marking: Mark, the bar's edge, Done, the tool in hand, the frame |
 | `--rd-on` / `--rd-on-ink` | navy, cream | cream, deep navy | what is chosen or open |
 | `--rd-run` / `--rd-run-ink` | gold, navy | gold, navy | something running |
 | `--rd-accent` | plum text (navy at AISO) | plum text (gold at AISO) | headings in panels, the piece line in the title |

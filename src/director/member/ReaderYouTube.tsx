@@ -11,6 +11,8 @@ import { addVideo } from './audioStore';
 import { glide, stopGlide, trail } from './glide';
 import { LibraryRefused, call } from './libraryStore';
 import { sayPlaying } from './practice';
+import { onMicTaken } from './recorder';
+import { soundsNow } from './takePlayer';
 import { CORNERS, CORNER_WORDS, landing, steer, type Corner, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
@@ -39,18 +41,18 @@ export interface YouTubeProps {
   owner: string;
   /** The piece on the page. `key`: pieceKeyOf; '' keeps nothing with it. */
   piece: { key: string; title: string; composer: string };
-  /** Out of sight and stopped while true (concert mode; on a phone, an open menu), and as it was after. */
+  /** Concert mode: out of sight and stopped. It is back after, and waits for a tap: nothing may sound by itself on a stage. */
   aside?: boolean;
   /** Where the large window ends, in points from the top of the reader: the page starts there. 0 while it is small, away or closed. */
   onRoom?: (points: number) => void;
-  /** A video opened from the search is about to play: stop any other sound. */
-  onPlay?: () => void;
 }
 
 const AGREED = 'hub.youtubeAgreed';
 const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
 /** In points: the strip above the video, the least YouTube allows a video, and the handle under a large one with its line. */
 const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
+/** The pills over the page strip take this much, and count from this height of the reader on. */
+const PILLS = 56, TALL = 900;
 /** A closed window's frame is let go of after this long: a list that goes from one video to the next keeps it. */
 const KEEP_MS = 30_000;
 
@@ -182,7 +184,7 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
 
 const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
-export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onPlay }: YouTubeProps) {
+export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom }: YouTubeProps) {
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
   /** The video in the window. '' with a frame: closed, and its frame kept a little. */
@@ -193,7 +195,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
   const [big, setBig] = useState(false);
   const [asked, setAsked] = useState(0);
-  /** The reader's height, and its bars', which it never covers: as they stand, the notch and the home bar included. */
+  /** The reader's height, and what it keeps clear of at the top and the foot, the notch and the home bar included. */
   const [{ top, bottom, page }, setRoom] = useState({ top: 0, bottom: 0, page: 0 });
   const tube = useRef<Tube | null>(null);
   const seen = useRef(AT_REST);
@@ -215,8 +217,13 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
+    // Also from YouTube's own button: one thing sounds at a time in the reader.
+    if (v.playing && !seen.current.playing) soundsNow(me);
     seen.current = v; setView(v); tell(v);
   };
+  /** Another sound begins, or the microphone opens: it stops, and does not go on by itself. */
+  const [me] = useState(() => ({ pause: () => { goOn.current = false; tube.current?.pause(); } }));
+  useEffect(() => onMicTaken(me.pause), [me]);
   const letGo = () => { clearTimeout(drop.current); tube.current?.end(); tube.current = null; setFramed(false); };
   const shut = (byHand: boolean) => {
     tube.current?.pause();
@@ -232,8 +239,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     clearTimeout(drop.current);
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
-  const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) { goOn.current = false; tube.current?.play(); } };
-  const play = () => { if (hidden.current) { goOn.current = true; back(); } else tube.current?.play(); };
+  const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) { goOn.current = false; soundsNow(me); tube.current?.play(); } };
+  const play = () => { if (hidden.current) { goOn.current = true; back(); } else { soundsNow(me); tube.current?.play(); } };
 
   /** The video in the window, its frame made if there is none: at once, so a play in the same tap reaches it. */
   const start = (id: string, to: ((v: VideoView) => void) | null) => {
@@ -291,13 +298,23 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   useEffect(() => {
     const reader = layer.current?.parentElement;
     if (!reader) return;
-    const bar = (name: string) => reader.querySelector<HTMLElement>(`:scope > .dir-part-reader-${name}`);
+    const own = (name: string) => reader.querySelector<HTMLElement>(`:scope > .${name}`);
+    const parts = () => ['dir-part-reader-foot', 'dir-part-reader-scrub', 'dir-reader-piano'].map(own);
     const size = new ResizeObserver(() => setRoom(was => {
-      const now = { top: bar('head')?.offsetHeight ?? 0, bottom: bar('foot')?.offsetHeight ?? 0, page: reader.clientHeight };
+      const page = reader.clientHeight;
+      // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
+      if (reader.dataset.bars === 'off' && was.page === page) return was;
+      // By place in the page, not on the screen: a bar may be on its way in.
+      // The piano can be dragged up the page: over the middle, it is no foot.
+      const tops = parts().filter(el => el?.offsetHeight && el.offsetTop > page / 2).map(el => el!.offsetTop);
+      // The tuner and the metronome float over the strip. Where there is height for it without covering the page's arrow, they stay in reach.
+      const pills = own('dir-part-reader-float[data-at="bottom"]');
+      if (page >= TALL && pills?.childElementCount) tops.push(pills.offsetTop - PILLS);
+      const now = { top: own('dir-part-reader-head')?.offsetHeight ?? 0, bottom: tops.length ? Math.max(0, page - Math.min(...tops)) : 0, page };
       return now.top === was.top && now.bottom === was.bottom && now.page === was.page ? was : now;
     }));
-    // The foot goes while marking, and another comes back after.
-    const watch = () => { size.disconnect(); for (const el of [reader, bar('head'), bar('foot')]) if (el) size.observe(el); };
+    // The foot goes while marking, and another comes back after; the piano comes and goes.
+    const watch = () => { size.disconnect(); for (const el of [reader, own('dir-part-reader-head'), ...parts()]) if (el) size.observe(el); };
     const come = new MutationObserver(watch);
     come.observe(reader, { childList: true });
     watch();
@@ -310,11 +327,11 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     asideNow.current = aside;
     if (out === outNow.current) return;
     outNow.current = out;
-    if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } hidden.current = true; return; }
+    if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } if (aside) goOn.current = false; hidden.current = true; return; }
     if (away) return;
     hidden.current = false;
-    if (goOn.current) { goOn.current = false; tube.current?.play(); }
-  }, [out, away, aside]);
+    if (goOn.current) { goOn.current = false; soundsNow(me); tube.current?.play(); }
+  }, [out, away, aside, me]);
   const shutSheet = () => { if (sheet === 'agree') answered(false); else setSheet(''); };
   // Concert mode shuts a sheet too, with "not now" for an answer: a question must not come back over the music hours later.
   if (aside && sheet) setSheet('');
@@ -443,7 +460,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
         <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={() => { const c = corner; rest(c, ''); back(); }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
-      {sheet === 'search' && <Search piece={piece} onClose={() => setSheet('')} onPlay={id => { onPlay?.(); start(id, null); tube.current?.play(); }} />}
+      {sheet === 'search' && <Search piece={piece} onClose={() => setSheet('')} onPlay={id => { start(id, null); play(); }} />}
     </div>
   );
 }

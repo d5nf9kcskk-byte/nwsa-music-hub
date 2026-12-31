@@ -13,8 +13,10 @@
  * near 2x and rough at 0.25x once its sound passes through Web Audio.
  *
  * Nothing is ever decoded whole: an hour's take would be over a gigabyte.
- * Imports nothing, so its sums run under plain Node (takes.selfcheck.ts).
+ * Only one thing sounds at a time, whichever screen it is on.
  */
+import { sayPlaying } from './practice.ts';
+
 export const RATE_MIN = 0.25, RATE_MAX = 2, SEMIS_MAX = 12, CENTS_MAX = 100;
 const clamp = (v: number, lo: number, hi: number, zero: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : zero);
 /** To the nearest hundredth, so steps of 0.05 do not drift. */
@@ -41,7 +43,9 @@ interface StretchNode extends AudioNode {
 }
 type Stretch = ((ctx: AudioContext, o: object) => Promise<StretchNode>) & { moduleUrl?: string };
 
-export interface PlayerView { playing: boolean; at: number; loop: boolean; trouble: '' | 'sound' | 'pitch' }
+/** `from` and `to`: where the music starts and ends, in the file's own seconds; `to` is 0 until that is known. `tune`: the speed and pitch in use. */
+export interface PlayerView { playing: boolean; at: number; from: number; to: number; tune: Tune; loop: boolean; trouble: '' | 'sound' | 'pitch' }
+export const NO_VIEW: PlayerView = { playing: false, at: 0, from: 0, to: 0, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' };
 export interface Player {
   /** Call these inside the tap: an iPhone lets no other play a sound. */
   play(): void;
@@ -52,8 +56,10 @@ export interface Player {
   close(): void;
 }
 
-const element = (url: string, keepPitch: boolean) => {
-  const a = new Audio();
+/** For a sound that must be fetched first: call it in the tap, and give what it answers to `makePlayer`. Safari refuses a sound first played seconds after the tap; one begun in it, with nothing to play yet, it lets go on. */
+export const inTap = (): HTMLAudioElement => { const a = new Audio(); a.play().catch(() => {}); return a; };
+
+const element = (url: string, keepPitch: boolean, a = new Audio()) => {
   a.preload = 'auto';
   a.preservesPitch = keepPitch;
   (a as { webkitPreservesPitch?: boolean }).webkitPreservesPitch = keepPitch;
@@ -61,14 +67,20 @@ const element = (url: string, keepPitch: boolean) => {
   return a;
 };
 
-/** `fromS` and `toS`: the part of the file that is music (a take's count-in is not). Times told and asked are the file's own. */
-export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void): Player {
+let sounding: { pause(): void } | null = null;
+/** Pause whatever is playing: the microphone is about to open. */
+export const quietAll = () => { sounding?.pause(); };
+/** This one sounds from now on, and what did is paused. A video's window says so too (#reader-youtube). */
+export const soundsNow = (p: { pause(): void }) => { if (sounding !== p) quietAll(); sounding = p; };
+
+/** `fromS` and `toS`: the part of the file that is music (a take's count-in is not); `toS` Infinity, to its end: that is told, never stopped at, since the length a browser gives an MP3 is a guess until it has been played. Times told and asked are the file's own. */
+export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: PlayerView) => void, begun?: HTMLAudioElement): Player {
   const url = URL.createObjectURL(sound);
-  const plain = element(url, true);
+  const plain = element(url, true, begun);
   let bent: HTMLAudioElement | null = null, ctx: AudioContext | null = null, node: StretchNode | null = null;
   let now = plain, t: Tune = AS_PLAYED, want = false, loop = false, closed = false, at = fromS, block = 0;
-  let trouble: PlayerView['trouble'] = '';
-  const say = () => { if (!closed) tell({ playing: want, at, loop, trouble }); };
+  let trouble: PlayerView['trouble'] = '', long = 0;
+  const say = () => { if (!closed) tell({ playing: want, at, from: fromS, to: Number.isFinite(toS) ? toS : long, tune: t, loop, trouble }); };
 
   /** The element may not have read its file yet: then it is put in place once it has. */
   const put = (a: HTMLAudioElement, s: number) => { if (a.readyState) a.currentTime = s; };
@@ -86,6 +98,7 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
   };
   const listen = (a: HTMLAudioElement) => {
     a.onloadedmetadata = () => { a.playbackRate = t.rate; if (at > 0) a.currentTime = at; };
+    a.ondurationchange = () => { if (Number.isFinite(a.duration) && a.duration !== long) { long = a.duration; say(); } };
     const move = () => {
       if (a !== now || closed) return;
       const s = placeAt(a.ended ? Infinity : a.currentTime, fromS, toS, loop);
@@ -96,6 +109,8 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
     a.ontimeupdate = a.onended = move;
     // The system stops it too: a call, headphones pulled out, another app's music. `paused`: this is told late, and by then a repeat may have started it again.
     a.onpause = () => { if (a === now && want && a.paused && !a.ended && !closed) { want = false; say(); } };
+    // And starts it: the lock screen's own Play. `!a.paused`: this too is told late.
+    a.onplay = () => { if (a === now && !want && !a.paused && !closed) { soundsNow(me); want = true; say(); } };
     a.onerror = () => { if (a === now && !closed) { want = false; trouble = 'sound'; say(); } };
   };
   listen(plain);
@@ -147,22 +162,32 @@ export function makePlayer(sound: Blob, fromS: number, toS: number, tell: (v: Pl
     }
   };
 
-  return {
-    play() { want = true; trouble = trouble === 'sound' ? '' : trouble; start(now); say(); },
+  const me: Player = {
+    play() {
+      soundsNow(me);
+      // With its ring switch off, an iPhone plays nothing from a page that has not said it plays music.
+      sayPlaying();
+      want = true;
+      trouble = trouble === 'sound' ? '' : trouble;
+      start(now);
+      say();
+    },
     pause() { want = false; now.pause(); say(); },
     seek(s) { at = placeAt(s, fromS, toS, true) ?? fromS; put(now, at); say(); },
     tune(next) {
       t = { rate: clampRate(next.rate), semis: clampSemis(next.semis), cents: clampCents(next.cents) };
       now.playbackRate = t.rate;
-      if (!isPitched(t)) { trouble = trouble === 'pitch' ? '' : trouble; turnTo(plain); return; }
-      if (node && bent) { shape(); turnTo(bent); } else void bend();
+      if (!isPitched(t)) { trouble = trouble === 'pitch' ? '' : trouble; turnTo(plain); } else if (node && bent) { shape(); turnTo(bent); } else void bend();
+      say();
     },
     repeat(on) { loop = on; say(); },
     close() {
       closed = true;
+      if (sounding === me) sounding = null;
       for (const a of [plain, bent]) { if (!a) continue; a.pause(); a.removeAttribute('src'); a.load(); }
       void ctx?.close().catch(() => {});
       URL.revokeObjectURL(url);
     },
   };
+  return me;
 }

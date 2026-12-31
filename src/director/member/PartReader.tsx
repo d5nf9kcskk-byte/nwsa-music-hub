@@ -1,8 +1,10 @@
 import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info,
+  BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
+  ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info, Piano,
+  Music, ArrowLeft, ArrowRight,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -22,6 +24,8 @@ import type { TurnSync } from './ReaderTurns';
 import type { Cue, ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
+import { pieceKeyOf } from '../../shared/libraryAudio';
+import type { SoundCard } from './ReaderSounds';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
@@ -57,7 +61,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * Back, Escape and Close all close it; Tab stays inside while it is open.
  *
  * The bars (#reader-top-bar, docs/reader-newzik-workflow.md): the top bar is the way out, the piece and part, then Mark,
- * Bookmarks, Save, Print (or Share) and More; while marking it is the writing bar (the layer, the page arrows, Undo, Redo, Done). A tap on the
+ * Bookmarks, Save, Print (or Share) and More; while marking there is none, and the marking bar holds what it held (#reader-two-rows). A tap on the
  * middle of the page hides the top bar and the foot, and the page number asks for a page; the one strip of pages is the miniatures bar (PageScrubber).
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  *
@@ -67,7 +71,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * mode one finger (or the mouse) writes too, until a Pencil has been on the
  * page since the part opened; from then on the hand moves the page (#pen-finger,
  * `pointerRole` in markings.ts). Two fingers pinch, move or swipe to turn, and
- * drop what the first one began; the arrows in the writing bar turn too. Strokes are drawn on
+ * drop what the first one began; the arrows on the marking bar turn too. Strokes are drawn on
  * two canvases over the page (the kept marks, and the one being drawn) and
  * stored in PDF points, so zoom never moves them. A page of a concert book is
  * its part's own page (`pageRef`); a TACET page takes no marks.
@@ -86,7 +90,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * own marks the page draws what the Orchestra and the Section have SENT on
  * this part, each in its layer's colour with its shape beside every mark,
  * and each with a switch in the Menu. A writer has a seat on a part
- * (`seatFor`): with the marking tools open, two choices under the top bar say
+ * (`seatFor`): with the marking tools open, two choices at the top of the page say
  * who sees what they write, "Only me" or "Everyone with this part", and one
  * line under them says whose copy the pen is on. On the layer they draw a
  * draft, kept in their own marks; Send publishes the pages of that part that
@@ -383,17 +387,22 @@ const keptStyles = (): Styles => {
     }];
   })) as Styles;
 };
-const keptPens = (): SavedPen[] => keptJson<unknown[]>(PENS_KEY, [])
+/** The pens on the bar until this device keeps a list of its own (#reader-pens): shown, and not written until one is added or taken off. */
+const FIRST_PENS: SavedPen[] = [...(['k', 'r', 'b', '#16a34a'] as const).map(c => ({ t: 'pen' as const, c, w: WIDTH.pen, a: ALPHA.pen })), { t: 'hi', c: 'k', w: WIDTH.hi, a: ALPHA.hi }];
+const keptPens = (): SavedPen[] => (kept(PENS_KEY) ? keptJson<unknown[]>(PENS_KEY, []) : FIRST_PENS)
   .filter((v): v is SavedPen => { const p = v as SavedPen | null; return !!p && (p.t === 'pen' || p.t === 'hi') && isColor(p.c) && typeof p.w === 'number' && typeof p.a === 'number' && p.a >= MIN_ALPHA && p.a <= 1; })
   .slice(0, PENS_MAX).map(p => ({ t: p.t, c: p.c, w: clampWidth(p.t, p.w), a: p.a }));
-/** A saved pen as its button shows it: a line in its colour, about its width, at its opacity. */
-function PenIcon({ p }: { p: SavedPen }) {
+/** One pen and another write alike: the same colour as it is seen (the first black is kept as a letter, the palette's as a number), thickness and opacity. */
+const samePen = (p: SavedPen, q: SavedPen) => p.t === q.t && paintOf(p.t, p.c) === paintOf(q.t, q.c) && p.w === q.w && p.a === q.a;
+/** A pen as the bar shows it, Newzik's way: a disc of its colour with a squiggle about its width; a highlighter see-through, over checks. */
+function PenDot({ p }: { p: SavedPen }) {
   return (
-    <svg viewBox="0 0 48 24" width={48} height={24} aria-hidden>
-      <rect width={48} height={24} rx={4} fill="#ffffff" />
-      <path d="M5 17 C 14 5, 26 21, 43 8" fill="none" stroke={paintOf(p.t, p.c)} strokeOpacity={p.a} strokeLinecap="round"
-        strokeWidth={p.t === 'hi' ? Math.min(14, 4 + p.w / 3) : 1 + p.w} />
-    </svg>
+    <span className={`dir-part-reader-swatch dir-part-reader-dot${p.t === 'hi' ? ' dir-part-reader-checks' : ''}`} aria-hidden>
+      <svg viewBox="0 0 28 28" width={28} height={28}>
+        <circle cx={14} cy={14} r={14} fill={paintOf(p.t, p.c)} fillOpacity={p.a} />
+        <path d="M6 17 C 10 8, 15 21, 22 11" fill="none" stroke="#ffffff" strokeLinecap="round" strokeWidth={p.t === 'hi' ? Math.min(9, 4 + p.w / 6) : Math.min(6, 1 + p.w)} />
+      </svg>
+    </span>
   );
 }
 const penWords = (p: SavedPen) => `${swatchOf(p.t, p.c).name} ${p.t === 'hi' ? 'highlighter' : 'pen'}, ${p.w} pt, ${Math.round(p.a * 100)}%`;
@@ -417,12 +426,12 @@ const BACK_ZONE = 0.35;
 const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w, patch: w.redo, redo: w.patch } : {
   ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && 'x' in v && v.x === null ? stamp() : null }])),
 }));
-/** The marking tools: its id, its full name (read out, and the tooltip), its icon, and the one word shown under the icon.
+/** The marking tools: its id, its full name (read out, and the tooltip) and its icon.
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
-const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
-  ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type; tap your words to change them', Type, 'Text'],
-  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes, circles, staves and tuplet brackets, in the pen\'s colour', ShapesIcon, 'Shapes'],
-  ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
+const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['erase', 'Eraser', Eraser],
+  ['st', 'Stamps', StampIcon], ['tx', 'Text: tap the page, then type; tap your words to change them', Type],
+  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes, circles, staves and tuplet brackets, in the pen\'s colour', ShapesIcon],
+  ['wo', 'White-out: covers what is printed, under your marks', PaintRoller]];
 /** The shape picked last, kept on this device. */
 const SHAPE_KEY = 'hub.partReader.shape';
 /** Hold still this long at the end of a pen or highlighter line and it straightens (Newzik's rule). Tunable by feel. */
@@ -499,7 +508,7 @@ const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
-export const BARS_IDLE_MS = 3000;
+export const BARS_IDLE_MS = 4000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
@@ -551,6 +560,29 @@ function TuningFork() {
 }
 
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
+/** What a tap that would end a recording says instead (#reader-takes). */
+const STOP_FIRST = 'You are recording. Tap Stop first.';
+/** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
+ *  nothing is drawn again. Hidden, it keeps the last height. */
+const measureFoot = (foot: HTMLDivElement | null) => {
+  if (!foot) return;
+  const ro = new ResizeObserver(() => { if (foot.offsetHeight) foot.parentElement?.style.setProperty('--foot-h', `${foot.offsetHeight}px`); });
+  ro.observe(foot);
+  return () => ro.disconnect();
+};
+/** A note that is cut (the largest text on a small screen) takes the finger, so it scrolls; whole, it lets it through to the page.
+ *  `data-tight`: it leaves less page than the number and the tools need one above the other, so those wait until it is put away. */
+const noteFits = (note: HTMLElement | null) => {
+  if (!note) return;
+  const room = () => note.parentElement?.querySelector<HTMLElement>('.dir-part-reader-room');
+  const ro = new ResizeObserver(() => { note.toggleAttribute('data-more', note.scrollHeight > note.clientHeight + 1); note.toggleAttribute('data-tight', (room()?.offsetHeight ?? 0) < 110); });
+  for (const el of [note, room()]) if (el) ro.observe(el);
+  return () => ro.disconnect();
+};
+/** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
+const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
+/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
+const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -571,7 +603,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign';
+type Sheet = 'title' | 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign';
 /** One choice in a group's panel: an icon and a word or two. What it does is its tooltip (and read out after its name).
  *  A switch that is on is ringed and ticked, never colour alone. */
 function Opt({ Icon, icon, word, tip, on, off, here, onClick }: { Icon?: typeof Pencil; icon?: React.ReactNode; word: string; tip: string; on?: boolean; off?: boolean; here?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
@@ -589,13 +621,15 @@ function Row({ Icon, word, sw, go, tick, open, off, onClick }: { Icon?: typeof P
     <button type="button" className="dir-part-reader-row" role={sw !== undefined ? 'switch' : undefined} aria-checked={sw} aria-expanded={open} aria-pressed={tick}
       disabled={off} onClick={onClick}>
       {Icon ? <Icon size={20} aria-hidden /> : <span className="dir-part-reader-row-pad" aria-hidden />}<span>{word}</span>
-      {sw !== undefined && <span className="dir-part-reader-switch" data-on={sw || undefined} aria-hidden />}
+      {sw !== undefined && <span className="dir-part-reader-switch" data-on={sw || undefined} aria-hidden><i /></span>}
       {go && <ChevronRight size={18} aria-hidden />}
       {open !== undefined && <ChevronDown size={18} aria-hidden data-open={open || undefined} />}
       {tick && <Check size={18} aria-hidden />}
     </button>
   );
 }
+/** What a row of the "…" menu opens in place: it unrolls (readerMotion.css), so its rows are in one box of their own. */
+const Sub = ({ children }: { children: React.ReactNode }) => <div className="dir-part-reader-sub"><div>{children}</div></div>;
 /** Where the marking tools sit (#reader-toolbar): one key on this device, its shape numbered (barKept, markings.ts). */
 const BAR_KEY = 'hub.partReader.bar';
 /** The least room the tools are given: one 44px button and the strip's edges. */
@@ -610,11 +644,13 @@ function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number
   if (!el || !stage || !safe) return null;
   const box = (r: DOMRect): ScreenBox => ({ x: r.left, y: r.top, w: r.width, h: r.height });
   const area = barArea(box(stage.getBoundingClientRect()), box(safe.getBoundingClientRect()));
-  el.style.maxWidth = `${Math.max(area.w, BAR_MIN)}px`;
+  el.style.width = `${Math.max(area.w, BAR_MIN)}px`;
   el.style.maxHeight = `${Math.max(area.h, BAR_MIN)}px`;
   const r = el.getBoundingClientRect();
   return { area, size: { w: r.width, h: r.height } };
 }
+/** The rows of the marking bar that scroll sideways when they hold more than fits (member.css, by the bar's own width). */
+const BAR_ROWS = '.dir-part-reader-nav, .dir-part-reader-strip, .dir-part-reader-pens';
 /** Puts the marking tools at their place, and sets on the kit the room their panels open into (barRoom). Written straight
  *  onto the page. Answers where their top is, and the room. */
 function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number) {
@@ -623,6 +659,8 @@ function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number)
   const p = barAt(at, got.area, got.size), room = barRoom(p.y, got.size, got.area);
   el.style.left = `${p.x}px`;
   el.style.top = `${p.y}px`;
+  // A row that holds more than fits: a finger scrolls it. Else nothing there scrolls, and the browser takes no Pencil's line for a pan.
+  for (const row of el.querySelectorAll(BAR_ROWS)) row.toggleAttribute('data-more', row.scrollWidth > row.clientWidth);
   kit.setAttribute('data-bar-open', room.open);
   for (const k of ['x', 'y', 'w', 'h'] as const) kit.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
   return { home: p.y, ...got };
@@ -636,11 +674,20 @@ const AUTO_FRAME_MS = 100;
 const NO_PIECES: readonly BookPiece[] = [];
 
 /** One piece of a single part's concert program (#reader-setlist): `open` opens its part in this same reader; none (no part
- *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open. */
-export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
+ *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
+ *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
+ *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
+export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
+/** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
+const toSight = (li: HTMLLIElement | null) => {
+  const box = li?.closest<HTMLElement>('.dir-part-reader-sheet'), list = li?.parentElement;
+  if (!li || !box || !list || box.querySelector('[aria-current]') !== li.firstElementChild) return;
+  box.scrollTop = li.offsetTop - box.clientHeight / 2;
+  list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
+};
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -657,6 +704,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   pieces?: readonly BookPiece[];
   /** A single part's concert program, in order (#reader-setlist): the Setlist panel, where a tap opens another piece's part. Never stored. */
   setlist?: readonly SetlistRow[];
+  /** This piece's parts that this person has, the open one marked (#reader-title): the title opens them, above the program. Never stored. */
+  parts?: readonly SetlistRow[];
   /** The page to open on, and a word each time the page shown changes (#reader-resume). */
   startPage?: number;
   onTurned?: (page: number) => void;
@@ -691,6 +740,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
   const [markTip, setMarkTip] = useState(markTipDue);
   /** The player has found the pen (they wrote, or opened the tools) or said Got it: the tip goes, on this device. */
+  /** Got it: the note goes, and the reader takes the keys its button had, or Escape would shut the part. */
+  const gotIt = (put: () => void) => { put(); panel.current?.focus({ preventScroll: true }); };
   const tipDone = () => { if (!markTip) return; setMarkTip(false); try { localStorage.setItem(MARK_TIP_KEY, '1'); } catch { /* private mode: it shows again */ } };
   /** The reader page a pen or finger tried to write on where there is no part (a TACET page): the note shows on that page only. */
   const [tacetTry, setTacetTry] = useState(0);
@@ -709,8 +760,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [styles, setStyles] = useState<Styles>(keptStyles);
   const [eraseMode, setEraseMode] = useState<EraseMode>(() => (keptJson<unknown>(ERASE_KEY, 'whole') === 'part' ? 'part' : 'whole'));
   const [pens, setPens] = useState<SavedPen[]>(keptPens);
-  /** Remove is on: a tap on a saved pen removes it instead of taking it up. */
-  const [removing, setRemoving] = useState(false);
   const [recentColors, setRecentColors] = useState<Color[]>(() => keptJson<unknown[]>(RECENT_COLORS_KEY, []).filter(isColor).slice(0, RECENT_COLORS_MAX));
   const keepPens = (next: SavedPen[]) => { setPens(next); keepJson(PENS_KEY, next); };
   /** One tool's colour, width or opacity changes, and is kept for next time. */
@@ -872,7 +921,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [bmFind, setBmFind] = useState('');
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
@@ -969,16 +1018,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
+  /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
+  const [soundCard, setSoundCard] = useState<SoundCard>('');
+  const [soundsUsed, setSoundsUsed] = useState(false);
+  /** The player is recording now (#reader-takes): nothing opens over its Stop, and no other part opens, which would end it. */
+  const [recording, setRecording] = useState(false);
+  const [soundBar, setSoundBar] = useState<HTMLElement | null>(null);
   /** Erased marks on the page in view (ReaderErased.tsx), listed while that box is open. */
   const [erased, setErased] = useState<ErasedMark[]>([]);
   /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
   const [sync, setSync] = useState<TurnSync>(null);
   const [metroOn, setMetroOn] = useState(false);
-  /** The foot's metronome readout (the kept tempo) and the press the practice chunk is asked to act on. */
+  /** The metronome's readout in the pill (the kept tempo) and the press the practice chunk is asked to act on. */
   const [bpm, setBpm] = useState(() => { try { return clampBpm((JSON.parse(localStorage.getItem('hub.partReader.metro') ?? 'null') as { bpm?: unknown } | null)?.bpm); } catch { return clampBpm(undefined); } });
   const [cue, setCue] = useState<Cue | null>(null);
   // Loaded while reading, so the switch's first press can sound inside the tap (a phone keeps a sound begun later silent).
-  useEffect(() => { void import('./ReaderTools').catch(() => {}); }, []);
+  useEffect(() => { void import('./ReaderTools').catch(() => {}); if (!__ORG_STANDALONE__) void import('./ReaderPiano').catch(() => {}); }, []);
+  /** The piano lies over the page (#reader-piano). Open or shut is all the reader knows of it. */
+  const [piano, setPiano] = useState(false);
   const ask = (c: { what: 'metro'; go: boolean } | { what: 'tone' }) => { setToolsUsed(true); setCue(p => ({ ...c, n: (p?.n ?? 0) + 1 })); };
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
@@ -995,6 +1052,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The Changes button and its list: focus goes into the list when it opens, and back to the button when it shuts. */
   const changesBtn = useRef<HTMLButtonElement>(null);
   const changesBox = useRef<HTMLDivElement>(null);
+  /** The part asked for from the title or the Setlist, while it is fetched. To record, to write, to crop, concert mode or closing calls it off. */
+  const [going, setGoing] = useState<{ id: number; title: string } | null>(null);
+  const trip = useRef(0);
+  const callOff = () => { trip.current++; setGoing(null); };
   /** Said to a screen reader only: a send that went. */
   const [said, setSaid] = useState('');
   /** Each page's trimmed box, found once (null: nothing to trim). */
@@ -1014,7 +1075,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop mode is open (#reader-crop). */
   const [cropping, setCropping] = useState(false);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
-  const [barsOff, setBarsOff] = useState(false);
+  // Undefined until they first come or go: they slide in when they come back, never as the reader opens (readerMotion.css).
+  const [barsOff, setBarsOff] = useState<boolean>();
   /** Whether the page on screen scrolls further up or down: a page arrow is faded only when it has nowhere to go (#reader-arrows). */
   const [edge, setEdge] = useState({ up: false, down: false });
   const edges = () => {
@@ -1148,15 +1210,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The page stays put when the bars come and go (#reader-still; Grant, 2026-12-30: "no hesitation"). Pages are drawn for
   // the whole reader (`drawBox`), which the bars and marking never change, and laid out in the room there is (`roomOf`):
   // a style, never a new drawing.
-  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off, the metronome or tuner open. */
-  const barsStay = draw || concert || !rs.autoHide || (!!toolBox && !barsOff);
+  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off. Never for a card that opens. */
+  const barsStay = draw || concert || !rs.autoHide;
   /** The size pages are drawn for: the reader, or its half beside a score. */
   const drawBox = (): Box => {
     const w = panel.current?.clientWidth ?? 0, h = panel.current?.clientHeight ?? 0;
     return !scorePath || concert ? { w, h } : h >= w ? { w, h: h / 2 } : { w: w / 2, h };
   };
   /** The room the page is laid out in: its area, less what lies over it for good. Bars that come and go lie over the page
-   *  and count for nothing; bars that stay (`barsStay`) and notes do. */
+   *  and count for nothing; bars that stay (`barsStay`) and notes do (the one a take makes lies over the page, in a holder of its own). */
   const roomOf = () => {
     const a = areaRef.current, at = a?.getBoundingClientRect(), free = roomRef.current?.getBoundingClientRect();
     let top = 0, bottom = 0;
@@ -1262,12 +1324,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
     setTarget(t);
   };
+  /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
+   *  pedal, or a touch that began with it up (`offAtLift`), as it lifts. Never a click or any lift: a tap, or two fingers, that ask
+   *  for the next piece say it as the first finger lifts, and the rest of that touch would take it away. */
+  const stopFirstOff = () => setInkNote(n => (n === STOP_FIRST ? '' : n));
+  const offAtLift = useRef(false);
+  const noteLift = () => { if (offAtLift.current) { offAtLift.current = false; stopFirstOff(); } };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     if (!pages) return; // still opening: a pedal now would lose the page it opens on
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
+    stopFirstOff();
     if (to === page) return;
+    setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
     if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
@@ -1284,6 +1354,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     window.clearTimeout(barsTimer.current);
     if (!pages) return;
+    stopFirstOff();
     const a = areaRef.current;
     const whole = !zoomed && !!a && (!scrolls() || a.scrollHeight <= a.clientHeight + 1);
     if (!autoTurn.current) setAuto(false);
@@ -1297,10 +1368,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const step = (by: 1 | -1) => {
     window.clearTimeout(barsTimer.current);
     setAuto(false);
+    stopFirstOff();
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
-    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still).
-    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight) * 0.85));
+    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still). Nor has one
+    // under a recording's timeline, where the foot has grown up over the page (#reader-sound-room).
+    const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
+    const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
+    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) : 0;
+    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.max(40, Math.round(seen * 0.85)));
     else turn(by);
   };
 
@@ -1346,12 +1422,35 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The box shuts and Tools has the focus again (the button that had it has just gone). */
   const closeTool = () => { setToolBox(null); toolsBtn.current?.focus({ preventScroll: true }); };
-  /** The tuner's and metronome's box points down at the button that opened it (readerTools.css, --rd-tool-aim: px from the right edge). */
-  const aimAt = (e: { currentTarget: Element }) => {
+  /** A card points at the button that opened it, in px from the right edge: the tuner's and metronome's box by --rd-tool-aim
+   *  (readerTools.css), a panel by --rd-sheet-aim (member.css). Two, since a box can stay up while a panel opens. */
+  const aims = useRef<Record<string, Element>>({});
+  /** A touch on the score beside the part shut a panel: its click turns nothing. */
+  const paneHushed = useRef(false);
+  const aimAt = (e: { currentTarget: Element }, name: '--rd-tool-aim' | '--rd-sheet-aim' = '--rd-tool-aim') => {
     const r = e.currentTarget.getBoundingClientRect();
-    document.documentElement.style.setProperty('--rd-tool-aim', `${Math.round(window.innerWidth - r.left - r.width / 2)}px`);
+    aims.current[name] = e.currentTarget;
+    document.documentElement.style.setProperty(name, `${Math.round(window.innerWidth - r.left - r.width / 2)}px`);
+    // A panel under the top bar is no taller than the room below the bar, which is two rows on a phone.
+    const head = e.currentTarget.closest('header');
+    if (head) document.documentElement.style.setProperty('--rd-sheet-top', `${Math.round(head.getBoundingClientRect().bottom)}px`);
   };
-  const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
+  // The device turned, or the window changed: the bar is laid out anew, some of it a render later, so it is measured after that.
+  const aimAgain = useEffectEvent(() => { for (const [name, el] of Object.entries(aims.current)) if (el.getBoundingClientRect().width) aimAt({ currentTarget: el }, name as '--rd-tool-aim'); });
+  useEffect(() => {
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => aimAgain())));
+    if (panel.current) ro.observe(panel.current);
+    return () => ro.disconnect();
+  }, [panel]);
+  // Turned while the bars were away: the button had no place to measure until now.
+  useEffect(() => { if (!barsOff) aimAgain(); }, [barsOff]);
+  const openSounds = (c: SoundCard) => {
+    if (c && recording) { openTool('takes'); return; }
+    if (c) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); }
+    setSoundsUsed(true);
+    setSoundCard(c);
+  };
+  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. */
@@ -1740,6 +1839,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (draw) letSettle(); else tipDone();
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
+    // The bars that say it to the eye change; this says it to VoiceOver.
+    setSaid(draw ? 'Done marking.' : 'Marking.');
     setDraw(!draw);
     setTool(wrote.current);
     setHeld(null);
@@ -1747,6 +1848,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Marking: no page turns by itself under the pen, and no box over the page.
     setAuto(false);
     setToolBox(null);
+    setSoundCard('');
     setSheet(null);
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
@@ -1764,6 +1866,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The practice tools go whole: no click, no microphone and no turn of its own on stage.
     // Leading or following turns goes on (that is when a desk needs it), with nothing of it on screen.
     setToolBox(null);
+    setSoundCard('');
+    setPiano(false);
     setToolsUsed(!!sync);
     setMetroOn(false);
     setAuto(false);
@@ -3124,30 +3228,54 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const piecesOn = pieces.length > 1;
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
+  // Only as one of them begins: a pedal that ends finger drawing and goes to the next piece does both in one press.
+  const busy = [recording, draw, concert, cropping, toolBox === 'takes'].map(Number).join('');
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if ([...busy].some((b, i) => b > wasBusy.current[i])) callOff();
+    wasBusy.current = busy;
+  }, [busy]);
+  useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
+  const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
+    if (recording) { setInkNote(STOP_FIRST); return; }
+    // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
+    if (going?.title === s.title) return;
+    const id = ++trip.current;
+    setInkNote('');
+    setGoing({ id, title: s.title });
+    setSaid(`Opening ${s.title}`);
+    void Promise.resolve(s.open?.(() => trip.current === id && gesture.current?.kind !== 'ink')).catch(() => 'That part did not open. Try again.').then(bad => {
+      setGoing(g => (g?.id === id ? null : g));
+      if (bad && trip.current === id) setInkNote(bad);
+    });
+  });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
-  const setRows: { title: string; by?: string; mark?: string; page?: number; here: boolean; go?: () => void }[] = piecesOn
-    ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, page: p.at, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: s.open })) : [];
+  const setRows: { title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
+  const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
+  /** The title is a button (#reader-title) once there is another part or piece to go to. */
+  const titled = setlistOn || partRows.length > 0;
   const hereRow = setRows.findIndex(r => r.here);
   /** The piece before or after the one on the page that has something to open. */
   const stepRow = (by: -1 | 1) => { for (let i = hereRow + by; i >= 0 && i < setRows.length; i += by) if (setRows[i].go) return setRows[i]; return undefined; };
   const prevRow = stepRow(-1), nextRow = stepRow(1);
   useEffect(() => { nextGo.current = nextRow?.go; });
+  // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
+  const pc = piecesOn ? fromPiece : -1;
+  const pFirst = pc >= 0 ? pieces[pc].at : 1;
+  const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const bookmarkHere = () => {
     if (!here) return;
-    const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page}`) ?? '';
+    const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page - pFirst + 1}`) ?? '';
     if (name !== undefined && !name.trim()) return;
     const had = prefs.get(here.path)?.bm ?? [];
     // Full: said, not dropped. (withBookmark keeps the first MAX_BOOKMARKS by page, which would lose one without a word.)
     if (name !== undefined && had.length >= MAX_BOOKMARKS) { setInkNote(`This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`); return; }
     savePrefs(here.path, { bm: withBookmark(had, here.page, name) });
   };
-  // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
-  const pc = piecesOn ? fromPiece : -1;
-  const pFirst = pc >= 0 ? pieces[pc].at : 1;
-  const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
     if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
@@ -3155,19 +3283,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
   const flipBars = () => {
     setBarsOff(off => !off);
-    setSheet(null); setChanges(null);
+    setHint(false);
+    setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
   };
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !tray && !unlocking && pages > 0;
+  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
+  // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
+  // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
+  // Nor while a finger is on the page strip, whatever else lifts.
   // Never under a hand: a palm that lifts leaves the pen writing (`gesture`), and the last lift starts the wait again.
-  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (quiet) setBarsOff(true); else stopDraw(); });
+  const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest('.dir-part-reader-foot-sound') || panel.current?.querySelector('.dir-part-reader-scrub-peek')) return; setBarsOff(true); if (at?.closest('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip')) panel.current?.focus({ preventScroll: true }); } });
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
@@ -3190,10 +3322,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
   const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' || tool === 'snip' ? 'pen' : tool;
   const styled = pen === 'mine' && inHand !== 'wo';
-  /** The pen or highlighter in hand, whose saved pens the Color panel offers. */
-  const penIn = inHand === 'pen' || inHand === 'hi' ? inHand : null;
-  /** The saved pens offered, with their place in the list: with Shapes in hand, pens only (a shape is drawn with the pen). */
-  const shownPens = pens.map((p, i) => [p, i] as const).filter(([p]) => tool !== 'sh' || p.t === 'pen');
+  /** The pens on the bar (#reader-pens): the saved ones, then the pen and the highlighter as they are now where no saved one
+   *  is like them, so both are always one tap away. None on a shared layer, which draws in its own colour. */
+  const penRow = pen === 'mine' ? [...pens, ...(['pen', 'hi'] as const).map(t => ({ t, ...styles[t] })).filter(p => !pens.some(q => samePen(p, q)))] : [];
+  /** The pen or highlighter in hand, and its place among the saved ones (-1: not saved). */
+  const penNow: SavedPen = { t: tool === 'hi' ? 'hi' : 'pen', ...styles[tool === 'hi' ? 'hi' : 'pen'] };
+  const penAt = pens.findIndex(p => samePen(p, penNow));
   /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
   /** When the last custom colour was kept: Safari fires the picker's change on every colour chosen, so notes this close
    *  together are one choice, and the newest replaces the one before. */
@@ -3264,7 +3398,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const style = styles[inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
+  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn) && (picked !== 'title' || titled)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put at their place when it changes, and again whenever the
@@ -3272,7 +3406,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // comes back on screen. A slide under way is ended, and they are already home; a pointer moving them keeps them, in the
   // room there is now.
   const barOn = draw && !concert && pages > 0;
-  useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, kitRef.current, barNow.current); }, [barOn, bar]);
+  useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, kitRef.current, barNow.current); }, [barOn, bar, penRow.length]);
+  // The button the focus was on can go with a choice (a pen not kept, once it is one of the kept): the reader takes the focus,
+  // or the next Escape would reach the page behind and close the part.
+  useLayoutEffect(() => { if (barOn && document.activeElement === document.body) panel.current?.focus({ preventScroll: true }); }, [barOn, penRow.length, panel]);
   useEffect(() => {
     const el = barRef.current;
     if (!barOn || !el) return;
@@ -3283,6 +3420,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
+    // Send coming or going leaves the page arrows' row more or less room.
+    for (const row of el.querySelectorAll(BAR_ROWS)) sizes.observe(row);
     // Both: a score put beside the part or taken away changes which of them is the tools' room (`freeRoom`).
     for (const r of [roomRef.current, areaRef.current]) if (r) sizes.observe(r);
     window.addEventListener('resize', again);
@@ -3312,27 +3451,39 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {pageSaid}<span className="dir-part-reader-of"> / {pCount}</span>
     </button>
   );
+  /** Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
+   *  with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */
+  const tools = (
+    <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
+      <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
+      <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
+      <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
+    </span>
+  );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
   const nowLine = onPart ? partName || 'This part' : 'Tacet: nothing to play here';
   /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
   const go = (row?: { go?: () => void }) => { closeSheet(); row?.go?.(); };
+  const rowList = (rows: typeof setRows, count = true) => (
+      <ol className="dir-part-reader-list dir-part-reader-setlist">
+        {rows.map((r, i) => (
+          <li key={i} ref={r.here ? toSight : undefined}>
+            <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
+              <b className="dir-part-reader-setno" aria-hidden>{count && i + 1}</b>
+              <span>{r.title}{r.by && <small>{r.by}</small>}</span>
+              <small>{r.mark}</small>
+            </button>
+          </li>
+        ))}
+      </ol>
+  );
   const setlistPanel = (
     <>
       {(prevRow || nextRow) && <div className="dir-part-reader-opts">
         <Opt Icon={ChevronLeft} word="Previous" tip={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} off={!prevRow} onClick={() => go(prevRow)} />
         <Opt Icon={ChevronRight} word="Next" tip={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} off={!nextRow} onClick={() => go(nextRow)} />
       </div>}
-      <ol className="dir-part-reader-list dir-part-reader-setlist">
-        {setRows.map((r, i) => (
-          <li key={i}>
-            <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
-              <b className="dir-part-reader-setno" aria-hidden>{i + 1}</b>
-              <span>{r.title}{r.by && <small>{r.by}</small>}</span>
-              <small>{r.mark ?? (r.page ? `p. ${r.page}` : '')}</small>
-            </button>
-          </li>
-        ))}
-      </ol>
+      {rowList(setRows)}
     </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */
@@ -3348,15 +3499,33 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     {marks?.ownerId.startsWith('staff:') && <Opt Icon={Gauge} word="Pen test" on={penTest} tip="Pen test: after each line you draw, say how many pen points a second this device sent" onClick={() => { closeSheet(); setPenStat(null); setPenTest(!penTest); }} />}
   </>;
 
+  /** Send, on the top bar while reading and on the marking bar while marking. A writer's draft of the part on the page differs
+   *  from what they sent: it publishes that part's and no other's (in a book it says "Send this part"). Nobody else sees a
+   *  draft. In a book with nothing to send on this part but drafts on others, it goes to the next of them: never sent from here. */
+  const sendDoor = seat && unsent > 0 ? (
+    <button className="dir-tool-btn dir-part-reader-send" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
+      aria-label={`${sendWord}${book ? ` to ${SENT_TO[seat.kind]}` : ''}: ${book && partName ? `${partName}, ` : ''}${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`}
+      title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with ${book && partName ? partName : 'this part'}`}>
+      <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{sendWord}</span>
+    </button>
+  ) : waiting.length > 0 ? (
+    <button className="dir-tool-btn" style={action} onClick={goWaiting}
+      aria-label={`${waiting.length === 1 ? 'One part of this book has' : `${waiting.length} parts of this book have`} marks you have not sent. Go to ${waiting.length === 1 ? 'it' : 'the next one'}.`}
+      title="Marks you wrote for everyone on other parts of this book, not sent yet. Tap to go to the next one, then send it there.">
+      <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{waiting.length} not sent</span>
+    </button>
+  ) : null;
+
   return (
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-stay={!rs.autoHide || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
         if (e.isPrimary) hushed.current = false;
+        if (e.isPrimary) offAtLift.current = inkNote === STOP_FIRST;
         pressing.current = true; // here too: a touch that shuts a panel goes no further than the stage
         // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
         // other, and would keep a dot for it.
@@ -3365,19 +3534,26 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.pointerType === 'touch') { if (e.isPrimary) { touches.current.clear(); palms.current.clear(); } touches.current.add(e.pointerId); }
         if (onBar(e)) e.stopPropagation();
       }}
-      onPointerUpCapture={e => { touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
-      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } }}
+      onPointerCancelCapture={noteLift}
+      onPointerUpCapture={e => { noteLift(); touches.current.delete(e.pointerId); swallow.current = palms.current.delete(e.pointerId); }}
+      onClickCapture={e => { if (swallow.current && e.detail && e.nativeEvent.isTrusted) { swallow.current = false; e.stopPropagation(); e.preventDefault(); } if (!e.detail) stopFirstOff(); /* a key's press has no lift */ }}
       onKeyDownCapture={() => window.clearTimeout(tapTimer.current)}
       onKeyDown={e => {
         // Crop is over the page, and Escape leaves it before anything under it.
         if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
-        // While marking, with nothing open over the page, Escape ends marking (the way out Close does not give while the writing bar is up).
+        // The piano lies over the page: Escape shuts it before it shuts the part. Marking, it is away (its keys would lie over the tools).
+        if (e.key === 'Escape' && piano && !draw && !concert && !(changes || toolBox || sheet || tray || selNow || soundCard)) { e.stopPropagation(); setPiano(false); return; }
+        if (e.key === 'Escape' && hint && !draw && !concert && !(changes || toolBox || sheet || tray || selNow || soundCard)) { e.stopPropagation(); gotIt(() => setHint(false)); return; }
+        // While marking, with nothing open over the page, Escape ends marking (there is no Close while the marking bar is up).
         if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
+        // Never the part while it records: only Stop and Close end a recording.
+        if (e.key === 'Escape' && recording && !concert && !(changes || sheet || tray || selNow || (toolBox && toolBox !== 'takes'))) { e.stopPropagation(); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
-        if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
+        if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow || soundCard)) return;
         e.stopPropagation();
+        if (soundCard) { setSoundCard(''); return; }
         const opener = e.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]');
         if (!(changes || toolBox || sheet || tray)) { if (selNow && selPanel) setSelPanel(null); else setHeld(null); opener?.focus({ preventScroll: true }); return; }
         setSheet(null); setTray(false);
@@ -3385,27 +3561,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (changes) closeChanges(); else if (toolBox) closeTool(); else ((sheet && toolsBtn.current) || opener)?.focus({ preventScroll: true });
       }}>
       {marks && <canvas ref={loupeRef} className="dir-part-reader-loupe" width={0} height={0} hidden aria-hidden />}
-      <header className="dir-part-reader-head" data-concert={concert || undefined} data-writing={(draw && !concert) || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
+      {/* The top bar, while reading and in concert mode. Marking, there is none: all it held then is on the marking bar (#reader-two-rows). */}
+      {!barOn && <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* The way out, always the top left (Newzik's): Close; in a book or a setlist its name, with a back arrow, so the player
-            sees which book they are in. While marking the bar is the writing bar (below), which has no way out but Done (or Escape, which ends marking first).
+            sees which book they are in.
             data-autofocus: the reader opens hidden under its melt, where the focus below cannot land; the dissolve focuses
             this once it shows. */}
         {!concert && !draw && <button ref={closeRef} data-autofocus onClick={onClose} aria-label={book ? `${title}: close the part` : 'Close the part'} title="Close" className="dir-part-reader-close" data-book={book || undefined}>
           {book ? <ChevronLeft size={22} aria-hidden /> : <X size={22} aria-hidden />}<span>{book ? title : 'Close'}</span>
         </button>}
-        {/* The middle, Newzik's: the piece and part on the page, a tap on it lists the book's pieces to jump to. While marking,
-            "Marking" over the layer the pen is on; a tap on that lists the layers. */}
+        {/* The middle, Newzik's (#reader-title): the piece and part on the page, in a grey field. A tap lists this person's other
+            parts of the piece, then the program. With nothing else to go to it is plain words. */}
         <div className="dir-part-reader-title">
-          {draw && !concert ? <>
-            <span className="dir-part-reader-mode">Marking</span>
-            {pages > 0 && <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>}
-            <button type="button" className="dir-part-reader-now dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
-              aria-label={`${pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}: writing here. Layers`} title="Layers: what the pen writes on, and which shared layers show">
-              <b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={16} aria-hidden />
+          {titled && !concert ? (
+            <button type="button" className="dir-part-reader-now" aria-expanded={sheet === 'title'} onClick={e => openSheet('title', e.currentTarget)} title={partRows.length ? 'Your parts of this piece, and the program' : 'The program: go to another piece'}>
+              <span><b>{going ? `Opening ${going.title}…` : book ? nowLine : title}</b>{piecesOn && <small>Piece {fromPiece + 1} of {pieces.length}</small>}</span><ChevronDown size={18} aria-hidden />
             </button>
-          </> : book && !concert ? (piecesOn ? (
-            <div className="dir-part-reader-now"><b>{nowLine}</b><small>Piece {fromPiece + 1} of {pieces.length}</small></div>
-          ) : <b>{nowLine}</b>) : <>
+          ) : book && !concert ? <b>{nowLine}</b> : <>
             <b>{title}</b>
             {book && <small>{onPart ? partName || 'This part' : 'Tacet: nothing to play here'}</small>}
           </>}
@@ -3419,71 +3591,38 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {concert && <button className="dir-tool-btn" style={action} onClick={askUnlock} aria-label="Concert mode is on. Tap, then Unlock, to leave it." title="Locked">
           <Lock size={18} aria-hidden /> <span>Concert mode</span>
         </button>}
-        {/* The writing bar (#reader-writing-bar), while marking: the page arrows (a finger that writes cannot tap the sides, and
-            a finger tap straight after the Pencil can be lost: these turn, and the Pencil can tap them), Undo and Redo, Send,
-            and the large Done, the way out of marking. */}
-        {!concert && draw && <>
-          <button type="button" className="dir-tool-btn" style={action} onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Back, previous page" title="Previous page">
-            <ChevronLeft size={18} aria-hidden /> <span className="dir-part-reader-word">Back</span>
-          </button>
-          <button type="button" className="dir-tool-btn" style={action} onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page">
-            <ChevronRight size={18} aria-hidden /> <span className="dir-part-reader-word">Next</span>
-          </button>
-          <button className="dir-tool-btn" style={action} onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>
-          <button className="dir-tool-btn" style={action} onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Redo</span></button>
-        </>}
         {/* Reading: Mark, the one filled button (the way to write is plain), and Undo once there is something to undo (a Pencil
-            writes without Mark). While marking it is Done, large while a finger draws. */}
+            writes without Mark). */}
         {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { const last = undo.current.length <= 1; undoLast(); if (last) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
-        {/* A writer's draft of the part on the page differs from what they sent: Send publishes it, that part's and no other's
-            (in a book it says "Send this part"). Nobody else sees a draft. */}
-        {!concert && seat && unsent > 0 && <button className="dir-tool-btn dir-part-reader-send" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
-          aria-label={`${sendWord}${book ? ` to ${SENT_TO[seat.kind]}` : ''}: ${book && partName ? `${partName}, ` : ''}${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`}
-          title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with ${book && partName ? partName : 'this part'}`}>
-          <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{sendWord}</span>
-        </button>}
-        {/* A book: nothing to send on this part, but drafts wait on others. Never sent from here: this goes to the next of them. */}
-        {!concert && !(seat && unsent > 0) && waiting.length > 0 && <button className="dir-tool-btn" style={action} onClick={goWaiting}
-          aria-label={`${waiting.length === 1 ? 'One part of this book has' : `${waiting.length} parts of this book have`} marks you have not sent. Go to ${waiting.length === 1 ? 'it' : 'the next one'}.`}
-          title="Marks you wrote for everyone on other parts of this book, not sent yet. Tap to go to the next one, then send it there.">
-          <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{waiting.length} not sent</span>
-        </button>}
-        {!concert && WRITES && marks && ready && <button className={`dir-tool-btn dir-part-reader-markbtn${draw ? '' : ' dir-part-reader-icon'}`} style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)' } : action}
-          onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
-          <ToolIcon size={18} aria-hidden />{draw && <> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>Done</span></>}
-        </button>}
-        {/* An open score can be put away while marking (#one-destination); reading, Score is in the "…" menu. */}
-        {!concert && draw && scoreOn && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn" style={action} aria-pressed onClick={() => { setScoreOn(false); setScore(sc => (sc?.failed ? null : sc)); }}
-          aria-label="Hide the score" title="Hide the score">
-          <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
-        </button>}
+        {!concert && sendDoor}
+        {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={toggleMark} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>{draw ? <span>Done</span> : <ToolIcon size={18} aria-hidden />}</button>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
             top"): icons only, pencil, bookmark, Save, Print, then "…". Each says its name in its label and tooltip. */}
-        {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-tool-btn dir-part-reader-icon" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
+        {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-part-reader-icon" aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
           aria-label={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} title={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`}>
-          <Bookmark size={18} aria-hidden />
+          <Bookmark size={22} aria-hidden />
         </button>}
         {/* Save and Print (or Share) stay on the top bar (#reader-file-top). Never for a view-only score, never in concert mode;
             Save only where Save can work (on a touch screen, the share sheet). */}
-        {!concert && !draw && saves && <button type="button" className="dir-tool-btn dir-part-reader-icon" style={action} onClick={() => { void hand(savePart); }}
+        {!concert && !draw && saves && <button type="button" className="dir-part-reader-icon" onClick={() => { void hand(savePart); }}
           aria-label="Save this part" title="Save to this device, Files or forScore">
-          <Download size={18} aria-hidden />
+          <Download size={22} aria-hidden />
         </button>}
-        {!concert && !draw && !viewOnly && <button type="button" className="dir-tool-btn dir-part-reader-icon" style={action} onClick={() => { void hand(printOrShare); }}
+        {!concert && !draw && !viewOnly && <button type="button" className="dir-part-reader-icon" onClick={() => { void hand(printOrShare); }}
           aria-label={printWord === 'Share' ? 'Share this part' : 'Print this part'} title={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'}>
-          {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />}
+          {printWord === 'Share' ? <Share size={22} aria-hidden /> : <Printer size={22} aria-hidden />}
         </button>}
         {/* "…" (#reader-newzik): Newzik's menu, in its order. */}
-        {!concert && !draw && <button className="dir-tool-btn dir-part-reader-icon" style={action} ref={changesBtn} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
+        {!concert && !draw && <button className="dir-part-reader-icon" ref={changesBtn} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
           aria-label={`More${news ? `: ${news} new changes` : ''}`} title="More">
-          <Ellipsis size={18} aria-hidden />{news > 0 && <b className="dir-part-reader-count">{news}</b>}
+          <Ellipsis size={22} aria-hidden />{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
         </div>
-      </header>
+      </header>}
       {/* The "…" menu (#reader-newzik; Grant, 2026-12-20), Newzik's order: Performance mode, Edition, Interactivity, Piece
           details, Share and export, Settings. An arrow opens a group in place; Settings' pages and Piece details have a back
           arrow and a title. Not here, as in Newzik's menu as Grant took it: Extract pages, MIDI, Share by link, MusicXML,
-          Note Identifier, Smart Annotations, Piano. The Hub's own Score, Principal, Assign and marks rows follow Settings. */}
+          Note Identifier, Smart Annotations. The Hub's own Score, Principal, Assign and marks rows follow Settings. */}
       {!concert && sheet === 'file' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu" role="group" aria-label="More">
@@ -3491,29 +3630,31 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {doc && <Row Icon={Lock} word="Performance mode" onClick={enterConcert} />}
               {onPart && <>
                 <Row Icon={Crop} word="Edition" open={menuOpen === 'edition'} onClick={() => setMenuOpen(menuOpen === 'edition' ? null : 'edition')} />
-                {menuOpen === 'edition' && <div className="dir-part-reader-sub">
+                {menuOpen === 'edition' && <Sub>
                   <Row word="Crop" onClick={() => { closeSheet(); setCropping(true); }} />
                   <Row word="Trim margins" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
-                </div>}
+                </Sub>}
               </>}
               <Row Icon={ChevronsRight} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
-              {menuOpen === 'interactivity' && <div className="dir-part-reader-sub">
+              {menuOpen === 'interactivity' && <Sub>
                 <Row word="Jump" go onClick={() => { closeSheet(); goTo(); }} />
-              </div>}
+              </Sub>}
+              {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); panel.current?.focus({ preventScroll: true }); }} />}
               <Row Icon={Info} word="Piece details" go onClick={() => setMenuAt('details')} />
               {!viewOnly && onPart && <>
                 <Row Icon={Share} word="Share and export" open={menuOpen === 'share'} onClick={() => setMenuOpen(menuOpen === 'share' ? null : 'share')} />
-                {menuOpen === 'share' && <div className="dir-part-reader-sub">
+                {menuOpen === 'share' && <Sub>
                   <Row word="Export to PDF" go onClick={() => { closeSheet(); if (view.bare) savePrefs(onPart, { bare: false }); void hand(savePart); }} />
-                </div>}
+                </Sub>}
               </>}
               <Row Icon={SettingsIcon} word="Settings" open={menuOpen === 'settings'} onClick={() => setMenuOpen(menuOpen === 'settings' ? null : 'settings')} />
-              {menuOpen === 'settings' && <div className="dir-part-reader-sub">
+              {menuOpen === 'settings' && <Sub>
                 <Row word="Display" go onClick={() => setMenuAt('display')} />
                 {WRITES && marks && <Row word="Annotations" go onClick={() => setMenuAt('annotations')} />}
                 <Row word="Page turn" go onClick={() => setMenuAt('turn')} />
                 <Row word="Bluetooth pedal" go onClick={() => setMenuAt('pedal')} />
-              </div>}
+              </Sub>}
+              <Row Icon={CircleHelp} word="Help" onClick={() => { closeSheet(); setHint(true); }} />
               {(scoreDoor || (!viewOnly && (principal || assign)) || (WRITES && onPart) || anySends || shownLayers.length > 0) && <hr />}
               {scoreDoor && <Row Icon={BookOpen} word="Score beside the part" sw={scoreOn} onClick={() => { closeSheet(); setScoreOn(on => !on); setScore(sc => (sc?.failed ? null : sc)); }} />}
               {!viewOnly && principal && <Row Icon={Users} word="Principal" go onClick={() => setSheet('principal')} />}
@@ -3567,6 +3708,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
+      {/* What the title opens (#reader-title): the parts of this piece, then the program, as the Setlist lists it. */}
+      {!concert && sheet === 'title' && (
+        <div className="dir-part-reader-changes-at">
+          <div className="dir-part-reader-sheet" data-at="title" role="group" aria-label="Parts and pieces">
+            {partRows.length > 0 && <><h3>Parts of this piece</h3>{rowList(partRows, false)}</>}
+            {setlistOn && <><h3>Program</h3>{rowList(setRows)}</>}
+          </div>
+        </div>
+      )}
       {/* Bookmarks, Newzik's panel: its title, a + at the left, a search box, and when there are none one Add a bookmark. */}
       {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
         <div className="dir-part-reader-changes-at">
@@ -3579,11 +3729,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search bookmarks" value={bmFind} onChange={e => setBmFind(e.target.value)} /></label>
             {bookmarks.length > 0 ? <>
               <div className="dir-part-reader-list">
-                {bookmarks.filter(b => b.n.toLowerCase().includes(bmFind.trim().toLowerCase())).map(b => (
-                  <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
-                    <Bookmark size={18} aria-hidden /><span>{b.n}</span><small>p. {b.at}</small>
-                  </button>
-                ))}
+                {bookmarks.filter(b => b.n.toLowerCase().includes(bmFind.trim().toLowerCase())).map(b => {
+                  const at = piecesOn ? pieces[pieceAt(pieces, b.at)] : undefined;
+                  return <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
+                    <Bookmark size={18} aria-hidden /><span>{b.n}{at && <small>{at.title}</small>}</span><small>p. {b.at - (at?.at ?? 1) + 1}</small>
+                  </button>;
+                })}
               </div>
             </> : WRITES && onPart && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={bookmarkHere}>Add a bookmark</button>}
           </div>
@@ -3603,31 +3754,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {/* The layers, from the writing bar (#reader-writing-bar): what the pen writes on, which shared layers show, and what to
-          do with this page's marks, all without leaving the page. */}
-      {!concert && draw && sheet === 'layers' && (
-        <div className="dir-part-reader-changes-at">
-          <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Layers">
-            <h3>Write on</h3>
-            <div className="dir-part-reader-opts">
-              <Opt Icon={PenLine} word="Your copy" on={pen === 'mine'} tip="Your copy: only you see these marks" onClick={() => { writeOn('mine'); closeSheet(); }} />
-              {seat && <Opt icon={<LayerShape kind={seat.kind} />} word={`${LAYER_NAME[seat.kind]} layer`} on={pen === seat.kind}
-                tip={`${LAYER_NAME[seat.kind]} layer: everyone with this part sees these marks once you send them`} onClick={() => { writeOn(seat.kind); closeSheet(); }} />}
-            </div>
-            {onPart && shownLayers.length > 0 && <>
-              <h3>Showing</h3>
-              <div className="dir-part-reader-opts">{layerSwitches}</div>
-            </>}
-            {WRITES && onPart && <>
-              <h3>This page</h3>
-              <div className="dir-part-reader-opts">{marksOpts}</div>
-            </>}
-          </div>
-        </div>
-      )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {!concert && inkNote && inkNote !== STOP_FIRST && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {/* A take makes this one, and a take never moves the page: it lies over it, from a holder with no height. */}
+      {!concert && inkNote === STOP_FIRST && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{inkNote}</p></div>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} points.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
@@ -3686,27 +3817,46 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
+            takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && !draw && hint && <p className="dir-part-reader-hint">Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</p>}
-      {/* The pen, said until it has been found (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
+      {piano && !concert && !draw && (
+        <Suspense fallback={null}><ReaderPiano onClose={() => { setPiano(false); panel.current?.focus({ preventScroll: true }); }} /></Suspense>
+      )}
+      {/* Recordings: beside the page, and still there with its card shut or while marking, so the sound goes on. In concert mode
+          nothing of it shows or sounds, but a file being added goes on, and is told of afterwards. */}
+      {soundsUsed && marks && (
+        <Suspense fallback={null}>
+          <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={marks.ownerId}
+            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES}
+            onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
+        </Suspense>
+      )}
+      {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
+        <button type="button" onClick={() => gotIt(() => setHint(false))}>Got it</button></p>}
+      {/* The pen, said until it has been found, once the first-time note is put away (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
           here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
-      {!concert && !draw && WRITES && marks && ready && markTip && (
-        <p className="dir-part-reader-tip" role="note">
+      {!concert && !draw && !hint && WRITES && marks && ready && markTip && (
+        <p ref={noteFits} className="dir-part-reader-tip" role="note">
           <PenLine size={16} aria-hidden />
           <span>{book
             ? `You can write on any part here: tap Mark${rs.direct ? ', or use an Apple Pencil' : ''}. A mark stays on its part wherever you open it.`
             : `You can write on this part: tap Mark${rs.direct ? ', or use an Apple Pencil' : ''}.`}</span>
-          <button type="button" onClick={tipDone}>Got it</button>
+          <button type="button" onClick={() => gotIt(tipDone)}>Got it</button>
         </p>
       )}
       {!concert && !draw && rs.nextTitle && pages > 0 && lastOn >= pages && nextRow && <p className="dir-part-reader-hint" role="status">Next: {nextRow.title}</p>}
       {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{TACET_NOTE}</p>}
+      {/* The page number and the tools float over the page, as Newzik's (#reader-pills): each from a holder with no height of its
+          own, one under the top bar and one over the strip, so they take no room from the page and nothing is measured. */}
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}</div>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
-      <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}>
+      <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}
+        onPointerDownCapture={e => { paneHushed.current = !!sheet && !(e.target as Element).closest('.dir-part-reader-stage'); if (paneHushed.current) { setSheet(null); e.stopPropagation(); } }}
+        onClickCapture={e => { if (paneHushed.current && e.detail) e.stopPropagation(); paneHushed.current = false; }}>
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
@@ -3728,7 +3878,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
               <div className="dir-part-reader-page" data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
-                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page} and ${lastOn}` : `page ${page}`} of ${pages}`} />
+                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `page ${page - pFirst + 1}`} of ${pCount}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
                   <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
@@ -3782,21 +3932,25 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>
       {/* The gap between the bars: the page lies under them, across the whole reader, and this says what they leave of it (#reader-still). */}
       <div ref={roomRef} className="dir-part-reader-room" aria-hidden />
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}
+      {/* The bars away, a turn shows its number for a moment (readerMotion.css): a new one each turn, seen only then. */}
+      <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
-      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {cropping && doc && onPart && (
         <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
           onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
       )}
-      {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
+      {rs.minis && doc && pages > 1 && !concert && !draw && (
+        <PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
       )}
       {/* Marking, there is no foot (#reader-toolbar): the tools and their panels are the kit, a holder with no box of its own,
-          and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along. */}
+          and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along.
+          Each has its key: one box made into the other would have its `display` changed half way through a slide. */}
       {draw && !concert ? (
-        <div ref={kitRef} className="dir-part-reader-kit">{pages > 0 && (<>
+        <div key="kit" ref={kitRef} className="dir-part-reader-kit">{pages > 0 && (<>
           {/* The stamps (#reader-stamp-tray): a page each for the musician's groups, the last used and the starred, floating over
               the foot of the page so opening it moves nothing. Tap one (a pick shuts the tray, so the next touch puts it down) or
               drag it on. Its foot sizes the stamp in hand (each keeps its own size), or the stamp chosen on the page. */}
@@ -3930,25 +4084,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <Opt Icon={Scissors} word="Part of a line" on={eraseMode === 'part'} tip="Part of a line: the eraser rubs out only what it passes over, as on paper" onClick={() => { setEraseMode('part'); keepJson(ERASE_KEY, 'part'); }} />
                 </div>
               </>}
-              {/* Saved pens (#reader-pens): each a colour, thickness and opacity to take up again in one tap. */}
-              {styled && penIn && <>
-                <h3>Saved pens</h3>
-                <div className="dir-part-reader-opts dir-part-reader-pens">
-                  {/* With Shapes in hand a saved pen styles the shapes' pen and Shapes stays in hand; a highlighter is not offered. */}
-                  {shownPens.map(([p, i]) => (
-                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : tool !== 'erase' && p.t === inHand && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
-                      tip={removing ? `Remove ${penWords(p)}: take it off this device` : `${penWords(p)}: write with it`}
-                      onClick={() => {
-                        if (removing) { keepPens(pens.filter((_, j) => j !== i)); if (shownPens.length === 1) setRemoving(false); return; }
-                        restyle(p.t, { c: p.c, w: p.w, a: p.a }); if (tool !== 'sh') pick(p.t); closeSheet();
-                      }} />
-                  ))}
-                  <Opt Icon={Plus} word="Save pen" off={pens.length >= PENS_MAX}
-                    tip={`Save pen: keep this ${penIn === 'hi' ? 'highlighter' : 'pen'}, its colour, thickness and opacity, to take up again`}
-                    onClick={() => { const p: SavedPen = { t: penIn, ...styles[penIn] }; keepPens([...pens.filter(q => q.t !== p.t || q.c !== p.c || q.w !== p.w || q.a !== p.a), p]); setRemoving(false); }} />
-                  {shownPens.length > 0 && <Opt Icon={Trash2} word="Remove" on={removing} tip="Remove: then tap a saved pen to take it off this device" onClick={() => setRemoving(!removing)} />}
-                </div>
-              </>}
               {styled && <>
                 <h3>Color</h3>
                 <div className="dir-part-reader-opts dir-part-reader-colors">
@@ -3991,6 +4126,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <output>{Math.round(style.a * 100)} %</output>
                 </label>
               </>}
+              {/* The saved pen in hand (#reader-pens) is taken off the bar here; its marks stay. */}
+              {styled && (tool === 'pen' || tool === 'hi') && penAt >= 0 && <div className="dir-part-reader-opts">
+                <Opt Icon={Trash2} word="Remove pen" tip={`Remove pen: take the ${penWords(penNow)}, off the bar`} onClick={() => { keepPens(pens.filter((_, i) => i !== penAt)); closeSheet(); }} />
+              </div>}
+            </div>
+          )}
+          {/* The layers, from the bar (#reader-writing-bar): what the pen writes on, which shared layers show, and what to
+            do with this page's marks, all without leaving the page. */}
+          {sheet === 'layers' && (
+            <div className="dir-part-reader-sheet" role="group" aria-label="Layers">
+              <h3>Write on</h3>
+              <div className="dir-part-reader-opts">
+                <Opt Icon={PenLine} word="Your copy" on={pen === 'mine'} tip="Your copy: only you see these marks" onClick={() => { writeOn('mine'); closeSheet(); }} />
+                {seat && <Opt icon={<LayerShape kind={seat.kind} />} word={`${LAYER_NAME[seat.kind]} layer`} on={pen === seat.kind}
+                  tip={`${LAYER_NAME[seat.kind]} layer: everyone with this part sees these marks once you send them`} onClick={() => { writeOn(seat.kind); closeSheet(); }} />}
+              </div>
+              {onPart && shownLayers.length > 0 && <>
+                <h3>Showing</h3>
+                <div className="dir-part-reader-opts">{layerSwitches}</div>
+              </>}
+              {WRITES && onPart && <>
+                <h3>This page</h3>
+                <div className="dir-part-reader-opts">{marksOpts}</div>
+              </>}
             </div>
           )}
           {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. */}
@@ -4004,6 +4163,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           <span className="dir-part-reader-safe" aria-hidden />
           <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" onTransitionEnd={e => { if (e.target === e.currentTarget) barStill(); }}>
+            <span className="dir-part-reader-bar">
+            {/* Two rows, as in Newzik (#reader-two-rows): the page, the layer, the grip and the way out; then the bin, Undo and Redo,
+                the pens, and the tools. Where the bar is narrow the pens and tools scroll together; on a short screen all is
+                one row (member.css, by the bar's own width). */}
+            {/* The page arrows: a finger that writes cannot tap the sides, and a finger tap straight after the Pencil can be lost. */}
+            <span className="dir-part-reader-nav">
+              <button type="button" onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Back, previous page" title="Previous page"><ChevronLeft size={22} aria-hidden /></button>
+              <button type="button" onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page"><ChevronRight size={22} aria-hidden /></button>
+              <button type="button" className="dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
+                aria-label={`${pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}: writing here. Layers`} title="Layers: what the pen writes on, and which shared layers show">
+                {pen === 'mine' ? <Layers size={20} aria-hidden /> : <LayerShape kind={pen} />}<b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={14} aria-hidden />
+              </button>
+              <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>
+            </span>
             {/* The grip (#reader-toolbar): drag the tools up or down the page, or throw them at the top or bottom
                 (#reader-throw). A pen or a finger on it moves the tools only (it is outside the page, which draws and
                 turns). A tap, Enter or Space opens its menu; the up and down keys move the tools. */}
@@ -4011,62 +4184,101 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               title="Move the tools: drag them up or down, throw them to the top or bottom, or tap for a menu. The up and down keys move them too."
               onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp} onKeyDown={gripKey}
               onClick={e => { if (barDrag.current) return; if (e.detail > 0 && barDragged.current) { barDragged.current = false; return; } openSheet('bar', e.currentTarget); }}>
-              <GripVertical size={20} aria-hidden /><small>Move</small>
+              <i aria-hidden />
             </button>
-            {TOOLS.map(([id, label, Icon, word]) => (
+            <span className="dir-part-reader-out">
+              {/* An open score can be put away while marking (#one-destination); reading, Score is in the "…" menu. */}
+              {scoreOn && scoreDoor && <button type="button" className="dir-part-reader-scorebtn" aria-pressed onClick={() => { setScoreOn(false); setScore(sc => (sc?.failed ? null : sc)); }} aria-label="Hide the score" title="Hide the score"><BookOpen size={20} aria-hidden /></button>}
+              {sendDoor}
+              <button type="button" className="dir-part-reader-done" onClick={toggleMark} aria-label="Done marking" title="Done marking">Done</button>
+            </span>
+            <span className="dir-part-reader-break" aria-hidden />
+            <button type="button" className="dir-part-reader-bin" onClick={() => { setSheet(null); setTray(false); clearMarks(false); }} aria-label="Clear page: erase every mark on this page" title="Clear page (Undo brings the marks back)"><Trash2 size={20} aria-hidden /></button>
+            <span className="dir-part-reader-hist">
+              <button type="button" onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={20} aria-hidden /></button>
+              <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /></button>
+            </span>
+            <span className="dir-part-reader-strip">
+            {/* The pens (#reader-pens): one tap takes one up, a second opens its colour, size and opacity. Plus keeps the pen in hand,
+                or, kept already, opens the colours to make another. */}
+            {penRow.length > 0 && <span className="dir-part-reader-pens" role="group" aria-label="Pens">
+              {penRow.map((p, i) => {
+                const on = tool === p.t && samePen(p, penNow);
+                return (
+                  <button key={i} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
+                    aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}`}
+                    onClick={e => {
+                      if (on) { openSheet('style', e.currentTarget); return; }
+                      setSheet(null); setTray(false);
+                      restyle(p.t, { c: p.c, w: p.w, a: p.a }); pick(p.t);
+                    }}><PenDot p={p} /></button>
+                );
+              })}
+              <button type="button" className="dir-part-reader-plus" disabled={penAt < 0 && pens.length >= PENS_MAX}
+                aria-label={penAt < 0 ? `Save this pen: ${penWords(penNow)}` : 'New pen: choose its colour and size, then tap plus again to save it'} title={penAt < 0 ? 'Save this pen' : 'New pen: choose its colour and size, then tap plus again'}
+                onClick={e => {
+                  const plus = e.currentTarget;
+                  if (tool !== 'hi') pick('pen');
+                  if (penAt >= 0) { openSheet('style', plus); return; }
+                  flushSync(() => { setSheet(null); setTray(false); keepPens([...pens, penNow]); });
+                  // The row stays scrolled to its end, where the new pen is.
+                  plus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }}><Plus size={22} aria-hidden /></button>
+            </span>}
+            <span className="dir-part-reader-kinds">
+            {/* The pen and the highlighter are the pens above, but on a shared layer, which has no colours to choose. */}
+            {TOOLS.filter(([id]) => pen !== 'mine' || (id !== 'pen' && id !== 'hi')).map(([id, label, Icon]) => (
               <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
                 onClick={e => {
                   // The tool already in hand: a second tap opens its options (colour, size, opacity) right there, as in Newzik (#reader-options).
                   // Stamps and Shapes open their tray instead.
-                  if (tool === id && id !== 'st' && id !== 'sh') { setRemoving(false); openSheet('style', e.currentTarget); return; }
-                  setSheet(null); if (id === 'st' || id === 'sh') setTray(tool !== id || !tray); else setTray(false); pick(id);
-                }}><Icon size={20} aria-hidden /><small>{word}</small></button>
+                  if (tool === id && id !== 'st' && id !== 'sh') { openSheet('style', e.currentTarget); return; }
+                  setSheet(null); if (id === 'st' || id === 'sh') { aimAt(e, '--rd-sheet-aim'); setTray(tool !== id || !tray); } else setTray(false); pick(id);
+                }}><Icon size={20} aria-hidden /></button>
             ))}
-            {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen under the top bar, not here: WriteOn.
+            {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen at the top of the page, not here: WriteOn.
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
                 a size (and for the layer an opacity). With the eraser in hand, the pen's. */}
-            <button type="button" aria-expanded={sheet === 'style'} onClick={e => { setRemoving(false); openSheet('style', e.currentTarget); }}
+            <button type="button" aria-expanded={sheet === 'style'} onClick={e => { openSheet('style', e.currentTarget); }}
               aria-label={styled ? `Color, size and opacity: ${swatchOf(inHand, style.c).name}` : faded ? 'Size and opacity' : 'Size'} title={styled ? 'Color, size and opacity' : faded ? 'Size and opacity' : 'Size'}>
-              <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} /><small>{styled ? 'Color' : 'Size'}</small>
+              <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} />
             </button>
             {/* Select (#reader-select): last, so the tools reached for most keep their places; on a narrow phone the strip scrolls to it. */}
             <button type="button" aria-pressed={tool === 'sel'} aria-label="Select: draw round marks, or tap one, to move, size, colour, copy or delete them" title="Select marks"
-              onClick={() => { setSheet(null); setTray(false); pick('sel'); }}><Lasso size={20} aria-hidden /><small>Select</small></button>
+              onClick={() => { setSheet(null); setTray(false); pick('sel'); }}><Lasso size={20} aria-hidden /></button>
             {/* Snippets and pictures (#reader-pictures): drag a box round printed bars to copy them, then Paste; or put a photo on
                 the page. Both on one's own copy, then moved, sized and deleted with Select. */}
             <button type="button" aria-pressed={tool === 'snip'} aria-label="Snippet: drag a box round printed bars to copy them, then Paste them on any page" title="Snippet: copy part of the page"
-              onClick={() => { setSheet(null); setTray(false); pick('snip'); }}><SquareDashed size={20} aria-hidden /><small>Snippet</small></button>
+              onClick={() => { setSheet(null); setTray(false); pick('snip'); }}><SquareDashed size={20} aria-hidden /></button>
             <button type="button" aria-label="Picture: put a photo on this page, from the camera or your photos" title="Picture: from the camera or your photos"
-              onClick={() => { setSheet(null); setTray(false); if (pictureOn()) pictureInput.current?.click(); }}><ImagePlus size={20} aria-hidden /><small>Picture</small></button>
+              onClick={() => { setSheet(null); setTray(false); if (pictureOn()) pictureInput.current?.click(); }}><ImagePlus size={20} aria-hidden /></button>
+            </span>
+            </span>
+            </span>
             <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
         </>)}</div>
       ) : (
-      <div className="dir-part-reader-foot">
+      <div key="foot" className="dir-part-reader-foot" ref={measureFoot}>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {pageSaid}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pCount}</span>
           </span>
         ) : (<>
-          {/* Reading, Newzik's foot (#reader-newzik): at the left the piece before and after, the setlist and help; the page
-              number at the right. Icons only; each says its name in its label and tooltip. */}
+          {/* Reading, Newzik's foot (#reader-newzik): the piece before and after, the setlist and the
+              recordings. The page number and the tools float over the page (#reader-pills). Icons only; each says its name in its label and tooltip. */}
           <span className="dir-part-reader-footleft">
-            <button type="button" className="dir-part-reader-icon" disabled={!prevRow?.go} onClick={() => go(prevRow)} aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ChevronLeft size={22} aria-hidden /></button>
+            <button type="button" className="dir-part-reader-icon" disabled={!prevRow?.go} onClick={() => go(prevRow)} aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ArrowLeft size={24} aria-hidden /></button>
             {setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)} aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist"><ListMusic size={22} aria-hidden /></button>}
-            <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ChevronRight size={22} aria-hidden /></button>
-            <button type="button" className="dir-part-reader-icon" aria-pressed={hint} onClick={() => setHint(h => !h)} aria-label="Help: how to turn pages and write" title="Help"><CircleHelp size={22} aria-hidden /></button>
+            <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ArrowRight size={24} aria-hidden /></button>
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
-          {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div>}
-          {/* Newzik's bottom right (#reader-foot-right): the tuner (a tuning fork; its box sounds the reference note) and the metronome
-              with its tempo and an on/off switch. The tuner and the tempo open their boxes; the switch acts at once. */}
-          <span className="dir-part-reader-footright" role="group" aria-label="Tuner and metronome">
-            <button type="button" className="dir-part-reader-icon" onClick={e => { aimAt(e); openTool('tuner'); }} aria-label="Tuner" title="Tuner"><TuningFork /></button>
-            <button type="button" className="dir-part-reader-metro" onClick={e => { aimAt(e); openTool('metro'); }} aria-label={`Metronome, ${bpm} beats a minute`} title="Metronome"><Timer size={22} aria-hidden /><b>{bpm}</b></button>
-            <button type="button" role="switch" aria-checked={metroOn} className="dir-part-reader-switch" onClick={() => ask({ what: 'metro', go: !metroOn })} aria-label="Metronome click" title={metroOn ? 'Stop the click' : 'Start the click'}><i aria-hidden /></button>
-          </span>
-          {pill}
+          {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-changes-at" data-at="foot"><div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div></div>}
+          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar once they have been used. */}
+          {marks && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
+            onClick={() => openSounds(soundCard ? '' : 'list')}><Music size={22} aria-hidden /></button>}
+          {soundsUsed && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
         </>)}

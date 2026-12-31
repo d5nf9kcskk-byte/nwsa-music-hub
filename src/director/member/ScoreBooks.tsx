@@ -45,9 +45,12 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
 
   // One score at a time (#reader-phone-memory; Grant, 2026-12-20: "open one score at a time"): a whole concert's
   // scores built into one book closed iPhone Safari. The reader's Setlist and its piece buttons open the others.
-  async function open(b: typeof books[number], opener: HTMLElement, at = 0) {
+  // `still`: from inside the reader (SetlistRow in PartReader.tsx), which is asked before it is replaced and says what went wrong itself.
+  async function open(b: typeof books[number], opener: HTMLElement, at = 0, still?: () => boolean): Promise<string | undefined> {
     const s = b.scores[at];
     const name = `${s.piece}: ${s.label}`;
+    let bad: string | undefined;
+    const fail = (text: string) => { if (still) bad = text; else onError(text); };
     onError('');
     setBuilding(b.concert.id);
     try {
@@ -55,15 +58,17 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
         owner, uid, key: `scores:${b.concert.id}:${at}`, name, fileName: partFileName(s.piece, s.label), opener, hubParts: [s], fetchHubPart,
         items: [{ k: 'part' as const, path: s.path, label: s.label, piece: s.piece }],
       });
-      if (book) onRead({ ...book, setlist: b.scores.map((x, j) => ({ title: x.piece, by: x.label, here: j === at, open: () => { void open(b, opener, j); } })) });
-      else onError(`${name}: there is nothing in it to open.`);
+      if (book && still && !still()) return undefined;
+      if (book) onRead({ ...book, setlist: b.scores.map((x, j) => ({ title: x.piece, by: x.label, here: j === at, open: j === at ? undefined : ok => open(b, opener, j, ok) })) });
+      else fail(`${name}: there is nothing in it to open.`);
     } catch (err) {
-      if (err instanceof PartRefused) { onError(`${name}: ${err.message}`); return; }
+      if (err instanceof PartRefused) { fail(`${name}: ${err.message}`); return bad; }
       const which = err instanceof Error && err.cause ? `${err.message}: ` : '';
-      onError(`${name}: ${which}this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      fail(`${name}: ${which}this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
     } finally {
       setBuilding('');
     }
+    return bad;
   }
 
   return (

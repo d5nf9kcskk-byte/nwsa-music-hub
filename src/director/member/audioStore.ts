@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, mb } from '../../shared/library';
 import { NOT_AUDIO, audioKind, audioOf, audioPath, cleanRecordingName, recordingOf, recordingPath, type AudioType, type PieceAudio, type Recording, type RecordingMeta } from '../../shared/libraryAudio';
 import { LibraryRefused, call } from './libraryStore';
 import { RECORDINGS, deletePart, getPart, listParts, putPart } from './partStore';
+import { takesOwner } from './takeStore';
 
 /**
  * Audio with a piece, from the reader's side (#reader-longtail, personnel
@@ -34,7 +35,10 @@ export function watchAudio(owner: string, fileId: string, on: (a: PieceAudio | n
   return onSnapshot(doc(db, 'library', owner, 'files', fileId), s => on(audioOf(s.get('audio'))), () => on(null));
 }
 
-const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
+/** Whose copies on this device. */
+export const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
+/** Whose takes on this device (#reader-takes): not the account's id, which a new password changes. */
+export const takesOf = () => (auth ? takesOwner(auth.currentUser) : fxOn ? 'fixture' : '');
 
 /** Sound straight to Storage, onto a ticket the Hub wrote. */
 const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) => new Promise<void>((resolve, reject) => {
@@ -92,7 +96,7 @@ export async function removeAudio(owner: string, fileId: string): Promise<void> 
 const fxRec = { rows: [] as Recording[], sound: new Map<string, Blob>(), subs: new Set<() => void>() };
 const fxRows = (rows: Recording[]) => { fxRec.rows = rows; fxRec.subs.forEach(tell => tell()); };
 
-/** One person's recordings, newest last, kept current. `on(null)`: the Hub refused the read. */
+/** One person's recordings, newest last, kept current. `on(null)`: the Hub refused the read, or has not been reached and nothing is kept here: never "you have none" on this device's word. */
 export function watchRecordings(owner: string, on: (rows: Recording[] | null) => void): () => void {
   if (fxOn) {
     const tell = () => on(fxRec.rows);
@@ -101,7 +105,9 @@ export function watchRecordings(owner: string, on: (rows: Recording[] | null) =>
     return () => { fxRec.subs.delete(tell); };
   }
   if (!db || !owner) { on(null); return () => {}; }
-  return onSnapshot(collection(db, 'library', owner, 'recordings'), s => {
+  // Metadata too: the Hub agreeing that there are none is a change of nothing else.
+  return onSnapshot(collection(db, 'library', owner, 'recordings'), { includeMetadataChanges: true }, s => {
+    if (s.empty && s.metadata.fromCache) { on(null); return; }
     on(s.docs.map(d => recordingOf(d.id, d.data())).filter((r): r is Recording => !!r).sort((a, b) => a.at - b.at));
     // One deleted on another device leaves this one too. Only on the Hub's own word, never a cached list's.
     if (!s.metadata.fromCache) void dropOthers(owner, new Set(s.docs.map(d => d.id))).catch(() => {});

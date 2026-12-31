@@ -8,7 +8,8 @@ import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { audioPath } from '../../shared/libraryAudio';
+import { audioPath, type Recording } from '../../shared/libraryAudio';
+import { watchRecordings } from './audioStore';
 import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import type { ScoreDoor } from './StudyView';
@@ -109,7 +110,12 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
   const shown = useMemo(() => searchLibrary(ready, query), [ready, query]);
-  const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0);
+  // Recordings with any piece share the space (#reader-recordings). The standalone reader has none.
+  // null: not known. Not listened to while the reader is open: every answer would draw it again (#reader-still).
+  const [known, setKnown] = useState<Recording[] | null>(null);
+  const recs = known ?? [], away = !!reading;
+  useEffect(() => (__ORG_STANDALONE__ || away ? undefined : watchRecordings(owner, r => { if (r) setKnown(r); })), [owner, away]);
+  const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0) + recs.reduce((n, r) => n + r.size, 0);
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
   async function add(picked: File[]) {
@@ -190,7 +196,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   }
 
   /** A part off the shelf: this device's copy unless the Hub has posted a newer one, in the one reader, with this person's own marks on it. */
-  async function openHub(p: HubPart, opener: HTMLElement) {
+  /** `still`: from inside the reader (SetlistRow in PartReader.tsx), which is asked before it is replaced and says what went wrong itself. */
+  async function openHub(p: HubPart, opener?: HTMLElement, still?: () => boolean): Promise<string | undefined> {
     setError('');
     setOpening(p.path);
     try {
@@ -208,17 +215,22 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       }
       if (!bytes) throw new Error('no bytes');
       await loadReader();
+      const sha256 = await sha256Hex(bytes);
+      if (still && !still()) return undefined;
       setReading({
         key: p.path, bytes, opener, note: unkept ? NOT_KEPT : undefined,
         title: partWords(p.piece, p.label), fileName: partFileName(p.piece, p.label),
         // Keyed by the part's own path: the same marks as in a setlist and in Repertoire.
-        marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
+        marks: { ownerId: owner, parts: wholePart(p.path, sha256, partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
       });
     } catch {
-      setError(__ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      const text = __ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`;
+      if (still) return text;
+      setError(text);
     } finally {
       setOpening('');
     }
+    return undefined;
   }
   const shelved = useMemo(() => searchShelf(shelf, query), [shelf, query]);
 
@@ -241,7 +253,9 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   }
 
   async function remove(f: LibraryFile) {
-    if (!window.confirm(`Delete “${f.title}”? The file and your marks on it are deleted from every device. This cannot be undone.`)) return;
+    const heard = recs.filter(r => r.piece === `lib/${f.id}`).length + (f.audio ? 1 : 0);
+    const gone = heard || (!known && !__ORG_STANDALONE__) ? `The file, your marks on it and ${!known ? 'any recordings' : heard === 1 ? 'the recording' : `the ${heard} recordings`} you added to it` : 'The file and your marks on it';
+    if (!window.confirm(`Delete “${f.title}”? ${gone} are deleted from every device. This cannot be undone.`)) return;
     setError('');
     try {
       await removeFile(f.id);
@@ -281,7 +295,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         {ready.length === 0
           ? LOCKED ? shelf.length ? 'None of your own PDFs here.' : 'Nothing here.'
             : `${shelf.length ? 'None of your own PDFs here yet. Add them' : 'Nothing here yet. Add your own PDFs'}: they are yours alone, and they are on every device you sign in on.${shelf.length ? ' The orchestra\u2019s parts are below.' : ''}`
-          : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
+          : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}${recs.length ? `, with ${recs.length === 1 ? '1 recording' : `${recs.length} recordings`}` : ''}`}
+        {ready.length === 0 && recs.length > 0 && ` Your recordings use ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}.`}
       </p>
       {__ORG_STANDALONE__ ? null : <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />}
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
@@ -392,7 +407,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})}
+              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : still => openHub(x, reading.opener, still) }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,

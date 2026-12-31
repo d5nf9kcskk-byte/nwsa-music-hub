@@ -659,16 +659,16 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
-  check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(draw\) letSettle\(\); else tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
+  check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(draw\) letSettle\(\); else tipDone\(\);/.test(reader) && /onClick=\{\(\) => gotIt\(tipDone\)\}>Got it<\/button>/.test(reader),
     'the tip goes at the end of the first mark (a Pencil with Mark off too), at Mark, or at Got it');
-  // #reader-colors: Mark is now ALWAYS the one filled button in the marking colour (not only while the tip shows), and Done
-  // the bar's light colour on the marking colour, so the way in and the way out of marking are plain.
+  // #reader-colors: Mark is ALWAYS the one filled button of the top bar, and Done the one filled button of the marking bar, both
+  // in the marking colour, so the way in and the way out of marking are plain.
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
-  check(/<button className=\{`dir-tool-btn dir-part-reader-markbtn\$\{draw \? '' : ' dir-part-reader-icon'\}`\} style=\{fingerMode \? \{ \.\.\.action, minHeight: 48, padding: '0 20px', fontSize: 'var\(--m-16\)' \} : action\}/.test(reader)
+  check(/<button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style=\{action\} onClick=\{toggleMark\}/.test(reader)
     && /\.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark\) !important; color: var\(--rd-mark-ink\) !important; \}/.test(css)
-    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark-ink\) !important; color: var\(--rd-mark\) !important;/.test(css),
-    'Mark is always filled in the marking colour, and Done is the bar\'s light colour on it');
-  check(/\{!concert && !draw && WRITES && marks && ready && markTip && \(/.test(reader), 'the tip is never shown in concert mode, or where nothing can be written');
+    && /\.dir-part-reader-tools \.dir-part-reader-done \{[^}]*background: var\(--rd-mark\); color: var\(--rd-mark-ink\);/.test(css),
+    'Mark and Done are filled in the marking colour');
+  check(/\{!concert && !draw && !hint && WRITES && marks && ready && markTip && \(/.test(reader), 'the tip is never shown in concert mode, or where nothing can be written');
 }
 
 // ── Pen test (#pen-test): a number for the ink, for the Pencil test on a real iPad (docs/fair-copy/pencil-test.md) ──
@@ -790,14 +790,14 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/Math\.max\(area\.w, BAR_MIN\)/.test(reader) && /Math\.max\(area\.h, BAR_MIN\)/.test(reader), 'the tools never shrink below one button, so the grip stays on screen');
   check(/\.dir-part-reader-tools \{ position: fixed; z-index: 1;/.test(css) && /\.dir-part-reader-changes-at \{[^}]*z-index: 2;/.test(css), 'the tools lie under the panels that hang from the top (File, Changes)');
   check(/\.dir-part-reader-arrow \{\s*position: absolute; top: 50%; z-index: 1;/.test(css) && reader.indexOf('className="dir-part-reader-arrow') < reader.indexOf('className="dir-part-reader-tools" role="toolbar"'), 'the tools lie over the page arrows (same layer, later in the reader), so an arrow never covers their grip');
-  check(/\.dir-part-reader-kit \{ display: contents;/.test(css) && /\{draw && !concert \? \(\s*<div ref=\{kitRef\} className="dir-part-reader-kit">/.test(reader) && !/data-dock/.test(reader + css), 'while marking there is no strip under the page: the kit takes the foot\'s place and has no box, and the tools always float');
+  check(/\.dir-part-reader-kit \{ display: contents;/.test(css) && /\{draw && !concert \? \(\s*<div key="kit" ref=\{kitRef\} className="dir-part-reader-kit">/.test(reader) && !/data-dock/.test(reader + css), 'while marking there is no strip under the page: the kit takes the foot\'s place and has no box, and the tools always float');
   const shortTray = css.search(/@media \(max-height: 500px\) \{\s*\.dir-part-reader-kit\[data-bar-open\] > \.dir-part-reader-tray \{ inset: auto auto calc\(6px \+ env\(safe-area-inset-bottom\)\) 50%; transform: translateX\(-50%\); max-width: none; max-height: none; overflow: visible; \}/);
   check(/\.dir-part-reader-kit\[data-bar-open\] > \.dir-part-reader-tray \{[^}]*overflow-y: auto;/.test(css) && shortTray > css.indexOf('.dir-part-reader-kit[data-bar-open="down"]'),
     'a tray scrolls when its room is short, and on a short screen opens whole at the bottom of the screen');
   check(/onPointerDown=\{gripDown\} onPointerMove=\{gripMove\} onPointerUp=\{gripUp\} onPointerCancel=\{gripUp\} onLostPointerCapture=\{gripUp\}/.test(reader)
     && (code.match(/if \(!d \|\| d\.id !== e\.pointerId\) return;/g) ?? []).length === 2 && /if \(!d \|\| d\.id !== e\.pointerId\) return;\s*(if \(e\.pointerType === 'pen'\) lastPen\.current = e\.timeStamp;\s*)?barDrag\.current = null;/.test(code), 'a lift, a cancel and a lost hold all let go, and only for the pointer that began it');
-  const kit = reader.indexOf('<div ref={kitRef} className="dir-part-reader-kit">'), grip = reader.indexOf('className="dir-part-reader-grip"');
-  check(kit > reader.indexOf('className="dir-part-reader-stage"') && grip > kit && reader.indexOf('<div className="dir-part-reader-foot">') > grip, 'the grip is in the kit, never on the page that draws and turns');
+  const kit = reader.indexOf('<div key="kit" ref={kitRef} className="dir-part-reader-kit">'), grip = reader.indexOf('className="dir-part-reader-grip"');
+  check(kit > reader.indexOf('className="dir-part-reader-stage"') && grip > kit && reader.indexOf('<div key="foot" className="dir-part-reader-foot" ref={measureFoot}>') > grip, 'the grip is in the kit, never on the page that draws and turns');
   check(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(keys) && /BAR_STEP \* \(e\.shiftKey \? 4 : 1\)/.test(keys) && /\{ ArrowUp: -1, ArrowDown: 1 \}/.test(keys), 'the up and down keys on the grip move the tools, never the page');
   check(/else \(\(sheet && toolsBtn\.current\) \|\| opener\)\?\.focus\(/.test(reader), 'Escape takes the focus back to the button that opened the panel (the grip, for its menu)');
   check(/<button type="button" className="dir-part-reader-grip" aria-expanded=\{sheet === 'bar'\} aria-label="Move the marking tools"/.test(reader)

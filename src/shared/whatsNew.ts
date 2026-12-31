@@ -36,6 +36,99 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-timeline',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'More room for a recording on a phone',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'When a recording plays in your music on a phone, its timeline is now the width of the screen, so it is easier to drag. Record is beside the other buttons on every phone.',
+    ],
+  }] : []),
+  // The title opens the parts and the program (#reader-title). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-title',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Tap the title to go to another piece',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'In your music, tap the title at the top. It lists the pieces on the program, and your other parts of this piece if you have more than one. Tap one to open it.',
+    ],
+  }] : []),
+  // The page number and the tools float over the page (#reader-pills). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-pills',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'The page number and the metronome have moved',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'In your music, the page number is at the top right of the page. Tap it to go to a page. When the buttons are hidden, it shows for a moment each time you turn.',
+      'The tuner and the metronome are at the bottom right, just above the small pictures of the pages.',
+    ],
+  }] : []),
+  // The reader's piano (#reader-piano). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-piano',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'A piano keyboard over your music',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Open your music, tap the three dots at the top right, then Piano. Play it with your fingers to check a note or a chord. The page stays where it is.',
+      'Help is in the same menu now.',
+    ],
+  }] : []),
+  // A player's own takes (#reader-takes). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-takes',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Record yourself and listen back',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Open your music, tap the note sign at the bottom, then the microphone, then the red button. It counts 3, 2, 1, then you play. Tap the button again to stop, then Save.',
+      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name, share or delete it.',
+      'Your recordings stay on this device only, and nobody else can play one unless you share it. Signing out deletes them, after a warning, so share the ones you want to keep.',
+      'Please record only your own playing.',
+    ],
+  }] : []),
+  // Recordings with any piece (#reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-recordings',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Play a recording while you read your music',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Open your music and tap the note sign at the bottom. Tap plus to add recordings you already have: MP3, M4A or WAV files, several at once.',
+      'Play, pause and drag to any place. Make it slower or faster, or change its pitch. It plays on while you turn pages and mark.',
+      'Only you can play your recordings or see their names.',
+    ],
+  }] : []),
+  // The marking bar in two rows, with the pens on it (#reader-two-rows, #reader-pens). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-two-rows',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'Your pens are one tap away while you mark',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Move the bar by the gray handle in its middle.',
+    ],
+  }] : []),
   // The Pencil starts marking (#reader-pencil; Grant, 2026-12-30). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-pencil',
@@ -73,7 +166,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-29',
     bullets: [
-      'When you mark your music, the tools float over the page. Drag them up or down by Move and let go, or give them a push and they slide to the top or bottom.',
+      'When you mark your music, the tools float over the page. Drag them up or down by the gray handle and let go, or give them a push and they slide to the top or bottom.',
       'The bar under the page is gone while you mark, so you see more music.',
       'Tap the music with two fingers to open the marking tools, and again to put them away. Tap with three fingers to crop.',
     ],
@@ -454,7 +547,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Save and Print are their own buttons at the top now, no longer inside More. On a phone, Print is called Share and opens the share sheet. More still holds "With marks", to choose whether your copy carries your marks.',
       'Tap the page number for a strip of small pictures of every page, and tap one to go there.',
       'Tap the middle of the page to hide the bars and see more music. Tap it again to bring them back.',
-      'While you mark, the top bar shows the layer you write on, the page arrows, Undo and Redo, and a large Done. Tap the tool in your hand again for its colour and size.',
+      'While you mark, the marking bar shows the layer you write on, the page arrows, Undo and Redo, and Done. Tap the tool in your hand again for its colour and size.',
     ],
   }] : []),
   // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
@@ -662,7 +755,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'Marking a part: Color, Save pen keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
+      'Marking a part: plus, beside your pens, keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
       'Your last custom colours wait after Custom, and the pen can now be up to 8 points thick.',
     ],
   }] : []),

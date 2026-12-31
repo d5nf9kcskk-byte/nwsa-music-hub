@@ -174,7 +174,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'the button shows for the same levels the server lets in');
   check(/onAuthStateChanged\(auth, u => \{ if \(!u\) void clearParts\(\); \}\)/.test(button) && /lazy\(\(\) => import\('\.\/Library'\)/.test(button),
     'the office signing out deletes the copies kept on the device, and the library loads when it is opened');
-  check(/window\.confirm\(`Delete “\$\{f\.title\}”\? The file and your marks on it are deleted from every device\. This cannot be undone\.`\)/.test(screen)
+  check(/: 'The file and your marks on it';\s*if \(!window\.confirm\(`Delete “\$\{f\.title\}”\? \$\{gone\} are deleted from every device\. This cannot be undone\.`\)\) return;/.test(screen)
     && /await removeFile\(f\.id\);\s*await deletePart\(uid, pathOf\(f\)\)/.test(screen), 'delete asks first, says the marks go too, and takes this device\'s copy');
   // The office's shelf (#library-shelf): every posted part, by piece, with the office's own marks.
   {
@@ -200,8 +200,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
       'the office\'s library is called Music Library, its shelf is one line per file in that order, and Newzik uses the same order');
     check(/__ORG_PERSONNEL__ \? partsInScoreOrder\(parts\) :/.test(read('../director/repertoire/RepertoireManager.tsx')) && /const parts = partsInScoreOrder\(/.test(read('../director/personnel/partAssignment.ts')),
       'the piece drawer and the Parts tab use the one score-order helper');
-    check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
-      && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen),
+    check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, sha256, partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
+      && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen) && /const sha256 = await sha256Hex\(bytes\);\s*if \(still && !still\(\)\) return undefined;/.test(screen),
       'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');
   }
   check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
