@@ -166,12 +166,14 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   // The foot shows the tempo, and telling it draws the whole reader: once the slider rests, not at each step under a finger (#reader-still).
   useEffect(() => { const id = window.setTimeout(() => onBpm(bpm), FOOT_MS); return () => window.clearTimeout(id); }, [bpm, onBpm]);
   // The sound goes with the click: left open, it keeps the device's audio running for as long as the part is.
-  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); void audio.current?.close().catch(() => {}); audio.current = null; };
+  const drop = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
+  const hush = () => { drop(); void audio.current?.close().catch(() => {}); audio.current = null; };
   const run = (go: boolean) => {
     if (go) {
       audio.current ??= newAudio();
       if (!audio.current) { setNote(NO_SOUND); return; }
       void audio.current.resume().catch(() => {});
+      drop(); // asked to start while it runs (a smart button): from the first beat, with none of the old clicks
       count.current = firstCount(audio.current.currentTime + 0.08);
     } else hush();
     setNote('');
