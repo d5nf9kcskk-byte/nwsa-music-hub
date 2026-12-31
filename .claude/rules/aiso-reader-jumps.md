@@ -27,7 +27,9 @@ around."
 - **A spot on the music is a real button on its place in the page** (`MusicSpots.tsx`, `spotAt`). Its touch goes to the
   stage like any other, which remembers the spot (`spot` on the gesture, `ink.over` for the Pencil) and clicks it for a
   still tap: so a pinch, a swipe, a two-finger tap or a Pencil's line may begin on one. Kept from the stage, a pinch with
-  one finger on a spot turned the page. A tap beside it turns the page. No spot is printed or saved into a copy.
+  one finger on a spot turned the page. The page takes the Pencil's touch on a spot
+  as on the music (`touchstart`, #reader-fast-pen): no click of the browser's is needed there. Only a lift that was heard
+  presses one. A tap beside it turns the page. No spot is printed or saved into a copy.
 - **In the reader** `MusicSpots` is told what is on screen as each page is painted (`toSpots`), so a turn does not draw the
   reader again. A tap goes to the page and shows the landing (1.8 s, then a 0.9 s fade), brought to the middle once; any
   other turn, marking and concert mode take it away. Jump is offered only once the part's settings have come (`prefs.has`):

@@ -314,6 +314,11 @@ async function gestures() {
   check(await w.ev(PAGE) === first && !await w.ev(`!!document.querySelector('${LAND}')`), 'a Pencil line from beside the paper turns nothing, and is no jump');
   await nib('mousePressed', ex, ey); await nib('mouseReleased', ex, ey, 0); await sleep(300);
   check(await w.ev(PAGE) !== first, 'its tap there jumps'); await w.done();
+  // The Pencil's touch on a spot is the page's own (Scribble holds back the others), and a line whose lift was never heard presses no spot.
+  const f = await reader(834, 1194), was1 = await f.ev(PAGE); await make(f, [0.5, 0.5], [0.5, 0.3]);
+  check(await f.ev(`(() => { const s = document.querySelector('${SPOT}'), e = new Event('touchstart', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'changedTouches', { value: [{ touchType: 'stylus' }] }); s.dispatchEvent(e); return e.defaultPrevented; })()`), 'the Pencil on a spot is taken by the page');
+  await f.ev(`(() => { const s = document.querySelector('${SPOT}'), r = s.getBoundingClientRect(), c = document.querySelector('.dir-part-reader-page'), nib = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y })); nib(s, 'pointerdown', r.left + r.width / 2, r.top + r.height / 2); nib(c, 'pointerdown', r.left - 150, r.top + 150); })()`); await sleep(400);
+  check(await f.ev(PAGE) === was1 && !await f.ev(`!!document.querySelector('${LAND}')`), 'a lift that was never heard presses no spot'); await f.done();
 }
 
 /** Smart buttons while they read: one starts and stops the click, one only changes its tempo, and the jumps stay. */

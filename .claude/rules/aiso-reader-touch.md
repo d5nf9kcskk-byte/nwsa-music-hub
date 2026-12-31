@@ -3,6 +3,7 @@ paths:
   - "src/director/member/PartReader.tsx"
   - "src/director/member/glide.ts"
   - "src/director/member/markings.ts"
+  - "src/director/member/markStore.ts"
   - "src/director/member/member.css"
   - "src/director/member/readerMotion.css"
   - "src/director/member/shapes.ts"
@@ -80,6 +81,15 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   should show up"). The line is kept FIRST (`commit` says whether it was), then `toggleMark`. The one switch is
   `rs.direct`, "Pencil writes when it touches the page"; off, the Pencil outside marking is a finger and never writes
   (`inks`). Never add a second switch, and nothing of this in concert mode.
+- **Fast marks are never lost** (#reader-fast-pen, 2026-12-31; Grant: "I should be able to mark as quickly as possible, and it
+  should be able to catch everything"). The listener answers a write late (in Safari up to seconds, when marks come fast),
+  and each answer is the whole page: `watchMarks` lays the writes not yet settled over it (`unheard` in `markStore.ts`),
+  so never draw or read marks from a listener of your own. `store.current` has a new mark the moment `send` returns; the
+  repaint still waits for the answer (`own`). A Pencil's line is never dropped: the next one landing keeps it (`end`, not
+  `letGo`), where it lifted is part of it, a palm on the grip gives way to it, and a pen or highlighter line begun on a page
+  arrow while marking is a line (its tap presses the arrow; with the tools shut an arrow is only a button). A new early return in `down` lets the Pencil past. Hold to straighten waits `LATE_MS` more, or
+  a busy moment bends a line that never stopped. The page takes a stylus's touch for itself (Scribble): not provable off an
+  iPad. Run `node scripts/reader-fast-pen.browser-check.mjs` after a change to `down`, `move`, `end`, `onBar` or `holdWatch`.
 - **Nothing moves under the hand as the tools come** (#reader-pencil). `still` holds the page (and the panes beside a
   score) from the Pencil's landing; `letSettle` lets go: a turn, a half turn, a REAL change of zoom, a finger's drag,
   marking's end, the score, a new reader size, a line not kept. Never as a pen lands, and never for two fingers at rest
@@ -98,6 +108,17 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   `touch-action`, draw a line up the page in the iPad Simulator and look for a `pointercancel`.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.
+- **A hand's line is cleaned once** (#reader-smooth; Grant, 2026-12-31: "It needs to look clean, and it needs to correct for
+  some of the handwriting, very, very slightly"). `smooth()` in `markings.ts` cleans the line in hand and the line kept, so
+  nothing jumps on the lift. No point moves more than `SMOOTH_MOST` (0.4pt; a highlighter's twice that); ends and sharp
+  corners never. Only `commit` asks for it (`hand` on `makeStroke`), and never for a snapped line. Never smooth a stored
+  line: an eraser's piece would creep each time it is cut. `drawStroke` is not the place for it either: every old mark, Save,
+  Print and the section print would move.
+- **Zoomed ink is as sharp as the screen** (#reader-ink-sharp). An ink canvas never holds more than a screenful, so on a still
+  zoomed page it lies over the visible part only (`inkOn`), and the moment the page moves over all of it (`inkMoves`). Draw on
+  one through `inRegion`, never by its own width and height as the page's. A new way to move the page calls `inkMoves`. The browser's Print puts it over
+  the whole page first (`beforeprint`), or only the marks in sight are printed; never clear a canvas there that already
+  covers the page, or Chrome prints a hole in the music.
 - **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
   The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it
@@ -106,4 +127,4 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   marks are) and the card changes it live (`lookHeld`): one drag, one write, one Undo. Arrow keys never move it.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
-Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
+Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `markStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.

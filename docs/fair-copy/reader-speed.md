@@ -287,6 +287,9 @@ thread; shutting the card closes it. Not measured on a real iPad, which is slowe
 than the Mac under the Simulator. The rules a later button must keep are in
 `.claude/rules/aiso-reader-practice.md`, `-piano.md`, `-takes.md` and `-sound.md`.
 
+Marks made fast (2026-12-31, #reader-fast-pen) are in `docs/reader-markings.md`,
+"Marks made fast": what lost them was not drawing cost.
+
 ## What must not break (CLAUDE.md #parts-reader, #reader-markings, #parts-guard)
 
 - Concert mode: a pedal press is one page; nothing new is shown in concert mode.
