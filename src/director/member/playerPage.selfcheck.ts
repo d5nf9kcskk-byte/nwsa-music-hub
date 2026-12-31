@@ -784,8 +784,8 @@ check(/useModalA11y<HTMLDivElement>\(concert \? [^\n]* : onClose, true, \{ close
   'the reader is a dialog through useModalA11y, with Back');
 check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(reader) && (reader.match(/closeRef\.current\?\.focus\(\)/g) ?? []).length === 1,
   'Close takes focus once, not on every render');
-check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
-  'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
+check(/e\.target !== closeRef\.current && !e\.target\.matches\('input\[type="color"\]:not\(:focus-visible\)'\) && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
+  'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part) and from a colour box a touch left with the keyboard');
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
   'Home, End, and a page number typed from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
