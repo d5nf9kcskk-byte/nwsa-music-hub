@@ -1247,7 +1247,7 @@ check(/if \(soft && a && inkStill\.current\) \{/.test(reader) && /inkOn\.current
   && /if \(gesture\.current \|\| performance\.now\(\) - lastInk\.current < CALM_MS\) \{ inkTimer\.current = window\.setTimeout\(rest, SETTLE_MS\); return; \}/.test(reader)
   && /setEdge\([^\n]*\n\s*inkNow\.current\.moves\(\);/.test(reader) && /c\.style\.height = `\$\{n\.h\}px`;\s*inkMoves\(\);/.test(reader)
   && /window\.innerWidth \* window\.innerHeight \* dpr \* dpr/.test(reader)
-  && /const all = \(\) => \{ window\.clearTimeout\(inkTimer\.current\); inkStill\.current = false; inkNow\.current\.paint\(\); \}/.test(reader) && /window\.addEventListener\('beforeprint', all\);/.test(reader),
+  && /const back = \(\) => inkNow\.current\.moves\(\), all = \(\) => \{ back\(\); window\.clearTimeout\(inkTimer\.current\); \};/.test(reader) && /window\.addEventListener\('beforeprint', all\);/.test(reader),
   'zoomed ink lies over what is on screen at the screen\'s own sharpness, goes over the whole page the moment it moves, and never holds more than a screenful');
 check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \|\| tool === 'snip' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
   && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts dir-part-reader-colors">[\s\S]{0,200}\{PALETTE\.map\(h => \{\s*const c = \(inHand === 'hi' \? h\.hi : h\.ink\) as Color;/.test(reader)

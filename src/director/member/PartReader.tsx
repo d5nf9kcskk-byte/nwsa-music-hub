@@ -1600,9 +1600,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const onInk = useEffectEvent(paintInk);
   useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
-  // The browser's own Print prints the whole page, so the ink goes over all of it first.
+  // The browser's own Print prints the whole page, so the ink goes over all of it first. Only if it is not there already:
+  // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
   useEffect(() => {
-    const all = () => { window.clearTimeout(inkTimer.current); inkStill.current = false; inkNow.current.paint(); }, back = () => inkNow.current.moves();
+    const back = () => inkNow.current.moves(), all = () => { back(); window.clearTimeout(inkTimer.current); };
     window.addEventListener('beforeprint', all);
     window.addEventListener('afterprint', back);
     return () => { window.clearTimeout(inkTimer.current); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
