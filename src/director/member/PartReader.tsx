@@ -1052,9 +1052,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The Changes button and its list: focus goes into the list when it opens, and back to the button when it shuts. */
   const changesBtn = useRef<HTMLButtonElement>(null);
   const changesBox = useRef<HTMLDivElement>(null);
-  /** The part asked for from the title or the Setlist, while it is fetched. To record, to write, concert mode or closing calls it off. */
+  /** The part asked for from the title or the Setlist, while it is fetched. To record, to write, to crop, concert mode or closing calls it off. */
   const [going, setGoing] = useState<{ id: number; title: string } | null>(null);
   const trip = useRef(0);
+  const callOff = () => { trip.current++; setGoing(null); };
   /** Said to a screen reader only: a send that went. */
   const [said, setSaid] = useState('');
   /** Each page's trimmed box, found once (null: nothing to trim). */
@@ -1217,14 +1218,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return !scorePath || concert ? { w, h } : h >= w ? { w, h: h / 2 } : { w: w / 2, h };
   };
   /** The room the page is laid out in: its area, less what lies over it for good. Bars that come and go lie over the page
-   *  and count for nothing; bars that stay (`barsStay`) and notes do, but for the one a take makes (`data-over`): it goes with the take. */
+   *  and count for nothing; bars that stay (`barsStay`) and notes do (the one a take makes lies over the page, in a holder of its own). */
   const roomOf = () => {
     const a = areaRef.current, at = a?.getBoundingClientRect(), free = roomRef.current?.getBoundingClientRect();
     let top = 0, bottom = 0;
     // Beside a score there is no gap to measure: the area is already what the bars leave.
     if (at && free?.width) {
       if (barsStay) { top = Math.max(0, free.top - at.top); bottom = Math.max(0, at.bottom - free.bottom); }
-      else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note:not([data-over])') ?? []) top += n.offsetHeight;
+      else for (const n of panel.current?.querySelectorAll<HTMLElement>(':scope > .dir-part-reader-note') ?? []) top += n.offsetHeight;
     }
     // The whole page never scrolls, so a scrollbar left from the size before takes nothing off it; a page fitted to the width does.
     const all = a?.offsetHeight ?? 0;
@@ -1411,6 +1412,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A card points at the button that opened it, in px from the right edge: the tuner's and metronome's box by --rd-tool-aim
    *  (readerTools.css), a panel by --rd-sheet-aim (member.css). Two, since a box can stay up while a panel opens. */
   const aims = useRef<Record<string, Element>>({});
+  /** A touch on the score beside the part shut a panel: its click turns nothing. */
+  const paneHushed = useRef(false);
   const aimAt = (e: { currentTarget: Element }, name: '--rd-tool-aim' | '--rd-sheet-aim' = '--rd-tool-aim') => {
     const r = e.currentTarget.getBoundingClientRect();
     aims.current[name] = e.currentTarget;
@@ -1425,7 +1428,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const ro = new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => aimAgain())));
     if (panel.current) ro.observe(panel.current);
     return () => ro.disconnect();
-  }, []);
+  }, [panel]);
+  // Turned while the bars were away: the button had no place to measure until now.
+  useEffect(() => { if (!barsOff) aimAgain(); }, [barsOff]);
   const openSounds = (c: SoundCard) => {
     if (c && recording) { openTool('takes'); return; }
     if (c) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); }
@@ -3210,14 +3215,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const piecesOn = pieces.length > 1;
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
-  useEffect(() => () => { trip.current++; setGoing(null); }, [recording, draw, concert]);
-  const travel = (s: SetlistRow) => s.open && (() => {
+  // Only as one of them begins: a pedal that ends finger drawing and goes to the next piece does both in one press.
+  const busy = [recording, draw, concert, cropping, toolBox === 'takes'].map(Number).join('');
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if ([...busy].some((b, i) => b > wasBusy.current[i])) callOff();
+    wasBusy.current = busy;
+  }, [busy]);
+  useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
+  const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
+    // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
+    if (going?.title === s.title) return;
     const id = ++trip.current;
     setInkNote('');
     setGoing({ id, title: s.title });
     setSaid(`Opening ${s.title}`);
-    void Promise.resolve(s.open?.(() => trip.current === id && gesture.current?.kind !== 'ink')).then(bad => {
+    void Promise.resolve(s.open?.(() => trip.current === id && gesture.current?.kind !== 'ink')).catch(() => 'That part did not open. Try again.').then(bad => {
       setGoing(g => (g?.id === id ? null : g));
       if (bad && trip.current === id) setInkNote(bad);
     });
@@ -3727,7 +3741,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && <p className="dir-part-reader-note" data-over={inkNote === STOP_FIRST || undefined} role="alert">{inkNote}</p>}
+      {!concert && inkNote && inkNote !== STOP_FIRST && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {/* A take makes this one, and a take never moves the page: it lies over it, from a holder with no height. */}
+      {!concert && inkNote === STOP_FIRST && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{inkNote}</p></div>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} points.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
@@ -3824,7 +3840,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
       <div ref={duoRef} className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}
-        onPointerDownCapture={e => { if (sheet && !draw && !(e.target as Element).closest('.dir-part-reader-stage')) { setSheet(null); e.stopPropagation(); } }}>
+        onPointerDownCapture={e => { paneHushed.current = !!sheet && !(e.target as Element).closest('.dir-part-reader-stage'); if (paneHushed.current) { setSheet(null); e.stopPropagation(); } }}
+        onClickCapture={e => { if (paneHushed.current) { paneHushed.current = false; e.stopPropagation(); } }}>
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}

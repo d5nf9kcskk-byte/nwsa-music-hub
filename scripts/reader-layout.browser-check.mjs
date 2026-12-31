@@ -216,8 +216,9 @@ const pills = async (w, h) => {
     check(!hit.covered.length && hit.one === 1 && hit.over, `${name}: beside the score the page number is over the part, and covers none of the score's buttons (${JSON.stringify(hit)})`);
     // The smallest phone's panel covers all of the score: nothing of it is left to tap.
     await r.ev(`document.querySelector('.dir-part-reader [aria-label="Bookmarks"]').click()`); await sleep(200);
-    const pane = await r.ev(`(() => { const p = document.querySelector('.dir-study-pane'), q = p.getBoundingClientRect(); for (let y = q.bottom - 6; y > q.top; y -= 10) for (let x = q.left + 6; x < q.right; x += 20) if (p.contains(document.elementFromPoint(x, y))) return [x, y]; })()`);
-    if (pane) { await r.click(...pane); check(await r.until(`!document.querySelector('.dir-part-reader-sheet')`), `${name}: a tap on the score shuts an open panel too`); }
+    const pane = await r.ev(`(() => { const p = document.querySelector('.dir-study-pane'), q = p.getBoundingClientRect(); for (let y = q.bottom - 6; y > q.top; y -= 10) for (let x = q.right - 6; x > q.left; x -= 20) if (p.contains(document.elementFromPoint(x, y))) return [x, y]; })()`);
+    const SCORE = `document.querySelector('.dir-study-pane').innerText`, was = await r.ev(SCORE);
+    if (pane) { await r.click(...pane); check(await r.until(`!document.querySelector('.dir-part-reader-sheet')`), `${name}: a tap on the score shuts an open panel too`); await sleep(300); check(await r.ev(SCORE) === was, `${name}: and does not turn the score (${was.match(/\d+ \/ \d+/)})`); }
   }
   await r.done();
 };
@@ -302,7 +303,12 @@ const late = async (w, h) => {
   await g.key('Escape');
   await hold(); await other();
   check(await g.until(`/^Opening Piccolo/.test(${TITLE})`), `${name}: a part being fetched says so in the title`);
-  await g.tap('Recordings of this piece'); await g.until(`document.querySelector('.dir-part-reader [aria-label="Record"]')`); await g.ev(`document.querySelector('.dir-part-reader [aria-label="Record"]').click()`); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
+  await g.ev(`[...document.querySelectorAll('.dir-part-reader-now')][0].click()`); await sleep(100); await g.ev(`document.querySelector('[data-at="title"] button[aria-current]').click()`);
+  check(await g.until(`/^Flute 1, /.test(${TITLE})`), `${name}: and a tap on the lit row calls it off`); await g.ev('window.free()'); await sleep(1200); check(await g.ev(`/^Flute 1, /.test(${TITLE})`), `${name}: for good`);
+  const card = async () => { await g.tap('Recordings of this piece'); await g.until(`document.querySelector('.dir-part-reader [aria-label="Record"]')`); await g.ev(`document.querySelector('.dir-part-reader [aria-label="Record"]').click()`); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); };
+  await hold(); await other(); await g.until(`/^Opening Piccolo/.test(${TITLE})`); await card(); await g.ev('window.free()'); await sleep(1500);
+  check(await g.ev(`/^Flute 1, /.test(${TITLE}) && !!document.querySelector('.dir-reader-rec-go')`), `${name}: it does not take the recorder's card away`);
+  await hold(); await other(); await g.until(`/^Opening Piccolo/.test(${TITLE})`);
   await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`, 15000);
   await g.ev('window.free()'); await sleep(1500);
   check(await g.ev(`/^Flute 1, /.test(${TITLE}) && !!document.querySelector('.dir-reader-rec-go[data-on]')`), `${name}: it does not end a take that began meanwhile (${await g.ev(TITLE)})`);
@@ -330,6 +336,24 @@ const late = async (w, h) => {
   }
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
   await g.done();
+};
+/** A take in the other layouts, Auto-dismiss off and the score beside: its note moves the page in neither. Then its card after the
+ *  device turned with the bars away, and the pedal that ends finger drawing and opens the next piece in one press. */
+const take = async (w, h) => {
+  const single = async g => { await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`); await g.ev(`[...document.querySelectorAll('[id^=m-piece] button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(`/^Flute 1, /.test(document.querySelector('.dir-part-reader-now')?.innerText ?? '')`, 15000); await calm(g); };
+  const record = async g => { await g.tap('Recordings of this piece'); await g.until(`document.querySelector('.dir-part-reader [aria-label="Record"]')`); await g.ev(`document.querySelector('.dir-part-reader [aria-label="Record"]').click()`); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.body.innerText.includes('Recording.')`, 15000); await calm(g); };
+  const refused = async (g, what) => { const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') }; await g.ev(`document.querySelector('.dir-part-reader-now').click()`); await sleep(100); await g.ev(`[...document.querySelectorAll('[data-at="title"] button')].find(b => !b.disabled).click()`); await g.until(`/^You are recording/.test(document.querySelector('.dir-part-reader-note[role=alert]')?.innerText ?? '')`); await sleep(400); await still(g, before, `${w} by ${h}, ${what}: "You are recording"`); };
+  const g = await open(w, h, { settings: { autoHide: false } }); await single(g); await record(g); await refused(g, 'Auto-dismiss off'); await g.done();
+  const s = await open(w, h); await single(s); await s.tap('More'); await s.ev(`[...document.querySelectorAll('.dir-part-reader-row, .dir-part-reader button')].find(b => /^Score beside/.test(b.textContent.trim()) || b.getAttribute('aria-label') === 'Score beside the part').click()`);
+  await s.until(`document.querySelector('.dir-part-reader-duo[data-on] .dir-study-pane canvas')`, 15000); await record(s); await refused(s, 'the score beside'); await s.done();
+  const t = await open(w, h, { settings: { nextPiece: true } }); await single(t);
+  await t.key('End'); await sleep(300); await t.tap('Mark'); await t.until(HAS('Done marking')); await t.key('PageDown');
+  check(await t.until(`/Blue Danube/.test(document.querySelector('.dir-part-reader-now')?.innerText ?? '')`, 15000), `${w} by ${h}: the pedal at the end, while a finger writes, opens the next piece at the first press`);
+  await calm(t); await record(t); await t.until(OFF, 12_000);
+  await t.send('Emulation.setDeviceMetricsOverride', { width: h, height: w, deviceScaleFactor: 1, mobile: false }); await sleep(600); await t.key('Tab'); await t.until(`!(${OFF})`); await sleep(500);
+  const at = await t.ev(`(() => { const b = document.querySelector('.dir-part-reader-foot [aria-label="Record"]').getBoundingClientRect(); return { x: b.left + b.width / 2, aim: innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rd-tool-aim')) }; })()`);
+  check(Math.abs(at.x - at.aim) < 1.5, `${w} by ${h}: turned with the bars away, the recorder's card points at its button once they are back (${JSON.stringify(at)})`);
+  await t.done();
 };
 /** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
 const first = async (w, h, size) => {
@@ -369,6 +393,7 @@ try {
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => late(w, h)));
+    await Promise.all([take(375, 812), take(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
   }
 } catch (e) { check(false, String(e?.stack ?? e)); }
