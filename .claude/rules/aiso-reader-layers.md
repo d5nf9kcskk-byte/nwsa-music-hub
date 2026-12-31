@@ -34,7 +34,7 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
   of a page straight. `pen === 'mine'` means any of the player's own layers; `ownIdOn` says which.
 - **`takeOwn` sets a list only when every layer in it has its key**, or the pen could be on a layer with nowhere to write.
 - **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print, the
-  browser's own Print included (`onSheet`). Only `paintInk` names the bright layer to `drawMarks`. Run
+  browser's own Print included (`onSheet`: painted again in full colour as the print begins, one row of pixels taller, for Chrome prints a hole where a canvas is cleared at its own size). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.
 - **`MAX_OWN` (8) limits adding, never showing.** One too many from a second device is still drawn.
 - **The card saves nothing itself** and its motion is in `layersCard.css`, with none for reduced motion.
