@@ -102,6 +102,7 @@ async function smart(w, h) {
   check(await g.ev(`document.querySelector('.smart-label').textContent`) === 'Coda slower th', `${name}: the label shows as it is typed, and no longer than it may be`);
   await g.tap(await g.on(0, 0.9, 0.1));
   check(!await card() && await g.ev(`document.querySelectorAll('.place-spot').length`) === 1, `${name}: a tap beside the card shuts it, and makes no button`);
+  for (const y of [0.45, 0.55]) { const a = await g.mid('.place-spot'); await g.drag(a, await g.on(0, 0.5, y)); await g.tap('.place-spot'); await sleep(320); check(await clear(), `${name}: at ${y} of the page, the card is not over it`); await g.key('Escape'); await sleep(60); check(!await card() && await g.ev(`!!document.activeElement.closest('.place-spot')`), `${name}: Escape shuts the card alone, and goes back to the button`); }
   const s = await g.mid('.place-spot'), t = await g.on(0, 0.5, 0.8);
   await g.drag([s[0] + 5, s[1] + 5], [t[0] + 5, t[1] + 5]);
   check(!await card(), `${name}: a drag opens no card`);
@@ -113,8 +114,8 @@ async function smart(w, h) {
 }
 async function smarts() {
   let g = await open(834, 1194, '?smart');
-  await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-tempo button'); await g.tap('.smart-card > header button:last-child'); await g.tap(TICK);
-  let l = await saved(g); check(l?.length === 2 && l[0].bpm === 95 && l[0].x === 500 && l[1].p === 9 && l[1].bpm === 60, `one is changed, and the one on another page is as it was (${JSON.stringify(l)})`); await g.done();
+  await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-tempo button'); await g.ev(`document.querySelector('.smart-tempo input').focus()`); for (const d of '400') await g.type(d); await g.tap('.smart-card > header button:last-child'); await g.tap(TICK);
+  let l = await saved(g); check(l?.length === 2 && l[0].bpm === 95 && l[0].x === 500 && l[1].p === 9 && l[1].bpm === 60, `one is changed, a tempo out of reach is not kept, and the one on another page is as it was (${JSON.stringify(l)})`); await g.done();
   g = await open(834, 1194, '?smart'); await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-card > header button:first-child'); check(!await g.ev(`!!document.querySelector('.smart-card, .place-spot')`), 'the bin takes it off'); await g.tap('.place-round'); check(await saved(g) === null, 'and X keeps nothing'); await g.done();
   g = await open(834, 1194, '?smart&short'); check(/A button was on pages/.test(await says(g)), 'a button on a page that is gone is said'); 
   await g.ev(`document.querySelector('.place-middle').focus()`); await g.ev(`document.querySelector('.place-middle').click()`); await sleep(150);

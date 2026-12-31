@@ -14,19 +14,20 @@ const KINDS = [{ k: 'metro', word: 'Start the metronome', Icon: Timer }, { k: 't
 const [LOW, HIGH] = SPOT_BPM;
 const held = (n: number) => Math.min(HIGH, Math.max(LOW, Math.round(n)));
 
-/** The tempo as it is typed: kept once it is one the metronome has, put back if it never was. */
+/** The tempo as it is typed: its button has it at once, or what it had before while the number is not one the metronome has. */
 function Tempo({ bpm, onSet }: { bpm: number; onSet: (n: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const was = useRef(bpm);
   const ok = (s: string) => Number(s) >= LOW && Number(s) <= HIGH;
-  const by = (n: number) => { setDraft(null); onSet(held(bpm + n)); };
+  const to = (n: number) => { setDraft(null); was.current = held(n); onSet(was.current); };
   return (
     <div className="smart-tempo" role="group" aria-label="Tempo">
-      <button type="button" aria-label="Slower" disabled={bpm <= LOW} onClick={() => by(-1)}><Minus size={20} aria-hidden /></button>
+      <button type="button" aria-label="Slower" disabled={bpm <= LOW} onClick={() => to(bpm - 1)}><Minus size={20} aria-hidden /></button>
       <input type="text" inputMode="numeric" autoComplete="off" aria-label="Beats a minute" value={draft ?? bpm} aria-invalid={(draft !== null && !ok(draft)) || undefined}
-        onFocus={e => e.currentTarget.select()} onBlur={() => setDraft(null)}
-        onChange={e => { const s = e.target.value.replace(/\D/g, '').slice(0, 3); setDraft(s); if (ok(s)) onSet(Number(s)); }} />
-      <button type="button" aria-label="Faster" disabled={bpm >= HIGH} onClick={() => by(1)}><Plus size={20} aria-hidden /></button>
-      <input type="range" min={LOW} max={HIGH} value={bpm} aria-label="Beats a minute, slider" onChange={e => { setDraft(null); onSet(Number(e.target.value)); }} />
+        onFocus={e => { was.current = bpm; e.currentTarget.select(); }} onBlur={() => setDraft(null)}
+        onChange={e => { const s = e.target.value.replace(/\D/g, '').slice(0, 3); setDraft(s); onSet(ok(s) ? Number(s) : was.current); }} />
+      <button type="button" aria-label="Faster" disabled={bpm >= HIGH} onClick={() => to(bpm + 1)}><Plus size={20} aria-hidden /></button>
+      <input type="range" min={LOW} max={HIGH} value={bpm} aria-label="Beats a minute, slider" onChange={e => to(Number(e.target.value))} />
     </div>
   );
 }
@@ -72,9 +73,14 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
     setList(l => l.filter((_, k) => k !== i)); setCur(null); setNote('That button is off.');
     box.current?.focus({ preventScroll: true });
   };
-  /** Opened by a key, the card takes the focus; under a finger it does not. */
-  const byKey = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.smart-card input:checked')?.focus());
-  const shut = () => { setCur(null); box.current?.focus({ preventScroll: true }); };
+  /** The focus goes back to the button the card was for. */
+  const shut = () => {
+    const spot = box.current?.querySelector<HTMLElement>('.place-at[data-on] > .place-spot') ?? box.current;
+    setCur(null);
+    requestAnimationFrame(() => spot?.focus({ preventScroll: true }));
+  };
+  // A layer of its own over the screen: Escape shuts it from wherever the focus is, and never the screen with all that is unsaved.
+  const card = useModalA11y<HTMLDivElement>(shut, cur !== null && !moving);
 
   const point = (e: ReactPointerEvent<HTMLElement>, size: Size) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -131,21 +137,20 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
             {size => <>
               {list.map((s, i) => { const { Icon } = KINDS.find(v => v.k === s.k)!; return s.p === at && (
                 <span key={i} className="place-at" data-k={s.k} data-on={i === cur || undefined} style={{ left: `${(s.x / size.width) * 100}%`, top: `${(s.y / size.height) * 100}%`, width: `${SPOT_W * 100}%` }}>
-                  <button type="button" className="place-spot" data-i={i} aria-expanded={i === cur} onKeyDown={keys(i, size)} onClick={e => { if (!e.detail) { setTall(size.height); setCur(i); byKey(); } }}
+                  <button type="button" className="place-spot" data-i={i} aria-expanded={i === cur} onKeyDown={keys(i, size)} onClick={e => { if (!e.detail) { setTall(size.height); setCur(i); } }}
                     aria-label={`${s.n ? `${s.n}. ` : ''}${s.k === 'metro' ? 'Metronome' : 'Tempo'} ${s.bpm}. Arrow keys move it`}><Icon aria-hidden /></button>
                   <b className="smart-label" aria-hidden>{spotSays(s)}</b>
                 </span>
               ); })}
               {/* For the keyboard and a screen reader, which cannot tap a place on the music. */}
-              {!open && <button type="button" className="place-middle" onClick={() => { if (add(size.width / 2, size.height / 2, size) >= 0) byKey(); }}>Put a button in the middle</button>}
+              {!open && <button type="button" className="place-middle" onClick={() => add(size.width / 2, size.height / 2, size)}>Put a button in the middle</button>}
             </>}
           </Picture>
           <PageSlider word="Music" p={at} count={count} say={say} onGo={p => { setCur(null); setNote(''); setAt(p); }} />
         </section>
       </div>
       {open && !moving && (
-        <div className="smart-card" data-top={open.y > tall / 2 || undefined} role="group" aria-label="Settings of this button"
-          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }}>
+        <div ref={card} className="smart-card" data-top={open.y > tall / 2 || undefined} role="group" aria-label="Settings of this button" tabIndex={-1}>
           <header>
             <button type="button" aria-label="Take this button off" title="Take this button off" onClick={() => remove(cur!)}><Trash2 size={20} aria-hidden /></button>
             <h3>Settings</h3>
