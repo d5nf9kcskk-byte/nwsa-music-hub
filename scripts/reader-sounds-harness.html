@@ -51,10 +51,11 @@
         const [slot, setSlot] = useState(null);
         const [on, setOn] = useState(true);
         const [piece, setPiece] = useState(q.get('piece') ?? 'part/1');
-        window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece;
+        const [concert, setConcert] = useState(false);
+        window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece; window.t.setConcert = c => { if (c) setShow(''); setConcert(c); };
         return h('div', { className: 'dir-app dir-member dir-part-reader', tabIndex: -1, 'data-dir-theme': q.get('theme') ?? 'light' },
           h('header', { className: 'dir-part-reader-head', style: { minHeight: 48, padding: '2px 8px', display: 'flex', alignItems: 'center' } }, h('b', null, 'A made-up reader')),
-          on && h(ReaderSounds, { show, onShow: setShow, bar: slot, owner: 'o', piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
+          on && h(ReaderSounds, { show, onShow: setShow, bar: concert ? null : slot, concert, owner: 'o', piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
           h('div', { style: { flex: 1 } }),
           h('div', { className: 'dir-part-reader-foot', style: { marginTop: 'auto' } },
             h('button', { type: 'button', className: 'dir-part-reader-icon', id: 'door', 'aria-label': 'Recordings', 'aria-expanded': show === 'list', onClick: () => setShow(show === 'list' ? '' : 'list') }, '♫'),

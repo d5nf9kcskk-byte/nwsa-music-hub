@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
@@ -21,7 +21,7 @@ import './readerSounds.css';
  * once and is told nothing while a sound plays: what is loaded, the clock and
  * the timeline live here, and the player bar is drawn into a place the reader's
  * foot gives (`bar`). One sound at a time. It plays on with the list shut and
- * over page turns, and stops when the reader takes this away.
+ * over page turns, and stops for concert mode or when the reader takes this away.
  */
 
 /** The card over the page; '' for none. The reader holds this one word and nothing else of the sound. */
@@ -38,11 +38,13 @@ const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWE
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
-export default function ReaderSounds({ show, onShow, bar, owner, piece, title, canAdd, video, onRecord }: {
+export default function ReaderSounds({ show, onShow, bar, concert, owner, piece, title, canAdd, video, onRecord }: {
   show: SoundCard;
   onShow: (c: SoundCard) => void;
   /** Where in the foot the player bar goes; null while there is no foot (marking), and the sound goes on. */
   bar: HTMLElement | null;
+  /** Concert mode: no sound, and nothing said until it ends. A file being added goes on. */
+  concert: boolean;
   /** Whose recordings: the marks' owner. The takes are this device's, of whoever is signed in. */
   owner: string;
   /** `pieceKeyOf` the file on the page; '' on a page that has none (TACET). */
@@ -58,6 +60,8 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
   const [note, setNote] = useState('');
+  /** What was added while concert mode was on, said once it is over, until the list is shut. */
+  const [added, setAdded] = useState('');
   const [adding, setAdding] = useState<{ name: string; n: number; of: number; done: number } | null>(null);
   /** Goes up at each sound asked for: an answer for an older one is let go. */
   const turn = useRef(0);
@@ -73,9 +77,19 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
     setPlayer(null);
     setSound(null);
     setView(NO_VIEW);
+    try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch { /* none */ }
   };
-  // Leaving (the part closed, concert mode): no sound outlives this.
-  useEffect(() => () => { turn.current++; live.current?.close(); live.current = null; try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch { /* none */ } }, []);
+  // Leaving (the part closed): no sound outlives this.
+  useEffect(() => stop, []);
+  // Concert mode: no sound either. A file that was being added goes on, and once it is over the list opens on how it went.
+  const onStage = useRef(concert);
+  const staged = useEffectEvent(() => {
+    if (onStage.current === concert) return;
+    onStage.current = concert;
+    if (concert) { stop(); setNote(''); } else if (adding || note || added) onShow('list');
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sound must stop as the stage begins, and only this knows it
+  useEffect(() => { staged(); }, [concert]);
   // The microphone opens (a recording, the tuner): what is loaded falls silent, a video's window too, and one still being fetched is let go, or it would start in the middle of the take.
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
@@ -118,16 +132,17 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
 
   // Here and not in the list, so shutting the list does not lose sight of an upload.
   const add = async (files: File[]) => {
-    setNote('');
-    const bad: string[] = [];
+    setNote(''); setAdded('');
+    const bad: string[] = [], quiet: string[] = [];
     for (const [i, f] of files.entries()) {
       const step = (done: number) => setAdding(was => (was?.n === i + 1 && Math.round(was.done * 100) === Math.round(done * 100) ? was : { name: f.name, n: i + 1, of: files.length, done }));
       step(0);
-      try { await addRecording(owner, { piece, title, name: nameFromFile(f.name) }, f, step); }
+      try { await addRecording(owner, { piece, title, name: nameFromFile(f.name) }, f, step); if (onStage.current) quiet.push(`“${nameFromFile(f.name)}”`); }
       catch (e) { bad.push(`${f.name}: ${said(e)}`); }
     }
     setAdding(null);
     setNote(bad.join('\n'));
+    if (quiet.length) setAdded(`Added ${quiet.join(', ')} during concert mode.`);
   };
 
   // A card that is shut shrinks away before it goes.
@@ -135,7 +150,7 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
   if (show && show !== last) setLast(show);
   useEffect(() => {
     if (show || !last) return;
-    const id = window.setTimeout(() => setLast(''), CLOSE_MS);
+    const id = window.setTimeout(() => { setLast(''); if (!onStage.current) setAdded(''); }, CLOSE_MS);
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
@@ -157,6 +172,7 @@ export default function ReaderSounds({ show, onShow, bar, owner, piece, title, c
               onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
               onNamed={(r, name) => { if (loaded.current !== r.key) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
+              {added && <p role="status">{added}</p>}
               {note && <p role="alert" className="dir-reader-sounds-note">{note}</p>}
             </List>}
         </Card>

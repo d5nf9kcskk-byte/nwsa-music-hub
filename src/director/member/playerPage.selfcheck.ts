@@ -1510,14 +1510,19 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
   check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /word="Jump"/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
-    && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations|Piano/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
+    && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
+  check(/\{!__ORG_STANDALONE__ && <Row Icon=\{Piano\} word="Piano" onClick=/.test(menu) && /<Row Icon=\{CircleHelp\} word="Help"/.test(menu) && /const ReaderPiano = lazy\(\(\) => __ORG_STANDALONE__ \?/.test(reader) && /\{piano && !concert && \(/.test(reader),
+    'the piano and Help are in the menu; the standalone reader has no piano, and concert mode none');
   check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Pencil writes when it touches the page', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
     && /<h3>Close the toolbar after<\/h3>/.test(menu) && /<h3>Pedal mode<\/h3>/.test(menu) && !/shock|face|synchroni/i.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))
     && /const \[rs, setRs\] = useState\(readSettings\);/.test(reader),
     'Settings has Newzik\'s four pages, kept on this device; Page turn has no shock detection, face gestures or synchronization');
-  check(/aria-label=\{prevRow/.test(foot) && /aria-label=\{nextRow/.test(foot) && /openSheet\('pieces'/.test(foot) && /aria-label="Help/.test(foot),
-    'the foot is Newzik\'s: back and forward, the setlist and help at the left, the page number at the right');
+  check(/aria-label=\{prevRow/.test(foot) && /aria-label=\{nextRow/.test(foot) && /openSheet\('pieces'/.test(foot) && !/Help/.test(foot),
+    'the foot is Newzik\'s: back and forward and the setlist at the left, the page number at the right');
+  check(!/dir-part-reader-switch[^{]*::after/.test(css) && (css.match(/\.dir-part-reader-switch i \{/g) ?? []).length === 1 && (reader.match(/className="dir-part-reader-switch"[^\n]*<i( aria-hidden)? \/>/g) ?? []).length === 2
+    && !/footright \.dir-part-reader-icon:first-child \{ display: none/.test(css), 'one switch, one knob; and the tuner is in the foot at every width');
+  check(/window\.prompt\('Name this bookmark', `Page \$\{page - pFirst \+ 1\}`\)/.test(reader) && /<small>p\. \{b\.at - \(at\?\.at \?\? 1\) \+ 1\}<\/small>/.test(reader), 'a bookmark\'s page is the piece\'s own, never the whole book\'s');
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('{pill}', reader.indexOf('<span className="dir-part-reader-footright"')));
     check(reader.indexOf('dir-part-reader-footleft') < reader.indexOf('dir-part-reader-footright') && !/!concert/.test(right) && reader.indexOf('dir-part-reader-footright') > reader.indexOf(') : (<>')
@@ -1606,7 +1611,7 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
     && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
-    && /pieces\.map\(\(p, i\) => \(\{ title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, page: p\.at, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
+    && /pieces\.map\(\(p, i\) => \(\{ title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
     && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{i \+ 1\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
@@ -1837,7 +1842,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
     check(/if \(!draw && !concert && !zoomed && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
-      && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setSheet\(null\); setChanges\(null\); setSoundCard\(''\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
+      && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setHint\(false\);\s*setSheet\(null\); setChanges\(null\); setSoundCard\(''\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
       && /window\.clearTimeout\(unlockTimer\.current\); window\.clearTimeout\(barsTimer\.current\);/.test(reader)
       && /data-bars=\{barsOff && !concert && !draw \? 'off' : undefined\}/.test(reader) && /if \(e\.key === 'Tab' && barsOff && !concert && !draw\) \{ setBarsOff\(false\); return; \}/.test(reader)
       && /aria-label=\{barsOff \? 'Show the buttons' : 'Hide the buttons'\}/.test(reader)
@@ -2481,9 +2486,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
   check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
-    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else if (!document.activeElement?.closest(\'.dir-part-reader-foot-sound\')) setBarsOff(true); });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
+    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
     'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
   // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
   const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));

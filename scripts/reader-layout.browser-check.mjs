@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * The reader's layout (#reader-layout) in a real Chrome, on the AISO fixtures: the page never moves and is never
+ * drawn again for a card or the piano, and everything stays on the screen at every size. By hand, about a minute.
+ *
+ *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]
+ *
+ * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const shots = arg('--shots'), port = 5300 + Math.floor(Math.random() * 500), base = arg('--url') ?? `http://localhost:${port}`;
+const dir = mkdtempSync(join(tmpdir(), 'layout-')), sleep = ms => new Promise(r => setTimeout(r, ms));
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', '--autoplay-policy=user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+let id = 0, buf = '';
+const wait = new Map(), subs = [];
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); } });
+const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+const HAS = name => `[...document.querySelectorAll('button')].some(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+/** The reader, opened on a whole concert as a player. `size`: the player's own text size. */
+async function open(w, h, { size = '', hints = false, motion = false } = {}) {
+  const { result: { browserContextId } } = await raw('Target.createBrowserContext');
+  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
+  const send = (m, params) => raw(m, params, sessionId), errors = [], asked = [];
+  subs.push(m => {
+    if (m.sessionId !== sessionId) return;
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Page.javascriptDialogOpening') { asked.push(m.params); void send('Page.handleJavaScriptDialog', { accept: true, promptText: m.params.defaultPrompt }); }
+  });
+  await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion ? 'no-preference' : 'reduce' }] });
+  // Every drawing of music, and every painting of a page, is counted. Not the small pictures of the page strip.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `${hints ? '' : `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1');`} window.drawn = 0;
+    for (const what of ['fill', 'stroke', 'fillText', 'drawImage', 'putImageData']) { const was = CanvasRenderingContext2D.prototype[what]; CanvasRenderingContext2D.prototype[what] = function (...a) { if (this.canvas.width > 200) window.drawn++; return was.apply(this, a); }; }` });
+  const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+  const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `${w} by ${h}: waited in vain for ${what}; the keys are on ${await ev(`document.activeElement.className + ' ' + (document.activeElement.getAttribute('aria-label') ?? '')`).catch(() => '?')}`); return false; };
+  const at = name => ev(`(() => { const e = [...document.querySelectorAll('button, input, summary')].find(b => b.offsetWidth && !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+  const tap = async name => { const a = await at(name); if (!a) { check(false, `there is a button ${name}`); return; } await click(...a); await sleep(80); };
+  const key = async k => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k }); await sleep(80); };
+  const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  await send('Page.navigate', { url: `${base}/director?role=member` });
+  await until(HAS('Open all my music'), 40_000);
+  if (size) await ev(`document.documentElement.dataset.mSize = '${size}'`);
+  // Pressed by script: the page's own header would lie over it at the largest text.
+  await ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
+  await until(HAS('Metronome, '), 30_000);
+  await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && drawn > 0`, 15_000);
+  return { ev, until, at, tap, click, key, shot, send, errors, asked, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+}
+/** Wait until nothing has been drawn for a while: the pages ahead are drawn one at a time. */
+const calm = async g => { for (let was = -1, same = 0; same < 4;) { const n = await g.ev('drawn'); same = n === was ? same + 1 : 0; was = n; await sleep(250); } };
+/** Where the page is, and what is on it: the box and the pixels of its canvas. */
+const PAGE = `(() => { const c = document.querySelector('.dir-part-reader-page canvas'), r = c.getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 41) h = (h * 31 + d[i]) | 0; return [r.left, r.top, r.width, r.height, c.width, h].map(n => Math.round(n * 100) / 100).join(); })()`;
+const still = async (g, before, what) => { const now = await g.ev(PAGE), n = await g.ev('drawn'); check(now === before.page && n === before.drawn, `${what}: the page has not moved and nothing was drawn again${now === before.page && n === before.drawn ? '' : ` (${before.page} then ${now}; ${n - before.drawn} drawn)`}`); };
+const SEEN = sel => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).map(b => b.getAttribute('aria-label') ?? b.className).join()`;
+const OFF = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`;
+
+const reads = async (w, h) => {
+  const g = await open(w, h), name = `${w} by ${h}`;
+  await calm(g);
+  await g.shot(`${w}x${h}-open`);
+  check(!await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button')), `${name}: every button is on the screen ${await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button'))}`);
+  check(await g.ev(HAS('Tuner')) && await g.ev(HAS('Metronome, ')) && await g.ev(`document.querySelectorAll('.dir-part-reader-footright [role=switch] i').length === 1 && getComputedStyle(document.querySelector('.dir-part-reader-footright [role=switch]'), '::after').content === 'none'`), `${name}: the tuner, the metronome and its switch, with one knob`);
+  const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
+  await g.tap('More'); await g.until(HAS('Piano')); await still(g, before, `${name}: the menu`);
+  await g.tap('Piano'); check(await g.until(`document.querySelector('.dir-reader-piano')`), `${name}: Piano opens the keyboard`);
+  await g.shot(`${w}x${h}-piano`);
+  await still(g, before, `${name}: the piano`);
+  await sleep(4500);
+  check(!await g.ev(OFF), `${name}: the bars wait while the piano is open`);
+  await g.key('Escape');
+  check(await g.until(`!document.querySelector('.dir-reader-piano') && document.querySelector('.dir-part-reader')`), `${name}: Escape shuts the piano, not the part`);
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await still(g, before, `${name}: the recordings`);
+  await g.shot(`${w}x${h}-list`);
+  await g.tap('Close Recordings');
+  await g.until(OFF, 12_000); await still(g, before, `${name}: the bars hidden`);
+  await g.key('Tab'); await g.until(`!(${OFF})`); await still(g, before, `${name}: the bars back`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
+  await g.done();
+};
+/** Page numbers are the piece's own, the player's words for a bookmark included. */
+const numbers = async () => {
+  const g = await open(834, 1194);
+  await g.tap('Next piece'); await sleep(300);
+  check(/^1( |–)/.test(await g.ev(`document.querySelector('.dir-part-reader-pageno').textContent`)), 'the second piece begins on its own page 1');
+  await g.tap('Bookmarks'); await g.tap('Add a bookmark');
+  check(g.asked.at(-1)?.defaultPrompt === 'Page 1', `a bookmark there is called Page 1 (${g.asked.at(-1)?.defaultPrompt})`);
+  const row = await g.ev(`document.querySelector('.dir-part-reader-list button')?.innerText.replace(/\\s+/g, ' ')`);
+  check(/^Page 1 .+ p\. 1$/.test(row ?? ''), `and its row says the piece, and p. 1 (${row})`);
+  await g.shot('bookmarks'); await g.key('Escape');
+  await g.tap('Setlist: '); check(!await g.ev(`/p\\. \\d/.test(document.querySelector('.dir-part-reader-setlist').innerText)`), 'the Setlist names no page of the whole book');
+  await g.done();
+};
+/** The first time, at the largest text on the smallest phone: the notes give way, never the foot. */
+const first = async (w, h, size) => {
+  const g = await open(w, h, { size, hints: true }), name = `first time, ${w} by ${h}, ${size || 'normal'} text`;
+  await g.shot(`first-${w}x${h}-${size}`);
+  check(!await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-tip button')), `${name}: every button is on the screen ${await g.ev(SEEN('.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-tip button'))}`);
+  const cut = await g.ev(`[...document.querySelectorAll('.dir-part-reader-hint, .dir-part-reader-tip')].map(e => [e.offsetHeight, e.scrollHeight - e.clientHeight].join('/')).join()`);
+  console.log(`     ${name}: notes, height and what is cut off: ${cut}`);
+  const NOTE = `document.querySelector('.dir-part-reader-tip')?.innerText ?? ''`;
+  await sleep(4500); check(await g.ev(`/^Tap the arrow/.test(${NOTE})`), `${name}: how to turn stays until it is put away`);
+  await g.tap('Got it'); check(await g.until(`/^You can write/.test(${NOTE})`), `${name}: Got it, then it says the pen is there`);
+  await g.tap('Got it'); check(await g.until(`!${NOTE}`), `${name}: Got it, and the page is clear`);
+  await g.tap('More'); await g.tap('Help'); check(await g.until(`/^Tap the arrow/.test(${NOTE})`), `${name}: Help in the menu says it again`);
+  // At the largest text on a phone the note lies over the arrow; a pedal still turns.
+  await (w < 600 ? g.key('PageDown') : g.tap('Next page')); check(await g.until(`!${NOTE}`), `${name}: and turning a page puts it away`);
+  await g.done();
+};
+
+try {
+  for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
+  const only = arg('--only')?.split('x').map(Number);
+  await (await open(834, 1194)).done();
+  if (only) await reads(...only);
+  else {
+    await Promise.all([numbers(), first(320, 568, 'largest')]);
+    await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
+    for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
+  }
+} catch (e) { check(false, String(e?.stack ?? e)); }
+await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
+if (server) process.kill(-server.pid);
+rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+console.log(failed ? `${failed} failed` : 'reader-layout browser check: ok');
+process.exit(failed ? 1 : 0);

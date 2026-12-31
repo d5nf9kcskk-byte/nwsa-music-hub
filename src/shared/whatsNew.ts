@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader's piano (#reader-piano). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-30-reader-piano',
+    personnel: true,
+    date: '2026-12-30',
+    title: 'A piano keyboard over your music',
+    audience: 'both' as const,
+    expires: '2027-01-29',
+    bullets: [
+      'Open your music, tap the three dots at the top right, then Piano. Play it with your fingers to check a note or a chord. The page stays where it is.',
+      'Help is in the same menu now.',
+    ],
+  }] : []),
   // A player's own takes (#reader-takes). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-30-reader-takes',

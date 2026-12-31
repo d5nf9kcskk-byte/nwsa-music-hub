@@ -95,6 +95,31 @@ const plays = async () => {
   check(!g.errors.length, `no errors ${g.errors}`);
   await g.done();
 };
+/** Concert mode while a file is being added: it goes on in silence, and the list says afterwards how it went. */
+const stages = async () => {
+  const g = await open(''), SAID = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
+  // An upload that waits: the file is read only when it is let go.
+  await g.ev(`(() => { const read = File.prototype.arrayBuffer, cut = File.prototype.slice; const held = new Promise(r => { t.letGo = r; }); File.prototype.slice = function (...a) { const b = cut.apply(this, a), was = b.arrayBuffer.bind(b); b.arrayBuffer = () => held.then(was); return b; }; File.prototype.arrayBuffer = function () { return held.then(() => read.call(this)); }; })()`);
+  const put = (name, what = 't.tone(3)') => g.ev(`(() => { const i = document.querySelector('.dir-reader-sounds, [data-tool=sounds]').closest('[data-tool=sounds]').querySelector('input[type=file]'), d = new DataTransfer(); d.items.add(new File([${what}], ${JSON.stringify(name)}, { type: 'audio/wav' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
+  await put('Slow one.wav'); check(await g.until(`/Adding “Slow one/.test(${SAID})`), 'a file is being added');
+  await g.ev('t.setConcert(true)'); await sleep(300);
+  check(await g.ev(`!document.querySelector('.dir-reader-bar') && !document.querySelector('[data-tool=sounds]') && navigator.mediaSession.metadata === null`), 'concert mode: no bar, no card and no sound');
+  await g.ev('t.setConcert(false)');
+  check(await g.until(`/Adding “Slow one/.test(${SAID})`), 'over before the file is in: the list opens and says it is still being added');
+  await g.ev('t.setConcert(true)'); await g.ev('t.letGo()'); await sleep(400);
+  check(await g.ev(`!document.querySelector('[data-tool=sounds]')`), 'it lands during concert mode: nothing is said');
+  await g.ev('t.setConcert(false)');
+  check(await g.until(`/Added “Slow one” during concert mode/.test(${SAID})`) && await g.until(HAS('Play Slow one')), 'afterwards the list says it is in');
+  await g.tap('Close Recordings'); await sleep(400); await g.ev(`t.setShow('list')`); await g.until(HAS('Play Slow one'));
+  check(await g.ev(`!/during concert mode/.test(${SAID})`), 'and says so once');
+  await g.ev(`t.setShow('')`); await sleep(300); await g.ev('t.setConcert(true)'); await g.ev('t.setConcert(false)'); await sleep(200);
+  check(await g.ev(`!document.querySelector('[data-tool=sounds]')`), 'with nothing being added, concert mode ends with no card');
+  await g.ev(`t.setShow('list')`); await g.until(HAS('Play Slow one'));
+  await put('Bad.wav', '"no sound at all, only words"'); check(await g.until(`document.querySelector('[data-tool=sounds] [role=alert]')`), 'a file it cannot take is refused in words');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+};
 const edits = async () => {
   const g = await open('');
   await g.until(HAS('Play Take'));
@@ -215,9 +240,8 @@ const inReader = async (w, h) => {
   check(await g.until(off) && await g.until(`!document.querySelector('[data-tool=sounds]')`), `${name}: the bars take the card with them`);
   await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Show the buttons').click()`); await g.until(`!(${off})`);
   // Every size of text: the cards stand on the foot, and the player's buttons stay in reach.
-  // The first-open notes are put away: at the largest text on the smallest phone they push the whole foot off the screen.
-  if (await g.ev(HAS('Got it'))) await g.tap('Got it');
-  if (await g.ev(`document.querySelector('[aria-label^="Help:"]').getAttribute('aria-pressed') === 'true'`)) await g.tap('Help:');
+  // The first-open notes are put away.
+  while (await g.ev(HAS('Got it'))) await g.tap('Got it');
   for (const size of ['', 'larger', 'largest']) {
     await g.ev(`${JSON.stringify(size)} ? document.documentElement.dataset.mSize = ${JSON.stringify(size)} : delete document.documentElement.dataset.mSize`); await sleep(200);
     await g.tap('Metronome, '); await g.until(`document.querySelector('[data-tool=metro]')`); await sleep(300);
@@ -239,7 +263,7 @@ try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
-  await Promise.all([plays(), edits(), keys(), looks()]);
+  await Promise.all([plays(), stages(), edits(), keys(), looks()]);
   // The reader is slow to draw: two at a time.
   for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { check(false, String(e?.stack ?? e)); }

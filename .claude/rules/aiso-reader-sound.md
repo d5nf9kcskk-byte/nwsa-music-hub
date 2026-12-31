@@ -72,5 +72,7 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   `null`, or a person offline is told they have no recordings.
 - **What stands on the foot reads `--foot-h`** (`measureFoot` in `PartReader.tsx`), never a height by screen width: the
   foot is one row to three, by width, text size and the player bar.
+- **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
+  (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
   works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.
