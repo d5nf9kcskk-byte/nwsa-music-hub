@@ -49,7 +49,8 @@ export interface YouTubeProps {
 
 const AGREED = 'hub.youtubeAgreed';
 const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
-const STRIP = 44, LEAST = 200;
+/** In points: the strip above the video, the least YouTube allows a video, and the handle under a large one with its line. */
+const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
 /** A closed window's frame is let go of after this long: a list that goes from one video to the next keeps it. */
 const KEEP_MS = 30_000;
 
@@ -391,11 +392,11 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!big) rest(CORNERS[(CORNERS.indexOf(corner) + 1) % CORNERS.length], ''); };
 
   // ── Large: across the top, the page below it ──
-  const tallest = Math.round(Math.max(STRIP + LEAST, (page - top) * 0.65));
-  const keepTall = (h: number) => Math.round(Math.max(STRIP + LEAST, Math.min(h, tallest)));
+  const tallest = Math.round(Math.max(SHORTEST, (page - top) * 0.65));
+  const keepTall = (h: number) => Math.round(Math.max(SHORTEST, Math.min(h, tallest)));
   // Held to the page there is now: a phone may have been turned since.
   const tall = keepTall(asked);
-  const enlarge = () => { setAsked(keepTall(asked || STRIP + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
+  const enlarge = () => { setAsked(keepTall(asked || STRIP + PULL + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
   const pullKey = (e: KeyboardEvent) => {
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
@@ -431,7 +432,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
           </div>
           <iframe ref={frame} title="YouTube video" allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
           {big && (
-            <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={STRIP + LEAST} aria-valuemax={tallest} tabIndex={0} onKeyDown={pullKey}
+            <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={SHORTEST} aria-valuemax={tallest} tabIndex={0} onKeyDown={pullKey}
               onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall }; box.current?.setAttribute('data-moving', ''); }}
               onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(keepTall(p.h + e.clientY - p.y)); }}
               onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>

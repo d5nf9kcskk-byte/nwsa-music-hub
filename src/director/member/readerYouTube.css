@@ -85,6 +85,10 @@
 @media (max-height: 480px) {
   .dir-reader-tube-box:not([data-big]) { width: min(320px, calc(100% - 24px)); }
   .dir-reader-tube-box:not([data-big]) > iframe { height: 200px; }
-  .dir-reader-tube-box[data-at^="t"]:not([data-big]) { top: calc(var(--tube-top) + 2px); }
+  /* Safari's own bars leave a phone on its side some 260 points: there it covers a bar, before its own buttons leave the screen. */
+  .dir-reader-tube-box:not([data-big]) { max-height: 100%; overflow: hidden; }
+  .dir-reader-tube-box[data-at^="t"]:not([data-big]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="b"]:not([data-big]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-big] { top: max(0px, min(var(--tube-top), calc(100% - var(--tube-tall)))); }
 }
 @media (max-width: 479px) { .dir-reader-tube-name > label { flex-basis: 100%; } }
