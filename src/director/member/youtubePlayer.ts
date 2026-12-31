@@ -154,3 +154,24 @@ export function landing(box: Box, speed: { x: number; y: number }, page: { w: nu
   const side = away ? away === 'left' : cx < page.w / 2;
   return { corner: `${cy < page.h / 2 ? 't' : 'b'}${side ? 'l' : 'r'}`, away };
 }
+
+/** A card or a bar over the page. `gives`: a tool's card, which scrolls, so it can be made shorter under a window at the top. */
+export interface Over extends Box { gives?: boolean }
+/** The shortest a tool's card is made, and the space left between it and the window. */
+export const CARD_LEAST = 200, CARD_GAP = 8;
+/** What is left for a card that gives, under a window at the top. */
+export const cardRoom = (window: Box, card: Box) => Math.floor(card.y + card.h - window.y - window.h - CARD_GAP);
+const beside = (a: Box, b: Box) => a.x + a.w <= b.x || b.x + b.w <= a.x;
+const inTheWay = (window: Box, o: Over, top: boolean) => !beside(window, o) && (o.gives && top ? cardRoom(window, o) < CARD_LEAST : o.y < window.y + window.h && window.y < o.y + o.h);
+/** Is a large window, across the top, clear of all this? */
+export const clearAtTop = (window: Box, over: Over[]) => !over.some(o => inTheWay(window, o, true));
+/**
+ * The corner a small window stands in: the one it was put in, or the nearest
+ * that hides nothing open. '' when there is none: YouTube allows nothing over
+ * the video, so then the window steps aside.
+ */
+export function standsAt(want: Corner, at: (c: Corner) => Box, over: Over[]): Corner | '' {
+  const v = want[0] === 't' ? 'b' : 't', h = want[1] === 'l' ? 'r' : 'l';
+  const all = [want, `${v}${want[1]}`, `${want[0]}${h}`, `${v}${h}`] as Corner[];
+  return all.find(c => !over.some(o => inTheWay(at(c), o, c[0] === 't'))) ?? '';
+}

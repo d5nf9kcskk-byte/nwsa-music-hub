@@ -325,6 +325,11 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
   the upper right, since the recordings open over the foot there. It stays put
   when the bars hide.
+- **What opens beside it** is never under it (`lay()`, `standsAt()`). It moves to
+  the nearest free corner for a menu or a card, and a tool's card is made shorter
+  under a window at the top. With no free place it steps aside and pauses, and
+  goes on when that closes. It keeps off the marking tools and the piano wherever
+  they are dragged. Beside a score it is the small one only.
 - **The reader opens it through a ref** (`YouTubeDoor`): `search()` opens the
   sheet, `open(video, tell)` puts a kept video in the window and gives back the
   same `Player` a take has, so one bar drives both. It answers `null` when the

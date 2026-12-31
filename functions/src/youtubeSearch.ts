@@ -175,7 +175,7 @@ export async function youtube(db: Firestore, owner: string, body: Record<string,
     await sweepYouTube(db, now).catch(() => {});
     return { status: 200, videos };
   } catch (err) {
-    // A connection never made is a TypeError; one that ran out of time may have been counted.
+    // A connection never made is a TypeError (so is one cut half way, which is rare); one that ran out of time may have been counted.
     if (taken && (err instanceof TypeError || (err instanceof GoogleSaid && err.why === 'key'))) await giveBack(db, owner, now, taken).catch(() => {});
     if (err instanceof GoogleSaid) {
       console.error('youtubeSearch: Google answered', err.message);
