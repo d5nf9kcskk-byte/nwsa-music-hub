@@ -53,6 +53,8 @@ const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) ==
 const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
 /** The pills over the page strip take this much, and count from this height of the reader on. */
 const PILLS = 56, TALL = 900;
+/** A phone held sideways (readerYouTube.css has the same number). */
+const LOW = 480;
 /** A closed window's frame is let go of after this long: a list that goes from one video to the next keeps it. */
 const KEEP_MS = 30_000;
 
@@ -191,7 +193,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const [video, setVideo] = useState('');
   const [framed, setFramed] = useState(false);
   const [view, setView] = useState(AT_REST);
-  const [corner, setCorner] = useState<Corner>('br');
+  /** On a phone the recordings open over the foot, so it begins at the top. */
+  const [corner, setCorner] = useState<Corner>(() => (innerWidth < 600 ? 'tr' : 'br'));
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
   const [big, setBig] = useState(false);
   const [asked, setAsked] = useState(0);
@@ -306,7 +309,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       if (reader.dataset.bars === 'off' && was.page === page) return was;
       // By place in the page, not on the screen: a bar may be on its way in.
       // The piano can be dragged up the page: over the middle, it is no foot.
-      const tops = parts().filter(el => el?.offsetHeight && el.offsetTop > page / 2).map(el => el!.offsetTop);
+      // On a phone held sideways the page strip goes under it, or the window would reach over the top bar.
+      const tops = parts().filter(el => el?.offsetHeight && el.offsetTop > page / 2 && (page > LOW || !el.matches('.dir-part-reader-scrub'))).map(el => el!.offsetTop);
       // The tuner and the metronome float over the strip. Where there is height for it without covering the page's arrow, they stay in reach.
       const pills = own('dir-part-reader-float[data-at="bottom"]');
       if (page >= TALL && pills?.childElementCount) tops.push(pills.offsetTop - PILLS);
@@ -324,10 +328,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   // Out of sight, it stops; back in sight, it goes on as it was.
   const out = aside || sheet !== '' || !video;
   useEffect(() => {
+    // Whatever was asked of it meanwhile, a headphone's Play too.
+    if (asideNow.current && !aside) goOn.current = false;
     asideNow.current = aside;
     if (out === outNow.current) return;
     outNow.current = out;
-    if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } if (aside) goOn.current = false; hidden.current = true; return; }
+    if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } hidden.current = true; return; }
     if (away) return;
     hidden.current = false;
     if (goOn.current) { goOn.current = false; soundsNow(me); tube.current?.play(); }
@@ -423,7 +429,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const room = big && !out ? top + tall : 0;
   const roomNow = useRef(onRoom);
   useEffect(() => { roomNow.current = onRoom; });
-  useEffect(() => { roomNow.current?.(room); }, [room]);
+  useEffect(() => {
+    roomNow.current?.(room);
+    // The page's arrows stand in the middle of what a large window leaves (readerYouTube.css).
+    const reader = layer.current?.parentElement;
+    reader?.toggleAttribute('data-tube', room > 0);
+    reader?.style.setProperty('--tube-room', `${room}px`);
+    return () => { reader?.removeAttribute('data-tube'); reader?.style.removeProperty('--tube-room'); };
+  }, [room]);
   useEffect(() => () => roomNow.current?.(0), []);
 
   const wrong = view.trouble && WRONG[view.trouble];

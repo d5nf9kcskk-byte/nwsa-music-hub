@@ -322,7 +322,9 @@ yet. Rules: `.claude/rules/aiso-reader-youtube.md`.
   Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
   Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
   spans the top of the page and a handle sets its height; the reader is told
-  how much room it takes (`onRoom`).
+  how much room it takes (`onRoom`). It begins at the lower right, on a phone at
+  the upper right, since the recordings open over the foot there. It stays put
+  when the bars hide.
 - **The reader opens it through a ref** (`YouTubeDoor`): `search()` opens the
   sheet, `open(video, tell)` puts a kept video in the window and gives back the
   same `Player` a take has, so one bar drives both. It answers `null` when the

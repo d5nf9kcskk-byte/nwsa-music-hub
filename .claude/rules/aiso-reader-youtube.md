@@ -39,7 +39,17 @@ row in the piece's recordings (#reader-recordings).
   names no video, so a late one is cleared by "cued" or "playing".
 - **Out of sight is one thing** (`hidden`): concert mode, a sheet over it,
   closed with its frame kept, or pushed off. A new way to hide it goes there,
-  or something plays unseen.
+  or something plays unseen. After concert mode it waits for a tap.
+- **One thing sounds at a time** (`soundsNow` in `takePlayer.ts`): the window
+  takes its turn there, also when YouTube's own button starts it, and stops
+  when the microphone opens. A video found by search has no player bar, so
+  nothing else would stop it.
+- **It stands clear of what the reader has at the foot** (the foot, the page
+  strip, the piano, and the floating pills where the reader is 900 points
+  tall), read by class name from the reader's own children. Rename one and it
+  covers it. While the bars are away (`data-bars="off"`) it stays where it
+  was: a large one that moved would move the page (#reader-still). At the
+  sides it uses `--rd-l` and `--rd-r` (#reader-notch).
 - **Asked once before anything reaches YouTube**, for each person on a device
   (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
   page's are Grant's to approve, and change together with what the code does.

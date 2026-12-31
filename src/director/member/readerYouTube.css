@@ -91,4 +91,5 @@
   .dir-reader-tube-box[data-at^="b"]:not([data-big]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
   .dir-reader-tube-box[data-big] { top: max(0px, min(var(--tube-top), calc(100% - var(--tube-tall)))); }
 }
+@media (min-height: 481px) { .dir-part-reader[data-tube] > .dir-part-reader-duo:not([data-on]) .dir-part-reader-arrow { top: calc(50% + var(--tube-room) / 2); } }
 @media (max-width: 479px) { .dir-reader-tube-name > label { flex-basis: 100%; } }
