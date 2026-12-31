@@ -108,16 +108,27 @@ export const noteHz = (midi: number, a4 = 440) => a4 * 2 ** ((midi - 69) / 12);
 /** What a transposing instrument reads for a sounding pitch: the pitch raised by `semis` semitones. */
 export const writtenHz = (hz: number, semis: number) => hz * 2 ** (semis / 12);
 
-/** A gap this long between taps starts the count again. */
-const TAP_GAP_MS = 2000;
+/** A gap this long between taps starts the count again: the slowest tempo's beat, and a quarter more for a late finger (#tap-slow). */
+const TAP_GAP_MS = 1.25 * (60000 / BPM_MIN);
 /**
  * Tap tempo: the tempo of the last run of taps (times in ms, oldest first),
- * from up to six gaps. null until there are two taps in one run.
+ * from up to six gaps. null until there are two taps in one run. A gap over
+ * twice the one before it, or under half, is a new tempo: after a longer one
+ * the run starts at this tap (so the first tap after a stop changes nothing),
+ * after a shorter one the gap just made is its first.
  */
 export function tapTempo(times: readonly number[]): number | null {
-  let from = times.length - 1;
-  while (from > 0 && times[from] - times[from - 1] <= TAP_GAP_MS && times.length - from < 7) from--;
-  const run = times.slice(from);
+  let from = 0;
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i] - times[i - 1];
+    if (gap > TAP_GAP_MS) from = i;
+    else if (i - 1 > from) {
+      const was = times[i - 1] - times[i - 2];
+      if (gap > 2 * was) from = i;
+      else if (gap < was / 2) from = i - 1;
+    }
+  }
+  const run = times.slice(Math.max(from, times.length - 7));
   if (run.length < 2) return null;
   const gap = (run[run.length - 1] - run[0]) / (run.length - 1);
   return gap > 0 ? clampBpm(60000 / gap) : null;

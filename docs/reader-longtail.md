@@ -34,8 +34,10 @@ minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
 with the first one marked and accented, up to four clicks inside a beat,
 volume, and seven sounds made in code. A switch starts and stops it, and it
 keeps going with the card shut. Clicks are scheduled on the Web Audio clock, a
-little ahead, so they do not drift when the page is busy. Under 30 a minute
-the tempo cannot be tapped (taps further apart than that start over): type it.
+little ahead, so they do not drift when the page is busy. Every tempo can be
+tapped, down to 5 (12 seconds a tap). Taps more than 15 seconds apart start
+over, and so does a tap more than twice as far off, or less than half as far,
+as the one before: tap again and the new tempo is taken.
 
 **The beat you can see**: Audible, Visible or Both, Audible to start. A green
 frame 10 px thick with square corners round the screen, cut on and off with no

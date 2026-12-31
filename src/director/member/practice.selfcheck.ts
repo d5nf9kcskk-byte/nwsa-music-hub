@@ -20,7 +20,17 @@ check(tapTempo([]) === null && tapTempo([1000]) === null, 'one tap is no tempo')
 check(tapTempo([0, 500, 1000, 1500]) === 120, 'taps half a second apart are 120');
 check(tapTempo([0, 500, 1000, 9000, 10000]) === 60, 'a long gap starts the count again');
 check(tapTempo([0, 400, 800, 1200, 2200, 3200, 4200, 5200, 6200, 7200, 8200]) === 60, 'only the last six gaps count');
-check(tapTempo([0, 10]) === BPM_MAX && tapTempo([0, 1999]) === 30, 'and the answer stays inside the limits (a 2 s gap starts over, so 30 is the slowest that can be tapped)');
+check(tapTempo([0, 10]) === BPM_MAX && tapTempo([0, 14000]) === BPM_MIN, 'and the answer stays inside the limits');
+// Slow ones (#tap-slow): down to the slowest the metronome goes, 5 (12 seconds a tap).
+check(tapTempo([0, 2400]) === 25 && tapTempo([0, 6000, 12000]) === 10 && tapTempo([0, 12000]) === BPM_MIN, 'tempos under 30 can be tapped, down to 5');
+check(tapTempo([0, 15001]) === null, 'more than 15 seconds apart starts over');
+// A tap far off the run's beat is a new tempo, not one to average in.
+check(tapTempo([0, 500, 1000, 6000]) === null, 'the first tap after a stop changes nothing');
+check(tapTempo([0, 500, 1000, 6000, 6750]) === 80, 'and the stop is not counted in the new tempo');
+check(tapTempo([0, 500, 1000, 2500, 4000]) === 40, 'slowing to under half the speed starts afresh');
+check(tapTempo([0, 12000, 24000, 25000]) === 60, 'a much faster tap counts at once');
+check(tapTempo([0, 8000, 8500, 9000]) === 120, 'a lone tap left behind is dropped');
+check(tapTempo([0, 500, 1000, 1900, 2800]) === 86, 'a smaller change is still averaged');
 
 // ── The tuner's ear ──
 const RATE = 48000, N = 4096;
