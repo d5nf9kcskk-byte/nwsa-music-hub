@@ -106,7 +106,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
 - **Zoomed ink is as sharp as the screen** (#reader-ink-sharp). An ink canvas never holds more than a screenful, so on a still
   zoomed page it lies over the visible part only (`inkOn`), and the moment the page moves over all of it (`inkMoves`). Draw on
   one through `inRegion`, never by its own width and height as the page's. A new way to move the page calls `inkMoves`. The browser's Print puts it over
-  the whole page first (`beforeprint`), or only the marks in sight are printed.
+  the whole page first (`beforeprint`), or only the marks in sight are printed; never clear a canvas there that already
+  covers the page, or Chrome prints a hole in the music.
 - **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
   The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it
