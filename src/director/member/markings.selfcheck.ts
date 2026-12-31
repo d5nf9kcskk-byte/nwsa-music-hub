@@ -661,13 +661,13 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
   check(/tipDone\(\); \/\/ not as the pen lands[^\n]*\n\s*lifted\.current = null;/.test(reader) && /if \(draw\) letSettle\(\); else tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
     'the tip goes at the end of the first mark (a Pencil with Mark off too), at Mark, or at Got it');
-  // #reader-colors: Mark is now ALWAYS the one filled button in the marking colour (not only while the tip shows), and Done
-  // the bar's light colour on the marking colour, so the way in and the way out of marking are plain.
+  // #reader-colors: Mark is ALWAYS the one filled button of the top bar, and Done the one filled button of the marking bar, both
+  // in the marking colour, so the way in and the way out of marking are plain.
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
-  check(/<button className=\{`dir-tool-btn dir-part-reader-markbtn\$\{draw \? '' : ' dir-part-reader-icon'\}`\} style=\{fingerMode \? \{ \.\.\.action, minHeight: 48, padding: '0 20px', fontSize: 'var\(--m-16\)' \} : action\}/.test(reader)
+  check(/<button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style=\{action\} onClick=\{toggleMark\}/.test(reader)
     && /\.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark\) !important; color: var\(--rd-mark-ink\) !important; \}/.test(css)
-    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark-ink\) !important; color: var\(--rd-mark\) !important;/.test(css),
-    'Mark is always filled in the marking colour, and Done is the bar\'s light colour on it');
+    && /\.dir-part-reader-tools \.dir-part-reader-done \{[^}]*background: var\(--rd-mark\); color: var\(--rd-mark-ink\);/.test(css),
+    'Mark and Done are filled in the marking colour');
   check(/\{!concert && !draw && WRITES && marks && ready && markTip && \(/.test(reader), 'the tip is never shown in concert mode, or where nothing can be written');
 }
 
