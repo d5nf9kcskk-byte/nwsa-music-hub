@@ -148,7 +148,7 @@ const layers = async (w, h, shot) => {
   check(between > n.own + 100 && Math.abs(between - settled) < 60, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
   await g.ev(`localStorage.removeItem('hub.fixture.late')`);
 
-  // Out of marking by Escape and into concert mode: no gray is left behind.
+  // Out of marking by Escape: no gray is left behind.
   await g.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`); await sleep(400);
   n = await g.ev(INKS); check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.draw`) && n.green > 20 && !n.gray, `${name}: Escape ends marking and the colours are back (${JSON.stringify(n)})`);
   await g.done();
