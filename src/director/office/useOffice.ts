@@ -86,15 +86,17 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
     return onSnapshot(query(collection(db, 'threads', personnelId, 'messages'), orderBy('at'), limitToLast(300)), { includeMetadataChanges: true },
       snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites } as ThreadMessage))), () => setLive([]));
   }, [ok, personnelId]);
-  async function send(text: string, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
+  /** `email`: the writer ticked the box, so the other side is emailed that there
+   *  is a message (#email-opt-in). The function emails nobody without it. */
+  async function send(text: string, onLate?: (r: 'refused' | 'failed') => void, email = false): Promise<SendResult> {
     const body = text.trim();
     if (!body) return 'failed';
     const at = Date.now();
     if (fixtures) { setFx(m => [...m, { id: `fx-${at}`, from: side, text: body, at, ...(side === 'staff' ? { byName: 'You' } : {}) }]); return 'sent'; }
     if (!db || !auth?.currentUser?.email) return 'failed';
-    const email = auth.currentUser.email;
+    const me = auth.currentUser.email;
     return sendOutcome(addDoc(collection(db, 'threads', personnelId, 'messages'),
-      side === 'staff' ? { from: 'staff', text: body, at, byEmail: email, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }),
+      { ...(side === 'staff' ? { from: 'staff', text: body, at, byEmail: me, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }), ...(email ? { email: true } : {}) }),
     'Message', onLate);
   }
   return { messages: fixtures ? fx : live, send };
@@ -128,12 +130,12 @@ export function useBroadcasts() {
   }, [gate]);
   /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it.
    *  `id`: the request's own id, for one that must be found again (a scheduled post's email). */
-  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string; sendAt?: number }, reach: { send: number; noAddress: number; shared?: number }, id?: string): Promise<boolean> {
+  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string; email: boolean; postId?: string; sendAt?: number }, reach: { send: number; noAddress: number; shared?: number }, id?: string): Promise<boolean> {
     const queuedAt = Date.now();
     if (fixtures) {
       setFx(b => [{
         id: id ?? `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt,
-        ...(req.sendAt ? {} : { status: 'queued' as const, counts: { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } }),
+        ...(req.sendAt ? {} : { status: 'queued' as const, counts: req.email ? { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } : { hub: reach.send + reach.noAddress + (reach.shared ?? 0), send: 0, noAddress: 0 } }),
       }, ...b]);
       return true;
     }
@@ -143,6 +145,8 @@ export function useBroadcasts() {
     // Only the keys the rules allow: no section on an "everyone" request, and so on.
     const request = {
       byEmail: email, subject: req.subject.trim(), body: req.body, audience: req.audience, queuedAt,
+      email: req.email, // always written: a request without it is an old copy's, which the function refuses
+      ...(req.postId ? { postId: req.postId } : {}),
       ...(req.audience === 'section' ? { section: req.section } : {}),
       ...(req.audience === 'person' ? { personnelId: req.personnelId } : {}),
       ...(req.audience === 'call' ? { eventId: req.eventId } : {}),
@@ -152,10 +156,10 @@ export function useBroadcasts() {
     return !!(await trackWrite('Broadcast', () => write().then(() => true)));
   }
   /** A message set to send later that has not gone yet (no status). */
-  async function waiting(id: string): Promise<boolean> {
+  async function waiting(id: string): Promise<boolean | null> {
     if (fixtures) return fx.some(x => x.id === id && !x.status);
     if (!db) return false;
-    try { const s = await getDoc(doc(db, 'memberMailQueue', id)); return s.exists() && s.get('status') === undefined; } catch { return false; }
+    try { const s = await getDoc(doc(db, 'memberMailQueue', id)); return s.exists() && s.get('status') === undefined; } catch { return null; }
   }
   /** Cancel a message waiting to send later: deletes the request. The rules
    *  refuse once the sweep has claimed it, so it is cancelled or sent, never both. */

@@ -3,7 +3,7 @@
  *   node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import {
+import { messageQuestion, chosenPlayers, onlyBroadcasts,
   BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, postMailId, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
@@ -103,8 +103,8 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
     'at UTC midnight the screen moves to the new day\'s count');
   assert(/document\.addEventListener\('visibilitychange', toToday\)/.test(hook) && /document\.removeEventListener\('visibilitychange', toToday\)/.test(hook),
     'a tab that comes back reads today\'s count, not the day its timer froze on');
-  assert(/\{left !== null && <><strong>\{left\} of \{DAILY_MAIL_CAP\} left today\.<\/strong> <\/>\}/.test(view), 'Write says "N of 175 left today"');
-  assert(/const tooMany = !later && picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany && timeOk;/.test(view)
+  assert(/\{email && left !== null && <> <strong>\{left\} of \{DAILY_MAIL_CAP\} emails left today\.<\/strong><\/>\}/.test(view), 'Write says "N of 175 emails left today" once the box is ticked');
+  assert(/const tooMany = mails && !later && picked && left !== null && reach\.send > left;/.test(view) && /players\.length > 0 && !tooMany && timeOk;/.test(view)
     && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left today');
   // Send later (#send-later): today's count does not gate a message for another
   // time (it meets the count of the day it goes out on); a time that has
@@ -211,7 +211,7 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
     'the preview reaches the call\'s players and the section\'s extra seats over the players\' own window');
   assert(ov.includes('callChangeSubject(seed, fmtShortDate(seed.date))') && !/send\(\{[^}]*\}\)\s*;?\s*\}\s*,\s*\[/.test(ov), 'a changed call opens Write prefilled; only Send sends');
   const ef = src('../schedule/EventForm.tsx');
-  assert(ef.includes('isChangedCall(saved)') && ef.includes('`/director/messages?event=${encodeURIComponent(tell)}`'), 'a changed call offers "Email the players on this call", which only opens Write');
+  assert(ef.includes('isChangedCall(saved)') && ef.includes('`/director/messages?event=${encodeURIComponent(tell)}`'), 'a changed call offers "Write to the players on this call", which only opens Write');
   // The drawer's Back entry (and the phone day page's) is popped when they
   // close: a pushed move lands back on Schedule (seen in the fixtures), so
   // Messages takes that entry instead, with no timer.
@@ -268,7 +268,7 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
 {
   const URL0 = 'https://hub.example.org/';
   const r = announcementMail({ id: 'abc', title: '  Snow day  ', body: '**Bring** [the map](https://x.org/m)\n- one\n[home](/today)' }, URL0);
-  assert(Object.keys(r).sort().join() === 'audience,body,subject' && r.audience === 'all', 'the email is a broadcast to all contracted players: audience, subject and body, nothing more');
+  assert(Object.keys(r).sort().join() === 'audience,body,email,postId,subject' && r.audience === 'all' && r.email === true && r.postId === 'abc', 'the email goes to all contracted players, and carries its tick and its post');
   assert(r.subject === 'Snow day', 'the title is the subject');
   assert(r.body === 'Bring the map (https://x.org/m)\n• one\nhome (https://hub.example.org/today)\n\nRead it in the Hub:\nhttps://hub.example.org/announcements#ann-abc',
     'rich text reads as plain text (a link keeps its address, an in-app one made whole), then the link to the post');
@@ -288,10 +288,10 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
     === 'Email 3 players (all contracted players) on Mon, Dec 21, 8:00 AM? You can cancel it under Sent until then.',
   'a message set to send later is asked about with its time');
   const box = src('../announcements/AnnounceEmail.tsx'), form = src('../announcements/AnnouncementManager.tsx'), view = src('./OfficeView.tsx');
-  assert(view.includes('if (!window.confirm(sendQuestion(reach, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;')
+  assert(view.includes('if (!window.confirm(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;')
     && !view.includes('This cannot be unsent.')
     && box.includes('!window.confirm(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))'),
-  'Write to players and the announcement ask the one question, now or later');
+  'each asks its own question before it goes, now or later');
   assert(box.includes('const { send, cancel, waiting } = useBroadcasts();')
     && box.includes("const mail = { ...announcementMail({ id, title, body }, ORG.publicUrl), ...(at ? { sendAt: at } : {}) };")
     && box.includes('void send(mail, reach, at ? postMailId(id, at) : undefined)')
@@ -312,15 +312,38 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   // and Delete and Archive cancel it.
   assert(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000) === 'ann_Ab3xYz09QrStUvWx12Cd_1766322000000'
     && isDocId(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000)), 'a scheduled post\'s email has one id the function takes');
-  assert(box.includes('const replaced = () => (pending ? cancel(pending) : Promise.resolve(true));')
-    && box.includes('if (!mails) return pending ? () => { void replaced(); } : null;')
-    && box.includes('void replaced().then(ok => { if (ok) void send('), 'saving the post replaces its waiting email, or cancels it when unticked');
-  assert(box.includes('const id = postMailId(postId, postAt);') && box.includes('if (!fromDraft) onChange(true);'),
-    'a post with an email waiting opens with the box ticked (a draft keeps its own tick)');
-  assert(box.includes('drop() { if (pending) void cancel(pending); },')
+  assert(box.includes('if (!was || await was.found === false || await cancel(was.id)) return true;')
+    && box.includes('if (!mails) return lookup.current ? () => { void dropWaiting(); } : null;')
+    && box.includes('drop() { void dropWaiting(); },') && /reportWriteError\('The email set to go out/.test(box)
+    && box.includes('void dropWaiting().then(ok => { if (ok) void send('), 'saving the post replaces its waiting email, or cancels it when unticked');
+  assert(box.includes('const id = postMailId(postId, postAt);') && !/setOn\(true\)|fromDraft|onChange\(true\)/.test(box)
+    && box.includes('{pending && !(offered && on) && (') && box.includes('Saving now cancels it.'),
+    'a post with an email waiting still opens unticked, and says that saving cancels it');
+  assert(box.includes('drop() { void dropWaiting(); },')
     && (form.match(/if \(__ORG_PERSONNEL__\) emailStep!\.current\?\.drop\(\);/g) ?? []).length === 2,
   'Delete and Archive cancel the waiting email');
-  assert(form.includes('at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt} fromDraft={!!draft}'),
+  assert(form.includes('at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt}'),
     'the box is told when the post goes up and which saved post it is');
+}
+
+// Nobody is emailed without a tick (#email-opt-in): every box starts off, a
+// send turns it off, no draft holds it, and the words say who is emailed.
+{
+  const q = messageQuestion(12, 0, 'all contracted players');
+  assert(q.startsWith('Send this message to 12 players (all contracted players)?') && q.includes('Nobody will be emailed.') && messageQuestion(2, 1, 'x').includes('1 player will also be emailed that they have a message, without the message itself.'), `the question says who is emailed: ${q}`);
+  const ppl = [{ id: 'a', section: 'Cello', status: 'Contracted' }, { id: 'b', section: 'Cello', status: 'Contracted' }, { id: 'c', section: 'Cello', status: 'Inactive' }];
+  assert(chosenPlayers({ audience: 'all' }, ppl).map(p => p.id).join() === 'a,b' && chosenPlayers({ audience: 'section' }, ppl).length === 0, 'a message goes to every chosen player, with or without an email');
+  assert(broadcastPill({ status: 'queued', queuedAt: 0, counts: { hub: 12, send: 0, noAddress: 0, sent: 0, failed: 0 } }, 1).text === 'On the Hub 12', 'a message with no email reads "On the Hub 12"');
+  const base = { personnelId: 'a', name: 'A', lastText: '' } as const;
+  const only = { ...base, lastAt: 5, lastFrom: 'staff', broadcastAt: 5 } as const;
+  const waits = { ...base, lastAt: 5, lastFrom: 'member', broadcastAt: 9 } as const;
+  assert(onlyBroadcasts(only) && !onlyBroadcasts(waits) && memberUnread(only) && memberUnread(waits) && staffUnread(waits), "a message to many is new to the player and never hides the player's own message from the office");
+  assert(!memberUnread({ ...waits, memberReadAt: readStamp(waits, 1) }), 'and reading the thread reads it');
+  for (const f of ['./ThreadPanel.tsx', './OfficeView.tsx', '../requests/MemberRequestsView.tsx', '../member/MemberRequests.tsx']) {
+    const s = src(f);
+    assert(s.includes('const [email, setEmail] = useState(false);') && /setEmail\(false\)/.test(s) && !/setEmail\(true\)/.test(s), `${f}: the box starts off and a send turns it off`);
+  }
+  const hook = src('./useOffice.ts');
+  assert(hook.includes('email: req.email,') && hook.includes('...(email ? { email: true } : {})'), 'the tick is written, and only as the sender set it');
 }
 console.log('officeCore self-check: all pass');

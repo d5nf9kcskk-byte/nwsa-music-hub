@@ -117,6 +117,31 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On an iPad, a line you drew stopped short and the page behind the music moved. Lines are now whole, and the page stays still.',
     ],
   }] : []),
+  // Nothing emails anyone without a tick (#email-opt-in). Personnel orgs only: one for the office, one for players.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-email-only-when-ticked',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'No email goes out unless you tick the box',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Announcements and messages stay on the Hub. To email people too, tick the box on that post or message. The box starts empty every time.',
+      'Write to players now puts the message on each player\u2019s own page, under Messages, and they answer there. If you tick the box, the email only says they have a message.',
+      'You are not emailed when a player writes, unless the player ticks a box to email the office. Look for the number beside Messages and Requests.',
+    ],
+  }, {
+    id: '2026-12-31-look-in-the-hub',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'News and messages are here, not in your email',
+    audience: 'public' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'The office\u2019s news and messages are on this site, and most are not sent by email. Open it often.',
+      'When you write to the office, tick the box to email them too if it cannot wait.',
+    ],
+  }] : []),
   // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-timeline',
@@ -513,7 +538,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'An announcement for Everyone has an "Also email everyone" box in its When block. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
-      'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
+      'You are asked first, it shows under Messages, Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
       'A post set to go up later emails when it goes up.',
     ],
   }] : []),
@@ -527,7 +552,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-19',
     bullets: [
       'Tick "Also email everyone" on a post set to go up later, and the email goes out when the post goes up.',
-      'Change the post before then and the email changes with it. Untick the box, delete the post or archive it, and the email is cancelled. It also shows under Messages, Sent, where you can cancel it.',
+      'Change the post before then and the email is cancelled unless you tick the box again. Delete the post or archive it, and the email is cancelled. It also shows under Messages, Sent, where you can cancel it.',
     ],
   }] : []),
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
@@ -1174,7 +1199,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-10',
     bullets: [
-      'Messages → Write to players says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
+      'When you tick the email box in Messages → Write to players, it says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
       'A part named with a short instrument name, like “Vln 1”, “Fl. 2” or “Hn 3”, now reaches its players. A Celesta part goes to the keyboard player.',
     ],
   }] : []),
