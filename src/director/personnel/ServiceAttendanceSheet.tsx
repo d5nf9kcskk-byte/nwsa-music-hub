@@ -5,7 +5,7 @@ import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
+import { todayStr, addDays, formatDate, formatTime, formatTimeRange } from '../utils';
 import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
@@ -98,12 +98,15 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   );
 
   const ensembleName = (id: string) => ensembles.find(e => e.id === id)?.name ?? id;
-  const serviceLabel = (e: typeof services[number]) =>
+  // A picker cannot wrap (#button-fit): when it starts and what it is, and
+  // the ensemble only where the calls are not all one orchestra's.
+  const oneGroup = new Set(services.map(e => e.ensembleIds.join())).size < 2;
+  const serviceLabel = (e: typeof services[number], inPicker = false) =>
     [
       formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' }),
-      formatTimeRange(e.startTime, e.endTime) || null,
+      (inPicker ? e.startTime && formatTime(e.startTime) : formatTimeRange(e.startTime, e.endTime)) || null,
       e.title || e.type,
-      e.ensembleIds.map(ensembleName).join(' + '),
+      inPicker && oneGroup ? null : e.ensembleIds.map(ensembleName).join(' + '),
     ].filter(Boolean).join(' · ');
 
   // Who is called: the people whose contracts cover this service. A service no
@@ -160,7 +163,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                   onChange={e => { setPicked(e.target.value); setUnexcusing(null); }}
                 >
                   {services.map(e => (
-                    <option key={e.id} value={e.id}>{serviceLabel(e)}</option>
+                    <option key={e.id} value={e.id}>{serviceLabel(e, true)}</option>
                   ))}
                 </select>
               </div>
