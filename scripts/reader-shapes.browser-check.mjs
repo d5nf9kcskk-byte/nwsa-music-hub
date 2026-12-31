@@ -3,7 +3,7 @@
  * The reader's shapes (#reader-shapes) in a real Chrome, on the AISO fixtures: each is picked and drawn with a finger and
  * with a Pencil, and what is kept is read back. By hand, a few minutes in all.
  *
- *   node scripts/reader-shapes.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--part 1|2|handles]
+ *   node scripts/reader-shapes.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--part 1|2|handles|quick]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -445,13 +445,53 @@ const lineEnds = async () => {
   await g.done();
 };
 
+/** The Pencil quicker than the page (#reader-fast-pen): a store that answers late, lifts never heard, and flicks. */
+const quick = async () => {
+  const g = await open(834, 1194), a = g.on(0.2, 0.3), b = g.on(0.5, 0.33), c = g.on(0.6, 0.25), d = g.on(0.7, 0.36), low = [g.on(0.2, 0.6), g.on(0.5, 0.65)];
+  // `fire(what, id, ...[type, [x, y]])`: one pen's events, all on the element it landed on: the page, or a handle by its number.
+  await g.ev(`window.fire = async (what, id, ...list) => { const el = what === 'page' ? document.querySelector('.dir-part-reader-page canvas') : document.querySelectorAll('.dir-part-reader-pulls > span, .dir-part-reader-handle')[what], r = el.getBoundingClientRect(), mid = [r.left + r.width / 2, r.top + r.height / 2];
+    for (const [type, at] of list) { const [clientX, clientY] = at ?? mid; el.dispatchEvent(new PointerEvent('pointer' + type, { bubbles: true, cancelable: true, pointerId: id, isPrimary: true, pointerType: 'pen', buttons: type === 'up' ? 0 : 1, clientX, clientY })); await new Promise(r => setTimeout(r, 8)); } }`); // each its own event, as a hand's are
+  const fire = (what, id, ...list) => g.ev(`fire(${JSON.stringify(what)}, ${id}, ...${JSON.stringify(list)})`), px = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().width`);
+  const ends = m => findShape(m)?.ends ?? [], two = () => g.until(`document.querySelectorAll('.dir-part-reader-pulls > span').length === 2`);
+  /** How far one end moved from one reading to the next, in points: far enough to be a drag and not a rounding. */
+  const went = (m, n, i) => Math.hypot(ends(n)[2 * i] - ends(m)[2 * i], ends(n)[2 * i + 1] - ends(m)[2 * i + 1]) > 20;
+  const last = async () => (await g.marks()).at(-1), way = (p, q) => Array.from({ length: 6 }, (_, i) => ['move', [p[0] + ((q[0] - p[0]) * (i + 1)) / 6, p[1] + ((q[1] - p[1]) * (i + 1)) / 6]]);
+  await g.pick('Line'); await g.pen(a, b); await two();
+  // The second pull begins before the store has answered the first.
+  await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`);
+  await fire(1, 101, ['down'], ...way(b, c), ['up', c]); await sleep(150);
+  const none = await last(); await fire(1, 102, ['down'], ...way(c, d), ['up', d]);
+  await sleep(1900); await g.ev(`localStorage.removeItem('hub.fixture.late')`);
+  const far = await last(), at = await g.ev(`(() => { const r = document.querySelectorAll('.dir-part-reader-pulls > span')[1].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  check(!!none && Math.hypot(at[0] - d[0], at[1] - d[1]) < 4 && went(none, far, 1), `a handle taken again before the store has answered goes where it is dragged (${at.map(Math.round)} for ${d.map(Math.round)}, the page ${Math.round(px)} wide)`);
+  // A flick: nothing heard between the two ends.
+  await fire(1, 103, ['down'], ['up', b]); await sleep(150);
+  check(went(far, await last(), 1), 'a flick of a handle, no move heard, moves it to where it lifted');
+  // A pull whose lift is never heard, then a line elsewhere: both are kept.
+  let was = await g.marks(); await fire(1, 104, ['down'], ...way(b, c)); await sleep(50); await g.pen(...low); let now = await g.marks();
+  check(now.length === 2 && went(was[0], now[0], 1), `a pull whose lift was never heard is kept when the next line begins (${now.length} lines)`);
+  // A line whose lift is never heard, then the Pencil on a handle of the one held.
+  await two(); was = now; const more = [g.on(0.2, 0.8), g.on(0.5, 0.75)];
+  await fire('page', 105, ['down', more[0]], ...way(...more)); await sleep(50); await fire(0, 106, ['down'], ['move', a], ['up', a]); await sleep(150); now = await g.marks();
+  check(now.length === 3 && JSON.stringify(now.slice(0, 2)) === JSON.stringify(was), `a line whose lift was never heard is kept when the Pencil lands on a handle, which that touch leaves alone (${now.length} lines)`);
+  // ...and one handle's pull when the other is taken.
+  await two(); was = now.at(-1); await fire(1, 107, ['down'], ...way(more[1], g.on(0.7, 0.7))); await sleep(50); await fire(0, 108, ['down'], ['up']); await sleep(150);
+  check(went(was, await last(), 1), 'a pull whose lift was never heard is kept when the other handle is taken');
+  // The round handle, by a mark drawn with the pen.
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP' }))`); await sleep(150); await g.pen(g.on(0.3, 0.45), g.on(0.5, 0.5)); await g.tap('Select'); await fire('page', 109, ['down', g.on(0.4, 0.475)], ['up', g.on(0.4, 0.475)]); await g.until(`document.querySelector('.dir-part-reader-handle')`);
+  const size = async () => JSON.stringify(await last()), k0 = await size(), off = g.on(0.65, 0.6); await fire(0, 110, ['down'], ...way(g.on(0.5, 0.5), off)); await sleep(50);
+  await fire('page', 111, ['down', g.on(0.9, 0.9)], ['up', g.on(0.9, 0.9)]); await sleep(150);
+  check(await size() !== k0, 'a scale whose lift was never heard is kept when the Pencil lands on the page');
+  await g.done();
+};
+
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
   // Halves that can run side by side, `--part 1` and `--part 2`; without it, all of it. Two cases at a time, each its own visitor.
   const parts = {
     1: [() => draws(834, 1194, 'finger'), () => draws(1194, 834, 'pen'), () => draws(390, 844, 'finger'), tips, () => pulls(390, 844), rest, palm],
-    2: [...[[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]].map(([w, h]) => () => card(w, h)), () => keeps(834, 1194), () => keeps(390, 844), () => pulls(834, 1194), hands, otherEnd, lineEnds],
-    handles: [hands, otherEnd, lineEnds],
+    2: [...[[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]].map(([w, h]) => () => card(w, h)), () => keeps(834, 1194), () => keeps(390, 844), () => pulls(834, 1194), hands, otherEnd, lineEnds, quick],
+    handles: [hands, otherEnd, lineEnds, quick], quick: [quick],
   };
   const todo = parts[arg('--part')] ?? [...parts[1], ...parts[2]];
   await Promise.all([0, 1].map(async () => { for (let run; (run = todo.shift());) await run(); }));

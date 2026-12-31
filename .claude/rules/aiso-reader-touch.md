@@ -127,6 +127,10 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   marks are) and the card changes it live (`lookHeld`): one drag, one write, one Undo. Arrow keys never move it.
   Its own handles (`grips`, `.dir-part-reader-pulls`) come from the STORED mark, never the one being pulled, or a handle goes
   from under the finger; they stay in place, unseen, while an end is dragged. No match in `findShape`, the round handle: never guess.
+  A handle is held to the fast pen's rule: what the Pencil was last doing, a line or a drag of any handle, is kept when it
+  lands again (`endLine`, `endDrag`), the lift is a move first, and a write made here refreshes what is held at once (`follow`,
+  called for `own`), or the next drag starts from the old shape. A handle taken after such a line or drag does nothing more:
+  what it is on may have changed. `hub.fixture.late` makes the fixture's store answer late, as the Hub's does.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
 Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `markStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
