@@ -103,6 +103,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   hands the keyboard back to the reader (`giveBack`), or a pedal would press it. Not the custom colour: an iPad shuts its
   picker when the keyboard goes, so `onKey` lets a pedal's keys past it. A shape just drawn stays held (`held`, as Select's
   marks are) and the card changes it live (`lookHeld`): one drag, one write, one Undo. Arrow keys never move it.
+  Its own handles (`grips`, `.dir-part-reader-pulls`) come from the STORED mark, never the one being pulled, or a handle goes
+  from under the finger; they stay in place, unseen, while an end is dragged. No match in `findShape`, the round handle: never guess.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
 Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.

@@ -137,14 +137,16 @@ export function pullEnd(s: Stroke, f: Extract<Found, { ends: unknown }>, end: 0 
 
 /** A handle on a box: -1 the left or top side, 1 the right or bottom one, 0 the middle (that direction does not change). */
 export type Grip = readonly [-1 | 0 | 1, -1 | 0 | 1];
+export const GRIPS: readonly Grip[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 /** A box's side or corner pulled to (x, y): the opposite one stays, width and height change apart, and the line keeps its
- *  thickness. A side stops short of the opposite one, and at the page's top and left; it never turns the shape over. */
+ *  thickness. A side stops short of the opposite one, and at the page's top and left; it never turns the shape over. One
+ *  thinner than the least, at that edge, pushes the opposite side out instead of leaving the page. */
 export function pullSide(f: Extract<Found, { box: unknown }>, [gx, gy]: Grip, toX: number, toY: number): { pts: string; box: Box } {
   const x = Math.max(0, r1(toX)), y = Math.max(0, r1(toY));
   const b = { ...f.box }, least = f.id === 'staff' || f.id === 'cresc' || f.id === 'dim' ? 2 * MIN_OPEN : LEAST_SIDE;
-  if (gx < 0) b.x0 = Math.min(x, b.x1 - LEAST_SIDE);
+  if (gx < 0) { b.x0 = Math.max(0, Math.min(x, b.x1 - LEAST_SIDE)); b.x1 = Math.max(b.x1, b.x0 + LEAST_SIDE); }
   if (gx > 0) b.x1 = Math.max(x, b.x0 + LEAST_SIDE);
-  if (gy < 0) b.y0 = Math.min(y, b.y1 - least);
+  if (gy < 0) { b.y0 = Math.max(0, Math.min(y, b.y1 - least)); b.y1 = Math.max(b.y1, b.y0 + least); }
   if (gy > 0) b.y1 = Math.max(y, b.y0 + least);
   return { pts: encodePts(fromBox(f.id, b)), box: b };
 }
@@ -168,7 +170,7 @@ export function scaled(s: Stroke, k: number, cx: number, cy: number): { pts: str
 /** The handles a box has room for at `w` by `h` screen pixels: all eight, or fewer on a small one, so two never lie on each
  *  other. None at all: too small, and the mark keeps the one older handle. */
 export function gripsOf(w: number, h: number): Grip[] {
-  const APART = 24, all: Grip[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+  const APART = 24, all = GRIPS;
   if (w < APART && h < APART) return [];
   // Thin: the two far ends, and one side to make it thicker.
   if (h < APART) return all.filter(([x, y]) => (y === 0) || (x === 0 && y === 1 && w >= 2 * APART));

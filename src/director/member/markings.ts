@@ -596,12 +596,6 @@ export function lassoed(list: readonly (readonly [string, Stroke])[], poly: read
   }).map(([id]) => id);
 }
 /** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
-/** A line with one end (0 the first, 1 the last) moved to (x, y) (#reader-line-ends). */
-export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: string } {
-  const xy = decodePts(s.pts), i = end ? xy.length - 2 : 0;
-  xy[i] = x; xy[i + 1] = y;
-  return { pts: encodePts(xy) };
-}
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
   // A picture past the top or left edge is brought back whole (#reader-pictures): points are kept at 0 or more, and a
