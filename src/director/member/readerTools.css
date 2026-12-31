@@ -96,6 +96,18 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 .dir-reader-8v { font-size: var(--m-13, 13px); font-weight: 700; color: var(--dir-text-muted); }
 .dir-reader-tool-row > .dir-reader-play { width: 64px; height: 64px; border: 0; background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-reader-tool-row > .dir-reader-play[aria-pressed="true"] { background: #c4271b; color: #fff; }
+/* A tone that sounds (#reader-practice): a green ring that glows, on its button in the pipe, on the tuner's button over the
+   page, and on the one left there when the bars are away. Each says so in its label too. Its margin is the glow's room. */
+.dir-reader-tool-row > .dir-reader-play { margin: 8px 0; }
+.dir-reader-tool-row > .dir-reader-play[aria-pressed="true"], .dir-part-reader-footright > .dir-part-reader-icon[data-sounding], .dir-part-reader-drone { box-shadow: 0 0 0 3px #34c759, 0 0 12px 4px rgb(52 199 89 / 0.7); }
+.dir-part-reader-footright > .dir-part-reader-icon[data-sounding] { border-radius: 50%; }
+.dir-part-reader-drone { position: absolute; z-index: 3; right: calc(12px + var(--rd-r)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--rd-paper); color: var(--rd-ink); cursor: pointer; touch-action: manipulation; }
+/* While marking, the tools start at the bottom: it stands above them, and under them if they are moved onto it. */
+.dir-part-reader[data-draw] .dir-part-reader-drone { z-index: 1; bottom: calc(118px + env(safe-area-inset-bottom)); }
+/* A phone sideways: left of the right-hand page arrow, which stands that high. */
+@media (max-height: 500px) { .dir-part-reader[data-draw] .dir-part-reader-drone { right: calc(56px + var(--rd-r)); } }
+/* The piano has the foot of the screen: the fork goes to the top, off its keys. */
+.dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-drone { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
 /* Settings: the common pitches, the one in use filled. */
 .dir-reader-page .dir-reader-tool-row > button[aria-pressed="true"] { background: var(--rd-on); border-color: var(--rd-on); color: var(--rd-on-ink); }
 input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 1px solid var(--dir-border); border-radius: 10px; background: var(--rd-paper); color: inherit; font: inherit; font-size: 17px; text-align: right; }

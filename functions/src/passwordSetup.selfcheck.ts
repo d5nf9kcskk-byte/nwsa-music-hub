@@ -782,7 +782,8 @@ for (const [label, existing] of [
   check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
     'and the page\'s own events window (callsUntil)');
   check(/const calls = withPodium\(evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\), visible, personnelId, evs\);/.test(serve)
-    && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown, partsLicence: piece\.get\('partsLicence'\) as unknown \}; if \(!partAllowed\(view, p, calls, path\)\) return \{ status: 403,/.test(serve),
+    && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown, partsLicence: piece\.get\('partsLicence'\) as unknown \};/.test(serve)
+    && /const a = await pieceAccess\(db, personnelId, path\.split\('\/'\)\[2\] \?\? '', clock\); if \('status' in a\) return a; if \(!partAllowed\(a\.view, a\.piece, a\.calls, path\)\) return \{ status: 403,/.test(serve),
     'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver), the ones a podium contract covers marked for the conductor (#conductor-scores)');
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');

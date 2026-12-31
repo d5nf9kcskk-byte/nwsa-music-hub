@@ -104,6 +104,8 @@ on:
       - 'scripts/section-print.emulator-check.mjs'
       - 'src/shared/libraryAudio.ts'
       - 'scripts/library-audio.emulator-check.mjs'
+      - 'functions/src/recordingShare.ts'
+      - 'scripts/recording-share.emulator-check.mjs'
       - 'scripts/mark-images.emulator-check.mjs'
       - 'firestore.reader.rules'
       - 'storage.reader.rules'
@@ -386,6 +388,15 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-library-audio
           "node scripts/library-audio.emulator-check.mjs"
+      # A recording shared with the orchestra (#reader-share): only a player
+      # who holds a chosen part now is told of it or hears it, and nothing
+      # else of its owner's opens.
+      - name: Prove a shared recording reaches only the parts it was shared with
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-recording-share
+          "node scripts/recording-share.emulator-check.mjs"
       # Pictures on a member's own marks (#reader-pictures: page snippets and
       # inserted pictures), on AISO's GENERATED storage rules: only their
       # owner reads or adds one; nobody lists, replaces or deletes one; one
