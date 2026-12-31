@@ -28,6 +28,11 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
   standalone reader's export does not yet: it gets no layers before it does.
 - **Names are the player's own words.** They never leave their settings: a sent piece carries the layers they show
   as "Layer 2", never a hidden or a deleted one, nor one made or shown after the Send (the offer names them by id).
+- **Every write goes through `send`**, which shows a hidden layer again, and every read of a page's marks through
+  `strokesOn`, which finds nothing on a hidden one. So no tool ever works on a mark nobody sees. Keep both that way.
+- **The pen's space comes from `penRef`** and is held by the stroke from the moment it goes down. Never write to `ref.path`
+  of a page straight. `pen === 'mine'` means any of the player's own layers; `ownIdOn` says which.
+- **`takeOwn` sets a list only when every layer in it has its key**, or the pen could be on a layer with nowhere to write.
 - **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print, the
   browser's own Print included (`onSheet`). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.

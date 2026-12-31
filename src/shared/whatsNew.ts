@@ -134,6 +134,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap Shapes for one card with every shape, the colors, the size and the opacity. It stays open while you choose.',
     ],
   }] : []),
+  // Layers of one's own (#reader-own-layers). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-own-layers',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Layers of your own on your music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Tap Mark, then the layer’s name, then the plus: a new layer for bowings, fingerings or anything else. You can have eight on a part, and only you see them.',
+      'The eye hides a layer. The gear renames or deletes it, and Edit puts a deleted one back with its marks.',
+    ],
+  }] : []),
   // The layers' card, and the gray while marking (#reader-own-layers). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-layers-card',

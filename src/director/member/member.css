@@ -1122,7 +1122,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-layerbtn > svg { flex: none; }
 /* The narrowest bar with Send and the score both on it: the layer keeps its place, and an arrow scrolls (the page has its own). */
 @container (max-width: 330px) { .dir-part-reader-tools .dir-part-reader-layerbtn { order: -1; } }
-.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; white-space: nowrap; }
+.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
 .dir-part-reader-tools .dir-part-reader-done { min-height: 40px; padding: 0 12px; background: var(--rd-mark); color: var(--rd-mark-ink); font-size: var(--m-15); font-weight: 800; }

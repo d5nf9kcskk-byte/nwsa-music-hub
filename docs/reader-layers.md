@@ -375,6 +375,17 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
   map so that a merge keeps what two devices each added. Eight in use at most, 200 ever.
 - **Delete** sets `x`. The marks stay stored and unseen, as an erased mark does; Edit lists what was deleted, with Put
   back. The first layer cannot be deleted; Clear part takes its marks off.
+- **In the reader** (`PartReader.tsx`). `owns` is each part's list, `ownAt` the layer the pen was last on, by part, for as
+  long as the music is open. A page's reference is turned into the layer's own (`penRef`) as the pen goes down, and Undo, Redo,
+  Erased, Clear, Select, stamps and text all follow it. Undo starts afresh when the pen changes layer. Each layer in use
+  is listened to, hidden ones too; one more layer is one more listener, never a canvas. The list counts only once every layer in it has its key.
+- **Hidden.** Nothing on a hidden layer is drawn, rubbed out, picked or cleared. A line written on it shows it again, all
+  of it, and the reader says so. With the tools shut the Pencil goes to a layer that shows, if there is one.
+- **Marking opens** on the layer the player was last on, never on a shared one. In a concert book each part has its own.
+- **Deleted on another device** while the pen is on it: the pen goes to the first layer and the reader says so. What was
+  written meanwhile is on the deleted layer and comes back with it.
+- **Outside marking** the switches are in More, Settings, Display, once there is more than one layer.
+- **Marks from an older copy of a part**: Keep and Clear this page act on every layer that shows. A hidden one asks when it shows.
 - **Sending a piece with marks** copies each layer the sender showed when they sent it and shows still; 300 pages at most,
   every layer together, and the lowest eight layers where two devices made a ninth. Hidden and deleted ones stay behind, and so does one made or shown since. The names do too:
   the recipient gets "My marks", "Layer 2", "Layer 3".
@@ -392,7 +403,8 @@ the panel with Write on, Showing and This page.
 
 - **A row is a layer**: the player's own marks, then the Orchestra and Section layers of this part, for whoever
   has them. The row the pen is on is blue. A tap on a row puts the pen on it; a shared layer takes the pen only from
-  someone who may write on it. The gear says who writes there and who sees it. The eye shows or hides a shared layer.
+  someone who may write on it. The gear says who writes there and who sees it, and renames or deletes one of the player's own. The eye shows or hides a layer.
+- **The plus** asks for a name and puts the pen on the new layer. **Edit** renames, moves, deletes and puts back.
 - **This page** (Erased, Clear page, Clear part) is under the rows. The two choices and the line at the top of
   the page stay as they were.
 - **It grows out of the name** in a quarter of a second and goes back in 0.15 s. A finger on the page shuts it and
