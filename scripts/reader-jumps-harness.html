@@ -2,6 +2,7 @@
 <!-- The Jump screen on its own (#reader-jumps), over a made-up part of 12 pages. Never built or shipped: the AISO fixtures
      server only, at /scripts/reader-jumps-harness.html
      ?none no jumps yet, ?short the part now has 6 pages, ?one a part of one page, ?first=5 a part inside a concert book.
+     ?smart the Smart buttons screen in its place.
      What the tick handed over is in window.t.saved, and on the page. -->
 <html lang="en">
   <head>
@@ -19,6 +20,7 @@
       import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
       import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
       import PlaceMode from '/src/director/member/PlaceMode.tsx';
+      import SmartMode from '/src/director/member/SmartMode.tsx';
       const q = new URLSearchParams(location.search), first = Number(q.get('first') ?? 1), count = q.has('one') ? 1 : q.has('short') ? 6 : 12;
       pdfjs.GlobalWorkerOptions.workerSrc = worker;
       const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -33,7 +35,7 @@
       addEventListener('pointercancel', () => { window.t.lost++; }, true);
       function App() {
         const [open, setOpen] = useState(true);
-        return open ? h(PlaceMode, { doc, first, count, page: q.has('one') ? 1 : 2, jumps, room: 4, ink: (ctx, p, wo) => { if (!wo && p === 2) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } },
+        return open ? h(q.has('smart') ? SmartMode : PlaceMode, { bpm: 72, buttons: q.has('none') ? [] : [{ k: 'metro', p: 2, x: 500, y: 300, bpm: 96, n: 'Allegro' }, { k: 'tempo', p: 9, x: 80, y: 200, bpm: 60, n: '' }], doc, first, count, page: q.has('one') ? 1 : 2, jumps, room: 4, ink: (ctx, p, wo) => { if (!wo && p === 2) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } },
           onDone: l => { window.t.saved = l; setOpen(false); }, onCancel: () => { window.t.closed++; setOpen(false); } })
           : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap' } }, JSON.stringify(window.t)));
       }

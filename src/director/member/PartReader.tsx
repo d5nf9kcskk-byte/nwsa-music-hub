@@ -33,7 +33,7 @@ import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import MusicSpots, { type Landing } from './MusicSpots';
-import { MAX_SPOTS, isJump, swapSpots, type Jump, type Spot, type SpotRegion } from './spots';
+import { MAX_SPOTS, isJump, swapSpots, type Smart, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
 import { SHAPE_LIST, isShapeId, newShape, placedAt, resized, scaled, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
@@ -598,7 +598,8 @@ const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('n
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
 const PlaceMode = lazy(() => import('./PlaceMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./PlaceMode').default })));
-/** Jumps in concert mode: Grant's to decide. Until he does, none shows there. */
+const SmartMode = lazy(() => import('./SmartMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./SmartMode').default })));
+/** Jumps in concert mode (never the smart buttons: the metronome is off there): Grant's to decide. Until he does, none shows there. */
 const SPOTS_IN_CONCERT = false;
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
@@ -1084,7 +1085,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { void import('./ReaderTools').catch(() => {}); if (!__ORG_STANDALONE__) void import('./ReaderPiano').catch(() => {}); }, []);
   /** The piano lies over the page (#reader-piano). Open or shut is all the reader knows of it. */
   const [piano, setPiano] = useState(false);
-  const ask = (c: { what: 'metro'; go: boolean } | { what: 'tone' }) => { setToolsUsed(true); setCue(p => ({ ...c, n: (p?.n ?? 0) + 1 })); };
+  const ask = (c: { what: 'metro'; go?: boolean; bpm?: number } | { what: 'tone' }) => { setToolsUsed(true); setCue(p => ({ ...c, n: (p?.n ?? 0) + 1 })); };
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
   const [auto, setAuto] = useState(false);
@@ -1122,8 +1123,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [concert, setConcert] = useState(false);
   /** Crop mode is open (#reader-crop). */
   const [cropping, setCropping] = useState(false);
-  /** The Jump screen is open (#reader-jumps): the part it is for, which stays while turns led by another go on under it. */
-  const [placing, setPlacing] = useState<{ path: string; page: number } | null>(null);
+  /** The Jump or the Smart buttons screen is open (#reader-jumps): the part it is for, which stays while turns led by another go on under it. */
+  const [placing, setPlacing] = useState<{ kind: 'jump' | 'smart'; path: string; page: number } | null>(null);
   const [landing, setLanding] = useState<Landing | null>(null);
   /** Tells the spots what is on screen, as each page is painted: they draw themselves again, and the reader does not. */
   const toSpots = useRef<((r: readonly SpotRegion[]) => void) | null>(null);
@@ -3519,17 +3520,27 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const plusOf = (span: { start: number }) => span.start - (piecesOn ? pieces[pieceAt(pieces, span.start)]?.at ?? span.start : 1);
   const pressSpot = (s: Spot, path: string) => {
     const span = spanOf(path);
-    panel.current?.focus({ preventScroll: true }); // the button pressed goes with its page, and a pedal's Space must not press it again
-    if (!span || !isJump(s)) return;
+    panel.current?.focus({ preventScroll: true }); // the button pressed may go with its page, and a pedal's Space must not press it again
+    if (!isJump(s)) {
+      // The one it runs at stops it; any other tempo starts afresh from the first beat.
+      const go = !(metroOn && bpm === s.bpm);
+      ask({ what: 'metro', bpm: s.bpm, ...(s.k === 'metro' ? { go } : {}) });
+      setBpm(s.bpm); // the metronome says it too, a moment later
+      setSaid(s.k === 'tempo' ? `Tempo ${s.bpm}` : go ? `Metronome at ${s.bpm}` : 'Metronome stopped');
+      return;
+    }
+    if (!span) return;
     if (s.to.p > span.count) { setInkNote('This copy has no such page. Open Jump in the “…” menu to choose another.'); return; }
     turnTo(span.start + s.to.p - 1);
     setLanding({ path, at: s.to, n: Date.now() }); // a number of its own, so the same jump again shows again
   };
   const placingOn = placing && spanOf(placing.path);
-  const keepJumps = (path: string, jumps: Jump[]) => {
-    savePrefs(path, { btn: swapSpots(spotsOf(path), 'jump', jumps) }, () => setInkNote('Your jumps were not saved. Open Jump and try again.'));
+  const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => { closeSheet(); setAuto(false); setLanding(null); setPlacing({ kind, path: at.path, page: at.page }); };
+  const keepSpots = (kind: 'jump' | 'smart', path: string, now: readonly Spot[]) => {
+    const [Words, door] = kind === 'jump' ? ['Jumps', 'Jump'] : ['Smart buttons', 'Smart buttons'];
+    savePrefs(path, { btn: swapSpots(spotsOf(path), kind, now) }, () => setInkNote(`Your ${Words.toLowerCase()} were not saved. Open ${door} and try again.`));
     setPlacing(null);
-    setSaid(jumps.length ? 'Jumps saved' : 'No jumps on this part');
+    setSaid(now.length ? `${Words} saved` : `No ${Words.toLowerCase()} on this part`);
   };
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
   const flipBars = () => {
@@ -3911,7 +3922,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {menuOpen === 'interactivity' && <Sub>
                 {/* Only once the part's settings have come: a list saved over an unread one would drop what it holds. */}
                 {onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs.has(here.path)
-                  ? <Row word="Jump" go onClick={() => { closeSheet(); setAuto(false); setLanding(null); setPlacing({ path: here.path, page: here.page }); }} />
+                  ? <>
+                    <Row word="Jump" go onClick={() => place('jump', here)} />
+                    <Row word="Smart buttons" go onClick={() => place('smart', here)} />
+                  </>
                   : <Row word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
               {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); panel.current?.focus({ preventScroll: true }); }} />}
@@ -4236,10 +4250,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {placing && placingOn && doc && (
         <Suspense fallback={null}>
-          <PlaceMode doc={doc} first={placingOn.start} count={Math.min(placingOn.count, pages - placingOn.start + 1)} page={placing.page} plus={plusOf(placingOn)}
-            jumps={spotsOf(placing.path).filter(isJump)} room={MAX_SPOTS - spotsOf(placing.path).filter(s => !isJump(s)).length}
-            ink={(ctx, p, wo) => { const ref = pageRef(marks!.parts, placingOn.start + p - 1); if (ref) drawMarks(ctx, wo, marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS)); }}
-            onDone={j => keepJumps(placing.path, j)} onCancel={() => setPlacing(null)} />
+          {(shared => placing.kind === 'jump'
+            ? <PlaceMode {...shared} jumps={spotsOf(placing.path).filter(isJump)} room={MAX_SPOTS - spotsOf(placing.path).filter(s => !isJump(s)).length} onDone={j => keepSpots('jump', placing.path, j)} />
+            : <SmartMode {...shared} buttons={spotsOf(placing.path).filter((s): s is Smart => !isJump(s))} room={MAX_SPOTS - spotsOf(placing.path).filter(isJump).length} bpm={bpm} onDone={b => keepSpots('smart', placing.path, b)} />
+          )({
+            doc, first: placingOn.start, count: Math.min(placingOn.count, pages - placingOn.start + 1), page: placing.page, plus: plusOf(placingOn), onCancel: () => setPlacing(null),
+            ink: (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => { const ref = pageRef(marks!.parts, placingOn.start + p - 1); if (ref) drawMarks(ctx, wo, marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS)); },
+          })}
         </Suspense>
       )}
       {rs.minis && doc && pages > 1 && !concert && !draw && (

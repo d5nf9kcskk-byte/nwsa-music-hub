@@ -227,7 +227,7 @@ Hub tags each shared layer by colour and shape.
 | Bookmarks with name and colour, listed, edited | Partial | Name, list and jump, up to 30 a part, kept with the person's marks on every device (`layers.ts`). Missing: colours, and renaming one (remove it and add it again). | https://support.newzik.com/en/support/solutions/articles/77000153404-adding-and-managing-bookmarks |
 | Go to a page | Have | Tap the page number (`goTo` in `PartReader.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000152008-navigating-quickly-through-a-piece |
 | Page thumbnails | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153582-showing-or-hiding-the-page-thumbnails |
-| Smart Buttons on the page | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596852-using-smart-buttons-to-add-interactive-controls-directly-on-your-score |
+| Smart Buttons on the page | Partial | "…", Interactivity, Smart buttons: start the metronome at a tempo, or change its tempo only; a label, moved by a drag (`SmartMode.tsx`). Missing: buttons for a recording. Not shown in concert mode. | https://support.newzik.com/en/support/solutions/articles/77000596852-using-smart-buttons-to-add-interactive-controls-directly-on-your-score |
 | Page turns shared across devices (Band Mode, retired in 2021; a marketing page claims a lead device) | Have | Turn together: anyone may lead a part and others may follow, over the internet (`ReaderTurns.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000153578-synchronizing-page-turns-across-devices-with-band-mode |
 | Web: side arrows, progress slider, keys, pedal | Partial | Side buttons, keys, pedal. Missing: a progress slider. | https://support.newzik.com/en/support/solutions/articles/77000506327-turning-pages-on-newzik-web |
 
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 90, Partial 41, Missing 68, Not applicable 9 (208 rows). Updated with jumps (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
+Have 90, Partial 42, Missing 67, Not applicable 9 (208 rows). Updated with jumps and smart buttons (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 
@@ -420,7 +420,7 @@ Every Partial or Missing row in tables 5 to 18.
 - Follow the player through the microphone (Missing)
 - Bookmarks with name and colour (Partial)
 - Page thumbnails (Missing)
-- Smart Buttons on the page (Missing)
+- Smart Buttons on the page (Partial)
 - Web progress slider (Partial)
 - Crop margins by hand (Partial)
 - Straighten a page with a rotation slider (Missing)

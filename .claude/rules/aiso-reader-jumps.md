@@ -2,6 +2,7 @@
 paths:
   - "src/director/member/PlaceMode.tsx"
   - "src/director/member/placeMode.css"
+  - "src/director/member/SmartMode.tsx"
   - "src/director/member/MusicSpots.tsx"
   - "src/director/member/musicSpots.css"
   - "src/director/member/spots.ts"
@@ -42,5 +43,11 @@ around."
 - **A tap does nothing until the page it is meant for is drawn**, or the spot lands on music nobody saw.
 - **Whatever is dragged has `touch-action: none` of its own**, or an iPad takes the finger away part of the way. Never on
   `.dir-part-reader`. Try a drag by touch in the iPad Simulator: Chrome does not show this fault.
-- After a change here run `node scripts/reader-jumps.browser-check.mjs` (about a minute, by hand; `--only screen` or
-  `--only reader` for half of it).
+- **A smart button** (`SmartMode.tsx`, one page, the Jump screen's own `Picture` and slider) starts the metronome at its
+  tempo, or only changes the tempo and never starts or stops it. Pressed again at the tempo it runs at, the first kind
+  stops it; at another tempo it starts afresh from beat one. Its card is a layer of its own
+  (`useModalA11y`), so Escape shuts the card and never the screen with all that is unsaved. It stays off the button it is
+  for (in the other half of the screen, or at the right when the screen is wider than tall) and outside
+  `.place-room`, whose container would trap a fixed box. A tap beside an open card only shuts it.
+- After a change here run `node scripts/reader-jumps.browser-check.mjs` (about three minutes, by hand; `--only screen`,
+  `smart`, `reader` or `gestures` for a part of it).

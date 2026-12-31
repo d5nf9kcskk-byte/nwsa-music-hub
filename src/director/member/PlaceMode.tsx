@@ -14,7 +14,7 @@ import './placeMode.css';
 
 type Side = 'from' | 'to';
 type Pair = Partial<Record<Side, Place>>;
-type Size = { width: number; height: number };
+export type Size = { width: number; height: number };
 /** Draws the player's marks on one page of the part, in its points: `wo`, what lies under the ink. */
 export type InkOf = (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => void;
 
@@ -23,7 +23,7 @@ const WORD = { from: 'From', to: 'To' } as const;
 const PICTURE_PX = 1000;
 
 /** One page, as large as its room allows. `children` lie on it once it is drawn, placed by its size in points. */
-function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
+export function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
   doc: PDFDocumentProxy; n: number; p: number; ink?: InkOf; word: string;
   onDown: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onMove: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onUp: (e: ReactPointerEvent<HTMLElement>) => void;
   children: (size: Size) => ReactNode;
@@ -75,7 +75,7 @@ function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }: {
 }
 
 /** The page a picture shows. The bubble follows the finger; the picture changes as it lifts. */
-function PageSlider({ word, p, count, say, onGo }: { word: string; p: number; count: number; say: (p: number) => number; onGo: (p: number) => void }) {
+export function PageSlider({ word, p, count, say, onGo }: { word: string; p: number; count: number; say: (p: number) => number; onGo: (p: number) => void }) {
   const [at, setAt] = useState<number | null>(null);
   const go = (n: number) => { setAt(null); if (n !== p) onGo(n); };
   const now = at ?? p;
