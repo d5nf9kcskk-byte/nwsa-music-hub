@@ -1047,7 +1047,7 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
   && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{ restyle\('pen', v\); if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\); \}\} \/>/.test(reader)
-  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*setTray\(false\);\s*if \(e\.pointerType === 'touch' && pencil\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
+  && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),

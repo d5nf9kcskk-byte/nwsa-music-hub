@@ -160,6 +160,15 @@ const card = async (w, h) => {
     if (!await g.ev(`!!${g.FIND('Done marking')}`)) { await g.until(g.FIND('Mark')); await g.ev(`${g.FIND('Mark')}.click()`); }
     await g.until(g.FIND('Done marking')); await sleep(300);
   }
+  // Beside the paper, in the quarter that turns the page.
+  const edge = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().left / 2`);
+  if (w > h && h > 500) check(edge > 8, `${name}: there is room beside the paper (${edge})`);
+  if (edge > 8) {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    const was = await at();
+    await g.touch('touchStart', [[edge, h * 0.3]]); await g.touch('touchEnd', []); await sleep(500);
+    check(!(await g.ev(OPEN)) && (await at()) === was, `${name}: a tap beside the paper only shuts it`);
+  }
   // Left open, it goes with marking: the bars hide by themselves again and nothing unseen takes an Escape.
   const leave = async () => {
     await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
@@ -229,7 +238,7 @@ try {
   await draws(1194, 834, 'pen');
   await draws(390, 844, 'finger');
   await tips();
-  for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390]]) await card(w, h);
+  for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]]) await card(w, h);
   await palm();
   await otherEnd();
   await lineEnds();
