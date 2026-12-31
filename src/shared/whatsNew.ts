@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Marks made fast (#reader-fast-pen). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-fast-pen',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Mark your music as fast as you like',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Quick marks with an Apple Pencil all stay on the page. Before, some of them went away for a few seconds, and a few were lost.',
+      'A line can now begin on top of a page arrow. A tap on the arrow still turns the page.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',

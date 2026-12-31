@@ -1,7 +1,7 @@
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { applyPatch, markKey, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
+import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, stillUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
 import { layerPagesPath } from './layers';
 import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
 
@@ -13,8 +13,10 @@ import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './own
  * opened once with signal is there with none. One kind of write: a merge of
  * `pageWrite` into the page's doc, which works whether or not the doc exists
  * and queues with no signal (the app's Firestore cache, firestoreCache.ts).
- * The listener is the one source of what is on a page: a write shows up in it
- * at once, before the server has it.
+ * The listener is the one source of what is on a page. A write shows up in it
+ * before the server has it, but not at once: this device's own store has to
+ * answer first. Until it does, `watchMarks` lays the write over what the
+ * listener says (`unheard`, #reader-fast-pen).
  */
 
 /** The standalone reader (docs/fair-copy/reader-standalone.md). Read bare at each use, so it folds out of an orchestra's build. */
@@ -82,9 +84,34 @@ export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void,
   return fxWatch(path, () => onChange(new Map(Object.entries(fxRead()[path] ?? {})) as Map<string, T>));
 }
 
-/** Watch one part's marks. `onError`: they could not be read (signed out, or no longer on the roster). */
-export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks) => void, onError: () => void): () => void {
-  return watch(pagesPath(ownerId, key), onChange, onError);
+/** Writes the listener has not shown yet, by collection and page doc, and who is told of a new one. */
+const unheard = new Map<string, Map<string, Unheard>>();
+const markSubs = new Map<string, Set<(own: boolean) => void>>();
+const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
+  const docs = unheard.get(path) ?? new Map<string, Unheard>();
+  if (w) unheard.set(path, docs.set(id, w));
+  else if (docs.delete(id) && !docs.size) unheard.delete(path);
+};
+
+/** Watch one part's marks. `own`: only a write made here just now is new, and whoever made it has drawn it, or waits for the
+ *  listener to. `onError`: they could not be read (signed out, or no longer on the roster). */
+export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean) => void, onError: () => void): () => void {
+  const path = pagesPath(ownerId, key);
+  let heard: PartMarks | null = null;
+  const tell = (own: boolean) => {
+    if (!heard) return;
+    const pages: PartMarks = new Map(heard);
+    for (const [id, w] of unheard.get(path) ?? []) pages.set(id, { sha256: w.sha256, ...heard.get(id), strokes: applyPatch(heard.get(id)?.strokes, w.strokes) });
+    onChange(pages, own);
+  };
+  const subs = markSubs.get(path) ?? new Set();
+  markSubs.set(path, subs.add(tell));
+  const off = watch<{ sha256?: unknown; strokes?: Record<string, unknown> }>(path, docs => {
+    heard = docs;
+    for (const [id, w] of [...unheard.get(path) ?? []]) setUnheard(path, id, stillUnheard(docs.get(id)?.strokes, w));
+    tell(false);
+  }, onError);
+  return () => { off(); subs.delete(tell); };
 }
 
 // ── Shared layers and a part's settings (#reader-layers, docs/reader-layers.md) ──
@@ -169,7 +196,15 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
   // `partPath`, `partName`: which file these marks are on and which music, in the clear (the key is only a hash).
   // The name is what brings them back when the piece is programmed again under a new file.
   const on = partPath ? { path: partPath, part: partName } : undefined;
-  if (db) return setDoc(doc(db, path, pageDocId(page, spill)), pageWrite(patch, deleteField(), sha256, on), { merge: true });
+  if (db) {
+    const id = pageDocId(page, spill), sent = setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true });
+    if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), patch, sha256));
+    const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
+    const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, patch)); };
+    tell(true);
+    // Kept: the listener has it by now. Refused: it comes off the page.
+    return sent.then(settled, e => { settled(); tell(false); throw e; });
+  }
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
   const all = fxRead();
   const was = all[path]?.[pageDocId(page, spill)] ?? {};

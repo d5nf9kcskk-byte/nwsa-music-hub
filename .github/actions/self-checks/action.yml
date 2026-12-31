@@ -902,6 +902,12 @@ runs:
       run: node --experimental-strip-types src/director/member/markings.selfcheck.ts
       shell: bash
 
+    # Marks made fast (#reader-fast-pen): this device's store answers a write
+    # late, and an answer older than the page takes no newer mark off it.
+    - name: Check that fast marks stay on the page
+      run: node --experimental-strip-types src/director/member/markStore.selfcheck.ts
+      shell: bash
+
     # The shapes (#reader-shapes): how the 13 are drawn, that a shape drawn
     # before is known for what it is, and that nothing else is taken for one.
     - name: Check the reader's shapes

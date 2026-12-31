@@ -653,6 +653,37 @@ export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): 
   return out;
 }
 
+/**
+ * What was written on one page doc and the listener has not shown yet (#reader-fast-pen): each field's newest value.
+ * Firestore answers a write only once this device's own store has it, tens of milliseconds later and far more when
+ * marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
+ */
+export type Unheard = { sha256?: string; strokes: StrokePatch };
+export function addUnheard(was: Unheard | undefined, patch: StrokePatch, sha256 = was?.sha256): Unheard {
+  const strokes: StrokePatch = { ...was?.strokes };
+  for (const [id, v] of Object.entries(patch)) strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string];
+  return { sha256, strokes };
+}
+/** What is left of it: without the fields `off` finds in it. */
+const lessUnheard = (w: Unheard, off: (id: string, field: string | null, value: unknown) => boolean): Unheard | undefined => {
+  const strokes = Object.fromEntries(Object.entries(w.strokes).flatMap(([id, v]): [string, unknown][] => {
+    if (v === null) return off(id, null, null) ? [] : [[id, null]];
+    const left = Object.entries(v).filter(([k, f]) => !off(id, k, f));
+    return left.length ? [[id, Object.fromEntries(left)]] : [];
+  })) as StrokePatch;
+  return Object.keys(strokes).length ? { ...w, strokes } : undefined;
+};
+/** The listener's page, `strokes`, has some of it: what it still lacks. */
+export const stillUnheard = (strokes: StrokeMap | undefined, w: Unheard): Unheard | undefined => lessUnheard(w, (id, k, f) => {
+  const s = strokes?.[id] as Record<string, unknown> | undefined;
+  return k === null ? s === undefined : (s?.[k] ?? null) === f;
+});
+/** One write is settled (kept by the Hub, or refused): what it said is no longer waited for, unless a later one said otherwise. */
+export const settleUnheard = (w: Unheard, patch: StrokePatch): Unheard | undefined => lessUnheard(w, (id, k, f) => {
+  const v = patch[id] as Record<string, unknown> | null | undefined;
+  return k === null ? v === null : !!v && k in v && v[k] === f;
+});
+
 // ── Size: a page doc stays well under Firestore's 1 MiB ──
 export const MAX_DOC_BYTES = 600_000;
 /**

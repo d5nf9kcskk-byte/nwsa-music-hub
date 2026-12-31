@@ -3,6 +3,7 @@ paths:
   - "src/director/member/PartReader.tsx"
   - "src/director/member/glide.ts"
   - "src/director/member/markings.ts"
+  - "src/director/member/markStore.ts"
   - "src/director/member/member.css"
   - "src/director/member/readerMotion.css"
   - "src/director/member/shapes.ts"
@@ -79,6 +80,15 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   should show up"). The line is kept FIRST (`commit` says whether it was), then `toggleMark`. The one switch is
   `rs.direct`, "Pencil writes when it touches the page"; off, the Pencil outside marking is a finger and never writes
   (`inks`). Never add a second switch, and nothing of this in concert mode.
+- **Fast marks are never lost** (#reader-fast-pen, 2026-12-31; Grant: "I should be able to mark as quickly as possible, and it
+  should be able to catch everything"). The listener answers a write late (in Safari up to seconds, when marks come fast),
+  and each answer is the whole page: `watchMarks` lays the writes not yet answered over it (`unheard` in `markStore.ts`),
+  so never draw or read marks from a listener of your own. `store.current` has a new mark the moment `send` returns; the
+  repaint still waits for the answer (`own`). A Pencil's line is never dropped: the next one landing keeps it (`end`, not
+  `letGo`), where it lifted is part of it, a palm on the grip gives way to it, and one that begins on a page arrow is a line
+  (its tap presses the arrow). A new early return in `down` lets the Pencil past. Hold to straighten waits `LATE_MS` more, or
+  a busy moment bends a line that never stopped. The page takes a stylus's touch for itself (Scribble): not provable off an
+  iPad. Run `node scripts/reader-fast-pen.browser-check.mjs` after a change to `down`, `move`, `end`, `onBar` or `holdWatch`.
 - **Nothing moves under the hand as the tools come** (#reader-pencil). `still` holds the page (and the panes beside a
   score) from the Pencil's landing; `letSettle` lets go: a turn, a half turn, a REAL change of zoom, a finger's drag,
   marking's end, the score, a new reader size, a line not kept. Never as a pen lands, and never for two fingers at rest
@@ -104,4 +114,4 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   picker when the keyboard goes, so `onKey` lets a pedal's keys past it.
   Run `node scripts/reader-shapes.browser-check.mjs` after a change to them.
 
-Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.
+Pinned in `shapes.selfcheck.ts`, `markings.selfcheck.ts`, `markStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `hub2.selfcheck.ts`.

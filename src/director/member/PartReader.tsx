@@ -439,6 +439,8 @@ const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil][] = [['pen', 'Pen', 
 const SHAPE_KEY = 'hub.partReader.shape';
 /** Hold still this long at the end of a pen or highlighter line and it straightens (Newzik's rule). Tunable by feel. */
 const HOLD_MS = 600;
+/** How long moves that waited while the page was busy have to be heard, after HOLD_MS. */
+const LATE_MS = 50;
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
 /** Drawn again only when its stamp changes: the tray holds up to 25 of them. (Opening the tray draws them in the colours
  *  of the moment; a light or dark switch while it is open shows at the next opening.) */
@@ -1555,6 +1557,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const onInk = useEffectEvent(paintInk);
   // A picture that has just arrived (from this device or Storage) is drawn.
   useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
+  // An iPad with Scribble on holds back a Pencil's touches to see whether they are handwriting, and quick strokes can reach a page
+  // late or not at all. A page that takes the Pencil's touch for itself is let be (#reader-fast-pen). The pointer events, which
+  // draw, come all the same. Not on a button: its click would go too (the side buttons' is not the Pencil's, `press`).
+  useEffect(() => {
+    const el = panel.current;
+    if (!marks || !el) return;
+    const mine = (e: TouchEvent) => {
+      const t = e.target as Element;
+      if (e.cancelable && [...e.changedTouches].some(x => (x as Touch & { touchType?: string }).touchType === 'stylus') && t.closest('.dir-part-reader-stage') && !t.closest('button:not([data-side]), a')) e.preventDefault();
+    };
+    el.addEventListener('touchstart', mine, { passive: false });
+    el.addEventListener('touchmove', mine, { passive: false });
+    return () => { el.removeEventListener('touchstart', mine); el.removeEventListener('touchmove', mine); };
+  }, [marks]);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
   // their links still come off).
   useEffect(() => {
@@ -1621,7 +1637,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const draftKey = draft ? await markKey(draft) : '';
       if (dead) return;
       keys.current.set(path, key);
-      offs.push(watchMarks(marks.ownerId, key, pages => { changed.current++; store.current.set(path, pages); onMarks(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, key, (pages, own) => { changed.current++; store.current.set(path, pages); if (!own) onMarks(); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
       // The rules give them to those the Hub has handed the part. Refused on a copy this device
       // kept: ask the Hub once to check and note it (marks.handed), then listen again.
@@ -1633,7 +1649,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       offs.push(watchPrefs(marks.ownerId, key, d => { changed.current++; setPrefs(m => new Map(m).set(path, readPrefs(d))); }));
       if (!draft) return;
       keys.current.set(draft, draftKey);
-      offs.push(watchMarks(marks.ownerId, draftKey, pages => { changed.current++; store.current.set(draft, pages); setDrafts(m => new Map(m).set(draft, pages)); onInk(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, draftKey, (pages, own) => { changed.current++; store.current.set(draft, pages); if (own) return; setDrafts(m => new Map(m).set(draft, pages)); onInk(); }, () => setInkNote(NOT_LOADED)));
     })).then(() => { if (!dead) setReady(true); }, () => { if (!dead) setInkNote(NOT_LOADED); });
     return () => { dead = true; for (const off of offs) off(); };
   }, [marks]);
@@ -2941,7 +2957,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     // Nor while the marking tools are being moved (#reader-toolbar): a palm or another finger on the page does nothing.
-    if (barDrag.current) return;
+    // The Pencil writes: the hand on the grip was a palm, and the tools stay where it left them (#reader-fast-pen).
+    const grip = barDrag.current;
+    if (grip) {
+      if (!pen) return;
+      barDrag.current = null;
+      barDragged.current = true;
+      if (grip.moved) putBar(barPlace(grip.at, grip.size, grip.area));
+    }
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
     if (ending.current?.touch) dropEnd();
@@ -2963,7 +2986,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const writes = !!(WRITES && marks && ready) && role === 'ink' && (!pen || inks);
     // A finger's stroke is let go unkept, with no dot or line left, when another finger or the Pencil comes down;
     // and what a new stroke takes over keeps its due: an erase its Undo.
-    if (was?.kind === 'ink' && (drop || writes)) letGo(was, e.timeStamp);
+    // A Pencil's line is never dropped: its lift is still on its way, or was lost, and the next line has begun (#reader-fast-pen).
+    if (was?.kind === 'ink' && (drop || writes)) { if (was.touch) letGo(was, e.timeStamp); else end({ ...e, type: 'lostpointercapture', pointerId: was.id, pointerType: 'pen' }); }
     if (writes) {
       // ...and a pinch its zoom, with the page kept where it is under the pen.
       if (was?.kind === 'pinch') zoomAt(live.current, undefined, true, false);
@@ -3034,7 +3058,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (ink.still && Math.hypot(x - ink.still.x, y - ink.still.y) * ink.pxPerPt <= MOVED_PX / 2) return;
     ink.still = { x, y };
     window.clearTimeout(holdTimer.current);
-    holdTimer.current = window.setTimeout(() => {
+    const settle = () => {
       const at = ink.still;
       if (gesture.current !== ink || ink.straight || ink.snap || !at) return;
       // A drawn box, circle, triangle, hairpin, accent or slur is made clean (#reader-snap); anything else straightens.
@@ -3044,7 +3068,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       else if (Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
       else { ink.straight = true; ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y]; }
       paintLive(ink);
-    }, HOLD_MS);
+    };
+    // The clock runs out twice, the second time a moment later: where the page was busy, the pen's moves are still waiting
+    // behind the first, and a line that never stopped was made straight. Any of them starts it again (#reader-fast-pen).
+    holdTimer.current = window.setTimeout(() => { holdTimer.current = window.setTimeout(settle, LATE_MS); }, HOLD_MS);
   };
   const move = (e: ReactPointerEvent) => {
     const ink = gesture.current;
@@ -3115,11 +3142,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  come presses nothing. */
   const onBar = (e: ReactPointerEvent): boolean => {
     const t = e.target as Element, kit = !!t.closest('.dir-part-reader-arrow') || !!kitRef.current?.contains(t);
-    if (!still.current || !draw || sheet || (duoRef.current?.contains(t) && !t.closest('.dir-part-reader-arrow'))) return false;
+    // A page arrow lies on the music for good, so a Pencil's line that begins on one is always a line, however marking began (#reader-fast-pen).
+    const arrow = e.pointerType === 'pen' && !!t.closest('.dir-part-reader-arrow');
+    if (!(still.current || arrow) || !draw || sheet || (duoRef.current?.contains(t) && !t.closest('.dir-part-reader-arrow'))) return false;
     if (kitRef.current?.contains(t) && !barRef.current?.contains(t)) return false;
     if (e.pointerType === 'touch') { if (e.timeStamp - penOpened.current >= PALM_MS) return false; palms.current.add(e.pointerId); return true; }
     const ago = e.timeStamp - lastInk.current, stage = canvasRef.current?.closest('.dir-part-reader-stage');
-    if (e.pointerType !== 'pen' || e.button !== 0 || (tool !== 'pen' && tool !== 'hi') || ago > (kit ? PALM_MS : WRITING_MS) || !stage || !onPage(e)?.g.ref) return false;
+    if (e.pointerType !== 'pen' || e.button !== 0 || (tool !== 'pen' && tool !== 'hi') || (!arrow && ago > (kit ? PALM_MS : WRITING_MS)) || !stage || !onPage(e)?.g.ref) return false;
     down(e, stage);
     const g = gesture.current;
     if (g?.kind !== 'ink' || g.id !== e.pointerId) return false;
@@ -3136,6 +3165,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const ink = gesture.current;
     if (ink?.kind === 'ink') {
       if (e.pointerId !== ink.id) return;
+      // Where it lifted is part of the line: of a quick flick the page may hear nothing between the two ends (#reader-fast-pen).
+      const up = e.type === 'pointerup' ? onPage(e, ink.on) : null;
+      if (up && (up.x !== ink.xy[ink.xy.length - 2] || up.y !== ink.xy[ink.xy.length - 1])) move(e);
       pointers.current.delete(e.pointerId);
       gesture.current = null;
       const small = !!ink.over && ink.xy.every((v, i) => Math.abs(v - ink.xy[i % 2]) * ink.pxPerPt <= MOVED_PX);
