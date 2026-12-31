@@ -395,10 +395,10 @@ const notch = async (w, h) => {
   await g.tap('Mark'); await g.until(HAS('Done')); await sleep(300);
   const bars = '.dir-part-reader-where button, .dir-part-reader-where > p, .dir-part-reader-tools';
   check(!await g.ev(OUT(bars)), `${name}: and what marking shows ${await g.ev(OUT(bars))}`);
-  for (const tray of ['Stamps', 'Shapes']) {
+  for (const [tray, box] of [['Stamps', '.dir-part-reader-tray'], ['Shapes', '.dir-part-reader-shapecard']]) {
     // By script: on a phone on its side the tray that is open lies over the bar.
-    await g.ev(`[...document.querySelectorAll('.dir-part-reader-tools button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('${tray}')).click()`); await g.until(`document.querySelector('.dir-part-reader-tray')?.getAttribute('aria-label')?.startsWith('${tray}')`); await sleep(300);
-    check(!await g.ev(OUT('.dir-part-reader-tray')), `${name}: the tray of ${tray}`); await g.shot(`${w}x${h}-notch-${tray}`);
+    await g.ev(`[...document.querySelectorAll('.dir-part-reader-tools button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('${tray}')).click()`); await g.until(`document.querySelector('${box}')?.getAttribute('aria-label')?.startsWith('${tray}')`); await sleep(300);
+    check(!await g.ev(OUT(box)), `${name}: the tray of ${tray}`); await g.shot(`${w}x${h}-notch-${tray}`);
   }
   // By script: the tray lies over the bar on a phone on its side.
   await g.ev(`[...document.querySelectorAll('.dir-part-reader-tools button')].find(b => /^Done/.test((b.getAttribute('aria-label') ?? b.textContent).trim())).click()`); await g.until(`!document.querySelector('.dir-part-reader').hasAttribute('data-draw')`); await sleep(400); if (await g.ev(OFF)) { await g.key('Tab'); await sleep(400); }

@@ -118,6 +118,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Slurs and brackets can now go up or down. A hairpin stays level and opens as wide as you move your finger up or down. Arrows have a solid head. The Shapes button shows the shape you picked last.',
       'While you place the end of a shape, a magnifier shows what is under your finger.',
+      'Tap Shapes for one card with every shape, the colors, the size and the opacity. It stays open while you choose.',
     ],
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.

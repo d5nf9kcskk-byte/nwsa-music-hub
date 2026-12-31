@@ -34,7 +34,7 @@ import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBun
 import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
 import { SHAPE_LIST, isShapeId, newShape, placedAt, scaled, type ShapeId } from './shapes';
-import { ShapeIcon } from './ShapesCard';
+import { ShapeIcon, ShapesCard } from './ShapesCard';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -1891,8 +1891,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
   useEffect(() => () => { window.clearTimeout(unlockTimer.current); window.clearTimeout(barsTimer.current); window.clearTimeout(throughTimer.current); }, []);
   // Marking opened or ended some other way (Done, a pedal, concert mode, closing) meanwhile: a waiting two-finger tap shuts nothing.
-  // A stamp another finger was carrying out of the tray goes with the tray.
-  useEffect(() => () => { window.clearTimeout(tapTimer.current); if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); } }, [draw]);
+  // The stamps' tray and the shapes card go with marking, however it ends: left open unseen, they kept the bars up and took an
+  // Escape. A stamp another finger was carrying out of the tray goes too.
+  useEffect(() => () => { setTray(false); window.clearTimeout(tapTimer.current); if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); } }, [draw]);
   useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
@@ -2769,9 +2770,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
-    if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
-    // In a list or a box to type in (the metronome's beats), the arrows are that control's own.
-    if (e.target instanceof Element && e.target.closest('select, input, textarea')) return;
+    // Nor on a colour box a touch left with the keyboard; someone who came to it by keyboard opens it with Space.
+    if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && !e.target.matches('input[type="color"]:not(:focus-visible)') && e.target.closest('button, a, input, select, textarea')) return;
+    // In a list or a box to type in (the metronome's beats), the arrows are that control's own. A colour box has no use for them.
+    if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
     if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) stopDraw(); step(1); }
@@ -3099,6 +3101,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = true;
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
     if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
+  };
+  /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
+   *  shuts the card. The hand that holds the Pencil does nothing else with that touch, a page arrow included,
+   *  as with every panel; nor does any touch where nothing can be written (beside the paper, a TACET page), or it would turn. */
+  const shutCard = (e: ReactPointerEvent) => {
+    if (tool !== 'sh' || !tray) return;
+    setTray(false);
+    if ((e.pointerType === 'touch' && pencil) || !onPage(e)?.g.ref) { e.stopPropagation(); hushed.current = true; }
   };
   /** Pointer down on a bar while the page is held under it (#reader-pencil). True: it is not the bar's. The Pencil's goes to the
    *  page as a line, and its lift says whether it was a tap on the bar after all (`end`). A hand that rests where the bars
@@ -3903,7 +3913,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
           {failed ? (
             <div className="dir-part-reader-failed">
@@ -4042,23 +4052,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               )}
             </div>
           )}
-          {/* The shapes (#reader-shapes): pick one, then drag it out on the page; it draws in the pen's colour, width and opacity. */}
+          {/* The shapes (#reader-shapes): the drawings, colours, Size and Opacity in one card, which stays open while they change. */}
           {tool === 'sh' && tray && (
-            <div className="dir-part-reader-tray dir-part-reader-shapes" role="group" aria-label="Shapes">
-              <p className="dir-part-reader-selcount">Pick a shape, then drag it out on the page. It takes the pen's colour, width and opacity (Color).</p>
-              <div className="dir-part-reader-opts">
-                {SHAPE_LIST.map(d => (
-                  <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={e => {
-                    setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false);
-                    // Picked from a keyboard (no pointer: detail 0), focus goes back to Shapes, not to the page. Never after a tap: a
-                    // button left with focus takes a pedal's Space instead of the page turning.
-                    if (e.detail === 0) e.currentTarget.closest('.dir-part-reader')?.querySelector<HTMLElement>('.dir-part-reader-tools [aria-expanded][title^="Shapes"]')?.focus({ preventScroll: true });
-                  }}>
-                    <ShapeIcon id={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ShapesCard id={shape} look={styles.pen} colors={pen === 'mine'} recent={recentColors}
+              onShape={id => { setShape(id); keepJson(SHAPE_KEY, id); }}
+              onLook={(v, done) => { restyle('pen', v); if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c); }} />
           )}
           {/* What the Select tool holds (#reader-select): its colour and opacity, and Copy, Cut, Duplicate, Delete and Paste.
               It floats over the foot of the page as the stamps' tray does; with nothing held it says how to take marks. */}

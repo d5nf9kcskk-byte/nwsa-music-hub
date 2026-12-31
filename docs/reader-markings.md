@@ -229,7 +229,7 @@ snaps straight, from where it began to where it stopped, and from then on
 follows the pointer as a straight line until it is lifted. A line that never
 stops is kept as drawn. The kept mark is an ordinary stroke of two points.
 
-**Shapes** is a tool of its own, after Text: the 13 in "The 13 shapes" below. Pick one in its tray (the last one picked is remembered on
+**Shapes** is a tool of its own, after Text: the 13 in "The 13 shapes" below. Pick one in its card (the last one picked is remembered on
 the device), then drag it out on the page: it follows the pointer and is kept
 on the lift. A shape takes the pen's colour, width and opacity (Color), and on
 a shared layer's draft the layer's colour. 
@@ -285,7 +285,7 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
 - Shapes are drawn in the colour of the pen last in hand: take up a pen, then
-  Shapes, or use Color.
+  Shapes, or use the colours in the Shapes card.
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
 
 ## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
@@ -831,7 +831,7 @@ does about it. Colours are #reader-colors (the same file).
 - **Options next to the tool.** Tap the tool in hand again (Pen, Highlight,
   Erase, Text, White-out): its colour, size and opacity open beside the bar, "1.4 pt"
   and "100 %" beside the sliders. The Color button still opens the same
-  panel. Stamps and Shapes open their trays on the second tap.
+  panel. Stamps opens its tray and Shapes its card on the second tap.
 - **Tap the middle to hide the bars** (`barsOff`, `data-bars="off"`). One tap
   on the middle half of the page (#tap-zones: a quarter each side turns) hides the top bar and the foot; one more brings them
   back. They lie over the page, which does not move or change size (#reader-still). It waits `DOUBLE_TAP_MS` first, so a
@@ -1065,4 +1065,12 @@ line, arrow, staff, box, filled box, circle, filled circle.
   (`scaled`), so its head stays solid. Known: the precise eraser cuts a solid
   head into several short lines, as it does a staff. The plain eraser takes the
   arrow whole.
+- **One card** (`ShapesCard.tsx`) holds the drawings, the colours, Size and
+  Opacity. It grows from its button and stays open while they change. The first
+  touch on the page shuts it: a drag draws at once, a tap only shuts it. So do
+  its button and Escape. What it changes is the pen's own colour, size and
+  opacity. On a shared layer it has no colours, since the layer has its own. On
+  a small phone it lies over most of the page, so its button is the way out.
+  It goes with marking, however marking ends. The custom colour keeps the
+  keyboard, or an iPad shuts its picker after one colour.
 - The button on the bar is drawn as the shape picked last, and says its name.

@@ -51,6 +51,8 @@ async function open(w, h) {
   const finger = async (a, b, mid) => { const l = line(a, b); await touch('touchStart', [l[0]]); for (const q of l.slice(1)) { await touch('touchMove', [q]); await sleep(8); } await mid?.(); await touch('touchEnd', []); await sleep(120); };
   const pen = async (a, b, seen = 'null') => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
     f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
+  /** A shape picked in its card, and the card shut again: on a phone it lies over most of the page. */
+  const pick = async word => { await tap('Shapes'); await until(FIND(word)); await sleep(300); await tap(word); await tap('Shapes'); await until(`!document.querySelector('.dir-part-reader-shapecard')`); }; // once it has grown, or the button moves from under the finger
   /** Every mark kept and not erased, oldest first. */
   const marks = async () => Object.values(JSON.parse(await ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.entries(d.strokes ?? {})).filter(([, s]) => s && !s.x).map(([k, s]) => ({ id: k, ...s })).sort((a, b) => a.t - b.t);
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
@@ -61,7 +63,7 @@ async function open(w, h) {
   await tap('Mark'); await until(FIND('Done marking')); await sleep(300);
   const page = await ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return { l: Math.max(r.left, 0), t: Math.max(r.top, 0), r: Math.min(r.right, innerWidth), b: Math.min(r.bottom, t.top > innerHeight / 2 ? t.top : innerHeight) }; })()`);
   const on = (x, y) => [page.l + (page.r - page.l) * x, page.t + (page.b - page.t) * y];
-  return { ev, until, tap, finger, pen, touch, marks, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  return { ev, until, tap, pick, finger, pen, touch, marks, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 
 /** The magnifier: null while it is away, else how far its middle is from (x, y) sideways, whether it is clear of that point,
@@ -76,7 +78,7 @@ const draws = async (w, h, by) => {
     const was = (await g.marks()).length, x = 0.1 + 0.3 * (i % 3), y = 0.1 + 0.16 * Math.floor(i / 3), a = g.on(x, y), b = g.on(x + 0.2, y + 0.05);
     // The second way too: right to left, which used to turn a slur and a bracket over.
     const [from, to] = i % 2 ? [b, a] : [a, b];
-    await g.tap('Shapes'); await g.until(g.FIND(d.word)); await sleep(300); await g.tap(d.word); // once it has grown, or the button moves from under the finger
+    await g.pick(d.word);
     check(await g.ev(`!!${g.FIND(`Shapes: ${d.word}`)}`), `${name}: the button says ${d.word}`);
     let seen = null;
     if (by === 'pen') seen = await g.pen(from, to, GLASS(to)); else await g.finger(from, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); });
@@ -103,7 +105,7 @@ const draws = async (w, h, by) => {
 /** A hand that lands before the Pencil's first touch of the reading: it had begun a shape, which goes for the Pencil's. */
 const palm = async () => {
   const g = await open(834, 1194), a = g.on(0.2, 0.3), b = g.on(0.6, 0.35);
-  await g.tap('Shapes'); await g.until(g.FIND('Box')); await sleep(300); await g.tap('Box');
+  await g.pick('Box');
   await g.finger(g.on(0.5, 0.7), g.on(0.7, 0.8), () => g.pen(a, b));
   const now = await g.marks(), f = now[0] && findShape(now[0]), at = f && 'box' in f ? f.box : null;
   const wide = at && (at.x1 - at.x0) / (at.y1 - at.y0), want = (b[0] - a[0]) / (b[1] - a[1]);
@@ -116,7 +118,7 @@ const tips = async () => {
   const g = await open(834, 1194);
   for (const [word, from, to] of [['Diminuendo', 0.3, 0.6], ['Crescendo', 0.6, 0.3]]) for (const down of [-0.06, 0.06]) {
     const a = g.on(from, 0.5), b = g.on(to, 0.5 + down);
-    await g.tap('Shapes'); await g.until(g.FIND(word)); await sleep(300); await g.tap(word);
+    await g.pick(word);
     let seen = null; await g.finger(a, b, async () => { await sleep(60); seen = await g.ev(GLASS(b)); });
     check(shows(seen), `${word} by its tip, ${down < 0 ? 'up' : 'down'}: the magnifier shows the tip, clear of the finger (${JSON.stringify(seen)})`);
     await g.tap('Undo');
@@ -124,10 +126,73 @@ const tips = async () => {
   await g.done();
 };
 
+/** The card: open while things change, whole on the screen, one Size for the next shape, shut by the first touch on the page. */
+const card = async (w, h) => {
+  const g = await open(w, h), name = `the card at ${w} by ${h}`, OPEN = `!!document.querySelector('.dir-part-reader-shapecard')`;
+  const old = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().toJSON()`);
+  await g.tap('Shapes'); await g.until(OPEN); await sleep(400);
+  // Over the page's own top: a small phone, where only the button is left to shut it.
+  const box = await g.ev(`(() => { const Y = ${g.on(0.1, 0.05)[1]}, c = document.querySelector('.dir-part-reader-shapecard'), r = c.getBoundingClientRect(); return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, all: c.scrollHeight <= c.clientHeight + 1, r: [r.left, r.top, r.right, r.bottom].map(Math.round), over: r.top <= Y + 8, small: [...c.querySelectorAll('button, input')].filter(b => b.getBoundingClientRect().height < 28).length }; })()`);
+  check(box.in && box.small === 0 && (box.all || h === 568), `${name}: is whole on the screen (${JSON.stringify(box)})`);
+  await g.shot(`card-${w}x${h}`);
+  await g.tap('Arrow'); await g.tap('Red'); 
+  const slide = async (word, part) => { const [x0, y, x1] = await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[aria-label="${word}"]'); i.scrollIntoView({ block: 'nearest' }); const r = i.getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.right]; })()`); await g.finger([x0 + (x1 - x0) * 0.3, y], [x0 + (x1 - x0) * part, y]); };
+  await slide('Size', 0.8); await slide('Opacity', 0.5);
+  check(await g.ev(OPEN), `${name}: a shape, a colour and both sliders leave it open`);
+  check(await g.ev(`document.activeElement === document.querySelector('.dir-part-reader')`), `${name}: the reader has the keyboard again, for a pedal`);
+  check(JSON.stringify(await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().toJSON()`)) === JSON.stringify(old), `${name}: the page stays still under it`);
+  if (box.over) { await g.tap('Shapes'); check(!(await g.ev(OPEN)), `${name}: its button shuts it`); }
+  // The page's own corner, clear of the card.
+  await g.finger(g.on(0.1, 0.05), g.on(0.3, 0.1));
+  const m = (await g.marks()).at(-1);
+  check(!(await g.ev(OPEN)) && m && findShape(m)?.id === 'arrow' && m.w > 4 && m.a < 0.8 && m.a > 0.2 && m.color === 'r', `${name}: ${box.over ? 'the next' : 'the first'} drag draws the arrow, red, thick and faint, with the card away (${m && JSON.stringify([m.color, m.w, m.a])})`);
+  // A pedal after a custom colour: the colour box still has the keyboard, and the page turns all the same. Focus by script counts
+  // as the keyboard's own, so `matches` is made to answer as after a touch: whether a touch does is not tested here. A page wider than the screen is tall is read down before it turns.
+  const at = () => g.ev(`(() => { const c = document.querySelector('.dir-part-reader-page canvas[role=img]'); return c.getAttribute('aria-label').match(/pages? (\\d+)/)?.[1] + ' at ' + Math.round(c.getBoundingClientRect().top); })()`);
+  for (const key of [' ', 'ArrowRight']) {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    if (h < 500 && key === ' ') check(await g.ev(`getComputedStyle(document.querySelector('.dir-part-reader-shapecard')).maxHeight === ${h * 0.8} + 'px'`), `${name}: it is as tall as it can be, wherever the tools are`);
+    const was = await at();
+    await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[type=color]'); i.focus(); i.matches = () => true; i.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); })()`);
+    await sleep(600);
+    const now = await at();
+    check(now !== was, `${name}: ${key === ' ' ? 'Space' : 'an arrow'} moves on while the colour box has the keyboard (${was} to ${now})`);
+    if (!await g.ev(`!!${g.FIND('Done marking')}`)) { await g.until(g.FIND('Mark')); await g.ev(`${g.FIND('Mark')}.click()`); }
+    await g.until(g.FIND('Done marking')); await sleep(300);
+  }
+  // Beside the paper, in the quarter that turns the page.
+  const edge = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().left / 2`);
+  if (w > h && h > 500) check(edge > 8, `${name}: there is room beside the paper (${edge})`);
+  if (edge > 8) {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    const was = await at();
+    await g.touch('touchStart', [[edge, h * 0.3]]); await g.touch('touchEnd', []); await sleep(500);
+    check(!(await g.ev(OPEN)) && (await at()) === was, `${name}: a tap beside the paper only shuts it`);
+  }
+  // Left open, it goes with marking: the bars hide by themselves again and nothing unseen takes an Escape.
+  const leave = async () => {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    await g.ev(`${g.FIND('Done marking')}.click()`); await g.until(`!document.querySelector('.dir-part-reader').hasAttribute('data-draw')`);
+    check(!(await g.ev(OPEN)), `${name}: Done takes it away`);
+    check(await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 9000), `${name}: and the bars hide by themselves after`);
+  };
+  // Pressed and let go where it was, a slider keeps no keyboard.
+  if (!box.over) {
+    await g.tap('Shapes'); await g.until(OPEN); await sleep(300);
+    const [sx, sy] = await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-shapecard input[aria-label="Size"]'), r = i.getBoundingClientRect(); i.focus(); return [r.left + r.width * (i.value - i.min) / (i.max - i.min), r.top + r.height / 2]; })()`);
+    await g.touch('touchStart', [[sx, sy]]); await g.touch('touchEnd', []); await sleep(100);
+    check(await g.ev(`document.activeElement?.type !== 'range'`), `${name}: a slider touched and not moved keeps no keyboard`);
+    await g.touch('touchStart', [g.on(0.1, 0.02)]); await g.touch('touchEnd', []); await sleep(100);
+    check(!(await g.ev(OPEN)) && (await g.marks()).length === 1, `${name}: a tap on the page only shuts it`);
+  }
+  await leave();
+  await g.done();
+};
+
 /** Two hands on a held line's two ends. */
 const otherEnd = async () => {
   const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.pick('Line');
   await g.finger(a, b);
   await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
   await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
@@ -145,14 +210,14 @@ const otherEnd = async () => {
 /** The end of a held line, dragged: the same magnifier. And none for a mouse. */
 const lineEnds = async () => {
   const g = await open(834, 1194), a = g.on(0.2, 0.5), b = g.on(0.6, 0.55), to = g.on(0.7, 0.4), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.pick('Line');
   await g.finger(a, b);
   await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
   await g.until(`document.querySelectorAll('.dir-part-reader-end').length === 2`);
   let seen = null;
   await g.finger(b, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); await g.shot('line-end'); });
   check(shows(seen) && await g.ev(GLASS(to)) === null && (await g.marks()).length === 1, `a held line's end is dragged under the magnifier, which goes on the lift (${JSON.stringify(seen)})`);
-  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line');
+  await g.pick('Line');
   const m = (type, [x, y]) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 1, clickCount: 1 });
   await m('mousePressed', g.on(0.2, 0.7)); await m('mouseMoved', g.on(0.4, 0.72)); await m('mouseMoved', g.on(0.5, 0.75)); await sleep(60);
   seen = await g.ev(GLASS(to)); await m('mouseReleased', g.on(0.5, 0.75)); await sleep(120);
@@ -173,6 +238,7 @@ try {
   await draws(1194, 834, 'pen');
   await draws(390, 844, 'finger');
   await tips();
+  for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390], [1194, 834]]) await card(w, h);
   await palm();
   await otherEnd();
   await lineEnds();
