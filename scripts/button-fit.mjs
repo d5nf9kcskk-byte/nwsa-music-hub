@@ -34,26 +34,33 @@ const ROUTES = [...['', '/roll', '/requests', '/schedule', '/whosOut', '/personn
   '/documents', '/signups', '/ensembles', '/ensembleHub?ensemble=orchestra'].map(p => `/director${p}`),
   '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member'];
 // Deep places: a route, then what to press, in order. "t:" is a button by its words or name, anything else a selector.
-const P = '/director/personnel', PART = '.pm-st[aria-label^="Paid: Part"]';
-// "?" before a step: press it if it is there (Tools is a button on a phone only).
+const P = '/director/personnel', ST = '.pm-status button', PART = `${ST}[aria-label^="Pay: Part"]`, SENT = `${ST}[aria-label^="Contract: Sent"]`;
+// "?" before a step: press it if it is there.
 const DEEP = [
-  [P, '?t:Tools'],
-  [P, '?t:Tools', 't:Reports'],
-  [P, '?t:Tools', 't:Import'],
-  [P, '?t:Tools', 't:Contract templates'],
-  [P, '?t:Tools', 't:Contract templates', 't:Blank'],
+  [P, 't:View'],
+  [P, 't:View', 't:Parts'],
+  [P, 't:View', 't:Parts', '?.ch-row button, .ch-chair, .ch-row'],
+  [P, 't:View', 't:Sub list'],
+  [P, 't:View', 't:Has not said yes'],
+  [P, 't:Export'],
+  [P, 't:More'],
+  [P, 't:More', 't:Take Roll'],
+  [P, 't:More', 't:Add a person'],
+  [P, 't:More', 't:Contract templates'],
+  [P, 't:More', 't:Contract templates', 't:Blank'],
+  [P, 't:More', 't:Google Sheet'],
+  [P, 't:More', 't:Import a spreadsheet'],
+  [P, 't:More', 't:What the words mean'],
   [P, '.pm-row-btn'],
   [P, '.pm-row-btn', 't:Parts'],
   [P, '.pm-row-btn', 't:Pay'],
   [P, '.pm-row-btn', 't:History'],
-  [P, '.pm-st[aria-label^="Contract: Sent"]'],
+  [P, SENT],
   [P, PART],
   [P, PART, 't:Open the contract'],
   [P, PART, 't:Open the contract', 't:Mark paid'],
-  [P, '.pm-st[aria-label^="Contract: Sent"]', 't:Pay', '.dir-pers-contract-open'],
+  [P, SENT, 't:Pay', '.dir-pers-contract-open'],
   [P, 'input.tick'],
-  [P, 't:Parts'],
-  [P, 't:Parts', '?.ch-row button, .ch-chair, .ch-row'],
   ['/director/messages', 't:New'],
   ['/director/messages', 't:Sent'],
   ['/director/messages', 't:Sent', '.off-row'],
@@ -94,7 +101,7 @@ function measure(previews) {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > 4 * innerHeight) continue;
-    if (el.closest('[inert], .dir-sr, .sr-only')) continue;
+    if (el.closest('[inert], .dir-sr, .sr-only, .off-sr')) continue;
     const words = (tag === 'SELECT' ? el.selectedOptions[0]?.textContent : el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!words) continue;
     const where = `${tag.toLowerCase()}.${cls.trim().split(/\s+/).join('.')}`;
@@ -116,7 +123,7 @@ function measure(previews) {
     const range = document.createRange();
     for (let n; (n = walk.nextNode());) {
       const parent = n.parentElement;
-      if (!parent.checkVisibility() || parent.closest('.dir-sr, .sr-only') || parent.closest(previews)) continue;
+      if (!parent.checkVisibility() || parent.closest('.dir-sr, .sr-only, .off-sr') || parent.closest(previews)) continue;
       // A button inside a button-like box is measured as itself.
       const ps = getComputedStyle(parent);
       for (let e = parent; e && e !== el.parentElement; e = e.parentElement) {

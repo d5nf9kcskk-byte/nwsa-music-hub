@@ -590,8 +590,8 @@
     overflow-wrap: break-word;
   }
   /* A picker button's words, cut with "…" in uiUpdates.css. */
-  .dir-app:not(.dir-member) .dir-fm-btn-label { white-space: normal; overflow: visible; }
   /* A fixed height is a least height: a second line has room. */
+  .dir-app:not(.dir-member) .dir-fm-btn-label { white-space: normal; overflow: visible; }
   .dir-app:not(.dir-member) .dir-att-btn { height: auto; min-height: 40px; padding-block: 4px; }
   .dir-app:not(.dir-member) .dir-svc-att-btns .dir-att-btn { min-height: 34px; }
   :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn:not(.dir-btn-sm) { height: auto; min-height: 48px; padding-block: 6px; }
@@ -614,6 +614,7 @@
   .dir-app :is(.dir-alert-scope, .dir-event-status, .dir-group-picker-count, .dir-msg-replied, .dir-msg-topic,
     .dir-signup-tag, .dir-today-badge, .dir-today-tag, .dir-form-kind-chip, .dir-pay-pill, .dir-w9-chip,
     .dir-contract-pill, .off-pill, .pm-parts-hint-warn) { padding: 3px 9px 4px; }
+  .dir-app:not(.dir-member) .pm-tag.roll { padding: 3px 9px 4px; }
   .dir-app .dir-msg-topic, .dir-app .off-row > .off-pill { border-radius: 12px; }
   /* A count in a circle: the circle is big enough for its corners. */
   .dir-app :is(.dir-nav-badge, .dir-heat-count, .dir-member-count, .dir-piece-selected-count, .dir-roster-count, .off-badge) {
