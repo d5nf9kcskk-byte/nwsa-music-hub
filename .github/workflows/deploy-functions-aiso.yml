@@ -74,6 +74,7 @@ jobs:
           node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
           node --experimental-strip-types functions/src/contractNames.selfcheck.ts
           node --experimental-strip-types functions/src/youtubeSearch.selfcheck.ts
+          npx tsx --import ./scripts/vite-defines-shim.mjs functions/src/memberFeed.selfcheck.ts
 
       - name: Build AISO's functions
         run: node functions/build-org.mjs aiso

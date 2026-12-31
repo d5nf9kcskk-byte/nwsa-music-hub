@@ -10,6 +10,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { resolveRoster, overrideSummary } from '../rosterResolver';
 import { eventIcon } from '../groupIcon';
 import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
+import { CalendarSync } from '../../shared/CalendarSync';
 import { EventForm } from './EventForm';
 import { EventRoster } from './EventRoster';
 import { IcsImport } from './IcsImport';
@@ -527,7 +528,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           {/* No Subscribe, Changes only or My calendar here: a personnel org
               builds no feed files and deploys no staffFeed (deploy-aiso.yml,
               #members-gate), so each would end on a calendar that never
-              arrives. */}
+              arrives. Its one calendar is the private link (#member-calendar). */}
+          <CalendarSync className="dir-tool-btn" />
           {!assistantMode && (
             <button className="dir-tool-btn" onClick={() => setImportingIcs(true)} title="Import ICS calendar">
               <Upload size={15} /> Import

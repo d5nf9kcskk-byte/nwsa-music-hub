@@ -526,17 +526,12 @@
    time drops under the date. Wide enough, the row is as before. */
 .pub-app .pub-daysheet-row:has(> .pub-daysheet-time) { flex-wrap: wrap; }
 .pub-app .pub-daysheet-row:has(> .pub-daysheet-time) > * { flex: 1 1 0; min-width: auto; overflow-wrap: break-word; }
-/* Add to my calendar wraps its words rather than running past its edge, and
-   its icon is never squeezed to nothing (280px, Largest). */
-.pub-app .pub-atc-btn { white-space: normal; }
-.pub-app .pub-atc-btn > svg { flex-shrink: 0; }
-/* Add to my calendar's choice (Google, or Apple and Outlook) is up to 230px
-   wide and starts at the button's left edge, so on a 280 to 320px phone with
-   larger text it ran past the card and the screen. It is never wider than
-   the row the button sits in; its words wrap inside it. */
-.pub-app .pub-ev2-foot { container: pubfoot / inline-size; }
-.pub-app .pub-ev2-foot .pub-atc-tip { max-width: min(230px, 100cqi); }
-.pub-app .pub-atc-primary .pub-atc-tip { max-width: min(230px, 100%); }
+/* Sync to my calendar (#member-calendar) wraps its words rather than running
+   past its edge, and its icon is never squeezed to nothing (280px, Largest). */
+.pub-app .pub-subscribe-btn { white-space: normal; min-height: 44px; }
+.pub-app .pub-subscribe-btn, .pub-app .pub-subscribe-btn:active { background: var(--hub2-ink); color: var(--hub2-surface); border-color: transparent; }
+.pub-app .pub-daysheet .pub-subscribe-btn { margin: 6px 0 10px; }
+.pub-app .pub-subscribe-btn > svg { flex-shrink: 0; }
 /* The tab bar's four words touched end to end at 280px with Larger or
    Largest text ("HomeCalendarRepertoireConcerts"). Only that narrow, they
    take a smaller size; everywhere else they are as before. */
