@@ -244,7 +244,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** The keys go back to the reader, or a pedal would do nothing. */
   const toReader = () => layer.current?.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
   useEffect(() => onMicTaken(me.pause), [me]);
-  const letGo = () => { clearTimeout(drop.current); tube.current?.end(); tube.current = null; setFramed(false); };
+  // What was measured goes with it: nothing measures while it is gone, and the next one begins from the reader as it stands.
+  const letGo = () => { clearTimeout(drop.current); tube.current?.end(); tube.current = null; setFramed(false); setRoom(r => ({ ...r, page: 0 })); };
   const shut = (byHand: boolean) => {
     me.pause();
     // Its frame stays a little, and a headphone's button could start it again.
@@ -380,8 +381,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       const stands = cropping ? '' : away ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
       return { stands, top: large ? from : high, now: large ? largeAt : at(stands || corner) };
     };
-    // Clear of a note where it can be. No video goes for a note: with no place left it lies over it.
-    const noted = put(Math.max(top, notes)), { stands, now, top: from } = noted.stands ? noted : put(top);
+    // Clear of a note where it can be, and a large one of the foot too. No video goes for a note: with no place left it lies over it.
+    const noted = put(Math.max(top, notes)), { stands, now, top: from } = noted.stands && (!large || noted.now.y + noted.now.h <= foot) ? noted : put(top);
     // A tool's card under a window at the top is as tall as what is left there, and scrolls.
     const caps = stands && !away && (large || stands[0] === 't') ? over.filter(o => o.gives && o.x < now.x + now.w && now.x < o.x + o.w).map(o => cardRoom(now, o)) : [];
     const next: Room = { top: from, bottom: page - (large ? foot : low), start, ...bare, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
@@ -519,6 +520,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     reader?.style.setProperty('--tube-room', `${taken}px`);
     return () => { reader?.removeAttribute('data-tube'); reader?.style.removeProperty('--tube-room'); };
   }, [taken]);
+  // Pushed down by a note it ends lower than its room, and the metronome's green frame must not cross the video.
+  const ends = Math.max(taken, top + SHORTEST);
+  useEffect(() => { layer.current?.parentElement?.style.setProperty('--tube-end', `${ends}px`); }, [ends]);
   useEffect(() => () => roomNow.current?.(0), []);
   const cap = out ? 0 : room.cap;
   useLayoutEffect(() => {
