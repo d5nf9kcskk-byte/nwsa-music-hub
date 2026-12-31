@@ -225,7 +225,9 @@ const inReader = async (w, h) => {
   await g.shot(`reader-${w}x${h}`);
   check(!after.over && !after.off && after.rows <= (w < 375 ? 3 : 2), `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
   check(room >= (w < 375 ? 70 : 80), `${name}: a timeline ${room} px wide`);
-  check(at.gap >= 0 && at.gap < 40 && at.top >= 0, `${name}: the card sits just above the foot (${at.gap} px)`);
+  // On a phone it is as wide as the screen, so it stands over the strip and the tools (#reader-pills).
+  const low = w <= 640 && h > 500 ? 64 : 0;
+  check(at.gap >= low && at.gap < low + (low ? 60 : 40) && at.top >= 0, `${name}: the card sits just above the foot${low ? ', the strip and the tools' : ''} (${at.gap} px)`);
   await g.tap('Close'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
   const sounded = await g.ev(SECONDS);
   await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(400);

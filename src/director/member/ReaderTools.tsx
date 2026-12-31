@@ -549,12 +549,12 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
-  /** The metronome's tempo changed (the foot shows it). */
+  /** The metronome's tempo changed (the pill over the page shows it). */
   onBpm: (n: number) => void;
   cue: Cue | null;
   onClose: () => void;
 }) {
-  /** The metronome and the tuner are cards with their own head, grown from their button at the foot and shrunk back into it. */
+  /** The metronome and the tuner are cards with their own head, grown from their button and shrunk back into it. */
   const isCard = (t: ReaderTool | null) => t === 'metro' || t === 'tuner' || t === 'takes';
   const [last, setLast] = useState(asked);
   if (asked && asked !== last) setLast(asked);

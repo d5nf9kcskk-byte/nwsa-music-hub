@@ -275,7 +275,9 @@ const inReader = async (w, h) => {
   await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`);
   await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await sleep(500); await shot('ready');
   const tip = await p.ev(`(() => { const m = document.querySelector('.dir-part-reader-recs').getBoundingClientRect(), k = document.querySelector('${CARD}'), r = k.getBoundingClientRect(); return Math.round(Math.abs(r.left + parseFloat(getComputedStyle(k, '::after').left) + 8 - (m.left + m.right) / 2)); })()`);
-  check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
+  // On a phone it is as wide as the screen, so it stands over the tools too (#reader-pills), too far from its button for a tip.
+  if (w <= 640 && h > 500) check(await over(CARD, '.dir-part-reader-footright') === '' && await p.ev(`getComputedStyle(document.querySelector('${CARD}'), '::after').display === 'none'`), `${name} the recorder stands above the tools ${await over(CARD, '.dir-part-reader-footright')}`);
+  else check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
   await p.click('Record'); await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
   const esc = `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1`;
   await tap('Recordings of this piece'); await sleep(300); await p.ev(esc); await sleep(200); await p.ev(esc); await sleep(500);

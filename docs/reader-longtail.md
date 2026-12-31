@@ -7,7 +7,7 @@ data it adds, and which items are left out and why. AISO only. The school's
 build and rules do not change.
 
 Everything here is one chunk, loaded only when a player first uses it. The
-metronome and the tuner have their own buttons at the foot of the reader, and
+metronome and the tuner have their own buttons over the page, at the lower right, and
 the metronome a switch beside its button (#reader-foot-tools). It follows the
 reader add-on's state (`features.reader`): `off` has no reader and none of
 this; `read-only` has the metronome, the tuner, automatic turns and audio

@@ -842,6 +842,13 @@ does about it. Colours are #reader-colors (the same file).
   picture of the page under it; lift to go there. Pictures are drawn lazily,
   one at a time, and kept for the document. Left and Right, Home and End move
   along it without turning the page. The page number types a page number.
+- **The page number and the tools float over the page** (#reader-pills, since
+  2026-12-30, as Newzik's). The number is at the top right, under the top bar;
+  the tuner, the metronome's tempo and its switch are one pill at the bottom
+  right, above the strip. They come and go with the bars. With the bars hidden,
+  each turn shows its number at the top right for six tenths of a second. The
+  tuner's and the metronome's cards stand on the pill. With Auto-dismiss off the
+  bars stay for good, so there the page ends above the tools.
 
 ## Moving the tools (#reader-toolbar)
 
@@ -1009,7 +1016,7 @@ what is going on, one colour a meaning, from the org's hub2 palette:
 - **Running:** gold. The Turns or Practice group while automatic turns, the
   metronome or turning together run, and the Start or Listen button in the
   tool's box.
-- **The page number** is a pill, tap to go to a page.
+- **The page number** is a pill over the page, tap to go to a page.
 
 The colours are `--rd-*` custom properties on `.dir-part-reader`
 (member.css), each a hub2 palette token with AISO's own value as its

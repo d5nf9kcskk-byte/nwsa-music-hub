@@ -330,8 +330,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Animation (the 140 ms turn slide) and Close the toolbar after (3, 6 or 10
   s with nothing touched ends marking; Never, the default, keeps the tools
   until Done). The foot is Newzik's:
-  previous and next piece and the setlist at the left, then recordings, the
-  tuner, the metronome and the page number (#reader-layout). Automatic turns
+  previous and next piece, the setlist, then recordings. The page number, the
+  tuner and the metronome float over the page (#reader-pills). Automatic turns
   and Turn together have NO door (Newzik's menu as Grant took it has none);
   their code stays in the lazy `ReaderTools.tsx` chunk. Pinned in `playerPage.selfcheck.ts`. **The reader's Tools**
   (#reader-longtail, spec `docs/reader-longtail.md`) are that chunk. All of it is ONE lazy chunk
