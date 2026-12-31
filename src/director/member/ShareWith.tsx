@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Recording, RecordingShare } from '../../shared/libraryAudio';
 import { postedParts } from './audioStore';
+import { partWords } from './markings';
 import { shareGroups, type PartGroup } from './soundRows';
 
 /**
@@ -49,6 +50,8 @@ export default function ShareWith({ recording, onShare, onBack }: {
   }, [piece]);
 
   const every = (groups ?? []).flatMap(g => g.parts);
+  // Added from one part's page, its title ends in that part's name, and this goes to others too.
+  const own = every.find(l => title.endsWith(partWords('', l))), work = own ? title.slice(0, -partWords('', own).length) : title;
   const box = (label: string, parts: string[], kind?: 'all' | 'part') => {
     const n = parts.filter(p => chosen.has(p)).length, full = kind === 'all' ? all : n === parts.length;
     return (
@@ -63,7 +66,7 @@ export default function ShareWith({ recording, onShare, onBack }: {
   return (
     <div ref={me} className="dir-reader-share" role="group" aria-labelledby={about}>
       <p id={about} ref={head} tabIndex={-1}><b>Share “{name}” with the orchestra</b></p>
-      <p>Players find it in Recordings{title && ` with “${title}”`}. No email or alert is sent.</p>
+      <p>Players find it in Recordings{groups && work && ` with “${work}”`}. No email or alert is sent.</p>
       <p>Share only a recording the orchestra may use, such as one of our own or one we have permission to share.</p>
       {groups === undefined ? <p>Looking…</p>
         : !groups ? <p role="alert">The parts of this piece could not be read just now. Check the connection.</p>

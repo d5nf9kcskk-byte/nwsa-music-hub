@@ -324,6 +324,7 @@ const tube = async () => {
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
   await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
   await g.shot('tube-share-1194x834');
+  check(await g.ev(`document.querySelector('.dir-reader-share').innerText.includes('with “The Blue Danube”.')`), 'the card names the piece, not the part it was opened from');
   await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Flute 1').firstChild.click()`); await g.tap('Share with 1 part');
   check(await g.until(`(${LIST}).includes('YouTube. Shared with Flute 1')`), 'and it is shared with a part from there');
   await g.shot('tube-row-1194x834');
