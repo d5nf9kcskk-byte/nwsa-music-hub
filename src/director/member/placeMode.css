@@ -1,0 +1,63 @@
+/* The Jump screen (#reader-jumps). What is dragged has `touch-action: none` of its own, or an iPad cancels the drag. */
+.place-mode { --blue: #0a62e0; position: fixed; inset: 0; z-index: var(--z-modal, 200); display: flex; flex-direction: column; background: #f1f1f3; color: #1d1d1f; outline: none; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: translate 350ms cubic-bezier(.2, .7, .2, 1); }
+@starting-style { .place-mode { translate: 0 100%; } }
+.place-mode button { font: inherit; color: inherit; cursor: pointer; }
+.place-mode button:disabled { opacity: 0.35; cursor: default; }
+.place-mode :is(button, input):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.place-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+.place-top > i { flex: 1; }
+.place-round, .place-pill { min-width: 44px; height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.16); }
+.place-pill { padding: 0 18px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.place-mode .place-round[aria-label="Help"] { color: var(--blue); }
+.place-mode .place-tick { background: var(--blue); color: #fff; }
+.place-help { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: calc(env(safe-area-inset-left) + 14px); right: calc(env(safe-area-inset-right) + 14px); margin: 0; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3); padding: 12px 16px; border-radius: 14px; background: #fff; font-size: 16px; line-height: 1.4; max-height: 60%; overflow-y: auto; }
+.place-list { flex: none; display: flex; gap: 8px; padding: 2px 14px 6px; overflow-x: auto; }
+.place-list > button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid #8a8a90; border-radius: 999px; background: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
+.place-list > button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+/* Of one height whatever it says, or the music would move under the finger. */
+.place-said { flex: none; height: 24px; margin: 0; padding: 0 14px; font-size: 16px; line-height: 20px; text-align: center; }
+.place-pages { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 12px; padding: 0 14px 8px; }
+.place-side { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.place-side > h3 { flex: none; margin: 0; padding: 4px 0; font-size: 17px; font-weight: 500; text-align: center; }
+.place-room { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+.place-page { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); background: #fff; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.22); cursor: crosshair; touch-action: none; }
+.place-page > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.place-page[aria-busy="true"] > canvas { opacity: 0.4; }
+.place-bad { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 16px; background: #fff; text-align: center; font-size: 16px; }
+
+/* A spot: a pale blue disc the music shows through. The one in hand has its arrow, a ring of dashes that turns, and a red x. */
+.place-at { position: absolute; aspect-ratio: 1; min-width: 26px; translate: -50% -50%; z-index: 1; }
+.place-at[data-on] { z-index: 2; }
+.place-spot { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(90, 140, 220, 0.38); touch-action: none; }
+.place-mode .place-spot { cursor: grab; color: #0a3f94; }
+.place-spot > svg { width: 60%; height: 60%; stroke-width: 1.75; pointer-events: none; }
+.place-spot > b { font-size: 14px; pointer-events: none; }
+/* Never less than a fingertip, however small the picture. */
+.place-spot::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; border-radius: 50%; }
+.place-at[data-on]::before { content: ''; position: absolute; inset: -18%; border: 2px dashed var(--blue); border-radius: 50%; pointer-events: none; animation: place-turn 14s linear infinite; }
+@keyframes place-turn { to { rotate: 360deg; } }
+.place-x { position: absolute; z-index: 1; right: calc(50% + 14px); bottom: calc(50% + 14px); width: 44px; height: 44px; padding: 0; display: grid; place-items: end; border: 0; background: none; touch-action: none; }
+.place-x[data-flip] { right: auto; left: calc(50% + 14px); justify-items: start; }
+/* Near the top it goes under the spot, or on a phone it lies on the other page's slider. */
+.place-x[data-low] { bottom: auto; top: calc(50% + 14px); align-items: start; }
+.place-x > svg { padding: 4px; box-sizing: content-box; border-radius: 50%; background: #c81e1e; color: #fff; }
+/* For the keyboard: out of sight until it has the focus. */
+.place-middle { position: absolute; inset: auto 8px 8px; min-height: 44px; border: 0; border-radius: 12px; background: var(--blue); opacity: 0; pointer-events: none; }
+.place-mode .place-middle { color: #fff; }
+.place-middle:focus-visible { opacity: 1; }
+
+.place-slide { flex: none; display: flex; align-items: center; gap: 4px; max-width: 420px; width: 100%; margin: 0 auto; }
+.place-slide > button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; }
+.place-slide > span { position: relative; flex: 1; min-width: 0; height: 44px; }
+.place-slide input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: radial-gradient(circle, #55555c 1.2px, transparent 1.6px) 0 50% / 9px 9px repeat-x; touch-action: none; cursor: pointer; }
+.place-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.place-slide input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: var(--blue); }
+.place-slide output { position: absolute; z-index: 3; bottom: 42px; left: calc(13px + (100% - 26px) * var(--at)); translate: -50% 0; padding: 6px 12px; border-radius: 10px; background: #1d1d1f; color: #fff; font-size: 15px; white-space: nowrap; pointer-events: none; }
+
+/* Narrow and tall: one over the other. */
+@media (max-width: 560px) and (orientation: portrait) { .place-pages { flex-direction: column; gap: 4px; } .place-said { height: 40px; } }
+/* A phone on its side: all it has is width. */
+@media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .place-mode, .place-mode *, .place-mode *::before { animation: none !important; transition: none !important; } }
+@media print { .place-mode { display: none; } }

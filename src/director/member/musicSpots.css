@@ -1,0 +1,24 @@
+/* The spots on the music while they read (#reader-jumps, MusicSpots.tsx). Sizes are Newzik's: a disc 7.7% of the page wide.
+   The page is always paper, so these colours are the same in the dark look. */
+.spot-page { display: contents; }
+.spot-on { position: absolute; z-index: 1; aspect-ratio: 1; min-width: 26px; translate: -50% -50%; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(90, 140, 220, 0.38); color: #0a3f94; font: inherit; line-height: 1; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+/* A finger's room, however small the disc. */
+.spot-on::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; border-radius: 50%; }
+.spot-on > svg { width: 60%; height: 60%; stroke-width: 1.75; }
+.spot-on[data-k="metro"] { background: rgba(124, 58, 237, 0.3); color: #4c1d95; }
+.spot-on[data-k="tempo"] { background: rgba(192, 38, 211, 0.26); color: #701a75; }
+/* The label is under the disc, on paper white of its own: it can be longer than the disc is wide, and lies on staves. */
+.spot-on > b { position: absolute; top: 100%; left: 50%; translate: -50% 1px; padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.9); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.spot-on[aria-pressed="true"] { background: #6d28d9; color: white; }
+.spot-on[aria-pressed="true"] > b { color: #4c1d95; }
+.spot-on:focus-visible { outline: 3px solid #0b5fe0; outline-offset: 2px; }
+/* The reader's own side areas (for a key or a screen reader) lie over the page: a spot near an edge would be under them. A tap
+   beside a spot turns the page as before, since the stage reads it by its place, and the arrows stay on top. */
+.dir-part-reader-area:has(.spot-on) { position: relative; z-index: 1; }
+/* Where a jump lands: whole for 1.8 s, then gone over 0.9 s (Newzik's, measured). Its end takes it off (MusicSpots.tsx), so with
+   less motion it still ends: it only goes at once. */
+.spot-landed { z-index: 2; pointer-events: none; background: rgba(90, 140, 220, 0.5); animation: spot-fade 2700ms linear both; }
+@keyframes spot-fade { 0%, 66.7% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .spot-landed { animation-timing-function: step-end; animation-name: spot-gone; } }
+@keyframes spot-gone { from { opacity: 1; } to { opacity: 0; } }
+@media print { .spot-page { display: none; } }

@@ -908,6 +908,12 @@ runs:
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
 
+    # Jumps and smart buttons (#reader-jumps): what is kept of a stored list,
+    # and that saving one kind leaves the other alone.
+    - name: Check the reader's jumps and smart buttons
+      run: node --experimental-strip-types src/director/member/spots.selfcheck.ts
+      shell: bash
+
     # A player's own layers (#reader-own-layers): the first is the marks they
     # had, no change to the list can lose a layer, two devices keep both, and
     # the copies, the delete and the offline copy know every layer.
