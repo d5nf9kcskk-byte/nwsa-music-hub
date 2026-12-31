@@ -13,7 +13,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
 - **Run `node scripts/reader-layout.browser-check.mjs`** after any change to a bar, a card or a note. At six sizes it
   compares the page's box and pixels, and counts every drawing, before and after each thing opens. Opening, shutting or
   hiding anything moves the page not at all and draws nothing. (With Auto-dismiss off the page makes room for a note, as
-  #reader-still has it: no drawing even then.) "You are recording" lies over the page (`data-over`), so a take never moves it.
+  #reader-still has it: no drawing even then.) "You are recording" lies over the page
+  (`.dir-part-reader-over`, no height), in every layout, so a take never moves it.
 - **The bars slide** (#reader-bars-slide): the top bar up, the strip and the foot down together, 200 ms, in
   `readerMotion.css` alone. CSS does all of it: `data-bars` "off" ends in `display: none` (so nothing hidden is pressed or
   reached, and no `inert` is needed), "on" is set only once they have been away, so nothing slides as the reader opens.
@@ -38,9 +39,10 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   or piece, plain words otherwise. "Parts of this piece" is this person's own parts and no other (`parts`: the rows of My parts
   for that concert, or the office's shelf), then the program (`setlist` or `pieces`). A row says `STOP_FIRST` while recording.
   The lit row opens nothing. **A part may have to be fetched, and it never comes in over what they began meanwhile**: `open`
-  (`SetlistRow`) is given `still`, asks it just before the new part goes up, and drops the part on a no. A take, marking, concert
-  mode, another choice and closing all say no. It answers with what went wrong and the reader says it, since the page that
-  used to is covered. A new way to open a part from inside the reader takes `still` too.
+  (`SetlistRow`) is given `still`, asks it just before the new part goes up, and drops the part on a no. A take, its open card, marking,
+  cropping, concert mode, another choice, a tap on the lit row and closing all say no (`busy`: as each begins, not as it ends). It answers with what went wrong and the reader says it, since the page that
+  used to is covered. A new way to open a part from inside the reader takes `still` too
+  (Repertoire's does not yet: it shuts the reader first).
 - **The icons at the top right are plain lines** with no box; the ink is their edge. Mark is the one filled button (Grant's
   colours, #reader-colors). They are not `dir-tool-btn`: AISO's office look would box them and draw them in gold.
 - **A panel grows out of its own button** (#reader-cards): 200 ms, `scale` and opacity, in `readerMotion.css`. `aimAt` measures
