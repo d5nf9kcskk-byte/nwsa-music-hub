@@ -65,6 +65,19 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 - ICS text lives in `src/shared/ics.ts` and is shared with the in-app
   snapshot download, so calendar notes carry the same repertoire (free text
   AND linked pieces) either way.
+- **A personnel build writes its own entry** (#personnel-ics, Grant,
+  2026-12-31: "make sure that the rehearsal order and any other notes that are
+  on the rehearsal card show up in the synced calendar"). `personnelNotes()` in
+  `ics.ts`, one item per line: Cancelled or Updated, call and start time,
+  dress, our slot, the numbered order with its movements, free-text
+  repertoire, the notes whole, then groups and links. A line added to
+  `PubEventCard` or the day sheet for players goes there too. The order comes
+  from `lookups.program`; `programFrom` names the concert it was borrowed from,
+  so a concert's program is never called the rehearsal order. The entry begins
+  at the call time and, with no end time, runs two hours from the START.
+  Everything sits behind `PERSONNEL` in branches that fold away: a shared
+  variable moves the school's built site, whose text is frozen. Pinned in
+  `src/shared/ics.selfcheck.ts`.
 - **"My calendar" is a THIRD kind of address** (#my-calendar, Sept 2026):
   per-person, token-guarded, and served by the `staffFeed` Cloud Function at
   `/staffFeed/<email>/<token>.ics`. A view is addressed by the hash of its
