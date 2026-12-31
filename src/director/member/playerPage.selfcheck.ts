@@ -1091,7 +1091,8 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); noLoupe\(\);/.test(reader)
   && /endPull\(\);\s*\/\/ Where the drag reached/.test(reader)
   && /const endPull = \(\) => \{\s*pulling\.current = null;\s*liftedMany\.current = new Set\(\);\s*wiped\(liveRef\.current\);\s*noLoupe\(\);\s*setPullPts\(null\);\s*\};[\s\S]{0,140}?const dropPull = \(\) => \{ endPull\(\); paintInk\(\); \};/.test(reader)
-  && /if \(pulling\.current\?\.touch\) \{ dropPull\(\); if \(!pen\) \{ hushed\.current = true; return; \} \}\s*const was = gesture\.current;/.test(reader)
+  && /const lookKept = \[heldShown, heldOne\?\.w, heldOne\?\.color, heldOne\?\.a\]\.join\(\), \[lookWas, setLookWas\] = useState\(lookKept\);\s*if \(lookKept !== lookWas\) \{ setLookWas\(lookKept\); setLookNow\(null\); \}/.test(reader) && /setLookNow\(all\);\s*if \(done\)/.test(reader)
+  && /const pulls = pulling\.current\?\.touch;\s*if \(pulls\) dropPull\(\);\s*if \(!pen && \(pulls \|\| scaling\.current \|\| resizing\.current\)\) \{ hushed\.current = true; return; \}\s*const was = gesture\.current;/.test(reader)
   && /const takeHandle = \(e: ReactPointerEvent\) => \{\s*if \(pulling\.current\?\.touch\) dropPull\(\);\s*if \(e\.pointerType !== 'pen'\) return;\s*const g = gesture\.current;\s*if \(g\?\.kind === 'ink' && g\.touch\) letGo\(g, e\.timeStamp\);\s*lastPen\.current = e\.timeStamp;\s*if \(!pencil\) setPencil\(true\);/.test(reader)
   && (reader.match(/e\.stopPropagation\(\);\s*takeHandle\(e\);/g) ?? []).length === 3
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)

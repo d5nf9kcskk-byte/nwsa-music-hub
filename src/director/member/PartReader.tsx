@@ -812,7 +812,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const cardShut = useRef(-Infinity);
   /** What the shapes card is changing on the shape held, while its slider or picker moves. */
   const looking = useRef<Partial<Style> | null>(null);
-  /** The same, for the card to show while it moves. */
+  /** The same, for the card to show until the mark comes back changed: a kept change takes a moment to arrive. */
   const [lookNow, setLookNow] = useState<Partial<Style> | null>(null);
   /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
   const lastRecolour = useRef<{ key: string; t: number; step: UndoStep } | null>(null);
@@ -2646,7 +2646,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Pen lines only: something pasted while Shapes is in hand may be a picture or words.
     const fields = (s: Stroke): Fields | null => (s.tool !== 'pen' ? null : { ...(all.w === undefined ? {} : resized(s, all.w)),
       ...(all.c === undefined || p.on.ink ? {} : { color: keptColor(s.tool, all.c) }), ...(all.a === undefined ? {} : { a: keptAlpha(s.tool, all.a) ?? null }) });
-    setLookNow(done ? null : all);
+    setLookNow(all);
     if (done) {
       looking.current = null;
       liftedMany.current = new Set();
@@ -3007,9 +3007,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (barDrag.current) return;
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
-    // A second finger while the first pulls a handle: the pull is let go, and neither finger does anything more. The page never saw
-    // the first, so alone the second would read as a swipe and turn it.
-    if (pulling.current?.touch) { dropPull(); if (!pen) { hushed.current = true; return; } }
+    // A second finger while the first pulls a shape's handle: the pull is let go, and neither does anything more. The page never saw
+    // the first, so alone the second would read as a swipe and turn it. The round handles go on, and the second finger does nothing.
+    const pulls = pulling.current?.touch;
+    if (pulls) dropPull();
+    if (!pen && (pulls || scaling.current || resizing.current)) { hushed.current = true; return; }
     const was = gesture.current;
     const touch = e.pointerType === 'touch';
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */
@@ -3496,6 +3498,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The Select handle gone, or the marks held changed, while a drag or scale is under way (Undo, a turn, Done, a tool
   // change, concert mode, another device): it ends, and the marks go back on the ink. A lift then finds nothing to keep.
   const heldShown = heldKeyOf(selNow), gripsShown = grips.length;
+  const lookKept = [heldShown, heldOne?.w, heldOne?.color, heldOne?.a].join(), [lookWas, setLookWas] = useState(lookKept);
+  if (lookKept !== lookWas) { setLookWas(lookKept); setLookNow(null); }
   useEffect(() => {
     const r = scaling.current;
     if (r && r.key !== heldShown) { scaling.current = null; setPickK(null); }

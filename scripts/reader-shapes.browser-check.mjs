@@ -28,8 +28,8 @@ const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-/** The reader, marking, on a whole concert as a player. */
-async function open(w, h) {
+/** The reader, marking, on a whole concert as a player. `hide`: with the bars hiding by themselves, as a player has them. */
+async function open(w, h, hide = false) {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -37,7 +37,7 @@ async function open(w, h) {
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1'); localStorage.setItem('hub.partReader.settings', '{"autoHide":false}');` });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1'); localStorage.setItem('hub.partReader.settings', '{"autoHide":${hide}}');` });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `waited in vain for ${what}`); return false; };
   const FIND = name => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
@@ -62,6 +62,7 @@ async function open(w, h) {
   await until(FIND('Open all my music'), 40_000);
   await ev(`${FIND('Open all my music')}.click()`);
   await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
+  if (await ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { await touch('touchStart', [[w / 2, h / 2]]); await touch('touchEnd', []); await sleep(600); }
   await tap('Mark'); await until(FIND('Done marking')); await sleep(300);
   };
   await start();
@@ -204,7 +205,7 @@ const tips = async () => {
 
 /** The card: open while things change, whole on the screen, one Size for the next shape, shut by the first touch on the page. */
 const card = async (w, h) => {
-  const g = await open(w, h), name = `the card at ${w} by ${h}`, OPEN = `!!document.querySelector('.dir-part-reader-shapecard')`;
+  const g = await open(w, h, true), name = `the card at ${w} by ${h}`, OPEN = `!!document.querySelector('.dir-part-reader-shapecard')`;
   const old = await g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().toJSON()`);
   await g.tap('Shapes'); await g.until(OPEN); await sleep(400);
   // Over the page's own top: a small phone, where only the button is left to shut it.
@@ -372,6 +373,30 @@ const hands = async () => {
   check(Math.abs((moved[2] - moved[0]) - (old[2] - old[0])) < 0.3 && moved[1] > old[1] + 10 && Math.abs(moved[1] - moved[3]) < 0.3, `a short line is dragged whole from its middle in Select (${old} then ${moved})`);
   await s.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }))`); await sleep(200);
   check(await s.ev(`document.querySelectorAll('.dir-part-reader-pulls > span').length === 2`), 'a shape held in Select stays held in Shapes, where its size is');
+  // The card shows the held shape's own size, not the pen's; a second finger beside a round handle turns no page.
+  const size = async n => { await s.ev(`(() => { const e = document.querySelector('.dir-part-reader-shape-slider input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${n}); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(200); };
+  const said = () => s.ev(`document.querySelector('.dir-part-reader-shape-slider input')?.value`), card = `document.querySelector('.dir-part-reader-shapecard')`;
+  const y2 = p[1] + 160, thin = (await s.marks())[0].w;
+  await s.finger([p[0], y2], [q[0], y2]); await sleep(150); if (!(await s.ev(`!!${card}`))) await s.tap('Shapes'); await s.until(card); await sleep(300); await size(4);
+  check((await s.marks())[1].w === 4 && await said() === '4', `the size let go of is the size the card shows (${JSON.stringify((await s.marks()).map(m => m.w))}, says ${await said()})`);
+  await s.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }))`); await sleep(200);
+  check((await s.marks())[1].w === thin && Number(await said()) === thin, `an Undo takes the card's size back too (says ${await said()})`);
+  await size(4);
+  await s.tap('Select'); await s.touch('touchStart', [[p[0] + 20, p[1] + 80]]); await s.touch('touchEnd', []); await sleep(200);
+  await s.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }))`); await sleep(200);
+  if (!(await s.ev(`!!${card}`))) await s.tap('Shapes'); await s.until(card); await sleep(300);
+  check(thin !== 4 && Number(await said()) === thin, `the card shows the held shape's own size (${thin}, says ${await said()})`);
+  await s.tap('Select');
+  const [l, r, o, u] = [p[0] - 40, q[0] + 40, p[1] + 40, y2 + 40], loop = [[l, o], [r, o], [r, u], [l, u], [l, o + 4]];
+  await s.touch('touchStart', [loop[0]]); for (const at of loop.slice(1)) for (let i = 1; i < 6; i++) await s.touch('touchMove', [at.map((v, k) => { const b = loop[loop.indexOf(at) - 1][k]; return b + ((v - b) * i) / 5; })]); await s.touch('touchEnd', []); await sleep(300);
+  const round = await s.ev(`(() => { const e = document.querySelector('.dir-part-reader-handle'); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`), nth = () => s.ev(`document.querySelector('.dir-part-reader-at').textContent`), was2 = await nth();
+  check(!!round, 'two shapes held keep the one round handle');
+  if (round) {
+    const f2 = [round[0] - 40, round[1] - 250];
+    await s.touch('touchStart', [round]); await s.touch('touchStart', [round, f2]); for (let i = 1; i < 6; i++) await s.touch('touchMove', [round, [f2[0] - 30 * i, f2[1]]]);
+    await s.touch('touchEnd', []); await sleep(400);
+    check(await nth() === was2, `a second finger beside the round handle turns no page (${was2} then ${await nth()})`);
+  }
   await s.done();
 };
 
