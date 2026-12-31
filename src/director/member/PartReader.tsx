@@ -1863,7 +1863,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
   const toggleMark = () => { toggleDraw(); panel.current?.focus({ preventScroll: true }); };
-  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); setSelPanel(null); if (t !== 'sel' && !(t === 'sh' && (tool === 'sh' || (shapeNow && heldOne?.tool === 'pen')))) setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); setSelPanel(null); if (t !== 'sel' && !(t === 'sh' && (tool === 'sh' || (held?.list.length === 1 && held.list[0].s.tool === 'pen' && findShape(held.list[0].s))))) setHeld(null); };
   const enterConcert = () => {
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
