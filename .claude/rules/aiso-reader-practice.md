@@ -35,9 +35,22 @@ must not regress.
 - **The click count is `practice.ts`'s** (`takeClick`, `retime`): a change
   that is not of tempo moves no click, and new clicks a beat wait for the next
   beat. Recomputing `next` from "now" on every change doubled clicks.
+- **A tap outside the metronome's or the tuner's card shuts it** (Grant, Dec
+  31). On the page, the score beside it and the strip of pages that tap does
+  nothing else: no turn, no mark, no bars. The pills over the page keep their
+  own doing. The click goes on.
+- **The pipe's tone goes on with the card shut** (Grant, Dec 31), and is turned
+  off only in the tuner: so the Tuner stays mounted, like the Metronome, and
+  draws nothing while shut. It still stops when the reader closes, in concert
+  mode, when the Hub goes to the background and on the Tuner tab. A take stops it
+  too: the microphone would record it.
+- **A tone that sounds is seen and said**: a green glowing ring on its button in
+  the pipe and on the tuner's button over the page; with the bars away, or
+  while marking, one ringed tuning fork low on the screen
+  (`.dir-part-reader-drone`). It opens the tuner on the pipe.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
-  the card or the reader closes and when the Hub goes to the background; the
-  pipe's tone stops then too. Anything that starts a sound says so through
+  the card or the reader closes and when the Hub goes to the background.
+  Anything that starts a sound says so through
   `sayPlaying()`, never `session('playback')`: that would silence an iPhone's
   microphone while the tuner listens. The tuner says it when it lets go. Nothing is recorded or sent: the privacy page
   says so.
