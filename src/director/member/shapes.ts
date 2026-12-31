@@ -66,6 +66,13 @@ export function shapeLine(id: ShapeId, x0: number, y0: number, x1: number, y1: n
   return shapePts(id, x0, y0, x1, y1, w);
 }
 
+/** Where the end being dragged to (x, y) is on the shape drawn: under the finger, but on a hairpin, whose middle stays where
+ *  the drag began, its tip or the nearer of its two open ends. */
+export const placedAt = (id: ShapeId, xy: readonly number[], x: number, y: number): [number, number] => {
+  if (id !== 'cresc' && id !== 'dim') return [x, y];
+  const off = (i: number) => Math.abs(xy[i] - x) * 1000 + Math.abs(xy[i + 1] - y), i = [0, 2, 4].reduce((a, b) => (off(b) < off(a) ? b : a));
+  return [xy[i], xy[i + 1]];
+};
 /** A shape, ready to keep; null when the drag was too short. */
 export function newShape(id: ShapeId, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {
   const width = clampWidth('pen', w ?? WIDTH.pen), pts = shapeLine(id, x0, y0, x1, y1, width), alpha = keptAlpha('pen', a);
