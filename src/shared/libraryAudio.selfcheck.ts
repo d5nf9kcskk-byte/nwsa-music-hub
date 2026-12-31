@@ -5,7 +5,7 @@
  *   node --experimental-strip-types src/shared/libraryAudio.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { AUDIO_TYPES, MAX_RECORDING_NAME, audioKind, audioOf, audioPath, cleanRecording, nameFromFile, pieceKeyOf, recordingOf, recordingPath } from './libraryAudio.ts';
+import { AUDIO_TYPES, MAX_RECORDING_NAME, SOUND_SLICE, audioKind, audioOf, audioPath, cleanRecording, nameFromFile, pieceKeyOf, recordingOf, recordingPath, shareOf, shareReaches } from './libraryAudio.ts';
 
 let failed = 0;
 const check = (ok: boolean, label: string) => { if (!ok) { failed++; console.error(`✗ ${label}`); } };
@@ -50,6 +50,27 @@ check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path')
   check(recordingOf('r1', { state: 'gone', exp: 0 }) === null && recordingOf('r1', { ...row, state: 'gone', type: 'audio/mp4' }) === null && recordingOf('r1', undefined) === null && recordingOf('r1', { ...row, state: 'ready', type: 'text/html' }) === null, 'one being deleted, or not sound, is not shown');
   check(nameFromFile('03_Largo_live.mp3') === '03 Largo live' && nameFromFile('.mp3') === 'Recording' && nameFromFile('Op. 95') === 'Op. 95', 'a file\'s name is where its row starts');
   check(recordingPath('p1', 'abc') === 'members/recordings/p1/abc', 'the one path of a recording');
+}
+
+// ── Shared with the orchestra (#reader-share) ──
+{
+  const j = (v: unknown) => JSON.stringify(shareOf(v));
+  check(j({ all: true }) === '{"all":true}' && j({ parts: ['Flute 1', 'Flute 1', 'Oboe'] }) === '{"parts":["Flute 1","Oboe"]}', 'every part, or these');
+  check([null, undefined, {}, 'all', { all: false }, { all: 'true' }, { all: 1 }, { parts: [] }, { parts: 'Flute 1' }, { parts: [''] }, { parts: ['Flute 1', null] }, { all: false, parts: ['Flute 1'] }, { all: true, parts: ['Flute 1'] }, { parts: Array(201).fill('x') }].every(v => shareOf(v) === null),
+    'a damaged share is no share, never a wider one');
+  const flute = [{ label: 'Flute 1', study: false }, { label: 'Score', study: true }];
+  check(shareReaches({ all: true }, flute) && shareReaches({ all: true }, [{ label: 'Score', study: true }]) && !shareReaches({ all: true }, []), 'all: everyone the Hub hands any part or score of the piece, and nobody else');
+  check(shareReaches({ parts: ['Flute 1'] }, flute) && !shareReaches({ parts: ['Flute 2', 'flute 1', 'Flute'] }, flute), 'some: the parts named, by their exact names');
+  check(!shareReaches({ parts: ['Score'] }, flute) && shareReaches({ parts: ['Score'] }, [{ label: 'Score', study: false }]), 'the score named reaches the conductor, not every player who may read it');
+  const row = { piece: 'part/pc7', title: 'Largo', kind: 'file', name: 'R', state: 'ready', size: 9, type: 'audio/mp4', at: 3 };
+  check(JSON.stringify(recordingOf('r', { ...row, share: { all: true } })?.share) === '{"all":true}' && !('share' in recordingOf('r', { ...row, share: null })!), 'a row says who has it; one no longer shared says nothing');
+  check(SOUND_SLICE < 9.5 * 1024 * 1024, 'a piece of sound fits a function\'s answer');
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const share = read('../../functions/src/recordingShare.ts'), library = read('../../functions/src/memberLibrary.ts');
+  check(library.includes("if (cur) { tx.set(ref, { state: 'gone', exp: 0 }); tx.delete(shareRef(db, id)); }"), 'every way a recording goes ends its share first, and only its own owner\'s');
+  check(share.split('await reaching(db,').length === 2 && share.includes('pointers.map(d => reaching(db, d, held))') && share.includes('return await sharer(db, owner) ? row : null;'), 'the list and the sound ask one question, the sharer\'s role included');
+  check(!/getSignedUrl|DownloadTokens|getDownloadURL/.test(share), 'never a link');
+  for (const p of ['../../firestore.rules', '../../firestore.aiso.rules', '../../firestore.reader.rules']) check(!read(p).includes('recordingShares'), `${p}: no rule opens the shares`);
 }
 
 const gate = readFileSync(new URL('../../scripts/gate-rules.mjs', import.meta.url), 'utf8');

@@ -15,7 +15,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
-import { MEMBER_CONTRACT_STATUSES, callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
+import { MEMBER_CONTRACT_STATUSES, callsUntil, isOver, memberView, partAllowed, pieceParts, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
 import { sectionChairs, sectionChange, sectionDesks, type MemberSection } from '../../src/shared/sectionLead.ts';
 import { applyPartChange } from '../../src/director/personnel/partAssignment.ts';
 import { playerEnded } from './memberToken.ts';
@@ -54,19 +54,19 @@ export const partKey = (path: string) => createHash('sha256').update(path).diges
 type Refusal = { status: 400 | 403 | 404; message: string };
 type Access = { path: string; piece: { id: string; eventIds: unknown; memberParts: unknown; partsLicence?: unknown }; view: MemberView; calls: CalendarEvent[] };
 
+/** A piece's document id: Firestore throws on the others. */
+export const isPieceId = (id: string) => !!id && !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/.test(id) && !/\p{Cs}/u.test(id);
+
 /**
- * Is this part this player's, and on which calls? The one reading behind
- * servePart and grantSectionWriter. `clock` is the org's date and time
+ * One piece, this player and their calls: the one reading behind every
+ * question about a part of theirs (partAccess, heldParts). `clock` is the org's date and time
  * (orgClock), the player page's own clock: the page reads its calls from
  * today to callsUntil(today) and drops one that is over (isOver), and so does
  * this, so a part is served only for a piece on a service the player is
  * called to and the page still lists.
  */
-async function partAccess(db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }): Promise<Refusal | Access> {
-  if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
-  const pieceId = path.split('/')[2] ?? '';
-  // Not a document id at all (Firestore would throw on these): no part.
-  if (!pieceId || pieceId === '.' || pieceId === '..' || /^__.*__$/.test(pieceId) || /\p{Cs}/u.test(pieceId)) return { status: 400, message: 'Which part?' };
+async function pieceAccess(db: Firestore, personnelId: string, pieceId: string, clock: { today: string; now: string }): Promise<Refusal | Omit<Access, 'path'>> {
+  if (!isPieceId(pieceId)) return { status: 400, message: 'Which part?' };
   const { today, now } = clock;
   const docs = (list: { id: string; data(): DocumentData | undefined }[]) => list.map(d => ({ id: d.id, data: d.data() ?? {} }));
   const [piece, person, contracts, events] = await Promise.all([
@@ -90,13 +90,38 @@ async function partAccess(db: Firestore, personnelId: string, path: unknown, clo
   const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),
     await principalRows(db, concerts, personnelId));
   const p = { id: piece.id, eventIds: piece.get('eventIds') as unknown, memberParts: piece.get('memberParts') as unknown, partsLicence: piece.get('partsLicence') as unknown };
-  if (!partAllowed(view, p, calls, path)) return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
-  return { path, piece: p, view, calls };
+  return { piece: p, view, calls };
+}
+
+/** Is this part this player's, and on which calls? Behind servePart, servePages, noteHanded and grantSectionWriter. */
+async function partAccess(db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }): Promise<Refusal | Access> {
+  if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
+  const a = await pieceAccess(db, personnelId, path.split('/')[2] ?? '', clock);
+  if ('status' in a) return a;
+  if (!partAllowed(a.view, a.piece, a.calls, path)) return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
+  return { path, ...a };
 }
 
 const postedPart = (a: Access) => (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown; rights?: unknown }[] : []).find(m => m?.path === a.path);
 /** The words that refuse a hire part with no publisher's permission in date, or '' (servePart and noteHanded ask alike). */
 const rightsRefusal = (a: Access, today: string) => rightsBlock(partRights(postedPart(a), a.piece.partsLicence as { status?: unknown } | undefined), today);
+
+/**
+ * The posted parts of one piece that are this player's now, by the names the
+ * Hub posts them under (#reader-share, recordingShare.ts): each one asked as
+ * memberPart asks it (partAllowed, then the hire rights), so what is shared
+ * with a part reaches exactly the players the Hub would hand that part to.
+ * `study`: a score every called player may read (#study-scores).
+ */
+export async function heldParts(db: Firestore, personnelId: string, pieceId: string, clock: { today: string; now: string }): Promise<{ label: string; study: boolean }[]> {
+  const a = await pieceAccess(db, personnelId, pieceId, clock);
+  if ('status' in a) return [];
+  type Posted = { label: string; path: string; role?: string };
+  return (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as Partial<Posted>[] : [])
+    .filter((m): m is Posted => typeof m?.label === 'string' && typeof m.path === 'string')
+    .filter(m => partAllowed(a.view, a.piece, a.calls, m.path) && !rightsRefusal({ ...a, path: m.path }, clock.today))
+    .map(m => ({ label: m.label, study: pieceParts(a.view, { ...a.piece, memberParts: [m] }, a.calls)[0]?.study === true }));
+}
 
 export async function servePart(
   db: Firestore, bucket: Bucket, personnelId: string, path: unknown, clock: { today: string; now: string },

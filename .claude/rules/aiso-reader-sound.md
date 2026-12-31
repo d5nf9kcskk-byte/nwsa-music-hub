@@ -8,6 +8,8 @@ paths:
   - "src/director/member/soundRows.ts"
   - "src/director/member/readerSounds.css"
   - "functions/src/memberLibrary.ts"
+  - "functions/src/recordingShare.ts"
+  - "scripts/recording-share.emulator-check.mjs"
   - "scripts/library-audio.emulator-check.mjs"
   - "scripts/aiso-after-concert.mjs"
   - "scripts/gate-rules.mjs"
@@ -22,8 +24,8 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
 - **A recording belongs to a piece, never to a file.** `pieceKeyOf(path)` in
   `src/shared/libraryAudio.ts` is the one answer. Never key one by a part's
   path: a replaced part, the score and the concert's book must all show it.
-- **Private to its owner**, the office and the Hub's Owner included. Never
-  add a staff read, and never send one along with a piece. A file is given
+- **Private to its owner**, the office and the Hub's Owner included, unless
+  its owner shared that one (#reader-share, below). Never add a staff read, and never send one along with a piece. A file is given
   out with `getBlob`; a download link is taken off (`plain`, `unlink`).
 - **A microphone take never reaches the Hub.** The kinds are `file` and
   `youtube`; takes stay on the device. Never add the kind here.
@@ -36,7 +38,7 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
 - **The sweep deletes sound no row names**, so a new place for sound, or a
   new kind of row, is taught to `sweepRecordings`, `sweepAll` and
   `aiso-after-concert.mjs` in the SAME change, or it deletes people's
-  recordings. It lists the objects before it reads the rows: keep that order.
+  recordings. (A share is neither: it points at a row both already keep.) It lists the objects before it reads the rows: keep that order.
 - **Its folder is `members/recordings/`, not `members/library-audio/`**, on
   purpose: the older sweep deletes what it does not know in the older folder.
   Never move them together.
@@ -86,3 +88,40 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
   works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.
+
+## Shared with the orchestra (#reader-share, Dec 31, 2026)
+
+Grant: "I need to be able to do that specifically and not automatically." An
+Owner, Admin or Librarian presses Share on ONE of their own recordings and
+picks all parts, or some. Server: `functions/src/recordingShare.ts`.
+
+- **One sound, one row.** The choice is `share` on the recording's own row
+  (`{ all: true }` or `{ parts: [labels] }`), which its owner reads.
+  `recordingShares/{the recording's id}` only finds it by piece, and grants
+  nothing: no rule matches it, and none may. Never copy the sound, never open
+  the Storage folder or the owner's rows to members, never a link.
+- **Everything is asked again at every list and every piece of sound**
+  (`reaching()`): the row is there, ready and still says so; the player holds
+  such a part NOW (`heldParts()` in `memberPart.ts`, the part guard's own
+  reading, hire rights included); the sharer is still an Owner, Admin or
+  Librarian on that sign-in account. So a share follows a part through a swap,
+  a replaced file and the end of the concert, and nobody has to touch it.
+- **By the part's name, never its path.** `all` is stored as `all`, so a part
+  posted later has it too.
+- **The score is nobody's part.** Every called player may read it (`study`):
+  `all` counts that, a tick on the score reaches the conductor alone.
+- A principal, and the concertmaster for strings, also hold the books they
+  bow, so they get what is shared with those. That is the part guard's answer.
+- **A row's id names other people's shares too.** `dropRecording` and
+  `recUnshare` touch a share only when the row is the caller's own.
+- **A share ends with its recording, in the same transaction.** A new way to
+  remove a recording goes through `dropRecording`.
+- A player is told the id, name, kind, size and date (`SharedRecording`): never
+  whose it is or who else has it. Another member of staff is told nothing.
+- **Sound goes out in pieces of `SOUND_SLICE`** (8 MB; a function's answer
+  holds 10, a recording 25), each asked in full.
+- Read-only reader: hearing, listing and stopping still work; sharing does not.
+- No email and no alert goes out with a share.
+
+Proved in `scripts/recording-share.emulator-check.mjs`; pinned in
+`libraryAudio.selfcheck.ts`.

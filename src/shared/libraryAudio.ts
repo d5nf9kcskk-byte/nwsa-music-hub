@@ -87,7 +87,7 @@ export const nameFromFile = (file: string) => words(file.replace(/\.[a-z0-9]{2,4
 
 /** `title`: the piece's, in words, for the list of a person's recordings on other pieces. `name`: typed or confirmed by the person, never a title YouTube gave. */
 export interface RecordingMeta { piece: string; title: string; kind: RecordingKind; name: string; video?: string }
-export interface Recording extends RecordingMeta { id: string; state: 'pending' | 'ready'; size: number; type?: AudioType; at: number }
+export interface Recording extends RecordingMeta { id: string; state: 'pending' | 'ready'; size: number; type?: AudioType; at: number; share?: RecordingShare }
 
 /** What a recording's row says, whatever was sent. null: no piece, no name, no such kind, or a YouTube row with no video. */
 export function cleanRecording(v: unknown): RecordingMeta | null {
@@ -105,5 +105,39 @@ export function recordingOf(id: string, v: unknown): Recording | null {
   if (!row || (o.state !== 'pending' && o.state !== 'ready')) return null;
   if (row.kind !== 'youtube' && !isAudioType(o.type)) return null;
   const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
-  return { ...row, id, state: o.state, size: n(o.size), ...(isAudioType(o.type) ? { type: o.type } : {}), at: n(o.at) };
+  const share = shareOf(o.share);
+  return { ...row, id, state: o.state, size: n(o.size), ...(isAudioType(o.type) ? { type: o.type } : {}), at: n(o.at), ...(share ? { share } : {}) };
 }
+
+/**
+ * Shared with the orchestra (#reader-share, docs/reader-longtail.md): a
+ * recording an Owner, Admin or Librarian gave to every part of its piece, or
+ * to some, each by the name the Hub posts it under (`label`), never a file
+ * path: a replaced part keeps it. Kept as `share` on the recording's own row,
+ * written only by the `memberLibrary` function.
+ */
+export type RecordingShare = { all: true } | { parts: string[] };
+export const MAX_SHARE_PARTS = 200;
+
+/** A share as stored or sent, or null: no share. A damaged one is no share, never a wider one. */
+export function shareOf(v: unknown): RecordingShare | null {
+  const o = (v && typeof v === 'object' ? v : {}) as { all?: unknown; parts?: unknown };
+  if (o.all === true && o.parts === undefined) return { all: true };
+  if (o.all !== undefined || !Array.isArray(o.parts) || !o.parts.length || o.parts.length > MAX_SHARE_PARTS) return null;
+  return o.parts.every((p): p is string => typeof p === 'string' && !!p && p.length <= 200) ? { parts: [...new Set(o.parts)] } : null;
+}
+
+/**
+ * Does this share reach a player who holds these parts of the piece? "All"
+ * reaches everyone the Hub hands any part or score of it. A score every
+ * called player may read (`study`) is nobody's part: naming the score reaches
+ * the conductor alone, or one tick would reach the whole orchestra.
+ */
+export const shareReaches = (share: RecordingShare, held: readonly { label: string; study?: boolean }[]): boolean =>
+  'all' in share ? held.length > 0 : held.some(h => !h.study && share.parts.includes(h.label));
+
+/** What a player is told of a recording shared with them: never whose it is, or who else has it. */
+export type SharedRecording = Pick<Recording, 'id' | 'kind' | 'name' | 'video' | 'size' | 'type' | 'at'>;
+
+/** A shared recording's sound comes from the Hub in pieces of this size: a function's answer holds 10 MB, a recording 25. */
+export const SOUND_SLICE = 8 * 1024 * 1024;
