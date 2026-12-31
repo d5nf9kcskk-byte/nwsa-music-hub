@@ -165,6 +165,32 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
   .dir-part-reader-changes-at[data-tool="takes"] > .dir-part-reader-changes::after { display: none; }
 }
 @media (max-height: 500px) { .dir-part-reader-changes-at:is([data-tool="metro"], [data-tool="tuner"]) > .dir-part-reader-changes::after { display: none; } }
+/* A phone on its side is too short for the tuner or the pipe in one column: the card is wider, Close and Settings share a
+   row with the tabs (which say the title), and what is read sits left of what is pressed. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .dir-part-reader-changes-at[data-tool="tuner"] > .dir-part-reader-changes:has(> .dir-reader-seg) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); column-gap: 16px; width: min(640px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); }
+  .dir-part-reader-changes:has(> .dir-reader-seg) > .dir-reader-head > b { display: none; }
+  .dir-part-reader-changes-at[data-tool="tuner"] > .dir-part-reader-changes:has(> .dir-reader-seg) > .dir-reader-tool { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-items: center; }
+  .dir-reader-tuner > .dir-reader-note { grid-area: 1 / 1; }
+  .dir-reader-tuner > .dir-reader-ruler { grid-area: 2 / 1; }
+  .dir-reader-tuner > .dir-reader-tool-said { grid-area: 1 / 2; }
+  .dir-reader-tuner > .dir-reader-tool-row { grid-area: 2 / 2; }
+  .dir-reader-tuner > p:last-child, .dir-reader-pipe > .dir-reader-wheel { grid-column: 1 / -1; }
+  .dir-reader-pipe > .dir-reader-tool-row[role] { grid-area: 2 / 1; }
+  .dir-reader-pipe > .dir-reader-tool-said { grid-area: 3 / 1; }
+  .dir-reader-pipe > .dir-reader-tool-row:last-child { grid-area: 2 / 2 / 4; }
+}
+/* Sideways in Safari with its tabs showing, under 300px of page is left: the note, the ruler and the wheel shrink. */
+@media (max-height: 360px) and (orientation: landscape) {
+  .dir-part-reader-changes-at[data-tool="tuner"] > .dir-part-reader-changes > :is(.dir-reader-tuner, .dir-reader-pipe) { row-gap: 4px; }
+  .dir-reader-tuner .dir-reader-note > .dir-reader-tool-big { font-size: 36px; }
+  .dir-reader-tuner > .dir-reader-ruler { height: 50px; }
+  .dir-reader-wheel { min-height: 56px; }
+  .dir-reader-wheel > button { flex-basis: 52px; height: 52px; }
+  .dir-reader-wheel > button[data-on] { font-size: 24px; }
+  .dir-reader-pipe > .dir-reader-tool-row:last-child { grid-area: 2 / 2; }
+  .dir-reader-pipe > .dir-reader-tool-row > .dir-reader-play { width: 48px; height: 48px; margin: 0; }
+}
 /* The bars away, its button is too: no tip at nothing. */
 .dir-part-reader[data-bars="off"] .dir-part-reader-changes-at > .dir-part-reader-changes::after { display: none; }
 /* Record is at the left of the foot, by the recordings: so is its card, with the tip over the button. */
