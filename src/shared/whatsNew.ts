@@ -468,7 +468,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Save and Print are their own buttons at the top now, no longer inside More. On a phone, Print is called Share and opens the share sheet. More still holds "With marks", to choose whether your copy carries your marks.',
       'Tap the page number for a strip of small pictures of every page, and tap one to go there.',
       'Tap the middle of the page to hide the bars and see more music. Tap it again to bring them back.',
-      'While you mark, the top bar shows the layer you write on, the page arrows, Undo and Redo, and a large Done. Tap the tool in your hand again for its colour and size.',
+      'While you mark, the marking bar shows the layer you write on, the page arrows, Undo and Redo, and Done. Tap the tool in your hand again for its colour and size.',
     ],
   }] : []),
   // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
@@ -676,7 +676,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'Marking a part: Color, Save pen keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
+      'Marking a part: plus, beside your pens, keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
       'Your last custom colours wait after Custom, and the pen can now be up to 8 points thick.',
     ],
   }] : []),

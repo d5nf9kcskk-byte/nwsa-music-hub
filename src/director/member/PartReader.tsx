@@ -621,6 +621,8 @@ function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number
   const r = el.getBoundingClientRect();
   return { area, size: { w: r.width, h: r.height } };
 }
+/** The rows of the marking bar that scroll sideways when they hold more than fits (member.css, by the bar's own width). */
+const BAR_ROWS = '.dir-part-reader-nav, .dir-part-reader-strip, .dir-part-reader-pens';
 /** Puts the marking tools at their place, and sets on the kit the room their panels open into (barRoom). Written straight
  *  onto the page. Answers where their top is, and the room. */
 function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number) {
@@ -629,9 +631,8 @@ function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number)
   const p = barAt(at, got.area, got.size), room = barRoom(p.y, got.size, got.area);
   el.style.left = `${p.x}px`;
   el.style.top = `${p.y}px`;
-  // More pens than fit: a finger scrolls them. Else nothing there scrolls, and the browser takes no Pencil's line for a pan.
-  const pens = el.querySelector('.dir-part-reader-pens');
-  pens?.toggleAttribute('data-more', pens.scrollWidth > pens.clientWidth);
+  // A row that holds more than fits: a finger scrolls it. Else nothing there scrolls, and the browser takes no Pencil's line for a pan.
+  for (const row of el.querySelectorAll(BAR_ROWS)) row.toggleAttribute('data-more', row.scrollWidth > row.clientWidth);
   kit.setAttribute('data-bar-open', room.open);
   for (const k of ['x', 'y', 'w', 'h'] as const) kit.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
   return { home: p.y, ...got };
@@ -3284,6 +3285,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // room there is now.
   const barOn = draw && !concert && pages > 0;
   useLayoutEffect(() => { placeTools(barOn ? barRef.current : null, kitRef.current, barNow.current); }, [barOn, bar, penRow.length]);
+  // The button the focus was on can go with a choice (a pen not kept, once it is one of the kept): the reader takes the focus,
+  // or the next Escape would reach the page behind and close the part.
+  useLayoutEffect(() => { if (barOn && document.activeElement === document.body) panel.current?.focus({ preventScroll: true }); }, [barOn, penRow.length, panel]);
   useEffect(() => {
     const el = barRef.current;
     if (!barOn || !el) return;
@@ -3294,6 +3298,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
+    // Send coming or going leaves the page arrows' row more or less room.
+    for (const row of el.querySelectorAll(BAR_ROWS)) sizes.observe(row);
     // Both: a score put beside the part or taken away changes which of them is the tools' room (`freeRoom`).
     for (const r of [roomRef.current, areaRef.current]) if (r) sizes.observe(r);
     window.addEventListener('resize', again);
@@ -3444,7 +3450,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             writes without Mark). */}
         {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { const last = undo.current.length <= 1; undoLast(); if (last) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
         {!concert && sendDoor}
-        {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={toggleMark} aria-label="Mark this part" title="Write on this part"><ToolIcon size={18} aria-hidden /></button>}
+        {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={toggleMark} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>{draw ? <span>Done</span> : <ToolIcon size={18} aria-hidden />}</button>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
             top"): icons only, pencil, bookmark, Save, Print, then "…". Each says its name in its label and tooltip. */}
         {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-tool-btn dir-part-reader-icon" style={action} aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}

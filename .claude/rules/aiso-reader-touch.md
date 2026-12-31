@@ -83,7 +83,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   it. `onBar` gives the page a Pencil's line that lands on a bar while the player is still writing, and the bar its taps:
   without it a mark is lost, or lands on "Everyone with this part".
   Every bar it covers is `touch-action: none` while marking, or an iPad cancels the line; mouse-event tests cannot see that.
-  A row of the marking bar that holds more than fits is `pan-x`, so a finger can scroll it (`data-more` on the pens).
+  Only a row of the marking bar that holds more than fits (`data-more`, set by `placeTools`) is `pan-x`, so a finger can scroll it.
   A finger already down as the bars come (`palms`) presses nothing when it lifts, or a resting hand picks up the Eraser. The Mark button and the two-finger tap lay the page clear of the bars at once.
 - **A double two-finger tap from outside marking only opens it** (`openTap`, `OPEN_TWICE_MS`): no Undo, no shutting,
   until a line is made. `passThrough` lets that second tap through the bars.

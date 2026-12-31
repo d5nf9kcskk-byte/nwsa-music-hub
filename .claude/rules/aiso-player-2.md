@@ -130,8 +130,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   as before. Nothing to save, and NO TIMER in it but the 400 ms a closing two-finger tap waits and the half second new bars let a tap through: the tool strip
   (one bar floating over the page: pen, highlighter, eraser, stamps, text,
   white-out, and Color, whose panel holds the colours and line sizes;
-  page arrows the Pencil can tap) stays until Done; the tool in hand and
-  Undo are always in the header, and Redo beside Undo while marking. An
+  page arrows the Pencil can tap) stays until Done; the tool in hand,
+  Undo, Redo and Done are always on it (#reader-two-rows). An
   Apple Pencil's first line starts marking
   (#reader-pencil). **Pen or finger is `pointerRole()` in `member/markings.ts`**
   (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark

@@ -1123,7 +1123,7 @@ check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.t
   check(/onClickCapture=\{e => \{ if \(swallow\.current && e\.detail && e\.nativeEvent\.isTrusted\)/.test(reader) && /e\.timeStamp - penOpened\.current >= PALM_MS\) return false; palms\.current\.add\(e\.pointerId\); return true;/.test(bar) && /onPointerUpCapture=\{e => \{ touches\.current\.delete\(e\.pointerId\); swallow\.current = palms\.current\.delete\(e\.pointerId\); \}\}/.test(reader), 'one tap presses once, and a hand resting where the bars come presses nothing');
   { const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
     check(/\[data-draw\] :is\(\.dir-part-reader-where, \.dir-part-reader-note, \.dir-part-reader-arrow, \.dir-part-reader-tools\), \.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-where, \.dir-part-reader-note, \.dir-part-reader-tools\) \* \{ touch-action: none; \}/.test(css)
-      && /\[data-draw\] \.dir-part-reader-tools :is\(\.dir-part-reader-nav, \.dir-part-reader-strip, \.dir-part-reader-pens\[data-more\]\)[^{]*\{ touch-action: pan-x; \}/.test(css) && /toggleAttribute\('data-more', pens\.scrollWidth > pens\.clientWidth\)/.test(reader),
+      && /\[data-draw\] \.dir-part-reader-tools \[data-more\], \.dir-part-reader\[data-draw\] \.dir-part-reader-tools \[data-more\] \* \{ touch-action: pan-x; \}/.test(css) && (css.match(/\.dir-part-reader-tools[^{}]*\{[^}]*pan-x/g) ?? []).length === 1 && /row\.toggleAttribute\('data-more', row\.scrollWidth > row\.clientWidth\)/.test(reader),
       'the browser never takes a line that begins on a bar for a pan, but where a row of the bar holds more than fits, a finger scrolls it'); }
   check(/:is\(\.dir-part-reader-tip, \.dir-part-reader-hint\) \{ pointer-events: none; \}\s*:is\(\.dir-part-reader-tip, \.dir-part-reader-hint\) button \{ pointer-events: auto; \}/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')), 'the tip that offers the Pencil does not swallow its first line');
 }
@@ -1171,6 +1171,9 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? keptJson<unk
   check([at('nav'), at('out'), at('bin'), at('hist'), at('strip'), at('pens'), at('kinds')].every((x, i, a) => x > (a[i - 1] ?? 0))
     && /\{!barOn && <header className="dir-part-reader-head"/.test(reader) && (reader.match(/<header /g) ?? []).length === 1 && /const barOn = draw && !concert && pages > 0;/.test(reader),
     'top row, then bottom row, in the order they are read; and no top bar while marking, so the page stays where it was');
+  check(/if \(barOn && document\.activeElement === document\.body\) panel\.current\?\.focus\(\{ preventScroll: true \}\); \}, \[barOn, penRow\.length, panel\]\);/.test(reader)
+    && /aria-label=\{draw \? 'Done marking' : 'Mark this part'\}[^\n]*\{draw \? <span>Done<\/span> :/.test(reader),
+    'a pen that goes with the focus on it hands the focus to the reader, so Escape never closes the part; and until the page is there, the top bar says Done');
 }
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
