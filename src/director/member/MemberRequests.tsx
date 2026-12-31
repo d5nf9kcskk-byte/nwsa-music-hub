@@ -6,6 +6,7 @@ import { db } from '../firebase';
 import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
 import { ISSUE_PAGES, KIND_WORD, SHOT_MAX, SHOT_TYPES, type NewMemberRequest, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
+import { EmailTick } from '../office/EmailTick';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
@@ -68,6 +69,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   const [note, setNote] = useState('');
   const [shot, setShot] = useState<File | null>(null);
   const shotInput = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState(false); // off for every request (#email-opt-in)
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<keyof typeof ANSWER | null>(null);
 
@@ -95,13 +97,13 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
     const was = { kind, pick, note, more };
     // A request that waited on this device and was refused later comes back into the form.
     const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setMore(was.more); setSent('late'); };
-    const req: NewMemberRequest = { kind, label: chosen.label, note, ...(other ? {} : { more }),
+    const req: NewMemberRequest = { kind, label: chosen.label, note, email, ...(other ? {} : { more }),
       ...(issue ? { blocking, often, happenedAt } : kind === 'part' ? { pieceId: chosen.id } : {}) };
     const { result, shotSent } = await send(req, onLate, issue ? shot : null)
       .catch(() => ({ result: 'failed' as SendResult, shotSent: false }));
     setSending(false);
     if (result === 'sent' || result === 'queued') {
-      setPick(''); setNote(''); setShot(null); setMore(''); setBlocking(undefined); setOften(undefined); setHappenedAt(nowHere());
+      setPick(''); setNote(''); setShot(null); setMore(''); setBlocking(undefined); setOften(undefined); setHappenedAt(nowHere()); setEmail(false);
       if (shotInput.current) shotInput.current.value = '';
     }
     setSent(issue && shot && (result === 'sent' || result === 'queued') && !shotSent ? 'noShot' : result);
@@ -207,12 +209,15 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                     onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
                 </>
               )}
+              <EmailTick label="Also email the office that I asked" on={email} onChange={setEmail}>
+                Tick this if it cannot wait. At most one email goes every two hours.
+              </EmailTick>
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
                 <Send size={14} /> {sending ? 'Sending…' : issue ? 'Send report' : 'Send request'}
               </button>
               <p role={sent && WARN.has(sent) ? 'alert' : 'status'}
                 style={{ ...mutedStyle, marginTop: 6, ...(sent && WARN.has(sent) ? { color: 'var(--dir-danger)' } : {}) }}>
-                {sent ? ANSWER[sent] : issue ? 'Sending a report emails the office.' : 'Sending a request emails the office.'}
+                {sent ? ANSWER[sent] : 'The office sees this in the Hub.'}
               </p>
             </>
           )}

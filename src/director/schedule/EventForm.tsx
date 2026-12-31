@@ -1707,9 +1707,9 @@ function PlayersCalledNote({ service, events, saved, onClose }: { service: Param
       {tell && (
         <div style={{ margin: '8px 0' }}>
           <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }} onClick={writeToCall}>
-            Email the players on this call
+            Write to the players on this call
           </button>
-          <div className="dir-field-hint" style={{ marginTop: 4 }}>Opens Write to players with this call’s players and the change filled in. Nothing sends until you press Send. Save any edits here first.</div>
+          <div className="dir-field-hint" style={{ marginTop: 4 }}>Opens Write to players with this call’s players and the change filled in. Nothing sends until you press Send, and nobody is emailed unless you tick the box there. Save any edits here first.</div>
         </div>
       )}
     </>
