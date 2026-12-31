@@ -118,6 +118,7 @@ const seedLibrary = async () => {
   await adminDb.doc(LIB_REC).set({ state: 'ready', piece: 'part/pc', title: 'Largo', kind: 'file', name: 'Reference', size: 9, type: 'audio/mp4', at: 1 });
 };
 await seedLibrary();
+await adminDb.doc(`readerSetup/${ana.uid}`).set({ v: '{}' });
 // Synced page turns are the reader's too (#reader-longtail): the server handed Ana the part, the librarian leads on it, and Ana led on a piece of her own.
 const LIB_LEAD = 'library/p1/turns/aaaaaaaaaaaaaaaaaaaa';
 const seedTurns = async () => {
@@ -138,6 +139,8 @@ for (const state of ['on', 'read-only', 'off']) {
   const read = state === 'off' ? 'deny' : 'allow';
   await expect(`${state}: a player reads their own marks`, read, () => getDoc(doc(ana.db, pagesPath('p1', KEY), '1')));
   await expect(`${state}: a player reads their own settings`, read, () => getDoc(doc(ana.db, `markings/p1/parts/${KEY}`)));
+  await expect(`${state}: a player reads their reader setup`, read, () => getDoc(doc(ana.db, 'readerSetup', ana.uid)));
+  await expect(`${state}: a player changes their reader setup`, write, () => setDoc(doc(ana.db, 'readerSetup', ana.uid), { v: '{"pens":[1,[]]}' }));
   await expect(`${state}: a player reads the shared layers`, read, () => getDoc(doc(ana.db, layerPagesPath(KEY), layerDocId('o', 2, librarian.pid))));
   await expect(`${state}: a librarian reads their own marks`, read, () => getDoc(doc(librarian.db, pagesPath(librarian.pid, KEY), '1')));
   await expect(`${state}: a player adds a mark`, write, () => mark(ana, 10));
