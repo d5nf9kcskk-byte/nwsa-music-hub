@@ -291,6 +291,14 @@ const issue = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind:
 const reqs = c => collection(c.db, 'memberRequests');
 const mineQ = (c, pid) => query(reqs(c), where('personnelId', '==', pid));
 await expect('a player asks for sheet music as themself', 'allow', () => addDoc(reqs(ana), partReq()));
+const sick = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'sick', eventId: 'e1', label: 'Rehearsal', note: '', submittedAt: now(), status: 'pending', ...o });
+const noCall = o => { const s = sick(o); delete s.eventId; return s; };
+await expect('a player sends a sick notice for a call, with no words', 'allow', () => addDoc(reqs(ana), sick()));
+await expect('a player sends a sick notice that names no call', 'allow', () => addDoc(reqs(ana), noCall({ note: 'Back on Sunday' })));
+await expect('a sick notice for another player is refused', 'deny', () => addDoc(reqs(ben), sick()));
+await expect('a sick notice carries no email flag', 'deny', () => addDoc(reqs(ana), sick({ email: false })));
+await expect('a sick notice\'s call is a doc id', 'deny', () => addDoc(reqs(ana), sick({ eventId: 7 })));
+await expect('any other request still needs its words', 'deny', () => addDoc(reqs(ana), partReq({ note: '' })));
 await expect('a player reports an app issue as themself', 'allow', () => addDoc(reqs(ana), issue()));
 await expect('an app issue may say it carries a screenshot', 'allow', () => addDoc(reqs(ana), issue({ shot: true, homeScreen: false })));
 await expect('an app issue may say whether it stops them, when, how often, and anything else', 'allow', () => addDoc(reqs(ana), issue({ blocking: 'yes', happenedAt: '2026-12-19T19:30', often: 'always', more: 'On the iPad too.' })));

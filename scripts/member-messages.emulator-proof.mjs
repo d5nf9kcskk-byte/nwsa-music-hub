@@ -219,6 +219,23 @@ say(ra && /Ben Okoye/.test(ra.message.text) && /director\/requests/.test(ra.mess
   'a new request emails the office: who and a link to Requests, never what it says');
 await req('r2', { personnelId: 'ben', kind: 'absence', text: 'Still sick' });
 say(!(await mailIds()).includes('office_request_r2'), 'a second request from that player within two hours sends no second email');
+// ── A sick notice emails the office with no tick, whatever went before it (#sick-notice) ──
+{
+  await db.doc('events/sickcall').set({ type: 'Rehearsal', title: 'Dress rehearsal', date: '2027-01-02' });
+  const count = async () => Number((await db.doc(`memberMailCaps/${new Date().toISOString().slice(0, 10)}`).get()).get('count') ?? 0);
+  const was = await count();
+  await req('s1', { personnelId: 'ben', kind: 'sick', eventId: 'sickcall', label: 'FORGED LABEL', note: 'A fever of 102', email: false });
+  const s1 = (await db.doc('mail/office_request_s1').get()).data();
+  say(s1 && s1.to.length === 1 && s1.to[0] === ra.to[0] && /Ben Okoye sent a sick notice/.test(s1.message.text) && /For: Dress rehearsal, /.test(s1.message.text) && /director\/requests/.test(s1.message.text)
+    && !/fever|102|FORGED/.test(JSON.stringify(s1.message)), 'a sick notice with no tick emails the office inside the two hours: who, which call and a link, nothing they wrote', s1?.message.text);
+  await memberRequestFiled.run(await db.doc('memberRequests/s1').get(), { params: { requestId: 's1' } });
+  say((await count()) === was + 1, 'the same notice run again sends nothing more');
+  await req('s2', { personnelId: 'ben', kind: 'sick', eventId: 'gone', email: false });
+  const s2 = (await db.doc('mail/office_request_s2').get()).data();
+  say(s2 && !/For:/.test(s2.message.text), 'a second notice is its own email; a call that is not on the calendar is left out');
+  await req('s3', { personnelId: 'ben', kind: 'other', note: 'I am sick', email: false });
+  say(!(await mailIds()).includes('office_request_s3'), 'the word sick in another request emails nobody');
+}
 await msg('ben', 'm1', { from: 'staff', text: 'Hello Ben', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ben_m1') && (await db.doc('threads/ben').get()).exists, 'a player who cannot sign in yet gets the message in the thread and no nudge');
 await db.doc('directors/dee@x.test').set({ roles: ['member'], personnelId: 'dee' });
@@ -345,6 +362,8 @@ await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.office });
 await req('r3', { personnelId: 'cam', kind: 'part', text: 'The viola part' });
 say(!(await mailIds()).includes('office_request_r3') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.office,
   'past the office\'s line an alert is skipped: the rest of the day is kept for invitations');
+await req('s4', { personnelId: 'cam', kind: 'sick', email: false });
+say((await mailIds()).includes('office_request_s4'), 'a sick notice still goes past that line');
 await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam', passwordSet: true });
 await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP });
 await msg('cam', 'm1', { from: 'staff', text: 'Hi Cam', byEmail: 'boss@x.test', byName: 'Camille' });

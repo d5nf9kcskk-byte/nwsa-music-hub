@@ -33,7 +33,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   refused with `OLD_COPY_WORDS` (its screen had promised an email), and a
   message it had already scheduled goes on the Hub only. Not covered, on
   purpose: contract emails, invitations, sign-in links (they are not
-  messages), and phone alerts (they are not emails). A new path that mails
+  messages), and phone alerts (they are not emails). ONE player's record
+  emails with no tick: a sick notice (#sick-notice, below). A new path that mails
   about a message asks `asksEmail()` first. Pinned in
   `memberMail.selfcheck.ts`, `officeCore.selfcheck.ts`, `drafts.selfcheck.ts`
   and both proofs below.
@@ -138,6 +139,21 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   nudges stop at 275. That is the Hub's own count, not a promise against
   Gmail's limit, which also counts invitations. The staff phone menu shows a
   dot while something waits.
+- **A sick notice always emails the office** (#sick-notice; Grant,
+  2026-12-31: "Make the office get emailed when a player writes in sick").
+  The one exception to the tick, on purpose. `memberRequests` kind `sick`,
+  "I am sick" under Requests (Messages has a button that opens it): the call
+  and a word are both optional, `memberRequestOk()` refuses an `email` key on
+  it, and the form says the office will be emailed and draws no box.
+  `memberRequestFiled` decides by `isSickNotice()`, the STORED kind, never a
+  flag and never a word in the text: "I am sick" typed in Messages or
+  Something else emails only with the tick. The email names the player and the
+  call (read from `events`, never the request's label), links to Requests and
+  holds nothing they wrote. No two-hour stamp and the whole day's count
+  (`DAILY_CAP`), so nothing sent earlier can hold it back short of the
+  sending account's own 300 a day; once per notice, by the mail's id. Deploy
+  the functions before the site: old functions email nobody about one. It is not time off: answering it marks no roll. Pinned in
+  `memberMail.selfcheck.ts`, `playerPage.selfcheck.ts` and both proofs below.
 - **Section chat links.** `sectionLinks/<slug of the section>` holds one
   optional https link (WhatsApp, WeChat, GroupMe...). Staff write; any player
   can read them all (a link is only as private as its members), and the app
