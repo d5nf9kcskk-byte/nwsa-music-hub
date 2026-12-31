@@ -36,8 +36,9 @@ must not regress.
   that is not of tempo moves no click, and new clicks a beat wait for the next
   beat. Recomputing `next` from "now" on every change doubled clicks.
 - **Tapping reaches `BPM_MIN`** (#tap-slow). `TAP_GAP_MS` is worked out from
-  it, and a gap far off the one before is a new tempo (`tapTempo`): raising
-  the limit alone would average a stop into the next tempo.
+  it. Past 2 s a gap far off the one before is a new tempo (`tapTempo`):
+  raising the limit alone would average a stop into the next tempo. Keep
+  shorter gaps averaged: throwing away rough ones broke fast tapping.
 - **The microphone only while the Tuner tab shows.** It is let go when the tab,
   the card or the reader closes and when the Hub goes to the background; the
   pipe's tone stops then too. Anything that starts a sound says so through
