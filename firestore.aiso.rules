@@ -2681,6 +2681,19 @@ service cloud.firestore {
       }
     }
 
+    // AISO only (#reader-setup; added by scripts/gate-rules.mjs): how a person
+    // has set the reader up (pens, tools, Settings), one doc for the sign-in
+    // account, so it is the same whichever door opened the reader. The
+    // account's alone, staff or player; one JSON text of a held size, which
+    // only that account's own reader ever reads back.
+    match /readerSetup/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if readerOpen() && signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['v'])
+        && request.resource.data.v is string && request.resource.data.v.size() <= 60000;
+      allow list, delete: if false;
+    }
+
     // AISO only (#reader-library; added by scripts/gate-rules.mjs): a member's
     // own PDFs, setlists, and pieces a colleague has offered them. The owner
     // is the marks' own (markOwner): a player's roster id, or staff:<uid>.

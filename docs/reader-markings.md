@@ -115,8 +115,7 @@ No custom stamps (Newzik has none either), no rotation.
   of the page, so opening it moves nothing. A pick shuts it, so the next
   touch puts the stamp down; the Stamps button opens it again.
 - **Sizes.** Each stamp keeps its own size for new ones (the tray's foot,
-  "New mezzo forte", or the Color panel's Size slider; `hub.partReader.stampSize`
-  on the device), from 6 to 40 points. A stamp on the page is sized after it
+  "New mezzo forte", or the Color panel's Size slider; `hub.partReader.stampSize`), from 6 to 40 points. A stamp on the page is sized after it
   is put down: put down, moved or tapped, it is CHOSEN (a dashed box with a
   round handle off its corner); drag the handle, or use the tray's "This
   mezzo forte" slider. The new size is written as one field
@@ -272,21 +271,48 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
 
 - **Saved pens**: on the marking bar, as in Newzik (since 30 Dec 2026; before,
   in Color). One tap takes a pen up (the tool, its colour, thickness and
-  opacity); a second tap opens its settings. Change them and the bar shows a
-  new pen with a broken edge; plus saves it, and the saved one stays as it
-  was. With a saved pen in hand, plus opens the settings to make another.
-  Remove pen, at the end of the settings, takes the one in hand off. Up to 24,
-  on the device (`hub.partReader.pens`), never in the Hub. Five stand there
+  opacity); a second tap opens its settings. Change them and a new pen
+  stands at the end of the bar at once, and the one it began as stays as it
+  was (#reader-setup, 31 Dec 2026: pens made without tapping plus were lost).
+  The new one goes on changing while it is in hand; once it has written,
+  any change is another pen. Plus opens the settings to make another.
+  Remove pen, at the end of the settings, takes the one in hand off. Up to 24
+  (`hub.partReader.pens`), the same on every device and behind every door:
+  see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
   written only once a pen is added or removed.
-- **Recent colours**: the last 6 custom colours picked, after Custom, on the
-  device (`hub.partReader.recentColors`). Safari tells the page of every
+- **Recent colours**: the last 6 custom colours picked, after Custom
+  (`hub.partReader.recentColors`). Safari tells the page of every
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
 - Shapes are drawn in the colour of the pen last in hand: take up a pen, then
   Shapes, or use the colours in the Shapes card.
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
+
+## The same reader everywhere (#reader-setup, 31 Dec 2026)
+
+Grant: "how I set it up under my account should always show up the same for
+every single view." The pens and their order, each tool's colour, thickness
+and opacity, the recent colours, the eraser's way, the last shape, the
+stamps' sizes, stars and recents, and the reader's Settings follow the
+sign-in account, in one doc: `readerSetup/{account id}`. The device keeps a
+copy to draw from at once and with no signal.
+
+- Two devices that change different things keep both. The later change of
+  one thing stands. Pens made on both are all kept, and a pen taken off on
+  one is gone from the other.
+- A device that had pens of its own the first time it meets the account adds
+  them to the list.
+- What came from another device waits until the hand is off the page, and
+  until concert mode is over.
+- Another person who signs in on the same device sees none of it.
+- On each device, on purpose: where the tools sit, half-page turns, the
+  automatic turn's seconds, hints already seen, the part left open, and the
+  metronome, tuner and piano.
+
+`readerSetup.ts`, pinned by `readerSetup.selfcheck.ts`. The rules must be live
+before the site: until they are, each device keeps its own setup, as before.
 
 ## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
 
@@ -299,7 +325,7 @@ takes words away.
 ## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
 
 - **Color, Eraser** (with the Eraser in hand): Whole marks (as before) or
-  Part of a line, kept on the device (`hub.partReader.erase`). Part of a
+  Part of a line (`hub.partReader.erase`). Part of a
   line rubs out only what it passes over: a pen or highlighter line it
   crosses is cut exactly at the eraser's circle (`cutLine` in markings.ts)
   and what is left becomes new marks, one per piece, like the line (tool,

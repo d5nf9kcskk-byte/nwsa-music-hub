@@ -1,5 +1,6 @@
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
+import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { applyPatch, markKey, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
 import { layerPagesPath } from './layers';
@@ -85,6 +86,22 @@ export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void,
   }
   if (!FIXTURES_ON) { onError(); return () => {}; }
   return fxWatch(path, () => onChange(new Map(Object.entries(fxRead()[path] ?? {})) as Map<string, T>));
+}
+
+// ── The reader's setup, by sign-in account (#reader-setup, readerSetup.ts) ──
+/** Whose setup: the sign-in account. Null: nobody is signed in. */
+export const setupAccount = (): { uid: string; email?: string | null } | null => (db ? auth?.currentUser ?? null : FIXTURES_ON ? { uid: 'fixture' } : null);
+/** The account's copy as the Hub itself holds it: undefined for none yet, null while the Hub is out of reach. */
+export function watchSetup(uid: string, on: (v: unknown) => void): () => void {
+  if (db) return onSnapshot(doc(db, 'readerSetup', uid), { includeMetadataChanges: true }, s => { if (s.metadata.fromCache) on(null); else if (!s.metadata.hasPendingWrites) on(s.get('v')); }, () => on(null));
+  return FIXTURES_ON ? fxWatch('readerSetup', () => on((fxRead() as Record<string, Record<string, { v?: unknown }>>).readerSetup?.[uid]?.v)) : () => {};
+}
+/** Written only over the copy it was made from (`was`), so a device never writes over one it has not seen. Needs the signal:
+ *  with none it fails, and the change waits on the device. */
+export function putSetup(uid: string, v: string, was: unknown): Promise<void> {
+  if (!db) return putDoc('readerSetup', uid, { v });
+  const at = doc(db, 'readerSetup', uid);
+  return runTransaction(db, async t => { if ((await t.get(at)).get('v') !== was) throw new Error('changed'); t.set(at, { v }); });
 }
 
 /** Watch one part's marks. `onError`: they could not be read (signed out, or no longer on the roster). */

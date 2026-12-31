@@ -13,6 +13,7 @@ import { noteEntryForDrive } from '../driveSignIn';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markClearPending, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
+import { claimSetupHere } from '../member/readerSettings';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
@@ -195,6 +196,7 @@ export function AuthGate({ children }: Props) {
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
       if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } void offMemberAlerts?.(); }
+      if (u) claimSetupHere(u); // the last person's pens go (#reader-setup)
     } : u => setUser(u));
   }, []);
 
