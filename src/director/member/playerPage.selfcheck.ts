@@ -25,6 +25,7 @@ import {
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, partDates } from './playerPage';
+import { SIDE_ZONE } from './markings';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -856,10 +857,15 @@ check(/if \(\(e\.button !== 0 && !\(pen && e\.button === 5\)\) \|\| !doc\) retur
   'the page holds each pointer, lets it go on lift, cancel or lost hold, and a fresh touch starts afresh');
 // Under that hold a tap's click may not reach the side buttons, so a tap is
 // read by where it lands, and the buttons answer only a key or a screen reader.
-check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
+check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) : p\.x < w \* SIDE_ZONE \? -1 : p\.x > w \* \(1 - SIDE_ZONE\) \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
   && /const press = \(e: React\.MouseEvent, by: 1 \| -1\) => \{ if \(e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS\) step\(by\); \};/.test(reader)
   && /onClick=\{e => press\(e, -1\)\} aria-label="Previous page"/.test(reader) && /onClick=\{e => press\(e, 1\)\} aria-label="Next page"/.test(reader),
   'a tap on a side turns once, read where it lands; the side buttons still turn from a key or a screen reader');
+// The zones (#tap-zones; Grant, 2026-12-31): a quarter back, half in the middle, a quarter on; and a tap never flashes its
+// zone, wherever the reader was opened from (the office's is outside .dir-member).
+check(SIDE_ZONE === 0.25 && /width: `\$\{SIDE_ZONE \* 100\}%`, background/.test(reader) && /left: `\$\{SIDE_ZONE \* 100\}%`, width: `\$\{\(1 - 2 \* SIDE_ZONE\) \* 100\}%`/.test(reader)
+  && /^\.dir-part-reader, \.dir-study-area \{ -webkit-tap-highlight-color: transparent; \}/m.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+  'tap zones are 25 / 50 / 25, and a tap on the page flashes nothing in any reader');
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
