@@ -890,15 +890,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // is merged into. `ownAt`: the one the pen was last on, by part, on this device only while the part is open.
   const [owns, setOwns] = useState<ReadonlyMap<string, OwnLayer[]>>(new Map());
   const ownRaw = useRef(new Map<string, unknown>());
+  /** Parts whose list has come, and those written on before it did. */
+  const listed = useRef(new Set<string>()), early = useRef(new Set<string>());
   const [ownAt, setOwnAt] = useState<ReadonlyMap<string, string>>(new Map());
   const ownOn = (path: string | undefined): OwnLayer[] => (path ? owns.get(path) : undefined) ?? OWN;
   /** Hidden own layers by marks space: nothing there is drawn, so nothing there is rubbed out, picked or cleared, and a write shows it again (`send`). */
   const hidden = useMemo(() => new Map([...owns].flatMap(([path, all]) => liveOwn(all).filter(l => l.hidden).map(l => [ownPath(path, l.id), l] as const))), [owns]);
-  /** The own layer the pen is on, on a part. With the tools shut never a hidden one if another shows: the Pencil's line would bring it all back on stage. */
+  /** The own layer the pen is on, on a part. Never a hidden one if another shows (its line would bring it all back), unless they
+   *  hid it with the pen on it, which the card says, and the tools are still open. */
   const ownIdOn = (path: string | undefined): string => {
-    const all = liveOwn(ownOn(path)), first = (id: string) => all.find(l => l.id === id);
-    const at = first((path && ownAt.get(path)) || FIRST) ?? first(FIRST)!;
-    return at.hidden && !draw ? (all.find(l => !l.hidden) ?? at).id : at.id;
+    const all = liveOwn(ownOn(path)), at = all.find(l => l.id === (path && ownAt.get(path))), first = all.find(l => l.id === FIRST)!;
+    return (at && (draw || !at.hidden) ? at : [first, ...all].find(l => !l.hidden) ?? at ?? first).id;
   };
   /** The marks space the pen is on, for that page's part. */
   const penRef = (ref: PageRef): PageRef => { const t = penOn(ref.path); return { ...ref, path: t === 'mine' ? ownPath(ref.path, ownIdOn(ref.path)) : draftPath(ref.path, t) }; };
@@ -913,17 +915,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     await Promise.all(all.map(async l => { const space = ownPath(path, l.id); if (!keys.current.has(space)) keys.current.set(space, await markKey(space)); }));
     if (ownRaw.current.get(path) !== raw) return; // a newer list came meanwhile
     changed.current++;
+    listed.current.add(path);
     setOwns(m => new Map(m).set(path, all));
+    // They wrote before the list came, on the first layer, and it says hidden: it shows, as for any line on a hidden one.
+    const first = all.find(l => l.id === FIRST);
+    if (early.current.delete(path) && first?.hidden) { saveOwn(path, hideOwn(FIRST, false)); setInkNote(`“${first.name}” is showing again.`); }
   };
   /** One change to it: here at once, and saved. */
   const saveOwn = (path: string, patch: OwnPatch) => {
     const key = keys.current.get(path), was = ownRaw.current.get(path);
-    if (!WRITES || !marks || !key) return;
+    if (!marks || !key) return;
     // A layer just made has no marks: known, not still loading.
     for (const id of Object.keys(patch)) if (!readOwn(was).some(l => l.id === id)) store.current.set(ownPath(path, id), new Map());
     if (Object.values(patch).some(l => l?.h)) setHeld(null); // no box round marks nobody sees
     void takeOwn(path, mergeOwn(was, patch));
-    writeOwn(marks.ownerId, key, path, patch);
+    if (WRITES) writeOwn(marks.ownerId, key, path, patch); // else for this sitting, as savePrefs
   };
   /** Where the marks space `on` is on screen now, as long as its point (x, y) is in view: `on` itself when nothing moved.
    *  One stored step (0.1pt) of give at each edge: a stamp moved to the edge is kept rounded, a hair past it. */
@@ -1681,11 +1687,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   const onOwns = useEffectEvent(() => {
     const id = onPart && ownAt.get(onPart), lost = id ? ownOn(onPart).find(l => l.id === id && l.gone) : undefined;
-    // Deleted on another device while the pen was on it (deleting it here moves the pen first): the pen goes to the first layer.
+    // Gone from under the pen: it goes to a layer that shows. Said only while they are writing on their own (deleting it here
+    // moves the pen first, and a shared layer's draft keeps its Undo).
     if (onPart && lost) {
-      freshUndo();
-      setOwnAt(m => new Map(m).set(onPart, FIRST));
-      setInkNote(`“${lost.name}” was deleted on another device. You are writing on “${ownOn(onPart).find(l => l.id === FIRST)!.name}” now.`);
+      setOwnAt(m => { const n = new Map(m); n.delete(onPart); return n; });
+      if (target === 'mine') freshUndo();
+      if (draw && target === 'mine') setInkNote(`“${lost.name}” was deleted on another device. You are writing on “${ownOn(onPart).find(l => l.id === ownIdOn(onPart))!.name}” now.`);
     }
     onMarks();
   });
@@ -1768,13 +1775,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     })).then(() => { if (!dead) setReady(true); }, () => { if (!dead) setInkNote(NOT_LOADED); });
     return () => { dead = true; for (const off of offs) off(); };
   }, [marks]);
-  // The player's other own layers in use, hidden ones too (Delete says how many marks go), each listened to as the first is.
+  // The player's other own layers in use, hidden ones too (Delete says how many marks go), each listened to as the first is, from
+  // when it is first seen until the music closes: a list that changes never stops a listener, for with no signal a new one has
+  // nothing to show.
+  const ownOffs = useRef(new Map<string, () => void>());
   const ownSpaces = [...owns].flatMap(([path, all]) => liveOwn(all).filter(l => l.id !== FIRST).map(l => ownPath(path, l.id))).sort().join('\n');
   useEffect(() => {
     if (!marks || !ownSpaces) return;
-    const offs = ownSpaces.split('\n').map(space => watchMarks(marks.ownerId, keys.current.get(space)!, pages => { changed.current++; store.current.set(space, pages); onMarks(); }, () => setInkNote(NOT_LOADED)));
-    return () => { for (const off of offs) off(); };
+    for (const space of ownSpaces.split('\n')) if (!ownOffs.current.has(space)) ownOffs.current.set(space,
+      watchMarks(marks.ownerId, keys.current.get(space)!, pages => { changed.current++; store.current.set(space, pages); onMarks(); }, () => setInkNote(NOT_LOADED)));
   }, [marks, ownSpaces]);
+  useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
   // A layer switched off or on draws at once.
   useEffect(() => { onInk(); }, [prefs]);
 
@@ -1885,6 +1896,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
     const key = keys.current.get(ref.path), home = homeOf(ref.path), hid = hidden.get(ref.path);
     // Nothing is ever written unseen: a hidden layer shows again.
+    if (home && !listed.current.has(home.path)) early.current.add(home.path);
     if (home && hid) { saveOwn(home.path, hideOwn(hid.id, false)); setInkNote(`“${hid.name}” is showing again.`); }
     if (WRITES && marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256, ref.path, home?.part).catch(() => setInkNote(NOT_SAVING));
   };
@@ -1897,7 +1909,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {
-    const back = from.pop();
+    // Nothing on a layer deleted since: it would change unseen, and Put back would bring it back changed.
+    const gone = (path: string) => { const home = homeOf(path); return !!home && ownOn(home.path).some(l => l.gone && ownPath(home.path, l.id) === path); };
+    let back = from.pop();
+    while (back?.some(w => gone(w.path))) back = from.pop();
     if (back) {
       for (const w of back) send(w, w.spill, w.patch);
       to.push(turnedRound(back));
@@ -2730,7 +2745,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.on.ink) { setInkNote(PICTURE_OWN); return; }
     if (Math.min(x1 - x0, y1 - y0) * g.pxPerPt < MOVED_PX || Math.min(x1 - x0, y1 - y0) < MIN_PICTURE) { setInkNote(SNIP_SMALL); return; }
     // The reader page that shows this page of the part (in a book, the part's own page is somewhere in it).
-    const n = Array.from({ length: pages }, (_, i) => i + 1).find(i => { const r = pageRef(marks.parts, i); return r?.path === g.on.ref.path && r.page === g.on.ref.page; });
+    const n = Array.from({ length: pages }, (_, i) => i + 1).find(i => { const r = pageRef(marks.parts, i); return r?.path === homeOf(g.on.ref.path)?.path && r?.page === g.on.ref.page; });
     if (!n) return;
     setInkNote('');
     const c = document.createElement('canvas');
@@ -4396,6 +4411,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <LayersCard open={sheet === 'layers'} own={ownHere} at={pen === 'mine' ? ownId : pen} owner="You" shared={sharedRows}
             mayAdd={WRITES && onPart && !__ORG_STANDALONE__ ? {
               onOwn: patch => {
+                if (pen === 'mine' && patch[ownId]?.h) setOwnAt(m => new Map(m).set(onPart, ownId)); // the pen stays where they had it
                 saveOwn(onPart, patch);
                 if (pen === 'mine' && patch[ownId]) setInkNote(patch[ownId].h ? `“${penName}” is hidden. Write on it and it shows again.` : '');
               },
