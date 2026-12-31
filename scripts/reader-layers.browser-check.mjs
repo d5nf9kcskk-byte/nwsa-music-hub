@@ -145,7 +145,7 @@ const layers = async (w, h, shot) => {
   await g.tap('Done marking'); await sleep(300); await g.ev(`localStorage.setItem('hub.fixture.late', '4000')`);
   check(await g.ev(`!document.querySelector('.dir-part-reader').dataset.draw`), `${name}: marking is done`);
   await g.pen(g.on(0.5, 0.85), g.on(0.8, 0.85)); const lifted = (await g.ev(INKS)).own; await sleep(120); const between = (await g.ev(INKS)).own; await sleep(4200); const settled = (await g.ev(INKS)).own;
-  check(between > n.own + 100 && Math.abs(between - settled) < 60, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
+  check(between > n.own + 100 && settled > between - 60 /* more once it is still: it is drawn sharper (#reader-ink-sharp) */, `${name}: before the Hub has answered, the line is on the page (${[n.own, lifted, between, settled]})`);
   await g.ev(`localStorage.removeItem('hub.fixture.late')`);
 
   // Out of marking by Escape: no gray is left behind.
