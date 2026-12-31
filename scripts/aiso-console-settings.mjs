@@ -413,7 +413,7 @@ if (process.argv.includes('--selfcheck')) {
     && /tx\.set\(ref, \{ count: next, expireAt: expireIn\(/.test(msgs) && /tx\.set\(a\.stampRef, \{ at: a\.now, expireAt: expireIn\(/.test(msgs)
     && msgs.includes('stampRef: db.doc(`officeAlerts/${personnelId}`)') && msgs.includes('stampRef: db.doc(`contractMail/${contractId}`)')
     && /tx\.set\(capRef, \{ count: next, expireAt: new Date\(/.test(store), '10: TTL covers the day\'s mail count and the office and contract email stamps, which carry expireAt as a date');
-  check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /collection\('to'\)\.doc\([^)]*\)\.set\(\{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
+  check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /batch\.create\(ref\.collection\('to'\)\.doc\([^)]*\), \{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
 
   // The workflow: main only, AISO's key only, the input never in a shell line.
   const wf = readFileSync(new URL('../.github/workflows/aiso-console-settings.yml', import.meta.url), 'utf8');
