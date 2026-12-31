@@ -16,7 +16,7 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
+import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
@@ -35,6 +35,8 @@ import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
 import { SHAPE_LIST, isShapeId, newShape, placedAt, scaled, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
+import { LayersCard, type SharedLayer } from './LayersCard';
+import { FIRST, liveOwn, readOwn } from './ownLayers';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -534,6 +536,8 @@ function WriteOn({ kind, on, pick }: { kind: LayerKind; on: 'mine' | LayerKind; 
     </div>
   );
 }
+/** A player's own layers: one, for now (#reader-own-layers). */
+const OWN = readOwn(null);
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
 const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check your internet): on this copy it shows as a crossed box.';
 
@@ -839,6 +843,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const noLoupe = () => { if (loupeRef.current) loupeRef.current.hidden = true; };
   /** White-out (#reader-tools): its own canvas under the ink, not multiplied over the page, so it covers what is printed. */
   const woRef = useRef<HTMLCanvasElement>(null);
+  /** The browser is printing what is on the screen. */
+  const onSheet = useRef(false);
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
@@ -1509,16 +1515,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** A picture on the player's own marks, decoded (#reader-pictures): null while it loads, and the page is drawn again once it is here. */
   const picOf: PictureOf = id => (marks ? pictureOf(marks.ownerId, id) : null);
-  /** Draw them: what goes on the paper (`wo`: white-out and pictures), or everything else. On screen and in a marked copy, the same code. */
-  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>, pic: PictureOf = picOf) => {
+  /** Draw them: what goes on the paper (`wo`: white-out and pictures), or everything else. On screen and in a marked copy, the same code.
+   *  `bright`: the layer the pen is on; every other is gray (#reader-own-layers). Given by the screen while marking, and by nothing else. */
+  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>, pic: PictureOf = picOf, bright?: 'mine' | LayerKind) => {
     for (const [kind, under] of shared) for (const [id, s] of under) {
       if (id === lifted.current || liftedMany.current.has(id) || (s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
       if (xy.length < 2) continue;
-      drawStroke(ctx, s, xy, LAYER_INK[kind]);
-      drawLayerTag(ctx, kind, ...tagAt(s, xy));
+      const gray = !!bright && bright !== kind;
+      drawStroke(ctx, gray ? grayed(s) : s, xy, gray ? GRAY_INK : LAYER_INK[kind]);
+      drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray ? GRAY_INK : LAYER_INK[kind]);
     }
-    for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && onPaper(s) === wo) drawMark(ctx, s, decodePts(s.pts), undefined, pic);
+    const dull = !!bright && bright !== 'mine';
+    for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && onPaper(s) === wo) drawMark(ctx, dull ? grayed(s) : s, decodePts(s.pts), dull ? GRAY_INK : undefined, pic);
   };
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
@@ -1531,7 +1540,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (!ref) continue;
       const m = marksOn(ref, painted.current.get(ref.path) ?? NO_DOCS);
       // White-out first, on its own canvas under the ink: everyone's, then every other mark over it.
-      for (const [cv, wo] of [[paper, true], [c, false]] as const) if (cv) inRegion(cv, g, ctx => drawMarks(ctx, wo, m));
+      for (const [cv, wo] of [[paper, true], [c, false]] as const) if (cv) inRegion(cv, g, ctx => drawMarks(ctx, wo, m, picOf, draw && !concert && !onSheet.current ? penOn(ref.path) : undefined));
       const pages = store.current.get(ref.path);
       if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
     }
@@ -1553,6 +1562,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     });
   };
   const onInk = useEffectEvent(paintInk);
+  // Marking begins or ends, or the pen goes to another layer: the others go gray or come back. The marks alone are drawn, never
+  // the page (#reader-still). By a Pencil's first line this comes after the line is kept, never under the pen.
+  useEffect(() => { onInk(); }, [draw, concert, target]);
+  // The browser's own Print puts the screen's marks on paper: in full colour, whatever the pen is on.
+  useEffect(() => {
+    const go = (e: Event) => { onSheet.current = e.type === 'beforeprint'; onInk(); };
+    window.addEventListener('beforeprint', go);
+    window.addEventListener('afterprint', go);
+    return () => { window.removeEventListener('beforeprint', go); window.removeEventListener('afterprint', go); };
+  }, []);
   // A picture that has just arrived (from this device or Storage) is drawn.
   useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
@@ -3529,6 +3548,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     <Opt key={k} icon={<LayerShape kind={k} />} word={k === 'o' ? 'Orchestra' : 'Section'} on={!(prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k)} onClick={() => toggleLayer(onPart, k)}
       tip={`Show the ${LAYER_NAME[k]} layer: ${k === 'o' ? 'marks the office sent to everyone with this part.' : 'marks the section’s principal sent to everyone with this part.'}${seat?.kind === k ? ` To write on it: tap Mark, choose “Everyone with this part” at the top, write, then tap “${sendWord}”.` : ''}`} />
   )) : null;
+  /** The same layers as rows of the marking bar's card (LayersCard). */
+  const sharedRows: SharedLayer[] = onPart ? shownLayers.map(k => ({
+    kind: k, name: `${LAYER_NAME[k]} layer`, icon: <LayerShape kind={k} />, hidden: (prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k), may: seat?.kind === k,
+    who: `${k === 'o' ? 'The office writes on this layer.' : 'The section’s principal writes on this layer.'} Everyone with this part sees it.${seat?.kind === k ? ` What you write here is yours alone until you tap “${sendWord}”.` : ''}`,
+  })) : [];
+  const penName = pen === 'mine' ? liveOwn(OWN)[0].name : `${LAYER_NAME[pen]} layer`;
   /** What to do with the marks on this part: in More while reading, in the Layers panel while marking. */
   const marksOpts = <>
     <Opt Icon={ArchiveRestore} word="Erased" tip="Erased marks: bring back a mark erased on this page" onClick={() => openTool('erased')} />
@@ -4177,26 +4202,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </div>}
             </div>
           )}
-          {/* The layers, from the bar (#reader-writing-bar): what the pen writes on, which shared layers show, and what to
-            do with this page's marks, all without leaving the page. */}
-          {sheet === 'layers' && (
-            <div className="dir-part-reader-sheet" role="group" aria-label="Layers">
-              <h3>Write on</h3>
-              <div className="dir-part-reader-opts">
-                <Opt Icon={PenLine} word="Your copy" on={pen === 'mine'} tip="Your copy: only you see these marks" onClick={() => { writeOn('mine'); closeSheet(); }} />
-                {seat && <Opt icon={<LayerShape kind={seat.kind} />} word={`${LAYER_NAME[seat.kind]} layer`} on={pen === seat.kind}
-                  tip={`${LAYER_NAME[seat.kind]} layer: everyone with this part sees these marks once you send them`} onClick={() => { writeOn(seat.kind); closeSheet(); }} />}
-              </div>
-              {onPart && shownLayers.length > 0 && <>
-                <h3>Showing</h3>
-                <div className="dir-part-reader-opts">{layerSwitches}</div>
-              </>}
-              {WRITES && onPart && <>
-                <h3>This page</h3>
-                <div className="dir-part-reader-opts">{marksOpts}</div>
-              </>}
-            </div>
-          )}
+          {/* The layers, from their name on the bar (#reader-own-layers): what the pen writes on, which layers show, and what to do
+              with this page's marks. Always here while marking, so that it can shrink back as it shuts. */}
+          <LayersCard open={sheet === 'layers'} own={OWN} at={pen === 'mine' ? FIRST : pen} owner="You" shared={sharedRows}
+            onPick={id => writeOn(id === 'o' || id === 's' ? id : 'mine')} onShared={k => { if (onPart) toggleLayer(onPart, k); }}>{WRITES && onPart && marksOpts}</LayersCard>
           {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. */}
           {sheet === 'bar' && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Move the marking tools">
@@ -4217,8 +4226,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <button type="button" onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Back, previous page" title="Previous page"><ChevronLeft size={22} aria-hidden /></button>
               <button type="button" onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page"><ChevronRight size={22} aria-hidden /></button>
               <button type="button" className="dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
-                aria-label={`${pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}: writing here. Layers`} title="Layers: what the pen writes on, and which shared layers show">
-                {pen === 'mine' ? <Layers size={20} aria-hidden /> : <LayerShape kind={pen} />}<b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={14} aria-hidden />
+                aria-label={`${penName}: writing here. Layers`} title="Layers: what the pen writes on, and which layers show">
+                {pen === 'mine' ? <Layers size={20} aria-hidden /> : <LayerShape kind={pen} />}<b>{penName}</b><ChevronDown size={14} aria-hidden />
               </button>
               <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>
             </span>

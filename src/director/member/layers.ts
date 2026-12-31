@@ -172,9 +172,9 @@ export function layerSends(docs: Docs, now = Date.now()): SendLine[] {
 
 // ── Drawing ──
 /** The layer's shape, centred on (x, y) in PDF points: a square for the Orchestra, a triangle for the Section. */
-export function drawLayerTag(ctx: Pick<CanvasRenderingContext2D, 'beginPath' | 'rect' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'fillStyle' | 'globalAlpha'>, kind: LayerKind, x: number, y: number, r = 2.2): void {
+export function drawLayerTag(ctx: Pick<CanvasRenderingContext2D, 'beginPath' | 'rect' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'fillStyle' | 'globalAlpha'>, kind: LayerKind, x: number, y: number, r = 2.2, ink: string = LAYER_INK[kind]): void {
   ctx.globalAlpha = 1;
-  ctx.fillStyle = LAYER_INK[kind];
+  ctx.fillStyle = ink;
   ctx.beginPath();
   if (kind === 'o') ctx.rect(x - r, y - r, 2 * r, 2 * r);
   else { ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r * 1.3, y + r); ctx.lineTo(x - r * 1.3, y + r); ctx.closePath(); }
