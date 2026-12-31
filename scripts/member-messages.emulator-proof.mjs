@@ -75,6 +75,15 @@ say(rows.fay?.state === 'shared' && rows.fay.with === 'Ana Ruiz' && !(await mail
 await memberMailSend.run(await db.doc('memberMailQueue/q1').get(), { params: { queueId: 'q1' } });
 say((await mailIds()).length === 2, 'running the same request again makes no second mail');
 
+// ── Everyone or nobody ──
+// One player's line cannot be written: nobody else gets one, nobody is emailed,
+// and the request keeps no status, which Sent reads as not sent.
+await db.doc('threads/cam/messages/half').set({ from: 'staff', text: 'in the way', at: 1 });
+const half = await send('half', {});
+say(half.status === undefined && !half.counts && !(await line('ana', 'half')) && !(await mailIds()).some(i => i.startsWith('half_')) && Object.keys(await toRows('half')).length === 0,
+  'a message that cannot reach every player reaches none, emails nobody, and never reads as delivered');
+await db.doc('threads/cam/messages/half').delete();
+
 // ── The extension's verdict reaches the Sent row ──
 const stamp = async (id, delivery) => {
   const before = await db.doc(`mail/${id}`).get();

@@ -346,6 +346,10 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       // A lead of synced page turns that its device never took away (#reader-longtail).
       turnLeads: (d.turnLeads ?? []).filter(leftover),
     },
+    // Conversations that stay for a message to many alone: their summary still quotes the last message of the
+    // conversation, which goes (#email-opt-in: such a message moves `broadcastAt`, never the summary).
+    requote: d.threads.filter(t => leftIn.has(t.id) && before(t.lastAt)).map(t => ({ ...t, _last: d.messages
+      .filter(m => m.pid === t.id && !before(m.at)).sort((a, b) => b.at - a.at)[0] })),
     // Contacts that stay, each with `_strip`: the private fields to clear.
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
     accounts: memberEntries.map(e => e.boundUid).filter(u => typeof u === 'string' && u),
@@ -443,6 +447,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
       }
       await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
     }
+    await rows(plan.requote, (b, t) => b.update(t._ref, {
+      lastAt: t.broadcastAt ?? t._last.at, lastFrom: t._last.from, lastText: String(t._last.text ?? '').slice(0, 140),
+    }, { lastUpdateTime: t._t }));
     await rows(plan.strip, (b, c) => b.update(c._ref, Object.fromEntries(c._strip.map(k => [k, FieldValue.delete()])), { lastUpdateTime: c._t }));
     // Last: a claim taken again meanwhile fails only this batch, after everything else is done.
     await rows(plan.del.signInLocks, (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
@@ -844,6 +851,10 @@ async function selfcheck() {
   // A thread with a newer message stays; its old messages go.
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
+  // One kept by a message to many alone stops quoting the message that went; one whose own last message stays is left.
+  const many = planCleanup({ ...d, threads: [{ id: 'p1' }, { id: 'p4', lastAt: cut - 5, lastText: 'gone', broadcastAt: cut + 1 }] }, T, cut, '2026');
+  assert.deepEqual(many.requote.map(t => [t.id, t._last.id]), [['p4', 'm3']]);
+  assert.equal(planCleanup({ ...d, threads: [{ id: 'p4', lastAt: cut + 1 }] }, T, cut, '2026').requote.length, 0);
   // Answered requests up to the date go; one still waiting (r3), or about a service to come (r4), stays.
   assert.equal(ids(p.del.memberRequests), 'r1,r5,r6,r8');
   // An answered app-issue report's screenshot goes with it; one still waiting (r7) keeps its own.

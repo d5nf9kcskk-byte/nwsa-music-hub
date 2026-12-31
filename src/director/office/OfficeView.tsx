@@ -128,6 +128,7 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
   id: string; name: string; thread?: ThreadSummary; signedIn: boolean; onBack: () => void; markRead: (t: ThreadSummary) => void;
 }) {
   const { messages, send } = useThread(id, 'staff');
+  const noMail = useMailLeft() === 0;
   // Opening a thread marks it read for the whole office (and again if a reply lands while it is open).
   useEffect(() => { if (thread && staffUnread(thread)) markRead(thread); }, [thread, markRead]);
   return (
@@ -140,6 +141,7 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
       <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
         placeholder="Write to the player." empty="No messages yet."
         emailLabel={signedIn ? 'Also email them that they have a message' : undefined}
+        emailFull={noMail}
         emailHint="The email does not show the message. Without this, they see it the next time they open the Hub." />
       <p className="off-hint">Every admin can read this conversation.</p>
     </div>

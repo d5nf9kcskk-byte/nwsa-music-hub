@@ -156,10 +156,10 @@ export function useBroadcasts() {
     return !!(await trackWrite('Broadcast', () => write().then(() => true)));
   }
   /** A message set to send later that has not gone yet (no status). */
-  async function waiting(id: string): Promise<boolean> {
+  async function waiting(id: string): Promise<boolean | null> {
     if (fixtures) return fx.some(x => x.id === id && !x.status);
     if (!db) return false;
-    try { const s = await getDoc(doc(db, 'memberMailQueue', id)); return s.exists() && s.get('status') === undefined; } catch { return false; }
+    try { const s = await getDoc(doc(db, 'memberMailQueue', id)); return s.exists() && s.get('status') === undefined; } catch { return null; }
   }
   /** Cancel a message waiting to send later: deletes the request. The rules
    *  refuse once the sweep has claimed it, so it is cancelled or sent, never both. */

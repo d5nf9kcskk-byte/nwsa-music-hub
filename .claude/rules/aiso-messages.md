@@ -48,7 +48,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   at `threads/<id>/messages/<queueId>`, email address or not, tagged
   `broadcastId` (server only: the rules refuse it from a client). With the
   box ticked it also writes ONE ping, `mail/<queueId>_<personnelId>`, per
-  person. All with `create()` (a retry sends nothing twice), and one row per
+  person. The request's status, the
+  thread lines and the rows go in ONE batch before any mail, so it reaches every
+  chosen player or none, and a retry finds them and sends nothing twice. A
+  ticked ping also goes to a player with no sign-in yet, on purpose: the form
+  says how many cannot read it, and the tick is the sender's. One row per
   player under `memberMailQueue/<id>/to/` (hub / queued / no-address /
   shared). `memberMailStatus` carries the extension's verdict
   onto that row (sent / failed + a plain reason), exactly as the school's
@@ -101,7 +105,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `postMailId(post, time)`, so the form finds it again. Opening the post
   finds it and says one is waiting, with the box NOT ticked; Save cancels it,
   and writes it afresh (new time or words) only if the box is ticked again,
-  and writes nothing new if the cancel failed (the sweep took it); Delete and
+  and writes nothing new if the cancel failed (the sweep took it; a cancel
+  that may have failed says so in the save tray, and a save made before the
+  lookup answered waits for it); Delete and
   Archive cancel it. Only the form does this, so a post made with the box
   must be changed there. The draft never keeps the box. The form's hooks for it
   are build-time conditional (`__ORG_PERSONNEL__ ? useState(...) :

@@ -469,7 +469,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'An announcement for Everyone has an "Also email everyone" box in its When block. Tick it, and Post puts the announcement up and emails its title and text to every contracted player, with a link back to it.',
-      'It is the same email as Messages, Write to players: you are asked first, it shows under Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
+      'You are asked first, it shows under Messages, Sent, and it counts toward the 175 emails a day. If too few are left today, Post puts the announcement up without the email.',
       'A post set to go up later emails when it goes up.',
     ],
   }] : []),
@@ -483,7 +483,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-19',
     bullets: [
       'Tick "Also email everyone" on a post set to go up later, and the email goes out when the post goes up.',
-      'Change the post before then and the email changes with it. Untick the box, delete the post or archive it, and the email is cancelled. It also shows under Messages, Sent, where you can cancel it.',
+      'Change the post before then and the email is cancelled unless you tick the box again. Delete the post or archive it, and the email is cancelled. It also shows under Messages, Sent, where you can cancel it.',
     ],
   }] : []),
   // The reader's Setlist (#reader-setlist; Grant, 2026-12-19). Personnel orgs only.
@@ -1130,7 +1130,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-10',
     bullets: [
-      'Messages → Write to players says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
+      'When you tick the email box in Messages → Write to players, it says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
       'A part named with a short instrument name, like “Vln 1”, “Fl. 2” or “Hn 3”, now reaches its players. A Celesta part goes to the keyboard player.',
     ],
   }] : []),

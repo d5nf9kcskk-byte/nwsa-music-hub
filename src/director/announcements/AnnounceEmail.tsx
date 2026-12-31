@@ -1,10 +1,11 @@
-import { useEffect, useImperativeHandle, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
 import { useBroadcasts, useMailLeft } from '../office/useOffice';
 import { DAILY_MAIL_CAP, TAX_ID_WORDS, announcementMail, hasTaxId, postMailId, previewReach, sendQuestion } from '../office/officeCore';
+import { reportWriteError } from '../writeStatus';
 import { deviceElsewhere, fmtWhen } from '../../shared/whenPick';
 import { ORG } from '../../org';
 
@@ -64,11 +65,16 @@ export default function AnnounceEmail({ handle, everyone, at, postId, postAt }: 
   const [taxId, setTaxId] = useState(false);
   // The saved post's email still waiting to go, found once when the form opens.
   const [pending, setPending] = useState<string | null>(null);
+  // The same answer for a save that comes before it: null when there is no such
+  // email to look for, else its id and whether it waits (null: could not tell).
+  const lookup = useRef<{ id: string; found: Promise<boolean | null> } | null>(null);
   useEffect(() => {
     if (!office || !postId || !postAt || postAt <= Date.now()) return;
     const id = postMailId(postId, postAt);
     let open = true;
-    void waiting(id).then(yes => { if (open && yes) setPending(id); });
+    const found = waiting(id);
+    lookup.current = { id, found };
+    void found.then(yes => { if (open && yes) setPending(id); });
     return () => { open = false; };
     // Once, when the form opens: the saved post does not change under it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,22 +88,29 @@ export default function AnnounceEmail({ handle, everyone, at, postId, postAt }: 
   const tooMany = !at && left !== null && reach.send > left;
   const mails = offered && on && reach.send > 0 && !tooMany;
 
+  /** Cancel the saved post's waiting email. True once none is left; else it says so in the save tray. */
+  async function dropWaiting(): Promise<boolean> {
+    const was = lookup.current;
+    if (!was || await was.found === false || await cancel(was.id)) return true;
+    reportWriteError('The email set to go out with this post may not be cancelled. Look under Messages, Sent.');
+    return false;
+  }
+
   useImperativeHandle(handle, () => ({
     prepare(title, body) {
       // Cancelled first, and the new one written only once it is: a waiting
       // email the sweep has already taken cannot be cancelled, and then goes alone.
-      const replaced = () => (pending ? cancel(pending) : Promise.resolve(true));
-      if (!mails) return pending ? () => { void replaced(); } : null;
+      if (!mails) return lookup.current ? () => { void dropWaiting(); } : null;
       if (hasTaxId(`${title}\n${body}`)) { setTaxId(true); return false; }
       setTaxId(false);
       if (!window.confirm(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return false;
       return id => {
         const mail = { ...announcementMail({ id, title, body }, ORG.publicUrl), ...(at ? { sendAt: at } : {}) };
-        void replaced().then(ok => { if (ok) void send(mail, reach, at ? postMailId(id, at) : undefined); });
+        void dropWaiting().then(ok => { if (ok) void send(mail, reach, at ? postMailId(id, at) : undefined); });
       };
     },
-    drop() { if (pending) void cancel(pending); },
-  }), [mails, pending, at, reach, send, cancel]);
+    drop() { void dropWaiting(); },
+  }));
 
   if (!office) return null;
   const n = (k: number) => `${k} player${k === 1 ? '' : 's'}`;

@@ -163,9 +163,11 @@ async function createOnce(ref: DocumentReference, data: object) {
  * the day's count is taken before the first mail (all of it or none), and
  * with no room the message still lands on the Hub and `reason` says nobody
  * was emailed. An announcement's email (`postId`) is the post's own words by
- * mail and never a thread line. Run at the press, or at a scheduled
- * message's time by sendDue, so a scheduled message meets the count of the
- * day it goes out on.
+ * mail and never a thread line. The plan, every thread line and every row
+ * land in ONE batch, before any mail: a message reaches every player or none,
+ * and a trigger delivered twice finds them there and stops. Run at the press,
+ * or at a scheduled message's time by sendDue, so a scheduled message meets
+ * the count of the day it goes out on.
  */
 async function deliver(db: Firestore, ref: DocumentReference, queueId: string, data: unknown) {
   try {
@@ -183,6 +185,8 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
     // Sender: an Owner or Admin who exists, read from the entry, not trusted from the doc.
     const sender = (await db.doc(`directors/${req.byEmail}`).get()).data();
     if (!isStaffEntry(sender)) { await refuse(ref, 'Only an Owner or Admin can send to players.'); return; }
+
+    if ((await ref.get()).get('processedAt') !== undefined) return; // the same trigger, delivered again
 
     const reach = await reachBeyondRoster(db, req);
     if (!reach) { await refuse(ref, 'That call is no longer on the calendar. Nothing was sent.'); return; }
@@ -207,39 +211,41 @@ async function deliver(db: Firestore, ref: DocumentReference, queueId: string, d
     const byId = new Map(people.map(p => [p.id, p.data]));
     const chosen = [...plan.send, ...plan.skipped, ...plan.shared];
     const expireAt = expireIn(RECORD_TTL_MS);
+    const called = (id: string, name: string) => greetingName(byId.get(id) ?? {}) || name;
     // The plan, its counts (sent and failed at 0) and each player's row are
-    // written BEFORE that player's mail: a verdict can land within seconds,
-    // and memberMailStatus adds to the counts and the row it finds.
-    await ref.update({
+    // written BEFORE any mail: a verdict can land within seconds, and
+    // memberMailStatus adds to the counts and the row it finds.
+    const batch = db.batch();
+    batch.update(ref, {
       status: 'queued', processedAt: now, expireAt,
       counts: mails || req.postId
         ? { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0, ...(req.postId ? {} : { hub: chosen.length }) }
         : { send: 0, noAddress: 0, shared: 0, sent: 0, failed: 0, hub: chosen.length },
       ...(wantsMail && !mails ? { reason: pingLimitWords(now, ORG.timezone) } : {}),
     });
-    const called = (id: string, name: string) => greetingName(byId.get(id) ?? {}) || name;
+    const row = (id: string, data: object) => batch.create(ref.collection('to').doc(id), { ...data, updatedAt: now, expireAt });
     if (!req.postId) {
       for (const s of chosen) {
-        await createOnce(db.doc(`threads/${s.personnelId}/messages/${queueId}`), {
+        batch.create(db.doc(`threads/${s.personnelId}/messages/${queueId}`), {
           from: 'staff', text: broadcastText(req, called(s.personnelId, s.name), reach.callName), at: now,
           byEmail: req.byEmail, byName: senderName.slice(0, 120) || 'The office', broadcastId: queueId,
         });
-        if (!mails) await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'hub', updatedAt: now, expireAt });
       }
-      if (!mails) return;
     }
-    for (const s of plan.skipped) {
-      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'no-address', updatedAt: now, expireAt });
+    if (mails) {
+      for (const s of plan.send) row(s.personnelId, { name: s.name, state: 'queued' });
+      for (const s of plan.skipped) row(s.personnelId, { name: s.name, state: 'no-address' });
+      for (const s of plan.shared) row(s.personnelId, { name: s.name, state: 'shared', with: s.with });
+    } else {
+      for (const s of chosen) row(s.personnelId, { name: s.name, state: 'hub' });
     }
-    for (const s of plan.shared) {
-      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'shared', with: s.with, updatedAt: now, expireAt });
-    }
+    await batch.commit();
+    if (!mails) return;
     for (const s of plan.send) {
       const to = { to: s.to, recipientName: called(s.personnelId, s.name), orgName: ORG.orgFullName, now };
       const mail = req.postId
         ? buildBroadcastMail({ ...to, req, queueId, personnelId: s.personnelId, senderName, callName: reach.callName })
         : { ...buildNudgeMail({ ...to, url: hubLink(ORG.publicUrl) }), memberMail: { queueId, personnelId: s.personnelId } };
-      await ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
       await createOnce(db.doc(`mail/${queueId}_${s.personnelId}`), mail);
     }
   } catch (err) {

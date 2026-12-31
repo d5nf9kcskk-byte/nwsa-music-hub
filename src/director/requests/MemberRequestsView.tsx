@@ -7,8 +7,8 @@ import { KIND_WORD, isBlocking, serviceLabel, shotPath, useMemberRequests, type 
 import { useEvents } from '../hooks/useEvents';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { useRepertoire } from '../hooks/useRepertoire';
-import { fmtAt as fmtWhen } from '../office/useOffice';
-import { EmailTick } from '../office/EmailTick';
+import { fmtAt as fmtWhen, useMailLeft } from '../office/useOffice';
+import { EmailTick, NO_MAIL_LEFT } from '../office/EmailTick';
 import { TAX_ID_WORDS, hasTaxId } from '../office/officeCore';
 import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
@@ -58,6 +58,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
   const [answering, setAnswering] = useState<{ id: string; status: 'approved' | 'declined' } | null>(null);
   const [note, setNote] = useState('');
   const [email, setEmail] = useState(false); // off for every answer (#email-opt-in)
+  const noMail = useMailLeft() === 0;
   const [busy, setBusy] = useState(false);
   const [taxId, setTaxId] = useState(false);
   // A report's screenshot, fetched through the signed-in session when asked for (#app-issue).
@@ -80,7 +81,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
     if (hasTaxId(note)) { setTaxId(true); return; }
     setBusy(true);
     try {
-      if (await decide(r, status, note, about(r), email)) { setAnswering(null); setNote(''); setEmail(false); }
+      if (await decide(r, status, note, about(r), email && !noMail)) { setAnswering(null); setNote(''); setEmail(false); }
     } finally {
       setBusy(false);
     }
@@ -153,7 +154,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
                   onChange={e => { setNote(e.target.value); setTaxId(false); }} autoFocus style={{ width: '100%', marginBottom: 8 }}
                   placeholder={r.kind === 'appIssue' || r.kind === 'other' ? 'What we found, or what to try' : box === 'declined' ? 'Why not, and what to do instead' : 'Anything they should know'} />
                 {taxId && <p role="alert" className="dir-msg-meta" style={{ color: 'var(--dir-danger)' }}>{TAX_ID_WORDS}</p>}
-                <EmailTick label="Also email them that they have a message" on={email} onChange={setEmail}>The email does not show the answer.</EmailTick>
+                <EmailTick label="Also email them that they have a message" on={email} onChange={setEmail} disabled={noMail}>{noMail ? NO_MAIL_LEFT : 'The email does not show the answer.'}</EmailTick>
               </div>
             )}
             <div className="dir-msg-actions">

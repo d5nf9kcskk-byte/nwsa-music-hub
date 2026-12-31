@@ -312,13 +312,14 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   // and Delete and Archive cancel it.
   assert(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000) === 'ann_Ab3xYz09QrStUvWx12Cd_1766322000000'
     && isDocId(postMailId('Ab3xYz09QrStUvWx12Cd', 1766322000000)), 'a scheduled post\'s email has one id the function takes');
-  assert(box.includes('const replaced = () => (pending ? cancel(pending) : Promise.resolve(true));')
-    && box.includes('if (!mails) return pending ? () => { void replaced(); } : null;')
-    && box.includes('void replaced().then(ok => { if (ok) void send('), 'saving the post replaces its waiting email, or cancels it when unticked');
+  assert(box.includes('if (!was || await was.found === false || await cancel(was.id)) return true;')
+    && box.includes('if (!mails) return lookup.current ? () => { void dropWaiting(); } : null;')
+    && box.includes('drop() { void dropWaiting(); },') && /reportWriteError\('The email set to go out/.test(box)
+    && box.includes('void dropWaiting().then(ok => { if (ok) void send('), 'saving the post replaces its waiting email, or cancels it when unticked');
   assert(box.includes('const id = postMailId(postId, postAt);') && !/setOn\(true\)|fromDraft|onChange\(true\)/.test(box)
     && box.includes('{pending && !(offered && on) && (') && box.includes('Saving now cancels it.'),
     'a post with an email waiting still opens unticked, and says that saving cancels it');
-  assert(box.includes('drop() { if (pending) void cancel(pending); },')
+  assert(box.includes('drop() { void dropWaiting(); },')
     && (form.match(/if \(__ORG_PERSONNEL__\) emailStep!\.current\?\.drop\(\);/g) ?? []).length === 2,
   'Delete and Archive cancel the waiting email');
   assert(form.includes('at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt}'),

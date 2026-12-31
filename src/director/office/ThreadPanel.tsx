@@ -3,7 +3,7 @@ import { Send } from 'lucide-react';
 import { MESSAGE_MAX, TAX_ID_WORDS, hasTaxId, type SendResult, type ThreadMessage } from './officeCore';
 import { fmtAt } from './useOffice';
 import { linkify } from '../components/Linkify';
-import { EmailTick } from './EmailTick';
+import { EmailTick, NO_MAIL_LEFT } from './EmailTick';
 import './office.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 
@@ -23,9 +23,11 @@ const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId' | 'late', string> = {
  *  tab (sessionStorage), so a reload does not lose it. `emailLabel` and
  *  `emailHint` are the box that emails the other side (#email-opt-in): off for
  *  every message, never in the draft; no label, no box. */
-export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey, emailLabel, emailHint }: {
+export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey, emailLabel, emailHint, emailFull }: {
   messages: ThreadMessage[]; mine: 'staff' | 'member'; placeholder: string; empty: string; draftKey: string;
   emailLabel?: string; emailHint?: string;
+  /** No emails left today: the box is off and says why. */
+  emailFull?: boolean;
   onSend: (text: string, onLate: (r: 'refused' | 'failed') => void, email: boolean) => Promise<SendResult>;
 }) {
   const [text, setTextRaw] = useState(() => { try { return sessionStorage.getItem(draftKey) ?? ''; } catch { return ''; } });
@@ -61,7 +63,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
       });
       setAnswer('late');
     };
-    const result = await onSend(text, onLate, !!emailLabel && email).catch((): SendResult => 'failed');
+    const result = await onSend(text, onLate, !!emailLabel && !emailFull && email).catch((): SendResult => 'failed');
     setBusy(false);
     // Send greys out while it works and again once the box is empty, which
     // drops focus to the page; put it back in the box so a keyboard writer
@@ -96,7 +98,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}
         </button>
       </div>
-      {emailLabel && <EmailTick label={emailLabel} on={email} onChange={setEmail}>{emailHint}</EmailTick>}
+      {emailLabel && <EmailTick label={emailLabel} on={email} onChange={setEmail} disabled={emailFull}>{emailFull ? NO_MAIL_LEFT : emailHint}</EmailTick>}
       {text.length > MESSAGE_MAX - 200 && <p className="off-hint" aria-live="polite">{text.length} / {MESSAGE_MAX}</p>}
       {answer && <p role={answer === 'queued' ? 'status' : 'alert'} className={`off-hint${answer === 'queued' ? '' : ' off-warn'}`}>{ANSWER[answer]}</p>}
     </div>

@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import './office.css';
 
+/** Under a box that is off because the day's emails are used up (`useMailLeft()` is 0). */
+export const NO_MAIL_LEFT = 'No emails are left today, so this one cannot be ticked. They still see it in the Hub.';
+
 /**
  * The one box that turns an email on (#email-opt-in; Grant, 2026-12-31: "it is
  * a box check ... that has to be done physically instead of automatically").
