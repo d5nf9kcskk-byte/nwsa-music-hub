@@ -172,8 +172,8 @@ The Hub and the personnel manager's Google Sheet keep each other up to date
 2. Share the workbook (Editor) with the Hub's service account,
    `aisymphony-hub@appspot.gserviceaccount.com`.
 3. Link each concert's tab in the Hub: Admin Panel, Personnel, the concert,
-   "Link the personnel sheet" (paste the tab's address). Tabs are linked only
-   here, never from the sheet.
+   More, "Google Sheet" (paste the tab's address). Tabs are linked only here,
+   never from the sheet.
 4. In the workbook, signed in as the account that owns it: Extensions, Apps
    Script, replace what is there with `docs/aiso-sheet-sync.gs`, Save, reload
    the sheet, then AISO Hub, Turn on sync, and allow it. If Google says

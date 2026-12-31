@@ -82,12 +82,12 @@ export function watchLibrary(owner: string, on: (lists: LibraryLists) => void, o
   return () => stops.forEach(stop => stop());
 }
 
-/** One call to the `memberLibrary` function. A refusal throws the Hub's own words. */
-export async function call<T = object>(op: string, body: object): Promise<T> {
+/** One call to the `memberLibrary` function (or `fn`, which answers the same way). A refusal throws the Hub's own words. */
+export async function call<T = object>(op: string, body: object, fn = 'memberLibrary'): Promise<T> {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   const user = auth?.currentUser;
   if (!projectId || !user) throw new Error('signed out');
-  const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/memberLibrary`, {
+  const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/${fn}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ op, ...body }),
@@ -95,7 +95,7 @@ export async function call<T = object>(op: string, body: object): Promise<T> {
   const answer = await res.json().catch(() => null) as ({ ok?: boolean; message?: string } & T) | null;
   if (!res.ok || !answer?.ok) {
     if (res.status >= 400 && res.status < 500 && answer?.message) throw new LibraryRefused(answer.message);
-    throw new Error(`memberLibrary ${res.status}`);
+    throw new Error(`${fn} ${res.status}`);
   }
   return answer;
 }
