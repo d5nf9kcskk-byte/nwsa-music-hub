@@ -508,7 +508,7 @@ const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
-export const BARS_IDLE_MS = 3000;
+export const BARS_IDLE_MS = 4000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
@@ -1056,7 +1056,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop mode is open (#reader-crop). */
   const [cropping, setCropping] = useState(false);
   // The bars hidden (#reader-bars): a tap on the middle of the page shows or hides the top bar and the foot, so the page has the whole screen.
-  const [barsOff, setBarsOff] = useState(false);
+  // Undefined until they first come or go: they slide in when they come back, never as the reader opens (readerMotion.css).
+  const [barsOff, setBarsOff] = useState<boolean>();
   /** Whether the page on screen scrolls further up or down: a page arrow is faded only when it has nowhere to go (#reader-arrows). */
   const [edge, setEdge] = useState({ up: false, down: false });
   const edges = () => {
@@ -1190,8 +1191,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The page stays put when the bars come and go (#reader-still; Grant, 2026-12-30: "no hesitation"). Pages are drawn for
   // the whole reader (`drawBox`), which the bars and marking never change, and laid out in the room there is (`roomOf`):
   // a style, never a new drawing.
-  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off, the metronome or tuner open. */
-  const barsStay = draw || concert || !rs.autoHide || (!!toolBox && !barsOff);
+  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off. Never for a card that opens. */
+  const barsStay = draw || concert || !rs.autoHide;
   /** The size pages are drawn for: the reader, or its half beside a score. */
   const drawBox = (): Box => {
     const w = panel.current?.clientWidth ?? 0, h = panel.current?.clientHeight ?? 0;
@@ -3216,7 +3217,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
+  const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !recording && !piano && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
@@ -3433,7 +3434,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff && !concert && !draw ? 'off' : undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
@@ -3832,8 +3833,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
           onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
       )}
-      {rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
+      {rs.minis && doc && pages > 1 && !concert && !draw && (
+        <PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} {...(pageImages && marks ? { thumbOf: thumbOf } : {})} />
       )}
       {/* Marking, there is no foot (#reader-toolbar): the tools and their panels are the kit, a holder with no box of its own,
           and each floats over the page. The panels are beside the tools, never in them: a moving box would carry them along. */}

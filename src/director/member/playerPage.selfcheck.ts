@@ -1844,10 +1844,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
       && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setHint\(false\);\s*setSheet\(null\); setChanges\(null\); setSoundCard\(''\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
       && /window\.clearTimeout\(unlockTimer\.current\); window\.clearTimeout\(barsTimer\.current\);/.test(reader)
-      && /data-bars=\{barsOff && !concert && !draw \? 'off' : undefined\}/.test(reader) && /if \(e\.key === 'Tab' && barsOff && !concert && !draw\) \{ setBarsOff\(false\); return; \}/.test(reader)
+      && /data-bars=\{barsOff === undefined \|\| concert \|\| draw \? undefined : barsOff \? 'off' : 'on'\}/.test(reader) && /if \(e\.key === 'Tab' && barsOff && !concert && !draw\) \{ setBarsOff\(false\); return; \}/.test(reader)
       && /aria-label=\{barsOff \? 'Show the buttons' : 'Hide the buttons'\}/.test(reader)
       && /e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) flipBars\(\)/.test(reader) && /openedAt\.current = performance\.now\(\);/.test(reader)
-      && /\.dir-part-reader\[data-bars="off"\] > :is\(\.dir-part-reader-head, \.dir-part-reader-foot, \.dir-part-reader-tip, \.dir-part-reader-hint\) \{ display: none !important; \}/.test(css),
+      && /\.dir-part-reader\[data-bars="off"\] > :is\(\.dir-part-reader-head, \.dir-part-reader-foot, \.dir-part-reader-scrub, \.dir-part-reader-tip, \.dir-part-reader-hint\) \{ display: none !important; \}/.test(css),
       'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
@@ -2485,11 +2485,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const r = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
-  check(r.includes('export const BARS_IDLE_MS = 3000;')
-    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
+  check(r.includes('export const BARS_IDLE_MS = 4000;')
+    && r.includes('const quiet = rs.autoHide && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && !toolBox && !soundCard && !tray && !unlocking && !recording && !piano && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
-    'the bars hide 3 s after the last touch, never while marking, in concert mode or with something open');
+    'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
   // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
   const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));
   check(geo.startsWith('${box.w}x${box.h}|') && !/zoom|draw|barsOff/.test(geo) && !/barsOff|\bdraw\b|roomRef|areaRef/.test(drawn.replace(/\/\*[\s\S]*?\*\//g, ''))
@@ -2498,7 +2498,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
   check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
       && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
-      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide \|\| \(!!toolBox && !barsOff\);/.test(r) && /if \(barsStay\) \{ top = /.test(r)
+      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
       && r.includes('(roomRef.current?.offsetHeight || a.clientHeight) * 0.85')
       && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
     'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
@@ -2516,10 +2516,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(css.includes('.dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')
       && css.includes('.dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }'),
     'no word of the reader can be selected under the pen; a box to type in keeps its text');
-  check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
-    && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
+  check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && (') && r.includes('page={page} hidden={barsOff}') && !sc.includes('scrollIntoView({'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
-  check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages}')
+  check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages}')
     && sc.includes("', a piece begins here'") && sc.includes("', bookmarked'") && sc.includes('onKeyDown={move}'),
     'the one strip shows every page, marks piece starts and bookmarks, and moves by arrow keys without turning the page');
   check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),

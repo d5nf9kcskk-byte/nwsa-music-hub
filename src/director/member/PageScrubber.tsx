@@ -43,11 +43,13 @@ function thumb(doc: PDFDocumentProxy, n: number): Promise<string> {
   return job;
 }
 
-export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo, thumbOf }: {
+export function PageScrubber({ doc, pages, page, hidden, lastOn, marked, starts, onGo, thumbOf }: {
   doc: PDFDocumentProxy;
   pages: number;
   /** The first and last page on screen: both are outlined. */
   page: number; lastOn: number;
+  /** Away with the bars: it keeps its pictures, and finds the page again as it comes back. */
+  hidden?: boolean;
   /** Pages with a bookmark, and pages where a piece begins. */
   marked: ReadonlySet<number>; starts: ReadonlySet<number>;
   onGo: (n: number) => void;
@@ -81,7 +83,15 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo, t
   }, [doc, from, to]);
 
   // The page on screen stays in view in the row.
-  useEffect(() => { row.current?.querySelector<HTMLElement>(`[data-n="${page}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [page]);
+  // By the row's own scroll: scrollIntoView would move the reader too, while the strip is still sliding in from under it.
+  useEffect(() => {
+    const el = row.current, b = el?.querySelector<HTMLElement>(`[data-n="${page}"]`);
+    if (!el || !b || hidden) return;
+    const r = el.getBoundingClientRect(), p = b.getBoundingClientRect();
+    if (p.left < r.left) el.scrollLeft -= r.left - p.left + 8; else if (p.right > r.right) el.scrollLeft += p.right - r.right + 8;
+  }, [page, hidden]);
+  /** A page's number in its own piece, as the page number says it. */
+  const said = (p: number) => { let first = 1; for (const s of starts) if (s <= p && s > first) first = s; return p - first + 1; };
 
   /** The page under a finger at x, from the places in the row (the nearest when it is past either end). */
   const pageAt = (x: number): number => {
@@ -117,7 +127,7 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo, t
       {at !== null && (
         <div className="dir-part-reader-scrub-peek" style={{ left: atX }} aria-hidden>
           {pics.get(at) ? <img src={pics.get(at)} alt="" /> : <span />}
-          <b>{at}</b>
+          <b>{said(at)}</b>
         </div>
       )}
       <div ref={row} className="dir-part-reader-scrub-row"
@@ -128,7 +138,7 @@ export function PageScrubber({ doc, pages, page, lastOn, marked, starts, onGo, t
         onPointerCancel={() => { sliding.current = false; setAt(null); }} onKeyDown={move}>
         {Array.from({ length: n }, (_, i) => from + i).map(p => (
           <button key={p} type="button" data-n={p} tabIndex={p === page ? 0 : -1} aria-current={p >= page && p <= lastOn ? 'page' : undefined}
-            aria-label={`Page ${p}${marked.has(p) ? ', bookmarked' : ''}${starts.has(p) ? ', a piece begins here' : ''}`} data-start={starts.has(p) || undefined}
+            aria-label={`Page ${said(p)}${marked.has(p) ? ', bookmarked' : ''}${starts.has(p) ? ', a piece begins here' : ''}`} data-start={starts.has(p) || undefined}
             // A key or a screen reader goes by click; a finger or the mouse went by the lift above.
             onClick={e => { if (e.detail === 0 && p !== page) onGo(p); }}>
             {pics.get(p) ? <img src={pics.get(p)} alt="" draggable={false} /> : null}

@@ -14,6 +14,11 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   compares the page's box and pixels, and counts every drawing, before and after each thing opens. Opening, shutting or
   hiding anything moves the page not at all and draws nothing. (With Auto-dismiss off the page makes room for a note, as
   #reader-still has it: no drawing even then.)
+- **The bars slide** (#reader-bars-slide): the top bar up, the strip and the foot down together, 200 ms, in
+  `readerMotion.css` alone. CSS does all of it: `data-bars` "off" ends in `display: none` (so nothing hidden is pressed or
+  reached, and no `inert` is needed), "on" is set only once they have been away, so nothing slides as the reader opens.
+  The strip stays mounted. `barsStay` (what the page makes room for) is marking, concert mode and Auto-dismiss off: never
+  a card, or the page moves as one opens. `quiet` is what keeps the bars from hiding: name a new thing that opens there.
 - **Notes give way, bars never do.** The top bar and the foot are `flex: none`; a note may shrink, and
   one that is cut (`data-more`) takes the finger and scrolls, its Got it in sight. A whole one lets every touch through. At the largest text on a 320 px phone the notes once pushed the whole foot away.
   Only one of the two first-time notes shows at a time: how to turn, then that the pen is there.
@@ -23,7 +28,7 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
 - **Every page number a person reads is the piece's own**: the page number, a new bookmark's name, a bookmark's row (with
-  the piece under it in a book). The Setlist shows none, since every piece begins on its own page 1.
+  the piece under it in a book), the page strip and its large picture. The Setlist shows none, since every piece begins on its own page 1.
 - **What goes hands its focus to the reader** (a bar that hides, the page strip, a note's Got it), or Tab no longer brings
   the bars back and Escape shuts the part.
 - **The piano's door is the "…" menu** (#reader-piano): its row shuts the menu and any card, and leaves the bars alone.
