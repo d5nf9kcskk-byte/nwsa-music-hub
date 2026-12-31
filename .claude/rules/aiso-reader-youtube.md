@@ -55,6 +55,12 @@ row in the piece's recordings (#reader-recordings).
   A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
   shorter than `CARD_LEAST`. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
+  A note alone never keeps a video away: with no room clear of it, the
+  window lies over the note.
+- **Its grip and its pull handle have `touch-action: none` of their own**, or
+  an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
+  none, so a finger scrolls it. Chrome shows neither: check in the iPad
+  Simulator, where the window works though YouTube plays nothing.
 - **A large window's room (`onRoom`) changes only when its own size does**: not
   for a sheet, a card, or marking, or the page jumps (#reader-still). It has no
   large size beside a score, and the metronome's green frame starts under it.
