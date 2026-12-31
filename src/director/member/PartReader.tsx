@@ -14,7 +14,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
-  SIDE_ZONE, placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  SIDE_ZONE, placeStroke, smooth, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -310,6 +310,14 @@ const TRIM_PX = 200;
 const DRAW = { intent: 'display', annotationMode: 0 } as const;
 /** How long the page area must keep one size before the page is drawn sharp at it (#reader-speed). */
 const SETTLE_MS = 150;
+/** All of the page, in shares of it. */
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+/** Is ink over the whole page softer than the screen? An overlay canvas holds at most about a screenful of pixels (an
+ *  iPad's canvas memory is what runs out on stage), so on a zoomed page they were spread two screen pixels wide. */
+function spreadThin(base: HTMLCanvasElement) {
+  const dpr = window.devicePixelRatio || 1, k = Math.min(1, Math.sqrt((window.innerWidth * window.innerHeight * dpr * dpr) / Math.max(1, base.width * base.height)));
+  return { k, soft: base.width * k < base.getBoundingClientRect().width * dpr * 0.98 };
+}
 /** Pages are drawn ahead only once this long has passed since the last mark (#reader-still). */
 const CALM_MS = 400;
 async function contentBox(p: PDFPageProxy, full: Size, tasks: RenderTask[]): Promise<Crop | null> {
@@ -861,6 +869,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const noLoupe = () => { if (loupeRef.current) loupeRef.current.hidden = true; };
   /** White-out (#reader-tools): its own canvas under the ink, not multiplied over the page, so it covers what is printed. */
   const woRef = useRef<HTMLCanvasElement>(null);
+  /** The part of the page each overlay canvas lies on (`wiped`); whether the page is still; the wait for it to be. */
+  const inkOn = useRef(new WeakMap<HTMLCanvasElement, typeof WHOLE>());
+  const inkStill = useRef(false);
+  const inkTimer = useRef(0);
+  const inkNow = useRef({ paint: () => {}, moves: () => {} });
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
@@ -1109,6 +1122,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!a) return;
     const up = a.scrollTop > 1, down = a.scrollHeight - a.clientHeight - a.scrollTop > 1;
     setEdge(e => (e.up === up && e.down === down ? e : { up, down }));
+    inkNow.current.moves();
   };
   const edgesNow = useEffectEvent(edges);
   const barsTimer = useRef(0);
@@ -1515,28 +1529,51 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!ctx) return;
     ctx.save();
     ctx.beginPath();
-    const x0 = (g.x0 ?? 0) * c.width, w = ((g.x1 ?? 1) - (g.x0 ?? 0)) * c.width;
-    ctx.rect(x0, g.y0 * c.height, w, (g.y1 - g.y0) * c.height);
+    // The whole page in this canvas's pixels, and where the canvas lies on it (`wiped`).
+    const on = inkOn.current.get(c) ?? WHOLE, W = c.width / on.w, H = c.height / on.h;
+    ctx.translate(-on.x * W, -on.y * H);
+    const x0 = (g.x0 ?? 0) * W, w = ((g.x1 ?? 1) - (g.x0 ?? 0)) * W;
+    ctx.rect(x0, g.y0 * H, w, (g.y1 - g.y0) * H);
     ctx.clip();
     ctx.translate(x0, 0);
-    ctx.scale(w / g.size.width, c.height / g.size.height);
+    ctx.scale(w / g.size.width, H / g.size.height);
     ctx.translate(-(g.ox ?? 0), -(g.oy ?? 0));
     fn(ctx);
     ctx.restore();
   };
-  /** An overlay canvas over the page, wiped. It holds at most about a
-   *  screenful of pixels: ink is drawn from vectors, so zoomed in it is drawn
-   *  a little softer rather than kept as two more page-sized bitmaps (an
-   *  iPad's canvas memory is what runs out on stage). */
+  /** An overlay canvas over the page, wiped. Where the whole page would be soft, it lies over the part of the page on
+   *  screen alone, at the screen's own sharpness (#reader-ink-sharp); while the page moves, over all of it (`inkMoves`). */
   const wiped = (c: HTMLCanvasElement | null) => {
-    const base = canvasRef.current;
+    const base = canvasRef.current, a = areaRef.current;
     if (!c || !base) return null;
-    const dpr = window.devicePixelRatio || 1;
-    const k = Math.min(1, Math.sqrt((window.innerWidth * window.innerHeight * dpr * dpr) / Math.max(1, base.width * base.height)));
-    const w = Math.max(1, Math.round(base.width * k)), h = Math.max(1, Math.round(base.height * k));
+    const { k, soft } = spreadThin(base), dpr = window.devicePixelRatio || 1;
+    let on = WHOLE, w = Math.max(1, Math.round(base.width * k)), h = Math.max(1, Math.round(base.height * k));
+    if (soft && a && inkStill.current) {
+      const r = base.getBoundingClientRect(), s = a.getBoundingClientRect();
+      const x0 = Math.max(0, s.left - r.left), y0 = Math.max(0, s.top - r.top), x1 = Math.min(r.width, s.right - r.left), y1 = Math.min(r.height, s.bottom - r.top);
+      if (x1 > x0 && y1 > y0) {
+        on = { x: x0 / r.width, y: y0 / r.height, w: (x1 - x0) / r.width, h: (y1 - y0) / r.height };
+        w = Math.max(1, Math.round((x1 - x0) * dpr)); h = Math.max(1, Math.round((y1 - y0) * dpr));
+      }
+    }
+    inkOn.current.set(c, on);
+    // Shares of the page, so it stays on its part of the page in a pinch.
+    Object.assign(c.style, on === WHOLE ? { left: '', top: '', width: '', height: '' } : { left: `${on.x * 100}%`, top: `${on.y * 100}%`, width: `${on.w * 100}%`, height: `${on.h * 100}%` });
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     else c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
     return c;
+  };
+  /** The page moves under the ink (a scroll, a pinch, a new layout): the marks are drawn over all of it at once, so none is
+   *  missing from what comes into sight, and sharp again when it has been still for SETTLE_MS with no hand on it. */
+  const inkMoves = () => {
+    if (inkStill.current) { inkStill.current = false; if (inkRef.current && (inkOn.current.get(inkRef.current) ?? WHOLE) !== WHOLE) paintInk(); }
+    window.clearTimeout(inkTimer.current);
+    const rest = () => {
+      if (gesture.current || performance.now() - lastInk.current < CALM_MS) { inkTimer.current = window.setTimeout(rest, SETTLE_MS); return; }
+      inkStill.current = true;
+      if (canvasRef.current && spreadThin(canvasRef.current).soft) inkNow.current.paint();
+    };
+    inkTimer.current = window.setTimeout(rest, SETTLE_MS);
   };
   /** A page's marks, bottom to top: what was sent (the Orchestra's, then the Section's), then the player's own. A writer sees their draft in place of what they sent. */
   const marksOn = (ref: PageRef, sent: LayerDocs) => {
@@ -1598,6 +1635,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     });
   };
   const onInk = useEffectEvent(paintInk);
+  useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
+  // The browser's own Print prints the whole page, so the ink goes over all of it first. Only if it is not there already:
+  // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
+  useEffect(() => {
+    const back = () => inkNow.current.moves(), all = () => { back(); window.clearTimeout(inkTimer.current); };
+    window.addEventListener('beforeprint', all);
+    window.addEventListener('afterprint', back);
+    return () => { window.clearTimeout(inkTimer.current); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
+  }, []);
   // A picture that has just arrived (from this device or Storage) is drawn.
   useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
@@ -2204,6 +2250,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const [o, n] = [size(was), size(z)];
     c.style.width = `${n.w}px`;
     c.style.height = `${n.h}px`;
+    inkMoves();
     const k = z / was;
     a.scrollLeft = (scroll.left + from.x - gap(a.clientWidth, o.w)) * k + gap(a.clientWidth, n.w) - to.x;
     a.scrollTop = (scroll.top + from.y - topOf(o.h, r)) * k + topOf(n.h, r) - to.y;
@@ -2294,7 +2341,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.guess?.length && !g.snap && !g.straight ? g.xy.concat(g.guess) : g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.snap || g.straight ? g.xy : smooth(g.guess?.length ? g.xy.concat(g.guess) : g.xy, tool), g.on.ink)); // as it is kept (#reader-smooth)
   };
   /** The stroke in hand, drawn once a frame, just before the screen shows it: a pen faster than the screen never queues work (#reader-still). */
   const liveSoon = () => {
@@ -2960,7 +3007,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
-        : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
+        : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a, !g.snap) : null;
       // A line made a clean shape keeps its corners (`k`), as Shapes' do.
       return !!s && !!keepMark(g.on, g.snap?.k ? { ...s, k: 1 } : s, now);
     }
