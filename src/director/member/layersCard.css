@@ -1,0 +1,62 @@
+/* The layers' card (#reader-own-layers), as in Newzik. What is inside it, where it hangs and how it moves. Loaded with
+   LayersCard.tsx. How tall it may be is every panel's of the marking tools (.dir-part-reader-sheet in member.css). */
+.dir-part-reader .dir-part-reader-sheet.dir-layers {
+  --blue: #0a62e0; --blue-ink: #fff; --red: #c81e1e; --w: min(330px, calc(100vw - 16px));
+  width: var(--w); max-width: none; padding: 0; overflow: visible; border-radius: 26px; font-size: var(--m-16);
+}
+.dir-app[data-dir-theme="dark"] .dir-part-reader .dir-part-reader-sheet.dir-layers,
+:root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader .dir-part-reader-sheet.dir-layers { --blue: #6aa8ff; --blue-ink: #06152b; --red: #ff8f8f; }
+/* Under (or over) the layer's name on the bar, never off the screen, with a small point to it. Not on a phone on its side,
+   where every panel stands at the foot of the screen. */
+@media (min-height: 501px) {
+  .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet.dir-layers {
+    --x: calc(100vw - var(--rd-sheet-aim, 50vw)); --mid: clamp(8px + var(--w) / 2, var(--x), 100vw - 8px - var(--w) / 2);
+    left: var(--mid); transform-origin: calc(var(--x) - var(--mid) + var(--w) / 2) 0;
+  }
+  .dir-part-reader-kit[data-bar-open="up"] > .dir-part-reader-sheet.dir-layers { transform-origin: calc(var(--x) - var(--mid) + var(--w) / 2) 100%; }
+  .dir-layers::before { content: ''; position: absolute; top: -7px; left: clamp(20px, calc(var(--x) - var(--mid) + var(--w) / 2 - 7px), calc(var(--w) - 34px)); width: 14px; height: 14px; background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); transform: rotate(45deg); }
+  .dir-part-reader-kit[data-bar-open="up"] > .dir-layers::before { top: auto; bottom: -7px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+}
+/* The list and a layer's own page lie side by side in one box, which shows one of them. */
+.dir-layers-in { display: grid; max-height: inherit; overflow: hidden; border-radius: inherit; }
+.dir-layers-in > section { grid-area: 1 / 1; min-width: 0; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; background: var(--dir-bg, #fff); }
+.dir-layers header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--dir-border); background: inherit; }
+.dir-layers header > :last-child { justify-self: end; }
+.dir-layers h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-18); font-weight: 700; text-align: center; }
+.dir-layers h4 { margin: 14px 18px 4px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
+.dir-layers p { margin: 8px 18px; font-size: var(--m-13); }
+.dir-layers .dir-layers-note:empty { margin: 0; }
+.dir-layers ul { margin: 0; padding: 0; list-style: none; }
+.dir-layers li { display: flex; align-items: center; min-height: 56px; padding: 0 8px; border-bottom: 1px solid var(--dir-border); }
+.dir-layers li > i { width: 44px; }
+.dir-layers :is(header, li) > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: var(--blue); font: inherit; cursor: pointer; }
+.dir-layers :is(header, li) > button[aria-disabled] { opacity: 0.4; cursor: default; }
+.dir-layers .dir-layers-round { justify-self: start; border-radius: 50%; background: var(--rd-tile); color: inherit; }
+.dir-layers .dir-layers-pill { padding: 0 14px; border-radius: 999px; background: var(--rd-tile); color: inherit; font-weight: 600; }
+.dir-layers .dir-layers-red { color: var(--red); }
+.dir-layers li > .dir-layers-name { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: inherit; text-align: left; }
+.dir-layers-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hidden: the name goes gray, and the eye has its line through it. */
+.dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
+.dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
+.dir-layers li[data-on] > :is(button, .dir-layers-name) { color: inherit; }
+.dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }
+.dir-layers input { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px; padding: 0 12px; border: 1px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: max(16px, var(--m-16)); }
+.dir-layers-owner { display: flex; align-items: center; gap: 10px; }
+.dir-layers-owner > b { width: 36px; height: 36px; display: grid; place-items: center; flex: none; border-radius: 50%; background: var(--rd-tile); }
+.dir-layers-owner > span { flex: 1; }
+.dir-layers > .dir-layers-in > section > .dir-part-reader-opts { padding: 0 10px; }
+
+/* Its motion, measured from Newzik: it grows out of the name in a quarter of a second and goes back in 0.15 s; a layer's page
+   slides in over the list in 0.3 s, and the list gives way a little. Shut, or slid away, a thing is not there to be
+   pressed or reached. */
+.dir-part-reader .dir-part-reader-sheet.dir-layers { transition: scale 250ms ease-out, opacity 250ms ease-out, display 250ms allow-discrete; }
+.dir-part-reader .dir-part-reader-sheet.dir-layers[data-open="off"] { display: none; scale: .15; opacity: 0; pointer-events: none; transition-duration: 150ms; }
+.dir-layers-in > section { transition: translate 300ms ease-out, filter 300ms ease-out, visibility 300ms; }
+/* What comes in can be reached from its first moment. */
+.dir-layers:not([data-page]) .dir-layers-list, .dir-layers[data-page] .dir-layers-page { transition: translate 300ms ease-out, filter 300ms ease-out; }
+.dir-layers-page { visibility: hidden; translate: 100% 0; }
+.dir-layers[data-page] .dir-layers-page { visibility: visible; translate: 0 0; }
+.dir-layers[data-page] .dir-layers-list { visibility: hidden; translate: -30% 0; filter: brightness(.85); }
+@starting-style { .dir-part-reader .dir-part-reader-sheet.dir-layers[data-open="on"] { scale: .15; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dir-part-reader .dir-part-reader-sheet.dir-layers, .dir-layers-in > section { transition: none !important; } }

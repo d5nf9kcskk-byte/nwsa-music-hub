@@ -1,8 +1,9 @@
-import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { applyPatch, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
+import { applyPatch, markKey, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
 import { layerPagesPath } from './layers';
+import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
 
 /**
  * A player's marks in Firestore (#reader-markings, personnel orgs only;
@@ -36,12 +37,17 @@ const fxWatch = (path: string, emit: () => void): (() => void) => {
   emit();
   return () => { subs.delete(emit); };
 };
+/** Settings merged as the Hub merges them: key by key, and the player's own layers (`own`) one by one. */
+const fxPrefs = (was: unknown, p: Record<string, unknown>) => {
+  const old = (was ?? {}) as Record<string, unknown>;
+  return { ...old, ...p, ...(p.own ? { own: mergeOwn(old.own, p.own as OwnPatch) } : {}) };
+};
 /** Put whole docs in the fixture's store. `merge`: over what is there, `prefs` key by key. */
 const fxPut = (path: string, docs: readonly (readonly [string, Record<string, unknown>])[], merge = false): Promise<void> => {
   const all = fxRead() as Record<string, Record<string, Record<string, unknown>>>;
   for (const [id, d] of docs) {
     const was = all[path]?.[id];
-    all[path] = { ...all[path], [id]: merge && was ? { ...was, ...d, ...(d.prefs ? { prefs: { ...(was.prefs as object), ...(d.prefs as object) } } : {}) } : d };
+    all[path] = { ...all[path], [id]: merge && was ? { ...was, ...d, ...(d.prefs ? { prefs: fxPrefs(was.prefs, d.prefs as Record<string, unknown>) } : {}) } : d };
   }
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
   fxSubs.get(path)?.forEach(f => f());
@@ -137,9 +143,24 @@ export function writePrefs(ownerId: string, key: string, partPath: string, prefs
   else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(() => {});
 }
 
-/** Read a part's marks once, so the app's own offline copy (firestoreCache.ts) has them before the hall. */
+/** Save one change to the player's own layers on a part (#reader-own-layers): the one way the list is written, always a patch and always merged, so it never takes a layer off that another device added. */
+export function writeOwn(ownerId: string, key: string, partPath: string, patch: OwnPatch): void {
+  if (Object.keys(patch).length) writePrefs(ownerId, key, partPath, { own: patch });
+}
+
+/**
+ * Read a part's marks once, so the app's own offline copy (firestoreCache.ts)
+ * has them before the hall: the settings, which name the player's own layers
+ * (#reader-own-layers), and the marks on each of those.
+ */
 export async function primeMarks(ownerId: string, key: string): Promise<void> {
-  if (db) await getDocs(collection(db, pagesPath(ownerId, key)));
+  if (!db) return;
+  const store = db;
+  const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
+  const [part] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
+  const path: unknown = part.get('path');
+  if (typeof path !== 'string') return;
+  await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

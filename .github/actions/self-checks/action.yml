@@ -908,6 +908,13 @@ runs:
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
 
+    # A player's own layers (#reader-own-layers): the first is the marks they
+    # had, no change to the list can lose a layer, two devices keep both, and
+    # the copies, the delete and the offline copy know every layer.
+    - name: Check the reader's own layers
+      run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
+      shell: bash
+
     # Shared layers on parts (#reader-layers): a Send sends only the pages
     # that differ and never a tombstone, a reader draws every writer's marks
     # and trusts no doc whose id does not match it, and the log keeps thirty.
