@@ -80,6 +80,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Marks are sharp when you zoom in. Marks made before stay exactly as they were.',
     ],
   }] : []),
+  // The pens in any order (#reader-pen-order). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-order',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Put your pens in any order',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'While you mark, hold a pen or highlighter on the bar, then drag it where you want it. The order is the same in every score, part and Music Library file, and on every device you sign in on.',
+      'Or tap a pen twice and use Move left and Move right.',
+    ],
+  }] : []),
   // The reader's setup follows the account (#reader-setup). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-setup',

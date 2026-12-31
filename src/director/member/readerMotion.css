@@ -37,6 +37,8 @@
   .dir-part-reader-changes-at::before { opacity: 0; }
   .dir-part-reader-sub { grid-template-rows: 0fr; }
 }
+/* The pens make room for the one being moved (#reader-pen-order); the one in the hand follows it, with no lag. */
+@media (prefers-reduced-motion: no-preference) { .dir-part-reader-pens[data-moving] > button:not([data-held]) { transition: transform 150ms ease-out; } }
 /* The copy that melts as the reader shuts (hub2Dissolve.ts) is put back in the page, which would start its bars over. */
 .dir-part-reader.hub2-ghost *, .dir-part-reader.hub2-ghost *::before { transition: none !important; }
 /* Reduced motion: the same resting place, with no travel. The page number still says itself, and goes without a fade. */
