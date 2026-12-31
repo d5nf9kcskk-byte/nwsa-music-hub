@@ -10,6 +10,10 @@ import { richTextToPlain } from '../../shared/richTextParse.ts';
 export interface ThreadSummary {
   personnelId: string; name: string; lastAt: number; lastFrom: 'member' | 'staff'; lastText: string;
   staffReadAt?: number; memberReadAt?: number;
+  /** The newest message to many players in this thread (Write to players). It is
+   *  no turn in the conversation, so `last*` stays as it was, unless the thread
+   *  holds nothing else: then `lastAt` equals it. */
+  broadcastAt?: number;
 }
 /** `pending`: written on this device and not yet in the Hub (offline). */
 export interface ThreadMessage { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string; pending?: boolean }
@@ -23,11 +27,17 @@ export interface Broadcast {
   /** Send later (#send-later): the time it goes out. No `status` until the
    *  function's minute sweep claims it ('sending'); until then Cancel deletes it. */
   sendAt?: number;
-  status?: 'sending' | 'queued' | 'refused'; reason?: string;
-  /** The function's plan, then the mail extension's verdicts as they land. */
-  counts?: { send: number; noAddress: number; shared?: number; sent?: number; failed?: number };
+  status?: 'sending' | 'queued' | 'refused';
+  /** Why it was refused; on one that did go, why nobody was emailed. */
+  reason?: string;
+  /** The sender ticked the email box (#email-opt-in). `postId`: an announcement's email. */
+  email?: boolean; postId?: string;
+  /** The function's plan, then the mail extension's verdicts as they land.
+   *  `hub`: how many players have it on their page. */
+  counts?: { hub?: number; send: number; noAddress: number; shared?: number; sent?: number; failed?: number };
 }
-export type ToState = 'queued' | 'sent' | 'failed' | 'no-address' | 'shared';
+/** `hub`: on the player's page, and no email was asked for. */
+export type ToState = 'hub' | 'queued' | 'sent' | 'failed' | 'no-address' | 'shared';
 export interface BroadcastTo { personnelId: string; name: string; state: ToState; error?: string; with?: string; updatedAt?: number }
 
 /** Ceilings the rules hold (firestore.rules memberMailOk / threadMessageOk). */
@@ -86,9 +96,12 @@ export function clearDrafts(store: Pick<Storage, 'length' | 'key' | 'removeItem'
 /** The office has something unread from this player. */
 export const staffUnread = (t: ThreadSummary) => t.lastFrom === 'member' && t.lastAt > (t.staffReadAt ?? 0);
 /** The player has something unread from the office. */
-export const memberUnread = (t: ThreadSummary | null | undefined) => !!t && t.lastFrom === 'staff' && t.lastAt > (t.memberReadAt ?? 0);
+export const memberUnread = (t: ThreadSummary | null | undefined) => !!t
+  && ((t.lastFrom === 'staff' && t.lastAt > (t.memberReadAt ?? 0)) || (t.broadcastAt ?? 0) > (t.memberReadAt ?? 0));
+/** Nothing in it but messages to many: no conversation yet, so the office's inbox leaves it out. */
+export const onlyBroadcasts = (t: ThreadSummary) => t.broadcastAt !== undefined && t.lastAt === t.broadcastAt;
 /** A stamp that cannot sit behind the message it marks, whichever clock is ahead. */
-export const readStamp = (t: ThreadSummary, now = Date.now()) => Math.max(now, t.lastAt);
+export const readStamp = (t: ThreadSummary, now = Date.now()) => Math.max(now, t.lastAt, t.broadcastAt ?? 0);
 
 /** `sectionLinks/<this>`: the section name as a document id. */
 export const sectionSlug = (section: string) =>
@@ -105,28 +118,33 @@ const addressOk = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? 
 export const contractedSections = (people: readonly { status?: string; section?: string }[]): string[] =>
   [...new Set(people.flatMap(p => (p.status === 'Contracted' && p.section ? [p.section] : [])))].sort();
 
-/** The same answer the function will give (memberMail.ts planRecipients), before
- *  the press. `also` is the same set the function works out from the calendar:
- *  a call's players, or a section's extra seats on the next concert. */
-export function previewReach(
-  req: { audience: Audience; section?: string; personnelId?: string; eventId?: string },
-  people: { id: string; section?: string; status: string }[],
-  emailOf: (id: string) => unknown,
-  also: ReadonlySet<string> = new Set(),
-): { send: number; noAddress: number; shared: number } {
+type Pick1 = { audience: Audience; section?: string; personnelId?: string; eventId?: string };
+/** Who a message goes to: the players themselves, whether or not they have an email. */
+export function chosenPlayers<P extends { id: string; section?: string; status: string }>(req: Pick1, people: P[], also: ReadonlySet<string> = new Set()): P[] {
   // No section or call picked is no request (memberMail.ts parseRequest refuses it).
-  if (req.audience === 'section' && !String(req.section ?? '').trim()) return { send: 0, noAddress: 0, shared: 0 };
-  if (req.audience === 'call' && !req.eventId) return { send: 0, noAddress: 0, shared: 0 };
-  const chosen = people.filter(p => {
+  if (req.audience === 'section' && !String(req.section ?? '').trim()) return [];
+  if (req.audience === 'call' && !req.eventId) return [];
+  return people.filter(p => {
     const playing = p.status === 'Contracted' || p.status === 'SubList';
     if (req.audience === 'person') return p.id === req.personnelId && playing;
     if (req.audience === 'call') return also.has(p.id) && playing;
     if (req.audience === 'section' && also.has(p.id) && playing) return true;
     return p.status === 'Contracted' && (req.audience === 'all' || same(p.section, req.section));
   });
+}
+
+/** The same answer the function will give (memberMail.ts planRecipients), before
+ *  the press. `also` is the same set the function works out from the calendar:
+ *  a call's players, or a section's extra seats on the next concert. */
+export function previewReach(
+  req: Pick1,
+  people: { id: string; section?: string; status: string }[],
+  emailOf: (id: string) => unknown,
+  also: ReadonlySet<string> = new Set(),
+): { send: number; noAddress: number; shared: number } {
   const seen = new Set<string>();
   let send = 0, noAddress = 0, shared = 0;
-  for (const p of chosen) {
+  for (const p of chosenPlayers(req, people, also)) {
     const e = String(emailOf(p.id) ?? '').trim().toLowerCase();
     if (!addressOk(e)) { noAddress++; continue; }
     if (seen.has(e)) shared++; else { seen.add(e); send++; }
@@ -134,8 +152,16 @@ export function previewReach(
   return { send, noAddress, shared };
 }
 
-/** The question before a broadcast goes, the ONE wording for Write to players
- *  and an announcement's "Also email everyone": who, who is missed, and that
+/** The question before a message to players goes: how many get it on the Hub,
+ *  and whether anyone is emailed (`mails`, how many; none unless the box is ticked). */
+export function messageQuestion(players: number, mails: number, target: string, when?: string): string {
+  const n = (k: number) => `${k} player${k === 1 ? '' : 's'}`;
+  return `Send this message to ${n(players)} (${target})${when ? ` on ${when}` : ''}? It goes on each player's page in the Hub. `
+    + (mails ? `${n(mails)} will also be emailed that they have a message, without the message itself.` : 'Nobody will be emailed.')
+    + (when ? ' You can cancel it under Sent until then.' : ' This cannot be unsent.');
+}
+
+/** The question before an announcement's "Also email everyone": who, who is missed, and that
  *  an email cannot be unsent. `target` names the audience ("all contracted
  *  players"); `when`, the time a message set to send later goes out. */
 export function sendQuestion(reach: { send: number; noAddress: number; shared: number }, target: string, when?: string): string {
@@ -155,23 +181,24 @@ export const postMailId = (postId: string, at: number) => `ann_${postId}_${at}`;
 export const announcementLink = (publicUrl: string, id: string) => `${publicUrl.replace(/\/$/, '')}/announcements#ann-${id}`;
 
 /**
- * An announcement as a Write to players request (#announce-email): the SAME
- * request a broadcast to all contracted players is, so it goes through the
+ * An announcement's email as a Write to players request (#announce-email): the
  * same queue, function, daily count and Sent list, and nothing else sends
- * mail. The title is the subject; the text is the post's rich text as plain
+ * mail. `postId` marks it: it is email only, never a message in a player's
+ * thread, because the post is on the Hub already. `email: true` is the tick;
+ * this is called only when the box is ticked, and the function refuses one without it. The title is the subject; the text is the post's rich text as plain
  * text (a link reads "label (address)"), then the link back to the post. Cut,
  * never refused, to the rules' ceilings.
  */
-export function announcementMail(a: { id: string; title: string; body?: string }, publicUrl: string): { audience: 'all'; subject: string; body: string } {
+export function announcementMail(a: { id: string; title: string; body?: string }, publicUrl: string): { audience: 'all'; subject: string; body: string; postId: string; email: true } {
   const link = `Read it in the Hub:\n${announcementLink(publicUrl, a.id)}`;
   const text = a.body ? richTextToPlain(a.body, publicUrl).trim() : '';
   const room = BODY_MAX - link.length - 2;
   const cut = '… (cut short; the rest is in the Hub)';
   const shown = text.length > room ? `${text.slice(0, room - cut.length).trimEnd()}${cut}` : text;
-  return { audience: 'all', subject: a.title.trim().slice(0, SUBJECT_MAX), body: shown ? `${shown}\n\n${link}` : link };
+  return { audience: 'all', subject: a.title.trim().slice(0, SUBJECT_MAX), body: shown ? `${shown}\n\n${link}` : link, postId: a.id, email: true };
 }
 
-export const STATE_LABEL: Record<ToState, string> ={ queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
+export const STATE_LABEL: Record<ToState, string> = { hub: 'On the Hub', queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
 
 /** A mail still waiting after a day did not go: the extension settles one in seconds. */
 export const STALE_MS = 86_400_000;
@@ -182,7 +209,7 @@ export const rowLabel = (r: Pick<BroadcastTo, 'state' | 'updatedAt'>, now: numbe
 /** "Sent 12 · Failed 1 · Waiting 3 · No email 2 · Same email 1" for a Sent row. */
 export function tally(rows: BroadcastTo[], now = Date.now()): string {
   const n = (label: string) => rows.filter(r => rowLabel(r, now) === label).length;
-  return ['Sent', 'Failed', 'Waiting', 'Not sent', 'No email', 'Same email'].filter(l => n(l)).map(l => `${l} ${n(l)}`).join(' · ');
+  return ['On the Hub', 'Sent', 'Failed', 'Waiting', 'Not sent', 'No email', 'Same email'].filter(l => n(l)).map(l => `${l} ${n(l)}`).join(' · ');
 }
 
 /**
@@ -193,13 +220,17 @@ export function tally(rows: BroadcastTo[], now = Date.now()): string {
  * with neither was queued before the counts existed: it went out, nothing
  * tallied it, and it says only whom it went to (`plain`), never "Not sent".
  */
-export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt' | 'sendAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' | 'plain' } {
+export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'reason' | 'queuedAt' | 'sendAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' | 'plain' } {
   if (b.status === 'refused') return { text: 'Not sent', tone: 'failed' };
   // A message set to send later waits for its time; past it by a day with
   // nothing done, it never went (memberMail.ts SEND_LATE_LIMIT_MS).
   const from = b.sendAt ?? b.queuedAt;
   if (!b.status && b.sendAt && b.sendAt > now) return { text: 'Scheduled', tone: 'plain' };
   if (!b.status || !b.counts) return now - from > STALE_MS ? { text: 'Not sent', tone: 'failed' } : { text: 'Waiting', tone: 'queued' };
+  // On the players' pages and nobody emailed: not asked for, or no room today (`reason`).
+  if (b.counts.hub !== undefined && !b.counts.send) {
+    return { text: b.counts.hub ? `On the Hub ${b.counts.hub}${b.reason ? ' · Not emailed' : ''}` : 'Nobody to send to', tone: b.reason ? 'failed' : 'sent' };
+  }
   if (b.counts.sent === undefined && b.counts.failed === undefined) {
     const n = b.counts.send;
     return { text: n ? `To ${n} player${n === 1 ? '' : 's'}` : 'Nothing to send', tone: 'plain' };
@@ -211,7 +242,7 @@ export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt
   return { text: parts.join(' · ') || 'Nothing to send', tone: failed || stale ? 'failed' : waiting ? 'queued' : 'sent' };
 }
 
-/** A call staff moved, changed or cancelled: what "Email the players on this call" is offered on. */
+/** A call staff moved, changed or cancelled: what "Write to the players on this call" is offered on. */
 export const isChangedCall = (e: { status?: string; changeNote?: string; changeFrom?: unknown }) =>
   e.status === 'Cancelled' || !!e.changeFrom || !!e.changeNote?.trim();
 
