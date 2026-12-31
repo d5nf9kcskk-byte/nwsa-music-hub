@@ -216,7 +216,8 @@ link itself is steps 3 and 4 below; step 5 is not built.
   2026-12-19: "time off is not relevant here"). The form offers "Sheet music"
   (stored kind `part`, live docs carry it), "Issues with the app"
   (`appIssue`) and "Something else" (`other`: its box is required, no other
-  key). An app issue: a page from `ISSUE_PAGES`, a required description, an
+  key), and since 2026-12-31 "I am sick" (`sick`, #sick-notice in
+  `aiso-messages.md`: a notice to the office, not a request for time off). An app issue: a page from `ISSUE_PAGES`, a required description, an
   optional screenshot (PNG, JPEG or WebP under 10 MB), optional `blocking`
   (yes/no; a waiting yes is first in the office's list, "Stopping them",
   `isBlocking()`), `happenedAt` (datetime-local text on the org's clock,

@@ -412,7 +412,7 @@ if (process.argv.includes('--selfcheck')) {
   const store = readFileSync(new URL('../functions/src/passwordSetupStore.ts', import.meta.url), 'utf8');
   check(['memberMailCaps', 'officeAlerts', 'contractMail'].every(g => TTL_GROUPS.includes(g))
     && /tx\.set\(ref, \{ count: next, expireAt: expireIn\(/.test(msgs) && /tx\.set\(a\.stampRef, \{ at: a\.now, expireAt: expireIn\(/.test(msgs)
-    && msgs.includes('stampRef: db.doc(`officeAlerts/${personnelId}`)') && msgs.includes('stampRef: db.doc(`contractMail/${contractId}`)')
+    && msgs.includes('stampRef: sick ? null : db.doc(`officeAlerts/${personnelId}`)') && msgs.includes('stampRef: db.doc(`contractMail/${contractId}`)')
     && /tx\.set\(capRef, \{ count: next, expireAt: new Date\(/.test(store), '10: TTL covers the day\'s mail count and the office and contract email stamps, which carry expireAt as a date');
   const tube = readFileSync(new URL('../functions/src/youtubeSearch.ts', import.meta.url), 'utf8');
   check(['youtubeSearches', 'youtubeUse'].every(g => TTL_GROUPS.includes(g) && tube.includes(g)) && (tube.match(/expireAt: new Date\(now \+ (2 \* )?DAY_MS\)/g) ?? []).length === 3,

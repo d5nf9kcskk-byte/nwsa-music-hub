@@ -25,24 +25,26 @@ import type { CalendarEvent } from '../types';
  * the office can still answer them. A player writes one as themself (firestore.rules
  * `memberRequests`) and reads only their own; Owner/Director read and answer
  * every one. An answer goes to the player as an office message in their
- * thread (`threads/{personnelId}`), and as a ping by email only if ticked. Approving time off writes the
+ * thread (`threads/{personnelId}`), and as a ping by email only if ticked. A
+ * sick notice (`sick`, #sick-notice: the call and a word, both optional) always
+ * emails the office, with no tick. Approving time off writes the
  * Excused mark on that service's roll (`serviceAttendance`, the same doc the
  * Attendance sheet writes, id `eventId__personnelId`).
  */
-export type MemberRequestKind = 'timeOff' | 'part' | 'appIssue' | 'other';
+export type MemberRequestKind = 'timeOff' | 'part' | 'appIssue' | 'other' | 'sick';
 export type MemberRequestStatus = 'pending' | 'approved' | 'declined';
 export interface MemberRequest {
   id: string;
   personnelId: string;
   personnelName: string;
   kind: MemberRequestKind;
-  /** timeOff: the service. */
+  /** timeOff: the service. sick: the call, when they named one. */
   eventId?: string;
   /** part: the piece. */
   pieceId?: string;
   /** What it is about, frozen when sent ("Dress rehearsal · Fri, Jan 2", a piece title). */
   label: string;
-  /** timeOff: optional reason. part: what they need (required). */
+  /** timeOff and sick: optional. part: what they need (required). */
   note: string;
   submittedAt: number;
   status: MemberRequestStatus;
@@ -69,10 +71,12 @@ export interface MemberRequest {
   /** The player ticked "Also email the office" (#email-opt-in): the function emails nobody without it. */
   email?: boolean;
 }
-export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'label' | 'note' | 'blocking' | 'happenedAt' | 'often' | 'more' | 'email'>;
+export type NewMemberRequest = Pick<MemberRequest, 'kind' | 'pieceId' | 'eventId' | 'label' | 'note' | 'blocking' | 'happenedAt' | 'often' | 'more' | 'email'>;
 
 /** The words for each kind, on the player's page and the office's. */
-export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue', other: 'Something else' };
+export const KIND_WORD: Record<MemberRequestKind, string> = { timeOff: 'Time off', part: 'Sheet music', appIssue: 'App issue', other: 'Something else', sick: 'Sick notice' };
+/** Answered, never approved or declined. */
+export const isAnswered = (r: Pick<MemberRequest, 'kind'>) => r.kind === 'appIssue' || r.kind === 'other' || r.kind === 'sick';
 /** An app issue that stops the player doing something: first in the office's list, and marked. */
 export const isBlocking = (r: Pick<MemberRequest, 'kind' | 'blocking' | 'status'>) => r.kind === 'appIssue' && r.blocking === 'yes' && r.status === 'pending';
 /** The pages a player can name in an app-issue report (#app-issue): the player page's sections, in its menu's order. */
@@ -140,8 +144,8 @@ export function useMemberRequests() {
     const decidedAt = Date.now();
     const decidedBy = (currentDirectorName() ?? 'The office').slice(0, 120); // the rules' ceiling
     const decisionNote = note.trim();
-    const what = r.kind === 'timeOff' ? `time off from ${about}` : r.kind === 'part' ? `the sheet music request for ${about}` : r.kind === 'appIssue' ? `your report about ${about}` : 'your request';
-    const text = `${r.kind === 'appIssue' || r.kind === 'other' ? 'Answered' : status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
+    const what = r.kind === 'timeOff' ? `time off from ${about}` : r.kind === 'part' ? `the sheet music request for ${about}` : r.kind === 'appIssue' ? `your report about ${about}` : r.kind === 'sick' ? 'your sick notice' : 'your request';
+    const text = `${isAnswered(r) ? 'Answered' : status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
     const excuse = status === 'approved' && r.kind === 'timeOff' && r.eventId;
     if (fixtures) {
       if (excuse) {
@@ -199,16 +203,16 @@ export function useMyRequests(personnelId: string, personnelName: string) {
    *  failed; the report still stands. */
   async function send(req: NewMemberRequest, onLate?: (r: 'refused' | 'failed') => void, shot?: File | null): Promise<{ result: SendResult; shotSent: boolean }> {
     const issue = req.kind === 'appIssue';
-    const more = req.kind !== 'other' && req.more?.trim() ? { more: req.more.trim().slice(0, 1000) } : {};
+    const more = req.kind !== 'other' && req.kind !== 'sick' && req.more?.trim() ? { more: req.more.trim().slice(0, 1000) } : {};
     const row = {
       personnelId, personnelName: personnelName.slice(0, 120), kind: req.kind, label: req.label.slice(0, 200), note: req.note.trim().slice(0, 1000),
-      submittedAt: Date.now(), status: 'pending' as const, ...more, ...(req.email ? { email: true } : {}),
+      submittedAt: Date.now(), status: 'pending' as const, ...more, ...(req.email && req.kind !== 'sick' ? { email: true } : {}),
       ...(issue ? {
         uid: auth?.currentUser?.uid ?? '', ...deviceFacts(), shot: !!shot,
         ...(req.blocking ? { blocking: req.blocking } : {}),
         ...(req.happenedAt && HAPPENED.test(req.happenedAt) ? { happenedAt: req.happenedAt } : {}),
         ...(req.often ? { often: req.often } : {}),
-      } : req.kind === 'part' ? { pieceId: req.pieceId } : {}),
+      } : req.kind === 'part' ? { pieceId: req.pieceId } : req.kind === 'sick' && req.eventId ? { eventId: req.eventId } : {}),
     };
     if (fixtures) { fxSet(list => [{ id: `fx-r${row.submittedAt}`, ...row }, ...list]); return { result: 'sent', shotSent: !!shot }; }
     if (!db) return { result: 'failed', shotSent: false };
