@@ -5,7 +5,7 @@
  * the sides or to a rounded corner. Exits 1 when it finds one. By hand, not in CI.
  *
  *   node scripts/button-fit.mjs [--url http://localhost:5175] [--route /director/personnel] [--widths 375,1280]
- *                               [--dark] [--long] [--json <file>] [--shots <folder>] [--jobs 6]
+ *                               [--dark] [--long] [--json <file>] [--shots <folder> [--every]] [--jobs 6]
  *   node scripts/button-fit.mjs --self-test    one bad button of each kind, to see that each is caught
  *
  * Without --url it starts its own two dev servers: the fixtures one, and one with a made-up Firebase setup for the
@@ -162,12 +162,12 @@ function longer() {
   const seen = new Set();
   for (const el of document.querySelectorAll('button, summary')) {
     const key = el.className;
-    if (seen.has(key) || !el.checkVisibility()) continue;
+    if (seen.has(key) || !el.checkVisibility() || el.textContent.trim().length < 3) continue; // "×" and "Aa" are signs, not labels
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let last = null;
     for (let n; (n = walk.nextNode());) if (n.data.trim() && !n.parentElement.closest('.dir-sr')) last = n;
     if (!last) continue;
-    seen.add(key); last.data += ' with a much longer label than it has today';
+    seen.add(key); last.data += ' for the whole concert';
   }
 }
 
@@ -300,7 +300,7 @@ async function sweep() {
     await sleep(60);
     const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)})`);
     note(faults, w, screen);
-    if (SHOTS && faults.length) {
+    if (SHOTS && (faults.length || has('every'))) {
       mkdirSync(SHOTS, { recursive: true });
       writeFileSync(join(SHOTS, `${screen.replace(/[^\w]+/g, '_')}-${w}.png`), Buffer.from((await t.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     }
