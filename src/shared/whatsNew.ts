@@ -78,6 +78,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'What you write with the pen or the highlighter is now smooth, with small wobbles taken out. Letters, numbers and corners keep their shape.',
       'Marks are sharp when you zoom in. Marks made before stay exactly as they were.',
+    ],
+  }] : []),
   // The pens in any order (#reader-pen-order). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-pen-order',
