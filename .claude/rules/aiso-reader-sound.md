@@ -77,10 +77,11 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
   with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
   exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
-  (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay that is the
+  (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay (and the screen
+  is over 500 px high, as every phone this narrow is) that is the
   tools' own row (`aiso-reader-layout.md`), and the timeline shares it: 180 px of tools, so 112 px of timeline at 320 wide, and no
-  music covered. Beside a score with bars that hide it is the last lines of the part, until they hide; the tools, the page number
-  and the arrows go up with it. (Beside a score with bars that stay, only the page number goes up.) Never a row kept empty for it. CSS only: nothing is mounted again, so what plays or uploads goes on.
+  music covered. Beside a score with bars that hide it is the last lines of the part, until they hide; the tools go up with it.
+  Beside a score the page number and the arrows always go up. Never a row kept empty for it. CSS only: nothing is mounted again, so what plays or uploads goes on.
 - **In concert mode it stays mounted** (`concert`): no sound, nothing shown, and an upload goes on. Told of afterwards
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it

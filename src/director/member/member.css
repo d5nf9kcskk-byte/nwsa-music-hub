@@ -1586,9 +1586,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 /* Bars that stay, or the score beside, leave the page only what they do not take, so a row more would push it up in the middle of a
    phrase. There the timeline takes the page strip's place, and its exact height. With no strip (switched off, or one page) the
-   foot grows up over what is there. Where the bars stay that is the tools' own row, and the timeline shares it with them (180px
-   wide at every text size), its times under it. Beside a score with bars that hide it is the end of the part, until they do:
-   what floats and the page arrows go up with it. */
+   foot grows up over what is there. Where the bars stay that is the tools' own row, and the timeline shares it with them (at most
+   185px wide, at every text size), its times under it. Beside a score with bars that hide it is the end of the part, until they
+   do, and what floats goes up with it. Beside a score the page arrows always go up. */
 @media (max-width: 520px) {
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) { --rd-strip-h: 0px; }
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):has(> .dir-part-reader-foot .dir-reader-time) > .dir-part-reader-scrub { display: none; }
@@ -1602,9 +1602,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] { --rd-strip-h: -52px; }
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] > .dir-part-reader-foot { margin-top: -60px; }
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] > .dir-part-reader-float[data-at="bottom"] > .dir-part-reader-footright { margin-bottom: 0; }
-  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time { flex-basis: calc(100% - 192px); flex-wrap: wrap; justify-content: space-between; align-content: center; gap: 0; height: 60px; margin-right: 192px; line-height: 1.1; }
+  .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time { flex-basis: calc(100% - 192px); flex-wrap: wrap; justify-content: space-between; align-content: center; gap: 0; height: 60px; margin-right: 192px; line-height: 1; }
   .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time > .dir-reader-slider { order: -1; flex: 1 0 100%; min-height: 38px; }
 }
+@media (max-width: 374px) and (min-height: 501px) { .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time { padding: 0 2px; font-size: var(--m-11); } }
 /* No room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
 @media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
   .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }

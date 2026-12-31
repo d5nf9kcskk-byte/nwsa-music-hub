@@ -435,6 +435,14 @@ const plays = async (w, h) => {
     check(!await g.ev(hit), `${w} by ${h}, ${what}: the timeline, the tools, the page number and the arrows are clear of each other ${await g.ev(hit)}`);
     // Bars that stay never uncover what they lie on. (Beside a score the page number may.)
     if (what.includes('Auto')) check(await g.ev(`(() => { const end = Math.min(...['.dir-part-reader-page canvas', '.dir-part-reader-area'].map(q => document.querySelector(q).getBoundingClientRect().bottom)); return ['.dir-part-reader-footright', '.dir-part-reader-foot'].every(q => document.querySelector(q).getBoundingClientRect().top >= end - 1); })()`), `${w} by ${h}, ${what}: no music is under the timeline or the tools`);
+    // The narrow row beside the tools holds an hour's times, and the words of a file that will not play, at the largest text.
+    if (what === 'Auto-dismiss off, no strip') {
+      const fits = `(() => { const t = document.querySelector('.dir-reader-time'), r = document.createRange(); r.selectNodeContents(t); const a = r.getBoundingClientRect(), b = t.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.right <= b.right + 1; })()`;
+      await g.ev(`(() => { document.documentElement.dataset.mSize = 'largest'; for (const s of document.querySelectorAll('.dir-reader-time > :not(input)')) s.textContent = '1:12:58'; })()`); await sleep(300);
+      check(await g.ev(fits), `${w} by ${h}: an hour's times fit the narrow row at the largest text`);
+      await g.ev(`document.querySelector('.dir-reader-time').textContent = 'This device cannot play that recording.'`); await sleep(100);
+      check(await g.ev(fits), `${w} by ${h}: and so do the words of a file that will not play`);
+    }
     // A piece with no Setlist has no piece before or after: its arrows give way too, or Record is alone on a row.
     await g.ev(`document.querySelector('.dir-part-reader-foot [title="Setlist"]')?.remove()`);
     check(await g.ev(`new Set([...document.querySelectorAll('.dir-part-reader-foot button')].filter(b => b.offsetWidth && !b.closest('[data-tool]')).map(b => Math.round(b.getBoundingClientRect().top + b.offsetHeight / 2))).size`) === 1, `${w} by ${h}, ${what}: with no Setlist the buttons are still one row`);

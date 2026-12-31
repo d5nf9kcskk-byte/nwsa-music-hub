@@ -1371,11 +1371,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     stopFirstOff();
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
-    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still). Beside a score the
-    // area ends at the foot, unless a recording's timeline lies over it (#reader-sound-room).
+    // By what the bars leave in sight, not the whole area: a line under a bar has not been read (#reader-still). Nor has one
+    // under a recording's timeline, where the foot has grown up over the page (#reader-sound-room).
     const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
-    const under = a && foot?.height ? Math.max(0, a.getBoundingClientRect().bottom - foot.top) : 0;
-    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round((roomRef.current?.offsetHeight || a.clientHeight - under) * 0.85));
+    const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
+    const seen = box ? box.height - (foot?.height ? Math.max(0, box.bottom - foot.top) : 0) : 0;
+    if (a && room > 1 && scrolls()) a.scrollTop += by * Math.min(room, Math.round(seen * 0.85));
     else turn(by);
   };
 

@@ -2514,7 +2514,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
       && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
       && /const barsStay = draw \|\| concert \|\| !rs\.autoHide;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
-      && r.includes('(roomRef.current?.offsetHeight || a.clientHeight - under) * 0.85')
+      && r.includes('const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();') && r.includes('Math.round(seen * 0.85)')
       && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
     'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
   check(r.includes('if (dead || doc.loadingTask.destroyed)') && (r.match(/if \(!pages\) return;/g) ?? []).length === 2,
