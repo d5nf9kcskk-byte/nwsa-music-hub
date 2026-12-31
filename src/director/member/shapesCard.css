@@ -1,0 +1,22 @@
+/* The shapes card (#reader-shapes): what is inside it. Where it stands and how it grows is every panel's (.dir-part-reader-sheet
+   in member.css, readerMotion.css), so there is no place and no motion here. Loaded with ShapesCard.tsx. */
+.dir-part-reader-sheet.dir-part-reader-shapecard { width: min(350px, calc(100vw - 12px)); gap: 6px; }
+.dir-part-reader-shape-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border-radius: var(--m-box); background: var(--rd-tile); }
+.dir-part-reader-shape-grid > button { min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: var(--dir-text-muted); cursor: pointer; }
+.dir-part-reader-shape-grid > button[aria-pressed="true"] { background: var(--rd-on); color: var(--rd-on-ink); }
+.dir-part-reader-shape-dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); justify-items: center; }
+.dir-part-reader-shape-dots > button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.dir-part-reader-shape-dots i { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px var(--dir-border); }
+.dir-part-reader-shape-dots > button[aria-pressed="true"] i { box-shadow: 0 0 0 3px var(--dir-bg, #fff), 0 0 0 5px currentColor; }
+.dir-part-reader-shape-dots > input { width: 28px; height: 28px; margin: 8px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
+.dir-part-reader-shape-dots > input::-webkit-color-swatch-wrapper { padding: 6px; }
+.dir-part-reader-shape-dots > input::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
+.dir-part-reader-shape-dots > input[data-on]::-webkit-color-swatch { opacity: 1; }
+.dir-part-reader-shape-slider { display: grid; grid-template-columns: max-content 1fr 4em; align-items: center; gap: 10px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
+.dir-part-reader-shape-slider > input { width: 100%; min-height: 44px; margin: 0; accent-color: #ea580c; }
+.dir-part-reader-shape-slider > output { text-align: right; font-variant-numeric: tabular-nums; color: var(--rd-accent); }
+/* A phone on its side: two rows of drawings, so the card is not taller than the screen. */
+@media (max-height: 500px) {
+  .dir-part-reader-sheet.dir-part-reader-shapecard { width: min(560px, calc(100vw - 12px)); max-width: none; }
+  .dir-part-reader-shape-grid { grid-template-columns: repeat(7, 1fr); }
+}
