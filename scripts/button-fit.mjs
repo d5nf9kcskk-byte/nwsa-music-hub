@@ -238,6 +238,8 @@ const OPEN_FOLDS = `document.querySelectorAll('details').forEach(d => { d.open =
 const STUBS = dark => `window.print = () => {}; window.open = () => null; window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
   try { Object.defineProperty(navigator, 'share', { value: async () => {} }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {}, write: async () => {} } }); } catch {}
   addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href]')) e.preventDefault(); }, true);
+  // Every screen starts clean: what one saved must not change what the next one shows.
+  try { localStorage.clear(); sessionStorage.clear(); } catch {}
   localStorage.setItem('hub.partReader.hinted', '1');
   localStorage.setItem('dir.theme', '${dark ? 'dark' : 'light'}');
   addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent}'; document.head.append(s); });`;
@@ -359,7 +361,7 @@ async function sweep() {
           for (let again = 0; !got && !maybe && again < 8; again++) { await sleep(1000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
           if (got) await sleep(450); else if (!maybe) break; else got = true;
         }
-        if (!got) { skipped.add(screen); }
+        if (!got) { skipped.add(`${screen} at ${job.w}`); }
         else await look(t, job.w, screen);
         // One button of each kind, each from a fresh page.
         if (!steps.length && !job.label && !LONG) {
