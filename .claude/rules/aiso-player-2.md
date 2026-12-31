@@ -308,15 +308,14 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   tooltip. Marking, there is no top bar (#reader-two-rows). Bookmarks is
   Newzik's panel: title, a + at the left, a search box, and with none one
   "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
-  Edition (Crop = trim margins), Interactivity (Jump, #reader-jumps; a page is asked for at the page number), Piece
+  Edition (Crop = trim margins), Interactivity (Jump and Smart buttons, #reader-jumps; a page is asked for at the page number), Piece
   details, Share and export (Export to PDF = Save with marks, only for a part
   the person was handed, never a view-only score), Settings (Display,
   Annotations, Page turn, Bluetooth pedal, each a page with a back arrow), Help.
   Piano stands above Piece details (#reader-piano).
   After them, the Hub's own rows: Score beside the part, Principal, Assign,
   Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
-  MusicXML, Note Identifier, Smart Annotations, Rearrange and Smart
-  buttons (no such feature), Scroll mark, shock detection, face gestures,
+  MusicXML, Note Identifier, Smart Annotations, Rearrange (no such feature), Scroll mark, shock detection, face gestures,
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
   Settings live per device in `member/readerSettings.ts` (one localStorage

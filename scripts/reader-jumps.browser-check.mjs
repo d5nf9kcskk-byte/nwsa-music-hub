@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * The Jump screen (#reader-jumps) in a real Chrome with touches, on its harness, then jumps in the reader itself on the
- * AISO fixtures. By hand, about a minute.
+ * The Jump and Smart buttons screens (#reader-jumps) in a real Chrome with touches, on its harness, then both in the reader itself on the
+ * AISO fixtures. By hand, about three minutes.
  *
- *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only screen|reader]
+ *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only screen|smart|reader|gestures]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -45,10 +45,11 @@ async function open(w, h, query = '', first = '') {
   const on2 = () => mid('.dir-part-reader-page');
   /** A place on one of the two pictures, 0 to 1 each way. */
   const on = async (side, x, y) => { const r = await ev(`(() => { const r = document.querySelectorAll('.place-page')[${side}].getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`); return [r[0] + r[2] * x, r[1] + r[3] * y]; };
-  const ready = () => until(`document.querySelectorAll('.place-page[aria-busy="false"]').length === 2`, 30_000);
+  const ready = () => until(`document.querySelector('.place-page') && !document.querySelector('.place-page:not([aria-busy="false"])')`, 30_000);
+  const type = async text => { await send('Input.insertText', { text }); await sleep(60); };
   const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowRight: 39, Escape: 27, Delete: 46, Tab: 9 }[k] }); await sleep(60); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
-  const all = { on2, send, ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  const all = { type, on2, send, ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
   if (first) {
     await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
     await send('Page.navigate', { url: `${base}/director?role=member` });
@@ -86,6 +87,39 @@ async function place(w, h) {
   check(j && j.p === 2 && near(j.x, 490, 2 * px) && near(j.y, 317, 2 * px) && j.to.p === 3 && near(j.to.x, 306, 2 * px) && near(j.to.y, 475, 2 * px), `${name}: the spots are kept where they were put and dragged (${JSON.stringify(j)})`);
   check(await g.ev('window.t.lost') === 0, `${name}: no touch was cancelled`);
   await g.done();
+}
+
+/** The Smart buttons screen at one size: make one, set what it is, drag it, save. */
+async function smart(w, h) {
+  const g = await open(w, h, '?smart&none'), name = `smart, ${w} by ${h}`, card = () => g.ev(`!!document.querySelector('.smart-card')`);
+  const clear = () => g.ev(`(() => { const c = document.querySelector('.smart-card').getBoundingClientRect(), s = document.querySelector('.place-at[data-on]').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight && (c.bottom <= s.top || c.top >= s.bottom || c.left >= s.right || c.right <= s.left); })()`);
+  check(await g.ev(`[...document.querySelectorAll('.place-mode button:not(.place-middle), .place-page')].every(b => { const r = b.getBoundingClientRect(); return r.left > -1 && r.top > -1 && r.right < innerWidth + 1 && r.bottom < innerHeight + 1; })`), `${name}: everything is on the screen`);
+  await g.tap(await g.on(0, 0.3, 0.25)); await sleep(320);
+  check(await card() && await clear(), `${name}: a tap makes a button, and its card is on the screen and not over it`);
+  await g.shot(`smart-${w}x${h}`);
+  await g.tap('.smart-card fieldset label:nth-of-type(2)');
+  await g.tap('.smart-name input'); await g.type('Coda   slower than this'); await g.ev(`document.querySelector('.smart-tempo input').focus()`); await g.type('144');
+  check(await g.ev(`document.querySelector('.smart-label').textContent`) === 'Coda slower th', `${name}: the label shows as it is typed, and no longer than it may be`);
+  await g.tap(await g.on(0, 0.9, 0.1));
+  check(!await card() && await g.ev(`document.querySelectorAll('.place-spot').length`) === 1, `${name}: a tap beside the card shuts it, and makes no button`);
+  const s = await g.mid('.place-spot'), t = await g.on(0, 0.5, 0.8);
+  await g.drag([s[0] + 5, s[1] + 5], [t[0] + 5, t[1] + 5]);
+  check(!await card(), `${name}: a drag opens no card`);
+  await g.tap('.place-spot'); await sleep(320); check(await clear(), `${name}: low on the page, the card is at the top`); await g.shot(`smart-low-${w}x${h}`);
+  await g.tap(TICK);
+  const [b] = await saved(g) ?? [];
+  check(b?.k === 'tempo' && b.bpm === 144 && b.n === 'Coda slower th' && b.p === 2 && near(b.x, 306, 6) && near(b.y, 634, 6), `${name}: kept as it was set and where it was put (${JSON.stringify(b)})`);
+  check(await g.ev('window.t.lost') === 0, `${name}: no touch was cancelled`); await g.done();
+}
+async function smarts() {
+  let g = await open(834, 1194, '?smart');
+  await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-tempo button'); await g.tap('.smart-card > header button:last-child'); await g.tap(TICK);
+  let l = await saved(g); check(l?.length === 2 && l[0].bpm === 95 && l[0].x === 500 && l[1].p === 9 && l[1].bpm === 60, `one is changed, and the one on another page is as it was (${JSON.stringify(l)})`); await g.done();
+  g = await open(834, 1194, '?smart'); await g.tap('.place-spot'); await sleep(320); await g.tap('.smart-card > header button:first-child'); check(!await g.ev(`!!document.querySelector('.smart-card, .place-spot')`), 'the bin takes it off'); await g.tap('.place-round'); check(await saved(g) === null, 'and X keeps nothing'); await g.done();
+  g = await open(834, 1194, '?smart&short'); check(/A button was on pages/.test(await says(g)), 'a button on a page that is gone is said'); 
+  await g.ev(`document.querySelector('.place-middle').focus()`); await g.ev(`document.querySelector('.place-middle').click()`); await sleep(150);
+  check(await g.ev(`!!document.activeElement.closest('.smart-card')`), 'made by a key, its card has the focus'); await g.key('Escape');
+  check(await g.ev(`!document.querySelector('.smart-card') && !!document.querySelector('.place-mode')`), 'Escape shuts the card first'); await g.key('Escape'); check(await g.ev('window.t.closed') === 1, 'then the screen'); await g.done();
 }
 
 async function pairs() {
@@ -248,7 +282,7 @@ async function gestures() {
   await g.touch('touchStart', [s]); await g.touch('touchStart', [s, [s[0] + 90, s[1]]]);
   for (let i = 1; i <= 10; i++) { await g.touch('touchMove', [s, [s[0] + 90 + i * 15, s[1]]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(700);
   check(await wide() > was * 1.5 && await g.ev(PAGE) === p1, `a pinch with a finger on a spot zooms, and turns nothing (${Math.round(was)} to ${Math.round(await wide())})`);
-  const c = await g.on2(); await g.tap([c[0] + 200, 600]); await g.tap([c[0] + 200, 600]); await sleep(700);
+  const c = await g.on2(); for (let i = 0; i < 4 && await wide() > was * 1.5; i++) { await g.tap([c[0] + 200, 600]); await g.tap([c[0] + 200, 600]); await sleep(700); } // a slow machine's two taps may be too far apart
   const t = await g.mid(SPOT);
   await g.drag(t, [t[0] - 200, t[1]]); await sleep(300);
   check(await g.ev(PAGE) !== p1 && !await g.ev(`!!document.querySelector('${LAND}')`), 'a swipe from a spot turns the page, and is no jump');
@@ -267,6 +301,24 @@ async function gestures() {
   await pen('mousePressed', ...q); for (let i = 1; i <= 10; i++) { await pen('mouseMoved', q[0] + i * 9, q[1] + i * 3); await sleep(10); } await pen('mouseReleased', q[0] + 90, q[1] + 30, 0); await sleep(500);
   check(await g.ev(PAGE) === p1 && !await g.ev(`!!document.querySelector('${SPOT}')`), 'a Pencil line from a spot is a line, and marking begins');
   await g.shot('pencil'); await g.done();
+}
+
+/** Smart buttons while they read: one starts and stops the click, one only changes its tempo, and the jumps stay. */
+async function clicks() {
+  const g = await reader(834, 1194), p1 = await g.ev(PAGE), beat = () => g.ev(`(() => { const s = document.querySelector('.dir-part-reader-switch[aria-label="Metronome click"]'); return s.getAttribute('aria-checked') + ' ' + document.querySelector('.dir-part-reader-metro b').textContent; })()`);
+  await make(g, [0.8, 0.2], [0.5, 0.2]);
+  await menu(g, 'Interactivity', 'Smart buttons'); await g.until(`document.querySelector('.place-mode')`); await g.ready(); await sleep(450);
+  const put = async (x, y, kind, n, bpm) => { await g.tap(await g.on(0, x, y)); await sleep(320); if (kind) await g.tap('.smart-card fieldset label:nth-of-type(2)'); await g.tap('.smart-name input'); await g.type(n); await g.ev(`document.querySelector('.smart-tempo input').focus()`); await g.type(bpm); await g.tap('.smart-card > header button:last-child'); await sleep(80); };
+  await put(0.3, 0.3, 0, 'Allegro', '132'); await put(0.6, 0.3, 1, 'Meno', '88'); await put(0.3, 0.6, 0, '', '100');
+  await g.tap(TICK); await g.until(`!document.querySelector('.place-mode')`); await sleep(300);
+  check(await g.ev(`[...document.querySelectorAll('.spot-on')].map(s => s.dataset.k).sort().join()`) === 'jump,metro,metro,tempo', 'the smart buttons are on the music, and the jump is still there'); await g.shot('smart-read');
+  const one = n => `.spot-on[aria-label*="${n}"]`, was = await beat();
+  await g.tap(one('Tempo 88')); await sleep(400); check(await beat() === 'false 88', `the tempo button changes the tempo and starts nothing (${was} to ${await beat()})`);
+  await g.tap(one('132')); await g.until(`document.querySelector('.dir-part-reader-switch[aria-label="Metronome click"]').getAttribute('aria-checked') === 'true'`, 8000); await sleep(300);
+  check(await beat() === 'true 132' && await g.ev(`document.querySelector('${one('132')}').getAttribute('aria-pressed')`) === 'true' && await g.ev(PAGE) === p1, `the metronome button starts it at its tempo, and turns nothing (${await beat()})`); await g.shot('smart-on');
+  await g.tap(one('Metronome at 100')); await sleep(400); check(await beat() === 'true 100', `another tempo while it runs (${await beat()})`);
+  await g.tap(one('Tempo 88')); await sleep(400); check(await beat() === 'true 88', 'the tempo button while it runs');
+  await g.tap(one('Metronome at 100')); await sleep(300); await g.tap(one('Metronome at 100')); await sleep(400); check(await beat() === 'false 100', 'pressed again at its own tempo, it stops'); await g.done();
 }
 
 /** Two pages at once, a single part, and a jump in a later piece of the book. */
@@ -288,15 +340,20 @@ async function more() {
 try {
   if (server) for (let i = 0; i < 300; i++) { if (await fetch(`${base}/scripts/reader-jumps-harness.html`).then(r => r.ok, () => false)) break; await sleep(100); }
   const only = arg('--only');
-  if (only !== 'reader') {
+  if (!only || only === 'screen') {
     await place(834, 1194); // alone first: the server makes the page's parts ready once
     await Promise.all([[1194, 834], [744, 1133], [375, 812]].map(s => place(...s)));
     await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
   }
-  if (only !== 'screen') {
-    await (await reader(834, 1194)).done(); // alone first, again
-    await Promise.all([reads(834, 1194).then(() => reads(812, 375)), reads(375, 812).then(more), lies().then(gestures)]);
+  if (!only || only === 'smart') {
+    await smart(834, 1194);
+    await Promise.all([smart(375, 812).then(() => smart(1194, 834)), smart(812, 375).then(smarts), smart(320, 568)]);
   }
+  if (!only || only === 'reader') {
+    await (await reader(834, 1194)).done(); // alone first, again
+    await Promise.all([reads(834, 1194).then(() => reads(812, 375)), reads(375, 812).then(more), lies()]);
+  }
+  if (!only || only === 'gestures') await Promise.all([gestures(), clicks()]);
   check(!errors.length, `no error on the page ${errors.join('\n')}`);
 } finally {
   await Promise.race([raw('Browser.close'), sleep(2000)]); p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }

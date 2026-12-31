@@ -43,13 +43,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     id: '2026-12-31-reader-jumps',
     personnel: true,
     date: '2026-12-31',
-    title: 'Jumps for repeats, D.S. and coda',
+    title: 'Jumps and metronome buttons on your music',
     audience: 'both' as const,
     expires: '2027-01-30',
     bullets: [
       'With your music open, tap the three dots, then Interactivity, then Jump.',
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
-      'While you read, tap the spot and the music goes there. Only you see your jumps, and they do not show in performance mode.',
+      'While you read, tap the spot and the music goes there.',
+      'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
+      'Only you see your jumps and buttons, and they do not show in performance mode.',
     ],
   }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
