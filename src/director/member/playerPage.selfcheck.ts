@@ -628,7 +628,17 @@ check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-
     'full-row library blocks shrink, page buttons wrap only when they must, long addresses break, the score bar, principal picker and chairs fold fit');
 }
 check(/@media \(max-width: 279\.98px\) \{\s*\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
-  && /\.dir-member h1\.dir-header-title \{ overflow-wrap: anywhere; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
+  && /\.dir-member h1\.dir-header-title \{ overflow-wrap: break-word; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
+// "Sign out" is one line at every width and text size (#signout-one-line): no sheet lets its
+// words wrap, and the buttons take their own row when the name needs the width.
+{
+  const sheet = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const sheets = ['./member.css', './playerHelp.css', '../../shared/personnelLook.css', '../../shared/hub2Glass.css', '../uiUpdates.css'].map(sheet);
+  check(!sheets.some(c => /dir-member-signout[^{}]*>\s*span[^{}]*\{[^}]*(min-content|white-space: normal)/.test(c))
+    && /\.dir-header-icon-btn\.dir-member-signout \{[^}]*white-space: nowrap;/.test(sheet('./member.css'))
+    && /\n\.dir-app\.dir-member > \.dir-header \{ flex-wrap: wrap; row-gap: 6px; \}\s*\.dir-app\.dir-member > \.dir-header > \.dir-header-brand \{ width: min-content; \}/.test(sheet('./playerHelp.css')),
+    'Sign out stays on one line, and Aa and Sign out drop to their own row only when a word of the name would break');
+}
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
   'the phone\'s menu strip is near solid under the look');

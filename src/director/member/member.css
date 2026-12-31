@@ -1482,7 +1482,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    icon alone, still named "Sign out" (aria-label) for a screen reader, and
    the logo steps aside so the name keeps its words whole. */
 .dir-app.dir-member > .dir-header { gap: 8px; }
-.dir-member h1.dir-header-title { overflow-wrap: anywhere; }
+/* break-word, never anywhere: anywhere counts one letter as the name's width, so Aa and Sign out would never drop to their own row. */
+.dir-member h1.dir-header-title { overflow-wrap: break-word; }
 @media (max-width: 279.98px) {
   .dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-signout { width: 44px; padding: 0; flex-shrink: 0; }
   .dir-member .dir-member-signout > span { display: none; }
