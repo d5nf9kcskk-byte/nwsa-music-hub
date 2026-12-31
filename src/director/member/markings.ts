@@ -387,13 +387,6 @@ export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15)
 
 // ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
 export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf' | 'staff' | 'tuplet';
-/** The shapes, in the order the tray shows them, with their words. */
-export const SHAPES: readonly { id: ShapeKind; word: string }[] = [
-  { id: 'line', word: 'Line' }, { id: 'arrow', word: 'Arrow' }, { id: 'cresc', word: 'Crescendo' }, { id: 'dim', word: 'Diminuendo' },
-  { id: 'slur', word: 'Slur' }, { id: 'rect', word: 'Box' }, { id: 'oval', word: 'Circle' }, { id: 'rectf', word: 'Filled box' },
-  { id: 'ovalf', word: 'Filled circle' }, { id: 'staff', word: 'Staff' }, { id: 'tuplet', word: 'Tuplet bracket' },
-];
-export const isShape = (v: unknown): v is ShapeKind => SHAPES.some(d => d.id === v);
 /**
  * The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; `w` is the pen's width (an arrow's head grows
  * with it). Empty when the drag is too short to be a shape. A hairpin opens to a sixth of its length (3 to 9 points
@@ -564,15 +557,6 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   }
   return { kind: 'line' };
 }
-/** A shape, ready to store: a pen line, its points joined straight (`k`) but a slur's, filled (`f`) for the filled
- *  ones. Null when the drag was too short. */
-export function makeShape(kind: ShapeKind, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {
-  const width = clampWidth('pen', w ?? WIDTH.pen), pts = shapePts(kind, x0, y0, x1, y1, width);
-  if (!pts.length) return null;
-  return withAlpha({ tool: 'pen', color: keptColor('pen', color), w: width, pts: encodePts(pts), t,
-    ...(kind === 'slur' ? {} : { k: 1 as const }), ...(kind === 'rectf' || kind === 'ovalf' ? { f: 1 as const } : {}) }, a);
-}
-
 // ── Picking marks: the Select tool (#reader-select) ──
 /** A box in PDF points. */
 export interface Box { x0: number; y0: number; x1: number; y1: number }

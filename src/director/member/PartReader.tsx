@@ -12,7 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
@@ -32,6 +32,8 @@ import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
 import { glide, stopGlide, trail } from './glide';
+import { SHAPE_LIST, isShapeId, newShape, scaled, type ShapeId } from './shapes';
+import { ShapeIcon } from './ShapesCard';
 import './readerMotion.css';
 import { readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -203,7 +205,7 @@ type Gesture =
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
       sel?: { move: boolean; key: string };
       /** A shape being dragged out (#reader-shapes): `xy` is where it began and where the pointer is. */
-      shape?: ShapeKind;
+      shape?: ShapeId;
       /** A snippet's box being dragged out (#reader-pictures), as a shape's is. */
       snip?: true;
       /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
@@ -430,23 +432,12 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
 const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['erase', 'Eraser', Eraser],
   ['st', 'Stamps', StampIcon], ['tx', 'Text: tap the page, then type; tap your words to change them', Type],
-  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes, circles, staves and tuplet brackets, in the pen\'s colour', ShapesIcon],
+  ['sh', 'Shapes', ShapesIcon], // its button is drawn as the shape picked last, and says which
   ['wo', 'White-out: covers what is printed, under your marks', PaintRoller]];
 /** The shape picked last, kept on this device. */
 const SHAPE_KEY = 'hub.partReader.shape';
 /** Hold still this long at the end of a pen or highlighter line and it straightens (Newzik's rule). Tunable by feel. */
 const HOLD_MS = 600;
-/** A shape as its button shows it: the same points as on the page, in the button's own colour (light or dark at once). */
-const ShapeIcon = memo(function ShapeIcon({ k }: { k: ShapeKind }) {
-  const [x0, y0, x1, y1] = k === 'line' || k === 'arrow' ? [12, 52, 84, 12] : k === 'cresc' || k === 'dim' ? [10, 32, 86, 32] : k === 'tuplet' ? [10, 24, 86, 24] : k === 'slur' ? [10, 46, 86, 46] : [16, 10, 80, 54];
-  const s = makeShape(k, 'k', x0, y0, x1, y1, 0, 4), xy = s ? decodePts(s.pts) : [];
-  const points = Array.from({ length: xy.length / 2 }, (_, i) => `${xy[2 * i]},${xy[2 * i + 1]}`).join(' ');
-  return (
-    <svg viewBox="0 0 96 64" width={48} height={32} aria-hidden fill={s?.f ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round">
-      {s?.f ? <polygon points={points} /> : <polyline points={points} />}
-    </svg>
-  );
-});
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
 /** Drawn again only when its stamp changes: the tray holds up to 25 of them. (Opening the tray draws them in the colours
  *  of the moment; a light or dark switch while it is open shows at the next opening.) */
@@ -772,7 +763,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  a device or a batch print from before the palette still reads it (#reader-palette review). */
   const colorOn = (on: Under, t: Tool): Color => (on.ink ? 'k' : styles[t].c);
   /** The stamp in hand, and whether the tray is open (it floats over the foot of the page). */
-  const [shape, setShape] = useState<ShapeKind>(() => { const v = keptJson<string>(SHAPE_KEY, 'line'); return isShape(v) ? v : 'line'; });
+  const [shape, setShape] = useState<ShapeId>(() => { const v = keptJson<string>(SHAPE_KEY, 'line'); return isShapeId(v) ? v : 'line'; });
   const holdTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const [glyph, setGlyph] = useState<Glyph>(() => keptJson<string[]>(STAMP_RECENT_KEY, []).find(g => stampOf(g)) ?? 'mf');
@@ -2226,7 +2217,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     if (g.shape) {
-      const sh = makeShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], 0, styles.pen.w, styles.pen.a);
+      const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], 0, styles.pen.w, styles.pen.a);
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       return;
     }
@@ -2651,7 +2642,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     r.k = k;
     setPickK(k);
     const cv = wiped(liveRef.current);
-    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, moved(h.s, 0, 0, k, r.cx, r.cy), pt.pxPerPt, p.on.ink, picOf); });
+    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, scaled(h.s, k, r.cx, r.cy), pt.pxPerPt, p.on.ink, picOf); });
   };
   const pickUp = (e: ReactPointerEvent, p: Picked) => {
     const r = scaling.current;
@@ -2662,7 +2653,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     setPickK(null);
     // The scale the drag reached (never the last render's), and only for the marks it began on.
-    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => moved(s, 0, 0, r.k, r.cx, r.cy), true);
+    if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => scaled(s, r.k, r.cx, r.cy), true);
     else paintInk();
   };
   // ── A held line's ends (#reader-line-ends, Newzik's handles on a straight line): drag either; the other stays put ──
@@ -2833,7 +2824,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.sel) { finishSel(g); return; }
     window.clearTimeout(holdTimer.current);
     if (g.shape) {
-      const sh = makeShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
+      const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
       if (sh) keepMark(g.on, sh, sh.t);
       return;
     }
@@ -4000,14 +3991,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <div className="dir-part-reader-tray dir-part-reader-shapes" role="group" aria-label="Shapes">
               <p className="dir-part-reader-selcount">Pick a shape, then drag it out on the page. It takes the pen's colour, width and opacity (Color).</p>
               <div className="dir-part-reader-opts">
-                {SHAPES.map(d => (
+                {SHAPE_LIST.map(d => (
                   <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={e => {
                     setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false);
                     // Picked from a keyboard (no pointer: detail 0), focus goes back to Shapes, not to the page. Never after a tap: a
                     // button left with focus takes a pedal's Space instead of the page turning.
                     if (e.detail === 0) e.currentTarget.closest('.dir-part-reader')?.querySelector<HTMLElement>('.dir-part-reader-tools [aria-expanded][title^="Shapes"]')?.focus({ preventScroll: true });
                   }}>
-                    <ShapeIcon k={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
+                    <ShapeIcon id={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
                   </button>
                 ))}
               </div>
@@ -4227,15 +4218,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </span>}
             <span className="dir-part-reader-kinds">
             {/* The pen and the highlighter are the pens above, but on a shared layer, which has no colours to choose. */}
-            {TOOLS.filter(([id]) => pen !== 'mine' || (id !== 'pen' && id !== 'hi')).map(([id, label, Icon]) => (
-              <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
+            {TOOLS.filter(([id]) => pen !== 'mine' || (id !== 'pen' && id !== 'hi')).map(([id, label, Icon]) => {
+              const name = id === 'sh' ? `${label}: ${SHAPE_LIST.find(d => d.id === shape)?.word}` : label;
+              return <button key={id} type="button" aria-pressed={tool === id} aria-label={name} title={tool === id && id !== 'st' && id !== 'sh' ? `${name}. Tap it again for its colour, size and opacity` : name} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
                 onClick={e => {
                   // The tool already in hand: a second tap opens its options (colour, size, opacity) right there, as in Newzik (#reader-options).
                   // Stamps and Shapes open their tray instead.
                   if (tool === id && id !== 'st' && id !== 'sh') { openSheet('style', e.currentTarget); return; }
                   setSheet(null); if (id === 'st' || id === 'sh') { aimAt(e, '--rd-sheet-aim'); setTray(tool !== id || !tray); } else setTray(false); pick(id);
-                }}><Icon size={20} aria-hidden /></button>
-            ))}
+                }}>{id === 'sh' ? <ShapeIcon id={shape} /> : <Icon size={20} aria-hidden />}</button>;
+            })}
             {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen at the top of the page, not here: WriteOn.
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
                 a size (and for the layer an opacity). With the eraser in hand, the pen's. */}

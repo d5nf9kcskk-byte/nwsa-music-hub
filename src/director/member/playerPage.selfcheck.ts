@@ -1015,7 +1015,7 @@ check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: kep
 check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
   && /if \(draw && tool === 'sel' && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
   'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand and never in a box to type in');
-check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => moved\(s, 0, 0, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
+check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
   && /const pickDown = \(e: ReactPointerEvent, p: Picked\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader)
   && /if \(!held \|\| g\.sel\.key !== heldKeyOf\(held\)\) \{ paintInk\(\); return; \}/.test(reader)
   && /on = list\.length \? inView\(was\.on, x, y\) : null, at = shownAt\.current;/.test(reader),
@@ -1039,8 +1039,8 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
 check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapDrawn\(ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
-  && /const sh = makeShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
-  && /\{SHAPES\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{e => \{\s*setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\);[\s\S]{0,300}?if \(e\.detail === 0\) e\.currentTarget[\s\S]{0,200}?\?\.focus\(\{ preventScroll: true \}\);\s*\}\}>\s*<ShapeIcon k=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader)
+  && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
+  && /\{SHAPE_LIST\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{e => \{\s*setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\);[\s\S]{0,300}?if \(e\.detail === 0\) e\.currentTarget[\s\S]{0,200}?\?\.focus\(\{ preventScroll: true \}\);\s*\}\}>\s*<ShapeIcon id=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
