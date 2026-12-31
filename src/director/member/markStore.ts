@@ -203,8 +203,10 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
     const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
     tell(true);
-    // Kept: the listener has had it since this device's own store took it. Refused: it comes off the page.
-    return sent.then(settled, e => { settled(); tell(false); throw e; });
+    // Kept: the listener has had it since this device's own store took it. It says nothing more, so once all is settled the page is
+    // told again: another device may have changed the same mark meanwhile. Refused: it comes off the page.
+    // ponytail: with no signal, a second tab's change to a mark this tab has just changed too shows here only once both are kept.
+    return sent.then(() => { settled(); if (!unheard.get(path)?.has(id)) tell(false); }, e => { settled(); tell(false); throw e; });
   }
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
   const all = fxRead();

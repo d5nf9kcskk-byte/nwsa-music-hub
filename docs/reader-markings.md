@@ -507,11 +507,12 @@ mark as quickly as possible, and it should be able to catch everything."
 the reader of a write only once the device's own store has answered it, and
 each answer is the whole page, so the reader wiped the page and drew it
 without the marks made since. The faster the marks came, the longer the queue.
-`watchMarks` now lays the writes not yet settled over what the listener says:
-each field's newest value, until the Hub has kept or refused the last write to
-that mark. (Not until the listener shows the value: an older answer can look
-like it, and ink just rubbed out came back for a moment.) A refused mark comes
-off the page. Nothing stored changed.
+`watchMarks` now lays the writes not yet settled over what the listener says, in
+order, each until the Hub has kept or refused it. (Not until the listener shows
+the value: an older answer can look like it, and ink just rubbed out came back
+for a moment.) A refused mark comes off the page. Nothing stored changed. One
+limit: with no signal and the same part open in two tabs, a mark changed in both
+shows this tab's change until the signal is back.
 
 **Lines that were lost or changed**, each found by scripted pen events:
 
@@ -521,7 +522,8 @@ off the page. Nothing stored changed.
   dot. Where the pen lifts is now part of the line.
 - A palm on the marking bar's grip stopped the Pencil. The palm gives way.
 - With marking opened by its button, a pen or highlighter line that began on a
-  page arrow was lost. It is a line now; a tap still turns the page. With the
+  page arrow was lost. It is a line now; a tap still turns the page, right
+  after a mark too (it left a dot when the Pencil had opened marking). With the
   tools shut, or another tool in hand, an arrow is only a button, as before.
 - After a moment in which the page was busy, "hold still to straighten" could
   run before the moves that were waiting, and bend a line that never stopped.

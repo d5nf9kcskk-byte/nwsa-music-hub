@@ -76,6 +76,20 @@ const start = (key: string, has: Doc = {}) => {
   for (let i = 1; i <= 5; i++) void s.put({ [`p${i - 1}`]: null, [`p${i}`]: pen(1) });
   for (let i = 0; i < 5; i++) { s.answer(); check(same(s.last().ids, ['p5']), 'ink rubbed out does not come back at an older answer'); }
 }
+{ // We move a mark, then recolour it; the move is kept, and another device moves it before the colour is.
+  const s = start('theirs', { strokes: { a: pen(1) } }), a = () => s.last().marks.a as { pts: string; color: string };
+  void s.put({ a: { pts: 'ours' } }); void s.put({ a: { color: 'r' } });
+  s.answer(); s.answer(); s.settle[0].ok(); await new Promise(r => setTimeout(r));
+  s.docs.set('1', { strokes: { a: { ...pen(1), color: 'r', pts: 'theirs' } } }); s.tell();
+  check(a().pts === 'theirs' && a().color === 'r', 'a move that is kept no longer hides another device\'s, though our colour still waits');
+}
+{ // The same, but theirs comes before ours is kept: nothing more is heard, and the page still ends right.
+  const s = start('late', { strokes: { a: pen(1) } });
+  void s.put({ a: { pts: 'ours' } }); s.answer();
+  s.docs.set('1', { strokes: { a: { ...pen(1), pts: 'theirs' } } }); s.tell();
+  s.settle[0].ok(); await new Promise(r => setTimeout(r));
+  check((s.last().marks.a as { pts: string }).pts === 'theirs', 'once all is settled the page is what the listener says, with no new answer');
+}
 { // Another device writes meanwhile.
   const s = start('two');
   void s.put({ mine: pen(1) });
@@ -88,6 +102,9 @@ const start = (key: string, has: Doc = {}) => {
   void s.put({ b: pen(2) });
   s.settle[0].no();
   check(await p === 'refused' && same(s.last().ids, ['b']) && !s.last().own, 'a refused mark comes off the page and says so; the next one stays');
+  const t = start('no2'); void t.put({ a: pen(1) }); void t.put({ a: { pts: 'moved' } });
+  t.settle[0].no(); await new Promise(r => setTimeout(r));
+  check(same(t.last().ids, []), 'a refused mark comes off though a move of it still waits');
 }
 { // The part shut before the store answered, and opened again.
   const s = start('shut'); void s.put({ a: pen(1) }); s.off();

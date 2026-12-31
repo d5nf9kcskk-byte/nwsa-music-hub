@@ -3145,8 +3145,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const onBar = (e: ReactPointerEvent): boolean => {
     const t = e.target as Element, kit = !!t.closest('.dir-part-reader-arrow') || !!kitRef.current?.contains(t);
     // A page arrow lies on the music for good: while marking, a Pencil's line that begins on one is a line, however marking began
-    // (#reader-fast-pen). A tap on it is the arrow's, but where the page is held, as below.
-    const arrow = e.pointerType === 'pen' && !!t.closest('.dir-part-reader-arrow'), tapsArrow = arrow && !still.current;
+    // (#reader-fast-pen). A tap on it always turns the page: it is where a page ends, and the turn comes right after the last mark.
+    const arrow = e.pointerType === 'pen' && !!t.closest('.dir-part-reader-arrow');
     if (!(still.current || arrow) || !draw || sheet || (duoRef.current?.contains(t) && !t.closest('.dir-part-reader-arrow'))) return false;
     if (kitRef.current?.contains(t) && !barRef.current?.contains(t)) return false;
     if (e.pointerType === 'touch') { if (e.timeStamp - penOpened.current >= PALM_MS) return false; palms.current.add(e.pointerId); return true; }
@@ -3157,7 +3157,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g?.kind !== 'ink' || g.id !== e.pointerId) return false;
     g.over = t.closest<HTMLElement>('button, a');
     // Slower ones too on the row that says who sees the marks: nobody changes that mid-phrase, and the next marks would go there.
-    g.quick = !tapsArrow && (ago < TWO_TAP_MS || !!t.closest('.dir-part-reader-who')) && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
+    g.quick = !arrow && (ago < TWO_TAP_MS || !!t.closest('.dir-part-reader-who')) && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
     return true;
   };
   /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */

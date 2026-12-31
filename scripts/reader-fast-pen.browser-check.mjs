@@ -91,6 +91,11 @@ try {
     fire(g, 'pointerup', r.left + 9, r.top + 9, 50, { pointerType: 'touch' }); g.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); await sleep(200); return { kept: marks().length - n, moved: Math.abs(t.getBoundingClientRect().top - top) > 1, menu: g.getAttribute('aria-expanded') === 'true' };`);
   check(grip.kept === 10, `10 lines while a palm lies on the bar's grip and another on the page: ${grip.kept} kept, and the palms wrote nothing`);
   check(!grip.moved && !grip.menu, 'the bar stays where it is, and the palm\'s lift opens no menu');
+  const byPen = await ev(`btn('Done marking').click(); await sleep(600); dash(0, 800); await until(() => btn('Done marking')); await sleep(700);
+    const a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), r = a.getBoundingClientRect(), x = r.left + 20, y = r.top + 30, n = marks().length, was = paper().getAttribute('aria-label');
+    pen('pointerdown', x - 190, y, 801); pen('pointermove', x - 150, y, 801); pen('pointerup', x - 150, y, 801); await sleep(150); fire(a, 'pointerdown', x, y, 802); pen('pointerup', x, y, 802); await sleep(900);
+    return { lines: marks().length - n, turned: paper().getAttribute('aria-label') !== was };`);
+  check(byPen.lines === 1 && byPen.turned, `the same where the Pencil opened marking: ${JSON.stringify(byPen)}`);
 } catch (e) { check(false, e.message); }
 p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }
 await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

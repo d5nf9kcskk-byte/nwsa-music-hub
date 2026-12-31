@@ -654,22 +654,23 @@ export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): 
 }
 
 /**
- * What was written on one page doc and the Hub has not settled yet (#reader-fast-pen): each field's newest value, and the last
- * write to touch each mark (`by`). Firestore answers a write only once this device's own store has it, tens of milliseconds later
- * and far more when marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
+ * What was written on one page doc and the Hub has not settled yet (#reader-fast-pen): each write in order, and what they come
+ * to together. Firestore answers a write only once this device's own store has it, tens of milliseconds later and far more when
+ * marks come fast, and every answer is the whole page: drawn as it came, it took the newest marks off the screen.
  */
-export type Unheard = { sha256?: string; strokes: StrokePatch; by: Record<string, StrokePatch> };
+export type Unheard = { sha256?: string; writes: readonly StrokePatch[]; strokes: StrokePatch };
+const lay = (strokes: StrokePatch, patch: StrokePatch) => { for (const [id, v] of Object.entries(patch)) strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string]; };
 export function addUnheard(was: Unheard | undefined, patch: StrokePatch, sha256 = was?.sha256): Unheard {
-  const strokes: StrokePatch = { ...was?.strokes }, by = { ...was?.by };
-  for (const [id, v] of Object.entries(patch)) { strokes[id] = (v && strokes[id] ? { ...strokes[id], ...v } : v) as StrokePatch[string]; by[id] = patch; }
-  return { sha256, strokes, by };
+  const strokes: StrokePatch = { ...was?.strokes };
+  lay(strokes, patch);
+  return { sha256, writes: [...was?.writes ?? [], patch], strokes };
 }
-/** One write is settled, kept or refused: a mark no later write touched is the listener's again. Never sooner: an answer that
- *  looks like the newest value may be older than a write still waiting (a mark moved and put back). */
+/** One write is settled, kept or refused: the listener's page is right about it, and only the others still lie over it. Never
+ *  sooner: an answer that looks like the newest value may be older than a write still waiting (a mark moved and put back). */
 export function settleUnheard(w: Unheard, patch: StrokePatch): Unheard | undefined {
-  const strokes = { ...w.strokes }, by = { ...w.by };
-  for (const id of Object.keys(patch)) if (by[id] === patch) { delete strokes[id]; delete by[id]; }
-  return Object.keys(strokes).length ? { ...w, strokes, by } : undefined;
+  const writes = w.writes.filter(p => p !== patch), strokes: StrokePatch = {};
+  for (const p of writes) lay(strokes, p);
+  return writes.length ? { ...w, writes, strokes } : undefined;
 }
 
 // ── Size: a page doc stays well under Firestore's 1 MiB ──
