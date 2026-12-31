@@ -52,6 +52,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
     ],
   }] : []),
+  // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-ink-ipad',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Writing on your music is fixed on an iPad',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'On an iPad, a line you drew stopped short and the page behind the music moved. Lines are now whole, and the page stays still.',
+    ],
+  }] : []),
   // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-timeline',

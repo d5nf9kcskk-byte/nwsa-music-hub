@@ -56,9 +56,9 @@ const PILLS = 56, TALL = 900;
 /** A phone held sideways (readerYouTube.css has the same number). */
 const LOW = 480;
 /** What the reader leaves the window. `top`, `bottom`: what it keeps clear of there, the notch and the home bar included. `start`: where a
- *  large one began, marking or not. `head`, `foot`: where the bars alone end and begin. `stands`: its corner now, '' with nowhere to stand.
+ *  large one began, marking or not. `head`, `notes`, `foot`: where the bars end, the notes under them end, and the foot begins. `stands`: its corner now, '' with nowhere to stand.
  *  `two`: a score is beside the part. `cap`: a tool's card's height. */
-interface Room { top: number; bottom: number; start: number; head: number; foot: number; page: number; stands: Corner | ''; two: boolean; cap: number }
+interface Room { top: number; bottom: number; start: number; head: number; notes: number; foot: number; page: number; stands: Corner | ''; two: boolean; cap: number }
 /** Beside a score there is no large window: three things share the screen, and it would cover one of them. */
 const twoUp = (reader: HTMLElement) => !!reader.querySelector(':scope > .dir-part-reader-duo[data-on]');
 /** The height a large window was given, held to the page there is now: a phone may have been turned since. */
@@ -207,7 +207,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
   const [big, setBig] = useState(false);
   const [asked, setAsked] = useState(0);
-  const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, head: 0, foot: 0, page: 0, stands: 'br', two: false, cap: 0 });
+  const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, head: 0, notes: 0, foot: 0, page: 0, stands: 'br', two: false, cap: 0 });
   const { top, bottom, start: began, page } = room;
   const large = big && !room.two;
   const tube = useRef<Tube | null>(null);
@@ -349,10 +349,10 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (page >= TALL && pills?.childElementCount && pills.offsetParent) feet.push(pills.offsetTop - PILLS);
     let top = Math.max(under(head), under(where)), foot = Math.min(page, ...feet);
     // Notes over the page, their Got it with them. A line that goes by itself (`-hint`) moves nothing.
-    const notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
+    let notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
     // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
-    if (out && !turned) { top = room.head; foot = room.foot; }
-    const bare = { head: top, foot };
+    if (out && !turned) { top = room.head; notes = room.notes; foot = room.foot; }
+    const bare = { head: top, notes, foot };
     // The large one's own top: the page was laid out under it, and must not move as marking begins.
     const start = draw && room.page === page && room.start ? room.start : top;
     const large = big && !twoUp(reader), w = el.offsetWidth, h = el.offsetHeight;
