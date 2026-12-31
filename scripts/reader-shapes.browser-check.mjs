@@ -343,16 +343,25 @@ const hands = async () => {
   check(Math.abs(now[2] - was[2]) < 1.5, `an end taken hold of off its middle does not jump to the finger (${was[2]} then ${now[2]})`);
   // An Undo while the other end is pulled: the pull is over, and the lift writes nothing.
   [h] = await at();
-  await g.finger(h, [h[0], h[1] - 80], async () => { await sleep(40); await key('z'); await sleep(150); });
+  let glass = null;
+  await g.finger(h, [h[0], h[1] - 80], async () => { await sleep(60); glass = await g.ev(GLASS([h[0], h[1] - 80])); await key('z'); await sleep(150); });
   await sleep(120); now = findShape((await g.marks())[0]).ends;
-  check(JSON.stringify(now) === JSON.stringify(was), `an Undo during a pull ends it, the line as the Undo left it (${now})`);
+  check(glass !== null && JSON.stringify(now) === JSON.stringify(was), `an Undo during a pull ends it, the line as the Undo left it (${now})`);
   // One finger on the page, a second on a handle: a pinch, and nothing drawn or changed.
-  const before = await all(); [, h] = await at();
+  const before = await all(), wide = () => g.ev(`document.querySelector('.dir-part-reader-page').getBoundingClientRect().width`), page = () => g.ev(`(document.querySelector('.dir-part-reader').textContent.match(/[\\d–½]+ ?\\/ ?\\d+/) ?? [''])[0]`);
+  // The first finger on a handle, the second on the page, then spread wide: the pull is over and no page turns.
+  [, h] = await at();
+  const from = await page(), w0 = await wide(), d = [h[0] - 60, h[1] + 160];
+  await g.touch('touchStart', [h]); await g.touch('touchMove', [[h[0] + 20, h[1]]]); await g.touch('touchStart', [[h[0] + 20, h[1]], d]);
+  for (let i = 1; i < 6; i++) await g.touch('touchMove', [[h[0] + 20 + 8 * i, h[1]], [d[0] - 30 * i, d[1]]]);
+  await g.touch('touchEnd', []); await sleep(400);
+  check(!!from && await page() === from && await all() === before && (await at()).length === 2, `a second finger on the page ends a pull: no page turned, nothing changed, the line still held (${from} then ${await page()})`);
+  [, h] = await at();
   const c = [h[0] - 60, h[1] + 160];
   await g.touch('touchStart', [c]); await g.touch('touchMove', [[c[0] - 4, c[1] + 4]]); await g.touch('touchStart', [[c[0] - 4, c[1] + 4], h]);
   for (let i = 1; i < 6; i++) await g.touch('touchMove', [[c[0] - 4 - 8 * i, c[1] + 4 + 8 * i], [h[0] + 8 * i, h[1] - 8 * i]]);
   await g.touch('touchEnd', []); await sleep(300);
-  check(await all() === before, 'a second finger on a handle zooms: nothing drawn, nothing changed');
+  check(await all() === before && await wide() > w0 * 1.1, `a second finger on a handle zooms: nothing drawn, nothing changed (${w0} then ${await wide()})`);
   await g.done();
   const s = await open(834, 1194), p = s.on(0.4, 0.5), q = [p[0] + 40, p[1]];
   await s.pick('Line'); await s.finger(p, q); await sleep(120); await s.tap('Select');

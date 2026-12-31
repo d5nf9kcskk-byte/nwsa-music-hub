@@ -1001,7 +1001,7 @@ check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WI
   'each stamp keeps its own size for new ones; a stamp on the page is sized by a handle or a slider, kept as one field, with its Undo');
 // The handle (review of #406): a palm where a Pencil is used is the page's, never a size; the size kept is the one the drag
 // reached, for the stamp it began on; a stamp let go mid-drag ends the drag; the chosen stamp follows its page on screen.
-check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;\s*e\.stopPropagation\(\);/.test(reader)
+check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*\n\s*if \(notMine\(e\)\) return;\s*e\.stopPropagation\(\);/.test(reader)
   && /r\.w = w;\s*setChosenW\(w\);/.test(reader)
   && /if \(e\.type === 'pointerup' && r\.sid === c\.id && r\.w !== r\.w0\) resizeChosen\(c, r\.w\);/.test(reader)
   && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*\/\/[^\n]*\n\s*setChosenW\(null\);\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
@@ -1056,7 +1056,7 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(\{ on: g\.on, at: page, list: \[\{ \.\.\.kept, s: sh \}\] \}\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
-  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*restyle\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
+  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{heldOne\?\.tool === 'pen' \? \{ c: heldOne\.color, w: heldOne\.w, a: alphaOf\(heldOne\), \.\.\.lookNow \} : styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*restyle\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
   && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
@@ -1091,7 +1091,7 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); noLoupe\(\);/.test(reader)
   && /endPull\(\);\s*\/\/ Where the drag reached/.test(reader)
   && /const endPull = \(\) => \{\s*pulling\.current = null;\s*liftedMany\.current = new Set\(\);\s*wiped\(liveRef\.current\);\s*noLoupe\(\);\s*setPullPts\(null\);\s*\};[\s\S]{0,140}?const dropPull = \(\) => \{ endPull\(\); paintInk\(\); \};/.test(reader)
-  && /if \(pulling\.current\?\.touch\) dropPull\(\);\s*const was = gesture\.current;/.test(reader)
+  && /if \(pulling\.current\?\.touch\) \{ dropPull\(\); if \(!pen\) \{ hushed\.current = true; return; \} \}\s*const was = gesture\.current;/.test(reader)
   && /const takeHandle = \(e: ReactPointerEvent\) => \{\s*if \(pulling\.current\?\.touch\) dropPull\(\);\s*if \(e\.pointerType !== 'pen'\) return;\s*const g = gesture\.current;\s*if \(g\?\.kind === 'ink' && g\.touch\) letGo\(g, e\.timeStamp\);\s*lastPen\.current = e\.timeStamp;\s*if \(!pencil\) setPencil\(true\);/.test(reader)
   && (reader.match(/e\.stopPropagation\(\);\s*takeHandle\(e\);/g) ?? []).length === 3
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)

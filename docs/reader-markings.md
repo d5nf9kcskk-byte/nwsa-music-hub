@@ -1092,8 +1092,9 @@ line, arrow, staff, box, filled box, circle, filled circle.
   It never guesses.
 - Each square has 44px to touch and the nearest is taken. With Select they reach
   less far on a small shape, so the shape can still be dragged from between them.
-  A second finger on one zooms, as anywhere. An Undo or another device changing the
+  With one finger on the page, a second on a square zooms, as anywhere; with one
+  pulling a square, a second on the page ends the pull and turns nothing. An Undo or another device changing the
   shape mid-pull ends the pull.
 - A shape held with Select stays held when Shapes is tapped, so its size can be
-  changed in the card.
+  changed in the card, which shows the held shape's own size, color and opacity.
 - The button on the bar is drawn as the shape picked last, and says its name.

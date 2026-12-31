@@ -812,6 +812,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const cardShut = useRef(-Infinity);
   /** What the shapes card is changing on the shape held, while its slider or picker moves. */
   const looking = useRef<Partial<Style> | null>(null);
+  /** The same, for the card to show while it moves. */
+  const [lookNow, setLookNow] = useState<Partial<Style> | null>(null);
   /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
   const lastRecolour = useRef<{ key: string; t: number; step: UndoStep } | null>(null);
   /** A stamp being moved: left out of the kept ink until it is put down. */
@@ -2644,6 +2646,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Pen lines only: something pasted while Shapes is in hand may be a picture or words.
     const fields = (s: Stroke): Fields | null => (s.tool !== 'pen' ? null : { ...(all.w === undefined ? {} : resized(s, all.w)),
       ...(all.c === undefined || p.on.ink ? {} : { color: keptColor(s.tool, all.c) }), ...(all.a === undefined ? {} : { a: keptAlpha(s.tool, all.a) ?? null }) });
+    setLookNow(done ? null : all);
     if (done) {
       looking.current = null;
       liftedMany.current = new Set();
@@ -2870,7 +2873,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // ── The chosen stamp's handle: drag it away from the stamp's middle to make it larger, toward it to make it smaller ──
   const handleDown = (e: ReactPointerEvent, c: Chosen) => {
     // A hand where a Pencil is used (a palm resting by the stamp it just put down) is the page's to read, never a size.
-    if (e.pointerType === 'touch' && (pencil || e.timeStamp - lastPen.current < PALM_MS)) return;
+    if (notMine(e)) return;
     e.stopPropagation();
     takeHandle(e);
     const p = onPage(e, c.on), xy = decodePts(c.s.pts);
@@ -3004,7 +3007,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (barDrag.current) return;
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
-    if (pulling.current?.touch) dropPull();
+    // A second finger while the first pulls a handle: the pull is let go, and neither finger does anything more. The page never saw
+    // the first, so alone the second would read as a swipe and turn it.
+    if (pulling.current?.touch) { dropPull(); if (!pen) { hushed.current = true; return; } }
     const was = gesture.current;
     const touch = e.pointerType === 'touch';
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */
@@ -3499,6 +3504,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!liftedMany.current.size || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current || pulling.current) return;
     liftedMany.current = new Set();
     looking.current = null;
+    setLookNow(null);
     wiped(liveRef.current);
     onInk();
   }, [heldShown, draw, tool, gripsShown, heldOne?.pts]);
@@ -4127,7 +4133,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           {/* The shapes (#reader-shapes): the drawings, colours, Size and Opacity in one card, which stays open while they change. */}
           {tool === 'sh' && tray && (
-            <ShapesCard id={shape} look={styles.pen} colors={pen === 'mine'} recent={recentColors}
+            <ShapesCard id={shape} look={heldOne?.tool === 'pen' ? { c: heldOne.color, w: heldOne.w, a: alphaOf(heldOne), ...lookNow } : styles.pen} colors={pen === 'mine'} recent={recentColors}
               onShape={id => { setShape(id); keepJson(SHAPE_KEY, id); }}
               onLook={(v, done) => {
                 restyle('pen', v);
