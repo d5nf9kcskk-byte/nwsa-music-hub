@@ -56,8 +56,9 @@ const PILLS = 56, TALL = 900;
 /** A phone held sideways (readerYouTube.css has the same number). */
 const LOW = 480;
 /** What the reader leaves the window. `top`, `bottom`: what it keeps clear of there, the notch and the home bar included. `start`: where a
- *  large one began, marking or not. `stands`: its corner now, '' with nowhere to stand. `two`: a score is beside the part. `cap`: a tool's card's height. */
-interface Room { top: number; bottom: number; start: number; page: number; stands: Corner | ''; two: boolean; cap: number }
+ *  large one began, marking or not. `head`, `foot`: where the bars alone end and begin. `stands`: its corner now, '' with nowhere to stand.
+ *  `two`: a score is beside the part. `cap`: a tool's card's height. */
+interface Room { top: number; bottom: number; start: number; head: number; foot: number; page: number; stands: Corner | ''; two: boolean; cap: number }
 /** Beside a score there is no large window: three things share the screen, and it would cover one of them. */
 const twoUp = (reader: HTMLElement) => !!reader.querySelector(':scope > .dir-part-reader-duo[data-on]');
 /** The height a large window was given, held to the page there is now: a phone may have been turned since. */
@@ -206,7 +207,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
   const [big, setBig] = useState(false);
   const [asked, setAsked] = useState(0);
-  const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, page: 0, stands: 'br', two: false, cap: 0 });
+  const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, head: 0, foot: 0, page: 0, stands: 'br', two: false, cap: 0 });
   const { top, bottom, start: began, page } = room;
   const large = big && !room.two;
   const tube = useRef<Tube | null>(null);
@@ -339,6 +340,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const over: Over[] = [];
     for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') });
     for (const c of kit?.querySelectorAll(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) over.push(seenAt(c));
+    for (const c of piano?.querySelectorAll(':scope .dir-reader-piano-card') ?? []) over.push(seenAt(c));
     // By place in the page, not on the screen: a bar may be on its way in.
     // On a phone held sideways the page strip goes under it, or the window would reach over the top bar.
     const feet = [own('dir-part-reader-foot'), own('dir-part-reader-scrub')].filter(e => e?.offsetHeight && (page > LOW || !e.matches('.dir-part-reader-scrub'))).map(e => e!.offsetTop);
@@ -346,31 +348,39 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const pills = own('dir-part-reader-float[data-at="bottom"]');
     if (page >= TALL && pills?.childElementCount && pills.offsetParent) feet.push(pills.offsetTop - PILLS);
     let top = Math.max(under(head), under(where)), foot = Math.min(page, ...feet);
+    // Notes over the page, their Got it with them. A line that goes by itself (`-hint`) moves nothing.
+    const notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
     // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
-    if (out && !turned) { top = room.top; foot = page - room.bottom; }
+    if (out && !turned) { top = room.head; foot = room.foot; }
+    const bare = { head: top, foot };
     // The large one's own top: the page was laid out under it, and must not move as marking begins.
     const start = draw && room.page === page && room.start ? room.start : top;
+    const large = big && !twoUp(reader), w = el.offsetWidth, h = el.offsetHeight;
+    // Under a note, a large one gives way at its top. Where a small one would not fit then, the note is under it: no video goes for a note.
+    if (large || foot - notes >= h + 8) top = Math.max(top, notes);
     // The marking tools and the piano can be anywhere: the small one stands between them and the nearer end of the page.
     let high = top, low = foot;
     for (const b of [kit?.querySelector('.dir-part-reader-tools'), piano]) {
       if (!b || !(b as HTMLElement).offsetHeight) continue;
       const r = b === piano ? placed(piano) : seenAt(b);
-      if (big && !twoUp(reader)) over.push(r);
+      if (large) over.push(r);
       else if (r.y + r.h / 2 > page / 2) low = Math.min(low, r.y);
       else high = Math.max(high, r.y + r.h);
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
-    const large = big && !twoUp(reader), w = el.offsetWidth, h = el.offsetHeight;
     const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
     const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
     const largeAt: Box = { x: 0, y: top, w: wide, h: Math.max(SHORTEST, start + tallAt(asked, page, start) - top) };
     // The tools or the piano, dragged to the middle of a phone, may leave too little at either end.
     const squeezed = (high > top || low < foot) && low - high < h + 8;
-    const stands = away ? corner : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
+    // Put away, its tab keeps off what is open too.
+    const tab: Box = { x: away === 'left' ? 0 : wide - 46 - right, y: corner[0] === 't' ? high + 40 : low - 130, w: 46 + (away === 'left' ? left : right), h: 90 };
+    // Cropping has the whole screen.
+    const stands = own('crop-mode') ? '' : away ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
     // A tool's card under a window at the top is as tall as what is left there, and scrolls.
     const now = large ? largeAt : at(stands || corner);
     const caps = stands && !away && (large || stands[0] === 't') ? over.filter(o => o.gives && o.x < now.x + now.w && now.x < o.x + o.w).map(o => cardRoom(now, o)) : [];
-    const next: Room = { top: large ? top : high, bottom: page - (large ? foot : low), start, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
+    const next: Room = { top: large ? top : high, bottom: page - (large ? foot : low), start, ...bare, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
     if ((Object.keys(next) as (keyof Room)[]).some(k => next[k] !== room[k])) setRoom(next);
   };
   const layNow = useRef(lay);
@@ -383,7 +393,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const known = new WeakSet<Element>();
     const size = new ResizeObserver(() => layNow.current());
     const watch = () => {
-      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-foot, .dir-part-reader-scrub), .dir-part-reader-changes-at > *')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
+      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
     };
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.

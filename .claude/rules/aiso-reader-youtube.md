@@ -52,7 +52,8 @@ row in the piece's recordings (#reader-recordings).
   sides it uses `--rd-l` and `--rd-r` (#reader-notch).
 - **It never covers what is open** (`lay()` measures, `standsAt()` decides):
   menus, cards, the marking tools and their trays, the row over them, the
-  piano. It takes a free corner, or with none it is out of sight and paused.
+  piano and its cards, notes with their buttons, and Crop, which has the whole
+  screen. Its tab, when it is put away, keeps off menus too. It takes a free corner, or with none it is out of sight and paused.
   A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
   shorter than `CARD_LEAST`. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
