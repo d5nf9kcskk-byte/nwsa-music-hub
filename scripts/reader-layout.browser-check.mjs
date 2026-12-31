@@ -225,6 +225,7 @@ const first = async (w, h, size) => {
   const cut = await g.ev(`[...document.querySelectorAll('.dir-part-reader-hint, .dir-part-reader-tip')].map(e => [e.offsetHeight, e.scrollHeight - e.clientHeight].join('/')).join()`);
   console.log(`     ${name}: notes, height and what is cut off: ${cut}`);
   check(!(await g.ev(`[...document.querySelectorAll('.dir-part-reader-tip button, .dir-part-reader-float button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && getComputedStyle(b).visibility === 'visible' && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(b => b.getAttribute('aria-label') ?? b.textContent).join()`)), `${name}: the note's button and the pills are clear of each other and of the bars`);
+  check(await g.ev(`(() => { const [n, f] = ['.dir-part-reader-pageno', '.dir-part-reader-footright'].map(s => document.querySelector(s)), a = n.getBoundingClientRect(), b = f.getBoundingClientRect(); return getComputedStyle(n).visibility !== 'visible' || a.bottom <= b.top || a.right <= b.left; })()`), `${name}: and the two pills of each other`);
   const NOTE = `document.querySelector('.dir-part-reader-tip')?.innerText ?? ''`;
   await sleep(4500); check(await g.ev(`/^Tap the arrow/.test(${NOTE})`), `${name}: how to turn stays until it is put away`);
   await g.tap('Got it'); check(await g.until(`/^You can write/.test(${NOTE})`), `${name}: Got it, then it says the pen is there`);
