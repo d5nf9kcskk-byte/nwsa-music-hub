@@ -98,8 +98,27 @@ search, View, Export and More.
 The tools are in More: Take Roll, Add a person, Contract templates, Google
 Sheet, Import a spreadsheet, and What the words mean. Lists and
 export opens from Export.
-The tick-and-email bar (invite to sign in, mark sent) comes up when players are
-ticked.
+
+### Arrange, and selecting many people (#select-all)
+
+- **Arrange**, first in View: By section, A to Z, By contract, By pay (the last
+  two on a concert only). A to Z is one card of everyone by last name. In every
+  arrangement but By section a player is one row, with each section and chair
+  after the name. It changes the order on the screen and never a chair.
+- **Select all** stands above the cards, and each card's heading has a tick for
+  its own people. Both follow what is on the screen: "Select all 5 shown". Some
+  ticked is a dash.
+- **The bar over ticked people**: how many, Clear, Email, Text, Export, and More
+  for Copy emails, Invite and Mark contracts as sent. Each asks first, and says
+  how many it is for and who is left out and why. Invite and Mark as sent name
+  everyone in it. Ticks stay through a search
+  or a filter, and the bar says "6 selected (2 not on screen)". Another concert
+  clears them.
+- **Not invited, and named**: someone who signs in already, a contract still a
+  Draft, an email from the sheet to confirm, no email, an address another player
+  has, someone archived.
+- On a contract with an ensemble, "Every call in these dates" is ticked while no
+  single call is. It stores no list, so calls added later count.
 
 ### Lists and export (#personnel-lists)
 

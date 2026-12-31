@@ -21,7 +21,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
-import { displayName, lastFirst } from '../../shared/personName';
+import { byLastName, displayName, lastFirst } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
 import { PlayerCard, type CardTab } from './PlayerCard';
@@ -40,8 +40,10 @@ import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, viewCount, viewLine, countPeople, pickerYear, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, viewCount, viewLine, countPeople, pickerYear, arranged, ARRANGE, type Arrange, type ArrangedCard, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard } from './concertRoster';
 import { PersonnelMenu, MenuGroup, MenuTick, MenuRound, MenuAction } from './PersonnelMenu';
+import { TickAll } from './TickAll';
+import { withTicks } from './ticks';
 import { paperCalls } from './paperCalls';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
@@ -143,10 +145,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
   /** What the View menu has ticked (#personnel-view). */
   const [view, setView] = useState<PersonnelView>(SHOW_EVERYONE);
-  // Another concert, or the one on screen going away: its ticks do not carry over.
+  /** How the cards are arranged (#select-all). It outlives the concert; the whole roster has no contract or pay cards. */
+  const [arrange, setArrange] = useState<Arrange>('section');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Another concert, or the one on screen going away: its ticks do not carry over, in View or on the players.
   const viewKey = concert?.id ?? ROSTER;
   const [viewOf, setViewOf] = useState(viewKey);
-  if (viewOf !== viewKey) { setViewOf(viewKey); setView(SHOW_EVERYONE); }
+  if (viewOf !== viewKey) { setViewOf(viewKey); setView(SHOW_EVERYONE); setSelected(new Set()); }
   /** "Players | Parts" on a concert (#part-assignment). */
   const [partsOn, setPartsOn] = useState(partsAsked);
   // The Parts view's "has it" (#reader-fetch-table): the Owner's alone, read only while that view is open.
@@ -173,7 +178,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** What More opened on the page itself: the Google Sheet's own box, or what the words mean. */
   const [box, setBox] = useState<'sheet' | 'words' | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** What the bar's last action did, and an invitation run on its way: kept here, so they outlive the ticks. */
+  const [note, setNote] = useState('');
+  const [inviting, setInviting] = useState('');
   if (!selected.size && message) setMessage('');
   const openContract = openContractId != null ? contracts.find(c => c.id === openContractId) ?? null : null;
 
@@ -236,6 +243,15 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const set = viewCount(view);
   const shownCards = shownSections(cards, view, has, q ? nameMatches : undefined);
   const shownLine = viewLine(view, countPeople(shownCards.flatMap(x => x.rows)), view.list === 'archived' ? personnel.length : pool.length, search.trim());
+  /** Who is on the screen, once each: what "Select all" ticks. */
+  const shownIds = [...new Set(shownCards.flatMap(x => x.rows.map(r => r.id)))];
+  const narrowed = Boolean(set || q);
+  const statusFor = (id: string) => { const c = concertContract(id); return rowStatus(c, c ? paymentsByContract[c.id] ?? [] : [], saidYes.has(id)); };
+  const how = concert || !ARRANGE.find(a => a.id === arrange)?.on ? arrange : 'section';
+  const groups = arranged(how, shownCards, cards, statusFor);
+  const tick = (ids: string[], on: boolean) => setSelected(s => withTicks(s, ids, on));
+  /** The ticked people, once each and A to Z, so the names a question gives can be checked. One deleted since is nobody. */
+  const chosen = personnel.filter(p => selected.has(p.id)).sort((a, b) => byLastName(a.name, b.name));
   /** The controls' buttons take the focus when what was pressed goes away. */
   const tools = useRef<HTMLDivElement>(null);
   const focusOn = (menu: 'View' | 'More') => tools.current?.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')[menu === 'View' ? 0 : 1]?.focus({ preventScroll: true });
@@ -425,9 +441,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** Their chair on this concert only (#concert-chair), if staff gave one. */
   const concertChair = open && concert ? cdoc?.chairs?.find(c => c.personnelId === open.id) : undefined;
   // With a concert picked, Mark as sent means that concert's contracts, never a later concert's draft.
-  const selectedDrafts = [...selected].map(id => (concert ? concertContract(id) : [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]))
+  const selectedDrafts = chosen.map(({ id }) => (concert ? concertContract(id) : [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]))
     .filter((c): c is Contract => c?.status === 'Draft');
-  const inv = inviteList(personnel.filter(p => selected.has(p.id)), contacts, members);
+  // Named with the call it is for: on the whole roster these can be for different concerts.
+  const draftWords = (c: Contract) => (concert ? displayName(c.personnelName) : `${displayName(c.personnelName)} (${contractLabel(c as unknown as Record<string, unknown>, events)})`);
+  const readyDrafts = selectedDrafts.filter(c => c.termsText?.trim()), bareDrafts = selectedDrafts.filter(c => !c.termsText?.trim());
+  const inv = inviteList(chosen.filter(p => p.status !== 'Inactive'), contacts, members);
   // What inviteOne and invite() would refuse is left out before counting, and named.
   // Staff addresses are known to the Owner only (listing `directors` is theirs);
   // for an Admin the server's own check still refuses one, named in the tally.
@@ -435,15 +454,35 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const draftWaits = (p: Personnel) => draftBlocksInvite(contractsByPerson[p.id] ?? [], members.some(m => m.personnelId === p.id), todayStr());
   const staffAddress = (p: Personnel) => staffAt.has((contacts[p.id]?.email ?? '').trim().toLowerCase());
   const toInvite = inv.invite.filter(p => !draftWaits(p) && !staffAddress(p));
-  const toConfirm = inv.toConfirm;
   const who = (p: Personnel) => displayName(p.name);
   const notInvited = [
     ...inv.signedIn.map(x => `${who(x.person)} already signs in as ${x.email}`),
     ...inv.invite.filter(draftWaits).map(p => `${who(p)}'s contract is still a Draft (mark it as sent first)`),
     ...inv.invite.filter(p => !draftWaits(p) && staffAddress(p)).map(p => `${who(p)}'s address signs in as staff`),
     ...inv.shared.map(p => `${who(p)} shares an address that is already another player's sign-in`),
+    ...inv.sameAddress.map(p => `${who(p)} shares an address with another player selected here`),
+    ...inv.toConfirm.map(p => `${who(p)} has a new email from the sheet to confirm (open their card to use it or keep the old one)`),
     ...inv.noEmail.map(p => `${who(p)} has no email we can use`),
+    ...chosen.filter(p => p.status === 'Inactive').map(p => `${who(p)} is archived`),
   ];
+  const invitedBefore = (p: Personnel) => members.some(m => m.personnelId === p.id);
+  async function inviteTicked() {
+    if (inviting) return;
+    let sent = 0; const failed: string[] = [];
+    // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
+    try {
+      for (const [i, p] of toInvite.entries()) {
+        setInviting(`Inviting ${i + 1} of ${toInvite.length}. Keep this page open.`);
+        const said = await inviteOne(p).catch(() => 'failed');
+        if (said === CONFIRM_FIRST && !sent && !failed.length) { setNote(`Nobody was invited. ${CONFIRM_FIRST}`); return; }
+        if (said.startsWith('Invitation sent')) sent++; else failed.push(`${who(p)}: ${said.replace(/\.$/, '')}`);
+      }
+      const tally = `${sent} ${sent === 1 ? 'invitation' : 'invitations'} sent.${sent ? ' Each link works for 14 days.' : ''}`;
+      setNote(`${tally}${failed.length ? ` Not sent: ${failed.join('; ')}.` : ''}${notInvited.length ? ` Not invited: ${notInvited.join('; ')}.` : ''}`);
+    } finally { setInviting(''); }
+  }
+  /** Clear goes away with the bar, so the focus goes to Select all, or to View when nobody is on the screen. */
+  const clearTicks = () => { setSelected(new Set()); setNote(''); const all = document.getElementById('pm-all'); if (all) all.focus({ preventScroll: true }); else focusOn('View'); };
   const isEmpty = !loading && personnel.length === 0;
   const today = todayStr();
 
@@ -452,7 +491,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     <div className="pm">
       <Suspense fallback={<p className="dir-loading">Loading…</p>}>
         <PersonnelReports
-          people={led.people} doubles={led.doubles} cards={cards} chosen={selected} shown={new Set(shownCards.flatMap(x => x.rows.map(p => p.id)))}
+          people={led.people} doubles={led.doubles} cards={cards} chosen={selected} shown={new Set(shownIds)}
           allPeople={personnel} contacts={contacts} contracts={contracts} payments={payments} events={events} concert={concert}
           saidYes={saidYes} rollMarks={rollMarks} office={office} onClose={() => setReportsOpen(false)}
         />
@@ -474,7 +513,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         )}
         <div className="pm-tools" ref={tools}>
           <PersonnelMenu icon={<ListFilter size={17} />} label={set && !onParts ? `View (${set})` : 'View'}>
-            {/* Arrange goes here, first. */}
+            {!onParts && (
+              <MenuGroup title="Arrange">
+                {ARRANGE.filter(a => concert || !a.on).map(a => <MenuRound key={a.id} label={a.label} on={how === a.id} onPick={() => setArrange(a.id)} />)}
+              </MenuGroup>
+            )}
             {!onParts && (
               <MenuGroup title="Show only">
                 {showChoices(Boolean(concert), office).map(f => (
@@ -575,21 +618,24 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         />
       )}
 
-      {!onParts && selected.size > 0 && (
-        <button className="pm-skip" onClick={() => document.getElementById('pers-bar')?.focus()}>Skip to what to do with the {selected.size} selected</button>
+      {!onParts && shownIds.length > 0 && (
+        <label className="pm-all"><TickAll id="pm-all" ids={shownIds} ticked={selected} onChange={on => tick(shownIds, on)} /> Select all {shownIds.length}{narrowed ? ' shown' : ''}</label>
+      )}
+      {!onParts && chosen.length > 0 && (
+        <button className="pm-skip" onClick={() => document.getElementById('pers-bar')?.focus()}>Skip to what to do with the {chosen.length} selected</button>
       )}
 
-      {!onParts && shownCards.length > 0 && (
+      {!onParts && groups.length > 0 && (
         <div className="pm-grid">
-          {shownCards.map(({ card, rows }) => (
+          {groups.map(({ title, card, rows }) => (
             <SectionCardView
-              key={card.name || '(none)'} card={card} rows={rows} concert={concert}
+              key={`${how} ${title}`} title={title} how={how} card={card} rows={rows} concert={concert} narrowed={narrowed}
               contacts={contacts} rollTag={rollTag} selected={selected} openId={openId}
               usualFeeCents={usualFee}
-              statusFor={id => { const c = concertContract(id); return rowStatus(c, c ? paymentsByContract[c.id] ?? [] : [], saidYes.has(id)); }}
+              statusFor={statusFor}
               names={addNames(card.name)}
               onOpen={(id, tab = 'info') => { setOpenTab(tab); setOpenId(id); }}
-              onToggle={id => setSelected(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; })}
+              onTick={tick}
               onNeeded={n => saveNeeded(card, n)}
               onAdd={(name, email, cents) => addPlayer(card, name, email, cents)}
             />
@@ -602,6 +648,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           <Users size={40} />
           <h3>No players yet</h3>
           <p>Use “+ Add player” under a section, Import a spreadsheet, or More, then Add a person, for a conductor or staff member.</p>
+        </div>
+      )}
+      {!onParts && !loading && shownCards.length > 0 && !groups.length && personnel.length > 0 && (
+        <div className="dir-empty">
+          <Users size={40} />
+          <h3>Nobody here yet</h3>
+          <p>To see the empty sections and add players to them, open View and choose By section.</p>
         </div>
       )}
       {!onParts && !loading && personnel.length > 0 && shownCards.length === 0 && (
@@ -622,35 +675,25 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
-      {selected.size > 0 && (
+      {!onParts && (chosen.length > 0 || inviting || note) && (
         <PersonnelEmailBar
           message={message} setMessage={setMessage}
-          people={personnel.filter(p => selected.has(p.id))}
+          people={chosen} onScreen={new Set(shownIds)}
           contacts={contacts}
-          draftCount={selectedDrafts.filter(c => c.termsText?.trim()).length}
-          bareDrafts={selectedDrafts.filter(c => !c.termsText?.trim()).map(c => c.personnelName)}
+          readyDrafts={readyDrafts.map(draftWords)}
+          bareDrafts={bareDrafts.map(draftWords)}
           onMarkSent={() => {
             // A contract goes out with its terms: one with no agreement text stays a Draft.
             // The bar asks first, in the page.
-            void markSent(selectedDrafts.filter(c => c.termsText?.trim()), events, office, id => updateContract(id, { status: 'Sent' }));
+            void markSent(readyDrafts, events, office, id => updateContract(id, { status: 'Sent' }));
           }}
-          inviteCount={office ? toInvite.length : 0}
-          inviteNames={toInvite.map(who)}
+          inviteNames={office ? toInvite.filter(p => !invitedBefore(p)).map(who) : []}
+          againNames={office ? toInvite.filter(invitedBefore).map(who) : []}
           notInvited={office ? notInvited : []}
-          toConfirm={office ? toConfirm : 0}
-          onInvite={async () => {
-            let sent = 0; const failed: string[] = [];
-            // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
-            for (const p of toInvite) {
-              const note = await inviteOne(p).catch(() => 'failed');
-              if (note === CONFIRM_FIRST) return `Nobody was invited. ${CONFIRM_FIRST}`;
-              if (note.startsWith('Invitation sent')) sent++; else failed.push(`${who(p)}: ${note}`);
-            }
-            const tally = `${sent} ${sent === 1 ? 'invitation' : 'invitations'} sent.`;
-            const left = notInvited.length ? ` Not invited: ${notInvited.join('; ')}.` : '';
-            return failed.length ? `${tally} Not sent: ${failed.join('; ')}${left}` : `${tally} Each link works for 14 days.${left}`;
-          }}
-          onClear={() => setSelected(new Set())}
+          onInvite={() => void inviteTicked()}
+          inviting={inviting} note={note} setNote={setNote}
+          onExport={() => setReportsOpen(true)}
+          onClear={clearTicks}
         />
       )}
 
@@ -845,21 +888,27 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, names, onOpen, onToggle, onNeeded, onAdd }: {
-  card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null;
+function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, names, onOpen, onTick, onNeeded, onAdd }: ArrangedCard & {
+  how: Arrange;
+  /** View or the search is hiding someone, so its heading's tick says "shown". */
+  narrowed: boolean;
+  concert: CalendarEvent | null;
   contacts: Record<string, PersonnelContact>; rollTag: (id: string) => string | null; selected: Set<string>; openId: string | null;
   usualFeeCents?: number;
   /** A player's Contract, Paid and Said yes on this concert (rowStatus, #row-status). */
   statusFor: (id: string) => RowStatus;
   /** Roster names the add row suggests. */
   names: string[];
-  onOpen: (id: string, tab?: CardTab) => void; onToggle: (id: string) => void;
+  onOpen: (id: string, tab?: CardTab) => void; onTick: (ids: string[], on: boolean) => void;
   onNeeded: (n: number | undefined) => Promise<void>;
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>;
 }) {
   const [adding, setAdding] = useState(false);
   const [editNeeded, setEditNeeded] = useState(false);
   const needRef = useRef<HTMLInputElement>(null);
+  const ids = [...new Set(rows.map(r => r.id))];
+  /** Not a section's card: the chair is in words after the name, not in front of it. */
+  const arrangedRow = how !== 'section';
   const full = card.needed != null && card.people.length >= card.needed;
   function saveNeed() {
     const v = needRef.current?.value.trim() ?? '';
@@ -868,10 +917,11 @@ function SectionCardView({ card, rows, concert, contacts, rollTag, selected, ope
     if (n !== card.needed && (n == null || (Number.isInteger(n) && n >= 0))) void onNeeded(n);
   }
   return (
-    <article className="pm-sec">
+    <article className={`pm-sec${arrangedRow ? ' flat' : ''}`}>
       <header className="pm-sec-head">
-        <h3>{card.name || 'Podium, staff & unsectioned'}</h3>
-        {card.name && (concert && editNeeded ? (
+        {ids.length > 0 && <label className="pm-tick"><TickAll ids={ids} ticked={selected} onChange={on => onTick(ids, on)} label={`Select all ${ids.length}${narrowed ? ' shown' : ''} in ${title}`} /></label>}
+        <h3>{title}</h3>
+        {card.name && concert ? (editNeeded ? (
           <span className="pm-need" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditNeeded(false); } }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) saveNeed(); }}>
             <input
               ref={needRef} className="dir-input pm-needed" type="number" min={0} autoFocus aria-label={`Chairs needed in ${card.name}`}
@@ -881,23 +931,23 @@ function SectionCardView({ card, rows, concert, contacts, rollTag, selected, ope
             {/* A full section can still take one more. The press keeps the box's focus, so the tap lands before the box closes. */}
             <button type="button" className="pm-add" onMouseDown={e => e.preventDefault()} onClick={() => { saveNeed(); setAdding(true); }}>Add player</button>
           </span>
-        ) : concert ? (
+        ) : (
           <button className={`pm-fill ${card.needed == null ? '' : full ? 'full' : 'short'}`} onClick={() => setEditNeeded(true)} aria-label={`${card.name}: ${fillLabel(card)}. Set the chairs needed, or add a player.`}>
             {fillLabel(card)}
           </button>
-        ) : <span className="pm-fill">{card.people.length}</span>)}
+        )) : <span className="pm-fill">{card.people.length}</span>}
       </header>
       <ol className="pm-rows tick-lines">
         {rows.map(p => {
           // A doubling row is the same contract: its status is on the player's own row.
-          const st = concert && !p.extraSeat ? statusFor(p.id) : undefined;
+          const st = concert && (arrangedRow || !p.extraSeat) ? statusFor(p.id) : undefined;
           const who = displayName(p.name);
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
-              <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} /></label>
+              <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={e => onTick([p.id], e.target.checked)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
-                <span className="pm-seat">{p.seat ?? '–'}</span>
-                <span className="pm-name">{lastFirst(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}
+                {!arrangedRow && <span className="pm-seat">{p.seat ?? '–'}</span>}
+                <span className="pm-name">{lastFirst(p.name)}{p.where ? <small> · {p.where}</small> : null}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal"> · Principal</small> : null}
                   {emailToConfirm(contacts[p.id]) ? <small className="pm-mail"> · email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail"> · no email</small> : null}</span>
                 {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
               </button>

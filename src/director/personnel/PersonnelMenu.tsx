@@ -6,8 +6,9 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
  * MenuGroup; its choices are MenuRound (one of these), MenuTick (any of these)
  * or MenuAction. A tick keeps the menu open, anything else closes it.
  * Escape, or a tap outside, closes it and gives the focus back to the button.
+ * `up`: the card stands over its button (the bar at the foot of the screen).
  */
-export function PersonnelMenu({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+export function PersonnelMenu({ icon, label, up, children }: { icon: ReactNode; label: string; up?: boolean; children: ReactNode }) {
   /** Open: how tall the card may be (from under the button to the foot of the screen), and whether it hangs from the
    *  button's left edge, where the buttons have wrapped and there is no room for it to the left. */
   const [room, setRoom] = useState<{ tall: number; left: boolean } | null>(null);
@@ -17,9 +18,10 @@ export function PersonnelMenu({ icon, label, children }: { icon: ReactNode; labe
   const items = () => [...(root.current?.querySelectorAll<HTMLElement>('.pm-menu [role^="menuitem"]') ?? [])];
   const openIt = (b: HTMLElement) => {
     // Little room below it, as on a phone on its side: the button goes to the top first, so the card's last line can be reached.
-    if (window.innerHeight - b.getBoundingClientRect().bottom < 284) b.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (!up && window.innerHeight - b.getBoundingClientRect().bottom < 284) b.scrollIntoView({ block: 'start', behavior: 'instant' });
     const at = b.getBoundingClientRect();
-    setRoom({ tall: Math.max(120, window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) });
+    const top = b.closest('.dir-content')?.getBoundingClientRect().top ?? 0;
+    setRoom({ tall: Math.max(120, up ? at.top - Math.max(0, top) - 14 : window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) });
   };
   const close = () => { setRoom(null); button.current?.focus({ preventScroll: true }); };
 
@@ -70,7 +72,7 @@ export function PersonnelMenu({ icon, label, children }: { icon: ReactNode; labe
       </button>
       {open && (
         <div
-          className={`dir-fm-panel pm-menu${room.left ? ' left' : ''}`} role="menu" aria-label={label} style={{ maxHeight: room.tall }} onKeyDown={onArrows}
+          className={`dir-fm-panel pm-menu${room.left ? ' left' : ''}${up ? ' up' : ''}`} role="menu" aria-label={label} style={{ maxHeight: room.tall }} onKeyDown={onArrows}
           onClick={e => { if ((e.target as Element).closest('[data-closes]')) close(); }}
         >
           {children}

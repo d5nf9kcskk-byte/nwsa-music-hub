@@ -190,3 +190,33 @@ of the cards; `listPdf.ts` makes the PDF and loads only when wanted.
   never off the edge.
 
 Pinned in `personnelLists.selfcheck.ts`.
+
+## Select all, and ways to arrange people (Dec 31, 2026, #select-all)
+
+Grant: "when selecting in any view you should be able to select all", and
+grouped by section with "an alphabetical sorting option".
+
+- **Ticks are people, never rows.** `ticks.ts` works on ids, so a player who
+  doubles counts once and is emailed, invited or marked once. The bar is handed
+  `chosen`, never the rows. Two people with one address get one invitation and
+  the second is named (`sameAddress`).
+- **One `TickAll`** for the screen, a card's heading and `ChairRow`. Part ticked
+  is the box's own `indeterminate`, so VoiceOver reads it. It ticks who is
+  SHOWN, and its words say so.
+- **Nobody is acted on out of sight without it being said**: ticks outlive a
+  search and a filter, the bar says how many are "not on screen", and each
+  question says how many it is for and names everyone left out and why. Invite
+  and Mark as sent, which the Hub does itself, name everyone in it too. Another
+  concert clears the ticks. A new action on the bar asks the same way.
+- **`arranged()` is the one answer for order.** It is a view: it writes no
+  chair. A new word in `rowStatus()` goes in `CONTRACT_ORDER` or `PAY_ORDER`, or
+  its people vanish from that arrangement (the self-check fails first).
+- **The bar never scrolls and is not `overflow: hidden`**: More's card opens up
+  over it, and iPhone Safari crops a card to a parent that scrolls. A long
+  question scrolls inside `.pers-ask-words`.
+- **"Every call in these dates" stores no list** (`eventIds: []`). Storing
+  today's calls would miss one added later. It is drawn only on a contract with
+  an ensemble: without one, no calls ticked means none.
+
+Pinned in `concertRoster.selfcheck.ts` 4d, `personnelStaffLook.selfcheck.ts` and
+`directorRoles.selfcheck.ts`.

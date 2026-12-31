@@ -324,8 +324,16 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
 
           {services.length + deleted.length > 0 && (
             <div className="dir-field">
-              <label className="dir-label">Calls <span className="dir-label-hint">tick the ones this contract covers{contract?.ensembleIds?.length ? '; none = every call in its dates' : ''}</span></label>
+              <label className="dir-label">Calls <span className="dir-label-hint">tick the ones this contract covers</span></label>
               <div className="pers-services" role="group" aria-label="Calls this contract covers">
+                {/* No list is stored for this one (#select-all): none ticked already means every call in the dates, and a list
+                    of today's calls would miss the ones added later. With no ensemble, none ticked calls them to nothing. */}
+                {!!contract?.ensembleIds?.length && (
+                  <label className="pers-service tick-row">
+                    <input type="checkbox" className="tick" checked={form.eventIds.length === 0} onChange={() => set('eventIds', [])} />
+                    <span><b>Every call in these dates</b>, now and later</span>
+                  </label>
+                )}
                 {services.map(e => (
                   <label key={e.id} className="pers-service tick-row">
                     <input type="checkbox" className="tick" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />

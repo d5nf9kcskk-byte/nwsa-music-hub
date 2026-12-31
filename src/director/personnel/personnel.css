@@ -268,17 +268,33 @@
 .pers-import-preview { font-size: 13px; }
 .pers-import-preview ul { margin: 4px 0 8px; padding-left: 18px; }
 
-/* The bar over ticked rows. Sticky so it stays in reach while the list scrolls. */
+/* The bar over ticked people (#select-all): small, solid and navy, so it stands apart from the cards that scroll under
+   it. On a phone the count and Clear are one line and the buttons the next. Nothing on the bar itself scrolls: More's
+   card stands over it, and an iPhone would crop that card to a bar that scrolls. A long question scrolls inside. */
 .pers-bar {
-  position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px;
-  padding: 10px 16px; background: var(--dir-bg); backdrop-filter: blur(16px); border-top: 1px solid var(--dir-border);
-  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+  position: sticky; bottom: 8px; z-index: 5; justify-self: center; box-sizing: border-box; width: max-content; max-width: min(100%, 680px);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px 8px 18px; font-size: 15px;
+  background: var(--dir-blue); color: #fff; border: 1px solid var(--hub2-sun, var(--dir-border)); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
-.pers-bar-head { display: flex; align-items: center; gap: 4px; }
-.pers-bar-clear { margin-left: auto; }
+/* In the dark --dir-blue is the bronze of a pressed button; the bar stays navy. */
+.dir-app[data-dir-theme="dark"] .pers-bar { background: var(--hub2-surface, var(--dir-blue)); }
+.pers-bar:focus { outline: none; }
+.pers-bar:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
+.pers-bar-head { flex: 1 1 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+.pers-bar-clear { flex: none; font: inherit; font-weight: 700; color: inherit; background: none; border: 0; min-height: 44px; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pers-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pers-bar-actions a { text-decoration: none; }
-.pers-select-all { margin: 0 16px 4px; }
+.dir-app .pers-bar .dir-tool-btn { min-height: 44px; padding: 9px 14px; gap: 6px; font-size: 15px; background: rgba(255, 255, 255, 0.12); border-color: var(--hub2-sun, rgba(255, 255, 255, 0.5)); color: #fff; --aiso-mark: var(--hub2-sun); }
+.dir-app .pers-bar :is(.dir-tool-btn[aria-expanded="true"], .dir-tool-btn.main) { background: #fff; color: #10151b; --aiso-mark: currentColor; }
+.pers-bar :is(.dir-tool-btn, .pers-bar-clear, .pers-ask-words):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pers-bar .pm-menuwrap { flex: none; min-width: 0; }
+.pers-bar .pm-menu { color: var(--dir-text); }
+.pers-ask, .pers-note { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.pers-ask-words, .pers-note > p { max-height: max(66px, calc(60dvh - 220px)); overflow-y: auto; overflow-wrap: anywhere; }
+.pers-ask-words p { margin: 0 0 6px; }
+.pers-note { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.pers-note > p { margin: 0; }
+.dir-app .pers-bar .dir-input { width: 100%; box-sizing: border-box; min-height: 44px; background: #fff; color: #10151b; }
 
 /* The services picker on a contract. */
 .pers-services { max-height: 190px; overflow-y: auto; border: 1px solid var(--dir-border); border-radius: 12px; padding: 4px 10px; }
@@ -323,6 +339,7 @@
 .dir-app .pm-menuwrap > .dir-tool-btn[aria-expanded="true"] { background: var(--dir-blue); border-color: var(--dir-blue); color: #fff; --aiso-mark: var(--hub2-sun); }
 .pm-menuwrap > .pm-menu { left: auto; right: 0; width: 330px; min-width: 0; max-width: calc(100vw - 32px); overscroll-behavior: contain; }
 .pm-menuwrap > .pm-menu.left { left: 0; right: auto; }
+.pm-menuwrap > .pm-menu.up { top: auto; bottom: calc(100% + 8px); }
 .pm-menu-group h4 { margin: 10px 10px 2px; font-size: 13px; font-weight: 700; color: var(--aiso-mark, var(--dir-text-muted)); }
 .pm-menu-group:first-child h4 { margin-top: 4px; }
 .pm-menu > .dir-fm-opt, .pm-menu-group > .dir-fm-opt { min-height: 44px; gap: 10px; font-size: 15px; white-space: normal; }
@@ -357,15 +374,7 @@
 .pm-box dd { margin: 0; }
 @media (max-width: 480px) {
   .pm { padding-bottom: 120px; }
-  /* The bar over ticked rows covered a small phone (#phone-office): an open question scrolls inside it, and on the
-     smallest its buttons share one row that slides. */
   .pm:has(.pers-bar) { padding-bottom: 0; }
-  .pers-bar { max-height: 60dvh; overflow-y: auto; }
-  .pers-bar > * { flex-shrink: 0; } /* or the sliding row of buttons gives up all its height to the question */
-}
-@media (max-width: 359.98px) {
-  .pers-bar-actions:not([role]) { flex-wrap: nowrap; overflow-x: auto; }
-  .pers-bar-actions:not([role]) > * { flex: none; }
 }
 .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; }
 .pm-grid > * { min-width: 0; }
@@ -374,7 +383,14 @@
   box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
 }
 .pm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pm-sec-head h3 { margin: 0; font-size: 15px; }
+.pm-sec-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow-wrap: break-word; }
+/* Select all (#select-all), in line with the ticks in the cards under it. */
+.pm-all { justify-self: start; display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
+/* Arranged another way than by section, a card takes the whole line, its names A to Z down as many columns as fit:
+   one card can hold two people and the next twenty. */
+.pm-sec.flat { grid-column: 1 / -1; }
+.pm-sec.flat > .pm-rows { display: block; columns: 280px; column-gap: 28px; }
+.pm-sec.flat > .pm-rows > li { break-inside: avoid; border-top: 1px solid var(--glass-line, var(--dir-border)); border-radius: 0; }
 .pm-fill {
   font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
   border: 0; border-radius: 999px; padding: 3px 10px; background: var(--dir-bg); color: var(--dir-text-muted); cursor: pointer;
@@ -409,6 +425,7 @@ span.pm-fill { cursor: default; }
    with something to do about it is bold and in color. */
 .pm-row { flex-wrap: wrap; row-gap: 0; }
 .pm-status { flex: 1 1 100%; display: flex; flex-wrap: wrap; padding: 0 6px 4px 64px; }
+.pm-sec.flat .pm-status { padding-left: 32px; }
 .pm-status button {
   display: inline-flex; align-items: flex-start; min-height: 26px; padding: 0 4px 0 0; white-space: nowrap; cursor: pointer;
   font: inherit; font-size: 13px; line-height: 1.4; color: var(--dir-text-muted); background: none; border: 0;
@@ -560,6 +577,10 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
   .pm-tools { flex: 1 1 100%; }
   .pm-tools > .pm-menuwrap { position: static; }
   .pm-menuwrap > .pm-menu, .pm-menuwrap > .pm-menu.left { left: 0; right: 0; width: auto; max-width: none; }
+  .pers-bar { width: 100%; padding: 4px 12px 8px; row-gap: 4px; }
+  .pers-bar-head, .pers-bar-actions { flex: 1 1 100%; }
+  .pers-bar .pm-menuwrap { position: static; }
+  .pers-bar > .pers-bar-actions > .dir-tool-btn > svg, .pers-bar .pm-menuwrap > .dir-tool-btn > svg { display: none; }
 }
 /* A row's checkbox: the label around it is the tap area (44x44 on touch). */
 .pm-tick { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
@@ -567,6 +588,8 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
   .pm-tick { min-width: 44px; min-height: 44px; }
   .pm-row:has(.pm-status) > :is(.pm-tick, .pm-row-btn) { padding-top: 10px; padding-bottom: 0; } /* the name comes down to its words */
   .pm-status { padding: 0 0 0 88px; }
+  .pm-sec.flat .pm-status { padding-left: 56px; }
+  .pm-all { padding: 0 24px; }
   .pm-status button { min-height: 44px; }
   .pm-notice button { min-height: 44px; }
 }
@@ -575,6 +598,8 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
   /* "View (2)", Export and More on one line at 320. */
   .pm-tools { gap: 6px; }
   .pm-tools > .dir-tool-btn, .pm-menuwrap > .dir-tool-btn { padding: 9px; }
+  .dir-app .pers-bar .dir-tool-btn { padding: 9px 8px; }
+  .pers-bar-actions { gap: 6px; }
 }
 
 /* A contract's calls on its sheet (#contract-calls), one line each. */
