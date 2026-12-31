@@ -622,5 +622,8 @@
     min-width: 24px; height: 24px; line-height: 1; border-radius: 999px; padding-inline: 6px; flex-shrink: 0; white-space: nowrap;
   }
   /* A message preview may end in "…", after two lines of it. */
-  .dir-app .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  /* A Sent line says who and when in full; on a narrow row its status drops below instead of squeezing it. */
+  .dir-app .off-row[aria-expanded] { flex-wrap: wrap; }
+  .dir-app .off-row[aria-expanded] > .off-row-main { flex-basis: 180px; }
+  .dir-app .off-row:not([aria-expanded]) .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 }

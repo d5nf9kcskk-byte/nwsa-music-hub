@@ -29,18 +29,22 @@ const DARK = has('dark'), LONG = has('long');
 const SHOTS = arg('shots');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const PREVIEWS = '.off-row-sub';
+const PREVIEWS = '.off-row:not([aria-expanded]) .off-row-sub';
 const ROUTES = [...['', '/roll', '/requests', '/schedule', '/whosOut', '/personnel', '/announcements', '/messages', '/concerts', '/repertoire',
   '/documents', '/signups', '/ensembles', '/ensembleHub?ensemble=orchestra'].map(p => `/director${p}`),
   '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member'];
-// Deep places: a route, then what to press, in order. "t:" is a button by its words or name, anything else a selector.
+// Deep places: a route, then what to press, in order. "t:" is a button by its words or name, "s:" an option picked in
+// its picker, anything else a selector.
 const P = '/director/personnel', ST = '.pm-status button', PART = `${ST}[aria-label^="Pay: Part"]`, SENT = `${ST}[aria-label^="Contract: Sent"]`;
 // "?" before a step: press it if it is there.
 const DEEP = [
   [P, 't:View'],
   [P, 't:View', 't:Parts'],
   [P, 't:View', 't:Parts', '?.ch-row button, .ch-chair, .ch-row'],
-  [P, 't:View', 't:Sub list'],
+  [P, 's:Whole roster'],
+  [P, 's:Whole roster', 't:View'],
+  [P, 's:Whole roster', 't:View', 't:Sub list'],
+  [P, 's:Whole roster', 't:View', 't:Archived'],
   [P, 't:View', 't:Has not said yes'],
   [P, 't:Export'],
   [P, 't:More'],
@@ -100,7 +104,7 @@ function measure(previews) {
     if (!button && !pill) continue;
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > 4 * innerHeight) continue;
+    if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0) continue;
     if (el.closest('[inert], .dir-sr, .sr-only, .off-sr')) continue;
     const words = (tag === 'SELECT' ? el.selectedOptions[0]?.textContent : el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!words) continue;
@@ -116,6 +120,7 @@ function measure(previews) {
     // Past the screen, or past a box that hides what sticks out (a box that scrolls sideways is meant to).
     const clip = clippedBox(el);
     if (clip && /(hidden|clip)/.test(clip.s.overflowX)) { const c = clip.e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) add('past edge', `${px(Math.max(r.right - c.right, c.left - r.left))} past its row`); }
+    else if (clip && r.width > clip.e.clientWidth + 1) add('past edge', `${px(r.width - clip.e.clientWidth)} wider than the box it scrolls in`);
     else if (!clip && (r.right > innerWidth + 1 || r.left < -1)) add('past edge', `${px(Math.max(r.right - innerWidth, -r.left))} off the screen`);
     else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(); if (c.width > 0 && r.right > c.right + 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(r.right - c.right)} wider than its place`); }
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -181,6 +186,16 @@ function longer() {
 const STEP = `(function step(want) {
   const vis = e => e.checkVisibility() && e.getBoundingClientRect().width > 0 && !e.closest('[inert]') && !e.disabled;
   let el;
+  if (want.startsWith('s:')) {
+    for (const s of [...document.querySelectorAll('select')].filter(vis)) {
+      const o = [...s.options].find(o => o.textContent.trim() === want.slice(2));
+      if (!o) continue;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, o.value);
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    return false;
+  }
   if (want.startsWith('t:')) {
     const t = want.slice(2).toLowerCase();
     const name = e => (e.getAttribute('aria-label') || e.textContent).trim().replace(/\\s+/g, ' ').toLowerCase();
@@ -255,21 +270,23 @@ async function tab() {
 async function selfTest() {
   const t = await tab();
   await t.size(375);
-  const bad = {
-    cut: '<button style="width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Assign parts for the concert</button>',
-    broken: '<button style="width:64px;overflow-wrap:anywhere;padding:0 4px">Countersigned</button>',
-    'past edge': '<button style="width:200px;height:20px;line-height:20px;padding:0 8px">Principal of the section, and concertmaster if asked for this concert today</button>',
-    tight: '<button style="padding:2px 1px;border:1px solid;border-radius:999px">Signed</button>',
-    'cut ': '<select style="width:90px;padding:0 20px 0 4px"><option>New Year\'s Concert, 2027</option></select>',
-    good: '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>',
-  };
+  const bad = [
+    ['cut', 'cut', '<button style="width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Assign parts for the concert</button>'],
+    ['broken', 'broken', '<button style="width:64px;overflow-wrap:anywhere;padding:0 4px">Countersigned</button>'],
+    ['past edge', 'past edge', '<button style="width:200px;height:20px;line-height:20px;padding:0 8px">Principal of the section, and concertmaster if asked for this concert today</button>'],
+    ['tight', 'tight', '<button style="padding:2px 1px;border:1px solid;border-radius:999px">Signed</button>'],
+    ['cut (picker)', 'cut', '<select style="width:90px;padding:0 20px 0 4px"><option>New Year\'s Concert, 2027</option></select>'],
+    ['tight, far down a long page', 'tight', '<div style="height:5000px"></div><button style="padding:2px 1px;border:1px solid;border-radius:999px">Signed</button>'],
+    ['past edge, a pill in a box that scrolls', 'past edge', '<div style="height:80px;overflow-y:auto"><span class="dir-pill" style="display:block;width:600px;border:1px solid;padding:0 8px">Signed</span></div>'],
+    ['good', null, '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>'],
+  ];
   let failed = 0;
-  for (const [kind, html] of Object.entries(bad)) {
+  for (const [label, kind, html] of bad) {
     await t.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
     await sleep(200);
     const got = [...new Set((await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)})`)).map(f => f.kind))];
-    const ok = kind === 'good' ? got.length === 0 : got.includes(kind.trim());
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${kind.trim()}${kind === 'cut ' ? ' (picker)' : ''}: found ${got.join(', ') || 'nothing'}`);
+    const ok = kind ? got.includes(kind) : got.length === 0;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: found ${got.join(', ') || 'nothing'}`);
     if (!ok) failed++;
   }
   return failed;
@@ -294,7 +311,7 @@ async function sweep() {
     : [...ROUTES.map(r => [r]), ...DEEP];
   const queue = WIDTHS.flatMap(w => [...pages.map(p => ({ w, base, p })), ...(signIn ? [{ w, base: signIn, p: ['/director'], label: 'sign in' }] : [])]);
   const found = new Map(), skipped = new Set();
-  let done = 0;
+  let done = 0, broke = 0;
   const note = (faults, w, screen) => {
     for (const f of faults) {
       const key = `${f.kind}|${f.where}|${f.words}|${w}`;
@@ -324,6 +341,8 @@ async function sweep() {
         for (const s of steps) {
           const maybe = s.startsWith('?');
           got = await t.ev(`${STEP}(${JSON.stringify(maybe ? s.slice(1) : s)})`);
+          // A busy machine can be slow to draw it: one more look before giving up.
+          if (!got && !maybe) { await sleep(2000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
           if (got) await sleep(450); else if (!maybe) break; else got = true;
         }
         if (!got) { skipped.add(screen); }
@@ -339,7 +358,7 @@ async function sweep() {
             await look(t, job.w, `${screen} > "${words}"`);
           }
         }
-      } catch (e) { console.error(`! ${screen} at ${job.w}: ${e.message.split('\n')[0]}`); }
+      } catch (e) { broke++; console.error(`! ${screen} at ${job.w}: ${e.message.split('\n')[0]}`); }
       if (++done % 25 === 0) console.error(`${done} done, ${queue.length} to go, ${found.size} faults`);
     }
   }));
@@ -357,7 +376,8 @@ async function sweep() {
   if (skipped.size) console.error(`Not reached (no such button at some width):\n  ${[...skipped].join('\n  ')}`);
   console.log(`${lines.size} buttons do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}`);
   if (arg('json')) writeFileSync(arg('json'), JSON.stringify(list, null, 1));
-  return lines.size;
+  if (skipped.size || broke) console.log(`${skipped.size + broke} screens were not checked`);
+  return lines.size + skipped.size + broke;
 }
 
 let code = 1;
