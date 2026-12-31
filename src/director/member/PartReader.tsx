@@ -2989,13 +2989,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
         // A Pencil's tap on a spot presses it, and its line from there is a line, as on a bar (`onBar`).
         const g = gesture.current;
-        if (spot && g?.kind === 'ink') g.over = spot;
+        if (spot && g?.kind === 'ink' && !g.rub) g.over = spot; // a pen's eraser end has rubbed already, and needs its Undo
         return;
       }
       gesture.current = null;
       // Off the page or on a TACET page nothing is written: the Pencil does
       // nothing there, and a finger moves, pinches and turns as it always does.
-      if (pen) return;
+      if (pen && !spot) return; // a spot may hang over the paper's edge
     }
     // Settings → Annotations → Turn pages with fingers off: once a Pencil is in use, a finger outside Mark does nothing.
     if (!rs.fingers && pencil && touch && !draw && !spot) return;
@@ -3229,6 +3229,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const held = e.timeStamp - g.t;
     const hand = pencil && e.pointerType === 'touch' ? handTurns(e.timeStamp - lastPen.current, held, g.moved) : undefined;
     if (hand === null) return;
+    // With turning by finger off, a touch gets here only for the spot it began on: a tap, never a swipe.
+    if (g.spot && g.moved && !rs.fingers && pencil && !draw) return;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
       turn(dx < 0 ? 1 : -1, 'top');
