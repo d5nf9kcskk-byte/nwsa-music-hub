@@ -61,3 +61,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   While marking it is away, or its keys lie over the tools; Done brings it back.
 - **Concert mode keeps `ReaderSounds` mounted** (`concert`): silent, nothing shown, and a file being added goes on. When it
   ends, the list opens only if a file is still going up, went in or was refused meanwhile, and says which.
+- **A phone on its side has its camera at one end** (#reader-notch): the bars, the notes, the strip and the page arrows keep
+  clear of `env(safe-area-inset-left / right)`; the page runs under it. It is a transparent BORDER on the bars, in one rule,
+  since each bar sets its own padding: a new bar joins that rule. What is placed inside a bar by the reader's own x (the foot's
+  panels, the strip's large picture) takes the inset off again. On a phone the page number waits while the first-time note is up,
+  or it lies on the page arrow. `notch` in the browser check sets the insets itself.
