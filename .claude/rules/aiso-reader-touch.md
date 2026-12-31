@@ -46,9 +46,10 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   on its side loses no more music (two again beside a score, where one would cut Done off). The grip, the bin, Undo, Redo and Done never scroll
   away. Icons only, so each button needs an `aria-label` and a `title`. "Only me / Everyone with this part" stays at the top
   of the page.
-- **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, plus keeps the pen in hand,
-  Remove pen (in those settings) takes it off. `FIRST_PENS` show until the first add or removal and are never written before
-  it. A pen in hand that is not saved shows last with a broken edge. On a shared layer the pens are not drawn, since a layer
+- **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, Remove pen (in those
+  settings) takes it off. A pen is on the bar AS IT IS MADE (`changedPen`): a changed one is a new pen, and nobody has to
+  know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
+  it. A pen in hand that is not on the bar (24 are) shows last with a broken edge. On a shared layer the pens are not drawn, since a layer
   has one colour: the plain Pen and Highlighter stand there.
 - **Up and down only**, as in Newzik. No side docks and no standing tools: do not bring them
   back. The place is one number, the share of the free height (`barPlace`, 0 top, 1 bottom, `hub.partReader.bar`,

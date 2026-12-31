@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader's setup follows the account (#reader-setup). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-setup',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Your pens follow you',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'The pens you make in the reader are now there in every score, part and Music Library file, and on every iPad, phone or computer you sign in on. So are your stamps and reader settings.',
+      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',

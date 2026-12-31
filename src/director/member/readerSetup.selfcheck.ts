@@ -1,0 +1,153 @@
+/**
+ * Run: node --experimental-strip-types src/director/member/readerSetup.selfcheck.ts
+ * The reader's setup follows the account (#reader-setup): two devices, one account, no signal, a removed pen, another
+ * person on the same device, a stroke in hand; and that every door opens the one reader that keeps it.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, readItems, samePen, type SavedPen } from './readerSetup.ts';
+import { ACCOUNT_KEY, SETUP_KEYS, claimSetup } from './readerSettings.ts';
+
+const pen = (c: string, a = 1, w = 1.4): SavedPen => ({ t: 'pen', c: c as SavedPen['c'], w, a });
+const RED = pen('r', 0.5), BLACK = pen('k', 0.4), BLUE = pen('b', 0.6);
+
+// ── A pen made is a pen kept: no Plus ──
+{
+  let s = changedPen(FIRST_PENS, null, pen('r', 0.8));
+  s = changedPen(s.pens, s.making, RED);
+  assert.deepEqual(s.pens, [...FIRST_PENS, RED], 'a slider drawn along makes one pen, and the pen it began as stays');
+  const next = changedPen(s.pens, null, BLACK);
+  assert.deepEqual(next.pens, [...FIRST_PENS, RED, BLACK], 'the next pen leaves the last');
+  const back = changedPen(next.pens, next.making, FIRST_PENS[0]);
+  assert.deepEqual(back, { pens: [...FIRST_PENS, RED], making: null }, 'turned back into a pen that is there, it is that pen');
+  const full = Array.from({ length: PENS_MAX }, (_, i) => pen('k', 1, 0.5 + i / 10));
+  assert.deepEqual(changedPen(full, null, RED), { pens: full, making: null }, 'a full bar loses nothing');
+}
+
+// ── Two lists ──
+assert.deepEqual(mergePens([], [...FIRST_PENS, RED], [...FIRST_PENS, BLUE]), [...FIRST_PENS, BLUE, RED], 'never met: every pen of both, one of each');
+assert.deepEqual(mergePens([RED, BLUE], [BLUE, BLACK], [BLUE, RED]), [BLUE, BLACK], 'taken off here and added here, in the other\'s order');
+assert.equal(mergePens([], Array.from({ length: 20 }, (_, i) => pen('k', 1, 0.5 + i / 10)), Array.from({ length: 20 }, (_, i) => pen('r', 1, 0.5 + i / 10))).length, PENS_MAX);
+
+// ── Devices ──
+const store = (init: Record<string, unknown> = {}) => {
+  const m = new Map(Object.entries(init).map(([k, v]) => [`hub.partReader.${k}`, JSON.stringify(v)]));
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k),
+    get: (k: string) => JSON.parse(m.get(`hub.partReader.${k}`) ?? 'null'), put: (k: string, v: unknown) => void m.set(`hub.partReader.${k}`, JSON.stringify(v)) };
+};
+type Store = ReturnType<typeof store>;
+let clock = 1000;
+const ANA = { uid: 'u-ana', email: 'ana@orchestra.test' }, BEN = { uid: 'u-ben', email: 'ben@orchestra.test' };
+/** The Hub: one text an account, told to every device that is listening. */
+const hub = () => {
+  const docs = new Map<string, string>(), on = new Map<string, Set<(v: unknown) => void>>();
+  let puts = 0;
+  return { docs, get puts() { return puts; }, open(ls: Store, who = ANA, o: { online?: boolean; busy?: () => boolean; refuse?: boolean } = {}) {
+    let online = o.online ?? true, applied = 0, told: ((v: unknown) => void) | undefined;
+    openSetup(ls, who);
+    const subs = on.get(who.uid) ?? new Set(); on.set(who.uid, subs);
+    const s = keepSetup({ ls, who, busy: o.busy ?? (() => false), apply: () => { applied++; }, now: () => ++clock,
+      watch: f => { told = v => { if (online) f(v); }; subs.add(told); f(online ? docs.get(who.uid) : null); return () => subs.delete(told!); },
+      put: v => { puts++; if (o.refuse) { subs.forEach(f => f(docs.get(who.uid))); return Promise.reject(new Error('refused')); } docs.set(who.uid, v); subs.forEach(f => f(v)); return Promise.resolve(); } });
+    return { ...s, get applied() { return applied; }, net(v: boolean) { online = v; if (v) told!(docs.get(who.uid)); else { online = true; told!(null); online = false; } } };
+  } };
+};
+const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ...ls.get(k), ...v });
+
+{ // The device he made them on fills the account; a clean one gets the same bar, and every setting.
+  const h = hub(), ipad = store({ pens: [...FIRST_PENS, RED, BLACK], style: { pen: { c: 'b', w: 1.4, a: 0.6 } }, erase: 'part', settings: { sepia: true }, bar: { v: 1 } }), phone = store();
+  h.open(ipad).stop();
+  assert.deepEqual(ipad.get('pens'), [...FIRST_PENS, RED, BLACK, BLUE], 'a pen in hand that said "not saved" is kept');
+  h.open(phone).stop();
+  assert.deepEqual(phone.get('pens'), ipad.get('pens'));
+  assert.equal(phone.get('erase'), 'part');
+  assert.equal(phone.get('settings').sepia, true);
+  assert.equal(phone.get('bar'), null, 'where the tools sit is the device\'s own');
+  assert.ok(!('bar' in readItems(h.docs.get(ANA.uid))));
+  const puts = h.puts;
+  h.open(phone).stop(); h.open(ipad).stop();
+  assert.equal(h.puts, puts, 'nothing changed, nothing written');
+}
+{ // A second device that had pens of its own: both lists. After that a pen taken off stays off.
+  const h = hub(), a = store({ pens: [...FIRST_PENS, RED] }), b = store({ pens: [...FIRST_PENS, BLUE] });
+  h.open(a).stop(); h.open(b).stop(); h.open(a).stop();
+  assert.deepEqual(a.get('pens'), [...FIRST_PENS, RED, BLUE]);
+  assert.deepEqual(b.get('pens'), a.get('pens'));
+  const s = h.open(a); a.put('pens', [...FIRST_PENS, BLUE]); s.stop();
+  h.open(b).stop(); h.open(a).stop();
+  for (const d of [a, b]) assert.deepEqual(d.get('pens'), [...FIRST_PENS, BLUE], 'a removed pen does not come back');
+  const o = h.open(b); b.put('pens', [BLUE, ...FIRST_PENS]); o.stop(); h.open(a).stop();
+  assert.deepEqual(a.get('pens'), [BLUE, ...FIRST_PENS], 'a new order is a new order everywhere');
+}
+{ // Two devices with no signal change different things, and both the pens: nothing is lost.
+  const h = hub(), a = store(), b = store();
+  h.open(a).stop(); h.open(b).stop();
+  const s = h.open(a), t = h.open(b);
+  s.net(false); t.net(false);
+  set(a, 'settings', { sepia: true }); a.put('pens', [...FIRST_PENS, RED]); s.settle();
+  set(b, 'settings', { minis: false }); set(b, 'stampSize', { mf: 20 }); b.put('pens', [...FIRST_PENS.slice(1), BLUE]); t.settle();
+  assert.equal(h.docs.size, 0, 'nothing is sent unseen');
+  s.net(true); t.net(true); s.stop(); t.stop(); h.open(a).stop();
+  for (const d of [a, b]) {
+    assert.deepEqual({ s: d.get('settings').sepia, m: d.get('settings').minis, f: d.get('stampSize').mf }, { s: true, m: false, f: 20 });
+    assert.deepEqual(d.get('pens'), [...FIRST_PENS.slice(1), RED, BLUE]);
+  }
+}
+{ // The later change of one thing stands, and a device whose clock is behind still counts as later than what it changed.
+  const h = hub(), a = store(), b = store();
+  const s = h.open(a); a.put('erase', 'part'); s.stop();
+  h.open(b).stop(); clock -= 500;
+  const t = h.open(b); b.put('erase', 'whole'); t.stop(); clock += 500; h.open(a).stop();
+  assert.equal(a.get('erase'), 'whole');
+}
+{ // A stroke in hand, or concert mode: nothing on screen moves until it is over.
+  const h = hub(), a = store(), b = store();
+  let busy = true;
+  const s = h.open(a, ANA, { busy: () => busy }), t = h.open(b);
+  b.put('pens', [...FIRST_PENS, RED]); t.settle();
+  assert.equal(a.get('pens'), null); assert.equal(s.applied, 0);
+  busy = false; s.settle();
+  assert.deepEqual(a.get('pens'), [...FIRST_PENS, RED]); assert.equal(s.applied, 1);
+  s.stop(); t.stop();
+}
+{ // A Hub that refuses is asked once, not round and round; the change is still there for the next opening.
+  const h = hub(), a = store(), s = h.open(a, ANA, { refuse: true });
+  a.put('pens', [RED]); s.settle(); s.settle();
+  assert.equal(h.puts, 1); s.stop();
+  h.open(a).stop();
+  assert.deepEqual(readItems(h.docs.get(ANA.uid)).pens[1], [RED]);
+}
+{ // Another person on the same device sees none of it, and hands none of it on. The first one's comes back with them.
+  const h = hub(), ls = store({ pens: [...FIRST_PENS, RED] });
+  h.open(ls).stop();
+  claimSetup(ls, BEN);
+  for (const k of [...SETUP_KEYS.whole, ...SETUP_KEYS.split]) assert.equal(ls.get(k), null, k);
+  h.open(ls, BEN).stop();
+  assert.ok(!h.docs.has(BEN.uid), 'nothing of the last person\'s is sent as theirs');
+  assert.ok(!ls.getItem(ACCOUNT_KEY)!.includes('@'), 'no address is left on the device');
+  h.open(ls, ANA).stop();
+  assert.deepEqual(ls.get('pens'), [...FIRST_PENS, RED]);
+  claimSetup(ls, { uid: 'u-ana-2', email: 'Ana@orchestra.test' });
+  assert.deepEqual(ls.get('pens'), [...FIRST_PENS, RED], 'the same person under a new account id keeps theirs');
+}
+// What the account holds is never trusted to be well made.
+assert.deepEqual(readItems('{"pens":[5,[]],"erase":"part","shape":[0,"line"],"x":[1,null]}'), { pens: [5, []] });
+for (const bad of [undefined, null, 5, '[', '[]', '"x"']) assert.deepEqual(readItems(bad), {});
+assert.deepEqual(cleanPens([{ t: 'pen', c: 'javascript:1', w: 1, a: 1 }, { t: 'st', c: 'k', w: 1, a: 1 }, null, RED]), [RED]);
+assert.ok(samePen(pen('k'), pen('k')) && SETTLE_MS < 2000);
+
+// ── One reader behind every door, and every key of it sorted ──
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const R = read('./PartReader.tsx');
+assert.match(R, /const \[account\] = useState\(\(\) => \{ const who = setupAccount\(\);/, 'whose setup: the sign-in account, not the marks\' owner');
+assert.ok(R.indexOf('openSetup(localStorage, who)') < R.indexOf('useState<SavedPen[]>(keptPens)'), 'claimed before anything is read');
+assert.match(R, /setup\.current\?\.changed\(\); \}, \[styles, pens, recentColors, eraseMode, shape, stampSizes, favs, recent, rs\]\)/, 'every part of the setup is sent when it changes');
+assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current\)/);
+for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);
+/** This device's alone, on purpose. A new key goes here or in SETUP_KEYS. */
+const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'account'];
+const src = ['PartReader.tsx', 'ReaderTools.tsx', 'readerSettings.ts'].map(f => read(`./${f}`)).join('\n');
+for (const [, k] of src.matchAll(/'hub\.partReader\.(\w+)'/g)) assert.ok([...DEVICE, ...SETUP_KEYS.whole, ...SETUP_KEYS.split].includes(k as never), `hub.partReader.${k}: say whether it follows the account (SETUP_KEYS) or stays on the device`);
+assert.match(read('../components/AuthGate.tsx'), /if \(u\) \{ try \{ claimSetup\(localStorage, u\); \}/, 'the last person\'s setup goes as another signs in');
+
+console.log('readerSetup: all checks pass');
