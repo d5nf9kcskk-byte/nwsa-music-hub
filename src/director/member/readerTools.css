@@ -32,7 +32,11 @@
 .dir-reader-beats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .dir-reader-audio { width: 100%; min-height: 44px; }
 /* ── The metronome and tuner cards (Newzik's): a head, rounded groups, big read-outs. ── */
-.dir-reader-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; flex: none; font-size: var(--m-16); }
+.dir-reader-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; flex: none; font-size: var(--m-16); container-type: inline-size; }
+/* Large text on a small phone: Close and Settings were on top of the title. It takes the line under them. */
+@container (max-width: 16em) {
+  .dir-reader-head:not(:has(> .dir-reader-head-two)) > b { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+}
 .dir-reader-head > b { grid-column: 2; grid-row: 1; }
 .dir-reader-head > .dir-reader-pill:first-child { grid-column: 1; grid-row: 1; justify-self: start; }
 .dir-reader-head > .dir-reader-pill ~ .dir-reader-pill { grid-column: 3; grid-row: 1; justify-self: end; }
@@ -43,15 +47,32 @@
 .dir-reader-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--rd-tile); }
 .dir-reader-group p { margin: 0; color: var(--dir-text-muted); }
 .dir-reader-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; font-weight: 700; }
-.dir-reader-line select { min-height: 44px; font: inherit; font-size: 16px; }
+/* One column for what sits at the right of a line: every list, the A box and the beats stepper are one width, so their
+   edges and arrows line up. iOS draws its own list with the words against the edges: appearance off, one box, words in
+   the middle with the same room both sides, and the arrow drawn here (gradients, so it takes the text's colour). */
+.dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 13); min-width: 0; max-width: 100%; margin-left: auto; }
+.dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; text-overflow: ellipsis; }
+.dir-reader-line > select { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
+.dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }
 .dir-reader-line input[type="range"] { flex: 1; min-width: 120px; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-line input[type="checkbox"] { width: 24px; height: 24px; }
 .dir-reader-line .dir-reader-tool-row > button { background: var(--rd-paper); }
 .dir-reader-metro .dir-reader-line .dir-reader-tool-big { min-width: 2ch; font-size: 22px; }
 .dir-reader-tempo .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+/* A narrow card (a phone, or large text): each list, the A box and the beats stepper take a line of their own, full
+   width, and the tempo stands over its four buttons. In em, so it follows the player's text size. */
+.dir-reader-group { container-type: inline-size; }
+@container (max-width: 26em) {
+  .dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { flex-basis: 100%; }
+}
+@container (max-width: 24em) {
+  .dir-reader-tempo .dir-reader-tool-row { flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .dir-reader-tempo .dir-reader-bpm { order: -1; flex-basis: 100%; }
+}
 .dir-reader-bpm { display: grid; justify-items: center; line-height: 1; }
 .dir-reader-bpm > small { font-size: var(--m-13, 13px); font-weight: 700; color: var(--dir-text-muted); }
-input.dir-reader-tool-big { width: 3.4ch; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-family: inherit; }
+/* 2em: three tabular digits are 1.8em, and `ch` is the width of a narrower, proportional 0, which cut 100 and up off. */
+input.dir-reader-tool-big { width: 2em; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-family: inherit; }
 .dir-reader-metro input.dir-reader-tool-big { font-size: 56px; }
 input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { color: color-mix(in srgb, #d92d20 65%, var(--rd-ink)); }
 .dir-reader-range { display: flex; align-items: center; gap: 8px; font-size: var(--m-13, 13px); color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
@@ -82,13 +103,15 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 .dir-reader-ruler::before, .dir-reader-ruler::after { content: ''; position: absolute; left: 0; right: -1px; }
 .dir-reader-ruler::before { top: 10px; height: 14px; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 2%); opacity: 0.4; }
 .dir-reader-ruler::after { top: 4px; height: 26px; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 10%); opacity: 0.7; }
-.dir-reader-ruler > span { position: absolute; top: 33px; min-width: 22px; transform: translateX(-50%); border-radius: 999px; text-align: center; font-size: var(--m-13, 13px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dir-reader-ruler > span { position: absolute; top: 33px; min-width: 22px; transform: translateX(-50%); border-radius: 999px; text-align: center; font-size: min(var(--m-13, 13px), 4vw); font-weight: 700; font-variant-numeric: tabular-nums; }
 .dir-reader-ruler > span:nth-child(4) { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-reader-ruler > i { position: absolute; z-index: 1; top: 0; height: 32px; width: 3px; margin-left: -1px; border-radius: 2px; background: color-mix(in srgb, #d92d20 65%, var(--rd-ink)); transition: left 90ms linear; }
 .dir-reader-ruler[data-tune="in"] > i { background: color-mix(in srgb, #22a447 65%, var(--rd-ink)); }
 /* The pitch pipe: a row of notes, the chosen one big in a green ring in the middle. */
 .dir-reader-wheel { display: flex; align-items: center; min-height: 72px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 14px; }
 .dir-reader-wheel::-webkit-scrollbar { display: none; }
+/* The notes past either end fade: a note half out of sight is one to scroll to, not one cut off. */
+.dir-reader-wheel { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
 .dir-reader-wheel::before, .dir-reader-wheel::after { content: ''; flex: 0 0 calc(50% - 32px); height: 1px; }
 .dir-reader-wheel > button { flex: 0 0 64px; height: 64px; padding: 0; border: 3px solid transparent; border-radius: 50%; scroll-snap-align: center; background: none; color: var(--dir-text-muted); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; transition: border-color 150ms, font-size 150ms; }
 .dir-reader-wheel > button[data-on] { border-color: #34c759; color: var(--rd-ink); font-size: 30px; font-weight: 800; }
@@ -110,7 +133,6 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 .dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-drone { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
 /* Settings: the common pitches, the one in use filled. */
 .dir-reader-page .dir-reader-tool-row > button[aria-pressed="true"] { background: var(--rd-on); border-color: var(--rd-on); color: var(--rd-on-ink); }
-input.dir-reader-pitch { width: 5em; min-height: 44px; padding: 0 10px; border: 1px solid var(--dir-border); border-radius: 10px; background: var(--rd-paper); color: inherit; font: inherit; font-size: 17px; text-align: right; }
 .dir-reader-tuner, .dir-reader-pipe { animation: rd-tool-fade 300ms ease-out; }
 .dir-reader-page { animation: rd-tool-in 350ms ease-out; }
 @keyframes rd-tool-fade { from { opacity: 0; } }
