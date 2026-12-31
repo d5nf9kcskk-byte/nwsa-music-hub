@@ -164,6 +164,7 @@ export const DELETE_LABELS = {
   activityLog: 'Activity history of removed players',
   pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
+  readerSetup: 'Reader pens and settings of sign-ins that are gone',
   markings: 'Marks on parts, and settings for them, of players off the roster who last wrote one over 400 days ago',
   library: 'Library pieces, recordings, setlists and offers of players off the roster whose library last changed over 400 days ago',
   partFetches: 'Records of parts fetched, of players no longer on the roster',
@@ -336,6 +337,9 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
       // A synced calendar's private link (#member-calendar): of no use once its sign-in is gone, by this run or by hand.
       calendarLinks: (d.calendarLinks ?? []).filter(l => goneEmails.has(l.email) || !d.directors.some(e => e.id === l.email)),
+      // How a person set the reader up (#reader-setup), by sign-in account: nobody can open it once the account is gone, and
+      // a player who comes back signs in on a new one. Taken from someone still here, their device writes it again.
+      readerSetup: (d.readerSetup ?? []).filter(s => !d.directors.some(e => e.boundUid === s.id) || memberEntries.some(e => e.boundUid === s.id)),
       loginEvents: d.loginEvents.filter(pastSignIn),
       activityLog: d.activityLog.filter(pastSignIn),
       // A phone's alerts go with the player's sign-in (#player-push).
@@ -427,7 +431,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'calendarLinks', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'readerSetup', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
@@ -535,6 +539,8 @@ export async function readAll(db, bucket) {
     const own = await db.doc(`library/${pid}`).get();
     if (own.exists) d.library.push({ id: pid, pid, kind: 'owner', _ref: own.ref, _t: own.updateTime });
   }
+  // How each person set the reader up (#reader-setup): names only.
+  d.readerSetup = (await db.collection('readerSetup').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
   // Which parts a player's device fetched (#reader-layers): one doc a player, names only.
   d.partFetches = (await db.collection('partFetches').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
   // Leads of synced page turns (#reader-longtail), a posted part's and a library file's, names only.
@@ -617,6 +623,7 @@ async function selfcheck() {
     ],
     passwordSetup: [{ id: 's1', email: 'c@x' }, { id: 's2', email: 'a@x' }, { id: 's3', email: 'f@x' }],
     calendarLinks: [{ id: 'q1', email: 'c@x' }, { id: 'q2', email: 'b@x' }, { id: 'q3', email: 'boss@x' }, { id: 'q4', email: 'removed-by-hand@x' }],
+    readerSetup: [{ id: 'u2' }, { id: 'u3' }, { id: 'u-gone' }],
     loginEvents: [{ id: 'l1', email: 'c@x', role: 'member' }, { id: 'l2', email: 'b@x', role: 'member' },
       { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
@@ -785,6 +792,7 @@ async function selfcheck() {
   assert.equal(ids(p.del.passwordSetup), 's1,s3');
   // A calendar link goes with its sign-in, this run's (c@x) or one taken away by hand; a held-back player's and staff's stay.
   assert.equal(ids(p.del.calendarLinks), 'q1,q4');
+  assert.equal(ids(p.del.readerSetup), 'u-gone,u3', 'a reader setup goes with its sign-in, and one held back keeps theirs');
   // A player's sign-in history goes with their sign-in (c@x, f@x), and with one
   // already gone (old@x); a held-back player's (b@x) and staff records stay.
   assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');
