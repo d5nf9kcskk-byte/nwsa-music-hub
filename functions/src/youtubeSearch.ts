@@ -7,7 +7,8 @@
  * function reads, sent to Google in a header, and never in an address, an
  * answer or a log line.
  *
- * What it keeps, and the privacy page says the same: an answer from Google
+ * What it keeps, and the privacy page must say the same before players get
+ * the search (it does not yet): an answer from Google
  * under a hash of the words (`youtubeSearches`: no words, no person), used
  * again for a day; and the day's counts (`youtubeUse/<day>`, a person as a
  * hash). Both carry `expireAt` and are deleted by the next new search or the
@@ -117,6 +118,15 @@ async function take(db: Firestore, owner: string, now: number, kind: 'searches' 
   });
 }
 
+/** The place given back, where Google never counted the question: it was not reached, or it refused the key. */
+async function giveBack(db: Firestore, owner: string, now: number, kind: 'searches' | 'links'): Promise<void> {
+  const ref = dayRef(db, now), who = hash(owner);
+  await db.runTransaction(async tx => {
+    const day = await tx.get(ref), less = (field: string) => Math.max(0, (Number(day.get(field)) || 0) - 1);
+    tx.set(ref, { [kind]: { [who]: less(`${kind}.${who}`) }, ...(kind === 'searches' ? { all: less('all') } : {}) }, { merge: true });
+  });
+}
+
 /** What is past its day, deleted: a few at a time, on each new search and on the library sweep's clock. */
 export async function sweepYouTube(db: Firestore, now: number): Promise<number> {
   let n = 0;
@@ -138,11 +148,14 @@ export async function sweepYouTube(db: Firestore, now: number): Promise<number> 
 export async function youtube(db: Firestore, owner: string, body: Record<string, unknown>, deps: Deps): Promise<Answer | Refusal> {
   const { now } = deps;
   if (!deps.key) { console.error('youtubeSearch: no key'); return no(424, NOT_READY); }
+  /** The place taken and not yet spent at Google. */
+  let taken: 'searches' | 'links' | '' = '';
   try {
     if (body.op === 'video') {
       if (!isVideoId(body.video)) return no(400, 'That link does not open one video.');
       const refused = await take(db, owner, now, 'links');
       if (refused) return refused;
+      taken = 'links';
       const videos = await facts(deps, [body.video]);
       return videos.length ? { status: 200, videos } : no(404, NOT_PLAYABLE);
     }
@@ -153,13 +166,17 @@ export async function youtube(db: Firestore, owner: string, body: Record<string,
     if (had.exists && now - Number(had.get('at')) < DAY_MS) return { status: 200, videos: had.get('videos') as Video[] };
     const refused = await take(db, owner, now, 'searches');
     if (refused) return refused;
+    taken = 'searches';
     const found = await google(deps, 'search', { part: 'id', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', regionCode: 'US', maxResults: '25', q: words });
+    taken = '';
     const ids = found.map(i => (i.id as { videoId?: unknown } | undefined)?.videoId).filter(isVideoId);
     const videos = await facts(deps, [...new Set(ids)]);
     await kept.set({ videos, at: now, expireAt: new Date(now + DAY_MS) });
     await sweepYouTube(db, now).catch(() => {});
     return { status: 200, videos };
   } catch (err) {
+    // A connection never made is a TypeError; one that ran out of time may have been counted.
+    if (taken && (err instanceof TypeError || (err instanceof GoogleSaid && err.why === 'key'))) await giveBack(db, owner, now, taken).catch(() => {});
     if (err instanceof GoogleSaid) {
       console.error('youtubeSearch: Google answered', err.message);
       if (err.why === 'full') {

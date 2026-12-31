@@ -49,10 +49,12 @@ for (const [why, over] of Object.entries({
 })) check(videoOf(item(over)) === null, `left out: ${why}`);
 same(videoOf(item({ snippet: { ...item().snippet, thumbnails: { medium: { url: 'https://evil.example/a.jpg' } } }, statistics: {} })), { id: ID, title: 'Adagietto & more', channel: 'An orchestra', at: '2015-06-01', seconds: 600, picture: '' }, 'a picture from anywhere else is dropped, and hidden views are left out');
 
-// The key, and what is kept. Text pins: a change here is a change to the privacy page.
+// The key, and what is kept. Text pins: a change here changes what the privacy page must say.
 const src = read('./youtubeSearch.ts'), index = read('./personnelIndex.ts');
 check((src.match(/deps\.key/g) ?? []).length === 2 && /headers: \{ 'X-Goog-Api-Key': deps\.key \}/.test(src) && !/key=/.test(src) && !/process\.env/.test(src), 'the key goes to Google in a header only: never in an address or a stored word');
-check(!/console\.\w+\([^;]*\b(words|owner|body\.|deps|had|url)\b/.test(src), 'no log line names a search, a person or the key');
+same(src.match(/console\.\w+\(.*?\);/g), ["console.error('youtubeSearch: no key');", "console.error('youtubeSearch: Google answered', err.message);", "console.error('youtubeSearch failed:', (err as Error | null)?.name ?? 'unknown');"],
+  'three log lines, word for word: none names a search, a person or the key');
+check(/super\(`\$\{status\} \$\{reason\}`\);/.test(src) && /\/\^\\w\{1,60\}\$\/\.test\(reason\) \? reason : 'no reason'/.test(src), 'and what Google said is one of its own short words');
 check(/kept\.set\(\{ videos, at: now, expireAt: [^}]*\}\)/.test(src) && /youtubeSearches\/\$\{hash\(words\.toLowerCase\(\)\)\}/.test(src) && /who = hash\(owner\)/.test(src), 'an answer is kept with no words and no person; a count names a person by a hash');
 check(/features as \{ youtube\?: boolean \}\)\.youtube === true\s*\? runWith\(\{ maxInstances: MAX_INSTANCES, secrets: \['YOUTUBE_API_KEY'\] \}\)/.test(index) && (index.match(/process\.env\.YOUTUBE_API_KEY/g) ?? []).length === 1,
   'the function, and its need for the secret, exist only where the org has YouTube on');

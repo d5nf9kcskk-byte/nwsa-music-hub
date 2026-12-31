@@ -4,7 +4,8 @@
  * Run: node --experimental-strip-types src/director/member/youtubePlayer.selfcheck.ts
  */
 import assert from 'node:assert/strict';
-import { TUBE, landing, steer, type TubeView } from './youtubePlayer.ts';
+import { mock } from 'node:test';
+import { LOAD_MS, TUBE, landing, steer, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
 const page = { w: 834, h: 1194 }, size = { w: 400, h: 270 }, still = { x: 0, y: 0 };
@@ -20,6 +21,7 @@ assert.deepEqual(at(-121, 900, { x: 3000, y: 0 }), { corner: 'bl', away: 'left' 
 assert.equal(landing({ x: 60, y: 300, w: 351, h: 246 }, still, { w: 375, h: 812 }).away, '');
 
 // ── The player ──
+mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
 let hear: ((e: object) => void) | null = null;
 const sent: { event: string; func?: string; args?: unknown[] }[] = [];
 const box = { postMessage: (m: string, to: string) => { assert.equal(to, TUBE, 'a message for YouTube goes to YouTube only'); sent.push(JSON.parse(m)); } };
@@ -29,9 +31,12 @@ Object.assign(globalThis, {
 });
 let online = true;
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return online; } } });
-const frame = { contentWindow: box, src: '' };
+const frame = { contentWindow: box, src: '', onload: null as (() => void) | null };
 let v = null as unknown as TubeView;
-const answer = (event: string, info?: unknown, origin: string = TUBE) => hear?.({ source: box, origin, data: JSON.stringify({ event, info }) });
+const answer = (event: string, info?: unknown, origin: string = TUBE, source: object = box) => hear?.({ source, origin, data: JSON.stringify({ event, info }) });
+/** A page of the player that has just come up, with this video in it. */
+const hello = (id: string) => answer('initialDelivery', { playerState: 5, duration: 100, currentTime: 0, videoData: { video_id: id } });
+const knocks = () => { sent.length = 0; mock.timers.tick(1000); return sent.filter(m => m.event === 'listening').length; };
 const asked = () => sent.splice(0).filter(m => m.func).map(m => `${m.func} ${JSON.stringify(m.args)}`);
 let heardBy = (x: TubeView) => { v = x; };
 const tube = steer(frame as unknown as HTMLIFrameElement, x => heardBy(x));
@@ -40,10 +45,18 @@ tube.show('aaaaaaaaaaa');
 assert.ok(frame.src.startsWith(`${TUBE}/embed/aaaaaaaaaaa?`) && frame.src.includes('enablejsapi=1') && frame.src.includes('playsinline=1'));
 tube.play();
 assert.equal(v.playing, false, 'asked to play is not playing yet');
+assert.equal(knocks(), 4, 'it knocks until the page answers: the page says nothing by itself');
 answer('initialDelivery', { playerState: 5, duration: 100, currentTime: 0, videoData: { video_id: 'aaaaaaaaaaa' } }, 'https://elsewhere.example');
-assert.equal(v.to, 0, 'only YouTube is listened to');
-answer('initialDelivery', { playerState: 5, duration: 100, currentTime: 0, videoData: { video_id: 'aaaaaaaaaaa' } });
-assert.deepEqual(asked(), ['setPlaybackRate [1]', 'loadVideoById [{"videoId":"aaaaaaaaaaa","startSeconds":0}]'], 'a play pressed before it was up is not lost');
+answer('initialDelivery', { duration: 100, videoData: { video_id: 'aaaaaaaaaaa' } }, TUBE, {});
+assert.equal(v.to, 0, 'only YouTube is listened to, and only this frame');
+hello('aaaaaaaaaaa');
+const CATCH = ['addEventListener ["onError"]', 'setPlaybackRate [1]'];
+assert.deepEqual(asked(), [...CATCH, 'loadVideoById [{"videoId":"aaaaaaaaaaa","startSeconds":0}]'], 'a play pressed before it was up is not lost, and later errors are asked for');
+assert.equal(knocks(), 4, 'an answer before this page has loaded may be the last page\'s: it knocks on');
+frame.onload?.();
+assert.equal(knocks(), 0, 'and stops once it is up and loaded');
+mock.timers.tick(LOAD_MS);
+assert.equal(v.trouble, '', 'one that came up is not given up on');
 answer('infoDelivery', { playerState: 1, currentTime: 12.5 });
 assert.deepEqual([v.playing, v.at, v.to], [true, 12.5, 100]);
 tube.seek(500);
@@ -52,6 +65,11 @@ tube.speed(0.6);
 assert.deepEqual(asked(), ['setPlaybackRate [0.5]'], 'the nearest speed YouTube has');
 answer('infoDelivery', { playerState: 2 });
 assert.equal(v.playing, false, 'its own pause button is heard');
+answer('infoDelivery', { playerState: 1 }); answer('infoDelivery', { playerState: 3 });
+assert.equal(v.playing, true, 'started from its own button, a wait for more of it is no pause');
+answer('infoDelivery', { playerState: 2 }); answer('infoDelivery', { playerState: 3 });
+assert.equal(v.playing, false, 'and after a pause it is not playing');
+tube.pause();
 
 // Pushed off the page it is paused by whoever hears that it plays: once, not for ever.
 let pauses = 0;
@@ -72,9 +90,10 @@ tube.repeat(false);
 answer('infoDelivery', { playerState: 0 });
 assert.deepEqual([asked(), v.playing, v.at], [[], false, 100]);
 
-// Another video: the last one's words are not taken for its own.
+// Another video: the last one's words are not taken for its own, nor its speed and repeat.
+tube.repeat(true); tube.speed(2); asked();
 tube.show('bbbbbbbbbbb');
-assert.deepEqual(asked(), ['setPlaybackRate [1]', 'cueVideoById [{"videoId":"bbbbbbbbbbb"}]']);
+assert.deepEqual([asked(), v.rate, v.loop], [['setPlaybackRate [1]', 'cueVideoById [{"videoId":"bbbbbbbbbbb"}]'], 1, false]);
 answer('infoDelivery', { playerState: 1, currentTime: 60, duration: 100, videoData: { video_id: 'aaaaaaaaaaa' } });
 answer('infoDelivery', { currentTime: 61 });
 assert.deepEqual([v.playing, v.at, v.to], [false, 0, 0]);
@@ -82,6 +101,17 @@ answer('infoDelivery', { playerState: 5, currentTime: 0, duration: 200, videoDat
 assert.equal(v.to, 200);
 tube.seek(30);
 assert.deepEqual(asked(), ['cueVideoById [{"videoId":"bbbbbbbbbbb","startSeconds":30}]'], 'a jump never starts a video that was not playing');
+
+answer('infoDelivery', { playerState: 5, currentTime: 0 });
+assert.equal(v.at, 30, 'it says 0 until it plays: the place asked for stands');
+
+// The last video's error, come late, is not this one's; its own stays.
+answer('onError', 150); answer('infoDelivery', { playerState: 5, videoData: { video_id: 'bbbbbbbbbbb' } });
+assert.equal(v.trouble, '');
+answer('onError', 150); answer('infoDelivery', { playerState: -1, videoData: { video_id: 'bbbbbbbbbbb' } });
+assert.equal(v.trouble as string, 'owner');
+answer('infoDelivery', { playerState: 1 });
+assert.equal(v.trouble as string, '', 'one that plays after all has no trouble');
 
 // What went wrong, in one word each.
 for (const [code, word] of [[2, 'gone'], [5, 'video'], [100, 'gone'], [101, 'owner'], [150, 'owner'], [153, 'load']] as const) {
@@ -92,7 +122,34 @@ tube.show('ccccccccccc'); online = false; tube.again();
 assert.equal(v.trouble as string, 'offline');
 online = true; tube.play();
 assert.ok((v.trouble as string) === '' && frame.src.includes('ccccccccccc'), 'play tries again once there is internet');
-tube.end();
-assert.equal(hear, null, 'it stops listening');
+
+// Another video while the page is still on its way: it is not loaded twice, and the new one goes in when it is up.
+const src = frame.src;
+tube.show('ddddddddddd'); tube.seek(7);
+assert.equal(frame.src, src);
+asked(); hello('ccccccccccc'); frame.onload?.();
+assert.deepEqual(asked(), [...CATCH, 'cueVideoById [{"videoId":"ddddddddddd","startSeconds":7}]']);
+assert.deepEqual([v.to, v.at], [0, 7], 'and what the first one says is not its own');
+
+// Loaded afresh: the page before answers first, then the new one, which is told everything again.
+tube.play(); tube.again(); asked();
+hello('ddddddddddd'); asked(); hello('ddddddddddd');
+assert.deepEqual(asked(), [...CATCH, 'loadVideoById [{"videoId":"ddddddddddd","startSeconds":7}]']);
+frame.onload?.();
+
+// The same with nothing asked of the new one yet: it still takes the first one's place.
+tube.again(); tube.show('eeeeeeeeeee'); asked(); hello('ddddddddddd'); frame.onload?.();
+assert.deepEqual(asked(), [...CATCH, 'cueVideoById [{"videoId":"eeeeeeeeeee","startSeconds":0}]']);
+
+// No answer at all.
+tube.again();
+mock.timers.tick(LOAD_MS - 1);
+assert.equal(v.trouble as string, '');
+mock.timers.tick(1);
+assert.deepEqual([v.trouble as string, knocks()], ['load', 0], 'given up on, said, and knocked on no more');
+tube.again(); tube.end();
+assert.deepEqual([hear, knocks()], [null, 0], 'ended, it neither listens nor knocks');
+heardBy = () => assert.fail('and says nothing');
+mock.timers.tick(LOAD_MS);
 
 console.log('youtube window self-check: ok');

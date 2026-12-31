@@ -1,4 +1,4 @@
-import type { Player, PlayerView } from './takePlayer';
+import type { Player, PlayerView, Tune } from './takePlayer';
 
 /**
  * YouTube's player, steered from outside (#reader-youtube, AISO only;
@@ -17,12 +17,12 @@ export const TUBE_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export const LOAD_MS = 15_000;
 
 /** What the bar under the page is told of a video: a take's own shape. `closed`: the window was closed on its own. */
-export type VideoView = PlayerView & { from: number; to: number; closed?: true };
+export type VideoView = PlayerView & { from: number; to: number; tune: Tune; closed?: true };
 export type VideoPlayer = Player;
 
 /** offline: no internet. load: the player did not come. owner: YouTube refuses to play it here. gone: no such video. video: it broke while playing. */
 export type Trouble = '' | 'offline' | 'load' | 'owner' | 'gone' | 'video';
-export interface TubeView { playing: boolean; at: number; to: number; loop: boolean; trouble: Trouble }
+export interface TubeView { playing: boolean; at: number; to: number; rate: number; loop: boolean; trouble: Trouble }
 export interface Tube {
   /** Another video, at its start and not playing. */
   show(id: string): void;
@@ -39,51 +39,60 @@ export interface Tube {
 const troubleOf = (code: unknown): Trouble => (code === 101 || code === 150 ? 'owner' : code === 2 || code === 100 ? 'gone' : code === 153 ? 'load' : 'video');
 const near = (rate: number) => TUBE_SPEEDS.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a));
 // The frame's own words for where it is.
-const ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3;
+const ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 
 export function steer(frame: HTMLIFrameElement, tell: (v: TubeView) => void): Tube {
-  let id = '', up = false, fresh = false, state = -1, at = 0, to = 0, rate = 1, loop = false, want = false, trouble: Trouble = '';
+  let id = '', inFrame = '', up = false, loaded = false, fresh = false, state = -1, at = 0, to = 0, rate = 1, loop = false, want = false, trouble: Trouble = '';
   let knock = 0, limit = 0;
   const post = (m: object) => frame.contentWindow?.postMessage(JSON.stringify(m), TUBE);
   const send = (func: string, ...args: unknown[]) => post({ event: 'command', func, args });
-  const say = () => tell({ playing: state === PLAYING || (want && state === BUFFERING), at, to, loop, trouble });
+  const say = () => tell({ playing: state === PLAYING || (want && state === BUFFERING), at, to, rate, loop, trouble });
   const still = () => { clearInterval(knock); clearTimeout(limit); };
   const fail = (t: Trouble) => { trouble = t; want = false; state = -1; say(); };
 
   /** What was asked of it before it was up, or before this video was in it. */
   const catchUp = () => {
+    // Without this it tells of the first video's refusal and of no later one's.
+    send('addEventListener', 'onError');
     send('setPlaybackRate', rate);
     if (want) send('loadVideoById', { videoId: id, startSeconds: at });
-    else if (at) send('cueVideoById', { videoId: id, startSeconds: at });
+    else if (at || id !== inFrame) send('cueVideoById', { videoId: id, startSeconds: at });
   };
   const load = () => {
     still();
-    up = fresh = false; state = -1; trouble = '';
+    up = loaded = fresh = false; state = -1; inFrame = id; trouble = '';
     if (!navigator.onLine) { fail('offline'); return; }
     frame.src = `${TUBE}/embed/${id}?${new URLSearchParams({ enablejsapi: '1', playsinline: '1', rel: '0', origin: location.origin })}`;
+    // A page says hello once, to the first knock it hears. The page before this one may answer in the moment before it goes,
+    // so the knocking lasts until this one has loaded.
     knock = window.setInterval(() => post({ event: 'listening', id: 1 }), 250);
     limit = window.setTimeout(() => { still(); fail(navigator.onLine ? 'load' : 'offline'); }, LOAD_MS);
     say();
   };
 
+  frame.onload = () => { loaded = true; if (up) clearInterval(knock); };
+
   const hear = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || e.origin !== TUBE || typeof e.data !== 'string') return;
     let m: { event?: unknown; info?: unknown } | null;
     try { m = JSON.parse(e.data); } catch { return; }
-    if (m?.event === 'onError') { still(); up = true; fail(troubleOf(m.info)); return; }
+    if (m?.event === 'onError') { clearTimeout(limit); up = true; fail(troubleOf(m.info)); return; }
     const info = m?.info && typeof m.info === 'object' ? m.info as { playerState?: unknown; currentTime?: unknown; duration?: unknown; videoData?: { video_id?: unknown } } : null;
-    if (!up && (m?.event === 'initialDelivery' || m?.event === 'onReady')) { still(); up = true; catchUp(); }
+    if (m?.event === 'initialDelivery') { clearTimeout(limit); if (loaded) clearInterval(knock); up = true; catchUp(); }
     if (!info) return;
     // Until this video is in it, what it says is about the last one.
     if (info.videoData?.video_id !== undefined) fresh = info.videoData.video_id === id;
     if (!fresh) return;
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
     // It says 0 until it plays, also where it was told to start later on.
-    if (state !== -1 || num(info.currentTime)) at = num(info.currentTime) ?? at;
+    if ((state !== -1 && state !== CUED) || num(info.currentTime)) at = num(info.currentTime) ?? at;
     to = num(info.duration) || to;
     if (typeof info.playerState === 'number') {
       state = info.playerState;
-      if (state === PLAYING) trouble = '';
+      // An error names no video: one of the last video's, come late, ends here. A refused video says neither of these.
+      if (state === PLAYING || state === CUED) trouble = '';
+      // Also where its own button started it: a wait for more of it is then no pause.
+      if (state === PLAYING) want = true;
       if (state === PAUSED) want = false;
       if (state === ENDED && loop) { at = 0; send('seekTo', 0, true); send('playVideo'); } else if (state === ENDED) { want = false; at = to; }
     }
@@ -97,8 +106,8 @@ export function steer(frame: HTMLIFrameElement, tell: (v: TubeView) => void): Tu
       id = next; at = to = 0; want = false; loop = false; rate = 1; trouble = '';
       if (first) { load(); return; }
       state = -1; fresh = false;
-      // One still on its way up is caught up with the new video.
-      if (up) { send('setPlaybackRate', 1); send('cueVideoById', { videoId: id }); } else load();
+      // One still on its way up is caught up with the new video when it is there: never loaded twice at once.
+      if (up) { send('setPlaybackRate', 1); send('cueVideoById', { videoId: id }); }
       say();
     },
     play() {
@@ -116,10 +125,10 @@ export function steer(frame: HTMLIFrameElement, tell: (v: TubeView) => void): Tu
       else if (up) send(want ? 'loadVideoById' : 'cueVideoById', { videoId: id, startSeconds: at });
       say();
     },
-    speed(r) { rate = near(r); if (up) send('setPlaybackRate', rate); },
+    speed(r) { rate = near(r); if (up) send('setPlaybackRate', rate); say(); },
     repeat(on) { loop = on; say(); },
     again: load,
-    end() { still(); window.removeEventListener('message', hear); },
+    end() { still(); frame.onload = null; window.removeEventListener('message', hear); },
   };
 }
 

@@ -32,6 +32,14 @@ row in the piece's recordings (#reader-recordings).
   the video. Only `https://www.youtube-nocookie.com` is written to or heard.
 - **`pause()` counts as paused at once.** Told "still playing" after a pause,
   the window would pause it again without end while it is pushed off.
+- **A player page says hello once, and the page before it may answer first**:
+  `steer()` knocks until the new one has loaded, tells it everything again at
+  each hello, and never loads a second page while one is on its way. Errors
+  are asked for (`addEventListener`), or only the first video's is told; one
+  names no video, so a late one is cleared by "cued" or "playing".
+- **Out of sight is one thing** (`hidden`): concert mode, a sheet over it,
+  closed with its frame kept, or pushed off. A new way to hide it goes there,
+  or something plays unseen.
 - **Asked once before anything reaches YouTube**, for each person on a device
   (`hub.youtubeAgreed` holds the owner's id). Its words and the privacy
   page's are Grant's to approve, and change together with what the code does.
@@ -43,7 +51,8 @@ row in the piece's recordings (#reader-recordings).
   stored first.
 - **100 searches a day is Google's limit for the whole orchestra**: 10 a
   person, and an answer is shared for a day. A pasted link costs no search
-  and has its own limit. Search runs on Search, never while typing.
+  and has its own limit. A question Google never counted (no connection, a
+  refused key) gives its place back. Search runs on Search, never while typing.
 - **What is kept**: the answer under a scrambled key with no words and no
   person, and the day's counts. Both are deleted within about a week, under
   YouTube's 30 days. Never store a title, a picture or a channel with a

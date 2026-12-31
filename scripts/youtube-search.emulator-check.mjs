@@ -106,6 +106,19 @@ for (const [label, g, status, words] of cases) {
   const x = await search('p8', `secret words ${label}`, later);
   say(x.status === status && x.message.includes(words), `${label}: said in words`, JSON.stringify(x));
 }
+// A question Google never counted costs nobody a search.
+const spent = async () => { const d = await db.doc(`youtubeUse/${googleDay(later + DAY)}`).get(); return [d.get('all') ?? 0, Object.values(d.get('searches') ?? {})[0] ?? 0, Object.values(d.get('links') ?? {})[0] ?? 0].join(); };
+google = { search: said(400, 'badRequest'), videos: said(400, 'badRequest') };
+for (let i = 0; i < 12; i++) await search('p11', `no key ${i}`, later + DAY);
+await ask('p11', { op: 'video', video: id(1) }, later + DAY);
+google = { search: () => { throw new TypeError('fetch failed'); } };
+a = await search('p11', 'no line', later + DAY);
+say(a.status === 424 && await spent() === '0,0,0', 'a refused key or no connection takes no search from anyone', await spent());
+google = { search: () => { throw new DOMException('late', 'TimeoutError'); } };
+await search('p11', 'too slow', later + DAY);
+google = { videos: () => { throw new TypeError('fetch failed'); } };
+await search('p11', 'half an answer', later + DAY);
+say(await spent() === '2,2,0', 'one that may have been counted is', await spent());
 google = { search: () => reply(200, { items: [] }) };
 a = await search('p8', 'nothing like it', later);
 say(a.status === 200 && a.videos.length === 0, 'nothing found is an empty list, not a fault');

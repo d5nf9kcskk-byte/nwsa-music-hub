@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
 import { MAX_RECORDING_NAME, cleanRecordingName } from '../../shared/libraryAudio';
@@ -41,10 +41,7 @@ export interface YouTubeProps {
   piece: { key: string; title: string; composer: string };
   /** Out of sight and stopped while true (concert mode; on a phone, an open menu), and as it was after. */
   aside?: boolean;
-  /** The bars it never covers, in points. */
-  top?: number;
-  bottom?: number;
-  /** The room the large window takes at the top of the page; 0 while it is small, away or closed. */
+  /** Where the large window ends, in points from the top of the reader: the page starts there. 0 while it is small, away or closed. */
   onRoom?: (points: number) => void;
   /** A video opened from the search is about to play: stop any other sound. */
   onPlay?: () => void;
@@ -182,9 +179,9 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
   );
 }
 
-const AT_REST: TubeView = { playing: false, at: 0, to: 0, loop: false, trouble: '' };
+const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
-export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 60, bottom = 64, onRoom, onPlay }: YouTubeProps) {
+export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onPlay }: YouTubeProps) {
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
   /** The video in the window. '' with a frame: closed, and its frame kept a little. */
@@ -194,7 +191,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
   const [corner, setCorner] = useState<Corner>('br');
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
   const [big, setBig] = useState(false);
-  const [tall, setTall] = useState(0);
+  const [asked, setAsked] = useState(0);
+  /** The reader's height, and its bars', which it never covers: as they stand, the notch and the home bar included. */
+  const [{ top, bottom, page }, setRoom] = useState({ top: 0, bottom: 0, page: 0 });
   const tube = useRef<Tube | null>(null);
   const seen = useRef(AT_REST);
   /** Who asked for the video in the window, and is told of it. */
@@ -203,9 +202,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
   /** It was playing when it was put away: it goes on when it is back. */
   const goOn = useRef(false);
   const hidden = useRef(false);
+  /** Out of sight, but for having been pushed off the side: concert mode, a sheet over it, closed. */
+  const outNow = useRef(false);
+  const asideNow = useRef(aside);
   const drop = useRef(0);
+  /** The finger moving the window, and the one making it taller. */
+  const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
+  const pull = useRef<{ id: number; y: number; h: number } | null>(null);
 
-  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: { rate: v.rate, semis: 0, cents: 0 }, loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
@@ -215,13 +220,18 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
   const shut = (byHand: boolean) => {
     tube.current?.pause();
     goOn.current = false;
+    // Its frame stays a little, and a headphone's button could start it again.
+    hidden.current = true;
+    held.current = pull.current = null;
+    const el = box.current;
+    if (el) { stopGlide(el); el.style.transform = ''; el.removeAttribute('data-moving'); }
     if (byHand) tell({ ...seen.current, playing: false }, true);
     teller.current = null;
     setVideo('');
     clearTimeout(drop.current);
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
-  const back = () => { hidden.current = aside; setAway(''); if (goOn.current && !aside) { goOn.current = false; tube.current?.play(); } };
+  const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) { goOn.current = false; tube.current?.play(); } };
   const play = () => { if (hidden.current) { goOn.current = true; back(); } else tube.current?.play(); };
 
   /** The video in the window, its frame made if there is none: at once, so a play in the same tap reaches it. */
@@ -230,7 +240,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
     teller.current = to;
     clearTimeout(drop.current);
     goOn.current = false;
-    hidden.current = aside;
+    hidden.current = asideNow.current;
     seen.current = AT_REST;
     flushSync(() => { setFramed(true); setVideo(id); setView(AT_REST); setAway(''); setSheet(''); });
     tube.current ??= steer(frame.current!, v => heardNow.current(v));
@@ -254,7 +264,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
     answer.current = null;
   };
 
-  useImperativeHandle(ref, () => ({
+  const door: YouTubeDoor = {
     async open(id, to) {
       if (!await mayI()) return null;
       start(id, to);
@@ -271,19 +281,43 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
     },
     // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
     async search() { if (await mayI()) flushSync(() => setSheet('search')); },
-  }));
+  };
+  // One handle for as long as it is on screen, always with today's answers: the reader may keep it in its state.
+  const doorNow = useRef(door);
+  useEffect(() => { doorNow.current = door; });
+  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search() }), []);
+
+  useEffect(() => {
+    const reader = layer.current?.parentElement;
+    if (!reader) return;
+    const bar = (name: string) => reader.querySelector<HTMLElement>(`:scope > .dir-part-reader-${name}`);
+    const size = new ResizeObserver(() => setRoom(was => {
+      const now = { top: bar('head')?.offsetHeight ?? 0, bottom: bar('foot')?.offsetHeight ?? 0, page: reader.clientHeight };
+      return now.top === was.top && now.bottom === was.bottom && now.page === was.page ? was : now;
+    }));
+    // The foot goes while marking, and another comes back after.
+    const watch = () => { size.disconnect(); for (const el of [reader, bar('head'), bar('foot')]) if (el) size.observe(el); };
+    const come = new MutationObserver(watch);
+    come.observe(reader, { childList: true });
+    watch();
+    return () => { come.disconnect(); size.disconnect(); };
+  }, []);
 
   // Out of sight, it stops; back in sight, it goes on as it was.
-  const out = aside || sheet !== '';
-  const outNow = useRef(false);
+  const out = aside || sheet !== '' || !video;
   useEffect(() => {
+    asideNow.current = aside;
     if (out === outNow.current) return;
     outNow.current = out;
     if (out) { if (seen.current.playing) { goOn.current = true; tube.current?.pause(); } hidden.current = true; return; }
     if (away) return;
     hidden.current = false;
     if (goOn.current) { goOn.current = false; tube.current?.play(); }
-  }, [out, away]);
+  }, [out, away, aside]);
+  const shutSheet = () => { if (sheet === 'agree') answered(false); else setSheet(''); };
+  // Concert mode shuts a sheet too, with "not now" for an answer: a question must not come back over the music hours later.
+  if (aside && sheet) setSheet('');
+  useEffect(() => { if (aside) { answer.current?.(false); answer.current = null; } });
   useEffect(() => () => { clearTimeout(drop.current); tube.current?.end(); answer.current?.(false); }, []);
 
   // A touch on the video gives YouTube the keys, and a page-turn pedal is keys. They come back to the
@@ -307,7 +341,6 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
   }, []);
 
   // ── Moved ──
-  const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
   const dragged = useRef(false);
   /** Put where it rests, and slid there from where it is on the screen now. */
   const rest = (c: Corner, to: '' | 'left' | 'right') => {
@@ -355,20 +388,21 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
     if (l.away) { if (seen.current.playing) goOn.current = true; hidden.current = true; tube.current?.pause(); }
     rest(l.corner, l.away);
   };
-  const nextCorner = () => { if (dragged.current) { dragged.current = false; return; } if (!big) rest(CORNERS[(CORNERS.indexOf(corner) + 1) % CORNERS.length], ''); };
+  const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!big) rest(CORNERS[(CORNERS.indexOf(corner) + 1) % CORNERS.length], ''); };
 
   // ── Large: across the top, the page below it ──
-  const pageHeight = () => layer.current?.clientHeight ?? 0;
-  const keepTall = (h: number) => Math.round(Math.max(STRIP + LEAST, Math.min(h, (pageHeight() - top) * 0.65)));
-  const enlarge = () => { setTall(keepTall(tall || STRIP + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
-  const pull = useRef<{ id: number; y: number; h: number } | null>(null);
+  const tallest = Math.round(Math.max(STRIP + LEAST, (page - top) * 0.65));
+  const keepTall = (h: number) => Math.round(Math.max(STRIP + LEAST, Math.min(h, tallest)));
+  // Held to the page there is now: a phone may have been turned since.
+  const tall = keepTall(asked);
+  const enlarge = () => { setAsked(keepTall(asked || STRIP + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
   const pullKey = (e: KeyboardEvent) => {
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setTall(keepTall(tall + by));
+    setAsked(keepTall(tall + by));
   };
-  const room = video && big && !out ? tall : 0;
+  const room = big && !out ? top + tall : 0;
   const roomNow = useRef(onRoom);
   useEffect(() => { roomNow.current = onRoom; });
   useEffect(() => { roomNow.current?.(room); }, [room]);
@@ -377,10 +411,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
   const wrong = view.trouble && WRONG[view.trouble];
   const Side = away === 'left' ? ChevronRight : ChevronLeft;
   return (
-    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onClick={e => { if (sheet && e.target === e.currentTarget) { if (sheet === 'agree') answered(false); else setSheet(''); } }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${tall}px` } as React.CSSProperties}>
+    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
+      // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
+      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${tall}px` } as React.CSSProperties}>
       {framed && (
-        <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={corner} data-away={away || undefined} data-big={big || undefined} data-out={out || !video || undefined}
-          inert={out || !video || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }}>
+        <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={corner} data-away={away || undefined} data-big={big || undefined} data-out={out || undefined}
+          inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }}>
           {/* The buttons take no focus from a finger, or a pedal would press them. */}
           <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
             <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
@@ -395,14 +431,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, top = 
           </div>
           <iframe ref={frame} title="YouTube video" allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
           {big && (
-            <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={STRIP + LEAST} tabIndex={0} onKeyDown={pullKey}
+            <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={STRIP + LEAST} aria-valuemax={tallest} tabIndex={0} onKeyDown={pullKey}
               onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall }; box.current?.setAttribute('data-moving', ''); }}
-              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setTall(keepTall(p.h + e.clientY - p.y)); }}
+              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(keepTall(p.h + e.clientY - p.y)); }}
               onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>
           )}
         </div>
       )}
-      {video && away && !out && (
+      {away && !out && (
         <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={() => { const c = corner; rest(c, ''); back(); }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
