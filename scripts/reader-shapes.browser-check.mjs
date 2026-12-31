@@ -467,6 +467,9 @@ const quick = async () => {
   // A flick: nothing heard between the two ends.
   await fire(1, 103, ['down'], ['up', b]); await sleep(150);
   check(went(far, await last(), 1), 'a flick of a handle, no move heard, moves it to where it lifted');
+  // The system takes the Pencil back in the middle of a pull: kept, as a line is.
+  const was0 = await last(); await fire(1, 112, ['down'], ...way(b, g.on(0.55, 0.42)), ['cancel', b]); await sleep(150);
+  check(went(was0, await last(), 1), 'a pull the system cancels under the Pencil is kept'); await fire(1, 113, ['down'], ['up', b]); await sleep(150);
   // A pull whose lift is never heard, then a line elsewhere: both are kept.
   let was = await g.marks(); await fire(1, 104, ['down'], ...way(b, c)); await sleep(50); await g.pen(...low); let now = await g.marks();
   check(now.length === 2 && went(was[0], now[0], 1), `a pull whose lift was never heard is kept when the next line begins (${now.length} lines)`);

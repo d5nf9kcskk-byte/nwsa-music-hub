@@ -830,7 +830,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The chosen stamp's size while its handle or slider moves, before it is kept. */
   const [chosenW, setChosenW] = useState<number | null>(null);
   /** A handle drag: its pointer, the stamp it sizes, the size it started at and the size it has reached. */
-  const resizing = useRef<{ id: number; pen: boolean; sid: string; w0: number; d0: number; w: number } | null>(null);
+  const resizing = useRef<{ id: number; pen: boolean; sid: string; w0: number; d0: number; w: number; sx: number; sy: number; moved: boolean } | null>(null);
   const choose = (c: Chosen | null) => { setChosen(c); setChosenW(null); };
   const [held, setHeld] = useState<Picked | null>(null);
   /** The picked marks' scale while their handle is dragged, and the opacity while its slider moves, before either is kept. */
@@ -2811,6 +2811,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     else return false;
     return true;
   };
+  /** A Pencil's drag the system took back is kept too, as its line is. */
+  const taken = (e: ReactPointerEvent) => (e.pointerType === 'pen' ? { ...e, type: 'pointerup' } : e);
   /** The Pencil has landed: the hand on the bar's grip was a palm, and the tools stay where it left them (#reader-fast-pen). */
   const freeGrip = () => {
     const grip = barDrag.current;
@@ -3031,7 +3033,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const p = onPage(e, c.on), xy = decodePts(c.s.pts);
     if (!p) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-    resizing.current = { id: e.pointerId, pen: e.pointerType === 'pen', sid: c.id, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])), w: c.s.w };
+    resizing.current = { id: e.pointerId, pen: e.pointerType === 'pen', sid: c.id, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])), w: c.s.w, sx: e.clientX, sy: e.clientY, moved: false };
     lifted.current = c.id;
     paintInk();
   };
@@ -3039,6 +3041,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = resizing.current, p = onPage(e, c.on), xy = decodePts(c.s.pts);
     if (!r || r.id !== e.pointerId || r.sid !== c.id || !p) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    // A tap sizes nothing, as on the other handles.
+    if (!r.moved && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+    r.moved = true;
     const w = clampWidth('st', (r.w0 * Math.hypot(p.x - xy[0], p.y - xy[1])) / r.d0);
     r.w = w;
     setChosenW(w);
@@ -4271,7 +4276,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {/* What the Select tool holds: its box, and a handle to size it all. */}
                   {selNow && selBoxNow && (
                     <div className="dir-part-reader-chosen dir-part-reader-held" aria-hidden data-by={!grips.length || !shapeNow ? undefined : 'ends' in shapeNow ? 'ends' : 'sides'} style={{ left: `${((selBoxNow.l + selBoxNow.r) / 2) * 100}%`, top: `${((selBoxNow.t + selBoxNow.b) / 2) * 100}%`, width: `${(selBoxNow.r - selBoxNow.l) * 100}%`, height: `${(selBoxNow.b - selBoxNow.t) * 100}%` }}>
-                      {!grips.length && <span className="dir-part-reader-handle" onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => { pickMove(e, selNow); pickUp(e, selNow); }} onPointerCancel={e => pickUp(e, selNow)} />}
+                      {!grips.length && <span className="dir-part-reader-handle" onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => { pickMove(e, selNow); pickUp(e, selNow); }} onPointerCancel={e => pickUp(taken(e), selNow)} />}
                     </div>
                   )}
                   {/* On every handle the lift is a move first: of a quick flick the page may hear nothing between (#reader-fast-pen). */}
@@ -4280,14 +4285,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     <div className="dir-part-reader-pulls" aria-hidden data-by={'ends' in shapeNow ? 'ends' : 'sides'} data-on={pullPts === null ? undefined : true}>
                       {grips.map(i => (
                         <span key={i} data-i={i} style={gripStyle(i)}
-                          onPointerDown={e => pullDown(e, selNow, shapeNow)} onPointerMove={e => pullMove(e, selNow)} onPointerUp={e => { pullMove(e, selNow); pullUp(e, selNow); }} onPointerCancel={e => pullUp(e, selNow)} />
+                          onPointerDown={e => pullDown(e, selNow, shapeNow)} onPointerMove={e => pullMove(e, selNow)} onPointerUp={e => { pullMove(e, selNow); pullUp(e, selNow); }} onPointerCancel={e => pullUp(taken(e), selNow)} />
                       ))}
                     </div>
                   )}
                   {/* The chosen stamp's box, and its handle: drag it to size the stamp (the tray's slider does the same). */}
                   {sel && chosenBoxNow && (
                     <div className="dir-part-reader-chosen" aria-hidden style={{ left: `${((chosenBoxNow.l + chosenBoxNow.r) / 2) * 100}%`, top: `${((chosenBoxNow.t + chosenBoxNow.b) / 2) * 100}%`, width: `${(chosenBoxNow.r - chosenBoxNow.l) * 100}%`, height: `${(chosenBoxNow.b - chosenBoxNow.t) * 100}%` }}>
-                      <span className="dir-part-reader-handle" onPointerDown={e => handleDown(e, sel)} onPointerMove={e => handleMove(e, sel)} onPointerUp={e => { handleMove(e, sel); handleUp(e, sel); }} onPointerCancel={e => handleUp(e, sel)} />
+                      <span className="dir-part-reader-handle" onPointerDown={e => handleDown(e, sel)} onPointerMove={e => handleMove(e, sel)} onPointerUp={e => { handleMove(e, sel); handleUp(e, sel); }} onPointerCancel={e => handleUp(taken(e), sel)} />
                     </div>
                   )}
                 </>}
