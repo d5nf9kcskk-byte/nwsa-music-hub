@@ -33,7 +33,8 @@ const cardOf = (piece: unknown): string => {
  * post parts (addPart: Owner, Admin, Librarian), read from the entry that
  * names this very sign-in account. Asked at the press and again at every
  * hearing: when somebody leaves the office, nobody is left who could stop
- * their shares, so the shares stop by themselves.
+ * their shares, so nobody hears them. Given the role back on the same
+ * account, their shares are heard again.
  */
 async function sharer(db: Firestore, owner: string): Promise<boolean> {
   const uid = owner.startsWith('staff:') ? owner.slice(6) : '';
@@ -64,7 +65,7 @@ export async function recShare(db: Firestore, caller: LibraryCaller, body: Recor
   });
 }
 
-/** Stop sharing one of the caller's recordings. Whoever owns it may, whatever their role is by now. */
+/** Stop sharing one of the caller's recordings: anyone who still has a library may (libraryStaff), not only those who may share. */
 export async function recUnshare(db: Firestore, caller: LibraryCaller, id: unknown): Promise<Refusal | { status: 200 }> {
   if (typeof id !== 'string' || !FILE_ID.test(id)) return no(400, WHICH_RECORDING);
   const ref = recordingsOf(db, caller.owner).doc(id);
@@ -78,7 +79,7 @@ export async function recUnshare(db: Firestore, caller: LibraryCaller, id: unkno
 }
 
 /** The recording a pointer names, if it is shared with someone who holds these parts, now. */
-async function reaching(db: Firestore, pointer: { id: string; get(field: string): unknown }, held: { label: string; study: boolean }[]): Promise<Recording | null> {
+async function reaching(db: Firestore, pointer: { id: string; get(field: string): unknown }, held: string[]): Promise<Recording | null> {
   const owner = pointer.get('owner');
   if (!held.length || typeof owner !== 'string' || !owner || owner.includes('/')) return null;
   const row = recordingOf(pointer.id, (await recordingsOf(db, owner).doc(pointer.id).get()).data());
@@ -118,6 +119,11 @@ export async function sharedSound(db: Firestore, bucket: SoundBucket, caller: Li
   const row = card ? await reaching(db, pointer, await heldParts(db, caller.owner, card, clock)) : null;
   if (!row || !row.type) return no(404, NOT_SHARED);
   if (from >= row.size) return no(400, 'There is no more of that recording.');
-  const [bytes] = await bucket.file(recordingPath(pointer.get('owner') as string, id)).download({ start: from, end: Math.min(from + SOUND_SLICE, row.size) - 1, decompress: false });
-  return { status: 200, bytes, type: row.type };
+  try {
+    const [bytes] = await bucket.file(recordingPath(pointer.get('owner') as string, id)).download({ start: from, end: Math.min(from + SOUND_SLICE, row.size) - 1, decompress: false });
+    return { status: 200, bytes, type: row.type };
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === 404) return no(404, NOT_SHARED); // Deleted since the row was read.
+    throw e;
+  }
 }

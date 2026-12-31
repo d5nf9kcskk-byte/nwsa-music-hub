@@ -230,8 +230,10 @@ await adminDb.doc('repertoire/pc7').update({ memberParts: PARTS.map(p => (p.labe
 await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS });
 
 // ═══ All parts, and the score ═══
+await contract('p4'); // Called again, to a chair with no part of this piece: they may read the score and hold nothing.
+status('a player with no part may read the score', await servePart(adminDb, bucket, 'p4', 'members/parts/pc7/Score.pdf', CLOCK), 200);
 status('shared with every part', await share(owner, A, { all: true }), 200);
-await reaches('everyone called to the piece gets it, and nobody else', A, 'Reference', ['ana', 'ben', 'cy', 'eli']);
+await reaches('everyone who holds a part gets it, and not the one who may only read the score', A, 'Reference', ['ana', 'ben', 'cy', 'eli']);
 status('shared with the score', await share(owner, A, { parts: ['Score'] }), 200);
 await reaches('the conductor alone gets it, not every player who may read the score', A, 'Reference', ['eli']);
 await share(owner, A, { all: true });
@@ -252,7 +254,11 @@ await reaches('the day after the concert, nobody does', A, 'Reference', [], AFTE
   const pieces = [];
   for (let from = 0; from < long.length; from += SOUND_SLICE) pieces.push((await hear(ana, L, from)).bytes);
   say(pieces.length === 3 && pieces.every(b => b.length <= SOUND_SLICE) && Buffer.concat(pieces).equals(long), 'a long recording comes in pieces that join to the very same sound', pieces.map(b => b?.length).join());
-  for (const from of [long.length, -1, 1.5, '0', undefined]) status(`from ${String(from)}: refused`, await hear(ana, L, from), from === undefined ? 200 : 400);
+  for (const from of [long.length, -1, 1.5, '0', null]) status(`from ${JSON.stringify(from)}: refused`, await hear(ana, L, from), 400);
+  status('no place given: refused', await sharedSound(adminDb, bucket, ana.me, { id: L }, CLOCK), 400);
+  await bucket.file(recordingPath(owner.me.owner, L)).delete();
+  status('its sound deleted a moment ago: said plainly, not a failure of ours', await hear(ana, L), 404);
+  await bucket.file(recordingPath(owner.me.owner, L)).save(long, { contentType: 'audio/mpeg' });
   await recUnshare(adminDb, owner.me, L);
   status('stopped half way: the next piece is refused', await hear(ana, L, SOUND_SLICE), 404);
   await recDelete(adminDb, bucket, owner.me, L);
@@ -280,8 +286,8 @@ say(!(await pointer(A).get()).exists && !(await rowRef(owner.me.owner, A).get())
   await reaches('...or leaves', D, 'Bowings', []);
   await entry.set({ ...was, boundUid: 'another-account' });
   await reaches('...or their entry names another sign-in account', D, 'Bowings', []);
-  await entry.set({ ...was, roles: ['assistant'] });
-  status('whatever their role is by now, they can stop it', await recUnshare(adminDb, librarian.me, D), 200);
+  await entry.set({ ...was, roles: ['personnel'] });
+  status('no longer one who may share, they can still stop it', await recUnshare(adminDb, librarian.me, D), 200);
   await entry.set(was);
   await reaches('...and then it is stopped for good', D, 'Bowings', []);
 }

@@ -58,10 +58,9 @@ check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path')
   check(j({ all: true }) === '{"all":true}' && j({ parts: ['Flute 1', 'Flute 1', 'Oboe'] }) === '{"parts":["Flute 1","Oboe"]}', 'every part, or these');
   check([null, undefined, {}, 'all', { all: false }, { all: 'true' }, { all: 1 }, { parts: [] }, { parts: 'Flute 1' }, { parts: [''] }, { parts: ['Flute 1', null] }, { all: false, parts: ['Flute 1'] }, { all: true, parts: ['Flute 1'] }, { parts: Array(201).fill('x') }].every(v => shareOf(v) === null),
     'a damaged share is no share, never a wider one');
-  const flute = [{ label: 'Flute 1', study: false }, { label: 'Score', study: true }];
-  check(shareReaches({ all: true }, flute) && shareReaches({ all: true }, [{ label: 'Score', study: true }]) && !shareReaches({ all: true }, []), 'all: everyone the Hub hands any part or score of the piece, and nobody else');
+  const flute = ['Flute 1'];
+  check(shareReaches({ all: true }, flute) && !shareReaches({ all: true }, []), 'all: everyone who holds a part of the piece, and nobody who holds none');
   check(shareReaches({ parts: ['Flute 1'] }, flute) && !shareReaches({ parts: ['Flute 2', 'flute 1', 'Flute'] }, flute), 'some: the parts named, by their exact names');
-  check(!shareReaches({ parts: ['Score'] }, flute) && shareReaches({ parts: ['Score'] }, [{ label: 'Score', study: false }]), 'the score named reaches the conductor, not every player who may read it');
   const row = { piece: 'part/pc7', title: 'Largo', kind: 'file', name: 'R', state: 'ready', size: 9, type: 'audio/mp4', at: 3 };
   check(JSON.stringify(recordingOf('r', { ...row, share: { all: true } })?.share) === '{"all":true}' && !('share' in recordingOf('r', { ...row, share: null })!), 'a row says who has it; one no longer shared says nothing');
   check(SOUND_SLICE < 9.5 * 1024 * 1024, 'a piece of sound fits a function\'s answer');
@@ -69,6 +68,8 @@ check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path')
   const share = read('../../functions/src/recordingShare.ts'), library = read('../../functions/src/memberLibrary.ts');
   check(library.includes("if (cur) { tx.set(ref, { state: 'gone', exp: 0 }); tx.delete(shareRef(db, id)); }"), 'every way a recording goes ends its share first, and only its own owner\'s');
   check(share.split('await reaching(db,').length === 2 && share.includes('pointers.map(d => reaching(db, d, held))') && share.includes('return await sharer(db, owner) ? row : null;'), 'the list and the sound ask one question, the sharer\'s role included');
+  const index = read('../../functions/src/personnelIndex.ts'), at = (s: string) => { const i = index.indexOf(s, index.indexOf('export const memberLibrary =')); check(i > 0, `memberLibrary has ${s}`); return i; };
+  check(at("if (caller === 'ended')") < at('if (!caller) { refuse(401') && at('if (!caller) { refuse(401') < at("body.op === 'sharedSound'") && at("body.op === 'sharedSound'") < at("body.op === 'shared' ?"), 'nobody signed out or off the roster gets as far as a shared recording');
   check(!/getSignedUrl|DownloadTokens|getDownloadURL/.test(share), 'never a link');
   for (const p of ['../../firestore.rules', '../../firestore.aiso.rules', '../../firestore.reader.rules']) check(!read(p).includes('recordingShares'), `${p}: no rule opens the shares`);
 }

@@ -288,6 +288,8 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 **Shared with the orchestra** (#reader-share, 2026-12-31;
 `functions/src/recordingShare.ts`). An Owner, Admin or Librarian may share one
 of their own recordings of a posted piece with every part of it, or with some.
+Every part means whoever holds one: a called player whose chair has no posted
+part may read the score and gets nothing.
 It is always a press on one recording, never a side effect of adding one.
 
 ```
@@ -309,8 +311,9 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
   call for the piece is over. The share itself stays until it is stopped, so a
   piece played again next season has it again.
 - It stops by itself when the person who shared it is no longer an Owner,
-  Admin or Librarian: nobody else could stop it. Whoever owns the recording
-  can stop sharing at any time, in a read-only reader too.
+  Admin or Librarian: nobody else could stop it. Given that role back on the
+  same account, it is heard again. Whoever still has a library here can stop
+  their own at any time, in a read-only reader too.
 - Nothing is copied: the quota, the sweep and the after-concert cleanup see
   the one row and the one sound they already keep. Deleting the recording
   removes its share in the same transaction.

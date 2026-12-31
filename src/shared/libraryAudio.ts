@@ -127,14 +127,9 @@ export function shareOf(v: unknown): RecordingShare | null {
   return o.parts.every((p): p is string => typeof p === 'string' && !!p && p.length <= 200) ? { parts: [...new Set(o.parts)] } : null;
 }
 
-/**
- * Does this share reach a player who holds these parts of the piece? "All"
- * reaches everyone the Hub hands any part or score of it. A score every
- * called player may read (`study`) is nobody's part: naming the score reaches
- * the conductor alone, or one tick would reach the whole orchestra.
- */
-export const shareReaches = (share: RecordingShare, held: readonly { label: string; study?: boolean }[]): boolean =>
-  'all' in share ? held.length > 0 : held.some(h => !h.study && share.parts.includes(h.label));
+/** Does this share reach a player who holds these parts of the piece (their names, heldParts)? "All" is every one of them, and whoever holds none gets nothing. */
+export const shareReaches = (share: RecordingShare, held: readonly string[]): boolean =>
+  held.some(label => 'all' in share || share.parts.includes(label));
 
 /** What a player is told of a recording shared with them: never whose it is, or who else has it. */
 export type SharedRecording = Pick<Recording, 'id' | 'kind' | 'name' | 'video' | 'size' | 'type' | 'at'>;

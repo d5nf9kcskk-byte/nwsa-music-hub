@@ -610,8 +610,8 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *             kind 'youtube' takes { video } and no size or type, and is done at once (#reader-recordings)
  *   recCommit { id }                                 it is uploaded: check it -> { size }
  *   recDelete { id }                                 its sound and its row (read-only too). Renaming is the owner's own write.
- *   recShare   { id, all: true } or { id, parts }    the office only (recordingShare.ts, #reader-share): share my recording with
- *                                                    every part of its piece, or with these; the same call changes the choice
+ *   recShare   { id, all: true } or { id, parts }    the office only (recordingShare.ts, #reader-share): share my recording with whoever
+ *                                                    holds a part of its piece, or with these; the same call changes the choice
  *   recUnshare { id }                                stop sharing it
  *   shared      { piece }                            the recordings of this piece shared with my part -> { recordings }
  *   sharedSound { id, from }                         one of those, from this byte on. Answers the sound's bytes, not JSON.
@@ -649,7 +649,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       res.status(200).type('application/pdf').send(Buffer.from(batch.pdf));
       return;
     }
-    // A shared recording's sound, a piece at a time (#reader-share). Kept by the page on purpose, never by a browser's own cache.
+    // A shared recording's sound, a piece at a time (#reader-share). Never in a browser's own cache.
     if (body.op === 'sharedSound') {
       const sound = await sharedSound(db, getStorage().bucket(), caller, body, orgClock(ORG.timezone));
       if (sound.status !== 200) { refuse(sound.status, sound.message); return; }

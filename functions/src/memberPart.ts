@@ -111,16 +111,21 @@ const rightsRefusal = (a: Access, today: string) => rightsBlock(partRights(poste
  * Hub posts them under (#reader-share, recordingShare.ts): each one asked as
  * memberPart asks it (partAllowed, then the hire rights), so what is shared
  * with a part reaches exactly the players the Hub would hand that part to.
- * `study`: a score every called player may read (#study-scores).
+ * A score every called player may read (`study`, #study-scores) is nobody's
+ * part, so it is left out: the score is the conductor's.
  */
-export async function heldParts(db: Firestore, personnelId: string, pieceId: string, clock: { today: string; now: string }): Promise<{ label: string; study: boolean }[]> {
+export async function heldParts(db: Firestore, personnelId: string, pieceId: string, clock: { today: string; now: string }): Promise<string[]> {
   const a = await pieceAccess(db, personnelId, pieceId, clock);
   if ('status' in a) return [];
   type Posted = { label: string; path: string; role?: string };
   return (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as Partial<Posted>[] : [])
     .filter((m): m is Posted => typeof m?.label === 'string' && typeof m.path === 'string')
-    .filter(m => partAllowed(a.view, a.piece, a.calls, m.path) && !rightsRefusal({ ...a, path: m.path }, clock.today))
-    .map(m => ({ label: m.label, study: pieceParts(a.view, { ...a.piece, memberParts: [m] }, a.calls)[0]?.study === true }));
+    .filter(m => {
+      // Each entry on its own: two names on one file are two parts.
+      const piece = { ...a.piece, memberParts: [m] };
+      return partAllowed(a.view, piece, a.calls, m.path) && !rightsRefusal({ ...a, piece, path: m.path }, clock.today) && !pieceParts(a.view, piece, a.calls)[0]?.study;
+    })
+    .map(m => m.label);
 }
 
 export async function servePart(

@@ -108,8 +108,9 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
   a replaced file and the end of the concert, and nobody has to touch it.
 - **By the part's name, never its path.** `all` is stored as `all`, so a part
   posted later has it too.
-- **The score is nobody's part.** Every called player may read it (`study`):
-  `all` counts that, a tick on the score reaches the conductor alone.
+- **The score is nobody's part.** Every called player may read it (`study`),
+  and that gives them nothing here: `heldParts()` leaves it out. So `all` is
+  whoever holds a part, and a tick on the score is the conductor's alone.
 - A principal, and the concertmaster for strings, also hold the books they
   bow, so they get what is shared with those. That is the part guard's answer.
 - **A row's id names other people's shares too.** `dropRecording` and
