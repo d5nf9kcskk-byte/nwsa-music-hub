@@ -14,11 +14,15 @@ import { isSharedBlock, sharedBlockLabel } from './sharedBlock.ts';
 // Explicit .ts extension on purpose: scripts/generate-feeds.mjs imports this
 // file under Node's type-stripping loader, which cannot resolve an
 // extensionless relative import (same rule as signupEligibility.ts).
-import { richTextToPlain } from './richTextParse.ts';
+import { richTextToPlain, safeHref } from './richTextParse.ts';
+import { changeNoteBesideStatus } from './changeNoteEs.ts';
+import { clockToMinutes } from './eventPerformers.ts';
+import { formatClock24 } from './signupBooking.ts';
 
-// A personnel build (AISO) tells players a call was Updated, never the
-// office's note or what it was (#player-no-history). Plain Node (the feed
-// script) has no define, so it reads as the school.
+// A personnel build (AISO) writes its own notes, times and place
+// (#personnel-ics), and tells players a call was Updated, never the office's
+// note or what it was (#player-no-history). Plain Node (the feed script) has
+// no define, so it reads as the school.
 declare const __ORG_PERSONNEL__: boolean | undefined;
 const PERSONNEL = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
 
@@ -29,6 +33,19 @@ export function icsEscape(value = ''): string {
 
 /** Fold long lines per RFC 5545 (75 octets, continuation lines start with a space). */
 export function icsFold(line: string): string {
+  // By octets and whole characters: the slices below can cut an emoji in two,
+  // and the phone then shows two broken marks. The school's folds are frozen.
+  if (PERSONNEL) {
+    let out = '';
+    let width = 0;
+    for (const ch of line) {
+      const size = new TextEncoder().encode(ch).length;
+      if (width + size > 75) { out += '\r\n '; width = 1; }
+      out += ch;
+      width += size;
+    }
+    return out;
+  }
   const parts: string[] = [];
   let remain = line;
   while (remain.length > 75) {
@@ -84,11 +101,23 @@ interface IcsEventLike {
   pieceIds?: string[];
   ensembleIds?: string[];
   sharedBlock?: boolean;
+  /* Read on a personnel build only (#personnel-ics). */
+  callTime?: string;
+  dress?: string;
+  venueAddress?: string;
+  pickupTime?: string;
+  links?: { label: string; url: string }[];
+  changeFrom?: { date?: string; startTime?: string; endTime?: string; location?: string };
 }
 
 interface IcsPieceLike {
   title?: string;
   composer?: string;
+}
+
+/** One piece of a call's music, with the movements it plays. */
+export interface IcsProgramPiece extends IcsPieceLike {
+  movements?: string[];
 }
 
 interface IcsAssignmentLike {
@@ -116,11 +145,116 @@ export interface IcsLookups {
    * email), which renders no performer line at all rather than an empty one.
    */
   performers?: (event: IcsEventLike) => string[];
+  /**
+   * Personnel builds (#personnel-ics): the music of this event, already in
+   * order, with the movements it plays. Absent or empty, the event's own
+   * `pieceIds` are read through `piece`.
+   */
+  program?: (event: IcsEventLike) => IcsProgramPiece[];
+  /**
+   * Personnel builds: the title of the concert `program` was borrowed from,
+   * when a rehearsal has no order of its own (`rehearsalPieces().from`). The
+   * list is then never called the rehearsal order.
+   */
+  programFrom?: (event: IcsEventLike) => string | undefined;
+  /** Personnel builds: the site's address, so an in-app link opens from a calendar. */
+  siteUrl?: string;
 }
 
 /** "Title — Composer", or just the title when the composer is unknown. */
 function pieceText(piece: IcsPieceLike): string {
   return [piece.title, piece.composer].filter(Boolean).join(' — ');
+}
+
+/** Minutes from midnight → "6:30 PM". */
+function clock12(min: number): string {
+  return `${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${min < 720 ? 'AM' : 'PM'}`;
+}
+
+/** What a player reads in a synced entry (#personnel-ics): everything the
+ *  call's card and page show them, in that order, one item per line. */
+function personnelNotes(event: IcsEventLike, lookups: IcsLookups): string[] {
+  const parts: string[] = [];
+  const add = (label: string, value?: string) => { if (value?.trim()) parts.push(label + value.trim()); };
+
+  // Updated is `isChanged()` on the player page: a note, or a day, time or
+  // room that moved. Never the note or the old value (#player-no-history).
+  const was = event.changeFrom;
+  const moved = was && ((was.date && was.date !== event.date)
+    || (['startTime', 'endTime', 'location'] as const).some(k => (was[k] ?? '') !== (event[k] ?? '')));
+  if (event.status === 'Cancelled') {
+    const note = changeNoteBesideStatus(event, 'en')?.trim();
+    parts.push(note ? `⚠ Cancelled: ${note}` : '⚠ Cancelled');
+  } else if (event.changeNote?.trim() || moved) parts.push('⚠ Updated');
+
+  const call = clockToMinutes(event.callTime);
+  const start = clockToMinutes(event.startTime);
+  if (call !== null) parts.push(`Call time: ${clock12(call)}`);
+  if (start === null) {
+    if (event.type === 'Concert' || event.type === 'Rehearsal') parts.push('Start time: TBA');
+  } else if (call !== null) parts.push(`Start time: ${clock12(start)}`);
+  add('Dress: ', event.dress);
+  add('', event.slot);
+
+  const titled = (list: (IcsProgramPiece | undefined)[]) => list.filter((p): p is IcsProgramPiece => Boolean(p?.title));
+  const given = titled(lookups.program?.(event) ?? []);
+  const program = given.length ? given : titled((event.pieceIds ?? []).map(id => lookups.piece?.(id)));
+  if (program.length) {
+    const from = given.length ? lookups.programFrom?.(event) : undefined;
+    parts.push([
+      from ? `To rehearse, from the ${from} program:`
+        : event.type === 'Rehearsal' || event.type === 'Sectional' ? 'Rehearsal order:' : 'Program:',
+      ...program.flatMap((p, i) => [
+        `${i + 1}. ${[p.title, p.composer].filter(Boolean).join(', ')}`,
+        ...(p.movements ?? []).filter(Boolean).map(m => `   • ${m}`),
+      ]),
+    ].join('\n'));
+  }
+  add('Repertoire: ', event.repertoire);
+  if (event.notes) add('Notes:\n', richTextToPlain(event.notes, lookups.siteUrl));
+
+  // The rest of the card. An untitled entry's own title already names the group.
+  const groups = (event.ensembleIds ?? []).map(lookups.ensembleName).filter(Boolean).join(', ');
+  if (event.title) add(`${isSharedBlock(event) ? 'Combined ' : ''}${event.type || 'Event'}: `, groups);
+  add('Unit: ', event.unitInfo);
+  const pickup = clockToMinutes(event.pickupTime);
+  if (pickup !== null) parts.push(`Pickup: ${clock12(pickup)}`);
+  for (const { label, url } of event.links ?? []) {
+    const href = safeHref(url);
+    if (!href) continue;
+    // A calendar cannot open "/event/x": the site's address goes in front.
+    if (!href.startsWith('/')) parts.push(`${label}: ${href}`);
+    else parts.push(lookups.siteUrl ? `${label}: ${lookups.siteUrl.replace(/\/$/, '')}${href}` : `${label} (in the Hub)`);
+  }
+  return parts;
+}
+
+/** Minutes a call with no end time is given, from its start. */
+const NO_END_MIN = 120;
+
+/**
+ * A personnel entry's DTSTART and DTEND, or null for a whole day. It begins
+ * at the call time, when a player must arrive. With no end time it runs two
+ * hours from the START: an hour from arrival would end a concert before it
+ * begins.
+ */
+function personnelSpan(event: IcsEventLike): [string, string] | null {
+  const call = clockToMinutes(event.callTime);
+  const start = clockToMinutes(event.startTime) ?? call;
+  if (start === null) return null;
+  let end = clockToMinutes(event.endTime) ?? start;
+  if (end < start && end + 1440 - start <= 720) end += 1440; // it ends after midnight
+  if (end <= start) end = start + NO_END_MIN; // none, or typed wrong
+  const at = (min: number) => icsDateTime(min < 1440 ? event.date : icsNextDay(event.date), formatClock24(min % 1440));
+  return [at(Math.min(call ?? start, start)), at(end)];
+}
+
+/** The room and the street address together, so Maps opens the right place. */
+function personnelPlace(event: IcsEventLike): string {
+  const room = event.location?.trim() ?? '';
+  const address = event.venueAddress?.trim() ?? '';
+  if (address.toLowerCase().startsWith(room.toLowerCase())) return address || room;
+  return !address || room.toLowerCase().includes(address.toLowerCase()) ? room : `${room}, ${address}`;
 }
 
 /**
@@ -132,10 +266,11 @@ function pieceText(piece: IcsPieceLike): string {
  * programmed the normal way arrived with empty notes.
  */
 export function icsDescription(event: IcsEventLike, lookups: IcsLookups): string {
+  if (PERSONNEL) return personnelNotes(event, lookups).map(p => icsEscape(p)).join('\\n');
   const parts: string[] = [];
   const ensNames = (event.ensembleIds ?? []).map(lookups.ensembleName).filter(Boolean).join(', ');
   if (ensNames) parts.push(isSharedBlock(event) ? `Combined block: ${ensNames}` : ensNames);
-  if (event.changeNote) parts.push(PERSONNEL ? (event.status === 'Cancelled' ? `⚠ Cancelled: ${event.changeNote}` : '⚠ Updated') : `⚠ Changed: ${event.changeNote}`);
+  if (event.changeNote) parts.push(`⚠ Changed: ${event.changeNote}`);
   // High up, right under who is playing: a subscriber looking at a two-hour
   // block in their calendar needs to know we are on for twenty minutes of it.
   if (event.slot) parts.push(event.slot);
@@ -178,7 +313,8 @@ export function icsSummary(event: IcsEventLike, lookups: IcsLookups, branding: I
   // the wrong place. Ordinary multi-ensemble events keep their comma list.
   const ensNames = isSharedBlock(event) ? sharedBlockLabel(names) : names.join(', ');
   const cancelled = event.status === 'Cancelled';
-  const base = event.title || ensNames || event.type || `${branding.namePrefix} Event`;
+  // On a personnel build an untitled call says what it is: "Orchestra: Rehearsal".
+  const base = event.title || (PERSONNEL ? [ensNames, event.type].filter(Boolean).join(': ') : ensNames || event.type) || `${branding.namePrefix} Event`;
   return (cancelled ? '[CANCELLED] ' : '')
     + (isSharedBlock(event) && !event.title ? `${base} (combined)` : base);
 }
@@ -186,20 +322,25 @@ export function icsSummary(event: IcsEventLike, lookups: IcsLookups, branding: I
 /** One VEVENT for a calendar event. */
 export function icsEvent(event: IcsEventLike, lookups: IcsLookups, branding: IcsBranding): string {
   const cancelled = event.status === 'Cancelled';
-  const hasTime = Boolean(event.startTime);
+  const span = PERSONNEL ? personnelSpan(event) : null;
+  const hasTime = PERSONNEL ? span !== null : Boolean(event.startTime);
   const lines = [
     'BEGIN:VEVENT',
     icsFold(`UID:${event.id}@${branding.uidDomain}`),
     icsFold(`SUMMARY:${icsEscape(icsSummary(event, lookups, branding))}`),
     icsFold(hasTime
-      ? `DTSTART:${icsDateTime(event.date, event.startTime)}`
+      ? `DTSTART:${span ? span[0] : icsDateTime(event.date, event.startTime)}`
       : `DTSTART;VALUE=DATE:${icsDate(event.date)}`),
     icsFold(hasTime
-      ? `DTEND:${icsDateTime(event.date, event.endTime || event.startTime)}`
+      ? `DTEND:${span ? span[1] : icsDateTime(event.date, event.endTime || event.startTime)}`
       : `DTEND;VALUE=DATE:${icsDate(icsNextDay(event.date))}`),
     icsFold(`STATUS:${cancelled ? 'CANCELLED' : 'CONFIRMED'}`),
   ];
-  if (event.location) lines.push(icsFold(`LOCATION:${icsEscape(event.location)}`));
+  // Branches, not a shared variable: the school's built site stays byte for byte.
+  if (PERSONNEL) {
+    const place = personnelPlace(event);
+    if (place) lines.push(icsFold(`LOCATION:${icsEscape(place)}`));
+  } else if (event.location) lines.push(icsFold(`LOCATION:${icsEscape(event.location)}`));
   const description = icsDescription(event, lookups);
   if (description) lines.push(icsFold(`DESCRIPTION:${description}`));
   lines.push('END:VEVENT');
@@ -359,6 +500,8 @@ export function icsCalendar(
     icsFold(`X-WR-CALNAME:${icsEscape(name)}`),
     icsFold(`X-WR-CALDESC:${icsEscape(description)}`),
     `X-WR-TIMEZONE:${branding.timezone}`,
+    // Calendar apps look for changes hourly: Apple reads the first, Outlook the second.
+    ...(PERSONNEL ? ['REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'] : []),
   ].join('\r\n');
   return `${header}\r\n${vevents.join('\r\n')}\r\nEND:VCALENDAR`;
 }
