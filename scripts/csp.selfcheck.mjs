@@ -235,6 +235,7 @@ const youtubeFiles = assetsNamed(/^ReaderYouTube-/);
 if (aisoShipped) {
   requires('frame-src', PLAYER, 'The reader\'s video window is YouTube\'s player in a frame.');
   requires('img-src', PICTURES, 'The pictures in the reader\'s YouTube list.');
+  if (!youtubeFiles.some(f => f.endsWith('.js')) || youtubeFiles.some(f => !precached.has(f))) fail(`the YouTube window is not shipped, or not kept (found: ${youtubeFiles.join(' ') || 'none'})`);
 } else if (/youtu|ytimg/i.test(policy)) {
   fail('the policy names YouTube on a site that is not AISO\'s: a school\'s policy must not change');
 } else if (youtubeFiles.length) {

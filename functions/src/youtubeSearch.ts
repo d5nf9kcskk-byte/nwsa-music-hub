@@ -7,8 +7,8 @@
  * function reads, sent to Google in a header, and never in an address, an
  * answer or a log line.
  *
- * What it keeps, and the privacy page must say the same before players get
- * the search (it does not yet): an answer from Google
+ * What it keeps, and the privacy page says the same (PlayerPrivacy.tsx;
+ * change one and the other): an answer from Google
  * under a hash of the words (`youtubeSearches`: no words, no person), used
  * again for a day; and the day's counts (`youtubeUse/<day>`, a person as a
  * hash). Both carry `expireAt` and are deleted by the next new search or the

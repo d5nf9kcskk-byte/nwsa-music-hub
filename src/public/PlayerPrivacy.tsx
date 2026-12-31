@@ -1,6 +1,9 @@
 import { Link } from 'react-router';
 import { ORG } from '../org';
 
+/** Only a build with YouTube in the reader says so (#reader-youtube). */
+declare const __ORG_YOUTUBE__: boolean;
+
 /**
  * "What the Hub keeps about you" (#player-privacy), personnel builds only:
  * MembersGate draws it, signed in or not, at /privacy (PRIVACY_PATH in
@@ -12,7 +15,8 @@ import { ORG } from '../org';
  * the roll, threads, memberRequests, loginEvents, the part store, a player's
  * marks on their parts (markings, docs/reader-markings.md), their own
  * library (library, docs/reader-library.md), the recordings they make in
- * the reader (takeStore.ts, on the device alone), a phone's
+ * the reader (takeStore.ts, on the device alone), what a YouTube search
+ * leaves (functions/src/youtubeSearch.ts), a phone's
  * alerts record in pushSubscriptions), who may
  * read it (firestore.rules), and what the after-concert cleanup deletes and
  * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
@@ -80,9 +84,18 @@ export default function PlayerPrivacy() {
               <li>The rest stays while you are on the roster.</li>
             </ul>
 
+            {__ORG_YOUTUBE__ && (
+              <>
+                <h2 className="pub-section-title">YouTube videos</h2>
+                <p>The reader can find and play videos from YouTube. It does this with YouTube API Services, which belong to Google. Nothing goes to YouTube until you agree to it in the reader and then search or open a video.</p>
+                <p>When you search, the Hub sends your words to YouTube without your name. It keeps the list of videos that comes back, so that for the next day another player who looks for the same piece gets it at once. It does not keep who searched for it. It counts how many searches each person makes in a day, because YouTube allows the whole orchestra 100. The lists and the counts are deleted within about a week.</p>
+                <p>When you see the pictures beside the videos or play one, they come to your phone or tablet straight from YouTube. YouTube then learns your internet address, which video it is, the kind of device and browser you have, and that you are using the Hub. It may save cookies or similar information on your device and show its own ads. The Hub never tells YouTube your name or your email. What YouTube does with what it learns is in the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>. The <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> apply to the videos.</p>
+              </>
+            )}
+
             <h2 className="pub-section-title">We do not sell or share it</h2>
             <p>
-              The Hub does not sell your information or share it with anyone outside the office. It is stored with
+              The Hub does not sell your information or share it with anyone outside the office. {__ORG_YOUTUBE__ && 'The one exception is what YouTube learns if you use it in the reader, described above. '}It is stored with
               Google, which runs the Hub's servers. Our emails go out through an email service, and phone alerts
               through Google and your phone's own alert service.
             </p>

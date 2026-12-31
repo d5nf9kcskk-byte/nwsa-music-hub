@@ -17,6 +17,8 @@ import { ORG } from '../org';
 /** Build-time fold (vite.config.ts define): personnel-org entries must not
  *  leave a single contract/personnel string in a school bundle. */
 declare const __ORG_PERSONNEL__: boolean;
+/** The same, for YouTube in the reader (#reader-youtube). */
+declare const __ORG_YOUTUBE__: boolean;
 
 export type WhatsNewAudience = 'staff' | 'public' | 'both';
 
@@ -36,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // YouTube in the reader (#reader-youtube). AISO only.
+  ...(__ORG_YOUTUBE__ ? [{
+    id: '2026-12-31-reader-youtube',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Play a YouTube video beside your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
+      'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
+      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
+    ],
+  }] : []),
   // The timeline has a row of its own on a phone (#reader-sound-room). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-timeline',
