@@ -315,6 +315,13 @@ runs:
       run: node scripts/shared-block.selfcheck.mjs
       shell: bash
 
+    # What a synced entry says on a personnel build (#personnel-ics): the
+    # call time, the numbered order, dress, place and notes, "Updated" and
+    # never the note, and the school's entry for the same event unmoved.
+    - name: Check personnel calendar notes
+      run: npx tsx src/shared/ics.selfcheck.ts
+      shell: bash
+
     # Combine + revert (#schedule-ux-redesign Phase 2): a combined block's
     # revert must re-create absorbed events under their ORIGINAL doc ids
     # (ICS UIDs derive from doc ids) and leave every student's resolved
