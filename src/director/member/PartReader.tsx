@@ -186,7 +186,7 @@ type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: n
  *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
 type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
-  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null }
+  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null; /** Let in for its spot alone: a tap presses it, and a drag moves and turns nothing. */ tapOnly: boolean }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
       /** When the first finger went down (-Infinity: not known), and whether the first finger up ended a still, short tap. */
@@ -3011,7 +3011,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current;
     const scroll = { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 };
     if (pointers.current.size === 1) {
-      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen, spot };
+      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen, spot, tapOnly: !!spot && (pen ? inks : !rs.fingers && pencil && !draw) };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
@@ -3119,7 +3119,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
     if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = true;
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
-    if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
+    if (g.moved && !g.tapOnly) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
   };
   /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
    *  shuts the card. The hand that holds the Pencil does nothing else with that touch, nor does any touch on a page arrow (as
@@ -3229,8 +3229,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const held = e.timeStamp - g.t;
     const hand = pencil && e.pointerType === 'touch' ? handTurns(e.timeStamp - lastPen.current, held, g.moved) : undefined;
     if (hand === null) return;
-    // With turning by finger off, a touch gets here only for the spot it began on: a tap, never a swipe.
-    if (g.spot && g.moved && !rs.fingers && pencil && !draw) return;
+    if (g.tapOnly && g.moved) return;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
       turn(dx < 0 ? 1 : -1, 'top');
