@@ -908,6 +908,13 @@ runs:
       run: node --experimental-strip-types src/director/member/markStore.selfcheck.ts
       shell: bash
 
+    # The reader's setup follows the account (#reader-setup): two devices
+    # merge without losing a pen, a removed pen stays off, another person on
+    # the device sees none of it, and every reader key is sorted.
+    - name: Check the reader's setup follows the account
+      run: node --experimental-strip-types src/director/member/readerSetup.selfcheck.ts
+      shell: bash
+
     # The shapes (#reader-shapes): how the 13 are drawn, that a shape drawn
     # before is known for what it is, and that nothing else is taken for one.
     - name: Check the reader's shapes

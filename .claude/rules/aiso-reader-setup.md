@@ -1,0 +1,38 @@
+---
+paths:
+  - "src/director/member/readerSetup.ts"
+  - "src/director/member/readerSetup.selfcheck.ts"
+  - "src/director/member/readerSettings.ts"
+  - "src/director/member/PartReader.tsx"
+---
+
+# The reader's setup follows the account (#reader-setup)
+
+Grant, 2026-12-31: "When I open the reader, it's the same reader every single time, no matter if I'm looking in the
+repertoire, part by part, or the score, or in the music library... how I set it up under my account should always show up
+the same for every single view."
+
+- **One doc an account**, `readerSetup/{sign-in account id}`, never the marks' owner id (`staff:<uid>` in the office,
+  the roster id on the player page). Every door opens the one `PartReader`, which reads and writes it by itself: a door
+  passes nothing, and a new door needs nothing.
+- **A new `hub.partReader.*` key is sorted when it is made**: `SETUP_KEYS` in `readerSettings.ts` (it follows the
+  account; `split` for a key whose parts change on their own) or `DEVICE` in `readerSetup.selfcheck.ts` (it stays, on
+  purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
+  automatic turn's seconds, one-time hints, the open part, the metronome, tuner, pitch and piano.
+- **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
+  order; `mergePens` needs no change for it.
+- localStorage stays what the reader draws from. The later change of one item stands. The pens are merged as a list
+  against what the two last agreed on (`base`), so both devices' new pens stay and a removed pen does not come back.
+- **This device's own save, coming back, is not news** (`own`, `agreed`): it moves `base` and nothing else. Without that, a
+  pen removed while the save was on its way came back.
+- **A pen is kept as it is made, with no tap on plus** (`tune`, `making`). While it has drawn nothing, a change alters it;
+  once it has written, or when it is no longer the pen in hand, a change makes another. A shape that is held is what the
+  shapes card changes, so that makes no pen (`restyle`). A full bar says so (`BAR_FULL`), and the row scrolls to the pen in
+  hand (`inRow`).
+- Nothing is sent before the Hub has answered, and nothing on screen changes while a stroke is in hand or in concert mode.
+- **A shared device**: `claimSetup` takes the last person's setup off when another account signs in (AuthGate) or opens a
+  reader. The device keeps no address, only a number made from it.
+- The doc is one JSON text (`v`), so no rule ever meets a key a person chose. The rule is the account's own, in
+  `gate-rules.mjs`; a cleanup after a concert deletes one whose sign-in is gone.
+- The standalone reader does not sync (`__ORG_STANDALONE__`): its privacy page says the pens stay on the device. To turn it
+  on there, change that page, `firestore.reader.rules` and `readerDelete.ts` with it.
