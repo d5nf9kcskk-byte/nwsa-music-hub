@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, readItems, samePen, type SavedPen } from './readerSetup.ts';
 import { landsAt } from './penDrag.ts';
-import { ACCOUNT_KEY, SETUP_KEYS, claimSetup } from './readerSettings.ts';
+import { ACCOUNT_KEY, DEFAULT_SETTINGS, SETUP_KEYS, claimSetup } from './readerSettings.ts';
 
 const pen = (c: string, a = 1, w = 1.4): SavedPen => ({ t: 'pen', c: c as SavedPen['c'], w, a });
 const RED = pen('r', 0.5), BLACK = pen('k', 0.4), BLUE = pen('b', 0.6);
@@ -159,6 +159,24 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   busy = false; s.settle();
   assert.deepEqual(a.get('pens'), [...FIRST_PENS, RED]); assert.equal(s.applied, 1);
   s.stop(); t.stop();
+}
+{ // A setting the app has just brought. Here it stands at its default, and nobody chose that: what another device chose stays.
+  const h = hub(), a = store(), b = store(), old = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
+  h.open(a).stop();
+  const rec = JSON.parse(a.getItem(ACCOUNT_KEY)!); delete rec.at['settings.scrollMark']; a.setItem(ACCOUNT_KEY, JSON.stringify(rec)); // as an app without it left it
+  const s = h.open(b); b.put('settings', { ...DEFAULT_SETTINGS, scrollMark: false }); s.settle(); s.stop();
+  a.put('settings', { ...DEFAULT_SETTINGS, anim: false });
+  h.open(a).stop();
+  assert.deepEqual([a.get('settings').scrollMark, a.get('settings').anim], [false, false]);
+  assert.equal(readItems(h.docs.get(ANA.uid))['settings.scrollMark'][1], false);
+  // And an older app, opened once more, writes the settings without it: it is put back.
+  delete old.scrollMark; a.put('settings', { ...old, anim: false });
+  const t = h.open(a); assert.equal(a.get('settings').scrollMark, false); t.settle(); t.stop();
+  assert.equal(readItems(h.docs.get(ANA.uid))['settings.scrollMark'][1], false, 'and stays so for the account');
+  // Chosen by hand as the very first thing, it counts.
+  const c = store(); h.open(c, BEN).stop(); const own = JSON.parse(c.getItem(ACCOUNT_KEY)!); delete own.at['settings.scrollMark']; c.setItem(ACCOUNT_KEY, JSON.stringify(own));
+  c.put('settings', { ...DEFAULT_SETTINGS, scrollMark: false }); h.open(c, BEN).stop();
+  assert.equal(readItems(h.docs.get(BEN.uid))['settings.scrollMark'][1], false);
 }
 { // A Hub that refuses is asked once, not round and round; the change is still there for the next opening.
   const h = hub(), a = store(), s = h.open(a, ANA, { refuse: true });

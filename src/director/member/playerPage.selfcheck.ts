@@ -941,7 +941,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
-check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) flushSync\(stopDraw\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
@@ -971,11 +971,11 @@ check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(
 check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
-  && /setLanding\(null\);\s*scroller\.stop\(\);\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
-  && /if \(g\.moved && !g\.tapOnly && scroller\.stop\(\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
+  && /if \(to === page\) return;\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
+  && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| \(began && a\.scrollTop !== g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
-check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
+check(/\{markOn && rs\.scrollMark && !halfOn && \(zoomed \|\| fitsWidth\(box, wide\)\) && markOn\.crops === crops && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
 check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halves && whole && page < pages\) setHalf\(true\);/.test(reader)

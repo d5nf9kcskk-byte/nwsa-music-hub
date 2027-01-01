@@ -38,13 +38,16 @@ export default function SplitLine({ ref, at, onMove, onSet, onDrop, onEvery }: {
   /** Just dropped here: shall every page be cut here? */
   const [ask, setAsk] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  /** Where the finger or the key has it, until it is let go. */
+  const inHand = useRef<number | null>(null);
   // It goes as the page turns: the keyboard goes back to the reader with it, and the pedal and Escape with that.
   useLayoutEffect(() => {
     const el = root.current;
-    return () => { if (el?.contains(document.activeElement)) el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
-  }, []);
-  /** Where the finger or the key has it, until it is let go. */
-  const inHand = useRef<number | null>(null);
+    return () => {
+      if (el?.contains(document.activeElement)) el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true });
+      if (inHand.current !== null) { inHand.current = null; onDrop(); } // gone from under the finger (marking began): as it was
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const y = moving ?? at;
   const move = (to: number, t: number) => { if (to === inHand.current) return; inHand.current = to; setMoving(to); onMove(to, t); };
   const drop = () => { const to = inHand.current; inHand.current = null; setMoving(null); if (to !== null) { setAsk(to === 1 ? null : to); onSet(to); } };
@@ -62,7 +65,7 @@ export default function SplitLine({ ref, at, onMove, onSet, onDrop, onEvery }: {
     back: () => { inHand.current = null; setMoving(null); onDrop(); },
   }));
   return (
-    <div ref={root} className="dir-part-reader-split" data-moving={moving !== null || undefined} data-off={y === 1 || undefined} style={{ top: `${y * 100}%` }}>
+    <div ref={root} className="dir-part-reader-split" data-moving={moving !== null || undefined} data-off={y === 1 || undefined} data-low={y > 0.85 || undefined} style={{ top: `${y * 100}%` }}>
       <span className="dir-part-reader-split-dot" role="slider" tabIndex={0} aria-orientation="vertical" aria-label="Half turn line" title="Drag to move the half turn line"
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - y) * 100)} aria-valuetext={y === 1 ? 'No half turn on this page' : `${Math.round(y * 100)} percent down the page`}
         onPointerDown={e => e.preventDefault()} // the reader keeps the keyboard, and with it the pedal

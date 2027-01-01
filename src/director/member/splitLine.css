@@ -8,6 +8,8 @@
 .dir-part-reader-split-dot:focus-visible { outline: 3px solid var(--split); outline-offset: -4px; }
 /* Beside the dot, and over the line, so the finger does not cover it. */
 .dir-part-reader-split-said { position: absolute; left: calc(50% + 30px); bottom: 8px; max-width: calc(50% - 38px); padding: 8px 12px; border: 0; border-radius: 12px; background: var(--split); color: white; font: 600 15px/1.2 system-ui, sans-serif; text-align: left; }
+/* Low on the page the words stand clear of the bars, which can lie over its foot. */
+.dir-part-reader-split[data-low] .dir-part-reader-split-said { bottom: calc(160px + env(safe-area-inset-bottom)); }
 button.dir-part-reader-split-said { min-height: 44px; pointer-events: auto; cursor: pointer; touch-action: none; }
 button.dir-part-reader-split-said:focus-visible { outline: 3px solid white; outline-offset: -5px; }
 /* The reader's side and middle areas (for a key or a screen reader) lie over the page, and the dot would be under them: as for the spots (musicSpots.css). */

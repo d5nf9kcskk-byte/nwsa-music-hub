@@ -40,6 +40,8 @@ the same for every single view."
   once it has written, or when it is no longer the pen in hand, a change makes another. A shape that is held is what the
   shapes card changes, so that makes no pen (`restyle`). A full bar says so (`BAR_FULL`), and the row scrolls to the pen in
   hand (`inRow`).
+- **A new setting is nobody's choice until someone changes it** (`noted`): at its default, in a record that never had it, it takes time 0, or the
+  first change of any other setting sent it as new over an Off from another device. One that an older app dropped is put back (`openSetup`).
 - Nothing is sent before the Hub has answered, and nothing on screen changes while a stroke is in hand or in concert mode.
 - **A shared device**: `claimSetup` takes the last person's setup off when another account signs in (AuthGate) or opens a
   reader. The device keeps no address, only a number made from it.

@@ -427,8 +427,8 @@ async function straight(w, h, place, { two = false, half = false } = {}) {
   for (const [n, part] of parts.entries()) {
     const lines = []; for (let y = 20; y < H - 20; y += 1) for (const x of [150, 306, 460]) { const v = viewAt(part, x, y); if (v[1] > part.y0 + 0.03 && v[1] < part.y1 - 0.03 && v[0] > (part.x0 ?? 0) + 0.03 && v[0] < (part.x1 ?? 1) - 0.03) lines.push([x, y, v]); }
     const hit = new Map(); for (const [x, y, v] of lines) if (await dark(on(v), 0.6)) hit.set(x, [...(hit.get(x) ?? []), y]);
-    // Of the two sides, the lines whose middle is in view too: on a low strip of a turned page some are not.
-    const mids = new Set(lines.filter(l => l[0] === 306).map(l => l[1])), [a, m, z] = [150, 306, 460].map(x => (hit.get(x) ?? []).filter(y => mids.has(y))), same = l => l.filter(y => m.some(q => Math.abs(q - y) <= 1.5)).length;
+    // A turned page shows other rows at each side: only the rows that the middle shows too are compared with it.
+    const mid = lines.filter(l => l[0] === 306).map(l => l[1]), [a, m, z] = [150, 306, 460].map(x => (hit.get(x) ?? []).filter(y => y >= mid[0] && y <= mid.at(-1))), same = l => l.filter(y => m.some(q => Math.abs(q - y) <= 1.5)).length;
     check(m.length > 4 && same(a) >= a.length * 0.9 && same(z) >= z.length * 0.9 && a.length + z.length > 8, `${name}: the print of page ${n + 1} in view lies where the sums say, level from end to end (${a.length}, ${m.length}, ${z.length} places; ${same(a)} and ${same(z)} level)`);
   }
   await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}`);

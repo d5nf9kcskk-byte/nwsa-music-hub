@@ -6,7 +6,7 @@
 export const GLIDE_MS = 300;
 /** How much of what is in sight one press moves: the last line read stays on screen. */
 const SHARE = 0.85;
-/** A press never moves less than this, in CSS pixels, unless less is left. */
+/** A press never moves less than this, in CSS pixels, nor leaves less: a press that moves the page a hair looks like none. */
 const LEAST = 40;
 
 export interface Where {
@@ -24,11 +24,13 @@ export function scrollFirst() {
     /** How much is left that way once an unfinished glide has landed. */
     left: (by: 1 | -1, w: Omit<Where, 'seen'>): number => (by > 0 ? w.max - base(w) : base(w)),
     /** A press. Where the page goes, or null: nothing left that way, so it turns. It counts from where an unfinished glide is
-     *  GOING, so the second of two quick presses on a page with one screen more turns, and does not scroll again. */
+     *  GOING, so the second of two quick presses on a page with one screen more turns, and does not scroll again. That glide goes on
+     *  until the page has turned (`stop`): on the last page there is nowhere to turn, and the foot must still come. */
     press(by: 1 | -1, w: Where): number | null {
       const room = this.left(by, w);
-      if (room <= 1) { g = null; return null; }
-      const to = base(w) + by * Math.min(room, Math.max(LEAST, Math.round(w.seen * SHARE)));
+      if (room <= 1) return null;
+      const go = Math.max(LEAST, Math.round(w.seen * SHARE)), all = room <= go || (room - go < LEAST && room <= w.seen);
+      const to = base(w) + by * (all ? room : go);
       g = { from: w.top, to, t: -1 };
       return to;
     },

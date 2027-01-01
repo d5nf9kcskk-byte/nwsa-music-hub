@@ -10,6 +10,9 @@ for (const gap of [40, 150, GLIDE_MS + 50]) {
   s.at(1000);
   const now = s.at(1000 + gap) ?? 500;
   assert.equal(s.press(1, { ...page, top: now }), null, `the second press, ${gap} ms after the first, turns`);
+  // With nowhere to turn to, the page still gets to its foot; the turn itself stops it.
+  if (gap < GLIDE_MS) assert.equal(s.at(1000 + GLIDE_MS), 500, 'the glide goes on until the page has turned');
+  s.stop();
   assert.equal(s.at(1000 + gap + 1), null, 'and nothing glides on the new page');
 }
 // Three screens: three quick presses, then the turn. None is lost, and none turns early.
@@ -52,6 +55,12 @@ for (const gap of [40, 150, GLIDE_MS + 50]) {
 // A page that only just does not fit, and a screen with almost nothing in sight (a card over it).
 assert.equal(scrollFirst().press(1, { max: 1, seen: 900, top: 0 }), null);
 assert.equal(scrollFirst().press(1, { max: 900, seen: 10, top: 0 }), 40);
+
+// A hair is never left over for a press of its own, and nothing unseen is jumped to take it along.
+assert.equal(scrollFirst().press(1, { max: 711, seen: 834, top: 0 }), 711);
+assert.equal(scrollFirst().press(-1, { max: 711, seen: 834, top: 711 }), 0);
+assert.equal(scrollFirst().press(1, { max: 760, seen: 834, top: 0 }), 709);
+assert.equal(scrollFirst().press(1, { max: 205, seen: 200, top: 0 }), 170);
 
 // The mark is where what was in sight ended; on the page's own edge there is none.
 assert.equal(markAt(1, { top: 50, bottom: 950 }, { top: 50, bottom: 1850 }), 0.5);

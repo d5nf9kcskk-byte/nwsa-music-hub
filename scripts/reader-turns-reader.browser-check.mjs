@@ -3,7 +3,7 @@
  * Page turns in the reader itself (#reader-half-split, #reader-scroll-first), in a real Chrome with touches: a concert's whole
  * book open as a player has it. By hand, about two minutes. The small page's own check is reader-turns.browser-check.mjs.
  *
- *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only half|tall|time]
+ *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only half|hands|tall|glides|time]
  *
  * `--only time` says how long a press takes to show its page, and can be asked of another build with --url.
  */
@@ -32,7 +32,7 @@ const BUTTON = n => `[...document.querySelectorAll('.dir-part-reader button, .di
 const ROW = n => `[...document.querySelectorAll('.dir-part-reader-row')].find(b => b.textContent.trim() === ${JSON.stringify(n)})`;
 
 /** The reader, open on a concert's book at its first music page. `half`: half turns are on. `less`: reduced motion. */
-async function open(w, h, { half = false, less = false } = {}) {
+async function open(w, h, { half = false, less = false, hide = false } = {}) {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -62,7 +62,7 @@ async function open(w, h, { half = false, less = false } = {}) {
     await go('Mark'); await sleep(700); await slide(await spot(...a), await spot(...b)); const m = (await marks()).at(-1); await go('Done'); await sleep(300); return m;
   };
   const g = { send, ev, until, touch, go, row, key, sheet, spot, slide, shot, marks, look, says, live, turn, write, enter, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
-  const has = { 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.fixture.apart': '1', 'hub.partReader.settings': '{"autoHide":false}', ...(half ? { 'hub.partReader.half': '1' } : {}) };
+  const has = { 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.fixture.apart': '1', 'hub.partReader.settings': `{"autoHide":${hide}}`, ...(half ? { 'hub.partReader.half': '1' } : {}) };
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(has)})) localStorage.getItem(k) ?? localStorage.setItem(k, v);` });
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await enter();
@@ -139,6 +139,61 @@ async function half(w, h) {
   await g.done();
 }
 
+/** A hand on the dot, and what else is going on: each on a page of its own. */
+async function hands(w, h) {
+  const name = `a hand on the dot, ${w} by ${h}`, top = () => g.ev(`parseFloat(document.querySelector('.dir-part-reader-split')?.style.top ?? 'NaN') / 100`);
+  const dotAt = () => g.ev(`(() => { const r = document.querySelector('${DOT}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`), marking = () => g.ev(`!!${BUTTON('Done')}`);
+  const pen = async (type, [x, y]) => { await g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force: 0.5 }); await sleep(16); };
+  let g = await open(w, h, { half: true }); await g.turn('on'); let d = await dotAt(); const pic = await g.look();
+  await g.touch('touchStart', [d]); await g.touch('touchStart', [d, [d[0] + 90, d[1] + 20]]); await g.touch('touchEnd', []); await sleep(900);
+  check(await marking(), `${name}: two fingers tapped, one of them on it, open Mark`); await g.go('Done'); await sleep(600);
+  // Marking begins while the line is in hand: the page and the line are as they were.
+  await g.slide(d, [d[0], d[1] + 120], () => g.go('Mark')); await sleep(600); const inMark = await g.look(); await g.go('Done'); await sleep(900);
+  check(Math.abs(await top() - 0.5) < 0.001 && apart(inMark, pic, 0, 1) < 2 && apart(await g.look(), pic, 0, 1) < 2, `${name}: taken away as marking begins, the page is cut where it was (${await top()}, ${apart(inMark, pic, 0, 1).toFixed(1)})`);
+  await g.done();
+  // The palm of the hand that writes.
+  g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); const from = await g.spot(0.25, 0.2), n = (await g.marks()).length;
+  await pen('mousePressed', from); await pen('mouseMoved', [from[0] + 20, from[1] + 10]); await g.touch('touchStart', [d]); for (let i = 1; i < 6; i++) await g.touch('touchMove', [[d[0], d[1] + i * 20]]);
+  await pen('mouseMoved', [from[0] + 60, from[1] + 20]); await g.touch('touchEnd', []); await pen('mouseReleased', [from[0] + 60, from[1] + 20]); await sleep(700); await g.go('Done'); await sleep(900);
+  check((await g.marks()).length === n + 1 && Math.abs(await top() - 0.5) < 0.001, `${name}: a palm there while a Pencil writes moves nothing, and the line is kept (${await top()})`); await g.done();
+}
+
+/** At the foot of the page the words over the line are not under the bars. */
+async function words(w, h) {
+  for (const by of [0.42, 0.5]) {
+  const g = await open(w, h, { half: true, hide: true }); await g.turn('on'); await sleep(500);
+  if (await g.ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { const m = await g.spot(0.5, 0.3); await g.touch('touchStart', [m]); await g.touch('touchEnd', []); await sleep(900); }
+  const box = s => g.ev(`(() => { const r = document.querySelector('${s}')?.getBoundingClientRect(); return r && r.width ? [r.left, r.top, r.right, r.bottom] : null; })()`);
+  const bars = () => g.ev(`(() => { const tops = ['.dir-part-reader-foot', '.dir-part-reader-scrub', '.dir-part-reader-footright'].map(s => document.querySelector(s)?.getBoundingClientRect()).filter(r => r?.width && r.top < innerHeight).map(r => r.top); return tops.length ? Math.min(...tops) : innerHeight; })()`);
+  const d = await box(DOT), from = [(d[0] + d[2]) / 2, (d[1] + d[3]) / 2], tall = await g.ev(`${CANVAS}.getBoundingClientRect().height`), to = by => [from[0], Math.min(h - 3, from[1] + by * tall)];
+  const clear = async when => { const said = await box('.dir-part-reader-split-said'), foot = await bars(), text = await g.ev(`document.querySelector('.dir-part-reader-split-said')?.textContent`); check(said && said[3] <= foot && said[0] >= 0 && said[2] <= w, `the words, ${w} by ${h}, ${when}: ${text}, clear of the bars (${said?.map(Math.round)} over ${Math.round(foot)})`); return text; };
+  if (by < 0.5) { await g.slide(from, to(by), () => sleep(150)); await sleep(300); await clear('let go low down'); }
+  else await g.slide(from, to(by), async () => { await sleep(150); check(/^No half turn/.test(await clear('at the foot')), 'and it is off there'); await g.shot('words-at-the-foot'); });
+  await g.done();
+  }
+}
+
+/** What a hand, a key and a new size do to a page on its way. */
+async function glides(w, h) {
+  const name = `on its way, ${w} by ${h}`, at = () => g.ev(`(() => { const a = ${AREA}, m = ${MARK}?.getBoundingClientRect(), r = a.getBoundingClientRect(); return { top: Math.round(a.scrollTop), room: Math.round(a.scrollHeight - a.clientHeight), says: ${CANVAS}.getAttribute('aria-label'), mark: m ? [m.left - r.left, r.width] : null }; })()`);
+  const press = k => g.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, cancelable: true }))`), wide = async () => { await g.go('More'); await g.row('Settings'); await g.row('Display'); await g.row('Fit width'); await shut(g); await sleep(900); };
+  let g = await open(w, h); if (h >= 450) await wide(); const home = (await at()).says;
+  // On the last page there is nowhere to turn: however quick the presses, its foot comes.
+  await press('End'); await sleep(1200); if (h >= 450) await wide(); for (let i = 0; i < 5; i++) { await press('PageDown'); await sleep(60); } await sleep(700); let now = await at(); check(now.room > 20 && now.top === now.room, `${name}: quick presses on the last page end at its foot (${now.top} of ${now.room})`);
+  for (let i = 0; i < 40 && (await at()).says !== home; i++) { await press('PageUp'); await sleep(450); } await g.ev(`${AREA}.scrollTop = 0`); await sleep(200);
+  // A finger that lands on the way and moves only once it has landed.
+  await press('PageDown'); await sleep(90); const a = await g.spot(0.5, 0.25); a[1] = h * 0.5; await g.touch('touchStart', [a]); await sleep(500); const put = (await at()).top; for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] + i * 6]]); await sleep(16); } const held = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
+  check(put > 60 && put - held >= 0 && put - held <= 32, `${name}: a finger that waits takes the page from where it landed (${put}, then ${held})`);
+  // Fitted again, the page has no mark.
+  if (h >= 450) { await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const had = (await at()).mark; await wide(); check(had && (await at()).mark === null, `${name}: the mark goes when the page fits again`); await wide(); }
+  // Zoomed and moved to the right, the mark is at the left of what is in sight.
+  await g.ev(`${AREA}.scrollTop = 0`); const c = await g.ev(`(() => { const r = ${AREA}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.5]; })()`); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
+  await g.ev(`${AREA}.scrollLeft = 200`); await sleep(200); await press('PageDown'); await sleep(700); now = await at(); check(now.mark && now.mark[0] > -2 && now.mark[0] < now.mark[1] / 2, `${name}: zoomed, the mark is in sight (${now.mark})`); await g.shot('zoomed-mark'); await g.done();
+  // A pedal that ends marking by finger lands where it lands without.
+  const lands = async mark => { g = await open(w, h); if (h >= 450) await wide(); if (mark) { await g.go('Mark'); await sleep(700); } const before = await at(); await press('PageDown'); await sleep(900); const t = await at(); await g.done(); return [t.top, before.top]; };
+  const [plain] = await lands(false), [after, from] = await lands(true); check(Math.abs(after - plain) <= 3, `${name}: a pedal that ends marking lands where it does without (${after} from ${from}, ${plain} without)`);
+}
+
 async function tall(w, h) {
   const name = `tall page, ${w} by ${h}`, at = () => g.ev(`(() => { const a = ${AREA}; return { top: Math.round(a.scrollTop), room: Math.round(a.scrollHeight - a.clientHeight), says: ${CANVAS}.getAttribute('aria-label'), mark: ${MARK}?.getBoundingClientRect().top ?? null }; })()`);
   let g = await open(w, h);
@@ -182,7 +237,7 @@ async function time() {
   }
 }
 
-const jobs = { half: () => half(834, 1194).then(() => half(375, 812)), tall: () => tall(1194, 834).then(() => tall(812, 375)), time };
+const jobs = { half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

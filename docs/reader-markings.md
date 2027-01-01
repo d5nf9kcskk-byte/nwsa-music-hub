@@ -1353,8 +1353,8 @@ line, arrow, staff, box, filled box, circle, filled circle.
   very bottom that page has no half turn; Settings, Page turn, "Half turn on this page" brings it back. The line stays between the same
   two staves when the page is cropped. Your marks go with their own page.
 - While you mark and in concert mode there is the line and no dot, so nothing can be moved by accident.
-- **A page taller than the screen scrolls before it turns**, in 0.3 seconds. A red mark at the left edge shows where you were. The next
-  press turns. Going back lands at the bottom of the page before. Two quick presses of a pedal are never one too many scrolls.
+- **A page taller than the screen scrolls before it turns**, in 0.3 seconds. A red mark at the left edge shows where you were. At
+  the bottom, the next press turns the page. Going back lands at the bottom of the page before. Two quick presses of a pedal are never one too many scrolls.
 - "Red mark after scrolling" in Settings, Page turn, takes the mark off.
 
 Rules: `.claude/rules/aiso-reader-turning.md`. Not tried on a real iPad.

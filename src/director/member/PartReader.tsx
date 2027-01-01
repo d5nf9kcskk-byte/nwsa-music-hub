@@ -1304,7 +1304,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A tall page scrolls before it turns (#reader-scroll-first): the glide, its frame, and the red mark it leaves. */
   const [scroller] = useState(scrollFirst);
   const glideFrame = useRef(0);
-  const [markOn, setMarkOn] = useState<{ at: number | null; n: number } | null>(null);
+  const [markOn, setMarkOn] = useState<{ at: number | null; left: number; crops: string; n: number } | null>(null);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
@@ -1577,10 +1577,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
     setLanding(null);
-    scroller.stop();
-    setMarkOn(null);
     stopFirstOff();
     if (to === page) return;
+    scroller.stop(); // not before: with nowhere to turn, a page on its way goes on to its foot
+    setMarkOn(null);
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
@@ -1644,7 +1644,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!a || to === null) { turn(by); return; }
     // The red mark: where what they had in sight ended.
     const sheet = canvasRef.current?.getBoundingClientRect();
-    setMarkOn(m => ({ at: sheet ? markAt(by, { top, bottom }, { top: sheet.top - owed, bottom: sheet.bottom - owed }) : null, n: (m?.n ?? 0) + 1 }));
+    setMarkOn(m => ({ at: sheet ? markAt(by, { top, bottom }, { top: sheet.top - owed, bottom: sheet.bottom - owed }) : null,
+      // On a zoomed page, at the left of what is in sight.
+      left: sheet ? Math.max(0, a.getBoundingClientRect().left - sheet.left) / sheet.width : 0, crops, n: (m?.n ?? 0) + 1 }));
     if (moves()) glideOn();
     else { scroller.stop(); a.scrollTop = to; }
   };
@@ -3391,8 +3393,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
-    if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) stopDraw(); step(1); }
-    else if (pedalBy(rs.pedal, e.key) === -1) { e.preventDefault(); if (fingerMode) stopDraw(); step(-1); }
+    // Out of marking first, in full: the row that says who sees the marks goes, and the page lies elsewhere.
+    if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(1); }
+    else if (pedalBy(rs.pedal, e.key) === -1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(-1); }
     else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
     else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
   });
@@ -3797,11 +3800,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     if (g.kind !== 'one') return;
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
-    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) { g.moved = true; g.line = g.line === false && Math.abs(dy) > Math.abs(dx); }
+    const began = !g.moved && Math.hypot(dx, dy) > MOVED_PX;
+    if (began) { g.moved = true; g.line = g.line === false && Math.abs(dy) > Math.abs(dx); }
     if (g.line) { splitGrip.current?.drag(dy, e.timeStamp); return; }
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
     // A drag takes a gliding page from where it is now; a tap lets it glide on, and counts from where it is going.
-    if (g.moved && !g.tapOnly && scroller.stop()) g.top = a.scrollTop + dy;
+    // Landed since the finger came down, it is no longer where that was.
+    if (g.moved && !g.tapOnly && (scroller.stop() || (began && a.scrollTop !== g.top))) g.top = a.scrollTop + dy;
     if (g.moved && !g.tapOnly) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
   };
   /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
@@ -4832,7 +4837,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     </div>
                   )}
                 </>}
-                {markOn && rs.scrollMark && <ScrollMark key={markOn.n} at={markOn.at} />}
+                {/* Gone once the page fits again, is cut another way, or shows half of the next one. */}
+                {markOn && rs.scrollMark && !halfOn && (zoomed || fitsWidth(box, wide)) && markOn.crops === crops && <ScrollMark key={markOn.n} at={markOn.at} left={markOn.left} />}
                 {/* The half turn's line moves by its dot (#reader-half-split). While marking and in concert mode it is the line alone, drawn with the page. */}
                 {halfOn && line && mayLine && !draw && !concert && !placing && (
                   <SplitLine key={page} ref={splitGrip} at={line.at} onMove={lineMoves} onSet={lineSet} onDrop={() => setLineDrops(n => n + 1)} onEvery={at => { lineSet(at, true); panel.current?.focus({ preventScroll: true }); }} />
