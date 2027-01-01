@@ -294,6 +294,8 @@ async function reader(w, h, { settings = { autoHide: false }, keep = {} } = {}) 
   await g.until(`[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music'))`, 40_000);
   await g.ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
   await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700);
+  // The book opens on a page about the concert, which is no part's and has no jumps (#concert-front): on to the music.
+  for (let n = 0; n < 20 && / page 1 of /.test(await g.ev(PAGE) ?? ' page 1 of '); n++) { await g.key('PageDown'); await sleep(500); }
   return g;
 }
 /** A jump made by hand: From here on the page in view, To there `ahead` pages on. */
@@ -349,8 +351,9 @@ async function lies() {
   await menu(g, 'Performance mode'); await sleep(300);
   const c1 = await g.ev(PAGE), c = await g.mid(SPOT);
   check(c && await top(g, SPOT), 'performance mode: the jump is there, and nothing lies over it'); await g.shot('performance');
-  await g.drag(c, [c[0] + 200, c[1]]); await sleep(300); // back from the first page: nowhere to go, and no jump
-  check(await g.ev(PAGE) === c1 && !await g.ev(`!!document.querySelector('${LAND}')`), 'performance mode: a swipe from it is a swipe');
+  await g.drag(c, [c[0] + 200, c[1]]); await sleep(900); // back to the concert's own page, and no jump
+  check(/ page 1 of /.test(await g.ev(PAGE)) && !await g.ev(`!!document.querySelector('${LAND}')`), 'performance mode: a swipe from it is a swipe');
+  for (let n = 0; n < 4 && !await g.ev(`!!document.querySelector('${SPOT}')`); n++) { await g.key('ArrowRight'); await sleep(900); }
   await g.tap(SPOT); await sleep(300); const c2 = await g.ev(PAGE);
   check(c2 !== c1 && await g.ev(`!!document.querySelector('${LAND}') && !!document.querySelector('button[title="Locked"]')`), `performance mode: a tap goes there, and it stays locked (${c1} to ${c2})`);
   await g.key('ArrowRight'); await sleep(900); check(await g.ev(PAGE) === c2, 'performance mode: a pedal turns half a page on from there (half turns are on here)');
