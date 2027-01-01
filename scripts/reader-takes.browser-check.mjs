@@ -284,7 +284,7 @@ const inReader = async (w, h) => {
   check(counts.count && counts.count[0] === 0 && counts.count[1] === 0 && counts.count[2] === counts.w && counts.count[3] === counts.h, `${name} 3, 2, 1 stands large over the whole page (${counts.count})`);
   await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
   const now = await screen(); await shot('recording');
-  check(!now.head && !now.float && now.rec && now.card[0] === 0 && now.card[2] === now.w && now.card[3] === now.h && now.card[1] <= now.foot[1], `${name} recording: the bars are away and the foot is the clock, REC and Stop (${now.card} on ${now.foot})`);
+  check(!now.head && !now.float && now.rec && now.card[0] === 0 && now.card[2] === now.w && now.card[3] === now.h && Math.abs(now.card[1] - now.foot[1]) <= 1, `${name} recording: the bars are away and the foot is the clock, REC and Stop (${now.card} on ${now.foot})`);
   const esc = `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1`;
   await tap('Recordings of this piece'); await sleep(300); await p.ev(esc); await sleep(200); await p.ev(esc); await sleep(500);
   check(await p.ev(`!document.querySelector('[data-tool=sounds]') && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), `${name} the note button and Escape twice in the middle of a take: Stop is still there, with nothing over it`);

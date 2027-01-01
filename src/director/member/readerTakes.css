@@ -36,14 +36,14 @@
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) { left: 0; right: 0; bottom: 0; }
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) > .dir-part-reader-changes {
   box-sizing: border-box; width: 100%; max-height: none; min-height: var(--foot-h, 56px); justify-content: center; animation: none;
-  padding: 4px calc(12px + var(--rd-r)) calc(4px + env(safe-area-inset-bottom)) calc(12px + var(--rd-l)); border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--rd-paper); color: var(--rd-ink);
+  padding: 2px calc(12px + var(--rd-r)) env(safe-area-inset-bottom) calc(12px + var(--rd-l)); border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--rd-paper); color: var(--rd-ink);
 }
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) > .dir-part-reader-changes::after,
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) .dir-reader-head { display: none; }
 .dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] { padding: 0; }
-.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > .dir-reader-rec-now { justify-content: center; gap: 14px; min-height: 48px; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > .dir-reader-rec-now { justify-content: center; gap: 14px; min-height: 44px; }
 .dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-tool-big:not([data-count]) { font-size: 24px; }
-.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-rec-go { width: 48px; height: 48px; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-rec-go { width: 44px; height: 44px; }
 .dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-rec-go > i { width: 20px; height: 20px; border-radius: 4px; }
 /* What the bar shows is said to a screen reader in words. */
 .dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > [role="status"] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
