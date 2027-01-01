@@ -393,13 +393,15 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   videos made for children and those that may not be shown elsewhere left out.
 - **A tap on a result plays it and adds it to the piece** (Grant, 2026-12-31).
   No name is asked for. The strip says "Added to this piece" with Undo for eight
-  seconds; if adding failed it plays all the same and offers Try again. The plus
+  seconds; if adding failed it plays all the same and offers Try again. One that is not
+  added once its window or the search is closed is told of in the list. The plus
   adds without playing, and is a tick for a video the piece has. With no piece (a
   TACET page) a tap only plays.
 - **The list shows YouTube's title** unless the person gave a name of their own
   (three dots, Rename; emptied, the title is back). A shared video shows the
   sharer's name or else the title. YouTube lets a title be kept 30 days at most,
-  so it is not in the recording: `youtubeSearch` `{ op: 'titles', videos }` gives
+  so it is not in the recording. A shared video's title is asked for only once the
+  person has agreed to YouTube (or has a video of their own). `youtubeSearch` `{ op: 'titles', videos }` gives
   up to 50 for one unit of the day's 10,000 (60 questions a person a day), and
   the device keeps them a week at most (`member/videoTitles.ts`). With no title
   known the row says "YouTube video" and the day it was added. A removed or

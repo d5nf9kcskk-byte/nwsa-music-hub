@@ -177,11 +177,17 @@ assert.match(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8'),
 assert.equal(windowSrc.match(/const large = big && [^;,]*&& !away[;,]/g)?.length, 2, 'put away it is never large: drawn and measured alike');
 
 assert.match(windowSrc, /start\(v\.id, null\); play\(\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
-assert.ok(!/<form className|MAX_RECORDING_NAME/.test(windowSrc), 'no name is asked for');
+assert.ok(!/<form className|MAX_RECORDING_NAME|window\.prompt/.test(windowSrc), 'no name is asked for');
+assert.equal(windowSrc.match(/\{(?:now|adding)\.step === 'added' && <button/g)?.length, 2, 'Undo is offered for what was added now, never for what the piece had before: it would delete it');
+assert.match(windowSrc, /else if \(then\.step === 'wrong'\) missed\(/, 'a video not added is told of though its window or its sheet is gone');
+const listSrc = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
+assert.match(listSrc, /video\?\.missed\(what => setNote\(/, 'and the list of recordings says it');
+assert.match(listSrc, /\[films, films \|\| agreed\(owner\) \? sharedFilms : ''\]/, 'nobody who has not agreed has YouTube asked about a video shared with them: the privacy page says so');
+assert.match(windowSrc, /document\.activeElement === document\.body\) toReader\(\); \}\);\s+useEffect\(\(\) => keysBack\(\), \[adding\.step\]\);/, 'the keys go to the reader as Undo or Try again goes, or a pedal does nothing');
 assert.doesNotMatch(windowSrc.slice(windowSrc.indexOf('function useAdding'), windowSrc.indexOf('function Result')), /addVideo\(\{[^}]*(name|v\.title)/, 'and YouTube\'s title is never sent to be kept with a recording');
-assert.doesNotMatch(readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8'), /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
+assert.doesNotMatch(listSrc, /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
 
-assert.match(windowSrc, /\}, \[adding\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');
+assert.match(windowSrc, /SAY_MS\);\n.*\n\s+\}, \[now\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');
 // ── The words Grant approved on 2026-12-31, word for word: a change goes to him first ──
 const words = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\{\/\*.*?\*\/\}/gs, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
 const has = (file: string, all: string[]) => { const page = words(file); for (const w of all) assert.ok(page.includes(w), `${file} no longer says: ${w}`); };

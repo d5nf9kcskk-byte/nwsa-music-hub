@@ -11,6 +11,10 @@ import { TITLES_AT_ONCE, isVideoId } from '../../shared/youtube.ts';
  *
  * Runs nothing at import (videoTitles.selfcheck.ts runs it under plain Node).
  */
+/** Who has agreed to YouTube on this device: the owner's id (ReaderYouTube.tsx asks). Gone at sign-out, as the titles are. */
+export const AGREED = 'hub.youtubeAgreed';
+export const agreed = (owner: string): boolean => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
+
 const KEY = 'hub.youtubeTitles';
 /** Three days and seven, as plain numbers: a sum here would stay in the school's bundle. */
 export const FRESH_MS = 259_200_000, KEEP_MS = 604_800_000;
@@ -43,9 +47,19 @@ export const dropOldTitles = (now = Date.now()): void => write(read(now));
 /**
  * The titles of these videos, asked for only where this device's are missing
  * or three days old. One the answer leaves out is gone from YouTube. Never
- * fails: with no answer it gives what is known here.
+ * fails: with no answer it gives what is known here. One question at a time:
+ * a second list asked about meanwhile finds what the first was told. Called
+ * with none, it only deletes those past their week.
  */
-export async function titlesOf(ids: readonly string[], ask: (ids: string[]) => Promise<Titled[]>, now = Date.now()): Promise<Map<string, string>> {
+export function titlesOf(ids: readonly string[], ask: (ids: string[]) => Promise<Titled[]>, now = Date.now()): Promise<Map<string, string>> {
+  const mine = (line ?? Promise.resolve()).then(() => askFor(ids, ask, now));
+  line = mine;
+  return mine;
+}
+let line: Promise<unknown> | undefined;
+
+async function askFor(ids: readonly string[], ask: (ids: string[]) => Promise<Titled[]>, now: number): Promise<Map<string, string>> {
+  dropOldTitles(now);
   const fresh = new Set(read(now).filter(k => now - k[2] < FRESH_MS).map(k => k[0])), told = keptTitles(now);
   const want = [...new Set(ids)].filter(id => !fresh.has(id));
   for (let i = 0; i < want.length; i += TITLES_AT_ONCE) {

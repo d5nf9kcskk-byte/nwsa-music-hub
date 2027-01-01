@@ -101,7 +101,8 @@ row in the piece's recordings (#reader-recordings).
   2026-12-31: "just tapping on the title or the picture ... should add it to
   the list permanently"). Nothing asks for a name. Play comes first, inside
   the tap; adding follows and may fail, and then the strip says so. The plus
-  adds without playing. `recBegin` adds no video twice to a piece (`had`), so
+  adds without playing. One that is not added once its window or its sheet is
+  gone is told of in the list (`missed`). `recBegin` adds no video twice to a piece (`had`), so
   two taps or two devices cannot either. What is said of it stands in the
   strip, in the grip's own place: a line more would make the window taller, and
   a phone may have no corner for it then.
@@ -112,8 +113,10 @@ row in the piece's recordings (#reader-recordings).
   or kept past a week (`videoTitles.ts`; AuthGate drops old ones at each start,
   sign-out all of them). The server keeps none. An id the answer leaves out was
   removed or made private: the row stays and says so. The question names nobody
-  and goes out from our server, so the list may show titles before a person has
-  agreed to YouTube. A picture would not, so the list has none.
+  and goes out from our server, and still none is asked about a video shared with
+  a person who has not agreed (`agreed()`, or a video of their own): the privacy
+  page says nothing goes to YouTube before. Such a row is "YouTube video" and its
+  date. The list shows no picture: a picture comes from YouTube itself.
 - A refusal is a 4xx: `call()` shows the words of those and no others.
 - Nothing of it shows in concert mode (`aside`), and the keys come back to the
   reader after a touch on the video, or a page-turn pedal would stop working.

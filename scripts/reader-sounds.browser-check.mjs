@@ -332,12 +332,17 @@ const tube = async () => {
   await g.tap('Play A sample video that plays, already'); await sleep(400);
   check(await g.ev(`!/piece/.test(${strip})`) && await g.ev(`import('/src/director/member/audioStore.ts').then(a => a.addVideo({ piece: 'part/fx-blue-danube', title: 'x', video: 'M7lc1UVf-VE' })).then(r => r.had === true)`), 'tapped again it only plays, and is never there twice');
   await finds(); await hub('a.fxHub.dead = true;'); await g.tap('Play A video YouTube will not');
-  check(await g.until(`(${strip}).includes('Not added to this piece')`) && await g.ev(`document.querySelector('iframe').src.includes('youtube-nocookie')`), 'when adding fails it plays all the same, and says it was not added');
+  check(await g.until(`(${strip}).includes('Not added')`) && await g.ev(`document.querySelector('iframe').src.includes('youtube-nocookie')`), 'when adding fails it plays all the same, and says it was not added');
   await g.shot('tube-failed-1194x834');
-  await hub('a.fxHub.dead = false;'); await g.tap('Try again'); check(await g.until(`(${strip}).includes('Added to this piece')`), 'Try again adds it');
+  await hub('a.fxHub.dead = false;'); await g.ev(`[...document.querySelectorAll('.dir-reader-tube-word')].find(b => b.textContent === 'Try again').focus()`); await g.key('Enter'); check(await g.until(`(${strip}).includes('Added to this piece')`) && /dir-part-reader/.test(await g.ev(FOCUS)), 'Try again, by the keys, adds it, and the reader has the keys after');
   await g.tap('Undo: take it off'); check(await g.until(`(${strip}).includes('Taken off this piece')`) && await g.ev(`!!document.querySelector('iframe')`) && /dir-part-reader/.test(await g.ev(FOCUS)), 'Undo takes it off, the video stays, and the reader has the keys');
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
   check(await g.until(HAS('More for A sample video that plays')) && !await g.ev(HAS('More for A video YouTube')), 'the list has the one that was kept, under the title YouTube gives it');
+  // Closed while it is still being added, and the Hub does not answer: the list says so.
+  await finds(); await hub('a.fxHub.wait = 1500; a.fxHub.dead = true;'); await g.tap('Play One that hides its views and'); await sleep(600); await g.tap('Close the video'); check(await g.ev(`!document.querySelector('.dir-reader-tube-box')`), 'Close shuts the window');
+  if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
+  check(await g.until(`(${LIST}).includes('“One that hides its views” was not added to “')`), 'closed before it was added, and it was not: the list says so');
+  await g.shot('tube-missed-1194x834'); await hub('a.fxHub.wait = 0; a.fxHub.dead = false;');
   await g.tap('More for A sample'); g.say({ accept: true, promptText: 'The one we follow' }); await g.tap('Rename'); check(await g.until(HAS('More for The one we follow')), 'a name of one\'s own takes the title\'s place');
   await g.tap('More for The one we follow'); g.say({ accept: true, promptText: '' }); await g.tap('Rename'); check(await g.until(HAS('More for A sample video that plays')), 'and with it cleared YouTube\'s title is back');
   await g.tap('More for A sample'); g.say({ accept: true, promptText: 'The one we follow' }); await g.tap('Rename'); await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
@@ -353,19 +358,21 @@ const tube = async () => {
   await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: '', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
   await m.tap('Open all my music'); await reads(m);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
-  check(await m.until(HAS('Play What YouTube calls M7lc1UVf-VE')) && !asks.length, 'under YouTube\'s own title, for which this device asks YouTube nothing');
-  await m.tap('Play What YouTube calls');
+  check(await m.until(HAS('Play YouTube video')) && !await m.ev(`localStorage.getItem('hub.youtubeTitles')`) && !asks.length, 'as a YouTube video with its date: nobody asks YouTube for its title before they agree');
+  await m.tap('Play YouTube video');
   check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !asks.length, 'and is asked before anything reaches YouTube, as for any other');
   await m.shot('tube-asked-834x1194');
   await m.tap('Not now');
   check(await m.until(`!document.querySelector('.dir-reader-tube-sheet')`) && !asks.length && !await m.ev(`!!document.querySelector('iframe')`), 'not now: nothing is loaded');
+  await m.tap('Play YouTube video'); await m.until(`document.querySelector('.dir-reader-tube-sheet')`); await m.tap('I agree');
+  check(await m.until(HAS('Play What YouTube calls M7lc1UVf-VE')), 'I agree: YouTube\'s own title takes its place');
   check(!m.errors.length, `no errors ${m.errors.slice(0, 2).join(' ')}`);
   await m.done();
   // A player's own tap at each size: the list gives way on a phone, the video is in sight, and the words and Undo fit in the strip.
   const sized = async (w, h) => {
     const s = await open('role=member', w, h, w < 800, 'director', HAS('Open all my music')), name = `${w} by ${h}`; await block(s);
     await s.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
-    await s.tap('Open all my music'); await reads(s); await s.tap('Find on YouTube');
+    await s.tap('Open all my music'); await reads(s); await s.until(HAS('Find on YouTube')); await s.tap('Find on YouTube');
     await s.until(`document.querySelector('.dir-reader-tube-sheet input')`); await s.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await s.key('Enter'); await s.until(HAS('Add One that'));
     await s.tap('Add One that'); await s.until(HAS('Undo: take One that')); await s.shot(`tube-sheet-${w}x${h}`);
     await s.tap('Play A sample video that plays and add');
@@ -373,6 +380,20 @@ const tube = async () => {
     const fit = await s.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box'), r = b.getBoundingClientRect(), t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return { seen: !b.hasAttribute('data-out') && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, words: q.right <= g.right + 1 && q.height <= g.height, buttons: [...document.querySelectorAll('.dir-reader-tube-strip button')].every(x => x.offsetWidth >= 44 && x.offsetHeight >= 44) }; })()`);
     check(fit.seen && fit.words && fit.buttons, `${name}: the video is in sight, and the words and Undo fit over it ${JSON.stringify(fit)}`);
     check(await s.until(`!${HAS('Undo: take it off')}`, 10_000) && await s.ev(`!document.querySelector('.dir-reader-tube-box').hasAttribute('data-out')`), `${name}: after a while the strip is as it was`);
+    if (w === 320) {
+      await s.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(600);
+      const fits = `(() => { const t = document.querySelector('.dir-reader-tube-grip > span'); return t.offsetHeight <= 44 && t.scrollWidth <= t.clientWidth + 1; })()`;
+      check(await s.ev(fits), `${name}, the largest words: what the strip always says fits it`);
+      // The bars have gone by themselves by now: a tap on the page brings them back.
+      await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 160, y: 440 }] }); await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(900);
+      await s.tap('Recordings of this piece'); await s.until(HAS('Find on YouTube')); await sleep(400); await s.tap('Find on YouTube');
+      await s.until(`document.querySelector('.dir-reader-tube-sheet input')`); await s.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await s.key('Enter'); await s.until(`document.querySelectorAll('.dir-reader-tube-video').length === 3`);
+      await s.shot(`tube-sheet-largest-${w}x${h}`);
+      check(await s.ev(`[...document.querySelectorAll('.dir-reader-tube-video')].every(v => v.lastElementChild.clientWidth > 130)`), `${name}, the largest words: a title has room for its words`);
+      await s.ev(`import('/src/director/member/audioStore.ts').then(a => { a.fxHub.dead = true; })`); await s.tap('Play A video YouTube will not');
+      check(await s.until(`document.querySelector('.dir-reader-tube-grip')?.innerText.includes('Not added')`) && await s.ev(fits), `${name}, the largest words: what went wrong fits beside Try again`);
+      await s.shot(`tube-failed-largest-${w}x${h}`);
+    }
     check(!s.errors.length, `${name}: no errors ${s.errors.slice(0, 2).join(' ')}`); await s.done();
   };
   for (const two of [[[320, 568], [375, 812]], [[812, 375], [744, 1133]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => sized(w, h)));

@@ -15,7 +15,7 @@ import ShareWith from './ShareWith';
 import { NO_TITLE, rowsOf, sharedRows, sharedWith, viewKept, type Row, type Titles } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
-import { keptTitles, titlesOf } from './videoTitles';
+import { agreed, keptTitles, titlesOf } from './videoTitles';
 import './readerTools.css';
 import './readerSounds.css';
 
@@ -38,6 +38,8 @@ export interface VideoWith {
   open: (video: string, tell: (v: PlayerView & { closed?: true }) => void) => Promise<Player | null>;
   /** Opens the search for one, to add to this piece. */
   search: () => void;
+  /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
+  missed: (say: (what: string) => void) => void;
 }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
@@ -79,6 +81,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const live = useRef<Player | null>(null);
   /** The key of what is loaded now: a delete is answered later, and by then it may be another. */
   const loaded = useRef('');
+  /** What it is called now: its title may be told while it is still being fetched. */
+  const called = useRef('');
+  useEffect(() => { video?.missed(what => setNote(was => [was, what].filter(Boolean).join('\n'))); }, [video]);
 
   const stop = () => {
     turn.current++;
@@ -104,14 +109,15 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   // The microphone opens (a recording, the tuner): what is loaded falls silent, a video's window too, and one still being fetched is let go, or it would start in the middle of the take.
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
-  const titled = (name: string) => { try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
-  const begin = (p: Player, name: string) => { titled(name); p.play(); };
+  const titled = (name: string) => { called.current = name; try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
+  const begin = (p: Player) => { titled(called.current); p.play(); };
   const pick = async (r: Row) => {
-    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player, r.name); return; }
+    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player); return; }
     stop();
     setNote('');
     setSound(r);
     loaded.current = r.key;
+    called.current = r.name;
     const mine = turn.current;
     const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
     try {
@@ -134,7 +140,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;
       setPlayer(made);
-      begin(made, r.name);
+      begin(made);
     } catch (e) {
       if (mine !== turn.current) return;
       stop();
@@ -262,12 +268,13 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   // What YouTube calls the videos, one's own and the shared: asked each time the list opens, and only for those this device does not know of late.
   const films = filmsIn(saved), sharedFilms = filmsIn(sharedOf?.rows);
   const [told, setTold] = useState<{ of: string; titles: Titles }>({ of: '', titles: new Map() });
-  const asking = __ORG_YOUTUBE__ ? [films, sharedFilms].filter(Boolean).join() : '';
-  useEffect(() => { let on = true; if (__ORG_YOUTUBE__ && asking) void titlesOf(asking.split(','), askTitles).then(titles => { if (on) setTold({ of: asking, titles }); }); return () => { on = false; }; }, [asking]);
+  // A shared one only for a person who has agreed to YouTube, here or, with a video of their own, elsewhere: the privacy page says nothing goes there before.
+  const asking = __ORG_YOUTUBE__ ? [films, films || agreed(owner) ? sharedFilms : ''].filter(Boolean).join() : '';
+  useEffect(() => { let on = true; if (__ORG_YOUTUBE__) void titlesOf(asking ? asking.split(',') : [], askTitles).then(titles => { if (on && asking) setTold({ of: asking, titles }); }); return () => { on = false; }; }, [asking]);
   // Read again as a video comes in: the search notes its title here as it adds it.
   const titles = useMemo<Titles>(() => (asking ? new Map([...keptTitles(), ...told.titles]) : told.titles), [asking, told]);
   /** A row waits for its title as for any answer: it would grow by a line under a finger. */
-  const untitled = (rows: readonly Pick<Recording, 'kind' | 'name' | 'video'>[] | null | undefined) => !late && !!rows?.some(r => r.kind === 'youtube' && !r.name && !titles.has(r.video ?? '') && !told.of.includes(r.video ?? ''));
+  const untitled = (rows: readonly Pick<Recording, 'kind' | 'name' | 'video'>[] | null | undefined) => !late && !!rows?.some(r => r.kind === 'youtube' && !r.name && asking.includes(r.video ?? '') && !titles.has(r.video ?? '') && !told.of.includes(r.video ?? ''));
 
   // A button that went with what it did (Rename, Delete) leaves the keys on the page, where Escape shuts the part: the card takes them.
   const box = useRef<HTMLDivElement>(null);
