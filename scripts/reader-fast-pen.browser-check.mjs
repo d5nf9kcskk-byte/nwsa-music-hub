@@ -34,6 +34,8 @@ const KIT = `
   const paper = () => document.querySelector('.dir-part-reader-page > canvas');
   const fire = (el, type, x, y, id, o = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, isPrimary: true, pointerType: 'pen', pressure: 0.5, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, ...o }));
   const pen = (type, x, y, id) => fire(paper(), type, x, y, id), touch = (type, x, y, id, first = true) => fire(paper(), type, x, y, id, { pointerType: 'touch', isPrimary: first });
+  // A concert's book opens on a page about the concert, which takes no marks (#concert-front): the music is the next one.
+  const music = async () => { document.querySelector('.dir-part-reader-arrow[data-to="on"]').click(); await until(() => !/page 1 of 1$/.test(paper()?.getAttribute('aria-label'))); await sleep(600); };
   const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).sort((a, b) => a.t - b.t);
   const points = s => s.pts.length / 6;
   const box = () => { const r = paper().getBoundingClientRect(), foot = document.querySelector('.dir-part-reader-tools')?.getBoundingClientRect().top ?? innerHeight - 200; return { l: r.left + 60, w: r.width - 120, t: Math.max(r.top, 0) + 90, h: foot - Math.max(r.top, 0) - 120 }; };
@@ -53,7 +55,7 @@ try {
   for (let i = 0; i < 400; i++) { if (await fetch(base).then(() => true, () => false)) break; await sleep(100); }
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await sleep(500);
-  await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(400);`);
+  await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); await music(); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(400);`);
 
   // Fingers first: once a Pencil has been on the page, a finger never writes.
   const fingers = await ev(`touch('pointerdown', ...spot(20), 5); for (let k = 1; k < 9; k++) touch('pointermove', spot(20)[0] + k * 6, spot(20)[1], 5); const alone = marks().length;
@@ -81,7 +83,7 @@ try {
     await sleep(700); fire(a, 'pointerdown', x, y, 600); for (let k = 1; k < 10; k++) pen('pointermove', x - k * 6, y + k * 4, 600); pen('pointerup', x - 60, y + 40, 600); await sleep(300); const line = marks().length - n, stayed = label() === was;
     await sleep(700); fire(a, 'pointerdown', x, y, 601); pen('pointerup', x, y, 601); await sleep(900); return { line, stayed, dot: marks().length - n - line, was, now: label() };`);
   check(arrow.line === 1 && arrow.stayed, 'a line that begins on a page arrow is a line, and turns nothing');
-  check(arrow.dot === 0 && /page 1 of/.test(arrow.was) && /page 2 of/.test(arrow.now), `a Pencil's tap on the arrow turns one page and leaves no dot: ${arrow.was} to ${arrow.now}`);
+  check(arrow.dot === 0 && arrow.now !== arrow.was, `a Pencil's tap on the arrow turns one page and leaves no dot: ${arrow.was} to ${arrow.now}`);
   // The last note of the page, then the arrow at once: a line ends near it, its lift unheard or heard.
   const turned = await ev(`const r = document.querySelector('.dir-part-reader-arrow[data-to="on"]').getBoundingClientRect(), x = r.left + 20, y = r.top + 30, a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), out = [];
     for (const lift of [true, false]) { await sleep(700); const n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', x - 190, y, 610); pen('pointermove', x - 150, y, 610); if (lift) pen('pointerup', x - 150, y, 610); await sleep(150);
@@ -110,7 +112,7 @@ try {
   await ev(`localStorage.removeItem('hub.fixture.marks'); localStorage.setItem('hub.fixture.late', '30'); localStorage.setItem('hub.partReader.hinted', '1');`);
   const reopen = async () => {
     await send('Page.navigate', { url: `${base}/director?role=member&late` }); await sleep(500);
-    await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(500);`);
+    await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); await music(); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(500);`);
   };
   await reopen();
   const top = await ev(`${INK} const n = marks().length, was = window.wipes; await cross(900); const wipes = window.wipes - was; return { lines: marks().length - n, wipes, same: await same(), ink: count(ink()) };`);
@@ -129,9 +131,9 @@ try {
     const tip = b.l + 160, on = past(live(), tip); await sleep(150); const rested = past(live(), tip), still = count(live()); pen('pointerup', tip, y, 930); await sleep(80); return { on, rested, still: still > 100, left: count(live()), kept: past(ink(), tip) };`);
   check(ahead.on > 10 && ahead.rested === 0 && ahead.still && ahead.left === 0 && ahead.kept === 0, `the line runs a little ahead of the pen, comes back to it when it rests, and is kept without it (${JSON.stringify(ahead)})`);
   // The page turned by a pedal with the line not lifted yet: it is on its own page, and not on the one that came.
-  const under = await ev(`${INK} const b = box(), y = b.t + b.h * 0.5, n = marks().length; pen('pointerdown', b.l, y, 940); for (let j = 1; j <= 10; j++) pen('pointermove', b.l + j * 12, y, 940); await sleep(40); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(500);
-    const now = paper().getAttribute('aria-label'); pen('pointerup', b.l + 120, y, 940); await sleep(150); return { now, kept: marks().length - n, here: count(ink()) };`);
-  check(under.kept === 1 && (/page 1 of/.test(under.now) || under.here === 0), `a line whose page was turned under it is not left on the next page (${JSON.stringify(under)})`);
+  const under = await ev(`${INK} const b = box(), y = b.t + b.h * 0.5, n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', b.l, y, 940); for (let j = 1; j <= 10; j++) pen('pointermove', b.l + j * 12, y, 940); await sleep(40); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(500);
+    const now = paper().getAttribute('aria-label'); pen('pointerup', b.l + 120, y, 940); await sleep(150); return { was, now, kept: marks().length - n, here: count(ink()) };`);
+  check(under.kept === 1 && under.now !== under.was && under.here === 0, `a line whose page was turned under it is not left on the next page (${JSON.stringify(under)})`);
 
   // A layer above the pen's: the line lies over it while the hand writes, and where it belongs once it rests. A shared layer: with its sign.
   for (const [name, take] of [['a layer under another', `window.prompt = () => 'Above'; const open = async () => { document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); }; await open(); (btn('New layer') ?? btn('Add a layer')).click(); await sleep(500); btn('Color') ; await cross(1000); await sleep(200); await open(); [...document.querySelectorAll('.dir-layers-name')].find(b => /My marks/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`],
