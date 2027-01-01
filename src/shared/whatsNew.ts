@@ -171,6 +171,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
     ],
   }] : []),
+  // Instruments picked from a list (#instrument-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-instrument-list',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Pick an instrument from a list',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'On a person’s form in Personnel, Instrument and Doubles are now picked from a list in score order, so a name cannot be misspelled.',
+      'To add one that is not there, press New beside it. Once you save that person, everyone in the office has it in the list.',
+    ],
+  }] : []),
   // First and last name boxes on Personnel (#two-names). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-two-names',
