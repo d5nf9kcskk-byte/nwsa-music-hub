@@ -24,7 +24,7 @@ import { PayTab, PlayerCard, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types.ts';
-import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument } from './personnelOrder.ts';
+import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument, stillToCome } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
@@ -208,10 +208,16 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   // mark (often an approved request) is never taken away in one tap.
   const rollSrc = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
   assert(rollSrc.includes('.sort(byWhen)') && rollSrc.includes('defaultService(services, today, openedAt)'), 'Take Roll sorts by time and opens on the service on now');
-  assert(/if \(current === 'Excused'\) setUnexcusing\(/.test(rollSrc), 'a tap on an Excused row asks before it changes the mark');
+  assert(rollSrc.includes("if (current === 'Excused' || (current !== status && stillToCome(service, orgClock(ORG.timezone)))) setWaiting("), 'a tap on an Excused row, or on a call still to come, asks before it changes the mark');
+  assert((rollSrc.match(/setStatus\(service/g) ?? []).length === 2 && rollSrc.includes('else if (current !== ask.status) void setStatus('), 'marks are written by the tap and the yes alone, and a yes never toggles one off');
+  // Dec 30, 2026: a stray tap on the next rehearsal told a player they were excused (#roll-ahead).
+  const clock = { today: '2026-12-12', now: '13:00' };
+  assert(stillToCome({ date: '2026-12-13', startTime: '10:00' }, clock) && stillToCome({ date: '2026-12-13' }, clock), 'another day is still to come, timed or not');
+  assert(stillToCome({ date: '2026-12-12', startTime: '14:00' }, clock), 'later today is still to come');
+  assert(!stillToCome({ date: '2026-12-12', startTime: '13:00' }, clock) && !stillToCome({ date: '2026-12-12' }, clock) && !stillToCome({ date: '2026-12-11', startTime: '19:00' }, clock), 'started, untimed today, and past calls are marked in one tap');
   // "Clear it" removes the mark doc; it does not lean on setStatus's toggle,
   // which would write Excused again if the mark had changed meanwhile.
-  assert(rollSrc.includes("void (asking === 'Excused' ? clearMark(service.id, p.id) : setStatus(service.id, p.id, asking))"), 'Clear it calls clearMark');
+  assert(rollSrc.includes("if (ask.clears && ask.status === 'Excused') void clearMark("), 'Clear it calls clearMark');
   const hookSrc = readFileSync(new URL('../hooks/useServiceAttendance.ts', import.meta.url), 'utf8');
   const clearBody = hookSrc.slice(hookSrc.indexOf('async function clearMark('), hookSrc.indexOf('async function setStatus('));
   assert(clearBody.includes("fxPatch('serviceAttendance', id, null)") && clearBody.includes('deleteDoc(ref)') && !clearBody.includes('setDoc(') && !clearBody.includes('setStatus('), 'clearMark deletes the mark and writes no status');
