@@ -1,7 +1,7 @@
 /** The reader's recordings list and player bar (#reader-recordings-list). Run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts */
 import { readFileSync } from 'node:fs';
 import type { Recording } from '../../shared/libraryAudio.ts';
-import { PASSAGE_LEAST, backIn, inSlices, marked, into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
+import { PASSAGE_LEAST, backIn, inSlices, marked, stepped, into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
 import type { PlayerView } from './takePlayer.ts';
 
 let failed = 0;
@@ -80,6 +80,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(is(marked(v, null, 'from', 20), 20, 63) && is(marked(v, { from: 20, to: 63 }, 'to', 30), 20, 30), 'start here, then end here');
   check(is(marked(v, { from: 20, to: 30 }, 'from', 40), 40, 63) && is(marked(v, { from: 20, to: 30 }, 'to', 10), 3, 10), 'a start past the end, or an end before the start, begins a new passage');
   check(is(marked(v, null, 'from', 99), 63 - PASSAGE_LEAST, 63) && is(marked(v, null, 'to', 0), 3, 3 + PASSAGE_LEAST), 'never outside the music, never shorter than a second');
+  check(stepped(v, null, 'from', 1) === 4 && stepped(v, null, 'to', 1) === 63 && stepped(v, null, 'from', -1) === 3 && stepped(v, { from: 31, to: 32 }, 'from', 1) === 31 && stepped(v, { from: 30, to: 31 }, 'to', -1) === 31, 'a second at a time stops at the other end, and keeps it');
   const p = { from: 20, to: 30 }, at = (s: number, more: Partial<PlayerView> = {}) => backIn({ ...v, at: s, ...more }, p);
   check(at(30) === 0 && at(45) === 0 && at(10) === 0 && at(25) === null && at(19.5) === null, 'past its end, or well before its start, it goes to the start; inside it plays');
   check(Math.round(at(29.8)!) === 200 && Math.round(at(29.8, { tune: { ...v.tune, rate: 0.5 } })!) === 400, 'the last moment is timed, at the speed it plays');
