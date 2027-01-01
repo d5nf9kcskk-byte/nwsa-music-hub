@@ -131,6 +131,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
     ],
   }] : []),
+  // First and last name boxes on Personnel (#two-names). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-two-names',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'First name and last name on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'A person’s name now has two boxes, First name and Last name, wherever you add or edit someone.',
+      'To sort people by first name, open View and choose “A to Z, first name”. Search finds a first name, a last name, or both in either order.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',
@@ -141,7 +154,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Tick “Select all” above the players, or the tick beside a section’s name. It selects who is on the screen, so you can filter first.',
-      'View now starts with Arrange: By section, A to Z, By contract or By pay.',
+      'View now starts with Arrange: By section, A to Z by last or first name, By contract or By pay.',
       'The bar for selected people is smaller: Email, Text, Export and More. Before anything goes out it says who is left out and why, and an invitation names everyone it goes to.',
     ],
   }] : []),

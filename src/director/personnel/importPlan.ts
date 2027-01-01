@@ -217,6 +217,22 @@ export function toLastFirst(name: string): string {
   return `${last}, ${parts.join(' ')}`;
 }
 
+/** The First name and Last name boxes as the one stored name, "Last, First" (#two-names).
+ *  Only the first comma in a stored name means anything, so the last name may hold none.
+ *  One box filled is a person with one name, or a whole name typed in one box. */
+export function joinName(first: string, last: string): string {
+  const tidy = (s: string) => s.trim().replace(/\s+/g, ' ');
+  const f = tidy(first).replace(/^[,\s]+|[,\s]+$/g, ''), l = tidy(last).replace(/^[,\s]+|[,\s]+$/g, '');
+  return f && l ? `${tidy(l.replace(/,/g, ' '))}, ${f}` : toLastFirst(f || l);
+}
+
+/** Why the two boxes cannot be saved yet, or ''. "Ochoa Rojas" alone as a last name would be
+ *  read back as Ochoa, Rojas: nothing stored says where the last name starts. */
+export function nameRefusal(first: string, last: string): string {
+  if (!joinName(first, last)) return 'Type a name.';
+  return !joinName(first, '') && !last.includes(',') && /\s/.test(last.trim()) ? 'Type the first name too, so the Hub knows where the last name starts.' : '';
+}
+
 const nameKey = (n: string) => toLastFirst(n).toLowerCase();
 /** A slightly different spelling of one person: the same words in any order
  *  ("Lindqvist-Roy, Perpetua" / "Perpetua Lindqvist Roy"), or the same

@@ -13,7 +13,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { isStringBook } from '../../shared/memberView';
 import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { ORG } from '../../org';
-import { refusedCell, looksLikeAccount } from './importPlan';
+import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
 import { usableEmail, invitable, contractPill } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
@@ -178,6 +178,7 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
+  const { first, last } = parseName(person.name);
   /** Program pieces that give them no part on this concert (a book they only bow is not one, #concertmaster). */
   const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id && !x.bowing));
 
@@ -189,9 +190,14 @@ export function PlayerCard(props: PlayerCardProps) {
         <div className="pc-head">
           <div className="pc-avatar" aria-hidden="true">{initials}</div>
           <div className="pc-who">
-            <AutoField label="Name" className="pc-name" value={person.name}
-              check={v => (!v ? 'A player needs a name.' : noTaxId(v))}
-              onSave={v => props.onPerson({ name: v })} />
+            <div className="pc-names">
+              <AutoField label="First name" className="pc-name" value={first}
+                check={v => noTaxId(v) ?? (nameRefusal(v, last) || null)}
+                onSave={v => props.onPerson({ name: joinName(v, last) })} />
+              <AutoField label="Last name" className="pc-name" value={last}
+                check={v => (!v ? 'Type a last name. Someone with only one name goes in this box.' : noTaxId(v) ?? (nameRefusal(first, v) || null))}
+                onSave={v => props.onPerson({ name: joinName(first, v) })} />
+            </div>
             <div className="pc-where">
               <label className="pc-field">
                 <span className="pc-field-label">{here ? 'Section on this concert' : 'Section'}</span>
