@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import { Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
+import { AudioLines, KeyboardMusic, Piano, Wind, Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
 import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, hands, instrumentOf, keyAt, keyName, keysOf, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
 import './readerPiano.css';
@@ -19,6 +19,8 @@ const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
 
 /** More than this at once (a locked pile of notes) and the oldest goes. */
 const VOICES = 32;
+
+const FAMILY_ICON: Record<string, typeof Piano> = { Piano, Organ: KeyboardMusic, Strings: AudioLines, Reed: Wind };
 
 /** The sound behind the keys: one audio context, made at the first note. */
 function engine(onDeaf: () => void) {
@@ -74,6 +76,8 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const [card, setCard] = useState<Card | null>(null);
   const [family, setFamily] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  /** Which way the list last moved, for the slide; null as the card opens. */
+  const [slid, setSlid] = useState<'next' | 'back' | null>(null);
   const [deaf, setDeaf] = useState(false);
   const [width, setWidth] = useState(() => window.innerWidth);
   const [eng] = useState(() => engine(() => setDeaf(true)));
@@ -180,6 +184,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
     const r = room(), above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - 60;
     setFamily(null);
+    setSlid(null);
     setQuery('');
     if (kind === 'set') setA4(clampA4(kept(A4_KEY) ?? a4));
     setCard(above >= 300 || above >= under ? { kind, below: false, max: above } : { kind, below: true, max: under });
@@ -236,13 +241,13 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
             {step('Touch', String(set.touch), () => change({ touch: set.touch - 1 }), () => change({ touch: set.touch + 1 }), set.touch <= 1, set.touch >= TOUCH_MAX)}
           </> : <>
             <div className="dir-reader-piano-title">
-              {family && !found && <button type="button" onClick={e => { hold(e); setFamily(null); }} aria-label="Back to Categories"><ChevronLeft size={20} aria-hidden /></button>}
+              {family && !found && <button type="button" onClick={e => { hold(e); setFamily(null); setSlid('back'); }} aria-label="Back to Categories"><ChevronLeft size={20} aria-hidden /></button>}
               <h3>{family || found ? 'Instruments' : 'Categories'}</h3>
             </div>
             {!family && <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search instruments" />}
-            <ul>
+            <ul key={found ? 'found' : family ?? 'all'} data-in={found ? undefined : slid ?? undefined}>
               {!family && !found
-                ? FAMILIES.map(f => <li key={f}><button type="button" onClick={e => { hold(e); setFamily(f); }}>{f}<ChevronRight size={18} aria-hidden /></button></li>)
+                ? FAMILIES.map(f => { const Icon = FAMILY_ICON[f]; return <li key={f}><button type="button" onClick={e => { hold(e); setFamily(f); setSlid('next'); }}><span><Icon size={20} aria-hidden />{f}</span><ChevronRight size={18} aria-hidden /></button></li>; })
                 : rows.map(x => <li key={x.id}><button type="button" aria-pressed={x.id === set.sound} onClick={e => pick(x.id, e)}>{x.name}{x.id === set.sound && <Check size={18} aria-hidden />}</button></li>)}
             </ul>
             {found && !rows.length && <p role="status">No instrument by that name.</p>}
