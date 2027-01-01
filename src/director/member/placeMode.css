@@ -4,7 +4,7 @@
 @starting-style { .place-mode { translate: 0 100%; } }
 .place-mode button { font: inherit; color: inherit; cursor: pointer; }
 .place-mode button:disabled { opacity: 0.35; cursor: default; }
-.place-mode :is(button, input):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.place-mode :is(button, input, textarea):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .place-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
 .place-top > i { flex: 1; }
 .place-round, .place-pill { min-width: 44px; height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.16); }
@@ -12,7 +12,10 @@
 .place-mode .place-round[aria-label="Help"] { color: var(--blue); }
 .place-mode .place-tick { background: var(--blue); color: #fff; }
 .place-help { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: calc(env(safe-area-inset-left) + 14px); right: calc(env(safe-area-inset-right) + 14px); margin: 0; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3); padding: 12px 16px; border-radius: 14px; background: #fff; font-size: 16px; line-height: 1.4; max-height: 60%; overflow-y: auto; }
-.place-list { flex: none; display: flex; gap: 8px; padding: 2px 14px 6px; overflow-x: auto; }
+.place-row { flex: none; display: flex; }
+.place-name { flex: none; box-sizing: border-box; width: clamp(110px, 32vw, 220px); height: 44px; margin: 2px 14px 6px 8px; padding: 11px 10px; border: 1px solid #77777d; border-radius: 12px; background: #fff; color: #1d1d1f; font: inherit; font-size: 16px; line-height: 20px; resize: none; -webkit-user-select: text; user-select: text; }
+.place-name:disabled { opacity: 0.35; }
+.place-list { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 2px 14px 6px; overflow-x: auto; scrollbar-width: none; }
 .place-list > button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid #8a8a90; border-radius: 999px; background: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
 .place-list > button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
 /* Of one height whatever it says, or the music would move under the finger. */

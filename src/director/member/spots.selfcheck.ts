@@ -3,7 +3,7 @@
  *   node --experimental-strip-types src/director/member/spots.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { MAX_LABEL, MAX_SPOTS, SPOT_BPM, onPage, readSpots, spotAt, spotSays, swapSpots, type Smart, type Spot } from './spots.ts';
+import { MAX_JUMP_LABEL, MAX_LABEL, MAX_SPOTS, SPOT_BPM, fitLabel, jumpLabel, onPage, readSpots, spotAt, spotSays, swapSpots, type Smart, type Spot } from './spots.ts';
 import { NO_PREFS, readPrefs } from './layers.ts';
 import { BPM_MAX, BPM_MIN } from './practice.ts';
 
@@ -25,6 +25,20 @@ check(readSpots(Array.from({ length: 60 }, () => jump)).length === MAX_SPOTS, 'a
 const long = readSpots([{ ...metro, n: `  a \n b${'x'.repeat(40)}` }, { ...tempo, n: 5 }]) as Smart[];
 check(long[0].n.length === MAX_LABEL && long[0].n.startsWith('a b') && long[1].n === '', 'a label is one short line of words');
 check(spotSays(metro as Smart) === 'Allegro' && spotSays(tempo as Smart) === '180', 'a button with no label says its tempo');
+
+// A jump's label (#reader-jumps): one field a list may have or not.
+const named = { ...jump, n: 'Second ending' };
+check(same(readSpots([named, jump]), [named, jump]) && !('n' in readSpots([jump])[0]), 'a jump keeps its label, and one with none is as it always was');
+check(same(readSpots([{ ...jump, n: 5 }, { ...jump, n: ' \n ' }]), [jump, jump]), 'a label that is no words is none, and the jump stays');
+check(jumpLabel('  To \t the \n\n coda\nnow\nplease') === 'To the \ncoda\nnow please'.slice(0, MAX_JUMP_LABEL) && jumpLabel('x'.repeat(40)).length === MAX_JUMP_LABEL, `a label is three lines at most, and short (${JSON.stringify(jumpLabel('  To \t the \n\n coda\nnow\nplease'))})`);
+const em = (t: string) => t.length * 0.6, fit = (s: string) => fitLabel(s, em);
+check(same(fit('Second ending').lines, ['Second', 'ending']) && same(fit('To the coda').lines, ['To the', 'coda']) && same(fit('Coda').lines, ['Coda']) && same(fit('a\nb').lines, ['a', 'b']), 'a label breaks between words, and where it was broken by hand');
+for (const s of ['Second ending', 'Da capo al fine', 'To the coda', 'Dal segno al fine', 'Back to the beginning', 'Rindfleischetikettierung', 'W'.repeat(24), 'a b c d e f g h i j k l']) {
+  const { size: z, lines } = fit(s);
+  check(lines.every(l => em(l) * z <= 96.001) && lines.length <= 3 && lines.join('').replace(/[- ]/g, '') === s.replace(/ /g, ''), `"${s}" is whole, no wider than its button and three lines at most (${z}: ${lines.join(' / ')})`);
+}
+check(fit('Fingerboard').lines.length === 1 && fit('Fingerboard').size < 26, 'a long word is made smaller first');
+check(fit('Rindfleischetikettierung').lines.slice(0, -1).every(l => l.endsWith('-')), 'and then broken with a hyphen');
 
 const other: Spot = { ...jump, p: 3 };
 check(same(swapSpots([metro, jump], 'jump', [other]), [metro, other]), 'saving the jumps leaves the smart buttons');

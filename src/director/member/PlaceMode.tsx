@@ -9,11 +9,12 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, HelpCircle, Plus,
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { letGoUnlessHeld } from './heldPages';
-import { SPOT_W, onPage, type Jump, type Place } from './spots';
+import { SpotName } from './MusicSpots';
+import { MAX_JUMP_LABEL, SPOT_W, jumpLabel, onPage, type Jump, type Place } from './spots';
 import './placeMode.css';
 
 type Side = 'from' | 'to';
-type Pair = Partial<Record<Side, Place>>;
+type Pair = Partial<Record<Side, Place>> & { n?: string };
 export type Size = { width: number; height: number };
 /** Draws the player's marks on one page of the part, in its points: `wo`, what lies under the ink. */
 export type InkOf = (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => void;
@@ -111,7 +112,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
 }) {
   // A page that is no longer there (a shorter copy was posted) leaves its spot to be placed again.
   const has = (v: Place) => (v.p <= count ? v : undefined);
-  const [list, setList] = useState<Pair[]>(() => jumps.map(({ p, x, y, to }) => ({ from: has({ p, x, y }), to: has(to) })).filter(v => v.from || v.to));
+  const [list, setList] = useState<Pair[]>(() => jumps.map(({ p, x, y, to, n }) => ({ from: has({ p, x, y }), to: has(to), n })).filter(v => v.from || v.to));
   const [cur, setCur] = useState(() => { const i = list.findIndex(v => v.from?.p === page); return i < 0 ? list.length : i; });
   const [at, setAt] = useState<Record<Side, number>>(() => ({ from: page, to: list[cur]?.to?.p ?? page }));
   const [help, setHelp] = useState(false);
@@ -119,8 +120,12 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   /** The finger that has hold of a spot, and how far from its middle it took it. */
   const drag = useRef<{ id: number; side: Side; i: number; dx: number; dy: number } | null>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
+  const name = useRef<HTMLTextAreaElement>(null);
   const say = (p: number) => p + plus;
+  // On a phone the row shows two jumps: the one in hand is brought into it, since the label beside it is its own.
+  useEffect(() => { box.current?.querySelector('.place-list > [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [cur, list.length, box]);
 
+  const called = (v: Pair) => (v.n ? `, ${v.n.trimEnd().replace(/\n/g, ' ')}` : '');
   const pair = list[cur], whole = (v?: Pair) => !!v?.from && !!v.to;
   /** A finished jump moves by a drag alone: a tap beside it begins another, so a stray touch never moves one.
    *  One half made is finished first. */
@@ -136,7 +141,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   const full = list.length >= room;
   const done = () => {
     const kept = list.map((v, i) => ({ v, i })).filter(({ v }) => v.from || v.to), open = kept.find(({ v }) => !whole(v));
-    if (!open) { onDone(kept.map(({ v }) => ({ k: 'jump', ...v.from!, to: v.to! }))); return; }
+    if (!open) { onDone(kept.map(({ v }) => { const n = v.n?.trimEnd(); return { k: 'jump', ...v.from!, to: v.to!, ...(n ? { n } : {}) }; })); return; }
     choose(open.i);
     setNote(`Jump ${open.i + 1} has no ${open.v.from ? 'To' : 'From'} spot. Tap the ${open.v.from ? 'To' : 'From'} page, or the red x.`);
   };
@@ -149,6 +154,8 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   const down = (side: Side) => (e: ReactPointerEvent<HTMLElement>, size: Size) => {
     const t = e.target as Element;
     if (drag.current || e.button || t.closest('.place-x')) return;
+    // Done typing: a tap beside the spots only puts the keyboard away. It never begins a jump nobody meant.
+    if (document.activeElement === name.current) { box.current?.focus({ preventScroll: true }); if (!t.closest('.place-spot')) return; }
     const [x, y] = point(e, size), hit = t.closest<HTMLElement>('.place-spot')?.dataset.i, i = hit ? Number(hit) : next, was = list[i]?.[side];
     if (!hit && !list[next] && full) { setNote(`This part holds no more than ${room} jumps. Take one off first.`); return; }
     if (hit && was) { if (i !== cur) choose(i, side); } else { put(side, i, onPage(at[side], x, y, size)); setCur(i); }
@@ -180,8 +187,9 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
           {list.map((v, i) => { const w = v[s]; return w?.p === at[s] && (
             <span key={i} className="place-at" data-on={i === cur || undefined} style={{ left: `${(w.x / size.width) * 100}%`, top: `${(w.y / size.height) * 100}%`, width: `${SPOT_W * 100}%` }}>
               <button type="button" className="place-spot" data-i={i} aria-pressed={i === cur} onKeyDown={keys(s, i, size)} onClick={() => { if (i !== cur) choose(i, s); }}
-                aria-label={`Jump ${i + 1}, ${WORD[s]} spot. Arrow keys move it`}>
+                aria-label={`Jump ${i + 1}${called(v)}, ${WORD[s]} spot. Arrow keys move it`}>
                 {i !== cur ? <b>{i + 1}</b> : s === 'from' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                {v.n?.trim() && <SpotName n={v.n.trimEnd()} up={w.y > size.height * 0.9} />}
               </button>
               {i === cur && <button type="button" className="place-x" data-flip={w.x < size.width * 0.12 || undefined} data-low={w.y < size.height * 0.24 || undefined} aria-label={`Take jump ${i + 1} off`} title="Take this jump off" onClick={() => remove(i)}><X size={14} strokeWidth={3} aria-hidden /></button>}
             </span>
@@ -206,15 +214,20 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
         <button type="button" className="place-round" aria-label="Help" title="Help" aria-expanded={help} onClick={() => setHelp(h => !h)}><HelpCircle size={22} aria-hidden /></button>
         <button type="button" className="place-round place-tick" aria-label="Save the jumps" title="Save" onClick={done}><Check size={24} aria-hidden /></button>
       </header>
-      {help && <p className="place-help">A jump takes you from one place in this part to another with one tap: a repeat, a D.S., a coda. Choose the two pages with the sliders. Tap the music where you jump from, then where you land. Drag a spot to move it; the red x takes the jump off. While you read, tap the blue spot to go. The tick saves; X leaves everything as it was.</p>}
-      <div className="place-list" role="group" aria-label="Jumps">
+      {help && <p className="place-help">A jump takes you from one place in this part to another with one tap: a repeat, a D.S., a coda. Choose the two pages with the sliders. Tap the music where you jump from, then where you land. Drag a spot to move it; the red x takes the jump off. Label names the blue one: “Second ending”. While you read, tap the blue spot to go. The tick saves; X leaves everything as it was.</p>}
+      <div className="place-row"><div className="place-list" role="group" aria-label="Jumps">
         {list.map((v, i) => (
-          <button key={i} type="button" aria-pressed={i === cur} onClick={() => choose(i)} aria-label={`Jump ${i + 1}: from ${v.from ? `page ${say(v.from.p)}` : 'no page yet'} to ${v.to ? `page ${say(v.to.p)}` : 'no page yet'}`}>
+          <button key={i} type="button" aria-pressed={i === cur} onClick={() => choose(i)} aria-label={`Jump ${i + 1}${called(v)}: from ${v.from ? `page ${say(v.from.p)}` : 'no page yet'} to ${v.to ? `page ${say(v.to.p)}` : 'no page yet'}`}>
             <b>{i + 1}</b> {v.from ? say(v.from.p) : '?'} → {v.to ? say(v.to.p) : '?'}
           </button>
         ))}
         {/* Always here: a row that came with the first spot moved the music under the finger. */}
         <button type="button" aria-pressed={!pair} disabled={full || list.some(v => !whole(v))} onClick={() => { setNote(''); setCur(list.length); }}><Plus size={18} aria-hidden /> New jump</button>
+      </div>
+      {/* At the top, clear of an iPad's keyboard, and always here, so nothing moves. Return begins a new line. */}
+      <textarea ref={name} className="place-name" rows={1} disabled={!pair} maxLength={MAX_JUMP_LABEL} placeholder="Label" aria-label={pair ? `Label of jump ${cur + 1}` : 'Label'} autoComplete="off" value={pair?.n ?? ''}
+        onChange={e => { const n = jumpLabel(e.target.value); setList(l => l.map((v, i) => (i === cur ? { ...v, n } : v))); }}
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); box.current?.focus({ preventScroll: true }); } }} />
       </div>
       <p className="place-said" role="status">{said}</p>
       <div className="place-pages">{side('from')}{side('to')}</div>

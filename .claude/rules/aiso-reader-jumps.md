@@ -49,5 +49,17 @@ around."
   (`useModalA11y`), so Escape shuts the card and never the screen with all that is unsaved. It stays off the button it is
   for (in the other half of the screen, or at the right when the screen is wider than tall) and outside
   `.place-room`, whose container would trap a fixed box. A tap beside an open card only shuts it.
+- **A jump may have a label** (Grant, 2026-12-31: "the jump buttons should have the possibility for labels. The label
+  couldn't be too wide or any wider than the button itself, so it would have to automatically use a carriage return").
+  `n` on the jump, left out when there is none; 24 letters, three lines (`jumpLabel`). `fitLabel` lays it out: two lines
+  if they can be read, else three, else smaller, and only then a word is broken, with a hyphen. Never cut, never wider than
+  the button. Its size is a share of the button (`cqw`), so no zoom breaks it another way: never give it a size in pixels.
+  The letters are measured in the font `.spot-name` names; change the two together. A phone's button with a label is 36 px
+  at least. Low on the page it stands over its button. It is inside the button, so a tap or a drag on it is the button's;
+  the lower of two buttons is drawn last, so a label never covers the button under it. Both spots show it on the Jump
+  screen, and so does the landing.
+- **The label is typed in the row of jumps, at the top**: clear of an iPad's keyboard, and there from the start, so nothing
+  moves. It is the chosen jump's. With it open, a tap on the music only ends the typing, and Escape leaves the label and not
+  the screen. An app from before labels reads the list as ever, and drops every label on the part when it saves one.
 - After a change here run `node scripts/reader-jumps.browser-check.mjs` (about three minutes, by hand; `--only screen`,
-  `smart`, `reader` or `gestures` for a part of it).
+  `labels`, `named`, `smart`, `reader` or `gestures` for a part of it).

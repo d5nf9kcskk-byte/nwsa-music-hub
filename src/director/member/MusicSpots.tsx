@@ -3,10 +3,27 @@
  * that lies on its place in the page. Where a jump lands shows its spot for a moment, and fades (musicSpots.css).
  * It is told what is on screen (`ref`), so a trim, a half turn, two pages or a book need nothing here.
  */
-import { useEffect, useImperativeHandle, useRef, useState, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import { ArrowDown, ArrowUp, Gauge, Timer } from 'lucide-react';
-import { isJump, spotAt, spotSays, type Place, type Spot, type SpotRegion } from './spots';
+import { fitLabel, isJump, spotAt, spotSays, type Place, type Spot, type SpotRegion } from './spots';
 import './musicSpots.css';
+
+/** Lower on the page than this, in percent, a label has no room under its button. */
+const LOW = 90;
+
+let pen: CanvasRenderingContext2D | null = null;
+/** In ems, in the label's own letters (.spot-name). */
+const wide = (t: string) => {
+  pen ??= document.createElement('canvas').getContext('2d');
+  if (!pen) return t.length * 0.7;
+  pen.font = '700 100px Arial, sans-serif';
+  return pen.measureText(t).width / 100;
+};
+/** A jump's label, under its button (or over it, low on the page) and never wider. Its button says it to a screen reader. */
+export function SpotName({ n, up }: { n: string; up: boolean }) {
+  const { size, lines } = useMemo(() => fitLabel(n, wide), [n]);
+  return <span className="spot-name" data-up={up || undefined} aria-hidden style={{ fontSize: `${size}cqw` }}>{lines.map((l, i) => <span key={i}>{l}</span>)}</span>;
+}
 
 export interface Landing { path: string; at: Place; n: number }
 
@@ -42,7 +59,10 @@ export default function MusicSpots({ ref, of, landing, playing, say, onPress, on
   useEffect(() => {
     const stage = first.current?.closest<HTMLElement>('.dir-part-reader-stage'), area = first.current?.closest('.dir-part-reader-area'), arrows = [...stage?.querySelectorAll<HTMLElement>('.dir-part-reader-arrow') ?? []];
     const place = () => {
-      const spots = [...stage?.querySelectorAll('.spot-on') ?? []].map(s => s.getBoundingClientRect());
+      const spots = [...stage?.querySelectorAll('.spot-on') ?? []].map(s => {
+        const { left, right, top, bottom } = s.getBoundingClientRect(), n = s.querySelector('.spot-name')?.getBoundingClientRect();
+        return { left, right, top: Math.min(top, n?.top ?? top), bottom: Math.max(bottom, n?.bottom ?? bottom) };
+      });
       for (const el of arrows) {
         el.style.translate = '';
         const r = el.getBoundingClientRect(), under = spots.filter(s => s.left < r.right && s.right > r.left && s.top - 8 < r.bottom && s.bottom + 8 > r.top);
@@ -57,17 +77,19 @@ export default function MusicSpots({ ref, of, landing, playing, say, onPress, on
   return <><span ref={first} className="spot-page" />{regions.map((g, r) => {
     if (!g.ref) return null;
     const { path, page } = g.ref, to = landing?.path === path && landing.at.p === page ? spotAt(g, landing.at.x, landing.at.y) : null;
+    const from = to && of(path).find(s => isJump(s) && s.to === landing!.at);
     return <span key={r} className="spot-page">
-      {of(path).map((s, i) => {
+      {/* The lower one on top: where two are close, a label never covers the button under it. */}
+      {of(path).map((s, i) => ({ s, i })).sort((a, b) => a.s.y - b.s.y).map(({ s, i }) => {
         const at = s.p === page ? spotAt(g, s.x, s.y) : null;
         if (!at) return null;
         const on = s.k === 'metro' && playing === s.bpm;
         return <button key={i} type="button" className="spot-on" data-k={s.k} style={at} aria-pressed={s.k === 'metro' ? on : undefined}
-          aria-label={isJump(s) ? `Jump to page ${say(path, s.to.p)}` : s.k === 'metro' ? `${s.n ? `${s.n}. ` : ''}Metronome at ${s.bpm}` : `${s.n ? `${s.n}. ` : ''}Tempo ${s.bpm}`} onClick={e => onPress(s, path, e)}>
-          {isJump(s) ? <ArrowUp aria-hidden /> : <>{s.k === 'metro' ? <Timer aria-hidden /> : <Gauge aria-hidden />}<b>{spotSays(s)}</b></>}
+          aria-label={isJump(s) ? `${s.n ? `${s.n.replace(/\n/g, ' ')}, jump` : 'Jump'} to page ${say(path, s.to.p)}` : s.k === 'metro' ? `${s.n ? `${s.n}. ` : ''}Metronome at ${s.bpm}` : `${s.n ? `${s.n}. ` : ''}Tempo ${s.bpm}`} onClick={e => onPress(s, path, e)}>
+          {isJump(s) ? <><ArrowUp aria-hidden />{s.n && <SpotName n={s.n} up={parseFloat(at.top) > LOW} />}</> : <>{s.k === 'metro' ? <Timer aria-hidden /> : <Gauge aria-hidden />}<b>{spotSays(s)}</b></>}
         </button>;
       })}
-      {to && <span key={`to ${landing!.n}`} ref={landed} className="spot-on spot-landed" data-k="jump" style={to} aria-hidden onAnimationEnd={e => { if (e.target === e.currentTarget) onLanded(); }}><ArrowDown /></span>}
+      {to && <span key={`to ${landing!.n}`} ref={landed} className="spot-on spot-landed" data-k="jump" style={to} aria-hidden onAnimationEnd={e => { if (e.target === e.currentTarget) onLanded(); }}><ArrowDown />{from && from.n && <SpotName n={from.n} up={parseFloat(to.top) > LOW} />}</span>}
     </span>;
   })}</>;
 }
