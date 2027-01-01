@@ -450,5 +450,32 @@ say(!(await mailIds()).includes('nudge_cam_m1') && (await db.doc('threads/cam').
   say(got() === 'ana,ana2,ben,dee' && await state('retry') === 'sent', 'and the next sweep sends it');
 }
 
+// ── The office's own devices (#office-push), the same fake ──
+{
+  const { alertOfficeDevices } = await import('../functions/src/officePush.ts');
+  await db.doc('directors/own@x.test').set({ roles: ['owner'] });
+  await db.doc('directors/pers@x.test').set({ roles: ['personnel'] });
+  const device = (id, staffEmail) => db.doc(`pushSubscriptions/o_${id}`).set({ token: `t_${id}`, studentIds: [], ensembleIds: [], lang: 'en', scope: 'all', createdAt: 1, updatedAt: 1, staffEmail });
+  await Promise.all([device('phone', 'boss@x.test'), device('ipad', 'boss@x.test'), device('mac', 'own@x.test'), device('pers', 'pers@x.test'), device('left', 'left@x.test'), device('player', 'ana@x.test')]);
+  let out = [];
+  const fcm = {
+    send: async ms => { out.push(...ms); return ms.map(m => (m.token === 't_mac' ? { success: false, error: { code: 'messaging/registration-token-not-registered' } } : { success: true })); },
+    deleteSubscription: async id => { await db.doc(`pushSubscriptions/${id}`).delete(); },
+  };
+  const got = () => { const t = out.map(m => m.token.slice(2)).sort().join(); out = []; return t; };
+  await alertOfficeDevices(db, { key: 'msg_ana_z1', tag: 'office-thread-ana', kind: 'message', playerName: 'Ana Ruiz' }, fcm);
+  const first = out[0];
+  say(got() === 'ipad,mac,phone', 'a player\'s message alerts every device of every Owner and Admin, and nobody else: no player, no Personnel level, no removed admin');
+  say(first.data.title === 'New message from Ana Ruiz' && first.data.url.endsWith('/director/messages') && first.webpush.headers.TTL === '86400', 'it says who wrote and opens Messages, for a day at most', JSON.stringify(first.data));
+  say(!(await db.doc('pushSubscriptions/o_mac').get()).exists, 'a device that is gone is forgotten');
+  await alertOfficeDevices(db, { key: 'msg_ana_z1', kind: 'message', playerName: 'Ana Ruiz' }, fcm);
+  say(got() === '', 'the same message delivered twice alerts once');
+  await alertOfficeDevices(db, { key: 'msg_ana_z2', kind: 'message', playerName: 'Ana Ruiz' }, fcm);
+  say(got() === 'ipad,phone', 'her next message alerts again: no two-hour wait');
+  await db.doc('directors/boss@x.test').delete();
+  await alertOfficeDevices(db, { key: 'msg_ana_z3', kind: 'message', playerName: 'Ana Ruiz' }, fcm);
+  say(got() === '', 'an admin who is removed hears nothing from then on');
+}
+
 console.log(failed ? `${failed} FAILED` : 'all pass');
 process.exit(failed ? 1 : 0);

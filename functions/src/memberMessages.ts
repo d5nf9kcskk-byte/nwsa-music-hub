@@ -59,6 +59,7 @@ import type { CalendarEvent } from '../../src/director/types.ts';
 import { mailVerdict } from './mailStatus.ts';
 import { playerEnded } from './memberToken.ts';
 import { alertDuePosts } from './announcementPush.ts';
+import { alertOfficeDevices } from './officePush.ts';
 import { callWindow, nextDoubles } from './rosterReach.ts';
 import {
   DAILY_CAP, MAIL_LINE, NOT_TICKED_WORDS, OLD_COPY_WORDS, RECORD_TTL_MS, SEND_LATE_LIMIT_MS, asksEmail, isSickNotice, broadcastText, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail, capDay, dailyLimitWords, errCode,
@@ -361,6 +362,8 @@ export const officeMessageSent = firestore
       }
       const thread = (await threadRef.get()).data();
       await threadRef.set({ ...who, ...last, ...(thread ? {} : { createdAt: now }) }, { merge: true });
+      // The office's own devices hear every player's message, ticked or not (#office-push).
+      if (m.from === 'member') await alertOfficeDevices(db, { key: `msg_${personnelId}_${snap.id}`, tag: `office-thread-${personnelId}`, kind: 'message', playerName: displayName(who.name) });
       // The writer did not tick the box: nobody is emailed (#email-opt-in).
       if (!asksEmail(m)) return;
       if (m.from === 'member') {
@@ -392,8 +395,9 @@ export const memberRequestFiled = firestore
       const personnelId = snap.get('personnelId');
       if (!isDocId(requestId) || !isDocId(personnelId)) return;
       const sick = isSickNotice(snap.data()); // emails with no tick (#sick-notice)
-      if (!sick && !asksEmail(snap.data())) return; // the player did not tick the box (#email-opt-in)
       const person = (await db.doc(`personnel/${personnelId}`).get()).data() ?? {};
+      await alertOfficeDevices(db, { key: `request_${requestId}`, kind: sick ? 'sick' : 'request', playerName: displayName(String(person.name ?? '')) }); // ticked or not (#office-push)
+      if (!sick && !asksEmail(snap.data())) return; // the player did not tick the box (#email-opt-in)
       // Which call, from the calendar and never from the request's own label. A
       // read that fails leaves the line out: it never costs the email.
       const eventId = snap.get('eventId');

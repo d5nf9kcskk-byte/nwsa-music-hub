@@ -115,6 +115,7 @@ const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNav
 // Players' requests (#member-requests): the personnel org's Requests screen and badge.
 const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
 const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
+const OfficeAlertsButton = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeAlerts').then(m => ({ default: m.OfficeAlertsButton }))) : null;
 const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
 
 /**
@@ -727,6 +728,7 @@ export default function DirectorApp() {
                     <ShieldCheck size={18} /> Admins
                   </button>
                 )}
+                {OfficeAlertsButton && <Suspense fallback={null}><OfficeAlertsButton user={user} me={me} rail /></Suspense>}
                 {/* My library (#reader-library) is a menu row, not a header icon (Grant, 2026-12-14).
                     The row decides who has one. */}
                 {__ORG_PERSONNEL__ && LibraryButton && me ? (
@@ -933,6 +935,7 @@ export default function DirectorApp() {
                       <ShieldCheck size={19} /> Admins
                     </button>
                   )}
+                  {OfficeAlertsButton && <Suspense fallback={null}><OfficeAlertsButton user={user} me={me} onOpen={() => setMenuOpen(false)} /></Suspense>}
                   {__ORG_PERSONNEL__ && LibraryButton && me ? (
                     <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} onOpen={() => setMenuOpen(false)} /></Suspense><InstallAppButton /></>
                   ) : <InstallAppButton />}

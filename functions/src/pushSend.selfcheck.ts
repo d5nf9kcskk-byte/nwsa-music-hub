@@ -16,6 +16,7 @@
  *     else: no name, no pay, never another player's change.
  */
 import { handleEventChange, sendTestAlert, type FcmMessage, type PushDeps, type SendResult } from './pushSend.ts';
+import { officePayload } from './officePush.ts';
 import { ALERTS_SINCE, memberDevices, playersCalled, postPayload, postReach, postStep, type Roster } from './memberPush.ts';
 import { planRecipients } from './memberMail.ts';
 import type { PushEventLike, PushSubscriptionDoc } from '../../src/shared/pushAlerts.ts';
@@ -305,6 +306,23 @@ const cancelled = {
   check(!/announcementP/.test(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')), "and the school's functions have none of it");
   const sweep = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
   check(/\.onRun\(async \(\) => \{\s*(?:\/\/[^\n]*\n\s*)*try \{ await alertDuePosts\(getFirestore\(\), Date\.now\(\)\); \}\s*catch[^\n]*\n\s*try \{ await sendDue\(/.test(sweep), "the minute's sweep alerts due posts, and neither job stops the other");
+}
+
+/* ── The office's own devices (#office-push) ─────────────────────────── */
+{
+  const { readFileSync } = await import('node:fs');
+  const p = officePayload('sick', 'Ana Ruiz', 't', 'https://x.org/');
+  check(p.title === 'Sick notice from Ana Ruiz' && p.url === 'https://x.org/director/requests', `a sick notice opens Requests (${JSON.stringify(p)})`);
+  check(officePayload('message', ' ', 't', 'https://x.org/').title === 'New message from A player', 'a nameless player is still somebody');
+  check(officePayload('website', '', 't', 'https://x.org/').url === 'https://x.org/director/messages', 'a website form message opens Messages');
+  const msgs = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
+  const thread = msgs.slice(msgs.indexOf('export const officeMessageSent'), msgs.indexOf('export const memberRequestFiled'));
+  const request = msgs.slice(msgs.indexOf('export const memberRequestFiled'), msgs.indexOf('export const memberContractMail'));
+  check(thread.indexOf("if (m.from === 'member') await alertOfficeDevices(") > 0 && thread.indexOf('alertOfficeDevices(') < thread.indexOf('asksEmail(m)'),
+    "a player's message alerts the office's devices with no tick, and the office's own message never does");
+  check(request.indexOf('await alertOfficeDevices(') > 0 && request.indexOf('alertOfficeDevices(') < request.indexOf('asksEmail('), 'a request alerts them with no tick too');
+  check(!/alertOfficeDevices\([^\n]*(m\.text|lastText|get\('text'\))/.test(msgs), 'what a player wrote is never handed to an alert');
+  check(/export \{ websiteMessageFiled \} from '\.\/officePush\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the website form trigger is deployed');
 }
 
 if (failures > 0) {
