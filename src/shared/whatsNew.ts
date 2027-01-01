@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-roll-ahead',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Take Roll asks before it marks a coming rehearsal',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Late, Absent or Excused on a rehearsal or concert that has not started now asks you first. One tap used to save it.',
+      'Once the call has started, one tap marks it, as before.',
+    ],
+  }] : []),
   // A piece taken off a rehearsal stays off (#piece-unlink). Both builds.
   {
     id: '2027-01-01-piece-unlink',
