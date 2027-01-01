@@ -53,8 +53,8 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
   Animation off, less motion, concert mode, the metronome or automatic turns running, and for a turn within 300 ms of the last.
 - **It has no picture of the old page, on purpose.** Measured in the reader in Safari, iPad Simulator, 32 turns a run, each turn about, the
   longest frame of a turn: a fold that carried the old page and its marks was about 3 ms longer than the slide it was to replace. This one
-  is shorter than the slide on every kind of page, the middle of three runs: with marks 29 ms (slide 39), without 28 (37), half turns 30 (40),
-  cut pages 31 (41), turned pages 31 (39). Nothing of a page is copied, so no mark can be lost.
+  is shorter than the slide in 41 of 42 pairs of runs, over three versions of it. Of the last, plain pages, the middle of eight pairs: 37 ms
+  (slide 46). One pair each: with marks 36 (47), half turns 37 (46), cut pages 36 (45), turned pages 33 (50). Nothing of a page is copied, so no mark can be lost.
 - **It curls for a turn alone** (`turning`, set by `turnTo` and `turn`), never because the page is drawn another way: two pages side by side,
   the iPad turned, the half turn switched off or its line dropped at the foot. Over its own side of the line only where the page stayed put.
 - Crop and the Jump screens open over a still page (`stillPage`): no curl over it, no glide under it.
