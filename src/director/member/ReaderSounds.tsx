@@ -229,7 +229,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const [any, setAny] = useState(false);
   // A card that is shut shrinks away before it goes.
   const [last, setLast] = useState<SoundCard>(show);
-  if (show && show !== last) setLast(show);
+  if (show && show !== last) { setLast(show); setEditing(false); }
   useEffect(() => {
     if (show || !last) return;
     const id = window.setTimeout(() => { setLast(''); setEditing(false); setAny(false); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);

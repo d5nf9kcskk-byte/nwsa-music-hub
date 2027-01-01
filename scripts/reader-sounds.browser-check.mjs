@@ -266,6 +266,8 @@ const edits = async () => {
   await g.tap('Edit recordings'); const [rows, drops] = await g.ev(`[document.querySelectorAll('.dir-reader-sounds > ul > li').length, [...document.querySelectorAll('.dir-reader-sounds > ul > li button')].filter(b => b.textContent === 'Delete').length]`);
   check(rows > 1 && rows === drops && await g.ev(`!${HAS('More for')}`), `Edit opens Rename and Delete under every row (${drops} of ${rows})`); await g.shot('list-edit');
   await g.tap('Done editing'); check(await g.ev(`!${HAS('Rename')} && ${HAS('More for')}`), 'and Done puts them away');
+  await g.tap('Edit recordings'); await g.ev(`t.setShow('tune')`); await sleep(400); await g.ev(`t.setShow('list')`); await g.until(HAS('Edit recordings'));
+  check(await g.ev(`!${HAS('Rename')}`), 'the speed card in between ends it too, or Delete would stand open under every row');
   await g.until(HAS('Play Take'));
   await g.tap('Play Take');
   check(await g.until(`document.querySelector('.dir-reader-time > span:last-child')?.textContent === '00:05'`) && await g.ev(SECONDS) < 2, 'a take plays from where its music starts: 5 seconds of an 8 second file');
