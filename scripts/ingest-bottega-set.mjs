@@ -21,6 +21,8 @@
  *     differs from the manifest (the set changed after it was described);
  *   - a part over 9 MB: the memberPart function sends a player at most that
  *     (MAX_PART_BYTES), so every player would be refused it. Scan it smaller;
+ *   - a label that skips a chair no other part in the set has ("Clarinet 1-3"
+ *     with no "Clarinet 2"): the Hub reads 1 and 3, so that player gets nothing;
  *   - a licence that is not public-domain or Grant's own, unless --licensed.
  *     rental and cc-by-nc never upload, --licensed or not.
  * Then, online:
@@ -52,7 +54,7 @@ import { join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MAX_PART_BYTES } from '../functions/src/memberPart.ts';
 import { heavyLine, measurePart } from '../src/director/personnel/partBudget.ts';
-import { partsForPlayer, playerSeats } from '../src/shared/memberView.ts';
+import { partChairs, partsForPlayer, playerSeats } from '../src/shared/memberView.ts';
 import { partRights } from '../src/shared/partRights.ts';
 
 /** Tenant → its one Hub project. A tenant not listed has no ingest. */
@@ -74,6 +76,25 @@ export function pieceIdProblem(id) {
 }
 
 const mb = n => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/**
+ * Chairs a part's label skips that no part of the set carries. The Hub reads
+ * every number as a chair and never a range (partChairs): "Clarinet 1-3" is 1
+ * and 3, right when "Clarinet 2" is its own part (Csárdás), and a second
+ * clarinetist with no part when it is not (Auld Lang Syne, 2026-12-31).
+ */
+export function skippedChairs(files) {
+  const split = l => { const n = /\d+/.exec(l); return n ? [l.slice(0, n.index), Number(n[0])] : [l, null]; };
+  const parts = files.filter(f => f.role === 'part' && typeof f.label === 'string');
+  const has = new Set(parts.flatMap(f => partChairs(f.label)).map(c => split(c).join('|')));
+  return parts.flatMap(f => {
+    const chairs = partChairs(f.label).map(split);
+    if (chairs.length < 2) return [];
+    const [name] = chairs[0], nums = chairs.map(c => c[1]), out = [];
+    for (let n = Math.min(...nums) + 1; n < Math.max(...nums); n++) if (!has.has(`${name}|${n}`)) out.push({ label: f.label, chair: `${name}${n}` });
+    return out;
+  });
+}
 
 /**
  * Every reason this set may not go on this card; [] means go. `hashes` maps
@@ -99,6 +120,10 @@ export function refusals({ manifest: m, hashes, sizes = {}, card, licensed }) {
     if (f.role === 'part' && sizes[f.file] > MAX_PART_BYTES) {
       out.push(`${f.file}: ${mb(sizes[f.file])}; a player can be sent a part of at most ${mb(MAX_PART_BYTES)}, so every player would be refused it. Scan or export it smaller`);
     }
+  }
+  for (const s of skippedChairs(files)) {
+    out.push(`"${s.label}" skips ${s.chair}, and no other part is ${s.chair}: that player would get nothing. `
+      + 'If the file holds a page for each player, split it into one file each; if they share the staff, write every number ("1-2-3")');
   }
   const status = m?.licence?.status;
   if (NEVER.includes(status)) out.push(`licence is ${status}: never uploaded`);
@@ -326,6 +351,13 @@ function selfcheck() {
   const bigOk = { 'Flute 1.pdf': sha, [m.files[0].file]: sha };
   assert(refusals({ manifest: big, hashes: bigOk, sizes: { 'Flute 1.pdf': MAX_PART_BYTES, [m.files[0].file]: 40e6 } }).length === 0, 'a part at the limit and a big score pass');
   assert(has(refusals({ manifest: big, hashes: bigOk, sizes: { 'Flute 1.pdf': MAX_PART_BYTES + 1 } }), 'at most 9.0 MB'), 'a part over 9 MB refuses, saying why');
+  // A label that skips a chair: refused unless another part is that chair.
+  const gap = (...labels) => skippedChairs(labels.map(label => ({ label, role: 'part' }))).map(x => x.chair).join();
+  assert(gap('Clarinet 1-3', 'Trombone 1-3') === 'Clarinet 2,Trombone 2', 'a range read as two chairs is caught');
+  assert(gap('Clarinet 1-3', 'Clarinet 2') === '' && gap('Horn 1-3', 'Horn 2-4') === '' && gap('Clarinet 1-3 in A', 'Clarinet 2 in A') === '', 'a chair in its own part is no gap');
+  assert(gap('Trumpet 1-2-3', 'Flute 1-2', 'Harp', 'Violin 2') === '', 'every number written is no gap');
+  const range = { ...m, files: [{ label: 'Clarinet 1-3', role: 'part', file: 'c.pdf', sha256: sha }] };
+  assert(has(refusals({ manifest: range, hashes: { 'c.pdf': sha } }), 'skips Clarinet 2'), 'a skipped chair refuses');
   // Who each part reaches, by the player page's own rule; Inactive players do not count.
   const roster = [
     { section: 'Violin I', instrument: 'Violin', seat: 1 }, { section: 'Viola', instrument: 'Viola' },

@@ -5,6 +5,7 @@ import { payState, takesPayment } from './contractMoney.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
 import { byLastName, displayName } from '../../shared/personName.ts';
+import { scoreMatch } from '../../shared/fuzzy.ts';
 import { QUIET_LEAD } from '../../shared/sheetQuiet.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece, SheetLink } from '../types.ts';
@@ -280,12 +281,16 @@ export function shownSections(cards: SectionCard[], v: PersonnelView, has: (p: S
       && inView(v, orchestraPart({ section: card.name }), f => f === 'open' && isOpen(card))));
 }
 
+/** The search box: every word typed is in their name, in any order, accents and commas aside (#two-names). */
+export const nameFound = (p: Pick<Personnel, 'name' | 'preferredName'>, typed: string) =>
+  scoreMatch(typed.replace(/,/g, ' '), `${displayName(p.name)} ${p.preferredName ?? ''}`) > 0;
+
 // ── Arrange (#select-all): the same people, in other cards ──
 
-export type Arrange = 'section' | 'az' | 'contract' | 'pay';
+export type Arrange = 'section' | 'az' | 'first' | 'contract' | 'pay';
 /** `on: 'concert'` needs a concert's contracts and payments. */
 export const ARRANGE: { id: Arrange; label: string; on?: 'concert' }[] = [
-  { id: 'section', label: 'By section' }, { id: 'az', label: 'A to Z' },
+  { id: 'section', label: 'By section' }, { id: 'az', label: 'A to Z, last name' }, { id: 'first', label: 'A to Z, first name' },
   { id: 'contract', label: 'By contract', on: 'concert' }, { id: 'pay', label: 'By pay', on: 'concert' },
 ];
 /** Every word rowStatus() can say, in the order its cards stand. */
@@ -300,7 +305,8 @@ export interface ArrangedCard { title: string; card: SectionCard; rows: Arranged
  * The cards on the screen in the order asked for. By section they are what
  * they were. Otherwise each person is ONE row, A to Z in every card, with all
  * their sections and chairs after the name, taken from `cards` (so View hiding
- * one of a doubler's sections does not hide it here). Only a view: it returns
+ * one of a doubler's sections does not hide it here). Only 'first' goes by
+ * first name; every other card goes by last name. Only a view: it returns
  * new rows and writes no chair. A card with nobody in it is not made.
  */
 export function arranged(how: Arrange, shown: { card: SectionCard; rows: SeatRow[] }[], cards: SectionCard[], status: (id: string) => RowStatus): ArrangedCard[] {
@@ -313,9 +319,10 @@ export function arranged(how: Arrange, shown: { card: SectionCard; rows: SeatRow
     const mine = [...all].sort((a, b) => (a.extraSeat ?? 0) - (b.extraSeat ?? 0));
     const where = mine.map(r => [r.section?.trim() || r.instrument?.trim(), r.seat].filter(x => x != null && x !== '').join(' ') + (r.principal ? ' · Principal' : '')).filter(Boolean).join(', ');
     return { ...mine[0], ...(where ? { where } : {}) };
-  }).sort((a, b) => byLastName(a.name, b.name));
+  }).sort((a, b) => (how === 'first' ? displayName(a.name).localeCompare(displayName(b.name), undefined, { sensitivity: 'base' }) : byLastName(a.name, b.name)));
   const one = (title: string, rows: ArrangedRow[]): ArrangedCard[] => (rows.length ? [{ title, rows, card: { name: '', people: rows } }] : []);
   if (how === 'az') return one('Everyone, A to Z', people);
+  if (how === 'first') return one('Everyone, A to Z by first name', people);
   const word = (id: string) => (how === 'contract' ? status(id).contract : status(id).paid);
   return (how === 'contract' ? CONTRACT_ORDER : PAY_ORDER).flatMap(w => one(w, people.filter(p => word(p.id) === w)));
 }

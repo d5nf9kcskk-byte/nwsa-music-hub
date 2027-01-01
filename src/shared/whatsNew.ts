@@ -38,16 +38,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
-  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-31-reader-pen-lag',
+    id: '2026-12-31-office-push',
     personnel: true,
     date: '2026-12-31',
-    title: 'The ink keeps up with your Apple Pencil',
-    audience: 'both' as const,
-    expires: '2027-01-14',
+    title: 'Get alerts when a player writes',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
     bullets: [
-      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
+      'In the menu, choose Alerts on this device, then Turn on. Do it once on your phone, your iPad and your computer.',
+      'You are alerted to new messages, requests, sick notices and website form messages. The alert says who wrote, never what they wrote.',
+      'On an iPhone or iPad, open the Hub from its Home Screen icon first.',
     ],
   }] : []),
   // Google always shows its account list (#google-choice). Every org.
@@ -89,6 +91,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
       'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
+    ],
+  }] : []),
+  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-lag',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The ink keeps up with your Apple Pencil',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
     ],
   }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
@@ -143,6 +157,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
     ],
   }] : []),
+  // First and last name boxes on Personnel (#two-names). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-two-names',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'First name and last name on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'A person’s name now has two boxes, First name and Last name, wherever you add or edit someone.',
+      'To sort people by first name, open View and choose “A to Z, first name”. Search finds a first name, a last name, or both in either order.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',
@@ -153,7 +180,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Tick “Select all” above the players, or the tick beside a section’s name. It selects who is on the screen, so you can filter first.',
-      'View now starts with Arrange: By section, A to Z, By contract or By pay.',
+      'View now starts with Arrange: By section, A to Z by last or first name, By contract or By pay.',
       'The bar for selected people is smaller: Email, Text, Export and More. Before anything goes out it says who is left out and why, and an invitation names everyone it goes to.',
     ],
   }] : []),

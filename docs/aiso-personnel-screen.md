@@ -101,8 +101,10 @@ export opens from Export.
 
 ### Arrange, and selecting many people (#select-all)
 
-- **Arrange**, first in View: By section, A to Z, By contract, By pay (the last
-  two on a concert only). A to Z is one card of everyone by last name. In every
+- **Arrange**, first in View: By section, A to Z by last name, A to Z by first
+  name, By contract, By pay (the last two on a concert only). A to Z is one card
+  of everyone; by first name it also writes the first name first. By section
+  keeps chair order; By contract and By pay go by last name. In every
   arrangement but By section a player is one row, with each section and chair
   after the name. It changes the order on the screen and never a chair.
 - **Select all** stands above the cards, and each card's heading has a tick for
