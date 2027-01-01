@@ -23,7 +23,7 @@
 }
 .dir-msg.unread .dir-msg-head { font-weight: 800; }
 .dir-msg-head svg { flex-shrink: 0; color: var(--dir-primary, #0d7e8e); }
-.dir-msg-from { flex-shrink: 0; }
+.dir-msg-from { min-width: min-content; }
 .dir-msg-topic {
   flex-shrink: 1; min-width: 0; overflow-wrap: break-word;  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: var(--dir-surface-2, #f8fafc); color: var(--dir-text, #1e293b);
