@@ -904,7 +904,8 @@ export function bookSpans(entries: readonly { path?: string; sha256?: string; pa
 }
 
 /** One piece of a book (#book-pieces): its title and the reader page it begins on. Never stored: the reader lists it from the book's own entries. */
-export interface BookPiece { title: string; at: number; composer?: string }
+/** `no`: its number in the concert's program (#concert-front), when the book does not hold every piece; 0 for none. */
+export interface BookPiece { title: string; at: number; composer?: string; no?: number }
 
 /** Which piece reader page `n` is in: its index in `pieces`, or -1 before the first one. */
 export const pieceAt = (pieces: readonly BookPiece[], n: number): number => pieces.reduce((c, p, i) => (p.at <= n ? i : c), -1);

@@ -516,6 +516,8 @@ const OWN_AGAIN = 'The pen is back on your own copy. Only you see what you write
 const NOT_YOURS = 'You cannot write for everyone on this part. The pen writes on your own copy: only you see these marks.';
 /** A TACET page of a concert book is no part's page, so it takes no marks (#book-marks): said, never a pen that silently does nothing. */
 const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on.';
+/** The same on a concert book's first page (#concert-front). */
+const FRONT_NOTE = 'This is the concert’s information page. Marks go on the music, from the next page on.';
 const sentAt = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
@@ -705,7 +707,7 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
  *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
-export type SetlistRow = { title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
+export type SetlistRow = { /** Its number in My parts; 0 for none. */ no?: number; title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 const toSight = (li: HTMLLIElement | null) => {
@@ -3682,6 +3684,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const marked = bookmarks.some(b => b.at === page);
   // Pieces (#book-pieces): a book of two pieces or more lists where each begins, whatever page it is on, and says which one this page is in.
   const piecesOn = pieces.length > 1;
+  /** A concert book's information page, before its first piece (#concert-front): no piece, no part, so it is page 1 of 1. */
+  const front = (pieces[0]?.at ?? 1) - 1, onFront = page <= front;
   // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
   const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
   // Only as one of them begins: a pedal that ends finger drawing and goes to the next piece does both in one press.
@@ -3707,9 +3711,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
-  const setRows: { title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
-    ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
+  const setRows: { no?: number; title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ no: p.no, title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+    : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
@@ -3720,11 +3724,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const prevRow = stepRow(-1), nextRow = stepRow(1);
   useEffect(() => { nextGo.current = nextRow?.go; });
   // Page numbers are the piece's own (Grant, 2026-12-20): in a book, "page 3 of 11" is the current piece's, never the whole book's.
-  const pc = piecesOn ? fromPiece : -1;
+  const pc = piecesOn || front ? fromPiece : -1;
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
   /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
   const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
-  const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : pages;
+  const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : front || pages;
   const bookmarkHere = () => {
     if (!here) return;
     const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page - pFirst + 1}`) ?? '';
@@ -3743,7 +3747,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where a part lies in what is open. One that is in a book twice: the copy on screen. */
   const spanOf = (path: string) => marks?.parts.find(p => p.path === path && page >= p.start && page < p.start + p.count) ?? marks?.parts.find(p => p.path === path);
   /** Added to a page of the part to say it: the pages of a piece are counted through its parts, as the page number does (#book-pieces). */
-  const plusOf = (span: { start: number }) => span.start - (piecesOn ? pieces[pieceAt(pieces, span.start)]?.at ?? span.start : 1);
+  const plusOf = (span: { start: number }) => span.start - (piecesOn || front ? pieces[pieceAt(pieces, span.start)]?.at ?? span.start : 1);
   const pressSpot = (s: Spot, path: string) => {
     const span = spanOf(path);
     panel.current?.focus({ preventScroll: true }); // the button pressed may go with its page, and a pedal's Space must not press it again
@@ -3996,7 +4000,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     </span>
   );
   /** What the top bar's middle says in a book: the piece and part on the page, or that this page is TACET. */
-  const nowLine = onPart ? partName || 'This part' : 'Tacet: nothing to play here';
+  const nowLine = onPart ? partName || 'This part' : onFront ? 'Concert information' : 'Tacet: nothing to play here';
   /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
   const go = (row?: { go?: () => void }) => { closeSheet(); row?.go?.(); };
   const rowList = (rows: typeof setRows, count = true) => (
@@ -4004,7 +4008,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {rows.map((r, i) => (
           <li key={i} ref={r.here ? toSight : undefined}>
             <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
-              <b className="dir-part-reader-setno" aria-hidden>{count && i + 1}</b>
+              <b className="dir-part-reader-setno" aria-hidden>{count && ((r.no ?? i + 1) || '')}</b>
               <span>{r.title}{r.by && <small>{r.by}</small>}</span>
               <small>{r.mark}</small>
             </button>
@@ -4133,11 +4137,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-title">
           {titled && !concert ? (
             <button type="button" className="dir-part-reader-now" aria-expanded={sheet === 'title'} onClick={e => openSheet('title', e.currentTarget)} title={partRows.length ? 'Your parts of this piece, and the program' : 'The program: go to another piece'}>
-              <span><b>{going ? `Opening ${going.title}…` : book ? nowLine : title}</b>{piecesOn && <small>Piece {fromPiece + 1} of {pieces.length}</small>}</span><ChevronDown size={18} aria-hidden />
+              <span><b>{going ? `Opening ${going.title}…` : book ? nowLine : title}</b>{piecesOn && !onFront && <small>Piece {fromPiece + 1} of {pieces.length}</small>}</span><ChevronDown size={18} aria-hidden />
             </button>
           ) : book && !concert ? <b>{nowLine}</b> : <>
             <b>{title}</b>
-            {book && <small>{onPart ? partName || 'This part' : 'Tacet: nothing to play here'}</small>}
+            {book && <small>{nowLine}</small>}
           </>}
         </div>
         {/* Every button is its icon and one word (#reader-menu, #reader-groups): under 1100px the word sits under the icon. The
@@ -4231,8 +4235,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </div>
               {menuAt === 'details' && <dl className="dir-part-reader-details">
                 <dt>Title</dt><dd>{title}</dd>
-                {book && <><dt>Part</dt><dd>{onPart ? partName || 'This part' : 'Tacet'}</dd></>}
-                {pieces.length > 1 && <><dt>Piece</dt><dd>{fromPiece + 1} of {pieces.length}</dd></>}
+                {book && <><dt>Part</dt><dd>{onPart || onFront ? nowLine : 'Tacet'}</dd></>}
+                {pieces.length > 1 && !onFront && <><dt>Piece</dt><dd>{fromPiece + 1} of {pieces.length}</dd></>}
                 <dt>Pages</dt><dd>{pages}</dd>
                 <dt>Bookmarks</dt><dd>{bookmarks.length}</dd>
               </dl>}
@@ -4343,7 +4347,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-where" data-on={pen === 'mine' ? undefined : pen}>
           {seat && <WriteOn kind={seat.kind} on={pen} pick={writeOn} />}
           <p role="status">
-            {!onPart ? TACET_NOTE : !seat && anySeat ? NOT_YOURS : pen === 'mine' ? `Writing on your own copy${book ? ` of ${partSaid}` : ''}. Only you see these marks.` : <>
+            {!onPart ? onFront ? FRONT_NOTE : TACET_NOTE : !seat && anySeat ? NOT_YOURS : pen === 'mine' ? `Writing on your own copy${book ? ` of ${partSaid}` : ''}. Only you see these marks.` : <>
               {/* Two lines on a phone, no more: a third would leave too little room to show the page whole. */}
               <LayerShape kind={pen} /> Writing on everyone’s copy of this part.{' '}
               {unsent > 0 ? `${unsent} ${unsent === 1 ? 'page' : 'pages'} not sent yet: tap “${sendWord}”.` : 'A draft only you see until you send it.'}
@@ -4418,7 +4422,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </p>
       )}
       {!concert && !draw && rs.nextTitle && pages > 0 && lastOn >= pages && nextRow && <p className="dir-part-reader-hint" role="status">Next: {nextRow.title}</p>}
-      {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{TACET_NOTE}</p>}
+      {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{onFront ? FRONT_NOTE : TACET_NOTE}</p>}
       {/* The page number and the tools float over the page, as Newzik's (#reader-pills): each from a holder with no height of its
           own, one under the top bar and one over the strip, so they take no room from the page and nothing is measured. */}
       {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}</div>}

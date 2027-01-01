@@ -287,7 +287,12 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from
   the player page. Proof: `scripts/library.emulator-check.mjs`;
-  pins: `src/shared/library.selfcheck.ts`. The privacy page and
+  pins: `src/shared/library.selfcheck.ts`. The shelf is in CONCERT order
+  unless the person picks A to Z (Grant, 2026-12-31; remembered on the
+  device): each coming concert's program, else the latest one's, numbered as
+  a player's page numbers it, then "Other music" A to Z
+  (`member/shelfOrder.ts`, `concertPieces`: no second program-order rule).
+  `shelf` itself stays A to Z (`hubParts` and the reader read it). The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **Hidden from players since 2026-12-19** (Grant: "For now, hide my
   library from everyone's view. That's just confusing it all the more."):

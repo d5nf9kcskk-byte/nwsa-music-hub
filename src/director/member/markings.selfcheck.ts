@@ -724,8 +724,8 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   // A TACET page takes no marks and SAYS so: in startInk, the one place every writing pointer goes, never a silent pen.
   check(/if \(!p\?\.g\.ref\) \{ if \(p\) setTacetTry\(page\); return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
   check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
-    && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{TACET_NOTE\}<\/p>\}/.test(reader)
-    && /\{!onPart \? TACET_NOTE : /.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
+    && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{onFront \? FRONT_NOTE : TACET_NOTE\}<\/p>\}/.test(reader)
+    && /\{!onPart \? onFront \? FRONT_NOTE : TACET_NOTE : /.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
   // While marking in a book, everyone (not only a section writer) is told which part the pen is on: marks are the part's.
   check(/\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(/.test(reader)
     && /`Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.`/.test(reader)

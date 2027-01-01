@@ -65,6 +65,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
     ],
   },
+  // The office's Music Library in concert order (#library-shelf). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-library-concert-order',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Music Library: the parts are in concert order',
+    audience: 'staff' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Under "The orchestra’s parts", pieces now follow the next concert’s program.',
+      'Tap "A to Z" for alphabetical order. The Hub remembers your choice on that device.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
@@ -75,6 +88,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Buttons, tags and counts grow to fit their words. A contract both sides have signed now reads Signed by both.',
+    ],
+  }] : []),
+  // The concert book opens on the concert (#concert-front). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-concert-front',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The whole concert on the first page of your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open all my music now starts with one page about the concert: the day, the times, the place, what to wear and who to call.',
+      'Every piece is listed there in order, with your part at the right, or TACET when you do not play. Save and Print include the page.',
     ],
   }] : []),
   // Jumps on the music (#reader-jumps). Personnel orgs only.
