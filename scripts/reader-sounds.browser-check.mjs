@@ -610,7 +610,7 @@ const inReader = async (w, h) => {
   // On a phone it is as wide as the screen, so it stands over the strip and the tools (#reader-pills).
   const low = w <= 640 && h > 500 ? 64 : 0;
   check(at.gap >= low && at.gap < low + (low ? 60 : 40) && at.top >= 0, `${name}: the card sits just above the foot${low ? ', the strip and the tools' : ''} (${at.gap} px)`);
-  await g.tap('Close'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
+  await g.tap('Close Recordings'); await g.until(`!document.querySelector('[data-tool=sounds]')`);
   const sounded = await g.ev(SECONDS);
   await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(400);
   await g.shot(`marking-${w}x${h}`);
@@ -643,18 +643,20 @@ const inReader = async (w, h) => {
   await g.done();
 };
 
+const readers = async () => { for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h))); };
+
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/scripts/reader-sounds-harness.html`).then(r => r.ok, () => false)); i++) await sleep(200);
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   const only = arg('--only');
-  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube, took })[only](); throw null; }
+  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube, took, readers })[only](); throw null; }
   await Promise.all([plays(), stages(), edits(), keys()]);
   await Promise.all([counts(), alongs(), passages()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
   await tube(); await took(); // one after the other: tube hears every request of this browser
-  for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
+  await readers();
 } catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);
