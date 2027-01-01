@@ -193,7 +193,10 @@ Parts are posted from a finished Bottega set (a folder of PDFs with its
 1. `node scripts/ingest-bottega-set.mjs "<piece>/final" --dry-run` checks the
    set offline: every file present and unchanged since the manifest, the
    licence, and every part at most 9 MB (the most a player can be sent; scan
-   a bigger one smaller). Rental and cc-by-nc parts never upload.
+   a bigger one smaller). Rental and cc-by-nc parts never upload. It also
+   refuses a label that skips a chair: "Clarinet 1-3" is chairs 1 and 3 to the
+   Hub, so with no "Clarinet 2" part that player gets nothing. Split the file
+   when each player has their own page; write "1-2-3" when they share the staff.
 2. The same command with `FIREBASE_SERVICE_ACCOUNT_JSON` set and no
    `--dry-run` posts it. It needs the card to exist already (Library,
    Repertoire, Add Piece) and to have no parts. It prints how many roster players each part

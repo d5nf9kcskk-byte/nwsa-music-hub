@@ -1,4 +1,9 @@
 /**
+ * Alerts on THIS device for whoever is signed in: a player, or an admin
+ * (#office-push, office/OfficeAlerts.tsx: `{ staffEmail }`, the school's staff
+ * record, sent by functions/src/officePush.ts). A device has one address, so
+ * one record and one stored id serve both, and Sign out turns off either.
+ *
  * A player's own phone alerts (#player-push, personnel orgs; Grant,
  * 2026-12-11): turn them on and off for THIS device. The record is
  * `pushSubscriptions/<sha256(token)>` = { token, personnelId, createdAt,
@@ -14,10 +19,13 @@
  */
 import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { app, db } from '../firebase';
-import { subscriptionDocId, type MemberSubscriptionDoc } from '../../shared/pushAlerts';
+import { subscriptionDocId, type MemberSubscriptionDoc, type PushSubscriptionDoc } from '../../shared/pushAlerts';
 import type * as PushClient from '../../shared/pushClient';
 
 const KEY = 'hub.push.member.v1';
+
+/** Whose device: a player's roster id, or an admin's sign-in address. */
+export type AlertsFor = string | { staffEmail: string };
 
 export const loadPushClient = () => import('../../shared/pushClient') as Promise<typeof PushClient>;
 
@@ -57,7 +65,7 @@ function canKeepId(): boolean {
  * phone before) goes first, and so does the record of an older token. A
  * delete is open by id.
  */
-async function register(personnelId: string): Promise<void> {
+async function register(who: AlertsFor): Promise<void> {
   if (!db) throw new Error('not-configured');
   const token = await fcmToken();
   const id = await subscriptionDocId(token);
@@ -65,7 +73,9 @@ async function register(personnelId: string): Promise<void> {
   await deleteDoc(doc(db, 'pushSubscriptions', id));
   if (prev && prev !== id) await deleteDoc(doc(db, 'pushSubscriptions', prev)).catch(() => {});
   const now = Date.now();
-  const data: MemberSubscriptionDoc = { token, personnelId, createdAt: now, updatedAt: now };
+  const data: MemberSubscriptionDoc | PushSubscriptionDoc = typeof who === 'string'
+    ? { token, personnelId: who, createdAt: now, updatedAt: now }
+    : { token, studentIds: [], ensembleIds: [], lang: 'en', scope: 'all', createdAt: now, updatedAt: now, staffEmail: who.staffEmail };
   await setDoc(doc(db, 'pushSubscriptions', id), data);
   try {
     localStorage.setItem(KEY, id);
@@ -81,13 +91,13 @@ async function register(personnelId: string): Promise<void> {
  * message is 'permission', 'not-configured', 'unsupported', 'no-storage',
  * 'no-service-worker', or whatever Firebase raised.
  */
-export async function turnOnMemberAlerts(personnelId: string): Promise<void> {
-  if (!db || !personnelId) throw new Error('not-configured');
+export async function turnOnMemberAlerts(who: AlertsFor): Promise<void> {
+  if (!db || !who) throw new Error('not-configured');
   if (!('Notification' in window) || !('PushManager' in window) || !('serviceWorker' in navigator)) throw new Error('unsupported');
   if (!canKeepId()) throw new Error('no-storage');
   // First, before any other await: iPhone asks only inside the tap itself.
   if (await Notification.requestPermission() !== 'granted') throw new Error('permission');
-  await register(personnelId);
+  await register(who);
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -101,14 +111,14 @@ let refreshing: Promise<boolean> | null = null;
  * notifications. Rejects when it could not reach the Hub; the card then keeps
  * what this phone last knew. One at a time.
  */
-export function refreshMemberAlerts(personnelId: string): Promise<boolean> {
+export function refreshMemberAlerts(who: AlertsFor): Promise<boolean> {
   refreshing ??= (async () => {
     if (!memberAlertsId()) return false;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
       await turnOffMemberAlerts().catch(() => {});
       return false;
     }
-    await register(personnelId);
+    await register(who);
     return true;
   })().finally(() => { refreshing = null; });
   return refreshing;
