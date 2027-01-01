@@ -40,7 +40,7 @@ const PREVIEWS = ALLOWED.flatMap(p => p.css ?? []).join(', ');
 const STAFF = ['', '/roll', '/requests', '/schedule', '/whosOut', '/ensembles', '/concerts', '/repertoire', '/documents', '/signups', '/announcements', '/messages', '/directors', '/setup'];
 const PUBLIC = ['/', '/calendar', '/concerts', '/ensembles', '/repertoire', '/announcements', '/documents', '/forms', '/contact', '/no-such-page'];
 const ROUTES = AISO ? [
-  ...[...STAFF, '/personnel', '/ensembleHub?ensemble=orchestra'].map(p => `/director${p}`),
+  ...[...STAFF, '/personnel', '/ensembleHub?ensemble=orchestra', '/schedule?event=fx-new-years-concert', '/schedule?event=fx-dress'].map(p => `/director${p}`),
   '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member',
   ...PUBLIC, '/ensemble/orchestra', '/piece/fx-blue-danube', '/event/fx-new-years-concert', '/event/fx-dress', '/event/fx-sectional-cancelled',
   '/program/fx-new-years-concert', '/form/fx-signup-players',
