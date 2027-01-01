@@ -59,7 +59,7 @@ const isAdmin = (d: RoleDoc) => {
 };
 
 export function scopedRolesOf(d: RoleDoc): ScopedRole[] {
-  const r = d?.roles ?? [];
+  const r = d?.roles?.length ? d.roles : [d?.role];
   return SCOPED_ROLES.filter(x => r.includes(x));
 }
 

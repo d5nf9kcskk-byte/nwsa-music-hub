@@ -58,9 +58,11 @@ const jobs = [
 // only so many.
 const ROLES = `myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')])`;
 const SEES_PAY = `signedIn() && ${ROLES}.hasAny(['owner', 'director', 'personnel', 'executive'])`;
-// An entry that is the Executive Director's and nothing else. Held together with
-// a level that writes, it has that level's powers.
-const NOT_VIEW_ONLY = `${ROLES} != ['executive']`;
+// An entry that is the Executive Director's and no other level's: a doubled word
+// or one the rules do not know adds nothing. Held together with a level that
+// writes, it has that level's powers.
+const notViewOnly = roles => `${roles}.toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet()`;
+const NOT_VIEW_ONLY = notViewOnly(ROLES);
 const STAFF_FN = `    function isStaff() {
       return hasRole('owner') || hasRole('director');
     }
@@ -212,7 +214,7 @@ const firestoreRoles = [
   [`            && !isMemberEntry(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys()
 `, `            && !isMemberEntry(resource.data)
-            && resource.data.get('roles', [resource.data.get('role', '')]) != ['executive']
+            && ${notViewOnly("resource.data.get('roles', [resource.data.get('role', '')])")}
             && request.resource.data.diff(resource.data).affectedKeys()
 `, 1],
   // 9b. a player's sign-in that is IN USE is the Owner's alone to remove

@@ -48,14 +48,15 @@ const client = who => {
   connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
   return auth;
 };
-const STAFF = { admin: ['director'], personnel: ['personnel'], librarian: ['librarian'], executive: ['executive'], mixed: ['executive', 'personnel'] };
+const STAFF = { admin: ['director'], personnel: ['personnel'], librarian: ['librarian'], executive: ['executive'], mixed: ['executive', 'personnel'],
+  doubled: ['executive', 'executive'], unknown: ['executive', 'something'], oldfield: 'executive' };
 for (const [who, roles] of Object.entries(STAFF)) {
   const email = `${who}@orchestra.test`;
   const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email, email_verified: true }));
   const { user } = await signInWithCredential(client(who), cred);
   token[who] = await user.getIdToken();
   // Bound, as after the Google confirm (Storage always asks for it).
-  await adminDb.doc(`directors/${email}`).set({ roles, name: who, boundUid: user.uid, googleSub: `google-${who}` });
+  await adminDb.doc(`directors/${email}`).set({ ...(Array.isArray(roles) ? { roles } : { role: roles }), name: who, boundUid: user.uid, googleSub: `google-${who}` });
 }
 const player = await getAdminAuth(admin).createUser({ email: 'player@orchestra.test', password: 'pw-123456', emailVerified: true });
 await adminDb.doc('directors/player@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: player.uid, passwordSet: true });
@@ -271,19 +272,19 @@ const good = [
   ['concertPersonnel/e1', { saidYes: ['p1', 'p2'] }, 'admin'],
   ['contracts/c2', { status: 'Sent', sentAt: now, sentBy: 'x' }, 'personnel'],
   ['contracts/c9', { personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' }, 'personnel'],
-  ['contractTemplates/t1', { name: 'T', body: 'Text', version: 1 }, null],
+  ['contractTemplates/t1', { name: 'T', category: 'chair', bodyText: 'Text', version: 1 }, 'personnel'],
   ['repertoire/r1', { title: 'Demo Overture 2' }, 'librarian'],
   ['repertoire/r9', { title: 'New' }, 'librarian'],
   ['events/e1', { pieceIds: ['r1'], updatedAt: now, updatedBy: 'x' }, 'librarian'],
   ['events/e9', { title: 'New', type: 'Rehearsal', date: '2027-05-01' }, 'admin'],
   ['announcements/a9', { title: 'New', body: 'x' }, 'admin'],
-  ['parentMessages/m1', { parentName: 'X', email: 'x@example.test', message: 'Hello', status: 'new', createdAt: now }, null],
+  ['parentMessages/m1', { parentName: 'Test Person', email: 'x@example.test', topic: 'other', message: 'Hello there, a message', submittedAt: now, status: 'new' }, 'player'],
   ['readerSetup/UID', { v: '{}' }, 'personnel'],
 ];
 const uidOf = who => JSON.parse(Buffer.from(token[who].split('.')[1], 'base64url')).user_id;
 for (const [path, data, other] of good) {
   await expect(`executive saves ${path}`, 'deny', set('executive', path.replace('UID', uidOf('executive')), data));
-  if (other) await expect(`  and ${other} may`, 'allow', set(other, path.replace('UID', uidOf(other)), data));
+  await expect(`  and ${other} may`, 'allow', set(other, path.replace('UID', uidOf(other)), data));
 }
 const signed = { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' };
 await expect('executive records a payment, with its record', 'deny', payWithRecord('executive', 'pay7', signed));
@@ -320,6 +321,18 @@ for (const p of paths) {
 }
 await expect('executive replaces a posted part', 'deny', stPut('executive', 'members/parts/r1/Flute 1.pdf'));
 await expect('executive deletes a posted part', 'deny', stDel('executive', 'members/parts/r1/Flute 1.pdf'));
+// The sweep's small record is refused for its shape by the creates that any sign-in may make, so each of those lines is read
+// too: it says who may not. A new one without the words fails here.
+const open = rulesOf('firestore.aiso.rules').split('\n').filter(l => /allow create(, update)?: if (readerOpen\(\) && )?signedIn\(\) &&/.test(l) && !/hasAny\(/.test(l));
+if (open.length !== 8 || open.some(l => !l.includes("!= ['executive'].toSet()"))) { failed++; console.log(`FAIL of ${open.length} creates open to every sign-in, some do not refuse a view-only one`); }
+// An odd entry is no way round it: a doubled word, one the rules do not know, or the one old field.
+for (const who of ['doubled', 'unknown', 'oldfield']) {
+  await expect(`${who} reads a payment`, 'allow', get(who, 'payments/pay1'));
+  await expect(`${who} edits the roster`, 'deny', set(who, 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '5' }));
+  await expect(`${who} writes to the office`, 'deny', set(who, `parentMessages/${who}`, { parentName: 'Test Person', email: 'x@example.test', topic: 'other', message: 'Hello there, a message', submittedAt: now, status: 'new' }));
+  await expect(`${who} saves reader settings`, 'deny', set(who, `readerSetup/${uidOf(who)}`, { v: '{}' }));
+  await expect(`${who} changes their own name`, 'deny', set(who, `directors/${who}@orchestra.test`, { name: 'New name' }));
+}
 // Held beside a level that writes, it has that level's powers.
 await expect('executive + personnel edits the roster', 'allow', set('mixed', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '4' }));
 

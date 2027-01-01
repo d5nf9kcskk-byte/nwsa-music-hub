@@ -293,7 +293,7 @@ service cloud.firestore {
       return (isOwner()
         || (verifiedSelf(email)
             && !isMemberEntry(resource.data)
-            && resource.data.get('roles', [resource.data.get('role', '')]) != ['executive']
+            && resource.data.get('roles', [resource.data.get('role', '')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet()
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds'])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
@@ -867,7 +867,7 @@ service cloud.firestore {
     // is free (or already held by the same student re-submitting).
     match /signupSlotBookings/{bookingId} {
       allow read: if signedIn();
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))
         && request.resource.data.keys().hasOnly([
               'formId', 'questionId', 'slotIndex', 'slotLabel',
               'studentId', 'studentName', 'submittedAt'])
@@ -920,7 +920,7 @@ service cloud.firestore {
       // checkbox) can NEVER become an unconditional `== true` requirement —
       // that would break both of them on their very next write. The policy
       // acknowledgment is enforced client-side only, in PublicAbsence.tsx.
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'date', 'reason', 'submittedAt', 'status',
             'email', 'ensembleIds', 'category', 'timeWindow', 'startTime', 'endTime',
             'photoPath', 'parentName', 'parentContact', 'signOutTime', 'acknowledged', 'notes'])
@@ -980,7 +980,7 @@ service cloud.firestore {
       // limiting needs App Check or a Cloud Function (Blaze) and is
       // deferred, matching the plannedAbsences stance
       // (docs/security-recommendations.md).
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly(
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly(
             ['parentName', 'email', 'studentName', 'topic', 'message', 'submittedAt', 'status'])
         && request.resource.data.parentName is string
         && request.resource.data.parentName.size() >= 2
@@ -1012,7 +1012,7 @@ service cloud.firestore {
     // copyRequest.selfcheck.ts. Staff-only read: a request names a student.
     // No public update, same as signupResponses.
     match /copyRequests/{doc} {
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'ensembleId', 'pieceId', 'pieceTitle', 'composer',
             'part', 'pages', 'reason', 'neededBy', 'notes', 'email', 'submittedAt', 'status'])
         && request.resource.data.studentId is string
@@ -1192,7 +1192,7 @@ service cloud.firestore {
     // locked real students out of the form for the life of the page (Sept
     // 2026). Nothing here changed to fix it, and nothing here should.
     match /signupResponses/{doc} {
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly([
             'formId', 'studentId', 'studentName', 'grade', 'instrument',
             'email', 'phone', 'answersJson', 'signature',
             'guardianName', 'guardianSignature', 'guardianEmail',
@@ -1528,7 +1528,7 @@ service cloud.firestore {
       // as plannedAbsences: must reference a real assignment that accepts
       // video, a real student from that assignment's ensembles, and
       // every field is size-bounded.
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'status',
             'videoUrl', 'videoDurationSeconds', 'videoThumbnailUrl',
             'fileName', 'fileSize', 'notes', 'submittedAt',
@@ -1587,7 +1587,7 @@ service cloud.firestore {
     // Volume rate-limiting is deferred with the other public writes
     // (docs/security-recommendations.md).
     match /quizSubmissions/{doc} {
-      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson', 'submittedAt', 'status'])
         && request.resource.data.assignmentId is string
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
@@ -2689,7 +2689,7 @@ service cloud.firestore {
     // only that account's own reader ever reads back.
     match /readerSetup/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow create, update: if readerOpen() && signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]) != ['executive'] && request.auth.uid == uid
+      allow create, update: if readerOpen() && signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['v'])
         && request.resource.data.v is string && request.resource.data.v.size() <= 60000;
       allow list, delete: if false;

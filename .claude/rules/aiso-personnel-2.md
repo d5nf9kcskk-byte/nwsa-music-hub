@@ -337,7 +337,9 @@ operations." A third scoped role beside Personnel and Librarian: stored
   screen never offers the two together.
 
 Proved in `aiso-roles.emulator-check.mjs`, which sweeps every collection and
-Storage path in the two rules files, so a new one is asked about by itself.
+Storage path in the two rules files, so a new one is asked about by itself; a
+create any sign-in may make is also read for the clause, since the sweep's small
+record can be refused for its shape alone.
 Pinned in `scopedRoles.selfcheck.ts`, `memberFeed.selfcheck.ts`,
 `contractSheet.selfcheck.tsx` and `playerPage.selfcheck.ts`. Preview:
 `/director?role=executive` in the AISO fixtures.

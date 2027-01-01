@@ -30,10 +30,13 @@ import { TOKEN_RE, tokenMatches } from './appointmentsFeed.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
-/** The Executive Director alone (#executive-view): sees, changes nothing. Any level held beside it has its own powers. */
+const LEVELS = ['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'];
+/** The Executive Director alone (#executive-view): sees, changes nothing. Any level held beside it has its own powers;
+ *  a doubled or unknown word has none (the same test as the rules', `notViewOnly` in gate-rules.mjs). */
 export const viewOnlyEntry = (d: Record<string, unknown>): boolean => {
   const roles = Array.isArray(d.roles) ? d.roles as unknown[] : [d.role];
-  return roles.length === 1 && roles[0] === 'executive';
+  const known = new Set(roles.filter(r => LEVELS.includes(r as string)));
+  return known.size === 1 && known.has('executive');
 };
 
 const BRANDING = {

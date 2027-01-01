@@ -128,8 +128,9 @@ check(/await signedInMember\(idToken\)/.test(fn) && /staff\?\.director && !isMem
 for (const f of ['../../firestore.rules', '../../firestore.aiso.rules']) check(!text(f).includes('calendarLinks'), `${f}: no rule opens the links, so no browser reads one`);
 
 // The Executive Director only looks (#executive-view): making or resetting a link is a write, so it is refused first.
-check(viewOnlyEntry({ roles: ['executive'] }) && !viewOnlyEntry({ roles: ['executive', 'personnel'] }) && !viewOnlyEntry({ roles: ['director'] })
+check(viewOnlyEntry({ roles: ['executive'] }) && viewOnlyEntry({ role: 'executive' }) && viewOnlyEntry({ roles: ['executive', 'executive', 'else'] }) && !viewOnlyEntry({ roles: ['executive', 'personnel'] }) && !viewOnlyEntry({ roles: ['director'] })
   && !viewOnlyEntry({ roles: ['member'] }) && !viewOnlyEntry({}) && !viewOnlyEntry({ role: 'director' }), 'view only is the Executive Director alone');
+check(/const LEVELS = (\[[^\]]+\])/.exec(text('./memberFeed.ts'))?.[1] === /intersection\((\[[^\]]+\])/.exec(text('../../scripts/gate-rules.mjs'))?.[1], 'the function and the rules know the same levels');
 {
   const all = readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8');
   const fn = all.slice(all.indexOf('export const memberCalendar'), all.indexOf('export const memberPart'));

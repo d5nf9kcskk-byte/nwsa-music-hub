@@ -37,6 +37,7 @@ eq([seesPayroll, editsPayroll, assignsParts, writesOrchestraLayer, runsTheOffice
 eq(scopedLoginRole(exec), 'executive', 'executive director: login claim');
 eq(panelName(exec), 'Office · Executive Director', 'executive director: badge');
 // Held with a level that writes, it has that level's powers (the Admins screen never offers the pair).
+eq([{ role: 'executive' }, { role: 'executive', roles: [] }].map(d => [looksOnly(d), scopedLoginRole(d)]), [[true, 'executive'], [true, 'executive']], 'an entry with the one old field is read the same');
 eq([{ roles: ['executive', 'personnel'] }, { roles: ['executive', 'director'] }, { roles: ['executive', 'librarian'] }, { roles: ['personnel'] }, { roles: ['director'] }, {}, null].map(d => looksOnly(d)), [false, false, false, false, false, false, false], 'looks only: that role alone');
 eq([{ roles: ['personnel'] }, { roles: ['director'] }, { roles: ['owner'] }, {}, { roles: ['librarian'] }, null].map(d => editsPayroll(d)), [true, true, true, true, false, false], 'who changes the paid roster');
 console.log('scopedRoles: ok');

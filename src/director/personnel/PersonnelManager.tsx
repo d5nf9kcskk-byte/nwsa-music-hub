@@ -128,7 +128,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   // same free chair, so it waits for the first (addPlayer, addToConcert).
   const adding = useRef(new Set<string>());
 
-  useEffect(() => { recordActivity('personnel.view'); }, []);
+  useEffect(() => { if (edits) recordActivity('personnel.view'); }, [edits]);
 
   // ── Which concert ──
   const concerts = useMemo(() => events
