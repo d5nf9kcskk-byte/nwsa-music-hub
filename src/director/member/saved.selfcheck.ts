@@ -182,6 +182,8 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
   kept.set('hub.unsent.old', JSON.stringify({ 'markings/me/parts/p/pages/1': { 'strokes/z/w': '3t05' } }));
   t = await open();
   check(t.now() !== 'lost' && t.now() !== 'saved', 'not on the Hub when first asked: neither saved nor lost');
+  window.dispatchEvent(new Event('online')); await settle();
+  check(t.now() !== 'lost', 'asked again at once: still not lost');
   await pass(3_000);
   check(t.now() === 'lost', 'nor when asked again: lost');
   await end(t);

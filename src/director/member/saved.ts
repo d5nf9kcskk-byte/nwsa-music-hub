@@ -111,8 +111,8 @@ const renote = (key: string, f: (at: string, k: string, h: string) => string | n
   if (now !== was) try { if (now === '{}') localStorage.removeItem(key); else localStorage.setItem(key, now); } catch { /* as `keep` */ }
 };
 const mineIn = (owner: string, left: Left) => Object.entries(left).filter(([at]) => at.startsWith(`markings/${owner}/`));
-/** Fields the Hub did not hold when last asked. Missing twice, it is lost: once may be another tab in the middle of a change. */
-const missed = new Set<string>();
+/** Fields the Hub did not hold, and when that was first seen. Still missing a second later, it is lost: once may be another tab in the middle of a change. */
+const missed = new Map<string, number>();
 /** Ask the Hub for what was left. Throws with no answer. True once none of it is in doubt.
  *  ponytail: a list another device saved since reads as lost here too. That says "look", never "saved". */
 async function settleLeft(owner: string): Promise<boolean> {
@@ -128,8 +128,9 @@ async function settleLeft(owner: string): Promise<boolean> {
       if (h.startsWith('!')) return h;
       // A tab in memory cannot see whether the device's store still has it to send: not saved, and not lost either.
       if (!persisting) { sure = false; return h; }
-      if (missed.delete(id)) return `!${h}`;
-      missed.add(id);
+      const first = missed.get(id) ?? Date.now();
+      if (Date.now() - first >= NOTE_MS) { missed.delete(id); return `!${h}`; }
+      missed.set(id, first);
       sure = false;
       return h;
     });
@@ -149,7 +150,7 @@ export function forgetLost(owner: string): void {
 
 /** Told how `owner`'s things stand, now and at each change; null until it is known. `pictures`: how many are not in Storage yet. */
 export function watchSaved(owner: string, pictures: () => Promise<number>, on: (s: Saved | null) => void): () => void {
-  let clear = false, round = 0, reading = 0, from = Date.now(), told: Saved | null = null, off = false;
+  let clear = false, round = 0, from = Date.now(), told: Saved | null = null, off = false;
   const tell = () => {
     if (off) return;
     const at = flying.size ? Math.min(since, from) : from;
@@ -163,10 +164,8 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
       if (db) await waitForPendingWrites(db); else await Promise.allSettled([...flying]);
       // With no signal every ask waits here, and they are all let go at once: only the last one goes on.
       if (n !== round) return;
-      reading = n;
       ok = !(await pictures()) && await settleLeft(owner);
     } catch { /* no answer: not known to be saved */ }
-    if (reading === n) reading = 0;
     if (n !== round) return;
     if (clear && !ok) from = Date.now();
     clear = ok;
@@ -176,7 +175,7 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
   const doubt = () => { if (clear) from = Date.now(); clear = false; tell(); void ask(); };
   const stored = (e: StorageEvent) => { if (e.key?.startsWith(PRE)) doubt(); };
   const back = () => { tell(); void ask(); };
-  const timer = setInterval(() => { if (told !== 'saved') { tell(); if (!reading) void ask(); } }, AGAIN_MS);
+  const timer = setInterval(() => { if (told !== 'saved') back(); }, AGAIN_MS);
   hears.add(doubt);
   window.addEventListener('storage', stored);
   window.addEventListener('online', back);

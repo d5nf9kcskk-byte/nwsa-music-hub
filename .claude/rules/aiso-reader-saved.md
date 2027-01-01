@@ -23,7 +23,7 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   the mark or the words), and what another tab or visit left is read on the Hub itself (`getDocFromServer`) before
   "Saved". Do not count writes in the page instead: that forgets at a reload.
 - **Five states**: Saved, Saving…, Waiting for a signal, Not saved yet (online, nothing heard for `SLOW_MS`), and "Some of it was
-  not saved", a button that stays until it is read (`forgetLost`). A field is lost only when the Hub lacks it twice, the
+  not saved", a button that stays until it is read (`forgetLost`). A field is lost only when the Hub still lacks it a second later, the
   store being empty; in a memory tab it is never called lost. A newer write here to the same field takes an older note's place.
 - A write takes the place of older notes of the same field, of what is inside it and of what it is inside (`overlaps`): a mark made and
   rubbed out offline leaves one thing to look for. Never from a memory tab: the older write may yet be sent over it.
