@@ -90,6 +90,10 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
   works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.
 
+- **A passage to repeat** (#reader-passage) is `ReaderSounds`'s, not the players': it reads what the player tells and moves it with
+  `seek`, so a file, a take and a video all have it. `backIn()` in `soundRows.ts` decides, and times the last moment, since a player
+  speaks four times a second. Start and End take `place`, never `view.at` (drawn once a second). Gone with the recording, stored nowhere.
+
 ## Shared with the orchestra (#reader-share, Dec 31, 2026)
 
 Grant: "I need to be able to do that specifically and not automatically." An

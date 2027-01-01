@@ -1,7 +1,7 @@
 /** The reader's recordings list and player bar (#reader-recordings-list). Run: node --experimental-strip-types src/director/member/soundRows.selfcheck.ts */
 import { readFileSync } from 'node:fs';
 import type { Recording } from '../../shared/libraryAudio.ts';
-import { inSlices, into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
+import { PASSAGE_LEAST, backIn, inSlices, marked, into, rowsOf, shareGroups, sharedNow, sharedRows, type KeptShare, sharedWith, viewKept } from './soundRows.ts';
 import type { PlayerView } from './takePlayer.ts';
 
 let failed = 0;
@@ -74,6 +74,18 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   for (const change of [{ playing: false }, { loop: true }, { to: 64 }, { from: 2 }, { tune: { rate: 0.5, semis: 0, cents: 0 } }, { trouble: 'sound' as const }]) check(viewKept(v, { ...v, ...change }) !== v, `a change of ${Object.keys(change)[0]} is told at once`);
 }
 {
+  // A passage to repeat (#reader-passage), in a take whose music starts at 3 s.
+  const v: PlayerView = { playing: true, at: 13, from: 3, to: 63, tune: { rate: 1, semis: 0, cents: 0 }, loop: true, trouble: '' };
+  const is = (p: { from: number; to: number }, from: number, to: number) => p.from === from && p.to === to;
+  check(is(marked(v, null, 'from', 20), 20, 63) && is(marked(v, { from: 20, to: 63 }, 'to', 30), 20, 30), 'start here, then end here');
+  check(is(marked(v, { from: 20, to: 30 }, 'from', 40), 40, 63) && is(marked(v, { from: 20, to: 30 }, 'to', 10), 3, 10), 'a start past the end, or an end before the start, begins a new passage');
+  check(is(marked(v, null, 'from', 99), 63 - PASSAGE_LEAST, 63) && is(marked(v, null, 'to', 0), 3, 3 + PASSAGE_LEAST), 'never outside the music, never shorter than a second');
+  const p = { from: 20, to: 30 }, at = (s: number, more: Partial<PlayerView> = {}) => backIn({ ...v, at: s, ...more }, p);
+  check(at(30) === 0 && at(45) === 0 && at(10) === 0 && at(25) === null && at(19.5) === null, 'past its end, or well before its start, it goes to the start; inside it plays');
+  check(Math.round(at(29.8)!) === 200 && Math.round(at(29.8, { tune: { ...v.tune, rate: 0.5 } })!) === 400, 'the last moment is timed, at the speed it plays');
+  check(at(45, { loop: false }) === null && at(45, { playing: false }) === null && backIn(v, null) === null, 'Repeat off, paused, or no passage: nothing is moved');
+}
+{
   const list = read('./ReaderSounds.tsx'), bar = read('./PlayerBar.tsx'), css = read('./readerSounds.css'), library = read('./Library.tsx');
   const [reader, inList] = list.split('\nfunction List(');
   const store = read('./audioStore.ts'), share = read('./ShareWith.tsx');
@@ -91,7 +103,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/if \(s\.empty && s\.metadata\.fromCache\) \{ on\(null\); return; \}/.test(read('./audioStore.ts')) && /\{saved === null && late && <p role="alert">/.test(list), 'offline with nothing kept: "could not be read", never "you have none"');
   check(/__ORG_STANDALONE__ \|\| away \? undefined : watchRecordings\(/.test(library) && /!known \? 'any recordings'/.test(library), 'the library listens to no recordings while the reader is open, and its question never leaves out ones it does not know of');
   const pick = list.slice(list.indexOf('const pick = async')), begun = pick.indexOf('const begun = inTap();');
-  check(begun > 0 && begun < pick.indexOf('await takeBlob(') && pick.includes(', tell, begun);'), 'a sound that must be fetched is begun in the tap, before anything is waited for: Safari refuses it seconds later');
+  check(begun > 0 && begun < pick.indexOf('await takeBlob(') && pick.includes(', tell, begun));'), 'a sound that must be fetched is begun in the tap, before anything is waited for: Safari refuses it seconds later');
   check(/what === 'delete'\) \{\s*if \(!window\.confirm\(/.test(list), 'nothing is deleted without a question');
   check(/prefers-reduced-motion: reduce\) \{\s*\.dir-part-reader-changes-at\[data-tool="sounds"\] > \.dir-part-reader-changes \{ animation: none !important; \}/.test(css) && !/\.animate\(/.test(list + bar), 'reduced motion: the card is there and gone, with no travel');
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');

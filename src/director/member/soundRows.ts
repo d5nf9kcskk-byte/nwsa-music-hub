@@ -120,6 +120,25 @@ export const sharedWith = (share: RecordingShare): string =>
 /** Seconds into the music. Rounded: 16.013 - 3.013 is 12.999..., and a clock that floors it stands still under the arrow keys. */
 export const into = (v: PlayerView): number => Math.max(0, Math.round((v.at - v.from) * 1000) / 1000);
 
+/** A part of a recording to repeat (#reader-passage), in the same seconds as `at`. */
+export interface Passage { from: number; to: number }
+/** The shortest one: less is a stutter. */
+export const PASSAGE_LEAST = 1;
+/** One end of it put at `s`. The other stays where it was, or goes to the end of the recording where that would leave nothing between them. */
+export function marked(v: PlayerView, p: Passage | null, end: 'from' | 'to', s: number): Passage {
+  const { from, to } = p ?? v, hold = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+  if (end === 'from') { const a = hold(s, v.from, v.to - PASSAGE_LEAST); return { from: a, to: to < a + PASSAGE_LEAST ? v.to : to }; }
+  const b = hold(s, v.from + PASSAGE_LEAST, v.to);
+  return { from: from > b - PASSAGE_LEAST ? v.from : from, to: b };
+}
+/** How soon the sound must go back to the passage's start, in ms: 0 is now, null not before it speaks again. A second of room before the start: a video lands a little early. */
+export function backIn(v: PlayerView, p: Passage | null): number | null {
+  if (!p || !v.playing || !v.loop) return null;
+  if (v.at < p.from - 1 || v.at >= p.to) return 0;
+  const ms = ((p.to - v.at) / v.tune.rate) * 1000;
+  return ms < 600 ? ms : null;
+}
+
 /** What a player says four times a second, kept only when something on screen would differ: the clock shows whole seconds, and drawing more often slows the pen (#reader-still). */
 export function viewKept(was: PlayerView, now: PlayerView): PlayerView {
   return was.playing === now.playing && was.loop === now.loop && was.tune === now.tune && was.trouble === now.trouble && was.from === now.from && was.to === now.to

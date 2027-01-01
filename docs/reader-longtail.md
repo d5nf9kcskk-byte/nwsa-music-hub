@@ -368,6 +368,13 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
   to drag (on a phone a row of its own), the whole length, play, repeat. The timeline moves the sound once,
   when it is let go. It drives anything with the `Player` shape in
   `takePlayer.ts`, so a YouTube window can use it too.
+- **A passage to repeat** (#reader-passage): the button before the time opens
+  "Speed, pitch and passage" ("Repeat a passage" for a video, whose speed is in
+  its own window). Start here and End here take the place the music is at, and
+  minus and plus move each by a second. Repeat goes on by itself, and while it is on
+  only that passage plays; a gold bar under the timeline shows where it is. Switched off, the
+  recording plays through. Clear, or another recording, ends it. It is not kept:
+  the next time the recording is opened it has none.
 - One sound at a time. It plays on with the list shut, while marking and over
   page turns, and stops when the reader closes or concert mode begins.
 - Rows wait for the Hub and the device both (1.5 seconds at most), so no row

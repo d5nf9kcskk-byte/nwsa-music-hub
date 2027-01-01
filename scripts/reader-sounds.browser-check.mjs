@@ -203,6 +203,38 @@ const alongs = async () => {
   check(!g.errors.length, `no errors ${g.errors}`);
   await g.done();
 };
+/** Repeating a passage of a recording (#reader-passage). */
+const passages = async () => {
+  const g = await open('video'), OUT = `[...document.querySelectorAll('.dir-reader-passage output')].map(o => o.textContent).join()`, MARK = `[...document.querySelectorAll('.dir-reader-passage > button:not([aria-label])')]`;
+  const here = async n => { const r = await g.ev(`(() => { const r = ${MARK}[${n}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await g.mouse('mousePressed', ...r); await g.mouse('mouseReleased', ...r); };
+  const to = async s => { const [, y, left, wide] = await g.at('Place in'), x = left + 8 + (wide - 16) * s / 75; await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', x, y); await g.mouse('mouseReleased', x, y); await sleep(150); };
+  await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await g.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '01:15'`);
+  await g.tap('Speed, pitch'); await g.until(`${MARK}.length === 2`);
+  check(await g.ev(OUT) === '00:00,01:15', 'no passage: the whole recording');
+  await to(30); await here(0); await to(33); await here(1);
+  check(/^00:(29|30|31),00:3[2-4]$/.test(await g.ev(OUT)) && await g.ev(`document.querySelector('[aria-label="Repeat the passage"]').getAttribute('aria-pressed') === 'true'`), `start here, end here, and Repeat is on (${await g.ev(OUT)})`);
+  await g.ev(`t.was = []; t.watch = setInterval(() => t.was.push(${SECONDS}), 50)`); await sleep(7500);
+  const was = await g.ev('(clearInterval(t.watch), t.was)'), rounds = was.filter((s, i) => i && s < was[i - 1]).length;
+  check(rounds >= 2 && Math.min(...was.slice(5)) >= 29 && Math.max(...was) <= 34, `it goes round, and plays nothing else (${rounds} times, ${Math.min(...was.slice(5))} to ${Math.max(...was)} s)`);
+  check(await g.ev(`(() => { const r = document.querySelector('.dir-reader-time i').getBoundingClientRect(), s = document.querySelector('.dir-reader-time input').getBoundingClientRect(), x = n => s.x + 8 + (s.width - 16) * n / 75; return Math.abs(r.left - x(30)) < 9 && Math.abs(r.right - x(33)) < 9 && r.bottom <= s.bottom; })()`), 'the timeline shows where it is');
+  await g.shot('passage');
+  const [first] = (await g.ev(OUT)).split(','); await g.tap('Start: a second later');
+  check((await g.ev(OUT)).split(',')[0] === `00:${Number(first.slice(3)) + 1}`, 'a second at a time');
+  await to(60); check(await g.until(`${SECONDS} < 35`, 1500), 'put outside it while it repeats, the music goes to its start');
+  await g.tap('Repeat the passage'); await to(60); await sleep(500); check(await g.ev(SECONDS) >= 59, 'with Repeat off it plays anywhere');
+  await g.tap('Clear the passage'); check(await g.ev(`${OUT} === '00:00,01:15' && ${HAS('Repeat')} && !${HAS('Repeat the')}`), 'Clear: the whole recording again');
+  await g.ev(`t.setShow('list')`); await g.until(HAS('Play Watch')); await g.tap('Play Watch'); await g.until(HAS('Pause Watch')); await g.tap('Repeat a passage'); await g.until(`${MARK}.length === 2`);
+  check(await g.ev(`!document.body.innerText.includes('Transposition')`), 'a video has the passage and no pitch');
+  await g.ev('t.tellVideo({ at: 50 })'); await here(0); await g.ev('t.tellVideo({ at: 60 })'); await here(1); await sleep(800); await g.ev('t.tellVideo({ at: 60.2 })');
+  check(await g.until(`${SECONDS} === 50`, 1000), `and goes round (${await g.ev(`${OUT} + ' ' + ${SECONDS}`)})`);
+  await g.ev(`t.setShow('list')`); await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
+  check(await g.ev(`!${HAS('Repeat the')}`), 'another recording starts with none');
+  check(!g.errors.length, `no errors ${g.errors}`);
+  await g.done();
+  const s = await open('video', 320, 568, true); await s.until(HAS('Play Largo')); await s.tap('Play Largo'); await s.until(HAS('Pause Largo')); await s.tap('Speed, pitch'); await s.until(`document.querySelector('.dir-reader-passage')`);
+  const out = await s.ev(`[...document.querySelectorAll('[data-tool=sounds] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || e.matches('button') && Math.min(r.width, r.height) < 43.5); }).map(e => e.getAttribute('aria-label') ?? e.textContent).join()`);
+  check(!out, `320 wide: all of the card on the screen, every button 44 px ${out}`); await s.ev(`document.querySelector('.dir-reader-passage').scrollIntoView()`); await s.shot('passage-320'); await s.done();
+};
 const edits = async () => {
   const g = await open('');
   await g.until(HAS('Play Take'));
@@ -237,13 +269,13 @@ const keys = async () => {
   await g.key('Escape');
   check(await g.ev(`t.listTakes && !document.querySelector('[data-tool=sounds]:not([data-closing])')`) && await g.ev(`document.activeElement !== document.body`), 'Escape shuts it, and the keys are on the reader or its button');
   await g.tap('Recordings'); await g.tap('Play Watch the bowings');
-  check(await g.until(`document.querySelector('.dir-reader-bar [aria-label=Pause]') && document.querySelector('.dir-reader-time > span:last-child').textContent === '03:20'`) && await g.ev(`!${HAS('Speed and pitch')}`), 'a video drives the same bar, with no pitch offered');
+  check(await g.until(`document.querySelector('.dir-reader-bar [aria-label=Pause]') && document.querySelector('.dir-reader-time > span:last-child').textContent === '03:20'`) && await g.ev(`!${HAS('Speed, pitch')} && ${HAS('Repeat a passage')}`), 'a video drives the same bar, with no pitch offered');
   await g.ev('t.tellVideo({ closed: true })');
   check(await g.until(`!document.querySelector('.dir-reader-time')`) && await g.ev('!t.closed'), 'the video\'s own close button takes the bar\'s timeline away');
   await g.tap('Play Watch the bowings'); await g.until(HAS('Pause Watch'));
   await g.tap('Play Largo');
   check(await g.until(HAS('Pause Largo')) && await g.ev('t.closed'), 'one sound at a time: a recording shuts the video');
-  await g.tap('Speed and pitch');
+  await g.tap('Speed, pitch');
   check(await g.until(`document.querySelector('[data-tool=sounds]')?.getAttribute('aria-label') !== '' && document.body.innerText.includes('Transposition')`), 'speed and pitch opens over the list');
   await g.tap('Rate: less'); await g.tap('Rate: less');
   check(await g.until(`document.querySelector('.dir-reader-pitch output').textContent === '0.90x'`), 'and slows it');
@@ -318,8 +350,8 @@ const shares = async () => {
   check(await p.ev(`!${HAS('More for The tempo')} && !${HAS('More for A performance')} && ${HAS('More for Largo')}`), 'with nothing to rename, delete or pass on, as their own have');
   await p.tap('More for Largo'); check(!await p.ev(HAS('Share with the orchestra')), 'and nothing of their own to share');
   await p.tap('Play The tempo');
-  check(await p.until(HAS('Pause The tempo')) && await p.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '00:20'`) && await p.ev(HAS('Speed and pitch')), 'it plays in the same bar, with speed and pitch');
-  await p.tap('Play A performance'); check(await p.until(HAS('Pause A performance')) && await p.ev(`!${HAS('Speed and pitch')}`), 'and a video in the video\'s window');
+  check(await p.until(HAS('Pause The tempo')) && await p.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '00:20'`) && await p.ev(HAS('Speed, pitch')), 'it plays in the same bar, with speed and pitch');
+  await p.tap('Play A performance'); check(await p.until(HAS('Pause A performance')) && await p.ev(`!${HAS('Speed, pitch')}`), 'and a video in the video\'s window');
   await p.shot('shared-834x1194');
   await p.ev(`t.fxHub.wait = 1500; t.setPiece('part/2')`); await sleep(400);
   check(!await p.ev(`${LIST}.includes('From the orchestra')`), 'on another piece it is not there, not even while the Hub is asked');
@@ -548,9 +580,9 @@ try {
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   const only = arg('--only');
-  if (only) { await ({ plays, stages, counts, alongs, edits, keys, looks, shares, tube })[only](); throw null; }
+  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube })[only](); throw null; }
   await Promise.all([plays(), stages(), edits(), keys()]);
-  await Promise.all([counts(), alongs()]);
+  await Promise.all([counts(), alongs(), passages()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
   await tube();

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
+import { Ellipsis, Mic, Minus, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
@@ -13,7 +13,7 @@ import PlayerBar from './PlayerBar';
 import { beat } from './practice';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
-import { NO_TITLE, rowsOf, sharedRows, sharedWith, viewKept, type Row, type Titles } from './soundRows';
+import { NO_TITLE, backIn, marked, rowsOf, sharedRows, sharedWith, viewKept, type Passage, type Row, type Titles } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, soundsNow, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import { agreed, keptTitles, titlesOf } from './videoTitles';
@@ -76,6 +76,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   /** The metronome counts before it plays (#reader-count-in). The buttons say Pause meanwhile, and pressing one calls it off. */
   const [counting, setCounting] = useState(false);
   const on = view.playing || counting;
+  /** The part of it that Repeat repeats (#reader-passage); null: all of it. What plays reads `part`. It goes with the recording. */
+  const [passage, setPassage] = useState<Passage | null>(null);
+  const part = useRef<Passage | null>(null), goBack = useRef(0);
+  /** Where it is, to the quarter second: `view` is drawn once a second only. */
+  const place = useRef(0);
   const [note, setNote] = useState('');
   /** What was added while concert mode was on, said once it is over, until the list is shut. */
   const [added, setAdded] = useState('');
@@ -95,6 +100,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     beat.now?.end();
     live.current?.close();
     live.current = null;
+    window.clearTimeout(goBack.current);
+    part.current = null;
+    setPassage(null);
     loaded.current = '';
     setPlayer(null);
     setSound(null);
@@ -133,6 +141,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     };
     return me;
   };
+  const repeatOnly = (p: Passage | null) => { window.clearTimeout(goBack.current); part.current = p; setPassage(p); live.current?.repeat(!!p); };
   const begin = (p: Player) => { titled(called.current); p.play(); };
   const pick = async (r: Row) => {
     if (sound?.key === r.key) { if (player && on) player.pause(); else if (player) begin(player); return; }
@@ -142,12 +151,18 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     loaded.current = r.key;
     called.current = r.name;
     const mine = turn.current;
-    let at = 0;
+    let at = 0, sent = 0;
     const tell = (v: PlayerView) => {
       if (mine !== turn.current) return;
+      // Back to the passage's start, on time: a player speaks only four times a second. `sent`: a video goes on telling its old place for a moment.
+      window.clearTimeout(goBack.current);
+      const wait = performance.now() - sent < 700 ? null : backIn(v, part.current);
+      const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); };
+      if (wait === 0) { back(); return; }
+      if (wait !== null) goBack.current = window.setTimeout(back, wait);
       // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
-      beat.now?.music(v.playing, v.at < at && v.at <= v.from);
-      at = v.at;
+      beat.now?.music(v.playing, v.at < at && v.at <= (part.current ?? v).from);
+      at = place.current = v.at;
       setView(was => viewKept(was, v));
     };
     try {
@@ -207,18 +222,22 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const card = show || last;
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
   const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
-  const tuneBtn = sound && !filmOf(sound) && (
-    <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
+  // A video's speed is set in its own window.
+  const film = !!filmOf(sound), tuneName = film ? 'Repeat a passage' : 'Speed, pitch and passage';
+  const tuneBtn = sound && (
+    <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(
     <>
-      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} lead={tuneBtn} tail={recordBtn()} />
+      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()} />
       {card && (
-        <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
+        <Card key={card} name={card === 'list' ? 'Recordings' : tuneName} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
           {card === 'tune'
-            ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
+            ? <PitchCard tune={film ? null : view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'}>
+                <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
+              </PitchCard>
             : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
@@ -230,6 +249,29 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       )}
     </>,
     bar,
+  );
+}
+
+/** Start and end of the part to repeat (#reader-passage): each is put where the music is now, or moved a second at a time. */
+function PassageRows({ view, passage, ready, onMark, onClear }: { view: PlayerView; passage: Passage | null; ready: boolean; /** No `s`: where the music is now. */ onMark: (end: 'from' | 'to', s?: number) => void; onClear: () => void }) {
+  const row = (end: 'from' | 'to', name: string) => {
+    const s = (passage ?? view)[end], at = clock((s - view.from) * 1000);
+    return (
+      <div className="dir-reader-passage" role="group" aria-label={name}>
+        <button type="button" aria-disabled={!ready} onClick={() => { if (ready) onMark(end); }}>{name} here</button>
+        <output aria-live="polite">{at}</output>
+        <button type="button" aria-disabled={!ready || s <= view.from} onClick={() => { if (ready) onMark(end, s - 1); }} aria-label={`${name}: a second earlier`}><Minus size={20} aria-hidden /></button>
+        <button type="button" aria-disabled={!ready || s >= view.to} onClick={() => { if (ready) onMark(end, s + 1); }} aria-label={`${name}: a second later`}><Plus size={20} aria-hidden /></button>
+      </div>
+    );
+  };
+  return (
+    <>
+      <div className="dir-reader-pitch-head"><b>Repeat a passage</b><button type="button" aria-label="Clear the passage" aria-disabled={!passage} onClick={onClear}>Clear</button></div>
+      {row('from', 'Start')}
+      {row('to', 'End')}
+      <p>Play to where it begins and press Start here, then End here where it ends. It repeats while Repeat is on.</p>
+    </>
   );
 }
 
