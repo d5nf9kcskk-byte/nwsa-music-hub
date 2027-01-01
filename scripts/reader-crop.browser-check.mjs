@@ -325,7 +325,9 @@ async function views() {
     const prefs = async () => JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks')`))[`markings/${owner}/parts`][key].prefs;
     return { ...g, go, marks, sheet, spot, fingers, turn, write, set, prefs, first };
   };
-  const pages = (m, base = { x: 0, y: 0, w: 1, h: 1 }) => [{ p: 0, ...base }, ...Object.entries(m).map(([p, [x, y, w, h, r]]) => ({ p: +p, x, y, w, h, ...(r ? { r } : {}) }))];
+  const pages = (m, base = { x: 0, y: 0, w: 1, h: 1 }) => [{ p: 0, ...base }, ...Object.entries(m).map(([p, [x, y, w, h]]) => ({ p: +p, x, y, w, h }))];
+  // The turns are a list of their own, beside the cuts.
+  const cuts = m => ({ crop: null, pc: pages(m), turn: Object.entries(m).flatMap(([p, b]) => (b[4] ? [{ p: +p, r: b[4] }] : [])) });
   let g = await read(834, 1194);
 
   // Copied on a page that shows all of it, pasted by the keys on one that does not: in sight.
@@ -358,7 +360,7 @@ async function views() {
 
   // Half a turn on, the next page's top lies over this one's: each at its own shape, and the pen with it.
   g = await read(834, 1194, true);
-  for (const [say, set, two] of [['this page shallow', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3] }) }, [0, 0, 1, 1]], ['the next page shallow', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }, [0.05, 0.3, 0.9, 0.2]], ['the next page shallow and turned', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2, 12] }) }, [0.05, 0.3, 0.9, 0.2, 12]], ['this page shallow, the next one turned', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3], 2: [0.1, 0.1, 0.8, 0.8, -20] }) }, [0.1, 0.1, 0.8, 0.8, -20]]]) {
+  for (const [say, set, two] of [['this page shallow', cuts({ 1: [0.05, 0.05, 0.9, 0.3] }), [0, 0, 1, 1]], ['the next page shallow', cuts({ 2: [0.05, 0.3, 0.9, 0.2] }), [0.05, 0.3, 0.9, 0.2]], ['the next page shallow and turned', cuts({ 2: [0.05, 0.3, 0.9, 0.2, 12] }), [0.05, 0.3, 0.9, 0.2, 12]], ['this page shallow, the next one turned', cuts({ 1: [0.05, 0.05, 0.9, 0.3], 2: [0.1, 0.1, 0.8, 0.8, -20] }), [0.1, 0.1, 0.8, 0.8, -20]]]) {
     await g.set(set); await g.turn('on'); const r = await g.sheet(), a = [0.3, 0.05], b = [0.3 + 60 / r[2], 0.05 + 60 / r[3]]; m = await g.write(a, b); await g.shot(`half-${say.replace(/ /g, '-')}`);
     const k = (two[2] * 612) / r[2], s = await g.sheet(), deg = two[4] ?? 0, c = [two[2] * 306, two[3] * 396];
     // Worked out here on its own: turned about the middle of the next page's cut, not of the half it lies in.
@@ -367,15 +369,15 @@ async function views() {
     check(near(m.pts.slice(0, 2), want(...a), 2.5), `half a turn on, ${say}: and its place (${R(m.pts.slice(0, 2))}, meant ${R(want(...a))})`);
   }
   // Under a next page that is too shallow for its half there is nothing: no mark begins there.
-  await g.set({ crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }); await g.turn('on');
+  await g.set(cuts({ 2: [0.05, 0.3, 0.9, 0.2] })); await g.turn('on');
   const HALF = `[...document.querySelectorAll('[aria-live]')].some(e => /with the top of the next page/.test(e.textContent))`, before = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.3, 0.38)], [await g.spot(0.6, 0.42)]); await sleep(300);
   const extra = (await g.marks()).slice(before); check(extra.every(q => q.pts.every((v, i) => (i % 2 ? v >= 0.3 * 792 - 0.2 && v <= 0.5 * 792 + 0.2 : v > 30 && v < 582))), `half a turn on: a line on the empty room is never kept out of sight (${extra.length} kept)`);
   const right = await g.ev(HALF); await g.slide([await g.spot(0.7, 0.4)], [await g.spot(0.3, 0.41)]); await sleep(600); check(right && await g.ev(HALF), `half a turn on: a line on that empty room, to the right or to the left, turns no page (${right}, ${await g.ev(HALF)})`); await g.go('Done');
   // A mark made larger on a next page cut to its last rows stays on the paper.
-  await g.set({ crop: null, pc: pages({ 2: [0.05, 0.7, 0.9, 0.25] }) }); await g.turn('on'); await g.write([0.45, 0.06], [0.5, 0.2]); await g.fingers(2); await g.go('Select');
+  await g.set(cuts({ 2: [0.05, 0.7, 0.9, 0.25] })); await g.turn('on'); await g.write([0.45, 0.06], [0.5, 0.2]); await g.fingers(2); await g.go('Select');
   const c = await g.spot(0.475, 0.13); await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(400); await g.slide([[c[0] - 15, c[1] - 15], [c[0] + 15, c[1] + 15]], [[c[0] - 150, c[1] - 150], [c[0] + 150, c[1] + 150]]); await sleep(500);
   const grown = (await g.marks()).filter(q => q.p === 2).sort((a, b) => b.pts.at(-1) - a.pts.at(-1))[0]; check(grown.pts.at(-1) - grown.pts[1] > 150 && grown.pts.at(-1) <= 0.95 * 792 + 0.2, `half a turn on: two fingers make a mark larger, and never past what the page shows (${R(grown.pts.slice(0, 2))} to ${R(grown.pts.slice(-2))})`);
-  await g.go('Done'); await g.set({ crop: null, pc: pages({ 1: [0, 0, 1, 1, 30] }) }); const kept = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.97, 0.03)], [await g.spot(0.6, 0.04)]); await sleep(600);
+  await g.go('Done'); await g.set(cuts({ 1: [0, 0, 1, 1, 30] })); const kept = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.97, 0.03)], [await g.spot(0.6, 0.04)]); await sleep(600);
   check((await g.marks()).length === kept && !await g.ev(HALF) && / page 1 of /.test(await g.ev(PAGE)), 'a line from a corner that a turned page leaves empty writes nothing and turns no page'); await g.go('Done');
   await g.done();
 

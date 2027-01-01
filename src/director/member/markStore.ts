@@ -208,13 +208,13 @@ const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
   } catch { return !!now; } // private mode: only what is in hand now counts
 };
 /**
- * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks) or its crops
- * (`crop`, saved always with `pc`, #reader-crop): the Hub's copy; a copy here that holds it, or that began as the Hub's
+ * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks), its crops
+ * (`crop`, saved always with `pc`, #reader-crop) or its jumps and smart buttons (`btn`, #reader-jumps): the Hub's copy; a copy here that holds it, or that began as the Hub's
  * (`wasRead`); or this device's own word that there is no settings doc. With no signal and none of those, an empty list is
- * not known to be empty, and saving over it would lose every bookmark or crop on the part. "Nothing unsent" is no proof: a
+ * not known to be empty, and saving over it would lose every one on the part. "Nothing unsent" is no proof: a
  * setting sent from a device that never read the part leaves a copy here with that one setting in it and nothing unsent.
  */
-export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', ready: () => void): () => void {
+export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | 'btn', ready: () => void): () => void {
   if (!db) { ready(); return () => {}; }
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   // No copy here any more: forget the part, or one this device makes after this would be trusted next time.
