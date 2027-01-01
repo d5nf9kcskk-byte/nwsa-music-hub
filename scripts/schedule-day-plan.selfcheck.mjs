@@ -388,6 +388,25 @@ const labels = { 'evt-we': 'Wind Ensemble', 'evt-so': 'Symphony Orchestra' };
 // ── back to normal with nothing changed does nothing ──────────────────
 eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged day has nothing to revert');
 
+// ── a piece taken off a rehearsal stays off (#piece-unlink) ───────────
+// The piece form used to write every rehearsal a piece was on into the
+// piece's own `eventIds`, and Edit Event cleared that side for a Concert or
+// Event only, so the X on a rehearsal's piece came back after every save
+// (AISO, 2027-01-01). Both orgs.
+{
+  const { formBase, pieceLinkWrites, programmedFor } = await import('../src/director/schedule/formGuards.ts');
+  const reh = { id: 'r1', type: 'Rehearsal', pieceIds: ['a', 'b'] };
+  const concert = { id: 'c1', type: 'Concert', pieceIds: ['a'] };
+  const pieces = [{ id: 'a', eventIds: ['c1', 'r1'] }, { id: 'b', eventIds: ['r1', 'c1'] }, { id: 'c' }];
+  const saved = pieces.map(p => ({ ...p, ...pieceLinkWrites({ ...reh, pieceIds: ['a'] }, 'r1', pieces).find(w => w.id === p.id) }));
+  eqDeep(saved, [pieces[0], { id: 'b', eventIds: ['c1'] }, { id: 'c' }], 'the X on a rehearsal clears the piece\'s own link to it, and no other link or piece');
+  eqDeep(formBase({ ...reh, pieceIds: ['a'] }, saved, '2027-01-01').pieceIds, ['a'], 'the form opens without the piece that was taken off');
+  eqDeep(pieceLinkWrites({ ...reh, pieceIds: ['c'] }, 'r1', [pieces[2]]), [], 'a piece added to a rehearsal is not written on the piece');
+  eqDeep(pieceLinkWrites({ ...concert, pieceIds: ['c'] }, 'c1', pieces),
+    [{ id: 'a', eventIds: ['r1'] }, { id: 'b', eventIds: ['r1'] }, { id: 'c', eventIds: ['c1'] }], 'a concert is written on both sides, added and taken off');
+  eqDeep(programmedFor({ id: 'a' }, [reh, concert]), ['c1'], 'the piece form never picks up a rehearsal as "Programmed for"');
+}
+
 // ── putting a cancelled event back on in Edit Event (#uncancel) ───────
 // Both orgs since Dec 2026 (the school's form used to keep "Cancelled" and
 // the cancel's urgent post on an event that was back on). The note the
