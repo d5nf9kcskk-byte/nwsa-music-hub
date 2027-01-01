@@ -21,6 +21,7 @@
  *      on an iPhone or iPad, which draw none, a drawn corner a finger drags;
  *   5. Android: the viewport keeps `interactive-widget=resizes-content`.
  */
+import { pressSubmit } from './pressSubmit.ts';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { GROW_CAP, capFor, isDrag, nextHeight } from './autoGrow.ts';
@@ -113,6 +114,19 @@ for (const f of files.filter(p => p.endsWith('.css'))) {
 // 5. Android's keyboard resizes the page itself.
 check(/<meta name="viewport" content="[^"]*interactive-widget=resizes-content/.test(read('index.html')),
   'the viewport keeps interactive-widget=resizes-content');
+
+// 6. Return in a one-line box (LineBox) sends the form as an <input> does: never past a button that is off.
+{
+  const sent = (button: { disabled: boolean } | null) => {
+    let n = 0;
+    pressSubmit({ querySelector: () => button && { click: () => { if (!button.disabled) n++; } }, requestSubmit: () => { n++; } } as unknown as HTMLFormElement);
+    return n;
+  };
+  check(sent({ disabled: false }) === 1, 'Return sends the form once');
+  check(sent({ disabled: true }) === 0, 'Return does not send a form whose submit button is off');
+  check(sent(null) === 1, 'Return sends a form that has no button');
+  check(/pressSubmit\(e\.currentTarget\.form\)/.test(read('src/shared/LineBox.tsx')) && !/requestSubmit/.test(read('src/shared/LineBox.tsx')), 'LineBox sends through pressSubmit');
+}
 
 if (failed) { console.error(`growBox.selfcheck: ${failed} failed`); process.exit(1); }
 console.log('growBox.selfcheck: ok');

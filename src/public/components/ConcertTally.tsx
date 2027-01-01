@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { Music4, AlertTriangle, Check } from 'lucide-react';
 import { emailProblem, domainsLabel } from '../../shared/concertCheckin';
@@ -63,14 +64,13 @@ export function ConcertTally({ student }: { student: Student }) {
         <>
           <p className="pub-checkin-hint">{t('tally.intro')}</p>
           <div className="pub-tally-ask">
-            <input
+            <LineBox
               className="pub-input"
-              type="email"
               inputMode="email"
               autoComplete="email"
               autoCapitalize="off"
               spellCheck={false}
-              placeholder={hint ? hint.split(',')[0].replace('@', t('ci.youAt')) : t('ci.schoolEmailPh')}
+              placeholder={t('ci.schoolEmailPh')}
               value={email}
               onChange={e => { setEmail(e.target.value); setError(''); }}
             />

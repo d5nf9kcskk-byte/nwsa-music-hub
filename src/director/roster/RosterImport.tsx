@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useMemo, useState } from 'react';
 import { Upload, FileSpreadsheet } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
@@ -141,17 +142,17 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
               <div className="dir-field-row">
                 <div className="dir-field">
                   <label className="dir-label">Mode</label>
-                  <select className="dir-input" value={mergeMode} onChange={e => { setMergeMode(e.target.value as 'merge' | 'add'); setPlan(null); }}>
+                  <Pick className="dir-input" value={mergeMode} onChange={e => { setMergeMode(e.target.value as 'merge' | 'add'); setPlan(null); }}>
                     <option value="merge">Update &amp; add (recommended)</option>
                     <option value="add">Add new only</option>
-                  </select>
+                  </Pick>
                 </div>
                 <div className="dir-field">
                   <label className="dir-label">New students join</label>
-                  <select className="dir-input" value={defaultEnsembleId} onChange={e => { setDefaultEnsembleId(e.target.value); setPlan(null); }}>
+                  <Pick className="dir-input" value={defaultEnsembleId} onChange={e => { setDefaultEnsembleId(e.target.value); setPlan(null); }}>
                     <option value="">— no ensemble —</option>
                     {orderedEnsembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-                  </select>
+                  </Pick>
                 </div>
               </div>
 

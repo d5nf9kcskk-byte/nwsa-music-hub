@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import './readAloud.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -290,7 +291,7 @@ function AddPointForm({
       )}
       <div className="dir-field">
         <label className="dir-label" htmlFor="ra-title">What to say *</label>
-        <input
+        <LineBox
           id="ra-title" className="dir-input" value={title} maxLength={MAX_POINT_TITLE}
           onChange={e => setTitle(e.target.value)} placeholder="e.g. Folders back in the cabinet after rehearsal"
         />

@@ -176,7 +176,6 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--pub-accent);
-    white-space: nowrap;
   }
   .pub-side-director { color: var(--pub-muted); font-weight: 600; font-size: 13.5px; }
 
@@ -262,9 +261,7 @@
 .pub-header { gap: 8px; }
 .pub-header .pub-brand { flex: 1 1 auto; min-width: 0; }
 .pub-header .pub-brand > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .pub-header > div:last-child { flex: none; }
 /* On a phone the controls leave the wordmark one letter wide ("N..."), which

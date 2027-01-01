@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useMemo, useState } from 'react';
 import { Download, GraduationCap } from 'lucide-react';
 import { useLessons } from '../hooks/useLessons';
@@ -77,12 +78,12 @@ export function LessonsView({ onNavigate }: { onNavigate?: DirNavigate } = {}) {
           </label>
           <label className="dir-field" style={{ margin: 0, minWidth: 180 }}>
             <span className="dir-label">Applied teacher</span>
-            <select className="dir-input" value={teacherFilter} onChange={e => setTeacherFilter(e.target.value)}>
+            <Pick className="dir-input" value={teacherFilter} onChange={e => setTeacherFilter(e.target.value)}>
               <option value="">All applied teachers</option>
               {teachers.map(t => (
                 <option key={t.email} value={t.email}>{t.label}</option>
               ))}
-            </select>
+            </Pick>
           </label>
           <button type="button" className="dir-btn dir-btn-primary" onClick={exportCsv} disabled={filtered.length === 0}>
             <Download size={15} /> Download CSV ({filtered.length})

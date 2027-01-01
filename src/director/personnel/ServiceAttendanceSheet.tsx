@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { Fragment, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
@@ -157,7 +158,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
             <>
               <div className="dir-field">
                 <label className="dir-label">Call</label>
-                <select
+                <Pick
                   className="dir-select"
                   value={service?.id ?? ''}
                   onChange={e => { setPicked(e.target.value); setUnexcusing(null); }}
@@ -165,7 +166,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                   {services.map(e => (
                     <option key={e.id} value={e.id}>{serviceLabel(e, true)}</option>
                   ))}
-                </select>
+                </Pick>
               </div>
 
               <label className="pers-service">

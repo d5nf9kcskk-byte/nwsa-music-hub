@@ -917,6 +917,10 @@ runs:
 
     # The shapes (#reader-shapes): how the 13 are drawn, that a shape drawn
     # before is known for what it is, and that nothing else is taken for one.
+    - name: Check where Select's menu stands and what two fingers do
+      run: node --experimental-strip-types src/director/member/selectPlace.selfcheck.ts
+      shell: bash
+
     - name: Check the reader's shapes
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
@@ -1039,6 +1043,10 @@ runs:
     # never stored or logged.
     - name: Check the YouTube search
       run: node --experimental-strip-types functions/src/youtubeSearch.selfcheck.ts
+      shell: bash
+
+    - name: Check that YouTube's titles are kept a week at most
+      run: node --experimental-strip-types src/director/member/videoTitles.selfcheck.ts
       shell: bash
 
     - name: Check the YouTube window
@@ -1239,4 +1247,10 @@ runs:
     # hold, its own sound with nothing fetched, and silence once it is gone.
     - name: Reader piano self-check
       run: npx tsx src/director/member/piano.selfcheck.ts
+      shell: bash
+
+    # No cut-off words (#no-cut-words): no stylesheet or component cuts words
+    # short, but for the previews named in scripts/cut-words.mjs.
+    - name: Cut words self-check
+      run: node scripts/cut-words.selfcheck.mjs
       shell: bash

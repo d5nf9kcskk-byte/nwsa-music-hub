@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import type { CSSProperties } from 'react';
 import type { Ensemble } from '../types';
 import { musicEnsembles } from '../utils';
@@ -27,7 +28,7 @@ export function EnsembleFilter({ ensembles, value, onChange, allLabel = 'All ens
   return (
     <div className="dir-ens-filter" style={style}>
       {label && <label className="dir-ens-filter-label">{label}</label>}
-      <select
+      <Pick
         className="dir-select dir-ens-filter-select"
         value={value}
         onChange={e => onChange(e.target.value)}
@@ -36,7 +37,7 @@ export function EnsembleFilter({ ensembles, value, onChange, allLabel = 'All ens
         <option value="">{allLabel}</option>
         {music.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         {extraOptions?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      </Pick>
     </div>
   );
 }

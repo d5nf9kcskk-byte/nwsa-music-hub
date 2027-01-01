@@ -52,6 +52,45 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A rehearsal\'s call time and dress now show on its page and its card, for players too.',
     ],
   }] : []),
+  // Select's menu, two fingers, Paste at the touch, words on the page (#reader-twist). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-select',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Marking parts: move, turn and paste with your fingers',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'With Select, a small menu stands beside what you picked: copy, cut, color, delete and more.',
+      'Put two fingers on it to move it, size it and turn it. This works for photos too.',
+      'After you copy, tap the music where you want it, then Paste.',
+      'With Text, tap the page and type right there.',
+    ],
+  }] : []),
+  // No cut-off words (#no-cut-words). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-no-cut-words',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Concert names, piece names and player names go on to a second line instead of ending in dots, on your page, in the music reader and in the office.',
+    ],
+  }] : []),
+  // The same for the school (#no-cut-words).
+  {
+    id: '2026-12-31-no-cut-words-school',
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both',
+    expires: '2027-01-21',
+    bullets: [
+      'Concert names, piece names, student names and links go on to a second line instead of ending in dots.',
+      'A box you type in grows when the words do not fit on one line.',
+    ],
+  },
   // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-office-push',
@@ -146,6 +185,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
     ],
   }] : []),
+  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-lag',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The ink keeps up with your Apple Pencil',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
+    ],
+  }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-fast-pen',
@@ -195,7 +246,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'The pens you make in the reader are now there in every score, part and Music Library file, and on every iPad, phone or computer you sign in on. So are your stamps and reader settings.',
-      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
+      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Delete pen.',
     ],
   }] : []),
   // Instruments picked from a list (#instrument-list). Personnel orgs only.
@@ -350,6 +401,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2026-12-31-reader-youtube-tap',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'One tap keeps a YouTube video with your piece',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tap a video in the YouTube results and it plays and goes on the piece’s list of recordings. You do not have to name it. Tap Undo if you did not want it there.',
+      'The list shows the title YouTube gives it. For a name of your own, tap the three dots beside it, then Rename.',
+      'The plus adds a video without playing it. A tick means the piece has it already.',
+    ],
+  }, {
     id: '2026-12-31-reader-youtube',
     personnel: true,
     date: '2026-12-31',
@@ -359,7 +422,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
       'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
-      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
+      'A video you tap stays with the piece, in your list of recordings.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.

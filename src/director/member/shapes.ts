@@ -10,7 +10,7 @@
  *
  * Imports markings.ts alone (with its .ts, so shapes.selfcheck.ts runs in plain Node). Nothing runs at import.
  */
-import { clampWidth, decodePts, encodePts, keptAlpha, keptColor, moved, sameLine, shapePts, WIDTH, type Box, type Color, type Stroke } from './markings.ts';
+import { clampWidth, decodePts, encodePts, keptAlpha, keptColor, moved, sameLine, shapePts, turned, WIDTH, type Box, type Color, type Stroke } from './markings.ts';
 
 export type ShapeId = 'slur' | 'slurd' | 'tuplet' | 'tupletu' | 'cresc' | 'dim' | 'line' | 'arrow' | 'staff' | 'rect' | 'rectf' | 'oval' | 'ovalf';
 /** In Newzik's order, two to a row. An id a device already keeps as the last shape used keeps its meaning. */
@@ -158,12 +158,13 @@ export function resized(s: Stroke, to: number): { w: number; pts?: string } {
   return { w, ...pullEnd({ ...s, w }, f, 1, f.ends[2], f.ends[3]) };
 }
 
-/** `moved`, for a mark made larger or smaller: an arrow with a solid head is made again at its new ends and width. Its points
+/** `moved`, for a mark made larger, smaller or turned (moved by (dx, dy) first): an arrow with a solid head is made again at its new ends and width. Its points
  *  scaled apart would leave bare stripes in the head, since the line stops growing at the pen's widest. */
-export function scaled(s: Stroke, k: number, cx: number, cy: number): { pts: string; w: number } {
-  const m = moved(s, 0, 0, k, cx, cy), f = findShape(s);
+export function scaled(s: Stroke, k: number, cx: number, cy: number, dx = 0, dy = 0, deg = 0): ReturnType<typeof moved> {
+  const m = moved(s, dx, dy, k, cx, cy, deg), f = findShape(s);
   if (f?.id !== 'arrow' || !('ends' in f) || f.open) return m;
-  const [x0, y0, x1, y1] = f.ends.map((v, i) => (i % 2 ? cy + (v - cy) * k : cx + (v - cx) * k)), pts = shapeLine('arrow', x0, y0, x1, y1, m.w);
+  const [ax, ay, bx, by] = f.ends.map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  const [x0, y0] = turned(ax, ay, cx, cy, deg), [x1, y1] = turned(bx, by, cx, cy, deg), pts = shapeLine('arrow', x0, y0, x1, y1, m.w);
   return pts.length ? { pts: encodePts(pts), w: m.w } : m;
 }
 

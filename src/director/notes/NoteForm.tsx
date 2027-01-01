@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useState, useEffect } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { todayStr } from '../utils';
@@ -88,10 +89,10 @@ export function NoteForm({ note, students, defaultStudentId, onSave, onDelete, o
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Student *</label>
-            <select className="dir-select" value={form.studentId} onChange={e => set('studentId', e.target.value)}>
+            <Pick className="dir-select" value={form.studentId} onChange={e => set('studentId', e.target.value)}>
               <option value="">Select student…</option>
               {activeStudents.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">
@@ -101,9 +102,9 @@ export function NoteForm({ note, students, defaultStudentId, onSave, onDelete, o
 
           <div className="dir-field">
             <label className="dir-label">Category</label>
-            <select className="dir-select" value={form.category ?? ''} onChange={e => set('category', e.target.value)}>
+            <Pick className="dir-select" value={form.category ?? ''} onChange={e => set('category', e.target.value)}>
               {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">

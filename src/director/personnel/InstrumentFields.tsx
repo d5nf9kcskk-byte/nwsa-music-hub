@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { instrumentChoices, newInstrument } from './instruments';
@@ -61,10 +63,10 @@ export function InstrumentFields({ instrument, doubles, stored, roster, onInstru
       <div className="dir-field">
         <label className="dir-label" htmlFor="pers-form-instrument">Instrument <span className="dir-label-hint">blank for staff</span></label>
         <div className="pf-pick">
-          <select id="pers-form-instrument" className="dir-select" value={instrument} onChange={e => { setSaid(null); onInstrument(e.target.value); }}>
+          <Pick id="pers-form-instrument" className="dir-select" value={instrument} onChange={e => { setSaid(null); onInstrument(e.target.value); }}>
             <option value="">None (staff)</option>
             {list.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
+          </Pick>
           {plus('instrument')}
         </div>
         {below('instrument')}
@@ -119,7 +121,7 @@ function NewInstrumentBox({ text, list, onText, onTake, onCancel }: {
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); onCancel(); } }}>
       {/* Add is beside the box: under it, a phone's keyboard hid it. */}
       <div className="pf-pick">
-        <input className="dir-input" aria-label="Name of the new instrument" placeholder="Instrument name" autoComplete="off" autoCapitalize="words" maxLength={60} autoFocus
+        <LineBox className="dir-input" aria-label="Name of the new instrument" placeholder="Instrument name" autoComplete="off" autoCapitalize="words" maxLength={60} autoFocus
           value={text} onChange={e => { setWhy(''); setAsk(null); onText(e.target.value); }}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         {!ask && <button type="button" className="dir-tool-btn" onClick={add}>Add</button>}

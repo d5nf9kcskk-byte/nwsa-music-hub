@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type { Personnel, PersonnelContact, Ensemble, PayMethod } from '../types';
@@ -241,22 +243,22 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label" htmlFor="pers-form-first">First name</label>
-              <input id="pers-form-first" className="dir-input" autoComplete="off" value={form.first} onChange={e => set('first', e.target.value)} />
+              <LineBox id="pers-form-first" className="dir-input" autoComplete="off" value={form.first} onChange={e => set('first', e.target.value)} />
             </div>
             <div className="dir-field">
               <label className="dir-label" htmlFor="pers-form-last">Last name *</label>
-              <input id="pers-form-last" className="dir-input" autoComplete="off" value={form.last} onChange={e => set('last', e.target.value)} />
+              <LineBox id="pers-form-last" className="dir-input" autoComplete="off" value={form.last} onChange={e => set('last', e.target.value)} />
             </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Goes by <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
+              <LineBox className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Pronounced <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="see-oh-MAH-rah" />
+              <LineBox className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="MAH-rah" />
             </div>
           </div>
 
@@ -301,11 +303,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Status</label>
-            <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
+            <Pick className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
               <option value="Contracted">Contracted</option>
               <option value="SubList">Sub list</option>
               <option value="Inactive">Archived</option>
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">
@@ -318,7 +320,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Email</label>
-              <input className="dir-input" type="email" inputMode="email" autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
+              <LineBox className="dir-input" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Phone</label>
@@ -328,13 +330,13 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Mailing address <span className="dir-label-hint">for checks and 1099s</span></label>
-            <input className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
+            <LineBox className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Emergency contact</label>
-              <input className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name (optional)" />
+              <LineBox className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Emergency phone</label>
@@ -345,32 +347,32 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Union local</label>
-              <input className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. AFM Local 148-462" />
+              <LineBox className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. Local 148" />
             </div>
             <div className="dir-field">
               {/* A status only, on purpose — the W-9 itself (and the TIN on
                   it) stays with the org's accountant, never in this app. */}
               <label className="dir-label">W-9</label>
-              <select className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
+              <Pick className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
                 <option value="not-requested">Not requested</option>
                 <option value="requested">Requested</option>
                 <option value="on-file">On file</option>
-              </select>
+              </Pick>
             </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Pay method</label>
-              <select className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
+              <Pick className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
                 <option value="">Not set</option>
                 {payMethodChoices(PAY_METHODS, ORG.payMethods, contactForm.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-              </select>
+              </Pick>
             </div>
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}
               <label className="dir-label">Pay to <span className="dir-label-hint">email, phone or @name</span></label>
-              <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="never a bank or card number" />
+              <LineBox className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="not a bank number" />
             </div>
           </div>
 

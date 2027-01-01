@@ -489,7 +489,7 @@ export function PublicLayout() {
             {me && (
               <Link to="/lookup" className="pub-side-item pub-side-me">
                 <UserCircle size={18} />
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{me.name}</span>
+                <span style={{ minWidth: 0 }}>{me.name}</span>
                 <span className="pub-side-switch">{t('nav.notYouSwitch')}</span>
               </Link>
             )}

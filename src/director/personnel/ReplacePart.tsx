@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useRef, useState } from 'react';
 import { auth } from '../firebaseAuth';
 import { useCurrentDirector } from '../currentDirector';
@@ -112,17 +114,17 @@ export function AddPart({ pieceId }: { pieceId: string }) {
   return (
     <form className="dir-field" onSubmit={e => { void send(e); }}>
       <label className="dir-label">Add a part <span className="dir-label-hint">players only</span></label>
-      <input className="dir-input" aria-label="Part name" placeholder="Part name, as players know it (Flute 1)" value={label} onChange={e => setLabel(e.target.value)} maxLength={80} />
+      <LineBox className="dir-input" aria-label="Part name" placeholder="Part name, as players know it (Flute 1)" value={label} onChange={e => setLabel(e.target.value)} maxLength={80} />
       <input ref={input} className="dir-input" aria-label="Part PDF" type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} />
-      <select className="dir-input" aria-label="Rights" value={c} onChange={e => setC(e.target.value as RightsClass | '')}>
+      <Pick className="dir-input" aria-label="Rights" value={c} onChange={e => setC(e.target.value as RightsClass | '')}>
         <option value="">Rights: choose one</option>
         <option value="pd">Public domain</option>
         <option value="owned">An edition we own</option>
         <option value="hire">Hire or rental material</option>
-      </select>
-      {c && c !== 'pd' && <input className="dir-input" aria-label="Rights holder" placeholder="Who holds the rights (publisher)" value={holder} onChange={e => setHolder(e.target.value)} maxLength={200} />}
+      </Pick>
+      {c && c !== 'pd' && <LineBox className="dir-input" aria-label="Rights holder" placeholder="Who holds the rights (publisher)" value={holder} onChange={e => setHolder(e.target.value)} maxLength={200} />}
       {c === 'hire' && <>
-        <input className="dir-input" aria-label="Publisher permission" placeholder="The publisher's permission (who, when, reference)" value={permit} onChange={e => setPermit(e.target.value)} maxLength={500} />
+        <LineBox className="dir-input" aria-label="Publisher permission" placeholder="The publisher's permission (who, when, reference)" value={permit} onChange={e => setPermit(e.target.value)} maxLength={500} />
         <label className="dir-field-hint">Permission ends <input className="dir-input" aria-label="Permission ends" type="date" value={until} onChange={e => setUntil(e.target.value)} /></label>
         <span className="dir-field-hint">Players can open hire material only through this date.</span>
       </>}

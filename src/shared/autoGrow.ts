@@ -22,6 +22,7 @@
  * the part a person can see. A pinch zoom shrinks it too, and the box then
  * fits what is seen.
  */
+import { coversPage } from './keyboardViewport.ts';
 
 /** The share of the visible screen a box may grow to before it scrolls. */
 export const GROW_CAP = 0.75;
@@ -97,7 +98,8 @@ export function fit(t: HTMLTextAreaElement): boolean {
   let b = boxes.get(t);
   if (!b) boxes.set(t, (b = { base: t.offsetHeight, set: t.style.height, hand: null }));
   const cs = getComputedStyle(t);
-  const text = measure(t, cs, t.value);
+  // An empty box is as tall as its hint (#no-cut-words).
+  const text = measure(t, cs, t.value || t.placeholder);
   // The drag corner writes the box's height itself: one we did not write.
   if (t.style.height !== b.set) b.hand = { h: t.offsetHeight, text };
   // In a drawer the box also stays inside the drawer's own scrolling body,
@@ -139,7 +141,10 @@ export function reveal(t: HTMLTextAreaElement): void {
     p.scrollTop += dy;
     dy -= p.scrollTop - was;
   }
-  if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+  // A page that fills the screen moves only for a keyboard: lifted for the
+  // small bar, it stayed up with an empty band at the foot (#page-fills).
+  const html = document.documentElement;
+  if (Math.abs(dy) > 1 && (coversPage(vv, html.clientHeight) || html.scrollHeight > html.clientHeight + 1)) window.scrollBy(0, dy);
 }
 
 /** After a box gets shorter, scroll its text so the caret stays in it. */

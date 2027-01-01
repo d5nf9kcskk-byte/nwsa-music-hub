@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ArrowLeftRight, Clock3, MapPin, XCircle, RotateCcw, Grid3x3, List, UserCog, Pencil, Merge, Type } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
@@ -578,7 +579,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             <Type size={13} style={{ verticalAlign: '-2px' }} /> Type what changed
           </label>
           <div className="dir-typed-change-row">
-            <input
+            <LineBox
               id="dir-typed-change"
               className="dir-input"
               value={typed}
@@ -1380,7 +1381,7 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
           </div>
           <div className="dir-field">
             <label className="dir-label"><MapPin size={12} /> Where</label>
-            <input className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Auditorium" />
+            <LineBox className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Auditorium" />
           </div>
           {rolled.length > 0 && (
             <div className="dir-sc-error">
@@ -1515,7 +1516,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
           </div>
           <div className="dir-field">
             <label className="dir-label"><MapPin size={12} /> Room / location</label>
-            <input className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Auditorium" />
+            <LineBox className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Auditorium" />
           </div>
           <div className="dir-field-row" style={{ gap: 8, flexWrap: 'wrap' }}>
             {TIME_BLOCKS.map(b => (

@@ -89,6 +89,9 @@ export interface Stroke {
   /** A picture only (#reader-pictures): its image's id (IMAGE_ID), under the owner's own path. Its points are the box it
    *  is drawn in, top left then bottom right. */
   i?: string;
+  /** A picture only (#reader-twist): how far it is turned, in degrees clockwise about the middle of its box (keptTurn).
+   *  Absent: upright. With it, `pts` is two corners as drawn (`upright`), which a build before this leaves out or draws upright. */
+  r?: number;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -431,22 +434,48 @@ export function isStroke(v: unknown): v is Stroke {
     && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo' || s.tool === 'im')
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
+    && (s.r === undefined || (typeof s.r === 'number' && Number.isFinite(s.r)))
     && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     // A picture is its id and a box with room in it, top left first.
-    && (s.tool !== 'im' || (s.pts.length === 12 && typeof s.i === 'string' && IMAGE_ID.test(s.i) && pictureBox(s.pts) !== null))
+    && (s.tool !== 'im' || (s.pts.length === 12 && typeof s.i === 'string' && IMAGE_ID.test(s.i) && pictureBox(s.pts, s.r) !== null))
     && typeof s.t === 'number'
     && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
 }
 
+/** A turn as it is kept: from -180 up to 180 degrees, in tenths. Undefined for none. */
+export const keptTurn = (deg: number): number | undefined => {
+  const tenths = Math.round(deg * 10);
+  return ((((tenths % 3600) + 5400) % 3600) - 1800) / 10 || undefined;
+};
+/** (x, y) turned `deg` degrees clockwise (as the page is seen) about (cx, cy). */
+export const turned = (x: number, y: number, cx: number, cy: number, deg: number): [number, number] => {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), dx = x - cx, dy = y - cy;
+  return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+};
+/** A picture's box as it lies upright, from its points. A turned one (`r`) is kept by two opposite corners AS DRAWN: those are on
+ *  the page wherever the picture is, and its upright box need not be, where points cannot be kept (they are 0 or more). Points
+ *  and turn are always written together (`pairOf`); where they do not fit all the same, the points are its box. */
+export const upright = (xy: readonly number[], r?: number): number[] => {
+  if (!r) return xy.slice(0, 4);
+  const mx = (xy[0] + xy[2]) / 2, my = (xy[1] + xy[3]) / 2, b = [...turned(xy[0], xy[1], mx, my, -r), ...turned(xy[2], xy[3], mx, my, -r)];
+  return b[2] - b[0] >= 1 && b[3] - b[1] >= 1 ? b : [Math.min(xy[0], xy[2]), Math.min(xy[1], xy[3]), Math.max(xy[0], xy[2]), Math.max(xy[1], xy[3])];
+};
+/** A picture's four corners as it lies on the page, from its upright box and its turn. */
+const corners = ([x0, y0, x1, y1]: readonly number[], deg = 0): number[] =>
+  [x0, y0, x1, y0, x1, y1, x0, y1].reduce<number[]>((out, v, i, all) => (i % 2 ? out : [...out, ...turned(v, all[i + 1], (x0 + x1) / 2, (y0 + y1) / 2, deg)]), []);
+/** Where (x, y) is on a picture, as if it lay upright. */
+const onPicture = (s: Stroke, [x0, y0, x1, y1]: readonly number[], x: number, y: number): [number, number] =>
+  s.r ? turned(x, y, (x0 + x1) / 2, (y0 + y1) / 2, -s.r) : [x, y];
+
 type StrokeMap = Record<string, unknown>;
 /** A picture's box from its points, or null when it has no room. */
-function pictureBox(pts: string): Box | null {
-  const [x0, y0, x1, y1] = decodePts(pts);
+function pictureBox(pts: string, r?: number): Box | null {
+  const [x0, y0, x1, y1] = upright(decodePts(pts), r);
   return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
 }
 
@@ -488,7 +517,7 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
     return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // A picture: its box.
-  if (s.tool === 'im') return x >= xy[0] - r && x <= xy[2] + r && y >= xy[1] - r && y <= xy[3] + r;
+  if (s.tool === 'im') { const xy = upright(decodePts(s.pts), s.r), [px, py] = onPicture(s, xy, x, y); return px >= xy[0] - r && px <= xy[2] + r && py >= xy[1] - r && py <= xy[3] + r; }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
@@ -506,8 +535,8 @@ export function rubsOut(s: Stroke, x: number, y: number, r: number): boolean {
   if (s.tool !== 'im') return hitsStroke(s, x, y, r);
   // Its full reach outside the box, a quarter of it inside: rubbing out a fingering near the edge of a one-staff snippet
   // must not take the snippet.
-  const [x0, y0, x1, y1] = decodePts(s.pts), i = r / 4;
-  return hitsStroke(s, x, y, r) && !(x > x0 + i && x < x1 - i && y > y0 + i && y < y1 - i);
+  const xy = upright(decodePts(s.pts), s.r), [x0, y0, x1, y1] = xy, [px, py] = onPicture(s, xy, x, y), i = r / 4;
+  return hitsStroke(s, x, y, r) && !(px > x0 + i && px < x1 - i && py > y0 + i && py < y1 - i);
 }
 
 /** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
@@ -728,8 +757,8 @@ export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
   if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
-  if (s.tool === 'im') return { x0: xy[0], y0: xy[1], x1: xy[2], y1: xy[3] };
-  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.w / 2;
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
+  if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
   return b;
 }
@@ -758,13 +787,41 @@ export function lassoed(list: readonly (readonly [string, Stroke])[], poly: read
     return n * 2 >= xy.length / 2 && n > 0;
   }).map(([id]) => id);
 }
-/** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
-export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
-  const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
-  // A picture past the top or left edge is brought back whole (#reader-pictures): points are kept at 0 or more, and a
-  // box cut there would come back squashed.
-  if (s.tool === 'im') { const sx = Math.max(0, -xy[0]), sy = Math.max(0, -xy[1]); xy[0] += sx; xy[2] += sx; xy[1] += sy; xy[3] += sy; }
-  return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
+/** A mark moved by (dx, dy), then scaled by `k` and turned by `deg` about (cx, cy): its new points, its new width (kept in its
+ *  tool's range) and, for a picture that was turned, its angle (null: upright again). A line turns point by point. A stamp and
+ *  words go round with the rest and stay upright, to be read (#reader-twist). */
+export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, deg = 0): { pts: string; w: number; r?: number | null } {
+  if (s.tool === 'im') {
+    // Never too small to be a picture, or it could not be drawn or taken again: smaller each time, it was gone.
+    const [x0, y0, x1, y1] = upright(decodePts(s.pts), s.r), least = MIN_PICTURE / Math.min(x1 - x0, y1 - y0), by = Math.max(k, Math.min(1, least));
+    const [mx, my] = turned(cx + ((x0 + x1) / 2 + dx - cx) * k, cy + ((y0 + y1) / 2 + dy - cy) * k, cx, cy, deg), hw = ((x1 - x0) * by) / 2, hh = ((y1 - y0) * by) / 2;
+    const r = keptTurn((s.r ?? 0) + deg), c = corners([mx - hw, my - hh, mx + hw, my + hh], r);
+    // Past the top or left edge it is brought back whole (#reader-pictures): points are kept at 0 or more, and a box cut
+    // there would come back squashed.
+    const sx = Math.max(0, -Math.min(c[0], c[2], c[4], c[6])), sy = Math.max(0, -Math.min(c[1], c[3], c[5], c[7]));
+    return { pts: encodePts([c[0] + sx, c[1] + sy, c[4] + sx, c[5] + sy]), w: clampWidth(s.tool, s.w * k), ...(deg ? { r: r ?? null } : {}) };
+  }
+  const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k)), w = clampWidth(s.tool, s.w * k);
+  if (deg) {
+    // Words are kept by their left end: it is their middle that goes round.
+    const half = s.tool === 'tx' ? ((s.s?.length ?? 0) * w * 0.55) / 2 : 0;
+    for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + half, xy[i + 1], cx, cy, deg); xy[i] = x - half; xy[i + 1] = y; }
+  }
+  return { pts: encodePts(xy), w };
+}
+/** A picture's points are read by the turn they were made with, so a write of one carries the other, changed or not: two devices
+ *  then leave one whole picture or the other's, never the points of one under the turn of the other. */
+export const pairOf = (s: Stroke, v: { r?: unknown }): { r?: number | null } => (s.tool === 'im' && v.r === undefined ? { r: s.r ?? null } : {});
+/** The points a mark reaches to, [x, y, x, y, ...]: a line's own, or a picture's corners. */
+export function reaches(s: Stroke): number[] {
+  const xy = decodePts(s.pts);
+  return s.tool === 'im' ? corners(upright(xy, s.r), s.r) : xy;
+}
+/** A mark for `heldTo`: a stamp and words by their middle and half their size, as they stay upright when the rest turns. */
+export function partOf(s: Stroke): { xy: number[]; w?: number; h?: number } {
+  if (s.tool !== 'st' && s.tool !== 'tx') return { xy: reaches(s) };
+  const b = markBox(s);
+  return { xy: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], w: (b.x1 - b.x0) / 2, h: (b.y1 - b.y0) / 2 };
 }
 /** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
 export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
@@ -780,7 +837,7 @@ export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
  * `a: null` back to the tool's own),
  * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a' | 's', string | number | null>> | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a' | 's' | 'r', string | number | null>> | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
@@ -982,16 +1039,44 @@ export function pointerRole(kind: string, fingers: number, penSeen: boolean, mar
 export const handTurns = (sincePen: number, held: number, moved: boolean): 'tap' | 'swipe' | null =>
   sincePen < PALM_MS || held > SWIPE_MS ? null : !moved && held <= TAP_MS ? 'tap' : 'swipe';
 
+/** How far ahead of the pen its line is ever drawn, in CSS pixels: about 2 mm on an iPad. */
+export const AHEAD_PX = 12;
+/**
+ * The line drawn a little ahead of the pen, to where the browser says it goes next (#reader-pen-lag): the screen shows a page a
+ * moment late, so without this the ink trails the tip. `xy`: the line, its tip last; `now` and `was`: how far the pen came in
+ * this event and in the one before; `guess`: the browser's points. Never farther than the pen has just come, less as it slows
+ * or turns, and nothing at a sharp turn, so no hook shows there and next to nothing is taken back at the lift. Never kept.
+ */
+export function aheadOf(xy: readonly number[], now: readonly [number, number], was: readonly [number, number], guess: readonly number[], most: number): number[] {
+  const step = Math.hypot(...now), before = Math.hypot(...was), out: number[] = [];
+  if (!step || !before) return out;
+  const bend = (now[0] * was[0] + now[1] * was[1]) / (step * before);
+  let left = Math.min(step, (step * step) / before, most) * Math.max(0, 2 * bend - 1);
+  let x = xy[xy.length - 2], y = xy[xy.length - 1];
+  for (let i = 0; i + 1 < guess.length && left > 0; i += 2) {
+    const dx = guess[i] - x, dy = guess[i + 1] - y, d = Math.hypot(dx, dy);
+    if (!d) continue;
+    // A guess that leaves the way the pen is going is no guess of this pen's.
+    if (dx * now[0] + dy * now[1] < 0.5 * d * step) break;
+    const share = Math.min(1, left / d);
+    x += dx * share; y += dy * share; left -= d;
+    out.push(x, y);
+  }
+  return out;
+}
+
 // ── Pen test (#pen-test): what the page was sent while one line was drawn ──
 /** One line as the page received it: `n` pen points (the first one counted) in `events` pointer events between `t0`
- *  and `t1` (ms), `paint` ms spent drawing it as it grew in `draws` drawings, and the most points the browser offered ahead of the tip. */
-export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; draws: number; ahead: number }
-/** The pen test's numbers for that line: points and events a second, and ms a drawing.
+ *  and `t1` (ms), `paint` ms spent drawing it as it grew in `draws` drawings, and the farthest it was drawn ahead of
+ *  the tip (CSS px). `wait`: ms from the pen moving to its ink being drawn, added up; `late`: the longest of those, over the short lines just before too. */
+export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; draws: number; ahead: number; wait: number; late: number }
+/** The pen test's numbers for that line: points and events a second, ms a drawing, and ms from the pen to the ink, usual and longest.
  *  Null: a line under a quarter of a second (a dot, a flick) is too short to say. */
-export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number } | null => {
+export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number; waitMs: number; lateMs: number } | null => {
   const s = (t.t1 - t.t0) / 1000;
   return t.n < 2 || !(s >= 0.25) ? null
-    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.draws, 1)) * 10) / 10, ahead: t.ahead };
+    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.draws, 1)) * 10) / 10, ahead: Math.round(t.ahead),
+      waitMs: Math.round(t.wait / Math.max(t.draws, 1)), lateMs: Math.round(t.late) };
 };
 // ── Where the marking tools sit (#reader-toolbar, Newzik's draggable toolbar) ──
 /** A box on the screen, in CSS pixels. */
@@ -1143,20 +1228,20 @@ export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
 interface PdfBox { x: number; y: number; width: number; height: number }
 
 /** What drawing a mark needs: a kept stroke, or the one being drawn. */
-export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f'>>;
+export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f' | 'r'>>;
 /** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
   const { tool, w } = m, a = alphaOf(m);
   // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
   if (tool === 'im') {
-    const [x0, y0, x1, y1] = xy;
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = corners(upright(xy, m.r), m.r);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#9ca3af';
     ctx.beginPath();
-    ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); ctx.closePath();
-    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x1, y0); ctx.lineTo(x0, y1);
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x2, y2); ctx.moveTo(x1, y1); ctx.lineTo(x3, y3);
     ctx.stroke();
     return;
   }

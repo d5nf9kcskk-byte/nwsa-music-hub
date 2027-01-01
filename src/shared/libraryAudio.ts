@@ -85,15 +85,15 @@ export const cleanRecordingName = words;
 /** "03 Largo_live.mp3" gives "03 Largo live": the name a file starts with. */
 export const nameFromFile = (file: string) => words(file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ')) || 'Recording';
 
-/** `title`: the piece's, in words, for the list of a person's recordings on other pieces. `name`: typed or confirmed by the person, never a title YouTube gave. */
+/** `title`: the piece's, in words, for the list of a person's recordings on other pieces. `name`: the person's own words, never a title YouTube gave. Empty for a video they gave no name: the reader shows YouTube's title beside it (videoTitles.ts). */
 export interface RecordingMeta { piece: string; title: string; kind: RecordingKind; name: string; video?: string }
 export interface Recording extends RecordingMeta { id: string; state: 'pending' | 'ready'; size: number; type?: AudioType; at: number; share?: RecordingShare }
 
-/** What a recording's row says, whatever was sent. null: no piece, no name, no such kind, or a YouTube row with no video. */
+/** What a recording's row says, whatever was sent. null: no piece, no such kind, a file with no name, or a YouTube row with no video. */
 export function cleanRecording(v: unknown): RecordingMeta | null {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const kind = RECORDING_KINDS.find(k => k === o.kind), name = words(o.name);
-  if (!kind || !name || typeof o.piece !== 'string' || !PIECE_KEY.test(o.piece)) return null;
+  if (!kind || (!name && kind !== 'youtube') || typeof o.piece !== 'string' || !PIECE_KEY.test(o.piece)) return null;
   const row = { piece: o.piece, title: words(o.title), kind, name };
   if (kind !== 'youtube') return row;
   return typeof o.video === 'string' && VIDEO_ID.test(o.video) ? { ...row, video: o.video } : null;

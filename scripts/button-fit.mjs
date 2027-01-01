@@ -1,43 +1,75 @@
 #!/usr/bin/env node
 /**
- * Every button holds its words (#button-fit): opens the AISO fixtures site in headless Chrome and lists every button,
- * pill, tab and picker whose words are cut, broken inside a word, drawn past its edge, or closer than 4 px to it at
- * the sides or to a rounded corner. Exits 1 when it finds one. By hand, not in CI.
+ * Every word is whole (#button-fit, #no-cut-words): opens a fixtures site in headless Chrome and lists
+ *   every word that is cut off ("…" included), split in two, past an edge, or under other words; every field whose value
+ *   does not fit; and every button, pill, tab and picker whose words are closer than 4 px to its sides or a round corner.
+ * Exits 1 when it finds one. By hand, not in CI (CI runs cut-words.selfcheck.mjs, which reads the stylesheets).
  *
- *   node scripts/button-fit.mjs [--url http://localhost:5175] [--route /director/personnel] [--widths 375,1280]
- *                               [--dark] [--long] [--json <file>] [--shots <folder> [--every]] [--jobs 6]
- *   node scripts/button-fit.mjs --self-test    one bad button of each kind, to see that each is caught
+ *   node scripts/button-fit.mjs [--org aiso|nwsa] [--url http://localhost:5175] [--route /director/personnel] [--widths 375,1280]
+ *                               [--dark] [--text 130] [--names] [--long] [--json <file>] [--shots <folder> [--every]] [--jobs 6] [--dist <folder>]
+ *                               [--again <a --json file>, to look again only where it found a fault]
+ *                               [--part 1/4, to share the walk between four runs]
+ *   node scripts/button-fit.mjs --self-test    one bad example of each kind, to see that each is caught
  *
- * Without --url it starts its own two dev servers: the fixtures one, and one with a made-up Firebase setup for the
- * sign-in screen. Without --route it walks every staff screen, the Player view and the sign-in screen: each page,
- * its folds, one button of each kind pressed, and the deep places listed in DEEP.
- * --long puts a much longer label into one of each kind of button first, so only the buttons that do not grow show.
- * A message preview (PREVIEWS) may end in "…": it is a preview, not a label.
+ * Without --url it builds the site twice and serves it: with the fixtures, and with a made-up Firebase setup for the
+ * sign-in screen. --dist <folder> keeps the two builds there and uses them again (remove it after a change). Without --route it walks every screen: each page, its folds, one button of each kind pressed, and the
+ * deep places listed in DEEP. --text 130 draws every word at 130% in boxes of the same size. --names gives the made-up
+ * people and concerts long real-world names. --long puts a much longer label into one of each kind of button.
+ * A preview (cut-words.mjs) may end in "…".
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PREVIEWS as ALLOWED } from './cut-words.mjs';
 
 const argv = process.argv.slice(2);
 const arg = name => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 const has = name => argv.includes(`--${name}`);
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const WIDTHS = (arg('widths') ?? '320,375,768,1024,1280').split(',').map(Number);
+const WIDTHS = (arg('widths') ?? '320,375,440,768,1024,1280').split(',').map(Number);
 const JOBS = Number(arg('jobs') ?? 6);
-const DARK = has('dark'), LONG = has('long');
+const DARK = has('dark'), LONG = has('long'), NAMES = has('names'), TEXT = Number(arg('text') ?? 100);
+const ORG = arg('org') ?? 'aiso', AISO = ORG === 'aiso';
 const SHOTS = arg('shots');
+const [SHARE, SHARES] = (arg('part') ?? '1/1').split('/').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const PREVIEWS = '.off-row:not([aria-expanded]) .off-row-sub';
-const ROUTES = [...['', '/roll', '/requests', '/schedule', '/whosOut', '/personnel', '/announcements', '/messages', '/concerts', '/repertoire',
-  '/documents', '/signups', '/ensembles', '/ensembleHub?ensemble=orchestra'].map(p => `/director${p}`),
-  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member'];
+const PREVIEWS = ALLOWED.flatMap(p => p.css ?? []).join(', ');
+const STAFF = ['', '/roll', '/requests', '/schedule', '/whosOut', '/ensembles', '/concerts', '/repertoire', '/documents', '/signups', '/announcements', '/messages', '/directors', '/setup'];
+const PUBLIC = ['/', '/calendar', '/concerts', '/ensembles', '/repertoire', '/announcements', '/documents', '/forms', '/contact', '/no-such-page'];
+const ROUTES = AISO ? [
+  ...[...STAFF, '/personnel', '/ensembleHub?ensemble=orchestra'].map(p => `/director${p}`),
+  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member',
+  ...PUBLIC, '/ensemble/orchestra', '/piece/fx-blue-danube', '/event/fx-new-years-concert', '/event/fx-dress', '/event/fx-sectional-cancelled',
+  '/program/fx-new-years-concert', '/form/fx-signup-players',
+] : [
+  ...[...STAFF, '/scheduleChanges', '/scheduleSwap', '/rotations', '/roster', '/lessons', '/notes', '/classes', '/college', '/ensembleHub?ensemble=symphony-orchestra',
+    '/assignments', '/juries', '/gradebook', '/concertCheckin', '/readAloud', '/approvals'].map(p => `/director${p}`),
+  ...['owner', 'teacher', 'classroom', 'assistant', 'chaperone'].map(r => `/director?role=${r}`),
+  ...PUBLIC, '/classes', '/college', '/ensemble/symphony-orchestra', '/piece/fx-beethoven5', '/lookup', '/student/fx-s1', '/student/fx-s8', '/event/fx-winter-concert',
+  '/event/fx-rehearsal', '/program/fx-winter-concert', '/seating/fx-chart-orch', '/assignments', '/assignments/fx-exam', '/form/fx-signup-fieldtrip', '/form/fx-signup-allstate',
+  '/checkin', '/start', '/required-concerts', '/map', '/absence', '/copies', '/add-students',
+];
 // Deep places: a route, then what to press, in order. "t:" is a button by its words or name, "s:" an option picked in
 // its picker, anything else a selector.
 const P = '/director/personnel', ST = '.pm-status button', PART = `${ST}[aria-label^="Pay: Part"]`, SENT = `${ST}[aria-label^="Contract: Sent"]`;
-// "?" before a step: press it if it is there.
-const DEEP = [
+// "?" before a step: press it if it is there. "*" at the end: every button there is by then, one at a time.
+const M = '/director?role=member', MUSIC = 't:Open all my music', R = '.dir-part-reader';
+const DEEP = AISO ? [
+  // The reader: its bars, each of its menus and cards, and what those open.
+  [M, MUSIC, '*'],
+  [M, MUSIC, 't:More', '*'],
+  [M, MUSIC, 't:More', 't:Settings', '*'],
+  [M, MUSIC, 't:Recordings', '*'],
+  [M, MUSIC, 't:Tuner', '*'],
+  [M, MUSIC, 't:Metronome, ', '*'],
+  [M, MUSIC, 't:Next page', 't:Bookmarks', '*'],
+  [M, MUSIC, `${R}-now`, '*'],
+  [M, MUSIC, `${R}-markbtn`, '*'],
+  // The Music Library, and a part opened from it.
+  ['/director?role=owner', '?t:Menu', 't:Music Library', '*'],
   [P, 't:View'],
   [P, 't:View', 't:Parts'],
   [P, 't:View', 't:Parts', '?.ch-row button, .ch-chair, .ch-row'],
@@ -96,15 +128,140 @@ const DEEP = [
   ['/director', '?t:Menu'],
   ['/director', 't:Display'],
   ['/director', 't:Search'],
+] : [
+  ['/director/schedule', '.dir-fab'],
+  ['/director/concerts', '.dir-open-title'],
+  ['/director/roll', 't:More', 't:Tracker'],
+  ['/director/roster', '.dir-open-title'],
+  ['/director/documents', 't:New'],
+  ['/director/announcements', 't:New'],
+  ['/director/signups', 't:New'],
+  ['/director/assignments', 't:New'],
+  ['/director?role=teacher', 't:Forms'],
+  ['/director?role=classroom', 't:Assignments'],
+  ['/director?role=classroom', 't:Documents'],
+  ['/director', '?t:Menu'],
+  ['/director', 't:Display'],
+  ['/director', 't:Search'],
+  ['/', '?t:Menu'],
+  ['/', 't:Search'],
+];
+// --names: what each made-up name becomes, in the fixtures as they load.
+const LONGER = AISO ? [
+  ["New Year's Concert", "New Year's Eve Gala: Strauss, Lehár and the Atlanta International Festival Chorus"],
+  ['Okwuosa, Amara', 'Okwuosa-Featherstonehaugh, Amaranthine'], ['Kowalczyk, Dominik', 'Kowalczyk-Villanueva de la Fuente, Dominik Bartholomew'],
+  ['Dominik Kowalczyk', 'Dominik Bartholomew Kowalczyk-Villanueva de la Fuente'], ['amara.okwuosa@', 'amaranthine.okwuosa-featherstonehaugh@'],
+  ['The Blue Danube', 'An der schönen blauen Donau (The Blue Danube), Waltz for Orchestra'], ['Rehearsal Hall', 'Rehearsal Hall B, Performing Arts Education Annex'],
+  ['Dress rehearsal', 'Dress rehearsal with chorus and children’s choir'],
+] : [
+  ['Winter Concert', 'Concierto de Invierno: Música Latinoamericana para Coro, Orquesta Sinfónica y Conjunto de Vientos'],
+  ['Hernandez, Isabella', 'Hernández-Montenegro de la Vega, Isabella Guadalupe'], ['Alvarez, Maria', 'Álvarez-Villavicencio, María-Fernanda'],
+  ['Wind Ensemble', 'Wind Ensemble and Percussion Orchestra'], ['Symphony No. 5', 'Symphony No. 5 in C minor, Op. 67 (Schicksals-Sinfonie)'],
+  ['Jazz in the Plaza', 'Jazz in the Plaza: an evening with the faculty and the alumni big band'], ['Room 210', 'Room 210, Performance Building, second floor'],
 ];
 
-/** Runs in the page: every fault on it. */
-function measure(previews) {
+/** Runs in the page: every fault on it. `wide` is the screen: on a phone, innerWidth grows with a page that is too wide. */
+function measure(previews, wide) {
   const out = [];
   const px = n => Math.round(n * 10) / 10;
   const all = [...document.querySelectorAll('body *')];
-  const clippedBox = el => { for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; } return null; };
+  // (A box pinned to the screen is not held by what it sits in.)
+  const clippedBox = el => { if (getComputedStyle(el).position === 'fixed') return null; for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; if (s.position === 'fixed') return null; } return null; };
   const canvas = document.createElement('canvas').getContext('2d');
+  const SKIP = '[inert], .dir-sr, .sr-only, .off-sr, .pub-sr, .visually-hidden, svg, script, style, noscript, option';
+  const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers });
+  // What hides or holds an element, from the inside out: the boxes that cut, up to the first that scrolls that way.
+  const holders = new Map();
+  const held = el => {
+    if (holders.has(el)) return holders.get(el);
+    const box = { sl: -Infinity, sr: Infinity, st: -Infinity, sb: Infinity, l: -Infinity, r: Infinity, t: -Infinity, b: Infinity, scrollX: null, scrollY: false, gone: false };
+    let pos = getComputedStyle(el).position, skipTo = false;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      const holds = s.position !== 'static' || s.transform !== 'none' || s.filter !== 'none' || s.backdropFilter !== 'none' || s.contain.includes('paint');
+      if (!(skipTo && !holds)) {
+        skipTo = false;
+        if (e !== document.body && s.overflow !== 'visible' && s.display !== 'inline') {
+          const q = e.getBoundingClientRect();
+          if (q.width < 4 || q.height < 4) box.gone = true;
+          // What is in sight of it: a box that scrolls hides what is scrolled away, which is no fault.
+          box.sl = Math.max(box.sl, q.left); box.sr = Math.min(box.sr, q.right); box.st = Math.max(box.st, q.top); box.sb = Math.min(box.sb, q.bottom);
+          if (!box.scrollX) { if (/hidden|clip/.test(s.overflowX)) { box.l = Math.max(box.l, q.left); box.r = Math.min(box.r, q.right); } else if (e.scrollWidth > e.clientWidth + 1) box.scrollX = e; }
+          if (!box.scrollY) { if (/hidden|clip/.test(s.overflowY)) { box.t = Math.max(box.t, q.top); box.b = Math.min(box.b, q.bottom); } else if (e.scrollHeight > e.clientHeight + 1) box.scrollY = true; }
+        }
+        if (s.clipPath !== 'none' && /inset\((50|100)%|circle\(0/.test(s.clipPath)) box.gone = true;
+        pos = s.position;
+        if (pos === 'fixed') break;
+        if (pos === 'absolute') skipTo = true;
+      }
+    }
+    holders.set(el, box);
+    return box;
+  };
+  // One lies over the other on purpose: from either up to what holds both, there is a layer (a drawer, a bar that sticks).
+  const layered = (a, b) => [[a, b], [b, a]].some(([x, y]) => { for (let e = x; e && !e.contains(y); e = e.parentElement) { const s = getComputedStyle(e); if (/fixed|sticky|absolute/.test(s.position) || (s.position === 'relative' && s.zIndex !== 'auto')) return true; } return false; });
+  const spans = [], range0 = document.createRange(), seenCut = new Set();
+  const words0 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = words0.nextNode());) {
+    const el = n.parentElement;
+    if (!n.data.trim() || el.closest(SKIP) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize), h = held(el);
+    if (size < 2 || h.gone) continue;
+    let cut = 0, off = 0, side = 0, split = '';
+    for (const m of n.data.matchAll(/[^\s]+/g)) {
+      range0.setStart(n, m.index); range0.setEnd(n, m.index + m[0].length);
+      const rects = [...range0.getClientRects()].filter(q => q.width > 0.5);
+      for (const q of rects) {
+        if (q.right < -500) continue; // parked far off the screen: the print sheets
+        const t = q.top + Math.max(0, (q.height - size) / 2), b = t + Math.min(q.height, size);
+        cut = Math.max(cut, h.l - q.left - 1.5, q.right - h.r - 1.5, (h.t - t) - size * 0.25, (b - h.b) - size * 0.25);
+        if (!h.scrollX) off = Math.max(off, q.right - wide, -q.left);
+        else if (h.scrollX.clientHeight > innerHeight * 0.6 && h.scrollX.clientWidth > wide * 0.5) side = Math.max(side, h.scrollX.scrollWidth - h.scrollX.clientWidth);
+        const seen = { n, el, l: Math.max(q.left, h.sl), r: Math.min(q.right, h.sr), t: Math.max(t, h.st), b: Math.min(b, h.sb), w: m[0] };
+        if (seen.r - seen.l > 1 && seen.b - seen.t > 3) spans.push(seen);
+      }
+      // An address or a link has no place to break; an ordinary word does not break at all.
+      if (!/:\/\/|@|www\./.test(m[0])) for (const k of m[0].matchAll(/[^\s/\-–—\u00ad\u200b]+/g)) {
+        if (/[@_]|\.\w+[./]|^\W*$/.test(k[0]) || k[0].length < 3) continue;
+        range0.setStart(n, m.index + k.index); range0.setEnd(n, m.index + k.index + k[0].length);
+        const lines = new Set([...range0.getClientRects()].filter(q => q.width > 0.5).map(q => Math.round(q.top / (size * 0.6))));
+        if (lines.size > 1) split = k[0];
+      }
+    }
+    if (cut > 0 && !(previews && el.closest(previews))) { const key = el; if (!seenCut.has(key)) { seenCut.add(key); named(el, 'cut', n.data, `${px(cut)} hidden`); } }
+    if (off > 1.5) named(el, 'past edge', n.data, `${px(off)} off the screen`);
+    if (side > 1 && !h.scrollX.matches('.gb-scroll')) { // the gradebook is a sheet of columns: it scrolls on purpose
+      const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
+      named(h.scrollX, 'sideways', n.data, `the page is ${px(side)} wider than the screen${wider ? `, for ${wider.tagName.toLowerCase()}.${wider.getAttribute('class') ?? ''} "${wider.textContent.trim().slice(0, 30)}"` : ''}`);
+    }
+    if (split) named(el, 'broken', n.data, `"${split}" is split over two lines`);
+  }
+  // Words over words, in one layer of the page.
+  spans.sort((a, b) => a.t - b.t);
+  for (let i = 0; i < spans.length; i++) for (let j = i + 1; j < spans.length && spans[j].t < spans[i].b - 2; j++) {
+    const a = spans[i], b = spans[j];
+    if (a.n === b.n) continue;
+    const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), v = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    if (w > 3 && v > 4 && !layered(a.el, b.el)) { named(a.el, 'overlap', `${a.w} / ${b.w}`, `${px(w)}x${px(v)} on top of each other`); break; }
+  }
+  // Words that run under a button beside them.
+  for (const b of document.querySelectorAll('button, a.dir-btn, a.dir-tool-btn, a.pub-btn')) {
+    if (b.closest(SKIP) || !b.textContent.trim() || !b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const s = getComputedStyle(b), q = b.getBoundingClientRect(), h = held(b), r = { left: Math.max(q.left, h.sl), right: Math.min(q.right, h.sr), top: Math.max(q.top, h.st), bottom: Math.min(q.bottom, h.sb) }; // the part in sight
+    if (s.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(s.borderLeftWidth)) continue;
+    const a = spans.find(a => !b.contains(a.el) && !a.el.contains(b) && Math.min(a.r, r.right) - Math.max(a.l, r.left) > 3 && Math.min(a.b, r.bottom) - Math.max(a.t, r.top) > 4 && !layered(a.el, b));
+    if (a) named(a.el, 'overlap', `${a.w} / ${b.textContent.trim().slice(0, 30)}`, 'the words run under the button');
+  }
+  // A field shows its whole value, and its whole hint when it is empty.
+  for (const el of document.querySelectorAll('input, textarea')) {
+    if (/^(checkbox|radio|range|color|file|hidden|submit|button|date|time|month|week|datetime-local|password)$/.test(el.type) || el.closest(SKIP) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const s = getComputedStyle(el), text = el.value || el.placeholder;
+    if (!text || el.clientWidth < 4 || held(el).gone) continue;
+    if (el.tagName === 'TEXTAREA') { if (el.scrollHeight > el.clientHeight + 4 && el.clientHeight < innerHeight * 0.4) named(el, 'cut', text, `${el.scrollHeight - el.clientHeight} of its height hidden`); continue; }
+    canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const need = canvas.measureText(text).width, room = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    if (need > room + 1) named(el, 'cut', text, `${el.value ? 'value' : 'hint'} needs ${px(need)}, has ${px(room)}`);
+  }
   for (const el of all) {
     const s = getComputedStyle(el);
     const tag = el.tagName;
@@ -135,26 +292,19 @@ function measure(previews) {
     const clip = clippedBox(el);
     if (clip && /(hidden|clip)/.test(clip.s.overflowX)) { const c = clip.e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) add('past edge', `${px(Math.max(r.right - c.right, c.left - r.left))} past its row`); }
     else if (clip && r.width > clip.e.clientWidth + 1) add('past edge', `${px(r.width - clip.e.clientWidth)} wider than the box it scrolls in`);
-    else if (!clip && (r.right > innerWidth + 1 || r.left < -1)) add('past edge', `${px(Math.max(r.right - innerWidth, -r.left))} off the screen`);
+    else if (!clip && (r.right > wide + 1 || r.left < -1)) add('past edge', `${px(Math.max(r.right - wide, -r.left))} off the screen`);
     else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(); if (c.width > 0 && r.right > c.right + 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(r.right - c.right)} wider than its place`); }
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let worst = null, cornerWorst = null, pastWorst = 0, brokenWord = '', cutBy = 0;
+    let worst = null, cornerWorst = null, pastWorst = 0;
     const range = document.createRange();
     for (let n; (n = walk.nextNode());) {
       const parent = n.parentElement;
       if (!parent.checkVisibility() || parent.closest('.dir-sr, .sr-only, .off-sr') || parent.closest(previews)) continue;
-      // A button inside a button-like box is measured as itself.
       const ps = getComputedStyle(parent);
-      for (let e = parent; e && e !== el.parentElement; e = e.parentElement) {
-        const es = getComputedStyle(e);
-        if (es.overflow !== 'visible' || es.textOverflow === 'ellipsis' || es.webkitLineClamp !== 'none') cutBy = Math.max(cutBy, e.scrollWidth - e.clientWidth, es.webkitLineClamp !== 'none' ? e.scrollHeight - e.clientHeight : 0);
-        if (e === el) break;
-      }
       const size = parseFloat(ps.fontSize);
       for (const m of n.data.matchAll(/[^\s/-]+/g)) {
         range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
         const rects = [...range.getClientRects()].filter(q => q.width > 0.5);
-        if (new Set(rects.map(q => Math.round(q.top / (size * 0.6)))).size > 1) brokenWord = m[0];
         for (const q of rects) {
           // The letters, not the line's own space above and below them.
           const top = q.top + Math.max(0, (q.height - size) / 2), bottom = top + Math.min(q.height, size);
@@ -174,11 +324,9 @@ function measure(previews) {
         }
       }
     }
-    if (cutBy > 1) add('cut', `${px(cutBy)} hidden`);
-    if (brokenWord) add('broken', `"${brokenWord.replace(/­/g, '')}" is split over two lines`);
     if (pastWorst > 0.75) add('past edge', `letters ${px(pastWorst)} outside the box`);
     else if (worst !== null && worst < 3.9) add('tight', `${px(worst)} from the side`);
-    else if (cornerWorst !== null && cornerWorst < 3.5) add('tight', `${px(cornerWorst)} from the round corner`);
+    else if (cornerWorst !== null && !/^.{1,2}$/.test(el.textContent.trim()) && cornerWorst < (tag === 'BUTTON' ? 3.5 : 2)) add('tight', `${px(cornerWorst)} from the round corner`);
   }
   return out;
 }
@@ -232,6 +380,19 @@ const KINDS = `(() => {
   });
   return out.length;
 })()`;
+// Every button of what is on top: a dialog, the reader, or the page. Not those there before the last press (data-was):
+// the place that opened this one has pressed them.
+const ALL = `(() => {
+  const vis = e => e.checkVisibility() && e.getBoundingClientRect().width > 0 && !e.closest('[inert]') && !e.disabled;
+  const scope = [...document.querySelectorAll('.dir-part-reader, [role=dialog]')].filter(vis).at(-1) || document.querySelector('main') || document;
+  const seen = new Set(), out = [];
+  for (const e of scope.querySelectorAll('button, summary, [role=tab]')) {
+    const key = (e.getAttribute('aria-label') || e.textContent).trim().replace(/\\d+/g, '');
+    if (!vis(e) || seen.has(key) || e.hasAttribute('data-was') || e.hasAttribute('data-side') || /sign out/i.test(key)) continue;
+    seen.add(key); e.dataset.fit = String(out.push(1) - 1);
+  }
+  return out.length;
+})()`;
 const OPEN_FOLDS = `document.querySelectorAll('details').forEach(d => { d.open = true; })`;
 
 // Nothing leaves the page: no print sheet, no share sheet, no mail app, no question.
@@ -240,9 +401,10 @@ const STUBS = dark => `window.print = () => {}; window.open = () => null; window
   addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href]')) e.preventDefault(); }, true);
   // Every screen starts clean: what one saved must not change what the next one shows.
   try { localStorage.clear(); sessionStorage.clear(); } catch {}
+  try { navigator.serviceWorker.register = async () => { throw new Error('none here'); }; } catch {}
   localStorage.setItem('hub.partReader.hinted', '1');
   localStorage.setItem('dir.theme', '${dark ? 'dark' : 'light'}');
-  addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent}'; document.head.append(s); });`;
+  addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent}${TEXT === 100 ? '' : `*{-webkit-text-size-adjust:${TEXT}%!important;text-size-adjust:${TEXT}%!important}`}'; document.head.append(s); });`;
 
 const profile = mkdtempSync(join(tmpdir(), 'fit-'));
 const chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--hide-scrollbars', '--remote-debugging-pipe',
@@ -294,13 +456,22 @@ async function selfTest() {
     ['cut (picker)', 'cut', '<select style="width:90px;padding:0 20px 0 4px"><option>New Year\'s Concert, 2027</option></select>'],
     ['tight, far down a long page', 'tight', '<div style="height:5000px"></div><button style="padding:2px 1px;border:1px solid;border-radius:999px">Signed</button>'],
     ['past edge, a pill in a box that scrolls', 'past edge', '<div style="height:80px;overflow-y:auto"><span class="dir-pill" style="display:block;width:600px;border:1px solid;padding:0 8px">Signed</span></div>'],
+    ['cut by a clamp', 'cut', '<h2 style="width:120px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden">Sinfonietta for strings, harp and timpani in three movements</h2>'],
+    ['a name ending in "…"', 'cut', '<div style="width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Villanueva-Castellanos, Rafael</div>'],
+    ['a name split in two', 'broken', '<div style="width:70px;overflow-wrap:anywhere">Featherstonehaugh</div>'],
+    ['off the screen', 'past edge', '<p style="white-space:nowrap">A long line that says where to park and when to load in, with no place to turn</p>'],
+    ['words on words', 'overlap', '<div style="position:relative;height:30px"><div>Downbeat 7:30 PM</div><div style="margin-top:-14px">Rehearsal Hall</div></div>'],
+    ['a name under a button', 'overlap', '<div style="display:flex;width:200px"><div style="flex:1;min-width:0;width:0">Villavicencio</div><button style="flex:none;width:150px;border:1px solid;background:#fff;padding:8px 40px">Edit</button></div>'],
+    ['a field shorter than its value', 'cut', '<input style="width:80px" value="amaranthine.okwuosa@example.org">'],
+    ['a fold that is shut', null, '<div style="height:0;overflow:hidden"><p>Shut, so nothing here is cut</p></div>'],
+    ['good: a name that wraps', null, '<div style="width:120px">Villanueva-Castellanos, Rafael</div>'],
     ['good', null, '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>'],
   ];
   let failed = 0;
   for (const [label, kind, html] of bad) {
     await t.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
     await sleep(200);
-    const got = [...new Set((await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)})`)).map(f => f.kind))];
+    const got = [...new Set((await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, 375)`)).map(f => f.kind))];
     const ok = kind ? got.includes(kind) : got.length === 0;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: found ${got.join(', ') || 'nothing'}`);
     if (!ok) failed++;
@@ -308,74 +479,100 @@ async function selfTest() {
   return failed;
 }
 
-const servers = [];
-function serve(port, env) {
-  const p = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', ...env }, stdio: 'ignore', detached: true });
-  servers.push(p);
-  return `http://localhost:${port}`;
+/** The site, built once and served from its files: one small download a screen, where a dev server sends hundreds. */
+const BASE = AISO ? '' : '/nwsa-music-hub', temps = [], servers = [];
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', png: 'image/png', woff2: 'font/woff2', woff: 'font/woff', pdf: 'application/pdf', mjs: 'text/javascript', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
+async function site(env, keep) {
+  const dir = keep && existsSync(join(keep, 'index.html')) ? keep : keep ?? mkdtempSync(join(tmpdir(), 'fit-site-'));
+  if (!keep) temps.push(dir);
+  if (!existsSync(join(dir, 'index.html'))) {
+    const p = spawn('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { env: { ...process.env, ...(AISO ? { VITE_ORG: 'aiso' } : {}), ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
+    if (await new Promise(ok => p.on('exit', ok))) throw new Error('the site did not build');
+  }
+  const server = createServer((q, r) => {
+    const path = decodeURIComponent(q.url.split('?')[0]).slice(BASE.length) || '/';
+    const file = join(dir, path), real = file.startsWith(dir) && existsSync(file) && statSync(file).isFile() ? file : join(dir, 'index.html');
+    let body = readFileSync(real);
+    if (NAMES && real.endsWith('.js') && body.includes(LONGER[0][0])) { let text = body.toString(); for (const [was, now] of LONGER) text = text.replaceAll(was, now); body = Buffer.from(text); }
+    r.writeHead(200, { 'content-type': TYPES[real.split('.').at(-1)] ?? 'application/octet-stream', 'cache-control': 'max-age=600' }); r.end(body);
+  });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  servers.push(server);
+  return `http://localhost:${server.address().port}${BASE}`;
 }
-async function up(url) { for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await sleep(200); } throw new Error(`no server at ${url}`); }
 
 async function sweep() {
-  const port = 5400 + Math.floor(Math.random() * 400);
-  const base = (arg('url') ?? serve(port, { VITE_FIXTURES: '1' })).replace(/\/$/, '');
   const only = arg('route');
-  const signIn = arg('url') || only ? null : serve(port + 401, { VITE_FIREBASE_API_KEY: 'made-up', VITE_FIREBASE_PROJECT_ID: 'demo-button-fit', VITE_FIREBASE_APP_ID: 'demo', VITE_FIREBASE_AUTH_DOMAIN: 'demo.invalid' });
-  await up(base); if (signIn) await up(signIn);
+  const keep = name => arg('dist') && join(arg('dist'), name);
+  const [base, signIn] = await Promise.all([
+    arg('url')?.replace(/\/$/, '') ?? site({ VITE_FIXTURES: '1' }, keep('site')),
+    arg('url') || only || SHARE > 1 ? null : site({ VITE_FIREBASE_API_KEY: 'made-up', VITE_FIREBASE_PROJECT_ID: 'demo-button-fit', VITE_FIREBASE_APP_ID: 'demo', VITE_FIREBASE_AUTH_DOMAIN: 'demo.invalid' }, keep('sign-in')),
+  ]);
   const pages = only
     ? [[only], ...DEEP.filter(d => d[0] === only)]
-    : [...ROUTES.map(r => [r]), ...DEEP];
-  const queue = WIDTHS.flatMap(w => [...pages.map(p => ({ w, base, p })), ...(signIn ? [{ w, base: signIn, p: ['/director'], label: 'sign in' }] : [])]);
+    : [...ROUTES.map(r => [r]), ...DEEP].filter((_, i) => i % SHARES === SHARE - 1);
+  // One visit for the phones, one for the tablet, one for the desks: the page is measured at each width of the visit.
+  const visits = [WIDTHS.filter(w => w < 768), WIDTHS.filter(w => w >= 768 && w < 1024), WIDTHS.filter(w => w >= 1024)].filter(v => v.length);
+  // --again: only the places a run before this one found at fault.
+  const again = arg('again') && [...new Map(JSON.parse(readFileSync(arg('again'), 'utf8')).map(f => [JSON.stringify(f.at), f.at])).values()];
+  const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? [{ ws, base: signIn, p: ['/director'], label: 'sign in' }] : [])]);
   const found = new Map(), skipped = new Set();
-  let done = 0, broke = 0;
-  const note = (faults, w, screen) => {
-    for (const f of faults) {
-      const key = `${f.kind}|${f.where}|${f.words}|${w}`;
-      if (!found.has(key)) found.set(key, { screen, width: w, ...f });
-    }
-  };
-  const look = async (t, w, screen) => {
+  let done = 0, broke = 0, busy = 0;
+  const look = async (t, ws, screen, at) => {
     await t.ev(OPEN_FOLDS);
     if (LONG) await t.ev(`(${longer})()`);
-    await sleep(60);
-    const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)})`);
-    note(faults, w, screen);
-    if (SHOTS && (faults.length || has('every'))) {
-      mkdirSync(SHOTS, { recursive: true });
-      writeFileSync(join(SHOTS, `${screen.replace(/[^\w]+/g, '_')}-${w}.png`), Buffer.from((await t.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    for (const w of ws) {
+      await t.size(w);
+      await sleep(ws.length > 1 ? 180 : 60);
+      const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`);
+      for (const f of faults) {
+        const key = `${f.kind}|${f.where}|${f.words}|${w}`;
+        if (!found.has(key)) found.set(key, { screen, width: w, ...f, at });
+      }
+      if (SHOTS && (faults.length || has('every'))) {
+        mkdirSync(SHOTS, { recursive: true });
+        writeFileSync(join(SHOTS, `${screen.replace(/[^\w]+/g, '_')}-${w}.png`), Buffer.from((await t.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      }
     }
+  };
+  const visit = async (t, { ws, base: at, p, label, press }) => {
+    const [route, ...rest] = p, each = rest.at(-1) === '*', steps = each ? rest.slice(0, -1) : rest;
+    let screen = label ?? [route, ...steps].join(' > ');
+    await t.size(ws[0]);
+    await t.go(at + route);
+    for (const s of steps) {
+      if (each) await t.ev(`document.querySelectorAll('button, summary, [role=tab]').forEach(b => { if (b.checkVisibility()) b.dataset.was = ''; })`);
+      const maybe = s.startsWith('?');
+      let got = await t.ev(`${STEP}(${JSON.stringify(maybe ? s.slice(1) : s)})`);
+      // A busy machine can be slow to draw it: look again for a while before giving up.
+      for (let again = 0; !got && !maybe && again < 8; again++) { await sleep(1000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
+      if (!got && !maybe) { skipped.add(`${screen} at ${ws}`); return; }
+      await sleep(450);
+    }
+    const PICK = each ? ALL : KINDS;
+    if (press === null) { /* --again: just look */ }
+    else if (press === undefined) {
+      // One button of each kind (or each button there is), each from a fresh page.
+      if ((each || !steps.length) && !label && !LONG) { const n = await t.ev(PICK); queue.push(...Array.from({ length: n }, (_, i) => ({ ws, base: at, p, press: i }))); }
+    } else {
+      await t.ev(PICK);
+      const words = await t.ev(`(() => { const e = document.querySelector('[data-fit="${press}"]'); if (!e) return null; const w = (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 30); e.click(); return w; })()`);
+      if (words === null) return;
+      await sleep(400);
+      screen = `${screen} > "${words}"`;
+    }
+    await look(t, ws, screen, { p, press, label });
   };
   await Promise.all(Array.from({ length: JOBS }, async () => {
     const t = await tab();
-    for (let job; (job = queue.shift());) {
-      const [route, ...steps] = job.p;
-      const screen = job.label ?? [route, ...steps].join(' > ');
-      try {
-        await t.size(job.w);
-        await t.go(job.base + route);
-        let got = true;
-        for (const s of steps) {
-          const maybe = s.startsWith('?');
-          got = await t.ev(`${STEP}(${JSON.stringify(maybe ? s.slice(1) : s)})`);
-          // A busy machine can be slow to draw it: look again for a while before giving up.
-          for (let again = 0; !got && !maybe && again < 8; again++) { await sleep(1000); got = await t.ev(`${STEP}(${JSON.stringify(s)})`); }
-          if (got) await sleep(450); else if (!maybe) break; else got = true;
-        }
-        if (!got) { skipped.add(`${screen} at ${job.w}`); }
-        else await look(t, job.w, screen);
-        // One button of each kind, each from a fresh page.
-        if (!steps.length && !job.label && !LONG) {
-          const n = await t.ev(KINDS);
-          for (let i = 0; i < n; i++) {
-            if (i) { await t.go(job.base + route); await t.ev(KINDS); }
-            const words = await t.ev(`(() => { const e = document.querySelector('[data-fit="${i}"]'); if (!e) return null; const w = (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 30); e.click(); return w; })()`);
-            if (words === null) continue;
-            await sleep(400);
-            await look(t, job.w, `${screen} > "${words}"`);
-          }
-        }
-      } catch (e) { broke++; console.error(`! ${screen} at ${job.w}: ${e.message.split('\n')[0]}`); }
-      if (++done % 25 === 0) console.error(`${done} done, ${queue.length} to go, ${found.size} faults`);
+    for (;;) {
+      const job = queue.shift();
+      if (!job) { if (!busy) break; await sleep(200); continue; }
+      busy++;
+      try { await visit(t, job); }
+      catch (e) { broke++; console.error(`! ${job.p.join(' > ')} at ${job.ws}: ${e.message.split('\n')[0]}`); }
+      busy--;
+      if (++done % 50 === 0) console.error(`${done} done, ${queue.length} to go, ${found.size} faults`);
     }
   }));
   const list = [...found.values()];
@@ -390,7 +587,7 @@ async function sweep() {
     console.log(`${l.kind.padEnd(9)} ${l.screen}  [${[...new Set(l.widths)].sort((a, b) => a - b)}]  ${l.where}  "${l.words}"  ${l.numbers}`);
   }
   if (skipped.size) console.error(`Not reached (no such button at some width):\n  ${[...skipped].join('\n  ')}`);
-  console.log(`${lines.size} buttons do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}`);
+  console.log(`${lines.size} places do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}${NAMES ? ' (with long names)' : ''}${TEXT === 100 ? '' : ` (text at ${TEXT}%)`}`);
   if (arg('json')) writeFileSync(arg('json'), JSON.stringify(list, null, 1));
   if (skipped.size || broke) console.log(`${skipped.size + broke} screens were not checked`);
   return lines.size + skipped.size + broke;
@@ -400,8 +597,9 @@ let code = 1;
 try { code = (has('self-test') ? await selfTest() : await sweep()) ? 1 : 0; }
 finally {
   chrome.kill();
-  for (const p of servers) { try { process.kill(-p.pid); } catch { /* gone */ } }
+  for (const x of servers) { x.close(); x.closeAllConnections(); }
   await sleep(300);
+  for (const d of temps) rmSync(d, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true });
 }
 process.exit(code);

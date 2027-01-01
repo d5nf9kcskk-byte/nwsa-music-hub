@@ -45,6 +45,7 @@ check(audioPath('p1', 'abc') === 'members/library-audio/p1/abc', 'the one path')
   check([null, 'x', { ...row, name: ' ' }, { ...row, kind: 'gone' }, { ...row, kind: 'take' }, { ...row, piece: 'pc7' }, { ...row, piece: 'part/a/b' }, { ...row, piece: 'part/' }, { ...row, kind: 'youtube' }, { ...row, kind: 'youtube', video: 'https://youtu.be/x' }].every(v => cleanRecording(v) === null),
     'no name, no such kind, no piece, or a YouTube row with no video id: refused');
   check(cleanRecording({ ...row, kind: 'youtube', video: 'dQw4w9WgXcQ', uid: 'u' })?.video === 'dQw4w9WgXcQ', 'a YouTube row holds the video\'s id');
+  check([undefined, '', '  '].every(name => cleanRecording({ ...row, name, kind: 'youtube', video: 'dQw4w9WgXcQ' })?.name === ''), 'a video needs no name of one\'s own, and its row then holds none');
   const stored = recordingOf('r1', { ...row, state: 'ready', size: 9, type: 'audio/mp4', at: 3, uid: 'u', exp: 1 });
   check(stored?.id === 'r1' && stored.size === 9 && stored.type === 'audio/mp4' && !('uid' in stored) && !('exp' in stored), 'a stored row is read as its own fields');
   check(recordingOf('r1', { state: 'gone', exp: 0 }) === null && recordingOf('r1', { ...row, state: 'gone', type: 'audio/mp4' }) === null && recordingOf('r1', undefined) === null && recordingOf('r1', { ...row, state: 'ready', type: 'text/html' }) === null, 'one being deleted, or not sound, is not shown');

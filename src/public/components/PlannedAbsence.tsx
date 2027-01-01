@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { firstName } from '../../shared/personName';
 import { CalendarX } from 'lucide-react';
@@ -71,7 +72,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
                 <label className="pub-absence-label">{t('pab.date')}</label>
                 <input className="pub-absence-input" type="date" min={todayStr()} value={date} onChange={e => setDate(e.target.value)} />
                 <label className="pub-absence-label">{t('abs.reason')}</label>
-                <input className="pub-absence-input" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('pab.reasonPh')} maxLength={300} />
+                <LineBox className="pub-absence-input" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('pab.reasonPh')} maxLength={300} />
                 {error && <div className="pub-absence-error">⚠ {error}</div>}
                 <div className="pub-confirm-actions">
                   <button className="pub-confirm-no" onClick={() => setOpen(false)}>{t('pdf.cancel')}</button>

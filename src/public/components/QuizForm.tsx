@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useHoneypot } from './Honeypot';
@@ -135,7 +136,7 @@ export function QuizForm({ assignment, quiz, students }: {
     <div className="pub-quiz">
       {honeypot.field}
       <label className="pub-quiz-label" htmlFor="quiz-name">Your name</label>
-      <select
+      <Pick
         id="quiz-name"
         className="pub-quiz-input pub-quiz-select"
         value={studentId}
@@ -143,7 +144,7 @@ export function QuizForm({ assignment, quiz, students }: {
       >
         <option value="">Choose your name…</option>
         {roster.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
+      </Pick>
       {roster.length === 0 && (
         <p className="pub-quiz-hint">This class has no roster in the Hub yet, so there is nobody to pick. Tell your teacher.</p>
       )}
@@ -185,14 +186,14 @@ export function QuizForm({ assignment, quiz, students }: {
                   </div>
                 )}
                 {q.kind === 'choice' && (q.options ?? []).length > 4 && (
-                  <select
+                  <Pick
                     className="pub-quiz-input pub-quiz-select"
                     value={answers[q.id] ?? ''}
                     onChange={e => set(q.id, e.target.value)}
                   >
                     <option value="">Choose…</option>
                     {(q.options ?? []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                  </select>
+                  </Pick>
                 )}
                 {q.kind === 'text' && (
                   <GrowTextarea
