@@ -2709,7 +2709,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
-  check(r.includes('export const BARS_TURNED_MS = 1000;') && r.includes('    byHand.current = !autoTurn.current;') && r.includes("if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;")
+  check(r.includes('export const BARS_TURNED_MS = 1000;') && r.includes('const inSight = halfOn && !auto ? page + 0.5 : page;') && r.includes('    byHand.current = !autoTurn.current;') && r.includes("if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;")
     && r.includes('useBarsLeave(panel, draw && !concert, !!barsOff);'),
     'and 1 s after a page turned on the page itself; Mark sends the strip and the foot down');
   // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
