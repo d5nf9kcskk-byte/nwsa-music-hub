@@ -7,6 +7,7 @@
  *
  * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,6 +59,7 @@ async function open(w, h, { size = '', hints = false, motion = false, settings }
   await ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
   await until(HAS('Metronome, '), 30_000);
   await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && drawn > 0`, 15_000);
+  if (!hints) await ev(PAST_FRONT); // the first-time tip is put away by a page turn
   return { ev, until, at, tap, click, key, shot, send, errors, asked, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 /** Wait until nothing has been drawn for a while: the pages ahead are drawn one at a time. */
@@ -378,7 +380,7 @@ const notch = async (w, h) => {
   const OUT = sel => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return r.left < ${IN} - 1 || r.right > innerWidth - ${IN} + 1; }).map(b => b.getAttribute('aria-label') ?? b.textContent.slice(0, 20)).join()`;
   const all = '.dir-part-reader-head button, .dir-part-reader-foot button, .dir-part-reader-float button, .dir-part-reader-arrow, .dir-part-reader-tip > *';
   check(!await g.ev(OUT(all)), `${name}: the buttons and the note are clear of it ${await g.ev(OUT(all))}`); await g.shot(`${w}x${h}-notch`);
-  await g.tap('Got it'); await g.tap('Got it');
+  await g.tap('Got it'); await g.tap('Got it'); await g.ev(PAST_FRONT);
   await g.tap('Setlist: '); await sleep(300);
   const got = await g.ev(`(() => { const b = document.querySelector('.dir-part-reader-foot [aria-label^="Setlist: "]').getBoundingClientRect(), c = document.querySelector('.dir-part-reader-changes-at[data-at="foot"]'), r = c.firstElementChild.getBoundingClientRect(); return { x: b.left + b.width / 2, tip: c.getBoundingClientRect().right - parseFloat(getComputedStyle(c, '::before').right) - 7, left: r.left }; })()`);
   check(Math.abs(got.x - got.tip) < 1.5 && got.left >= IN, `${name}: the Setlist is clear of it and points at its button (${JSON.stringify(got)})`);
