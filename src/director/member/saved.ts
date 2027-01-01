@@ -196,7 +196,8 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
   const ask = async () => {
     const n = ++round;
     asked = Date.now();
-    theirs = false; // an ask that hangs, on a write not tracked here or a picture, leaves "late": keep it open
+    const was = theirs;
+    theirs = false; // while this waits on a write not tracked here (a Send), keep it open
     let ok = false, me = 0;
     try {
       if (db) await waitForPendingWrites(db); else await Promise.allSettled([...flying]);
@@ -204,8 +205,11 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
       // it read could be written over. A newer one that comes while this reads is asked at its end. A sign taken down asks nothing more.
       if (off || n !== round || busy()) return;
       reading = me = Date.now();
-      if (!await pictures()) { ok = await settleLeft(owner); theirs = !ok && !persisting; }
-    } catch { /* no answer: not known to be saved */ }
+      theirs = was; // a slow round does not change the words back and forth
+      const some = await pictures();
+      ok = !some && await settleLeft(owner);
+      theirs = !some && !ok && !persisting;
+    } catch { theirs = false; /* no answer: not known to be saved */ }
     if (me && me === reading) reading = 0;
     if (n !== round) { if (me) void ask(); return; }
     if (clear && !ok) from = Date.now();

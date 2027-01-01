@@ -37,6 +37,7 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   read yet is asked for every half minute, not every three seconds, once nothing else is in doubt.
 - **Signing out takes the notes away only when the person agreed to lose what waits**, and the store was really cleared (`forgetUnsent` in `partStore.ts`, called in `AuthGate.tsx`, which may use no localStorage itself). After
   any other sign-out they stay: the note of a refused write is the only word of it. A tab in memory asks that question whenever there is a note, for it cannot see the device's store, which the sign-out empties. A picture that did not go is tried again every half minute while the part is open (`sendWaiting`).
+- On a device two people share, one of them agreeing to lose what waits takes the other's notes too (the store that held it is emptied for both).
 - Known limits, all but the last on the safe side: where the device's picture list cannot be read at all (its store broken) the sign never gets to Saved; what was taken while our note was still here, and changed on ANOTHER device before this
   one looked, reads as lost; so may a list written in a tab in memory and then again elsewhere. And two tabs in memory, or one and another
   tab, that save the same list in the same moment are as two devices: the last one wins, and neither says so.
