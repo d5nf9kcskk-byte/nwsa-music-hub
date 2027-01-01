@@ -213,7 +213,17 @@ const own = async (w, h, shot) => {
   await take(); const heldAt = await g.ev(HELD), far = g.on(0.4, 0.62)[1] - g.on(0.4, 0.5)[1];
   await g.ev(`localStorage.setItem('hub.fixture.late', '3000')`); await g.finger(g.on(0.4, 0.5), g.on(0.4, 0.62)); await sleep(300); const heldTo = await g.ev(HELD);
   check(heldAt !== null && heldTo !== null && Math.abs(heldTo - heldAt - far) < 12, `${name}: a held mark moved on a layer of their own keeps its box (${heldAt} to ${heldTo}, by ${Math.round(far)})`);
-  await g.tap('Undo'); await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); await g.ev(`document.querySelector('.dir-part-reader-pens button').click()`);
+  const letGo = () => g.ev(`document.querySelector('.dir-part-reader-pens button').click()`); // or, on a phone held sideways, the bar of what is held lies over the tools
+  await letGo(); await g.tap('Undo');
+  // A shape there keeps its own handles too: its end pulled twice goes on from where it was left, and the other end stays.
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line'); await g.ev(`${g.FIND('Shapes')}.click()`); await g.until(`!document.querySelector('.dir-part-reader-shapecard')`);
+  const ENDS = `[...document.querySelectorAll('.dir-part-reader-pulls > span')].map(b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })`;
+  await g.finger(g.on(0.25, 0.3), g.on(0.6, 0.35)); await sleep(150); const e0 = await g.ev(ENDS);
+  for (let i = 0; i < 2 && e0.length === 2; i++) { const [, q] = await g.ev(ENDS); await g.finger(q, [q[0] - 25, q[1] + 20]); await sleep(150); }
+  const e1 = await g.ev(ENDS), slip = e0.length === 2 && e1.length === 2 ? [e1[0][0] - e0[0][0], e1[0][1] - e0[0][1], e1[1][0] - e0[1][0] + 50, e1[1][1] - e0[1][1] - 40] : [99];
+  check(slip.every(v => Math.abs(v) < 6), `${name}: a line's end pulled twice on a layer of their own (${JSON.stringify([e0, e1])})`);
+  await letGo(); for (let i = 0; i < 3; i++) await g.tap('Undo');
+  await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); check(same(await spaces(), both), `${name}: and Undo leaves every layer as it was (${JSON.stringify([await spaces(), both])})`);
   let took = await take(); await card(); await g.tap('Hide Bowings'); check(took && !await held(), `${name}: its eye lets go of what is held on it (${took})`);
   await g.tap('Show Bowings'); check(!(await note()).includes('is hidden'), `${name}: shown again, it is not said to be hidden`); took = await take(); await card(); await g.tap('My marks: write on it'); check(took && !await held(), `${name}: and so does a change of layer (${took})`);
   check(same(await spaces(), both), `${name}: neither changed a mark (${JSON.stringify(await spaces())})`);
