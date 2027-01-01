@@ -924,8 +924,8 @@ check(SIDE_ZONE === 0.25 && /width: `\$\{SIDE_ZONE \* 100\}%`, background/.test(
   && /^\.dir-part-reader, \.dir-study-area \{ -webkit-tap-highlight-color: transparent; \}/m.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'tap zones are 25 / 50 / 25, and a tap on the page flashes nothing in any reader');
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
-check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
-  && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
+check(reader.includes('const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));') && !/const MAX_ZOOM/.test(reader)
+  && reader.includes('const z = g.z0 * dist(m, n) / g.d0; g.m1 = mid(m, n); lay(Math.min(Math.max(z, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); shrink(g.far ? z : 1, g.m1);'), 'zoom stops at MAX_ZOOM, and the page is never laid out below its fitted size');
 check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
@@ -968,12 +968,12 @@ check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pag
   'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
-check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
+check(/const to = at && scrolls\(\) \? scroller\.press\(by, at, rs\.slow \? SLOW_MS : undefined\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
   && /if \(to === page\) \{ if \(halfOn\) turning\.current = true; return; \}[^\n]*\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
   && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| a\.scrollTop !== \(g\.put \?\? g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
-  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
+  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts, rs\.single\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page
@@ -1040,7 +1040,7 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /setDraw\(!draw\);\s*setTool\(wrote\.current\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with Done in plain sight; while marking the bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
-  && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;[\s\S]*?if \(db \|\| late\) \{\s*\/\/[^\n]*\n\s*const mine = \{ \.\.\.patch \};\s*const id = pageDocId\(page, spill\), sent = db \? setDoc\(doc\(db, path, id\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\) :[\s\S]*?return sent\.then\(\(\) => \{ settled\(\); markSubs\.get\(path\)\?\.forEach\(f => f\(false, \{ id, patch: mine \}\)\); \}, e => \{ settled\(\); tell\(false\); throw e; \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
+  && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;[\s\S]*?if \(db \|\| late\) \{\s*\/\/[^\n]*\n\s*const mine = \{ \.\.\.patch \};\s*const id = pageDocId\(page, spill\), store = db;\s*const sent = track\([^\n]*\(store \? setDoc\(doc\(store, path, id\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\) :[\s\S]*?return sent\.then\(\(\) => \{ settled\(\); markSubs\.get\(path\)\?\.forEach\(f => f\(false, \{ id, patch: mine \}\)\); \}, e => \{ settled\(\); tell\(false\); throw e; \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
 // Stamps (#reader-stamps, #reader-stamp-tray): one button on the strip opens a tray of pages (the last used, the starred, and
 // the musician's groups), a tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
@@ -1162,7 +1162,7 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /const endPull = \(\) => \{\s*pulling\.current = null;\s*liftedMany\.current = new Set\(\);\s*wiped\(liveRef\.current\);\s*noLoupe\(\);\s*setPullPts\(null\);\s*\};[\s\S]{0,140}?const dropPull = \(\) => \{ endPull\(\); paintInk\(\); \};/.test(reader)
   && /const lookKept = \[heldShown, heldOne\?\.w, heldOne\?\.color, heldOne\?\.a\]\.join\(\), \[lookWas, setLookWas\] = useState\(lookKept\);\s*if \(lookKept !== lookWas\) \{ setLookWas\(lookKept\); if \(lookNow\?\.done\) setLookNow\(null\); \}/.test(reader) && /setLookNow\(\{ v: all, done \}\);\s*if \(done\)/.test(reader)
   && /const pulls = pulling\.current\?\.touch;\s*if \(pulls\) dropPull\(\);\s*\/\/[^\n]*\n\s*else if \(pen && endDrag\(e\) && tool === 'sel'\) return;\s*if \(!pen && \(pulls \|\| \(!e\.isPrimary && \(scaling\.current \|\| resizing\.current\)\)\)\) \{ hushed\.current = true; return; \}\s*const was = gesture\.current;/.test(reader)
-  && /const takeHandle = \(e: ReactPointerEvent\): boolean => \{\s*if \(pulling\.current\?\.touch\) dropPull\(\);\s*if \(e\.pointerType !== 'pen'\) return true;\s*freeGrip\(\);\s*lastPen\.current = e\.timeStamp;\s*if \(!pencil\) setPencil\(true\);\s*const g = gesture\.current;\s*if \(g\?\.kind === 'pinch'\) twistEnd\(g, false\);[^\n]*\n\s*if \(g\?\.kind === 'ink' && g\.touch\) letGo\(g, e\.timeStamp\);\s*else if \(g\?\.kind === 'ink'\) \{ endLine\(g, e\); return false; \}\s*return !endDrag\(e\);/.test(reader)
+  && /const takeHandle = \(e: ReactPointerEvent\): boolean => \{\s*if \(pulling\.current\?\.touch\) dropPull\(\);\s*if \(e\.pointerType !== 'pen'\) return true;\s*freeGrip\(\);\s*lastPen\.current = e\.timeStamp;\s*if \(!pencil\) setPencil\(true\);\s*const g = gesture\.current;\s*\/\/[^\n]*\n\s*if \(g\?\.kind === 'pinch'\) \{ twistEnd\(g, false\); zoomAt\(live\.current\); pointers\.current\.clear\(\); gesture\.current = null; \}\s*if \(g\?\.kind === 'ink' && g\.touch\) letGo\(g, e\.timeStamp\);\s*else if \(g\?\.kind === 'ink'\) \{ endLine\(g, e\); return false; \}\s*return !endDrag\(e\);/.test(reader)
   && /const endLine = \(g: Ink, e: ReactPointerEvent\) => end\(\{ \.\.\.e, type: 'lostpointercapture', clientX: g\.now\[0\], clientY: g\.now\[1\], pointerId: g\.id, pointerType: 'pen' \}\);/.test(reader)
   && /if \(own\) onOwn\(\); else onMarks\(same\);/.test(reader) && /if \(own\) \{ onOwn\(\); return; \}/.test(reader)
   && ['pickMove(e, selNow); pickUp(e, selNow);', 'pullMove(e, selNow); pullUp(e, selNow);', 'handleMove(e, sel); handleUp(e, sel);'].every(both => reader.includes(`onPointerUp={e => { ${both} }}`))
@@ -1621,8 +1621,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a snippet is the printed page in its box, drawn afresh from the PDF, kept as a picture and put on the clipboard, to be pasted on any page of any part');
   check(/const id = await savePicture\(marks\.ownerId, await toJpeg\(b, b\.width, b\.height\)\);/.test(reader) && /finally \{ b\?\.close\(\); \}/.test(reader),
     'a photo is made small on the device before it is kept');
-  check(/useEffect\(\(\) => \{\s*if \(!marks\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(reader),
-    'a picture kept on the device and not yet in Storage is sent when the reader opens and whenever the signal is back');
+  check(/useEffect\(\(\) => \{\s*if \(!marks\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*\/\/[^\n]*\n\s*const again = setInterval\(go, 30_000\);\s*window\.addEventListener\('online', go\);\s*return \(\) => \{ clearInterval\(again\);/.test(reader),
+    'a picture kept on the device and not yet in Storage is sent when the reader opens, whenever the signal is back, and every half minute after that');
   check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
     'a picture draws as its image (a frame while it loads), never as a live link to the page it came from');
   check(/if \(g\.erased\.some\(d => d\.id === id\) \|\| !rubsOut\(s, x, y, r\)\) continue;/.test(reader) && !/hitsStroke\(s, (x, y|cx, cy), r\)/.test(reader)
@@ -1684,7 +1684,9 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('  );', reader.indexOf('<span className="dir-part-reader-footright"')));
     check((reader.match(/\{tools\}/g) ?? []).length === 1 && (reader.match(/\{pill\}/g) ?? []).length === 1
-      && ['top">{pill}', 'bottom">{scorePath && pill}{tools}'].every(k => reader.includes(`{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="${k}</div>}`))
+      && reader.includes('{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}')
+      // The saved sign (#reader-saved) stands in the top one: with the bars, never while marking or in concert mode, and not in the reader on its own.
+      && reader.includes('{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}{WRITES && marks && ready && !__ORG_STANDALONE__ && <SavedSign owner={marks.ownerId} ')
       && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; \}/.test(css)
       && right.indexOf(": 'Tuner'}") > 0 && /: 'Tuner'\} title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf(": 'Tuner'}") && right.indexOf('role="switch"') > right.indexOf('beats a minute')
       && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
@@ -1692,14 +1694,14 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
       && !/^import ReaderTools|import ReaderTools from/m.test(reader) && /const ReaderTools = lazy\(/.test(reader),
       'the page number and the tools float over the page, from holders with no height (#reader-pills). The tools (#reader-foot-right) are Newzik\'s: one tuner button, drawn as a tuning fork (Grant, 2026-12-20: one button, not two), metronome with its tempo and an on/off switch, only while reading (the concert-mode foot has none, and entering it still stops the click), all through the lazy practice chunk');
   }
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\) && \(picked !== 'title' \|\| titled\)\) \? picked : null;/.test(reader),
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'pieces' \|\| setlistOn\) && \(picked !== 'title' \|\| titled\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
     && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
     'every choice in a panel is an icon and a word or two, named by its full name (the tooltip up to its colon, its word in it) and tooltipped with what it does, a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
-  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) \{ e\.stopPropagation\(\); hushed\.current = true; \} \} else shutCard\(e\); \}\} onPointerDown=\{down\}/.test(reader)
+  check(/onPointerDownCapture=\{e => \{ stopGlide\(canvasRef\.current\?\.parentElement \?\? null\); if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) \{ e\.stopPropagation\(\); hushed\.current = true; \} \} else shutCard\(e\); \}\} onPointerDown=\{down\}/.test(reader)
     && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
     'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
@@ -1772,7 +1774,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   const setlists = readFileSync(new URL('./Setlists.tsx', import.meta.url), 'utf8'), library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   const panel = reader.slice(reader.indexOf("{sheet === 'pieces' && setlistOn && <div"), reader.indexOf('{/* Synced turns: one tap leaves. */}'));
   const list = reader.slice(reader.indexOf('const go = (row?: '), reader.indexOf('/** One switch a shared layer'));
-  const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && ("), reader.indexOf('{/* The pen, said until it has been found'));
+  const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && ("), reader.indexOf('{/* The pen, said until it has been found'));
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
@@ -2016,16 +2018,16 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /<h3>Your marks<\/h3>/.test(more) && /word=\{news \? `Changes sent/.test(more) && /\{doc && <Row Icon=\{Lock\} word="Performance mode" onClick=\{enterConcert\} \/>\}/.test(more)
       && (more.match(/savePart/g) ?? []).length === 1 && /word="Export to PDF"/.test(more) && !/printOrShare/.test(more),
       'the "…" menu holds Performance mode, Export to PDF (Save with marks), your marks, what was sent and With marks; Print stays on the top bar');
-    // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
-    check(/if \(!draw && !concert && !zoomed && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
+    // Tap on the middle hides the bars (never marking, zoomed or in concert mode) and brings them back (zoomed too); a double tap still zooms; nothing is left running.
+    check(/if \(!draw && !concert && \(!zoomed \|\| barsOff\) && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(\(\) => flipBars\(!zoomed\), DOUBLE_TAP_MS\); \}/.test(reader)
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
-      && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setHint\(false\);\s*setSheet\(null\); setChanges\(null\); setSoundCard\(''\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
+      && /const flipBars = \(hide = true\) => \{\s*setBarsOff\(off => hide && !off\);\s*setHint\(false\);\s*setSheet\(null\); setChanges\(null\); setSoundCard\(''\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
       && /window\.clearTimeout\(unlockTimer\.current\); window\.clearTimeout\(barsTimer\.current\);/.test(reader)
       && /data-bars=\{barsOff === undefined \|\| concert \|\| draw \? undefined : barsOff \? 'off' : 'on'\}/.test(reader) && /if \(e\.key === 'Tab' && barsOff && !concert && !draw\) \{ setBarsOff\(false\); return; \}/.test(reader)
       && /aria-label=\{barsOff \? 'Show the buttons' : 'Hide the buttons'\}/.test(reader)
       && /e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) flipBars\(\)/.test(reader) && /openedAt\.current = performance\.now\(\);/.test(reader)
       && /\.dir-part-reader\[data-bars="off"\] > :is\(\.dir-part-reader-head, \.dir-part-reader-foot, \.dir-part-reader-scrub, \.dir-part-reader-float, \.dir-part-reader-tip, \.dir-part-reader-hint\) \{ display: none !important; \}/.test(css),
-      'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
+      'a tap on the middle of the page hides or shows the top bar and the foot (not while marking or in concert mode; on a zoomed page it only brings them back), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
       && /gesture\.current = \{ kind: 'pinch'[^;]*\};[\s\S]{0,1600}?lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
@@ -2705,8 +2707,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(r.includes('export const BARS_IDLE_MS = 4000;')
     && r.includes('const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
-    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);'),
+    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
+  check(r.includes('export const BARS_TURNED_MS = 1000;') && r.includes('const inSight = halfOn && !auto ? page + 0.5 : page;') && r.includes('    byHand.current = !autoTurn.current;') && r.includes("if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;")
+    && r.includes('useBarsLeave(panel, draw && !concert, !!barsOff);'),
+    'and 1 s after a page turned on the page itself; Mark sends the strip and the foot down');
   // The page stays put when the bars or marking come and go (#reader-still): nothing they do reaches what pages are drawn for.
   const geo = r.match(/const geo = `([^`]*)`;/)?.[1] ?? '', drawn = r.slice(r.indexOf('const drawBox = (): Box => {'), r.indexOf('const roomOf = () => {'));
   check(geo.startsWith('${box.w}x${box.h}|') && !/zoom|draw|barsOff/.test(geo) && !/barsOff|\bdraw\b|roomRef|areaRef/.test(drawn.replace(/\/\*[\s\S]*?\*\//g, ''))

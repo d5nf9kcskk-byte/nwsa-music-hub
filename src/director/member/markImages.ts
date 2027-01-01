@@ -97,13 +97,18 @@ export async function sendWaiting(): Promise<void> {
   for (const p of await listParts(me, MARK_IMAGES).catch(() => [])) if (p.label === WAITING) await upload(p.path);
 }
 
-/** How many pictures on this device have not reached the Hub, after one more try (at most `ms`). Sign out asks with it,
+/** How many pictures on this device have not reached the Hub. */
+export async function picturesLeft(): Promise<number> {
+  const me = uid();
+  return fxOn || !me ? 0 : (await listParts(me, MARK_IMAGES)).filter(p => p.label === WAITING).length;
+}
+
+/** How many are left after one more try (at most `ms`). Sign out asks with it,
  *  on the player page and on the public menu's Sign out row (PersonnelEntry.tsx). */
 export async function picturesWaiting(ms = 8_000): Promise<number> {
-  const me = uid();
-  if (fxOn || !me) return 0;
+  if (fxOn || !uid()) return 0;
   await within(sendWaiting(), ms).catch(() => {});
-  return (await listParts(me, MARK_IMAGES).catch(() => [])).filter(p => p.label === WAITING).length;
+  return picturesLeft().catch(() => 0);
 }
 
 /** A new picture of `owner`'s, kept here and on its way to Storage: its id, for the mark. */

@@ -207,6 +207,10 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
     'forward: through the piece, its lone last page, then the next piece\'s first two');
   check(turnLands(4, 8, -1, true, [1, 4]) === 3 && turnLands(3, 8, -1, true, [1, 4]) === 1 && turnLands(6, 8, -1, true, [1, 4]) === 4,
     'back: lands on the earlier piece\'s own spread start');
+  // One page at a time (#reader-single): pieces 1 to 3, 4, and 5 to 8.
+  const go = (n: number, by: 1 | -1) => turnLands(n, 8, by, true, [1, 4, 5], true), walk = (n: number, by: 1 | -1) => { const out = [n]; for (let i = 0; i < 9; i++) { const to = go(out.at(-1)!, by); if (to === out.at(-1)) break; out.push(to); } return out; };
+  check(same(walk(1, 1), [1, 2, 4, 5, 6, 7]) && same(walk(7, -1), [7, 6, 5, 4, 2, 1]), 'one page at a time: every pair, no page shown alone that need not be, and back by the same steps');
+  check(turnLands(3, 8, 1, false, [1, 4], true) === 4 && turnLands(4, 8, -1, false, [1, 4], true) === 3, 'with one page showing it changes nothing');
   const sides = [{ id: 'L', x0: 0, x1: 0.5, y0: 0, y1: 1 }, { id: 'R', x0: 0.5, x1: 1, y0: 0, y1: 1 }];
   check(regionAt(sides, 0.2, 0.5)?.id === 'L' && regionAt(sides, 0.8, 0.9)?.id === 'R' && regionAt(sides, 0.5, 0.5)?.id === 'L' && regionAt(sides, 1, 0.5)?.id === 'R',
     'a point is on the left page or the right one');

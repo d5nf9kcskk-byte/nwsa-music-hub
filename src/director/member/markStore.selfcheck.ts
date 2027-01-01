@@ -12,7 +12,7 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), waitForPendingWrites = async () => {}, getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
@@ -206,7 +206,7 @@ const start = (key: string, has: Doc = {}) => {
   { // Visits: the app opened, back in front, the signal back.
     const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
     Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;
-    const rest = () => new Promise(r => setTimeout(r, 5)), back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
+    const rest = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r)); }, back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
     g.__fake = { ...g.__fake, lists: false, cached: () => Promise.reject(new Error('not in cache')), once: () => (fails ? Promise.reject(new Error('no signal')) : Promise.resolve(snap(true, false, false))) };
     const stop = keepAhead('me', async () => { rounds++; return ['a.pdf', 'b.pdf', 'a.pdf']; }); await rest();
     check(rounds === 1 && await back(0.3) === 0 && await back(0.3) === 1, 'the app back in front asks again, and not twice in half a minute');

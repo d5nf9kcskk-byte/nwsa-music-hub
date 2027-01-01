@@ -26,7 +26,10 @@ pure parts and the sounds are `member/piano.ts`, the screen is
 - **Offer only sounds there really are** in `INSTRUMENTS`.
 - **One tuning.** The A comes from and is saved to `hub.partReader.a4`, the
   tuner's own key.
-- **No motion**: it appears at once, so there is no reduced-motion case.
+- **The keyboard appears at once. Its two cards grow out of their button** and the instrument lists slide
+  (#reader-piano-cards, in `readerPiano.css`), none with reduced motion. The card scrolls, so its point is drawn on the piano.
+  The settings point is drawn on the gear itself. Under 23.5em the header is two rows: the sounds card below starts
+  under both, and one above has no point (it would sit on the padlock).
 - Not in the standalone reader: the door that opens it is gated with
   `!__ORG_STANDALONE__`.
 - **No `disabled` attribute**: a focused button that turns disabled drops focus

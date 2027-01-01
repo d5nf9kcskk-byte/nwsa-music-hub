@@ -4,6 +4,8 @@
  * the caller says where it stands and puts it where this says. Zero imports, and nothing runs at import.
  */
 export const GLIDE_MS = 300;
+/** With Slow scroll on: slow enough for the eye to follow a line on its way up. */
+export const SLOW_MS = 1200;
 /** How much of what is in sight one press moves: the last line read stays on screen. */
 const SHARE = 0.85;
 /** A press never moves less than this, in CSS pixels, nor leaves less: a press that moves the page a hair looks like none. */
@@ -17,7 +19,7 @@ export interface Where {
 }
 
 export function scrollFirst() {
-  let g: { from: number; to: number; t: number } | null = null;
+  let g: { from: number; to: number; t: number; ms: number } | null = null;
   /** Where the page is going, or stands. */
   const base = ({ top, max }: Omit<Where, 'seen'>) => (g ? Math.min(g.to, max) : top);
   return {
@@ -26,19 +28,19 @@ export function scrollFirst() {
     /** A press. Where the page goes, or null: nothing left that way, so it turns. It counts from where an unfinished glide is
      *  GOING, so the second of two quick presses on a page with one screen more turns, and does not scroll again. That glide goes on
      *  until the page has turned (`stop`): on the last page there is nowhere to turn, and the foot must still come. */
-    press(by: 1 | -1, w: Where): number | null {
+    press(by: 1 | -1, w: Where, ms = GLIDE_MS): number | null {
       const room = this.left(by, w);
       if (room <= 1) return null;
       const go = Math.max(LEAST, Math.round(w.seen * SHARE)), all = room <= go || (room - go < LEAST && room <= w.seen);
       const to = base(w) + by * (all ? room : go);
-      g = { from: w.top, to, t: -1 };
+      g = { from: w.top, to, t: -1, ms };
       return to;
     },
     /** Where the page is at this moment of the glide, which begins as this is first asked, or null: there is none. At its end it says the end, once. */
     at(now: number): number | null {
       if (!g) return null;
       if (g.t < 0) g.t = now;
-      const k = Math.min(1, Math.max(0, (now - g.t) / GLIDE_MS)), { from, to } = g;
+      const k = Math.min(1, Math.max(0, (now - g.t) / g.ms)), { from, to } = g;
       if (k === 1) g = null;
       return from + (to - from) * (1 - (1 - k) ** 3);
     },

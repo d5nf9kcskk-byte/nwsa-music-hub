@@ -913,6 +913,12 @@ runs:
       run: node --experimental-strip-types src/director/member/markStore.selfcheck.ts
       shell: bash
 
+    # The saved sign (#reader-saved): "Saved" only when nothing waits, in this
+    # tab, another one or an earlier visit, and nothing was refused.
+    - name: Check that the reader says Saved only when it is
+      run: node --experimental-strip-types src/director/member/saved.selfcheck.ts
+      shell: bash
+
     # The reader's setup follows the account (#reader-setup): two devices
     # merge without losing a pen, a removed pen stays off, another person on
     # the device sees none of it, and every reader key is sorted.
@@ -982,6 +988,12 @@ runs:
     # and names no note for silence or noise, and the limits hold.
     - name: Check the reader's metronome and tuner numbers
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
+      shell: bash
+
+    # The tuner's instruments, by key and name (#reader-practice): each step's
+    # key is the one a player reads as C, and every step is still in the list.
+    - name: Check the tuner's instruments by key
+      run: node --experimental-strip-types src/director/member/tunerKeys.selfcheck.ts
       shell: bash
 
     # A player's own takes (#reader-takes): the pitch sum, the file format,
