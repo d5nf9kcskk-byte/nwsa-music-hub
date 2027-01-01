@@ -130,7 +130,8 @@ const firestoreRoles = [
               && hasRole(request.resource.data.role)))
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
 `, `      // AISO (#history; changed by scripts/gate-rules.mjs): any level the entry holds, and the record it is about.
-      allow create: if signedIn()
+      // A view-only level says only what it can do: opened, printed, saved a file, copied, shared, wrote a mail, signed out.
+      allow create: if signedIn() && (${NOT_VIEW_ONLY} || request.resource.data.action.matches('[a-z]+[.]open|print|export|copy|share|mail|sign-out'))
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at', 'ref'])
         && (!('ref' in request.resource.data) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 300))
 `, 1],
@@ -143,10 +144,10 @@ const firestoreRoles = [
       allow write: if false;
     }
     // The note saved in the same commit as a change. An account signs as itself and as nobody else, at the
-    // server's own time, and once.
+    // server's own time, and once. A view-only level saves nothing, so it has nothing to sign.
     match /historyWho/{id} {
       allow read, update, delete: if false;
-      allow create: if signedIn()
+      allow create: if signedIn() && ${NOT_VIEW_ONLY}
         && request.resource.data.keys().hasAll(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
         && request.resource.data.keys().hasOnly(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
         && request.resource.data.email == request.auth.token.email

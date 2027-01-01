@@ -134,6 +134,24 @@ await fs.setDoc(fs.doc(as('personnel'), 'personnelContacts/p1'), { email: 'sam.n
 r = await settled('personnelContacts/p1', 2);
 say(r[1]?.changes.find(c => c.f === 'email')?.was === 'sam@example.test' && r[1].changes.find(c => c.f === 'payHandle')?.hushed === true, 'contact details: the old address is kept, where they are paid is only said to have changed', JSON.stringify(r[1]));
 
+// ── The biggest save the app makes (Mark sent, SENT_BATCH: 15 contracts) still carries the name. An Admin's has each
+// contract's message with it; Personnel may not write a thread, so theirs is the contracts alone ──
+for (const [who, withLine] of [['admin', true], ['personnel', false]]) {
+  const ids = Array.from({ length: 15 }, (_, i) => `${who}${i}`), { email, db: d } = people[who];
+  await Promise.all(ids.map(i => admin.doc(`contracts/${i}`).set({ personnelId: i, personnelName: `Player ${i}`, category: 'chair', position: 'Section', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft', eventIds: ['e1'], termsText: 'The agreement.' })));
+  await Promise.all(ids.map(i => admin.doc(`personnel/${i}`).set({ name: `Player ${i}`, status: 'Contracted' })));
+  await Promise.all(ids.map(i => settled(`contracts/${i}`, 1)));
+  as(who);
+  const full = fs.writeBatch(d);
+  for (const i of ids) {
+    full.update(fs.doc(d, `contracts/${i}`), { status: 'Sent', sentAt: now, sentBy: `${who} person`, updatedAt: now, updatedBy: `${who} person`, updatedByRole: LEVELS[who][0] });
+    if (withLine) full.set(fs.doc(d, `threads/${i}/messages/sent`), { from: 'staff', text: 'Your contract is ready.', at: now, byEmail: email, byName: `${who} person`, contractId: i });
+  }
+  await full.commit().catch(e => say(false, `${who}: fifteen contracts sent at once`, e.code));
+  r = (await Promise.all(ids.flatMap(i => [settled(`contracts/${i}`, 2), ...(withLine ? [settled(`threads/${i}/messages/sent`, 1)] : [])]))).map(x => x.at(-1));
+  say(r.length === (withLine ? 30 : 15) && r.every(x => x?.email === email), `${who}: fifteen contracts sent at once${withLine ? ', each with its message' : ''}, every row with the name`, JSON.stringify(r.find(x => x?.email !== email)));
+}
+
 // ── What changes no record: every level's own line, the Librarian's and the Executive Director's included ──
 for (const [who, roles] of Object.entries(LEVELS)) {
   await fs.addDoc(fs.collection(as(who), 'activityLog'), { email: people[who].email, name: `${who} person`, role: roles[0], action: 'screen.open', detail: `${who} screen`, ref: 'personnel/p1', at: now })
@@ -142,6 +160,10 @@ for (const [who, roles] of Object.entries(LEVELS)) {
 r = (await settled('personnel/p1', 1 + 5)).filter(x => x.act === 'did');
 say(r.length === 5 && Object.keys(LEVELS).every(w => r.filter(x => x.email === people[w].email).length === 1), 'a screen opened by each of the five levels is one row each', JSON.stringify(r.map(x => x.email)));
 await denied('nobody logs as another level', () => fs.addDoc(fs.collection(as('librarian'), 'activityLog'), { email: people.librarian.email, role: 'owner', action: 'x', at: now }));
+const saying = action => fs.addDoc(fs.collection(as('executive'), 'activityLog'), { email: people.executive.email, role: 'executive', action, at: now });
+await denied('the view-only level cannot say it did what it cannot do', () => saying('part.replace'));
+await denied('...nor in words of its own', () => saying('deleted the contract of'));
+for (const a of ['print', 'export', 'share', 'copy', 'mail', 'file.open', 'contract.open', 'sign-out']) await saying(a).catch(e => say(false, `the view-only level's ${a} is recorded`, e.message));
 await denied('nobody logs as another person', () => fs.addDoc(fs.collection(as('librarian'), 'activityLog'), { email: people.owner.email, role: 'librarian', action: 'x', at: now }));
 
 // ── A line says who it is by the Hub's own list, whatever name or record the browser put on it ──
@@ -182,6 +204,7 @@ db = as('admin');
 await denied('nobody signs a note as somebody else', () => fs.setDoc(fs.doc(db, 'historyWho/f1'), note({ email: people.owner.email })));
 await denied('...nor with another account\'s id', () => fs.setDoc(fs.doc(db, 'historyWho/f2'), note({ uid: 'x' })));
 await denied('...nor dated another time', () => fs.setDoc(fs.doc(db, 'historyWho/f3'), note({ at: fs.Timestamp.fromMillis(now - 60_000) })));
+await denied('the view-only level signs nothing: it saves nothing', () => fs.setDoc(fs.doc(as('executive'), 'historyWho/f5'), note({ email: people.executive.email, uid: people.executive.auth.currentUser.uid })));
 await denied('...nor as the Hub', () => fs.setDoc(fs.doc(db, 'historyWho/f4'), note({ by: 'hub' })));
 
 // ── A note signed after somebody else's change does not take it over ──

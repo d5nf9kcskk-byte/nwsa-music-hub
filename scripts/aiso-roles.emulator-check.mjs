@@ -323,8 +323,8 @@ await expect('executive replaces a posted part', 'deny', stPut('executive', 'mem
 await expect('executive deletes a posted part', 'deny', stDel('executive', 'members/parts/r1/Flute 1.pdf'));
 // The sweep's small record is refused for its shape by the creates that any sign-in may make, so each of those lines is read
 // too: it says who may not. A new one without the words fails here.
-const open = rulesOf('firestore.aiso.rules').split('\n').filter(l => /allow create(, update)?: if (readerOpen\(\) && )?signedIn\(\) &&/.test(l) && !/hasAny\(/.test(l));
-if (open.length !== 8 || open.some(l => !l.includes("!= ['executive'].toSet()"))) { failed++; console.log(`FAIL of ${open.length} creates open to every sign-in, some do not refuse a view-only one`); }
+const open = rulesOf('firestore.aiso.rules').split('\n').filter(l => /allow create(, update)?: if (readerOpen\(\) && )?signedIn\(\)( &&|$)/.test(l) && !/hasAny\(/.test(l));
+if (open.length !== 10 || open.some(l => !l.includes("!= ['executive'].toSet()"))) { failed++; console.log(`FAIL of ${open.length} creates open to every sign-in, some do not refuse a view-only one`); }
 // An odd entry is no way round it: a doubled word, one the rules do not know, or the one old field.
 for (const who of ['doubled', 'unknown', 'oldfield']) {
   await expect(`${who} reads a payment`, 'allow', get(who, 'payments/pay1'));

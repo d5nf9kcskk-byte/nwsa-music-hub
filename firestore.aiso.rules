@@ -2279,7 +2279,8 @@ service cloud.firestore {
       // hasRole() of that one label (the app writes the caller's highest
       // role, primaryDirectorRole), so a refusal is one lookup, not five.
       // AISO (#history; changed by scripts/gate-rules.mjs): any level the entry holds, and the record it is about.
-      allow create: if signedIn()
+      // A view-only level says only what it can do: opened, printed, saved a file, copied, shared, wrote a mail, signed out.
+      allow create: if signedIn() && (myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() || request.resource.data.action.matches('[a-z]+[.]open|print|export|copy|share|mail|sign-out'))
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at', 'ref'])
         && (!('ref' in request.resource.data) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 300))
         && request.resource.data.email == request.auth.token.email
@@ -2300,10 +2301,10 @@ service cloud.firestore {
       allow write: if false;
     }
     // The note saved in the same commit as a change. An account signs as itself and as nobody else, at the
-    // server's own time, and once.
+    // server's own time, and once. A view-only level saves nothing, so it has nothing to sign.
     match /historyWho/{id} {
       allow read, update, delete: if false;
-      allow create: if signedIn()
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet()
         && request.resource.data.keys().hasAll(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
         && request.resource.data.keys().hasOnly(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
         && request.resource.data.email == request.auth.token.email

@@ -39,6 +39,10 @@ left no trace. Personnel builds only; the school has none of it.
 - **The name on a line is the Hub's own** (`directors/<email>`), never the one
   the browser sent, and a player's line never lands in another record's
   history. Keep both: anybody signed in may add an `activityLog` line.
+- **The view-only level (`executive`) signs no note** and its `activityLog`
+  line says only what it can do (opened, printed, saved a file, copied, shared,
+  mail, sign out). A new word it needs is named `<thing>.open` or added in
+  `scripts/gate-rules.mjs`.
 - **The Hub, the sheet and the cleanup are never a person**: `by` is `hub`,
   `sheet`, `cleanup`, or `unknown` (the Firebase console, a script).
 - **A Send of shared marks is one row** (the writer's own log,
