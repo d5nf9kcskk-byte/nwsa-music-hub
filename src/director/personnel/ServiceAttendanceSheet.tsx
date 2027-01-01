@@ -5,9 +5,10 @@ import { useEvents } from '../hooks/useEvents';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
+import { orgClock } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTime, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp } from './personnelOrder';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
@@ -89,8 +90,10 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   const [openedAt] = useState(() => new Date().toTimeString().slice(0, 5));
   const service = (picked != null ? services.find(e => e.id === picked) : undefined)
     ?? defaultService(services, today, openedAt);
-  /** A tap that would take away an Excused mark waits here for a yes. */
-  const [unexcusing, setUnexcusing] = useState<{ id: string; status: ServiceAttendanceStatus } | null>(null);
+  /** A tap that waits for a yes: one that would take away an Excused mark, or
+   *  one that marks a call still to come (#roll-ahead). `clears` is which of
+   *  the two was asked, so a mark changed meanwhile cannot change the question. */
+  const [waiting, setWaiting] = useState<{ id: string; status: ServiceAttendanceStatus; clears: boolean } | null>(null);
 
   const { records, loading, setStatus, clearMark } = useServiceAttendance();
   const recordMap = useMemo(
@@ -161,7 +164,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                 <Pick
                   className="dir-select"
                   value={service?.id ?? ''}
-                  onChange={e => { setPicked(e.target.value); setUnexcusing(null); }}
+                  onChange={e => { setPicked(e.target.value); setWaiting(null); }}
                 >
                   {services.map(e => (
                     <option key={e.id} value={e.id}>{serviceLabel(e, true)}</option>
@@ -190,7 +193,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                     const name = lastFirst(p.name);
                     const section = p.section || p.instrument || 'Other';
                     const prev = roster[i - 1];
-                    const asking = unexcusing?.id === p.id ? unexcusing.status : null;
+                    const ask = waiting?.id === p.id ? waiting : null;
                     return (
                       <Fragment key={p.id}>
                         {(!prev || (prev.section || prev.instrument || 'Other') !== section) && (
@@ -216,7 +219,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                                 onClick={() => {
                                   if (!service) return;
                                   // An Excused mark (often an approved request) is never lost to one stray tap.
-                                  if (current === 'Excused') setUnexcusing({ id: p.id, status });
+                                  // Nor is a call still to come marked by one: the player's page says Excused at once (#roll-ahead).
+                                  if (current === 'Excused' || (current !== status && stillToCome(service, orgClock(ORG.timezone)))) setWaiting({ id: p.id, status, clears: current === 'Excused' });
                                   else void setStatus(service.id, p.id, status);
                                 }}
                               >
@@ -225,15 +229,21 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                             ))}
                           </div>
                         </div>
-                        {asking && (
+                        {ask && (
                           <div className="dir-signup-qedit-row">
                             <span className="dir-field-hint">
-                              {asking === 'Excused' ? `Clear ${name}’s Excused mark? Unmarked means here.` : `Change ${name} from Excused to ${asking}?`}
+                              {!ask.clears ? `This call has not started yet. Mark ${name} ${ask.status}?${ask.status === 'Excused' ? ' Their own page will say Excused.' : ''}`
+                                : ask.status === 'Excused' ? `Clear ${name}’s Excused mark? Unmarked means here.` : `Change ${name} from Excused to ${ask.status}?`}
                             </span>
-                            <button className="dir-btn dir-btn-primary" onClick={() => { if (service) void (asking === 'Excused' ? clearMark(service.id, p.id) : setStatus(service.id, p.id, asking)); setUnexcusing(null); }}>
-                              {asking === 'Excused' ? 'Clear it' : 'Change it'}
+                            <button className="dir-btn dir-btn-primary" onClick={() => {
+                              if (ask.clears && ask.status === 'Excused') void clearMark(service!.id, p.id);
+                              // setStatus is a toggle: a mark someone else made meanwhile is left, not cleared.
+                              else if (current !== ask.status) void setStatus(service!.id, p.id, ask.status);
+                              setWaiting(null);
+                            }}>
+                              {!ask.clears ? `Mark ${ask.status}` : ask.status === 'Excused' ? 'Clear it' : 'Change it'}
                             </button>
-                            <button className="dir-tool-btn" onClick={() => setUnexcusing(null)}>Keep Excused</button>
+                            <button className="dir-tool-btn" onClick={() => setWaiting(null)}>{ask.clears ? 'Keep Excused' : 'Cancel'}</button>
                           </div>
                         )}
                       </Fragment>

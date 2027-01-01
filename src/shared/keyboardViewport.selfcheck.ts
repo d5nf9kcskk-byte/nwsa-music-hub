@@ -93,7 +93,7 @@ const page = async (run: (p: {
   set: (v: { vv?: number; ch?: number; scrollY?: number; scale?: number; active?: Box | null; long?: number; hidden?: boolean }) => void;
   fire: (on: 'vv' | 'window' | 'document', ev: string) => void; tick: () => void; wait: (between?: () => void) => void; waiting: () => number;
   h: () => string | undefined; vvh: () => string | undefined; y: () => number; asked: () => number; kb: () => string | undefined;
-}) => void) => {
+}) => void, meta: { content: string } | null = null, ios = true) => {
   const props = new Map<string, string>();
   const frames: (() => void)[] = []; let asked = 0; let timers: { id: number; f: () => void }[] = []; let id = 0;
   const vv = Object.assign(new EventTarget(), { height: 1344, scale: 1, offsetTop: 0 });
@@ -105,12 +105,12 @@ const page = async (run: (p: {
     style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k) },
   };
   const doc = Object.assign(new EventTarget(), {
-    documentElement: root, activeElement: null as unknown, visibilityState: 'visible', querySelector: () => null,
+    documentElement: root, activeElement: null as unknown, visibilityState: 'visible', querySelector: () => meta,
   });
   const g = globalThis as Record<string, unknown>;
   const was = { st: g.setTimeout, ct: g.clearTimeout };
   Object.assign(g, {
-    window: win, document: doc,
+    window: win, document: doc, CSS: { supports: () => ios },
     requestAnimationFrame: (f: () => void) => frames.push(f), setTimeout: (f: () => void) => { timers.push({ id: ++id, f }); return id; },
     clearTimeout: (n: number) => { timers = timers.filter(t => t.id !== n); },
   });
@@ -235,6 +235,24 @@ await page(p => { // left alone: a page that really scrolls, a pinch zoom, someo
   p.set({ scrollY: 200, active: null }); p.fire('document', 'focusout'); p.set({ active: area }); p.wait();
   check(p.y() === 200, 'from one field to the next: the page stays where the field is');
 });
+
+// iPadOS 27.3 began to obey `resizes-content` (#page-fills, his iPad's own log,
+// 2027-01-01): the page itself ends above the keyboard or the small bar, and a
+// left-over keyboard height would leave a taller gap. Before, it ignored it.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8').match(/<meta name="viewport" content="([^"]*)"/)![1];
+for (const ios of [true, false]) {
+  const meta = { content: html };
+  await page(p => {
+    const above = (top: number) => (/interactive-widget=resizes-content/.test(meta.content) ? top : 1000);
+    p.set({ vv: 1000, ch: 1000 }); p.fire('window', 'resize'); p.tick();
+    p.set({ active: { tagName: 'INPUT', type: 'tel' }, vv: 932, ch: above(932) }); p.fire('vv', 'resize'); p.wait();
+    check(p.h() === (ios ? '1000px' : '932px'), ios ? 'iPadOS 27.3, the small bar: the page still fills the screen' : 'Android: the page ends above the keyboard, as before');
+    p.set({ vv: 502, ch: above(502) }); p.fire('document', 'visibilitychange'); p.wait();
+    check(!ios || (p.h() === '1000px' && p.kb() === 'up'), 'iPadOS 27.3, a keyboard: the page keeps its height and the drawers know');
+  }, meta, ios);
+  check(meta.content === (ios ? `${html.replace('resizes-content', 'resizes-visual')}, maximum-scale=1` : html),
+    'iOS gets resizes-visual (overlays-content would hide the keyboard from the drawers), Android its own line');
+}
 
 if (failed) { console.error(`${failed} keyboard viewport check(s) failed`); process.exit(1); }
 console.log('keyboardViewport.selfcheck: all checks pass');
