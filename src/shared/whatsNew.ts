@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The office's own alerts (#office-push). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-office-push',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Get alerts when a player writes',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'In the menu, choose Alerts on this device, then Turn on. Do it once on your phone, your iPad and your computer.',
+      'You are alerted to new messages, requests, sick notices and website form messages. The alert says who wrote, never what they wrote.',
+      'On an iPhone or iPad, open the Hub from its Home Screen icon first.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
