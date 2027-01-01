@@ -253,9 +253,8 @@ const tidyCrop = (c: PartCrop | null): PartCrop | null => {
  *  every page stays as it was, and that app goes on showing it. */
 export function packCrops(had: PartCrops, changed: ReadonlyMap<number, PartCrop | null>, count: number): PartCrops {
   const base = tidyCrop(had.crop), now = Array.from({ length: Math.min(count, MAX_PAGE) }, (_, i) => tidyCrop(changed.has(i + 1) ? changed.get(i + 1)! : cropFor(had, i + 1)));
-  if (!now.length) return had; // no pages is a page count gone wrong, never a part with no crops
-  if (now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [] };
-  return { crop: base, pc: [{ p: 0, ...(base ?? WHOLE) }, ...now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }]))] };
+  if (now.length && now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [] };
+  return { crop: base, pc: [{ p: 0, ...(base ?? WHOLE) }, ...(now.length ? now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }])) : had.pc)] }; // no pages at all is a count gone wrong, never a part with no crops
 }
 /** A crop box as points of one page: the corner and size `cutOf` hands the page drawing. */
 export const cropPoints = (c: PartCrop, full: { width: number; height: number }) => ({

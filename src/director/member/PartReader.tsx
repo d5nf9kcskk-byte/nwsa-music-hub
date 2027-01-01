@@ -16,8 +16,8 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
-import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenBookmarksKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
+import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
+import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
@@ -34,7 +34,7 @@ import { placedBookmarks, putBookmark, suggestedName } from './bookmarks';
 import { drawPicture } from './pagePicture';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
-import { CropMode } from './CropMode';
+import { CropMode, type CropChange, type CropPage } from './CropMode';
 import MusicSpots, { type Landing } from './MusicSpots';
 import { MAX_SPOTS, isJump, swapSpots, type Smart, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
@@ -1033,6 +1033,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [prefs, setPrefs] = useState<ReadonlyMap<string, PartPrefs>>(new Map());
   /** The parts whose kept bookmarks are in hand: only their lists are saved (#reader-bookmarks). */
   const [bmKnown, setBmKnown] = useState<ReadonlySet<string>>(new Set());
+  /** And those whose crops are (#reader-crop). */
+  const [cropsKnown, setCropsKnown] = useState<ReadonlySet<string>>(new Set());
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
   const [changes, setChanges] = useState<ReadonlyMap<string, number> | null>(null);
   const [sending, setSending] = useState(false);
@@ -1056,7 +1058,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const seat = seatFor(marks, onPart);
   const pen = penOn(onPart);
   const view =(onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
-  const { trim, wide, crop } = view;
+  const { trim, wide } = view;
+  /** The crops of every part that is open (#reader-crop), as text: a setting of another kind draws no page again. */
+  const crops = useMemo(() => JSON.stringify([...prefs].flatMap(([path, { crop, pc }]) => (crop || pc.length ? [[path, { crop, pc }]] : []))), [prefs]);
   /** Score view: two pages side by side, only while the page area is wider than tall. */
   const spread = view.two && box.w > box.h;
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
@@ -1922,7 +1926,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
       });
       offs.push(listen(false));
-      offs.push(whenBookmarksKnown(marks.ownerId, key, () => setBmKnown(had => had.has(path) ? had : new Set(had).add(path))));
+      const withIt = (had: ReadonlySet<string>) => had.has(path) ? had : new Set(had).add(path);
+      offs.push(whenKnown(marks.ownerId, key, 'bm', () => setBmKnown(withIt)), whenKnown(marks.ownerId, key, 'crop', () => setCropsKnown(withIt)));
       offs.push(watchPrefs(marks.ownerId, key, (d, known) => {
         changed.current++;
         setPrefs(m => new Map(m).set(path, readPrefs(d)));
@@ -2286,13 +2291,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       await t.promise;
     };
     for (const [n, q] of heldPages.current) if (!inView(n)) { HELD_PAGES.delete(q); q.cleanup(); heldPages.current.delete(n); }
-    const geo = `${box.w}x${box.h}|${trim}|${JSON.stringify(crop)}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
+    const geo = `${box.w}x${box.h}|${trim}|${crops}|${wide}|${spread}|${window.devicePixelRatio || 1}`;
     const kept = viewCache.current;
     if (kept.doc !== doc || kept.geo !== geo) {
       for (const d of kept.views.values()) d.c.width = d.c.height = 0;
       viewCache.current = { doc, geo, views: new Map() };
     }
     const views = viewCache.current.views;
+    const cropsOf = new Map<string, PartCrops>(JSON.parse(crops));
     const keyOf = (n: number, h: boolean) => `${n}|${h}`;
     const k0 = keyOf(page, halfOn);
     const render = async (n: number, h: boolean, z = 1): Promise<DrawnView | null> => {
@@ -2307,6 +2313,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const base = p.getViewport({ scale: 1 });
         // With the margins trimmed, `size` is the printed part of the page and `cut` its corner.
         const cutOf = async (q: PDFPageProxy, m: number, full: Size) => {
+          // Each page its own part's, by the part file's own page (#reader-crop).
+          const ref = refOf(m), had = ref && cropsOf.get(ref.path), crop = had && cropFor(had, ref.page);
           if (crop) return cropPoints(crop, full);
           if (!trim) return null;
           if (!boxes.current.has(m)) boxes.current.set(m, await contentBox(q, full, tasks));
@@ -2475,7 +2483,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     })().catch(() => { /* cancelled by a newer turn or zoom */ });
     if (hit) canvas.dataset.waitMs = '0';
     return () => { dead = true; for (const t of tasks) t.cancel(); };
-  }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread]);
+  }, [doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, wide, spread]);
   // Another part's pages have other boxes, and its kept pages go with it.
   useEffect(() => { boxes.current.clear(); for (const q of heldPages.current.values()) { HELD_PAGES.delete(q); q.cleanup(); } heldPages.current.clear(); }, [doc]);
   useEffect(() => () => { for (const d of viewCache.current.views.values()) d.c.width = d.c.height = 0; viewCache.current.views.clear(); }, []);
@@ -3208,7 +3216,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The keyboard: after the Select tool's actions, which it reaches.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     window.clearTimeout(tapTimer.current);
-    if (placing) return; // the Jump screen has its own keys, and the page under it stays
+    if (placing || cropping) return; // Jump and Crop have their own keys, and the page under them stays
     if (concert) {
       // Every key a pedal sends turns, and nothing else does anything. One
       // press is one page: a held pedal's repeats are ignored, and so is a
@@ -3552,7 +3560,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const tapped = (n: number, t0: number, t: number) => {
     const twice = t0 - lastTwoTap.current < TWO_TAP_MS;
     lastTwoTap.current = 0;
-    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) toggleMark(); else panel.current?.focus({ preventScroll: true }); setCropping(true); return; }
+    if (n === 3 && onPart && !__ORG_STANDALONE__) { if (draw) toggleMark(); else panel.current?.focus({ preventScroll: true }); openCrop(); return; }
     if (n !== 2 || !(WRITES && marks && ready)) return;
     if (draw && t0 - openTap.current < OPEN_TWICE_MS && lastInk.current < openTap.current) return;
     if (draw && twice) { undoLast(); return; }
@@ -3882,6 +3890,26 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     savePrefs(got.path, { bm: got.bm }, () => { setSheet(null); setInkNote(BOOKMARK_LOST); panel.current?.focus({ preventScroll: true }); });
     return undefined;
   };
+  /** Crop (#reader-crop), once this part's crops are in hand: a list saved over one not read yet would lose what it held. */
+  function openCrop() {
+    if (!onPart) return;
+    if (cropsKnown.has(onPart)) setCropping(true);
+    else setInkNote('Your saved crops have not loaded yet. Check your internet and try again.');
+  }
+  /** A page for the Crop screen: null where nothing can be kept, a page with no part of its own or one whose crops are not in hand. */
+  const cropOf = (n: number): CropPage | null => {
+    const ref = marks && pageRef(marks.parts, n), span = ref && marks.parts.find(p => p.path === ref.path && n >= p.start && n < p.start + p.count);
+    if (!span || !cropsKnown.has(ref.path)) return null;
+    const had = prefs.get(ref.path) ?? NO_PREFS;
+    return { path: ref.path, p: ref.page, count: Math.min(span.count, pages - span.start + 1), crop: cropFor(had, ref.page), trim: had.trim };
+  };
+  /** Each part's crops made from its settings as they are now, and one that was refused is said: they were set by hand. */
+  const keepCrops = (changes: CropChange[], at: number) => {
+    for (const c of changes) savePrefs(c.path, packCrops(prefs.get(c.path) ?? NO_PREFS, c.pages, c.count), () => setInkNote('Your crop was not saved. Open Crop and try again.'));
+    setCropping(false);
+    if (changes.length) setSaid('Crop saved');
+    if (at !== page) turnTo(at);
+  };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
     if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
@@ -4135,6 +4163,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: `${SIDE_ZONE * 100}%`, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
   const markedPages = useMemo(() => new Set(bookmarks.map(b => b.at)), [bookmarks]);
   const startPages = useMemo(() => new Set(pieces.map(p => p.at)), [pieces]);
+  const autoBox = useCallback((n: number) => autoCrop(doc!, n), [doc]);
   /** The page on screen as its number is written: "3", "3–4" side by side, "3½" half turned. */
   const pageSaid = `${page - pFirst + 1}${lastOn > page ? `–${lastOn - pFirst + 1}` : ''}${halfOn ? '½' : ''}`;
   /** The page number: a tap asks for a page to go to (Newzik's Jump). The pictures of the pages are the miniatures bar (#reader-newzik). */
@@ -4257,8 +4286,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onKeyDown={e => {
         // The Jump screen answers its own keys (useModalA11y). Until it has come, Escape calls it off, and never shuts the part.
         if (placing) { if (e.key === 'Escape' && !panel.current?.querySelector('.place-mode')) { e.stopPropagation(); setPlacing(null); } return; }
-        // Crop is over the page, and Escape leaves it before anything under it.
-        if (e.key === 'Escape' && cropping) { e.stopPropagation(); setCropping(false); return; }
+        // Crop is over the page and answers its own keys (useModalA11y): Escape shuts its menu first, then leaves it, and never the part.
+        if (cropping && doc) return;
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
         // The piano lies over the page: Escape shuts it before it shuts the part. Marking, it is away (its keys would lie over the tools).
@@ -4349,7 +4378,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {onPart && <>
                 <Row Icon={Crop} word="Edition" open={menuOpen === 'edition'} onClick={() => setMenuOpen(menuOpen === 'edition' ? null : 'edition')} />
                 {menuOpen === 'edition' && <Sub>
-                  <Row word="Crop" onClick={() => { closeSheet(); setCropping(true); }} />
+                  <Row word="Crop" onClick={() => { closeSheet(); openCrop(); }} />
                   <Row word="Trim margins" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
                 </Sub>}
               </>}
@@ -4680,9 +4709,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <span className="dir-sr" style={SR} role="status">{said}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
-      {cropping && doc && onPart && (
-        <CropMode doc={doc} pages={pages} page={page} crop={crop} autoBox={n => autoCrop(doc, n)} onGo={n => turnTo(n)}
-          onDone={c => { savePrefs(onPart, { crop: c }); setCropping(false); }} onCancel={() => setCropping(false)} />
+      {cropping && doc && (
+        <CropMode doc={doc} pages={pages} page={page} of={cropOf} said={n => { const { first, count } = pieceOf(n); return { n: n - first + 1, of: n <= front ? front : count }; }} starts={startPages} autoBox={autoBox}
+          ink={(ctx, n, wo) => { const ref = marks && pageRef(marks.parts, n); if (ref) drawMarks(ctx, wo, marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS)); }}
+          onDone={keepCrops} onCancel={() => setCropping(false)} />
       )}
       {placing && placingOn && doc && (
         <Suspense fallback={null}>

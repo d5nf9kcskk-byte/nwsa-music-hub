@@ -194,7 +194,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
       </div>
       <div className="crop-foot">
         <button type="button" aria-label="Smaller" title="Smaller" disabled={!can || most} onClick={() => size(1 / 1.1)}><Minus size={22} aria-hidden /></button>
-        <p><b>Page {num.n} of {num.of}</b><span role="status">{note || (!on ? 'This page cannot be cropped.' : 'Two fingers size and move the music.')}</span></p>
+        <p><b>Page {num.n} of {num.of}</b><span role="status">{note || (!on ? 'This page cannot be cropped now.' : 'Two fingers size and move the music.')}</span></p>
         <button type="button" aria-label="Larger" title="Larger" disabled={!can || least} onClick={() => size(1.1)}><Plus size={22} aria-hidden /></button>
       </div>
       {strip}

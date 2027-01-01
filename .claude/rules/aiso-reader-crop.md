@@ -23,7 +23,8 @@ paths:
   page; the two then differ and `pc` is ignored. Without it that player's last choice did nothing on the pages with their own.
   Left as it is: a Reset there when `crop` was already null changes nothing we can see.
 - **Who hands `CropMode` a page** (`of`) gives a real page count (`wholePart` says `Infinity`: a loop without end) and null until
-  the part's settings have truly come: a list saved over one not read yet drops what it held.
+  the part's crops have truly come (`whenKnown`, as for bookmarks): a list saved over one not read yet drops what it held. The
+  reader opens Crop for no part before then, and says so.
 - **Two devices at once, one offline: the last save wins whole**, as for bookmarks and jumps.
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
@@ -33,6 +34,8 @@ paths:
   view (`viewAt`). A new thing that is placed on the page goes through it. Its `heldPt` and `heldMove` hold to what shows.
 - **No picture of a page is drawn by hand for a screen over the reader**: `usePagePicture` draws it off screen first, keeps
   the old one up, and lets go of the canvas, which an iPhone needs. Jump and Smart buttons use it too.
+- **In the reader the crops of every open part are one text** (`crops`): it is what the kept pages are keyed by, so another
+  setting draws nothing again. Crop answers its own keys, Escape and Back; the reader's do nothing under it.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (under a minute, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.

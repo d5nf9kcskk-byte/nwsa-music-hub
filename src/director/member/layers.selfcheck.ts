@@ -154,7 +154,7 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   check(Array.from({ length: 10 }, (_, i) => J(cropFor(oddly, i + 1))).every((c, i) => c === J(i % 2 ? A : B)) && oddly.pc.length === 5, 'the odd pages one way, the even pages as they were');
   const all = packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, B])), 10);
   check(J(all) === J({ crop: B, pc: [] }) && J(packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, null])), 10)) === J({ crop: null, pc: [] }), 'all pages alike are one crop and no list; Reset all leaves nothing');
-  check(J(kept(packCrops(one, new Map(), 10))) === J(one) && packCrops(one, new Map([[1, null]]), NaN) === one && packCrops({ crop: A, pc: [{ p: 9, ...B }] }, new Map(), 4).pc.every(c => c.p === 0), 'nothing changed changes nothing; no page count loses nothing; an entry past the last page goes');
+  check(J(kept(packCrops(one, new Map(), 10))) === J(one) && J(kept(packCrops(one, new Map([[1, null]]), NaN))) === J(one) && packCrops({ crop: A, pc: [{ p: 9, ...B }] }, new Map(), 4).pc.every(c => c.p === 0), 'nothing changed changes nothing; no page count loses nothing; an entry past the last page goes');
   // ...and WRITES: its crop or its Reset is for every page, and the merge leaves our list where it was. Its other settings say nothing of crops.
   const over = (c: PartCrops, its: object) => readPrefs({ prefs: { ...JSON.parse(J(packCrops(c, new Map(), 10))), ...its } });
   check([3, 2].every(p => J(cropFor(over(one, { crop: B2 }), p)) === J(B2) && cropFor(over(one, { crop: null }), p) === null), 'a crop or a Reset from an older app is for every page, those with their own included');

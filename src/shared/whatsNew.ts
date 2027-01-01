@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Crop, page by page (#reader-crop). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-crop',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Crop: each page its own way',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap your music with three fingers, or open "…", Edition, Crop. Two fingers size and move the page inside the frame.',
+      'Go to other pages with the arrows or the strip. "…" puts a crop on all, odd or even pages, or takes it off.',
+      'Done keeps it. Cancel puts everything back. Your marks stay where you wrote them.',
+    ],
+  }] : []),
   // Bookmarks' list and card (#reader-bookmarks). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-bookmarks',

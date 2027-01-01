@@ -926,7 +926,7 @@ check(SIDE_ZONE === 0.25 && /width: `\$\{SIDE_ZONE \* 100\}%`, background/.test(
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
@@ -952,16 +952,18 @@ check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ 
   && /ctx\.translate\(-\(g\.ox \?\? 0\), -\(g\.oy \?\? 0\)\);/.test(reader)
   && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
   'with the margins trimmed the printed part fills the screen, a mark stays where it was written on the paper, and a page with nothing to trim is left whole');
-// Crop mode (#reader-crop): Edition > Crop opens a full-screen box on the page; the box is saved per part and cuts every page the way the margin trim does, so marks stay on the paper.
+// Crop (#reader-crop): Edition > Crop, page by page. Each page is cut its own part's way, and a list not read yet is never saved over.
 const cropMode = readFileSync(new URL('./CropMode.tsx', import.meta.url), 'utf8');
-check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(reader) && /\{cropping && doc && onPart && \(/.test(reader) && /const \[cropping, setCropping\] = useState\(false\);/.test(reader)
-  && /if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /savePrefs\(onPart, \{ crop: c \}\)/.test(reader) && /const \{ trim, wide, crop \} = view;/.test(reader)
-  && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crop, wide, spread\]\);/.test(reader),
-  'Edition > Crop opens crop mode, its box is saved on the part and cuts each page the way the trim does; Trim margins stays a switch of its own');
-check(/aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && />Cancel</.test(cropMode) && />Done</.test(cropMode) && />Reset</.test(cropMode)
-  && /<PageScrubber doc=\{doc\}/.test(cropMode) && /Minimize2/.test(cropMode) && /Maximize2/.test(cropMode) && /type="range"/.test(cropMode)
-  && /onDone\(isWhole\(box\) \? null : box\)/.test(cropMode) && /onCancel\(\)/.test(cropMode) && /onDone\(null\)/.test(cropMode),
-  'crop mode: Cancel and Done at the top, the shrink-to-grow slider between them, Reset, page arrows and the page strip; Done saves the whole page as no crop');
+check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(reader) && /\{cropping && doc && \(\s*<CropMode /.test(reader) && /const \[cropping, setCropping\] = useState\(false\);/.test(reader)
+  && /had = ref && cropsOf\.get\(ref\.path\), crop = had && cropFor\(had, ref\.page\);\s*if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /\|\$\{trim\}\|\$\{crops\}\|/.test(reader)
+  && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, wide, spread\]\);/.test(reader),
+  'Edition > Crop opens Crop; each page is cut by its own part and its own number, and a changed crop draws the pages again; Trim margins stays a switch of its own');
+check(/if \(cropsKnown\.has\(onPart\)\) setCropping\(true\);\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
+  && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
+  'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
+check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pages', 'Apply to odd pages', 'Apply to even pages', 'Reset this page', 'Reset all pages'].every(w => cropMode.includes(`row('${w}'`))
+  && /aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && /<PageScrubber doc=\{doc\}/.test(cropMode) && /onDone\(\[\.\.\.edits\.values\(\)\], page\)/.test(cropMode),
+  'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/if \(a && room > 1 && scrolls\(\)\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
@@ -1165,13 +1167,13 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
 // Finger taps on the music (#reader-taps; Grant, 2026-12-30): two open and shut the marking tools, three open Crop.
 {
   const taps = reader.slice(reader.indexOf('const tapped = ('), reader.indexOf('\n  };', reader.indexOf('const tapped = (')));
-  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleMark\(\); else panel\.current\?\.focus\(\{ preventScroll: true \}\); setCropping\(true\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
+  check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleMark\(\); else panel\.current\?\.focus\(\{ preventScroll: true \}\); openCrop\(\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
   check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /const toggleMark = \(\) => \{ toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after, opened or shut');
   check(/const twice = t0 - lastTwoTap\.current < TWO_TAP_MS;/.test(taps) && /if \(__ORG_STANDALONE__\) return;\s*if \(draw\) \{ tapTimer\.current = window\.setTimeout\(toggleMark, TWO_TAP_MS\); return; \}\s*openTap\.current = t;\s*toggleMark\(\);\s*passThrough\(TWO_TAP_MS\);/.test(taps), 'they open at once; shutting them waits for the second tap that means Undo');
   check(/onPointerDownCapture=\{e => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(e\.isPrimary\) hushed\.current = false;/.test(reader) && /onKeyDownCapture=\{\(\) => window\.clearTimeout\(tapTimer\.current\)\}/.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);/.test(reader)
     && /useEffect\(\(\) => \(\) => \{ setTray\(false\); window\.clearTimeout\(tapTimer\.current\); if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); \} \}, \[draw\]\);/.test(reader), 'a touch, a pinch, a key or a pedal meanwhile, or marking ended some other way, calls that off, and leaves no stamp half carried and no card or tray open unseen');
   check(/if \(sheet\) \{ setSheet\(null\);[^}]*\{ e\.stopPropagation\(\); hushed\.current = true; \} \}/.test(reader) && /if \(hushed\.current\) return;/.test(reader) && /const arrow = \(e: React\.MouseEvent, by: 1 \| -1\) => \{\s*if \(e\.detail && hushed\.current\) return;/.test(reader), 'a touch that shuts a panel does nothing else: not its other fingers, nor its click on a page arrow');
-  check(/if \(e\.key === 'Escape' && cropping\) \{ e\.stopPropagation\(\); setCropping\(false\); return; \}/.test(reader), 'Escape leaves Crop, not the part');
+  check(/if \(placing \|\| cropping\) return;/.test(reader) && /if \(cropping && doc\) return;/.test(reader) && /useModalA11y<HTMLDivElement>\(onCancel, true, \{ closeOnBack: true \}\)/.test(cropMode), 'Escape and Back leave Crop, not the part, and no key or pedal turns the page under it');
   check(/if \(draw\) lastTwoTap\.current = t;/.test(taps) && /const TWO_TAP_MS = 400;/.test(reader), 'the second tap of Undo has 400 ms to begin');
   check(/g\.n = Math\.max\(g\.n, pointers\.current\.size\);/.test(reader) && /n: 2, from: new Map\(pointers\.current\), far: was\?\.kind === 'one' \? was\.moved : was\?\.kind === 'ink' && Math\.hypot\(/.test(reader), 'every finger is counted, and a first finger that had moved makes it no tap');
   check(/if \(g\.still\) lay\(g\.z0, g\.z0, g, g\.m0, g\.m0\); else zoomAt\(live\.current\);/.test(reader) && /\[\.\.\.g\.from\.keys\(\)\]\.slice\(0, 2\)\.map\(id => pointers\.current\.get\(id\)\)/.test(reader), 'a tap leaves no zoom behind, and a pinch goes by its first two fingers');
@@ -1629,12 +1631,12 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
     'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
-  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); setCropping\(true\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump" go onClick=\{\(\) => place\('jump', here\)\} \/>\s*<Row word="Smart buttons" go onClick=\{\(\) => place\('smart', here\)\} \/>/.test(menu) && /word="Export to PDF"/.test(menu)
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump" go onClick=\{\(\) => place\('jump', here\)\} \/>\s*<Row word="Smart buttons" go onClick=\{\(\) => place\('smart', here\)\} \/>/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
   // Jumps on the music (#reader-jumps).
-  check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing\) return;/.test(reader)
+  check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing \|\| cropping\) return;/.test(reader)
     && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !placing/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
@@ -1739,7 +1741,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   && /putBookmark\(marks\.parts, path => prefs\.get\(path\)\?\.bm \?\? \[\], to, name, colour, from\)/.test(reader)
   && /if \(got === 'full'\) return `This part has /.test(reader)
   && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
-  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
+  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /!s\.metadata\.fromCache \|\| s\.get\(`prefs\.\$\{field\}`\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
   && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');

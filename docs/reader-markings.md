@@ -1208,7 +1208,7 @@ they lift it up the first time, the marking bar should show up on the screen."
 - **Three fingers** tapped open Crop, wherever its row in the menu is offered
   (Grant: "a tap of three fingers on the screen should bring up the crop
   feature"). While marking, the tools are put away first. Escape leaves Crop and
-  stays in the part.
+  stays in the part. Crop itself: `.claude/rules/aiso-reader-crop.md`.
 - **One finger on the page, one on the tools or the bars** is no dot: the first
   finger's mark is let go when both come down within `TAP_MS`.
 - **What counts as a tap:** all fingers down within `TAP_MS` of each other and

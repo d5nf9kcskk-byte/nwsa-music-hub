@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * The crop screen (#reader-crop) in a real Chrome with touches, on its harness. By hand, about a minute.
+ * The crop screen (#reader-crop) in a real Chrome with touches, on its harness and in the reader. By hand, about two minutes.
  *
- *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|keys]
+ *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|keys|reader]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -10,6 +10,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { decodePts } from '../src/director/member/markings.ts';
+import { PAST_FRONT } from './reader-past-front.mjs';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -24,7 +26,8 @@ const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-async function open(w, h, query = '') {
+/** The harness, or with `first` (run before the page's own code) a player's page. */
+async function open(w, h, query = '', first = '') {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -50,9 +53,11 @@ async function open(w, h, query = '') {
   const ready = async () => { await until(`document.querySelector('.crop-frame[aria-busy="false"]')`, 30_000); };
   /** The frame on the screen, and the cut it shows, from where the page lies in it. */
   const frame = () => ev(`(() => { const f = document.querySelector('.crop-frame'), r = f.getBoundingClientRect(), c = f.querySelector('canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height, cut: [(r.left - c.left) / c.width, (r.top - c.top) / c.height, r.width / c.width, r.height / c.height] }; })()`);
+  const all = { send, ev, until, touch, tap, slide, press, pick, mid, key, shot, ready, frame, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  if (first) { await send('Page.addScriptToEvaluateOnNewDocument', { source: first }); await send('Page.navigate', { url: `${base}/director?role=member` }); return all; }
   await send('Page.navigate', { url: `${base}/scripts/reader-crop-harness.html${query}` });
   await until(`document.querySelector('.crop-mode')`, 40_000); await ready(); await sleep(450);
-  return { send, ev, until, touch, tap, slide, press, pick, mid, key, shot, ready, frame, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  return all;
 }
 const near = (a, b, d = 0.004) => a.every((v, i) => Math.abs(v - b[i]) <= d), R = l => l.map(v => Math.round(v * 1000) / 1000).join(' ');
 const EVERY = [0.05, 0.05, 0.9, 0.9], says = g => g.ev(`document.querySelector('.crop-foot p').innerText.replace(/\\n+/g, ' | ')`);
@@ -106,7 +111,7 @@ async function pages() {
   check((await says(g)).startsWith('Page 2 ') && near((await g.frame()).cut, [0.08, 0.03, 0.84, 0.9]), 'the page strip goes to a page; one with its margins trimmed begins as the reader shows it');
   await g.shot('trimmed');
   await g.tap('.crop-arrow'); await g.ready(); await g.tap('.crop-arrow'); await g.ready();
-  check(await says(g) === 'Page 1 of 1 | This page cannot be cropped.' && await g.ev(`document.querySelector('.crop-more').disabled && [...document.querySelectorAll('.crop-foot button')].every(b => b.disabled)`), 'a page that can have no crop says so');
+  check(await says(g) === 'Page 1 of 1 | This page cannot be cropped now.' && await g.ev(`document.querySelector('.crop-more').disabled && [...document.querySelectorAll('.crop-foot button')].every(b => b.disabled)`), 'a page that can have no crop says so');
   f = await g.frame(); await g.slide([at(f, 0.3, 0.3), at(f, 0.7, 0.7)], [at(f, 0.1, 0.1), at(f, 0.9, 0.9)]);
   check(near((await g.frame()).cut, [0, 0, 1, 1]), '...and two fingers do nothing to it');
   for (let i = 0; i < 6; i++) { await g.tap('.crop-next'); await g.ready(); }
@@ -175,7 +180,72 @@ async function keys() {
   await g.done();
 }
 
-const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, keys };
+/** In the reader, with a concert's whole book open: in by three fingers, each page cut its own part's way, and a mark on a cut page lands on its music. */
+async function reader(w, h) {
+  const name = `reading, ${w} by ${h}`, IN = `document.querySelector('.crop-mode')`, PAGE = `document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label')`;
+  const g = await open(w, h, '', `for (const [k, v] of Object.entries(${JSON.stringify({ 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.partReader.settings': '{"autoHide":false}' })})) localStorage.getItem(k) ?? localStorage.setItem(k, v);`);
+  const BOOK = `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music'))`;
+  const enter = async () => { await g.until(BOOK, 40_000); await g.ev(`${BOOK}.click()`); await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700); await g.ev(PAST_FRONT); await sleep(300); };
+  await enter();
+  const kept = async end => Object.entries(JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).filter(([k]) => k.startsWith('markings/') && k.endsWith(end));
+  const crops = async () => (await kept('/parts')).flatMap(([, d]) => Object.values(d)).filter(d => d.prefs?.pc !== undefined).map(d => ({ path: d.path, crop: d.prefs.crop, pc: d.prefs.pc }));
+  const lines = async () => (await kept('/pages')).flatMap(([, d]) => Object.entries(d)).flatMap(([p, d]) => Object.values(d.strokes ?? {}).filter(s => s && !s.x).map(s => ({ p: parseInt(p, 10), path: d.path, t: s.t, pts: decodePts(s.pts) }))).sort((a, b) => a.t - b.t);
+  const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const spot = async (x, y) => { const r = await sheet(); return [r[0] + r[2] * x, r[1] + r[3] * y]; };
+  const fingers = async n => { const [x, y] = [w / 2, h / 2], all = [[x - 60, y], [x + 60, y], [x, y - 70]].slice(0, n); for (let i = 1; i <= n; i++) await g.touch('touchStart', all.slice(0, i)); await sleep(40); await g.touch('touchEnd', []); await sleep(500); };
+  const turn = async to => { await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="${to}"]').click()`); await sleep(500); };
+  /** One line written with a finger from a place in the view to another, and where it was kept. */
+  const write = async (a, b) => {
+    const n = (await lines()).length; await fingers(2); await g.until(`[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Done'))`);
+    await sleep(700); await g.slide([await spot(...a)], [await spot(...b)]); await sleep(400);
+    await g.ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Done')).click()`); await sleep(600);
+    const got = await lines(); check(got.length === n + 1, `${name}: one line was written (${n} to ${got.length})`); return got.at(-1);
+  };
+  const A = [0.35, 0.4], B = [0.6, 0.55], first = await g.ev(PAGE), line = await write(A, B), W = line.pts[0] / A[0], H = line.pts[1] / A[1];
+  check(near([line.pts.at(-2) / W, line.pts.at(-1) / H], B, 0.02), `${name}: uncut, a line is kept where it was drawn`);
+
+  await fingers(3); check(await g.ev(`!!${IN}`) && await g.ev(PAGE) === first, `${name}: a tap of three fingers opens Crop, and turns nothing`);
+  await g.ready(); let f = await g.frame(); check(near(f.cut, [0, 0, 1, 1], 0.01), `${name}: the whole page to begin with (${R(f.cut)})`);
+  await g.slide([at(f, 0.35, 0.35), at(f, 0.65, 0.65)], [at(f, 0.25, 0.28), at(f, 0.85, 0.8)]); const cut = (await g.frame()).cut;
+  await g.shot(`reader-${w}x${h}-crop`);
+  await g.key('ArrowRight'); await g.press('More'); await g.key('Escape'); check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu')`), `${name}: Escape shuts the menu alone`);
+  await g.key('ArrowRight'); await g.press('Cancel'); await sleep(300);
+  check(!await g.ev(`!!${IN}`) && !(await crops()).length && await g.ev(PAGE) === first, `${name}: Cancel keeps nothing and stays on the page (${first} to ${await g.ev(PAGE)}, ${JSON.stringify(await crops())})`);
+  check(await g.ev(`!!document.activeElement?.closest('.dir-part-reader')`), `${name}: the keys are the reader's again`);
+
+  await fingers(3); await g.ready(); f = await g.frame();
+  await g.slide([at(f, 0.35, 0.35), at(f, 0.65, 0.65)], [at(f, 0.25, 0.28), at(f, 0.85, 0.8)]); const mine = (await g.frame()).cut;
+  await g.press('Done'); await sleep(900); await g.shot(`reader-${w}x${h}-cut`);
+  let now = await crops(); const own = now[0]?.pc.filter(c => c.p > 0) ?? [];
+  check(near(mine, cut, 0.01) && now.length === 1 && now[0].path === line.path && now[0].crop === (own.length ? null : now[0].crop) && near(own.length ? box(own[0]) : box(now[0].crop), mine, 0.001), `${name}: Done keeps it under this page's own part (${JSON.stringify(now)})`);
+  const cutLine = await write(A, B), want = (x, y) => [mine[0] + x * mine[2], mine[1] + y * mine[3]];
+  check(cutLine.p === line.p && cutLine.path === line.path && near([cutLine.pts[0] / W, cutLine.pts[1] / H], want(...A), 0.006) && near([cutLine.pts.at(-2) / W, cutLine.pts.at(-1) / H], want(...B), 0.015),
+    `${name}: on the cut page a line lands on the music under the finger (${R([cutLine.pts[0] / W, cutLine.pts[1] / H])}, meant ${R(want(...A))}; ends ${R([cutLine.pts.at(-2) / W, cutLine.pts.at(-1) / H])}, meant ${R(want(...B))}; page ${cutLine.p}, ${line.p})`);
+
+  // The other parts of the book: on to a page of another part, its own crop, in one go with this part's pages.
+  await fingers(3); await g.ready(); await g.pick('Apply to all pages');
+  const many = await g.ev(`document.querySelectorAll('.crop-mode .dir-part-reader-scrub button').length`), at0 = now[0].path; let other = null;
+  for (let i = 0; i < many && !other; i++) {
+    if (await g.ev(`document.querySelector('.crop-next').disabled`)) break;
+    await g.press('Next page'); await g.ready();
+    if (/Page 1 of/.test(await says(g)) && await g.ev(`!document.querySelector('[aria-label="More"].crop-more').disabled`)) { f = await g.frame(); if (near(f.cut, [0, 0, 1, 1], 0.01)) { await g.slide([at(f, 0.4, 0.4), at(f, 0.6, 0.6)], [at(f, 0.3, 0.3), at(f, 0.75, 0.75)]); other = (await g.frame()).cut; } }
+  }
+  check(!!other, `${name}: the book has a page of another part, not cut by this one's crop`);
+  const there = await says(g); await g.press('Done'); await sleep(900); now = await crops(); const a = now.find(c => c.path === at0), b = now.find(c => c.path !== at0);
+  check(near(box(a?.crop), mine, 0.001) && a.pc.length === 0 && !!b && near(box(b.crop ?? b.pc.find(c => c.p > 0)), other, 0.001), `${name}: each part keeps its own, both from one Done (${now.length} parts)`);
+  check(new RegExp(` page 1 of ${/of (\d+)/.exec(there)?.[1]}$`).test(await g.ev(PAGE)), `${name}: Done reads on at the page that was on screen (${await g.ev(PAGE)})`);
+  const far = await write(A, B); check(far.path === b.path && near([far.pts[0] / W, far.pts[1] / H], [other[0] + A[0] * other[2], other[1] + A[1] * other[3]], 0.03), `${name}: and a line there lands on its own music (${R([far.pts[0] / W, far.pts[1] / H])})`);
+
+  // Opened again: everything is as it was left, and Reset gives the whole page back with the marks where they were written.
+  const before = JSON.stringify(await lines()); await g.send('Page.reload'); await sleep(1500); await enter();
+  for (let i = 0; i < many && await g.ev(PAGE) !== first; i++) await turn('back'); // it opens where it was
+  await fingers(3); await g.ready(); const again = (await g.frame()).cut; check(near(again, mine, 0.002), `${name}: opened again, the page is cut as it was (${R(again)}, ${await g.ev(PAGE)}, ${await says(g)})`);
+  await g.pick('Reset all pages'); await g.press('Done'); await sleep(900); now = await crops();
+  check(now.find(c => c.path === at0).crop === null && !now.find(c => c.path === at0).pc.length && JSON.stringify(await lines()) === before, `${name}: Reset all takes this part's crops off; no mark was changed by any of it`);
+  await g.shot(`reader-${w}x${h}-reset`); await turn('on'); await g.done();
+}
+
+const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); } };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

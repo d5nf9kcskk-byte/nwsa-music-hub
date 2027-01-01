@@ -197,15 +197,16 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
 }
 
 /**
- * Calls `ready` once a part's kept bookmarks are really in hand (#reader-bookmarks): the server's copy, a list in this
- * device's own, or its own word that there is no settings doc. With no signal and nothing kept, an empty list is not
- * known to be empty, and saving over it would lose every bookmark on the part.
+ * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks) or its crops
+ * (`crop`, saved always with `pc`, #reader-crop): the server's copy, one in this device's own, or its own word that there is
+ * no settings doc. With no signal and nothing kept, an empty list is not known to be empty, and saving over it would lose
+ * every bookmark or crop on the part.
  */
-export function whenBookmarksKnown(ownerId: string, key: string, ready: () => void): () => void {
+export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', ready: () => void): () => void {
   if (!db) { ready(); return () => {}; }
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   getDocFromCache(ref).then(s => { if (!s.exists()) ready(); }, () => {});
-  return onSnapshot(ref, { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache || s.get('prefs.bm') !== undefined) ready(); }, () => {});
+  return onSnapshot(ref, { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined) ready(); }, () => {});
 }
 
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */
