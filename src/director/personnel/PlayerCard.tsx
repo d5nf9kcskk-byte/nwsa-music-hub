@@ -14,7 +14,7 @@ import { isStringBook } from '../../shared/memberView';
 import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { ORG } from '../../org';
 import { refusedCell, looksLikeAccount } from './importPlan';
-import { usableEmail, invitable } from './concertRoster';
+import { usableEmail, invitable, contractPill } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
 
@@ -518,7 +518,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
             </div>
           ))}
           <div className="pc-row">
-            <span className={`dir-contract-pill ${contract.status}`}>{contract.status}</span>
+            <span className={`dir-contract-pill ${contract.status}`}>{contractPill(contract.status)}</span>
             <button className="dir-tool-btn" onClick={() => props.onOpenContract(contract)}><ClipboardSignature size={13} /> Open the contract</button>
           </div>
           {concert && !confirmOff && <button className="dir-tool-btn" onClick={() => setConfirmOff(true)}>Take off this concert</button>}
@@ -542,7 +542,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
         {[...props.contracts].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).map(c => (
           <button key={c.id} className="dir-pers-contract dir-pers-contract-open" onClick={() => props.onOpenContract(c)}>
             <div className="dir-pers-contract-head">
-              <span className={`dir-contract-pill ${c.status}`}>{c.status}</span>
+              <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
               <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
             </div>
             {props.reachNote(c) && <span className="pc-field-err">{props.reachNote(c)}</span>}

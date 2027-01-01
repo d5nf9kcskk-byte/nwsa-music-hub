@@ -914,7 +914,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const [homeFirst] = useState(homeScreenFirst);
 
   const chip: React.CSSProperties = { fontSize: 'var(--m-13)', fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
-  const quietChip: React.CSSProperties = { ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' };
+  const quietChip: React.CSSProperties = { ...chip, display: 'inline-block', padding: '2px 9px 3px', border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' };
   const muted: React.CSSProperties = { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
