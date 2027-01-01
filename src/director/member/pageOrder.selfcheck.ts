@@ -3,7 +3,7 @@
  * the Rearrange screen's buttons do to it. Run:
  *   node --experimental-strip-types src/director/member/pageOrder.selfcheck.ts
  */
-import { asPosted, broughtBack, copied, fittedOrder, follow, layOrder, movedTo, orderFor, packOrder, placeOf, rawOf, readOrder, takenOut, turnedPages, withBlank, without, type Item, type Order, type OrderPage } from './pageOrder.ts';
+import { asPosted, broughtBack, copied, fittedOrder, follow, layOrder, movedTo, orderFor, packOrder, placeOf, rawOf, readOrder, takenOut, turnedBox, turnedPages, turnedPt, withBlank, without, type Item, type Order, type OrderPage } from './pageOrder.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -48,6 +48,12 @@ check(follow(null, 1, one) === 3 && follow(null, 3, one) === 1 && follow(null, 3
 check(follow(null, 2, one) === 1 && follow(null, 4, one) === 4, 'where that page is out, the next one that is there; after the last, the end');
 const two = layOrder([{ path: 'c', sha256: '', start: 1, count: 4 }], 4, () => packOrder([{ p: 1 }, { p: 3 }, { p: 2 }, { p: 3 }], 4));
 check(follow(one, 4, two) === 4 && follow(one, 1, two) === 2 && follow(one, 4, null) === 3 && follow(two, 3, one) === 1, 'from one order to another it is the same copy of the same page');
+
+check(same(turnedPt(0.25, 0, 90), [1, 0.25]) && same(turnedPt(0.25, 0, 180), [0.75, 1]) && same(turnedPt(0.25, 0, 270), [0, 0.75]), 'a place on a page turned to the right');
+for (const q of [0, 90, 180, 270]) {
+  const c = { x: 0.125, y: 0.25, w: 0.5, h: 0.25, r: 2 }, back = turnedBox(turnedBox(c, q), 360 - q);
+  check(same(back, c) && turnedBox(c, q).w === (q % 180 ? 0.25 : 0.5), `a crop seen on a turned page, and back (${q})`);
+}
 
 // ── The screen's buttons ──
 let id = 100;

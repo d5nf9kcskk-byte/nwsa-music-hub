@@ -109,6 +109,14 @@ export function follow(was: Order | null, n: number, now: Order | null, at = 0):
   return next ? placeOf(now, next) : now.rows.length;
 }
 
+/** A place on a page (shares of it, from the top left) once the page is turned `q`; `360 - q` is the way back. */
+export const turnedPt = (x: number, y: number, q: number): [number, number] => (q === 90 ? [1 - y, x] : q === 180 ? [1 - x, 1 - y] : q === 270 ? [y, 1 - x] : [x, y]);
+/** ...and a box on it. Its own small turn (Straighten) is the same seen from any side. */
+export function turnedBox<T extends { x: number; y: number; w: number; h: number }>(c: T, q: number): T {
+  const [ax, ay] = turnedPt(c.x, c.y, q), [bx, by] = turnedPt(c.x + c.w, c.y + c.h, q);
+  return { ...c, x: Math.max(0, Math.min(ax, bx)), y: Math.max(0, Math.min(ay, by)), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}
+
 // ── What the Rearrange screen does to a list. Each page on it has an id of its own, for two copies are not one. ──
 export interface Item extends OrderPage { id: number }
 type Ids = ReadonlySet<number>;
