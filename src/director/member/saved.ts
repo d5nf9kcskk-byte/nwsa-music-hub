@@ -199,8 +199,8 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
     try {
       if (db) await waitForPendingWrites(db); else await Promise.allSettled([...flying]);
       // With no signal every ask waits here. Only the newest may read: one from before the last write has not waited for it, and what
-      // it read could be written over. A newer one that comes while this reads is asked at its end.
-      if (n !== round || busy()) return;
+      // it read could be written over. A newer one that comes while this reads is asked at its end. A sign taken down asks nothing more.
+      if (off || n !== round || busy()) return;
       reading = me = Date.now();
       ok = !(await pictures()) && await settleLeft(owner);
     } catch { /* no answer: not known to be saved */ }

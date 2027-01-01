@@ -7,7 +7,7 @@ import { setMaxListeners } from 'node:events';
 import { mock } from 'node:test';
 
 type Data = Record<string, unknown>;
-type Batch = { at: string; data: Data; ok: () => void; no: (e: Error) => void };
+type Batch = { at: string; data: Data; memory: boolean; ok: () => void; no: (e: Error) => void };
 type Tab = typeof import('./saved.ts');
 const on = { net: true, refuse: false, throws: false, memory: false };
 const hub = new Map<string, Data>(), kept = new Map<string, string>();
@@ -28,7 +28,8 @@ define('document', page);
 define('navigator', { get onLine() { return on.net; } });
 g.__ORG_STANDALONE__ = false;
 g.__hub = {
-  wait: (db: { memory: boolean }) => (db.memory || !queue.length ? Promise.resolve() : new Promise<void>(go => waits.push({ last: queue[queue.length - 1], go }))),
+  // The device's store holds its own tabs' writes, never those of a tab in memory.
+  wait: (db: { memory: boolean }) => { const last = queue.filter(b => !b.memory).pop(); return db.memory || !last ? Promise.resolve() : new Promise<void>(go => waits.push({ last, go })); },
   read: async (at: string) => { reads++; if (at === dead) throw new Error('unavailable'); if (hang) await new Promise(() => {}); if (slow) await new Promise(r => setTimeout(r, slow)); if (!on.net) throw new Error('unavailable'); return { data: () => structuredClone(hub.get(at)) }; },
   get persisting() { return !on.memory; },
 };
@@ -62,13 +63,13 @@ const pump = async (these = queue) => {
 };
 /** A tab opened on the device, watched as the reader watches it. */
 const open = async (pictures = { left: 0 }) => {
-  const tab = await import(`./saved.ts?visit=${++visit}`) as Tab, said: (string | null)[] = [];
+  const memory = on.memory, tab = await import(`./saved.ts?visit=${++visit}`) as Tab, said: (string | null)[] = [];
   let off = tab.watchSaved('me', async () => pictures.left, s => { said.push(s); });
   await settle();
   const write = (data: Data, at = 'markings/me/parts/p/pages/1') => {
     const p = tab.track(at, data, () => {
       if (on.throws) throw new Error('INTERNAL ASSERTION FAILED');
-      return new Promise<void>((ok, no) => queue.push({ at, data, ok, no }));
+      return new Promise<void>((ok, no) => queue.push({ at, data, memory, ok, no }));
     });
     p.catch(() => {});
     return p;
@@ -297,16 +298,17 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
 }
 const PART = 'markings/me/parts/p';
 const news = async () => { for (const key of [...kept.keys()]) window.dispatchEvent(Object.assign(new Event('storage'), { key })); await settle(); };
-{ // An answer for an earlier write only is no time to read: the later one may yet come over what is there.
+// An answer for an earlier write only is no time to read: the later one may yet come over what is there. Nor for a sign taken down between the two (marking).
+for (const down of [false, true]) {
   await fresh();
   const a = await open(); on.net = false;
-  void a.write({ prefs: { crop: [1] } }, PART); await pass(1_500); void a.write({ prefs: { bm: [1] } }, PART); await pass(1_500);
+  void a.write({ prefs: { crop: [1] } }, PART); await pass(1_500); if (down) a.off(); void a.write({ prefs: { bm: [1] } }, PART); if (down) await a.again(); await pass(1_500);
   on.memory = true; const m = await open(); on.memory = false;
   void m.write({ prefs: { bm: [1, 2] } }, PART); await pass(1_500);
   const [crop, old, newer] = queue; on.net = true;
   await pump([newer]); await pump([crop]); await pass(4_000);
   await pump([old]); await news(); await pass(8_000);
-  check(a.now() === 'lost' && !a.said.slice(3).includes('saved'), `an older list sent over a newer one, in two halves: says so (${a.now()})`);
+  check(a.now() === 'lost' && !a.said.slice(3).includes('saved'), `an older list sent over a newer one, in two halves${down ? ', the sign down between them' : ''}: says so (${a.now()})`);
   await end(m); await end(a);
 }
 { // Added and taken away again with no signal: what waits matches the Hub, and it is still to be sent.

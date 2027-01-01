@@ -30,11 +30,11 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   What another tab took out of this tab's note stays out (`kept`), or an old list comes back as lost.
 - **A tab in memory takes no note away**, not even one that matches the Hub: what the device's store holds may yet be sent over it.
   What it had taken over such a note is put aside (`hub.unsent.<tab>.`), for the next visit to look for once the older has landed.
-- **Only the newest round of questions reads the Hub** (`n !== round`), one at a time (`busy`), and it is asked again at its end if something
+- **Only the newest round of questions reads the Hub** (`n !== round`), never one of a sign taken down since (`off`: marking takes it down), one at a time (`busy`), and it is asked again at its end if something
   was written meanwhile. An older round has not waited for the last write, and two that overtake each other never end: the sign stood on
   "Not saved yet" for good, in the real store only. One with no answer for half a minute is not waited for. Something lost and not
   read yet is asked for every half minute, not every three seconds, once nothing else is in doubt.
-- Known limits, all but the last on the safe side: what was taken while our note was still here, and changed on ANOTHER device before this
+- Known limits, all but the last on the safe side: where the device's picture list cannot be read at all (its store broken) the sign never gets to Saved; what was taken while our note was still here, and changed on ANOTHER device before this
   one looked, reads as lost; so may a list written in a tab in memory and then again elsewhere. And two tabs in memory, or one and another
   tab, that save the same list in the same moment are as two devices: the last one wins, and neither says so.
 - **It is there with the bars only**: in the top holder (`data-at="top"`), so not while marking, not in concert mode, and nothing listens
