@@ -166,7 +166,7 @@ async function run(w, h) {
   await dab(tx);
   check(await g.ev(`!!${BOX} && document.activeElement === ${BOX}`), `${at}: Text, and a tap puts a box on the page with the keyboard in it`);
   check(await g.ev(`parseFloat(getComputedStyle(${BOX}).fontSize) >= 16`), `${at}: in letters an iPhone does not zoom at`);
-  await g.send('Input.insertText', { text: 'watch me p' }); await g.shot(`${at}-typing`);
+  await g.send('Input.insertText', { text: 'watch me p' }); await g.shot(`${at}-typing`); const tall = await g.ev(`${BOX}.closest('label').getBoundingClientRect().height`);
   check(await g.ev(`${BOX}.value`) === 'watch me p' && await n() === count, `${at}: what is typed is in it, no key is the reader's, and nothing is kept yet`);
   await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
   let words = await last();
@@ -175,8 +175,8 @@ async function run(w, h) {
   await g.finger([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(b[0] + b[2]) / 2 + 30, (b[1] + b[3]) / 2 + 30]);
   check((await last()).pts !== words.pts && await n() === count + 1, `${at}: held words are moved with the Text tool still in hand`);
   words = await last(); b = await box();
-  // A whole tap, with the mouse press a browser sends after it, just above them: it opens them, and that press does not shut them.
-  await g.send('Input.synthesizeTapGesture', { x: Math.round((b[0] + b[2]) / 2), y: Math.round(b[1] - 3), gestureSourceType: 'touch' }); await sleep(500);
+  // A whole tap, with the mouse press a browser sends after it, 7px above them (the outline may be taller than they are): it opens them, and that press does not shut them.
+  await g.send('Input.synthesizeTapGesture', { x: Math.round((b[0] + b[2]) / 2), y: Math.round((b[1] + b[3] - tall) / 2 - 7), gestureSourceType: 'touch' }); await sleep(500);
   check(await g.ev(`${BOX}?.value === 'watch me p' && document.activeElement === ${BOX}`), `${at}: a tap just above them opens them, and its own mouse press leaves the keyboard up`);
   await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
   await dab([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
