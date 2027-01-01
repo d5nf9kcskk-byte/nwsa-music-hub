@@ -7,10 +7,11 @@
  *
  * It keeps the last few returns on THIS device and sends nothing. A box is
  * named by its kind only, never its label, and never what is typed in it.
- * Delete this file, ScreenTest.tsx and its line in OfficeAlerts.tsx once the
- * cause is known.
+ * Once the cause is known it all goes: what to delete is in #screen-test.
  */
 const KEY = 'hub.screenTest';
+/** What was there on leaving. Stored, as iPadOS may throw the page away meanwhile. */
+const LEFT = 'hub.screenTest.left';
 const RETURNS = 6;
 const LINES = 60;
 const BOX = 'input, textarea, select, [contenteditable="true"]';
@@ -60,24 +61,44 @@ export function keepReturns(build: string): () => void {
   let lines: string[] = [];
   let since = 0;
   let last: string[] = [];
-  let left: { at: number; line: string } | null = null;
+  let lately = { what: '', at: 0 };
+  let settled: ReturnType<typeof setTimeout> | undefined;
   let timers: ReturnType<typeof setTimeout>[] = [];
   const older = readReturns().slice(0, RETURNS - 1);
 
+  const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* a private window keeps nothing */ } };
   const add = (what: string) => {
-    if (document.visibilityState === 'hidden' || lines.length >= LINES) return;
+    if (document.visibilityState === 'hidden') return;
+    // Full: the middle goes, so the return itself and the newest lines both stay.
+    if (lines.length >= LINES) lines.splice(LINES / 2, 2, '(some left out here)');
     // The first line in full, then only what is different: short enough to read in a photo.
     const now = measure();
     lines.push(`+${Date.now() - since} ms ${what}: ${now.filter((part, i) => part !== last[i]).join(', ') || 'the same'}`);
     last = now;
-    try { localStorage.setItem(KEY, JSON.stringify([lines.join('\n'), ...older])); } catch { /* a private window keeps nothing */ }
+    write(KEY, [lines.join('\n'), ...older]);
+  };
+  // keyboardViewport.ts answers an event a frame later, so what it set is read
+  // again once things are still. A stream of one kind (a pinch) is one line.
+  const saw = (what: string) => {
+    clearTimeout(settled);
+    settled = setTimeout(() => add('settled'), 500);
+    const at = Date.now();
+    if (what !== lately.what || at - lately.at > 100) add(what);
+    lately = { what, at };
   };
   const begin = (how: string) => {
     if (lines.length) { older.unshift(lines.join('\n')); older.length = Math.min(older.length, RETURNS - 1); }
     since = Date.now();
     last = [];
+    lately = { what: '', at: 0 };
     const installed = window.matchMedia('(display-mode: standalone)').matches ? 'Home Screen app' : 'in the browser';
-    lines = [`${new Date().toLocaleString('en-US')}, ${how}, version ${build}, ${installed}`, ...(left ? [`on leaving: ${left.line}`] : [])];
+    let left: { at: number; line: string } | null = null;
+    try { left = JSON.parse(localStorage.getItem(LEFT) ?? 'null'); } catch { /* as if none */ }
+    write(LEFT, null);
+    lines = [
+      `${new Date().toLocaleString('en-US')}, ${how}${left ? ` after ${Math.round((since - left.at) / 1000)} s` : ''}, version ${build}, ${installed}`,
+      ...(left ? [`on leaving: ${left.line}`] : []),
+    ];
     add('back');
     timers.forEach(clearTimeout);
     timers = [50, 400, 1500, 3000, 10000].map(ms => setTimeout(() => add('later'), ms));
@@ -87,22 +108,23 @@ export function keepReturns(build: string): () => void {
   const on = (target: EventTarget, type: string, run: (e: Event) => void) =>
     target.addEventListener(type, run, { signal: stop.signal, capture: true, passive: true });
   on(document, 'visibilitychange', () => {
-    if (document.visibilityState === 'hidden') left = { at: Date.now(), line: measure().join(', ') };
-    else begin(left ? `away ${Math.round((Date.now() - left.at) / 1000)} s` : 'back');
+    if (document.visibilityState === 'hidden') write(LEFT, { at: Date.now(), line: measure().join(', ') });
+    else begin('back');
   });
-  if (window.visualViewport) on(window.visualViewport, 'resize', () => add('visible size changed'));
-  on(window, 'resize', () => add('window size changed'));
-  on(document, 'focusin', () => add('focus came'));
-  on(document, 'focusout', () => add('focus left'));
+  if (window.visualViewport) on(window.visualViewport, 'resize', () => saw('visible size changed'));
+  on(window, 'resize', () => saw('window size changed'));
+  on(document, 'focusin', () => saw('focus came'));
+  on(document, 'focusout', () => saw('focus left'));
   // The window's own, not the ones a box sends up through it.
-  on(window, 'focus', e => { if (e.target === window) add('came in front'); });
-  on(window, 'blur', e => { if (e.target === window) add('went behind'); });
-  on(document, 'touchstart', e => { if ((e.target as Element | null)?.closest?.(BOX)) add('tap on a box'); });
+  on(window, 'focus', e => { if (e.target === window) { last = []; saw('came in front'); } });
+  on(window, 'blur', e => { if (e.target === window) saw('went behind'); });
+  on(document, 'touchstart', e => { if ((e.target as Element | null)?.closest?.(BOX)) saw('tap on a box'); });
   begin('opened');
 
   return () => {
     stop.abort();
     timers.forEach(clearTimeout);
+    clearTimeout(settled);
     for (const name of Object.keys(RULERS)) document.getElementById(`screen-test-${name}`)?.remove();
   };
 }

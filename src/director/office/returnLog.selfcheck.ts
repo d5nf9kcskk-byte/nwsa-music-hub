@@ -47,20 +47,35 @@ vv.height = 1110;
 vv.dispatchEvent(new Event('resize'));
 for (const f of [...timers]) f();
 const back = readReturns()[0];
-check(/^[^\n]*away \d+ s, version/.test(back) && back.includes('\non leaving: '), 'a return says how long it was away, and what was there on leaving');
+check(/^[^\n]*back after \d+ s, version/.test(back) && back.includes('\non leaving: '), 'a return says how long it was away, and what was there on leaving');
 check(/\+\d+ ms visible size changed: visible 1110 from 0 x1\n/.test(back) && / later: the same\n/.test(back), 'after the first line only a change is written');
 check(/\+\d+ ms back: visible 1178 from 0 x1, page 1178, inner 1178, outer 1210, screen 834x1210, set 1178px, app ends 1109, lvh 1210, dvh 1210, pinned 1210, inset 1210, scrolled 0, box textarea, in front/.test(back), 'the first line has every number the fault needs');
 check(back.split('\n').filter(l => / later: /.test(l)).length === 5, 'and is measured again five times after');
 check(readReturns().length === 2, 'the opening is still there under it');
 
-for (let i = 0; i < 200; i++) vv.dispatchEvent(new Event('resize'));
-check(readReturns()[0].split('\n').length <= 61, 'one return stays short');
+check(timers.size > 5 && / settled: /.test(back), 'an event is read again once things are still');
+const size = () => readReturns()[0].split('\n').length;
+vv.dispatchEvent(new Event('resize'));
+const was = size();
+for (let i = 0; i < 50; i++) vv.dispatchEvent(new Event('resize'));
+check(size() === was, 'a pinch is one line, not one a frame');
+for (let i = 0; i < 200; i++) doc.dispatchEvent(new Event(i % 2 ? 'focusin' : 'focusout'));
+vv.height = 1055;
+win.dispatchEvent(new Event('resize'));
+check(size() === 60 && readReturns()[0].startsWith(back.split('\n').slice(0, 5).join('\n')), 'one return stays short and keeps its start');
+check(/window size changed: visible 1055 [^\n]*$/.test(readReturns()[0]), 'and its newest line');
 for (let i = 0; i < 20; i++) { go('hidden'); go('visible'); }
 check(readReturns().length === 6, 'only the last six are kept');
 for (const e of ['focusin', 'focusout', 'touchstart']) doc.dispatchEvent(new Event(e));
 check(!/SECRET/.test([...store.values()].join()), 'no typed word, label or hint is kept');
 
 stop();
+// iPadOS throws the page away while the Hub is behind: the next opening still says so.
+const again = keepReturns('abc1234');
+go('hidden'); again(); doc.visibilityState = 'visible';
+const reload = keepReturns('abc1234');
+check(/^[^\n]*opened after \d+ s, version[^\n]*\non leaving: [^\n]*box textarea/.test(readReturns()[0]), 'a page thrown away while behind keeps what was there on leaving');
+reload();
 const before = store.get('hub.screenTest');
 go('hidden'); go('visible');
 check(store.get('hub.screenTest') === before && made.size === 0 && timers.size === 0, 'stopping stops it and takes its rulers out');

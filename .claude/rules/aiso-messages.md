@@ -207,9 +207,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   app version, the sizes the page reads, the kind of box in focus and the
   events that came, the last six in `localStorage`. It sends nothing and keeps
   no typed word, label or hint. It is there because neither fault can be made
-  in the Simulator (#keyboard-return in `ui-conventions.md`). Delete the three
-  files and this line once the cause is known. Pinned in
-  `returnLog.selfcheck.ts`.
+  in the Simulator (#keyboard-return in `ui-conventions.md`). Once the
+  cause is known delete it: those two files and `returnLog.selfcheck.ts` (which
+  pins it), its two lines in `OfficeAlerts.tsx`, its step in
+  `.github/actions/self-checks/action.yml`, this rule, and the pointer to it
+  in `ui-conventions.md`.
 - **Every new announcement alerts phones, once** (#announce-push; Grant,
   2026-12-26: "any post should push to the people it applies to if specified.
   If not specified, it should push to everyone"; and a ping is never an
