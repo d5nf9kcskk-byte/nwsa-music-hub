@@ -195,8 +195,12 @@ every other mark, so the merge, the eraser, Undo, Redo, the size cap and the
 shared layers treat them as they treat a stroke.
 
 - **Text** (`{ tool: 'tx', s, color, w, pts, t }`): pick it, tap the page,
-  and type there ("Words typed on the page", below). One line, 80 characters
-  at most, upright, drawn from the point tapped.
+  and type there ("Words typed on the page", below). 500 characters at
+  most, upright, its lines broken by `\n`, 1.2 times its size apart; the point
+  is the left end of the first line, half-way up. A build from before 2027
+  skips one of more than 80 characters (`isStroke`). A tab left open since 1
+  January 2027 draws it on one line and, when it is opened with Text and shut
+  there, keeps 80 characters of it; Undo there brings it back.
 - **White-out** (`{ tool: 'wo', color, w, pts, t }`): a broad stroke of
   paper white that covers what is printed. It is drawn on its own canvas
   UNDER all ink, the player's and every shared layer's, and that canvas is
@@ -370,12 +374,23 @@ letters are never under 16 pixels (an iPhone zooms the page for less) and are
 drawn down to the true size. A tap on words already there (one's own, or the
 layer draft the pen is on) opens them to be changed.
 
-However the typing ends, the words are kept: Return, a touch beside them, a
+Since 1 Jan 2027 they can be more than one line, as in Newzik. Return begins a
+line, and a line too long for the page goes on below (`wrapWords` in
+`words.ts` breaks the kept words where the box broke them on screen). Over the
+words, or under them near the top, a small blue bar holds their size, their
+colours (the recent ones first) and Done. A touch on it leaves the keyboard up.
+What is picked there is the next new words' too; for words that were there it
+is theirs alone. On a shared layer there are no colours. While words are typed
+the page lies over its two arrows. Not copied: Newzik's handles at the sides of
+the box, which make it wider or narrower. Here the edge of the page does that.
+
+However the typing ends, the words are kept: Done, Cmd or Ctrl with Return, a touch beside them, a
 turn, another tool, Done, the part closed, the Hub put away. Only Escape drops
 them. The touch that ends the typing does nothing else. Blank or unchanged
 changes nothing. New words are then held, with the menu and the handle, so
 they can be moved, sized and coloured with Text still in hand. A change writes
-only `{ s }`; one Undo each.
+only what differs (`s`, `w`, `color`, and `pts` when longer words had to come
+back into sight); one Undo each.
 
 ## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
 

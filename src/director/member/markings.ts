@@ -66,10 +66,14 @@ const emOf = (g: unknown, size: number): number =>
   (size * STAMP_EM * (g === 'stac' ? 1.33 : g === 'br' ? 1.47 : g === 'up' ? 0.7 : stampOf(g)?.cat === 'fing' ? 1.15 : 1)) / 1000;
 /** Words on a stamp are this share of its size. */
 const WORDS = 0.8;
-/** Typed text: one line, this long at most. */
-export const MAX_TYPED = 80;
-/** What a mark may hold, here and in the function that sends a copy (#reader-wider-marks): more than can be made yet, so that it is live before the reader makes it. */
-export const MAX_TEXT = 1000, LEAST_ALPHA = 0.05;
+/** Typed text is this long at most (#reader-page-text), and twice that as it is kept, with a line break after every letter at
+ *  worst. A build from before 2027 skips one over 80, and a tab open since 1 January 2027 cuts it to 80 when it is opened there. */
+export const MAX_TYPED = 500;
+export const MAX_TEXT = 1000;
+/** From one line of typed text to the next, as a share of its size. */
+const LINE = 1.2;
+/** What a mark may be, here and in the function that sends a copy (#reader-wider-marks): fainter than can be made yet. */
+export const LEAST_ALPHA = 0.05;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -403,9 +407,9 @@ const withAlpha = (s: Stroke, a?: number): Stroke => { const k = keptAlpha(s.too
 export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke =>
   withAlpha({ tool: 'st', g, color: keptColor('st', color), w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
 
-/** A line of typed text, ready to store; null when there is nothing to keep. */
+/** Typed text, ready to store; null when there is nothing to keep. (x, y): the left end of its first line, half-way up. */
 export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
-  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TYPED);
+  const s = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).join('\n').trim().slice(0, MAX_TEXT);
   return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
@@ -520,8 +524,8 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   }
   // A picture: its box.
   if (s.tool === 'im') { const xy = upright(decodePts(s.pts), s.r), [px, py] = onPicture(s, xy, x, y); return px >= xy[0] - r && px <= xy[2] + r && py >= xy[1] - r && py <= xy[3] + r; }
-  // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
-  if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
+  // Typed text: the box its lines sit in.
+  if (s.tool === 'tx') { const b = markBox(s); return x >= b.x0 - r && x <= b.x1 + r && y >= b.y0 - r && y <= b.y1 + r; }
   const reach = r + s.w / 2;
   if (s.f && inPoly(x, y, xy)) return true;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
@@ -754,14 +758,16 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
 // ── Picking marks: the Select tool (#reader-select) ──
 /** A box in PDF points. */
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its line. */
+/** How far typed text reaches from its point, at size `w`: to the right, and down to the middle of its last line. A letter is about half as wide as it is tall. */
+const textSpan = (s: string | undefined, w: number): [number, number] => {
+  const lines = (s ?? '').split('\n');
+  return [Math.max(...lines.map(l => l.length)) * w * 0.55, (lines.length - 1) * w * LINE];
+};
+/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its lines. */
 export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
-  if (s.tool === 'tx') {
-    const lines = (s.s ?? '').split('\n');
-    return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + Math.max(...lines.map(l => l.length)) * s.w * 0.55, y1: xy[1] + s.w * (0.6 + 1.2 * (lines.length - 1)) };
-  }
+  if (s.tool === 'tx') { const [across, down] = textSpan(s.s, s.w); return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + across, y1: xy[1] + down + s.w * 0.6 }; }
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
   if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
@@ -838,9 +844,9 @@ export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, 
   }
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k)), w = clampWidth(s.tool, s.w * k);
   if (deg) {
-    // Words are kept by their left end: it is their middle that goes round.
-    const half = s.tool === 'tx' ? ((s.s?.length ?? 0) * w * 0.55) / 2 : 0;
-    for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + half, xy[i + 1], cx, cy, deg); xy[i] = x - half; xy[i + 1] = y; }
+    // Words are kept by the left end of their first line: it is their middle that goes round.
+    const [hx, hy] = s.tool === 'tx' ? textSpan(s.s, w).map(v => v / 2) : [0, 0];
+    for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + hx, xy[i + 1] + hy, cx, cy, deg); xy[i] = x - hx; xy[i + 1] = y - hy; }
   }
   return { pts: encodePts(xy), w };
 }
@@ -939,7 +945,7 @@ export const TOMBSTONE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const SPILLS = ['', 'b'] as const;
 export type Spill = typeof SPILLS[number];
 
-const entryBytes = (id: string, s: unknown) => id.length + 64 + (isStroke(s) ? s.pts.length : JSON.stringify(s ?? null).length);
+const entryBytes = (id: string, s: unknown) => id.length + 64 + (isStroke(s) ? s.pts.length + (s.s?.length ?? 0) * 3 : JSON.stringify(s ?? null).length);
 export const strokeBytes = (id: string, s: Stroke) => entryBytes(id, s);
 export const docBytes = (strokes: StrokeMap | undefined) => Object.entries(strokes ?? {}).reduce((n, [id, s]) => n + entryBytes(id, s), 0);
 
@@ -1293,7 +1299,7 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     ctx.font = `${w}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
+    if (m.s) m.s.split('\n').forEach((l, i) => { ctx.fillText(l, xy[0], xy[1] + i * w * LINE); });
     return;
   }
   const paint = tool === 'wo' ? paper : ink ?? paintOf(tool, m.color);

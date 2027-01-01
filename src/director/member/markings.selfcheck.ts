@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, MAX_TYPED, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
@@ -395,11 +395,25 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
 
 // ── Typed text and white-out (#reader-tools) ──
 {
-  const t = makeText('  ritard.   poco\n a poco ', 'r', 40, 50, 9);
-  check(t?.tool === 'tx' && t.s === 'ritard. poco a poco' && t.pts.length === 6 && isStroke(t), 'typed text is one line, trimmed, kept as one entry with one point');
+  const t = makeText('  ritard.   poco\ta poco ', 'r', 40, 50, 9);
+  check(t?.tool === 'tx' && t.s === 'ritard. poco a poco' && t.pts.length === 6 && isStroke(t), 'typed text is trimmed, kept as one entry with one point');
+  {
+    const near1 = (p: number, q: number) => Math.abs(p - q) < 0.11;
+    // More than one line (#reader-page-text): the point is the first line's, the rest hang under it.
+    const two = makeText('\n watch \n\nthe podium \n ', 'k', 100, 100, 1, 10)!, one = { ...two, s: 'the podium' }, b = markBox(two), a = markBox(one);
+    check(two.s === 'watch\n\nthe podium' && isStroke(two), 'each line is trimmed, an empty one between them stays, none at the ends');
+    check(b.x0 === 100 && b.y0 === a.y0 && near1(b.x1, a.x1) && near1(b.y1, a.y1 + 24), 'its box is as wide as its longest line and as tall as its lines');
+    check(hitsStroke(two, 110, 124, 0) && !hitsStroke(one, 110, 124, 0) && !hitsStroke(two, 110, 131, 0), 'the eraser and a tap find it on every line');
+    const said: [string, number, number][] = [], pen = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k === 'fillText' ? (...v: [string, number, number]) => { said.push(v); } : o[k] ?? (() => {})), set: (o, k: string, v) => { o[k] = v; return true; } }) as unknown as Parameters<typeof drawStroke>[0];
+    drawStroke(pen, two, [100, 100]); drawStroke(pen, one, [100, 100]);
+    check(same(said, [['watch', 100, 100], ['', 100, 112], ['the podium', 100, 124], ['the podium', 100, 100]]), 'each line is drawn under the last; one line is drawn as it ever was');
+    const m = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], r = markBox({ ...two, ...moved(two, 0, 0, 1, m[0], m[1], 90) } as Stroke);
+    check(near1((r.x0 + r.x1) / 2, m[0]) && near1((r.y0 + r.y1) / 2, m[1]), 'turned with the rest, it goes round by its middle');
+    check(strokeBytes('a', two) - strokeBytes('a', { ...two, s: undefined, tool: 'pen' }) === two.s!.length * 3, 'its letters count for how full the page is');
+  }
   check(makeText('   ', 'k', 1, 1, 1) === null, 'no words, no mark');
-  check(makeText('x'.repeat(200), 'k', 1, 1, 1)?.s?.length === MAX_TYPED, 'a line of text has a length');
-  check(isStroke({ ...t, s: 'y'.repeat(MAX_TEXT) }) && isStroke({ ...t, s: 'two\nlines' }) && isStroke({ ...t, a: 0.05 }), 'longer words and fainter marks than can be made yet are kept and sent (#reader-wider-marks)');
+  check(makeText('x'.repeat(MAX_TEXT + 9), 'k', 1, 1, 1)?.s?.length === MAX_TEXT, 'text has a length');
+  check(isStroke({ ...t, s: 'y'.repeat(MAX_TEXT) }) && isStroke({ ...t, s: 'two\nlines' }) && isStroke({ ...t, a: 0.05 }), 'longer words and fainter marks than an older copy makes are kept and sent (#reader-wider-marks)');
   check(!isStroke({ ...t, s: '' }) && !isStroke({ ...t, s: 5 }) && !isStroke({ ...t, s: 'y'.repeat(MAX_TEXT + 1) }) && !isStroke({ ...t, pts: 'AAAAAAAAAAAA' }),
     'text another build or another account wrote is drawn only when it is a short string at one point');
   check(!!t && hitsStroke(t, 41, 50, 0) && hitsStroke(t, 40 + 18 * 12 * 0.5, 52, 0) && !hitsStroke(t, 30, 50, 0) && !hitsStroke(t, 41, 70, 0), 'the eraser takes text anywhere along its line');

@@ -162,15 +162,17 @@ async function run(w, h) {
   } else check(false, `${at}: a tap takes what was pasted`);
 
   // ── Words typed on the page ──
-  await g.tap('Text'); const tx = g.on(0.25, 0.62), BOX = `document.querySelector('.dir-part-reader-typing input')`;
+  await g.tap('Text'); const tx = g.on(0.25, 0.62), BOX = `document.querySelector('.dir-part-reader-typing textarea')`;
   await dab(tx);
   check(await g.ev(`!!${BOX} && document.activeElement === ${BOX}`), `${at}: Text, and a tap puts a box on the page with the keyboard in it`);
   check(await g.ev(`parseFloat(getComputedStyle(${BOX}).fontSize) >= 16`), `${at}: in letters an iPhone does not zoom at`);
   await g.send('Input.insertText', { text: 'watch me p' }); await g.shot(`${at}-typing`); const tall = await g.ev(`${BOX}.closest('label').getBoundingClientRect().height`);
   check(await g.ev(`${BOX}.value`) === 'watch me p' && await n() === count, `${at}: what is typed is in it, no key is the reader's, and nothing is kept yet`);
-  await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
+  const keepIt = async () => { await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 4 }); await sleep(250); };
+  const onBar = async sel => { const q = await g.ev(`(() => { const b = document.querySelector('.dir-part-reader-textbar ${sel}'); b.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await dab(q); };
+  await onBar('button[title="Done"]');
   let words = await last();
-  check(await n() === count + 1 && words.s === 'watch me p' && await g.ev(`!!${HELD} && !!${MENU} && !${BOX}`), `${at}: Return keeps them, held, with the menu`);
+  check(await n() === count + 1 && words.s === 'watch me p' && await g.ev(`!!${HELD} && !!${MENU} && !${BOX}`), `${at}: Done beside them keeps them, held, with the menu`);
   b = await box(); await g.shot(`${at}-words`);
   await g.finger([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(b[0] + b[2]) / 2 + 30, (b[1] + b[3]) / 2 + 30]);
   check((await last()).pts !== words.pts && await n() === count + 1, `${at}: held words are moved with the Text tool still in hand`);
@@ -178,7 +180,7 @@ async function run(w, h) {
   // A whole tap, with the mouse press a browser sends after it, 7px above them (the outline may be taller than they are): it opens them, and that press does not shut them.
   await g.send('Input.synthesizeTapGesture', { x: Math.round((b[0] + b[2]) / 2), y: Math.round((b[1] + b[3] - tall) / 2 - 7), gestureSourceType: 'touch' }); await sleep(500);
   check(await g.ev(`${BOX}?.value === 'watch me p' && document.activeElement === ${BOX}`), `${at}: a tap just above them opens them, and its own mouse press leaves the keyboard up`);
-  await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
+  await keepIt();
   await dab([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
   check(await g.ev(`${BOX}?.value`) === 'watch me p', `${at}: a tap on them opens them to be changed`);
   await g.ev(`${BOX}.setSelectionRange(99, 99)`); await g.send('Input.insertText', { text: '!' }); // the caret is where the tap was
@@ -192,6 +194,35 @@ async function run(w, h) {
   await g.ev(`${g.FIND('Previous page')}.click()`); await sleep(600);
   await dab(g.on(0.7, 0.15)); await g.send('Input.insertText', { text: 'no' }); await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
   check(!(await g.marks()).some(m => m.s === 'no') && await g.ev(`!!document.querySelector('.dir-part-reader')`), `${at}: Escape drops it, and the part stays open`);
+  // ── More than one line, and their size and colour while typing ──
+  {
+    const c0 = await n(), setSize = async v => { await g.ev(`(() => { const i = document.querySelector('.dir-part-reader-textbar input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${v}'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(120); };
+    const inHand = () => g.ev(`document.activeElement === ${BOX}`), view = await g.ev(LOOK);
+    await dab(g.on(0.2, 0.56)); await g.send('Input.insertText', { text: 'first line' });
+    await g.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await sleep(80); await g.send('Input.insertText', { text: 'and two' });
+    check(await g.ev(`${BOX}.value`) === 'first line\nand two' && await n() === c0, `${at}: Return begins a line (${JSON.stringify(await g.ev(`${BOX}?.value`))})`);
+    const fit = await g.ev(`(() => { const s = document.querySelector('.dir-part-reader-textbar'), r = s.getBoundingClientRect(), w = ${BOX}.getBoundingClientRect(), b = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return { on: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, clear: r.bottom <= w.top || r.top >= w.bottom, small: [...s.querySelectorAll('button, input')].filter(x => x.getBoundingClientRect().height < 43.5).length, seen: [...s.querySelectorAll('input, button[title="Done"], button[aria-pressed]')].every(x => { const q = x.getBoundingClientRect(), x0 = q.left + q.width / 2; return x0 < r.left || x0 > r.right || s.contains(document.elementFromPoint(x0, q.top + q.height / 2)); }), whole: ${BOX}.scrollHeight <= ${BOX}.clientHeight + 1 }; })()`);
+    check(fit.on && fit.clear && !fit.small && fit.seen && fit.whole, `${at}: their size and colours are on the screen, beside them, big enough to tap, and every line shows (${JSON.stringify(fit)})`);
+    await onBar('[aria-label="Blue"]'); check(await inHand() && await g.ev(`${BOX}.value`) === 'first line\nand two', `${at}: a colour tapped leaves the keyboard up`);
+    await setSize(20); await g.shot(`${at}-two-lines`); check(await g.ev(LOOK) === view, `${at}: and the page has not moved`);
+    await keepIt(); let m = await last(); check(await n() === c0 + 1 && m.s === 'first line\nand two' && m.w === 20 && m.color === 'b', `${at}: both lines are kept, at that size and colour (${m.w}, ${m.color})`);
+    b = await box(); await g.shot(`${at}-two-lines-kept`); await dab([(b[0] + b[2]) / 2, b[3] - 12]);
+    check(await g.ev(`${BOX}?.value`) === 'first line\nand two', `${at}: a tap on the second line opens them`);
+    await keepIt(); check(JSON.stringify(await last()) === JSON.stringify(m), `${at}: opened and kept with nothing changed, nothing is written`);
+    b = await box(); await dab([(b[0] + b[2]) / 2, b[3] - 12]); await onBar('[aria-label="Red"]'); await setSize(15); const up = await inHand(); await g.ev(`${BOX}.setSelectionRange(99, 99)`); await g.send('Input.insertText', { text: '!' }); await keepIt();
+    check(up, `${at}: the keyboard is still up after the colour and the size`); const now = await last(); check(now.s === 'first line\nand two!' && now.w === 15 && now.color === 'r' && now.pts === m.pts, `${at}: words, size and colour of words that were there (${JSON.stringify(now.s)}, ${now.w}, ${now.color})`);
+    await g.tap('Undo'); m = await last(); check(m.s === 'first line\nand two' && m.w === 20 && m.color === 'b', `${at}: in one Undo`);
+    // Near the right edge: on to the next line, where the box broke it, and all of it on the page.
+    await dab(g.on(0.8, 0.5)); await g.send('Input.insertText', { text: 'watch the podium at the change of time' }); await sleep(100); const rows = await g.ev(`Math.round(${BOX}.clientHeight / parseFloat(getComputedStyle(${BOX}).fontSize) / 1.2)`);
+    await g.shot(`${at}-wrapped`); await keepIt(); m = await last(); b = await box(); const sheet = [g.on(0, 0), g.on(1, 1)];
+    check(m.s.split('\n').length === rows && rows > 1 && m.s.replace(/\n/g, ' ') === 'watch the podium at the change of time', `${at}: a long line goes on below as it did in the box (${JSON.stringify(m.s)}, ${rows})`);
+    // As wide as its longest line is drawn: the outline is a guess, and may hang over a little.
+    const r = boxOf([m]), px = (b[2] - b[0] - b[3] + b[1]) / (r.x1 - r.x0 - r.y1 + r.y0), long = px * await g.ev(`(() => { const c = document.createElement('canvas').getContext('2d'); c.font = '${m.w}px Helvetica, Arial, sans-serif'; return Math.max(...${JSON.stringify(m.s.split('\n'))}.map(l => c.measureText(l).width)); })()`);
+    check(b[0] + long <= sheet[1][0] + 8 && b[3] <= sheet[1][1] + 8, `${at}: and is whole on the page (${b.map(Math.round)}, the page to ${sheet[1].map(Math.round)})`); await g.shot(`${at}-wrapped-kept`);
+    // Narrow letters: the guess a mark's box is made of runs off the page, the words do not, and they stay where they were typed.
+    const thin = 'still '.repeat(14).trim(), spot = g.on(0.1, 0.66); await dab(spot); await g.send('Input.insertText', { text: thin }); await sleep(100); await keepIt(); m = await last(); b = await box();
+    check(m.s === thin && Math.abs(b[0] - spot[0]) < 12, `${at}: words that fit stay where they were typed (${Math.round(b[0])}, typed at ${Math.round(spot[0])})`); await g.tap('Undo');
+  }
 
   // ── The Pencil, and the hand that holds it ──
   await g.tap('Select');
@@ -255,6 +286,15 @@ async function picture() {
   return { g, kept: async out => { const s = await g.ev(`(async () => { if (!window.kept) return null; const a = new Uint8Array(await window.kept.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); })()`); if (s) writeFileSync(out, Buffer.from(s, 'base64')); return !!s; }, give, pics };
 }
 
+/** Back while words are being typed, and while a photo is made small: both are on the page, as they would be after Done. */
+async function back() {
+  let g = await open(834, 1194); const spot = g.on(0.5, 0.3), words = 'slower here and watch for the cutoff then straight on with no breath before the second ending';
+  await g.tap('Text'); await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await g.until(`document.querySelector('.dir-part-reader-typing textarea')`); await g.send('Input.insertText', { text: words }); await sleep(100);
+  await g.ev('history.back()'); await g.until(`!document.querySelector('.dir-part-reader')`); await sleep(300);
+  const m = (await g.marks()).find(x => x.s), q = decodePts(m?.pts ?? ''), lines = m?.s.split('\n') ?? [];
+  check(m?.s.replace(/\s+/g, ' ') === words && lines.length > 1 && q[0] > 612 * 0.4, `Back while words are typed keeps them, broken where the box broke them and where they were typed (${lines.length} lines, from ${q[0]?.toFixed(0)})`); await g.done();
+}
+
 {
   const { g, kept, give, pics } = await picture().catch(e => { check(false, `picture: ${e.stack}`); return {}; });
   if (g) {
@@ -275,6 +315,7 @@ async function picture() {
     await g.shot('hidden-layer'); await g.done();
   }
 }
+if (!arg('--size') || arg('--size') === '834x1194') await back().catch(e => check(false, `back: ${e.stack}`));
 for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) await run(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
 if (server) process.kill(-server.pid);
 p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

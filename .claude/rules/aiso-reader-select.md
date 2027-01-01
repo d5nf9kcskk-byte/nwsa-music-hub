@@ -3,6 +3,7 @@ paths:
   - "src/director/member/SelectMenu.tsx"
   - "src/director/member/selectMenu.css"
   - "src/director/member/PageText.tsx"
+  - "src/director/member/words.ts"
   - "src/director/member/selectPlace.ts"
   - "src/director/member/selectPlace.selfcheck.ts"
   - "src/director/member/markings.ts"
@@ -48,9 +49,14 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   them for every way out but Escape. A new way to leave the page or the tool goes through its effect (`typeEnds`). The
   tap's own mouse press comes after the box is up, and the stage stops it, or the box would shut. The
   box opens inside the tap (`flushSync`), or an iPhone shows no keyboard. Its letters are 16px or more, scaled down.
+  A touch on the bar beside it (size, colours, Done) must not take the keyboard: the tap's own mouse press is stopped there.
+- **Words have lines** (`\n` in `s`, 1.2 of the size apart; the point is the first line's). `markBox` is the one box: what
+  finds, erases or places words asks it. `wrapWords` breaks kept words where the box does, and only when the words or their size
+  changed: opened and shut, old words are written back never. `MAX_TEXT` went from 80 to 1000 in January 2027 (500 typed, the rest for the breaks: never cut words after wrapping them), so **the function
+  goes live before the site** (`ownStrokes` and the office print drop a longer one, and the print has "?" for a line break, until then). An older copy of the app skips it, or cuts it to 80 when it is opened there.
 
 Run `node scripts/reader-select.browser-check.mjs` after a change to any of this, and look at the files it saves. Pinned in
-`selectPlace.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `library.selfcheck.ts`.
+`words.selfcheck.ts`, `selectPlace.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `library.selfcheck.ts`.
 
 ## What a mark may hold is live before it can be made (Jan 1, 2027, #reader-wider-marks)
 

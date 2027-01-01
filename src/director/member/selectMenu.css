@@ -29,11 +29,24 @@
 .dir-part-reader-copied { position: absolute; z-index: 3; left: 50%; top: 45%; translate: -50% -50%; padding: 14px 22px; border-radius: 12px; background: rgb(17 24 39 / 0.88); color: white; font-weight: 700; pointer-events: none; opacity: 0; animation: reader-copied 650ms ease-out; }
 @keyframes reader-copied { 0%, 100% { opacity: 0; } 23%, 77% { opacity: 1; } }
 
-/* The words and the box share one grid cell, so the box is as wide as they are. */
-.dir-part-reader-typing { position: absolute; z-index: 2; display: inline-grid; transform-origin: left top; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; white-space: pre; outline: 1.5px dashed #1d4ed8; outline-offset: 4px; }
-.dir-part-reader-typing > * { grid-area: 1 / 1; font: inherit; line-height: inherit; }
-.dir-part-reader-typing > span { visibility: hidden; padding-right: 2px; }
-.dir-part-reader-typing > input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; }
+/* The words and the box share one grid cell, so the box is as wide and as tall as they are. Broken where `wrapWords` breaks them. */
+.dir-part-reader-typing > label { position: absolute; z-index: 2; display: inline-grid; width: max-content; transform-origin: left top; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; outline: 1.5px dashed #1d4ed8; outline-offset: 4px; }
+.dir-part-reader-typing > label > * { grid-area: 1 / 1; min-width: 0; font: inherit; line-height: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dir-part-reader-typing > label > span { visibility: hidden; padding-right: 2px; }
+.dir-part-reader-typing textarea { width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; resize: none; overflow: hidden; }
+/* While words are typed the page lies over its arrows, which would cover the words and their bar near an edge. */
+.dir-part-reader-area:has(.dir-part-reader-typing) { position: relative; z-index: 2; }
+/* The size and colours of the words being typed. A row of colours that is longer than the bar is drawn along. */
+.dir-part-reader-textbar { position: absolute; z-index: 3; width: min(340px, 100%); box-sizing: border-box; translate: -50% 0; border-radius: 12px; background: #0b6bd3; color: white; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); font-weight: 700; touch-action: none; }
+.dir-part-reader-textbar > div { display: flex; align-items: center; }
+.dir-part-reader-textbar > div:first-child { gap: 8px; padding-left: 14px; }
+.dir-part-reader-textbar > div + div { overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; border-top: 1px solid rgb(255 255 255 / 0.35); }
+.dir-part-reader-textbar input { flex: 1; min-width: 0; min-height: 44px; margin: 0; accent-color: white; touch-action: pan-x; }
+.dir-part-reader-textbar output { width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.dir-part-reader-textbar button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.dir-part-reader-textbar button:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+.dir-part-reader-textbar i { width: 24px; height: 24px; box-sizing: border-box; border: 2px solid white; border-radius: 50%; }
+.dir-part-reader-textbar button[aria-pressed="true"] i { box-shadow: 0 0 0 3px white; }
 
 .dir-part-reader-selmenu, .dir-part-reader-pastehere { transition: opacity 100ms ease-out; }
 @starting-style { .dir-part-reader-selmenu, .dir-part-reader-pastehere { opacity: 0; } }

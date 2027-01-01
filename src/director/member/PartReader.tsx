@@ -12,7 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  MAX_TEXT, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
@@ -43,6 +43,7 @@ import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pl
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import { PasteHere, SelectMenu } from './SelectMenu';
 import { PageText } from './PageText';
+import { wrapWords } from './words';
 import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
 import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { LayersCard, type SharedLayer } from './LayersCard';
@@ -290,7 +291,14 @@ type Fields = Partial<Record<'pts' | 'w' | 'color' | 'a' | 's' | 'r', string | n
 const twistOf = (s: Stroke, t: Twist): Fields => scaled(s, t.k, t.cx, t.cy, t.dx, t.dy, t.deg);
 const twisted = (s: Stroke, t: Twist): Stroke => { const f = twistOf(s, t); return { ...s, ...f, r: f.r === undefined ? s.r : f.r ?? undefined } as Stroke; };
 /** Words being typed on the page (#reader-page-text): where, and, for words that were there, which. */
-type Typing = { on: Under; x: number; y: number; value: string; old?: { id: string; spill: Spill; s: Stroke } };
+type Typing = { on: Under; x: number; y: number; value: string; old?: { id: string; spill: Spill; s: Stroke }; /** What was picked for words that were there. */ look?: { w?: number; c?: Color } };
+/** How wide a line of typed words may be, from its point to the edge of what shows of the page (at least a quarter of the page, or a tap near the edge would break every word). */
+const textRoom = (on: Under, x: number, y: number): number => {
+  const wide = on.paper?.width ?? on.size.width;
+  let most = 0;
+  while (most < wide && shows(on, x + most + 6, y)) most += 6;
+  return Math.max(most, wide / 4);
+};
 /** A drag of marks held to their part of the page: the move (dx, dy) cut short where their box would leave `on`'s region
  *  (off the page, or under the other half of a half turn). A box already past an edge is never pushed back by it (a tap
  *  moves nothing); it only cannot go further out. */
@@ -3578,14 +3586,29 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.type === 'pointerup' && r.sid === c.id && r.w !== r.w0) resizeChosen(c, r.w);
     else { setChosenW(null); lifted.current = null; paintInk(); }
   };
-  /** Typed words already on the page, changed (#reader-text-edit): only the words, one Undo; blank or unchanged changes nothing
-   *  (the eraser takes words away). */
-  const editText = ({ on, old }: Typing, value: string): { id: string; spill: Spill; s: Stroke } | null => {
+  /** Typed words as they are kept: broken where the box broke them, and brought whole into sight. */
+  const laidText = (on: Under, s: Stroke): Stroke => {
+    // Its own canvas where the reader is already gone (Back while typing), or the line would be kept unbroken.
+    const ctx = (liveRef.current ?? document.createElement('canvas')).getContext('2d'), [x, y] = decodePts(s.pts);
+    if (ctx) ctx.font = `${s.w}px Helvetica, Arial, sans-serif`;
+    const long = (l: string) => ctx?.measureText(l).width ?? 0, laid = ctx ? wrapWords(s.s ?? '', textRoom(on, x, y), long) : s.s;
+    // Never a letter dropped for a line break: then they stay as typed.
+    const words = laid && laid.length <= MAX_TEXT ? laid : s.s, out = { ...s, s: words }, part = partOf(out);
+    // As wide as they are drawn: the guess a mark's box is made of is wider, and would push them from where they were typed.
+    if (ctx) { part.w = Math.max(...(words ?? '').split('\n').map(long)) / 2; part.xy[0] = x + part.w; }
+    const { dx, dy } = heldOn(on, [part], { dx: 0, dy: 0, k: 1, deg: 0, cx: 0, cy: 0 }, false);
+    return dx || dy ? { ...out, pts: moved(out, dx, dy).pts } : out;
+  };
+  /** Typed words already on the page, changed (#reader-text-edit): the words, their size and colour, only what differs and in one
+   *  Undo; blank or unchanged changes nothing (the eraser takes words away). */
+  const editText = ({ on, old, look }: Typing, value: string): { id: string; spill: Spill; s: Stroke } | null => {
     if (!old) return null;
     const now = makeText(value, 'k', 0, 0, 0)?.s;
-    if (!now || now === old.s.s) return old;
-    change({ on, at: page, list: [old] }, () => ({ s: now }));
-    return { ...old, s: { ...old.s, s: now } };
+    if (!now) return old;
+    const s = { ...old.s, ...(look?.c ? { color: keptColor('tx', look.c) } : {}) }, w = look?.w ?? s.w;
+    const next = now === s.s && w === s.w ? s : laidText(on, { ...s, s: now, w });
+    change({ on, at: page, list: [old] }, () => ({ s: next.s ?? null, w: next.w, color: next.color, pts: next.pts }));
+    return { ...old, s: next };
   };
   /** Words are typed on the page itself, where they will stand (#reader-page-text). Put up within the touch (flushSync), or an
    *  iPad shows no keyboard. The words already there are off the page while they are changed. */
@@ -3604,7 +3627,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setTyped(null);
     if (t.old) { putDown(); paintInk(); }
     if (!keep) return;
-    const now = stamp(), s = t.old ? null : makeText(t.value, colorOn(t.on, 'tx'), t.x, t.y, now, styles.tx.w, styles.tx.a), at = s && keepMark(t.on, s, now);
+    const now = stamp(), typed = t.old ? null : makeText(t.value, colorOn(t.on, 'tx'), t.x, t.y, now, styles.tx.w, styles.tx.a), s = typed && laidText(t.on, typed), at = s && keepMark(t.on, s, now);
     const kept = s && at ? { ...at, s } : editText(t, t.value);
     if (kept && hold) setHeld(holdable(t.on, [kept]));
   };
@@ -4424,7 +4447,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where Paste is offered, and where words are typed. */
   const pasteHere = pasteAt && draw && !concert && tool === 'sel' && pasteAt.at === page ? { ...placeOn(pasteAt.on, pasteAt.x, pasteAt.y), to: pasteAt } : null;
   const typedBox = typed && draw && !concert ? placeOn(typed.on, typed.x, typed.y) : null;
-  const typedLook: Mark = typed?.old?.s ?? inkOf('tx');
+  const typedLook: Mark = typed?.old ? { ...typed.old.s, w: typed.look?.w ?? typed.old.s.w, color: typed.look?.c ?? typed.old.s.color } : inkOf('tx');
+  /** Its size or colour, picked while typing: of words that were there, or of these and the next new ones. */
+  const typedTo = (v: { w?: number; c?: Color }) => {
+    if (!typing.current?.old) { tune('tx', v); return; }
+    typing.current = { ...typing.current, look: { ...typing.current.look, ...v } };
+    setTyped(typing.current);
+  };
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[tool === 'sh' ? 'sh' : inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading. A
@@ -4964,6 +4993,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   )}
                   {typed && typedBox && (
                     <PageText {...typedBox} turn={typed.on.r} px={typedLook.w * pxOn(typed.on)} color={typed.on.ink ?? paintOf('tx', typedLook.color)} alpha={alphaOf(typedLook)} value={typed.value}
+                      room={textRoom(typed.on, typed.x, typed.y) * pxOn(typed.on)} size={typedLook.w} recent={recentColors} onSize={w => { typedTo({ w }); }} onColor={typed.on.ink ? undefined : c => { typedTo({ c }); }}
                       onText={value => { if (typing.current) { typing.current = { ...typing.current, value }; setTyped(typing.current); } }}
                       onDone={keep => { typeEnd(keep); panel.current?.focus({ preventScroll: true }); }} />
                   )}

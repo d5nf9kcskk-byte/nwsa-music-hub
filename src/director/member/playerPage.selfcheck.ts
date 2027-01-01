@@ -1156,8 +1156,8 @@ check(/const settle = \(\) => \{\s*const at = ink\.still;\s*if \(gesture\.curren
   && /if \(isColor\(c\)\) pick\(inHand, c, true\); \}\}/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape has a colour, width and opacity of its own, and no pen changes with it (#reader-shape-look) (on a shared layer, the layer\'s); one card holds the shapes, colours, size and opacity, and stays open until the page is touched');
 check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\.hypot\(g\.xy\[i\] - g\.xy\[0\], g\.xy\[i \+ 1\] - g\.xy\[1\]\)\);\s*const tap = far < MOVED_PX \/ g\.pxPerPt;\s*const words = tool === 'tx' && tap \? strokesOn\(ref\)\.filter\(h => h\.s\.tool === 'tx' && hitsStroke\(h\.s, g\.xy\[0\], g\.xy\[1\], \(g\.touch \? ERASER_PX \/ 2 : 1\) \/ g\.pxPerPt\)\)\.pop\(\) : undefined;\s*if \(tool === 'tx'\) \{ typeAt\(g\.on, g\.xy\[0\], g\.xy\[1\], words\); return; \}/.test(reader)
-  && /const now = makeText\(value, 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === old\.s\.s\) return old;\s*change\(\{ on, at: page, list: \[old\] \}, \(\) => \(\{ s: now \}\)\);/.test(reader),
-  'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
+  && /const now = makeText\(value, 'k', 0, 0, 0\)\?\.s;\s*if \(!now\) return old;/.test(reader) && /const next = now === s\.s && w === s\.w \? s : laidText\(on, \{ \.\.\.s, s: now, w \}\);\s*change\(\{ on, at: page, list: \[old\] \}, \(\) => \(\{ s: next\.s \?\? null, w: next\.w, color: next\.color, pts: next\.pts \}\)\);/.test(reader),
+  'with Text in hand a tap on typed words changes them, their size and colour: only what differs, one Undo; blank or unchanged changes nothing');
 check(/const UNDO_STEPS = 1000;/.test(reader)
   && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : rubsOut\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
   && /if \(!runs \|\| \(runs\.length === 1 && sameLine\(runs\[0\], decodePts\(s\.pts\)\)\)\) continue;/.test(reader)
@@ -1295,8 +1295,8 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(k
     && /if \(keep && held && heldKeyOf\(held\) === h\.key\) change\(held, s => twistOf\(s, t\)\); else paintInk\(\);/.test(reader),
     'two fingers on the marks held never move the page; what they did is kept once, for the marks they began on, and dropped for a palm, a cancel or the Pencil');
   check(/useEffect\(\(\) => \(\) => typeEnds\.current\(true, false\), \[page, tool, draw, concert\]\);/.test(reader) && /if \(document\.hidden\) typeEnds\.current\(true\);/.test(reader)
-    && /if \(typing\.current\) \{ typeEnd\(true\); hushed\.current = true; return; \}/.test(reader) && /onBlur=\{\(\) => onDone\(true\)\}/.test(typing) && /size = Math\.max\(16, px\)/.test(typing),
-    'words typed are kept however the typing ends but by Escape: a turn, a tool, Done, the reader closed, the Hub put away; the letters are 16px, so an iPhone does not zoom');
+    && /if \(typing\.current\) \{ typeEnd\(true\); hushed\.current = true; return; \}/.test(reader) && /onBlur=\{e => \{ if \(!held\.current && !e\.currentTarget\.contains\(e\.relatedTarget\)\) onDone\(true\); \}\}/.test(typing) && /px16 = Math\.max\(16, px\)/.test(typing) && /window\.addEventListener\(k, lift, \{ once: true \}\)/.test(typing),
+    'words typed are kept however the typing ends but by Escape: a turn, a tool, Done, the reader closed, the Hub put away; the letters are 16px, so an iPhone does not zoom; a touch on their size and colours ends nothing');
 }
 // Two rows (#reader-two-rows), by the bar's own width (a container), one on a short screen; no top bar while marking.
 {

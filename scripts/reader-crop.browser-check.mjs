@@ -477,10 +477,10 @@ async function straight(w, h, place, { two = false, half = false } = {}) {
   if (hq) { const o = await heldAt(), out = [o[0] + (hq[0] - o[0]) * 1.3, o[1] + (hq[1] - o[1]) * 1.3]; await g.slide([hq], [out]); await sleep(300); const big = (await marks()).find(x => x.id === m.id), len = s => Math.hypot(s.pts.at(-2) - s.pts[0], s.pts.at(-1) - s.pts[1]);
     check(Math.abs(len(big) / len(twice) - 1.3) < 0.04 && near(centre(big), centre(twice), 1), `${name}: its handle sizes it about its middle (${R([len(big) / len(twice)])})`); }
   // ── Words, a stamp and Paste ──
-  await go('Text'); const tq = spots[last][0].map((v, i) => v + [0, 0.12][i]), BOX = `document.querySelector('.dir-part-reader-typing input')`; await dab(on(tq)); await g.until(BOX); await g.send('Input.insertText', { text: 'solo' }); await sleep(100);
+  await go('Text'); const tq = spots[last][0].map((v, i) => v + [0, 0.12][i]), BOX = `document.querySelector('.dir-part-reader-typing textarea')`; await dab(on(tq)); await g.until(BOX); await g.send('Input.insertText', { text: 'solo' }); await sleep(100);
   await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}-words`);
   const typed = await g.ev(`(() => { const r = ${BOX}.parentElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  await g.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await sleep(500);
+  await g.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 4 }); await sleep(500);
   const words = (await marks()).at(-1); check(words.tool === 'tx' && near(words.pts, pointAt(part, ...tq), 1), `${name}: words are kept where the page was touched (${R(words.pts)}, meant ${R(pointAt(part, ...tq))})`);
   check(await dark(typed, 7, true), `${name}: and are drawn where they were typed`);
   // ── A box and a snippet dragged level along the music hold what was dragged round, whichever way the hand goes ──

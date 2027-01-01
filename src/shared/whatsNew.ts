@@ -271,6 +271,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // Typed words of more than one line, their size and colour while typing (#reader-page-text). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-words-lines',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Longer notes on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'With Text, a note can have more than one line. Return starts a new line, and a long line goes on below by itself.',
+      'A blue bar beside the words holds their size and color while you type. Tap the check mark when you are done, or tap the page.',
+    ],
+  }] : []),
   // Pens change where they stand; Duplicate; the shapes' own look (#reader-pen-copy, #reader-shape-look). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-pen-copy',

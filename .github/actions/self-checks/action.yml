@@ -932,6 +932,12 @@ runs:
       run: node --experimental-strip-types src/director/member/selectPlace.selfcheck.ts
       shell: bash
 
+    # Typed words (#reader-page-text): a long line breaks at a space, a word
+    # longer than the line is cut, and what is broken stays as it is.
+    - name: Check how typed words break into lines
+      run: node --experimental-strip-types src/director/member/words.selfcheck.ts
+      shell: bash
+
     - name: Check the reader's shapes
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
