@@ -3,6 +3,7 @@ import { Mail, MessageSquare, Copy, Send, UserPlus, Share, Ellipsis } from 'luci
 import { mailtoBatches, smsLink, copyList, isPhonish } from '../rosterEmail';
 import { displayName } from '../../shared/personName';
 import { usableEmail } from './concertRoster';
+import { withoutExt } from './phoneFormat';
 import { PersonnelMenu, MenuAction } from './PersonnelMenu';
 import { selectedWords } from './ticks';
 import type { Personnel, PersonnelContact } from '../types';
@@ -73,7 +74,7 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
   };
 
   const emailOf = (p: Personnel) => (contacts[p.id]?.email ?? '').trim();
-  const phoneOf = (p: Personnel) => (contacts[p.id]?.phone ?? '').trim();
+  const phoneOf = (p: Personnel) => withoutExt((contacts[p.id]?.phone ?? '').trim());
   const withEmail = people.filter(p => usableEmail(emailOf(p)));
   const withPhone = people.filter(p => isPhonish(phoneOf(p)));
   const emails = once(withEmail.map(emailOf), e => e.toLowerCase());

@@ -228,6 +228,50 @@ grouped by section with "an alphabetical sorting option".
 Pinned in `concertRoster.selfcheck.ts` 4d, `personnelStaffLook.selfcheck.ts` and
 `directorRoles.selfcheck.ts`.
 
+## First name and last name (Dec 31, 2026, #two-names)
+
+Grant: "for name, it should be first name and last name so that we can sort it
+by either or search by either."
+
+- **Two boxes, one stored name.** `personnel.name` stays "Last, First":
+  contracts, the sheet sync, the functions and the player page read it. Never
+  store the halves. `parseName()` fills the boxes and `joinName()`
+  (`importPlan.ts`) is the one way back; a new place to type a person's name
+  uses both, and asks `nameRefusal()` before it saves.
+- **One name only is the last name.** A last name of two words with no first
+  name is refused: the stored name could not say where it starts.
+- **The add row's list is "Last, First"**, and only a value with a comma counts
+  as picked, so typing a first name never fills both boxes by itself.
+- **The same person is the same displayed name** (`nameKey` in
+  `PersonnelManager.tsx`), however it is stored.
+- **Search is `nameFound()`**: every word typed, in any order, accents aside.
+
+Pinned in `concertRoster.selfcheck.ts` 4e.
+
+## Instruments are picked from a list (Dec 31, 2026, #instrument-list)
+
+Grant: "the instrument name should be a dropdown list of all the instruments,
+not just an open blank ... where something can be spelled incorrectly."
+
+- **The list is `INSTRUMENTS` plus every instrument and double on the roster**
+  (`instrumentChoices()` in `personnel/instruments.ts`). Nothing is stored for
+  it, so there are no rules: an added name lasts while someone on the roster
+  has it. Instrument and Doubles share it (`InstrumentFields.tsx`).
+- **A built-in name must rank and match right** by `scoreOrderRank` and
+  `partIsMine`, which the self-check asks of each. Do not add a name that
+  fails; fix the table first (`scoreOrder.ts` is in the school's bundle).
+- **What a person already holds is in their own list exactly as stored**, and
+  saving something else never changes it. The import and the sheet still bring
+  in any name.
+- **A new name goes through `newInstrument()`**: a repeat picks the one there,
+  a near one is asked about, a tax id, a number or two names at once are
+  refused. Save is refused while a typed new one is not added yet.
+- A section ("Violin I") is not an instrument: Section stays its own box.
+- **On a phone the keyboard covers what is under the box**: Add is beside it,
+  and "Did you mean" takes the focus, which puts the keyboard away.
+
+Pinned in `concertRoster.selfcheck.ts` 4f.
+
 ## Every button holds its words (Dec 30, 2026, #button-fit)
 
 Grant: "If a button has to be used it should change size based on the text."
@@ -244,3 +288,22 @@ Grant: "If a button has to be used it should change size based on the text."
 - **A message preview** may end in "…", after two lines.
 - **Check with `node scripts/button-fit.mjs`** (five widths, every staff
   screen; `--dark`, `--long`, `--self-test`). By hand, not in CI.
+
+## Phone numbers look one way (Dec 31, 2026, #phone-format)
+
+Grant: "it should automatically format it once it's inputted so that all of
+the phone numbers look the same."
+
+- **`formatPhone()` in `personnel/phoneFormat.ts` is the one format**,
+  "(404) 555-0101", an extension as "ext. 12". Zero imports. What is not surely
+  one US number stays as typed: never drop or guess a digit.
+- **Every save goes through `withPhones()`**: `savePersonnelContact` (folded out
+  of the school's build), the fixtures' twin, and the importer's plan. A new way
+  to write `phone` or `emergencyPhone` does too. Never `payHandle`.
+- **The sheet**: a typed Phone is formatted on both sides in the same pass. Two
+  ways of writing one number are equal, never a clash. A number both sides hold
+  letter for letter is left alone, so nothing is rewritten in bulk by a deploy.
+- **Dial and text with `withoutExt()`**, or the extension joins the number.
+
+Pinned in `importPlan.selfcheck.ts`, `sheetPlan.selfcheck.ts` 6b and
+`sheetTable.selfcheck.ts` 3b.

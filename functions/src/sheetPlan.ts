@@ -104,8 +104,13 @@
  *     stores it apart from the address the Hub sends to. The Hub's view of the
  *     player's email is the waiting address, so the sheet keeps what was typed
  *     and nothing loops; the row is listed (EMAIL_WAITS) until it is settled.
+ *   • A Phone is read in the Hub's one format (#phone-format, phoneFormat.ts)
+ *     and the cell is written back in it. Two ways of writing one number are
+ *     the same number, never a clash. A number both sides hold letter for
+ *     letter is left as it is, whatever its format.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
+import { formatPhone } from '../../src/director/personnel/phoneFormat.ts';
 import { ownerOf, isExtraSeat, seatN } from '../../src/director/personnel/doubling.ts';
 
 export type Cell = string | number | boolean;
@@ -364,13 +369,14 @@ function norm(f: Synced, v: Cell | undefined, today: string): string {
   if (f === 'confirmed') return v === true || /^(y|x|✓|✔|true)/i.test(text(v)) ? 'Y' : '';
   if (f === 'paid') { const d = paidDate(v, today); return d ? DAY.format(d) : text(v); }
   if ((f === 'fee' || f === 'cartage') && typeof v === 'string') return moneyText(v) ?? v.trim();
-  return text(v);
+  return f === 'phone' ? formatPhone(text(v)) : text(v);
 }
 
 const same = (f: Synced, a: string, b: string | undefined) =>
   f === 'name' ? nameKey(a) === nameKey(b ?? '')
     : f === 'section' ? sectionKey(a) === sectionKey(b ?? '')
       : f === 'email' ? a.toLowerCase() === (b ?? '').toLowerCase()
+        : f === 'phone' ? formatPhone(a) === formatPhone(b ?? '')
         : a === (b ?? '');
 
 /** A row's Hub ID is text the Hub never agreed on. */
@@ -690,7 +696,19 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       if (f !== 'section' && col[f] == null && !(f === 'confirmed' && legend)) { m[f] = hv[f]; continue; } // no such column on this tab
       const s = cellOf(r, f), hub = hv[f];
       if (f === 'confirmed' && keepColor.has(r)) { m[f] = hub; paint(r, hub ? 'confirmed' : 'pending'); continue; }
-      if (same(f, s, hub)) { m[f] = hub; continue; }
+      const untidy = f === 'phone' && text(at(r, f)) !== s;
+      if (same(f, s, hub)) {
+        m[f] = hub;
+        if (f !== 'phone' || text(at(r, f)) === hub) continue;
+        // One number written two ways: both sides take the format. An extra seat's row only mirrors its first row.
+        if (!isExtraSeat(p.id) && s !== hub) {
+          m[f] = s;
+          personWins.set(p.id, { ...personWins.get(p.id), [f]: s });
+          out.hub.push({ kind: 'set', id: p.id, field: f, value: s });
+        }
+        if (text(at(r, f)) !== m[f]) write.push(f);
+        continue;
+      }
       let sheetWins: boolean;
       if (!b) sheetWins = hub === '' && s !== ''; // first meeting: the sheet fills what the Hub lacks
       else if (same(f, s, b[f])) sheetWins = false; // only the Hub moved
@@ -706,6 +724,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         m[f] = s;
         if (!isExtraSeat(p.id) && PERSON.includes(f)) personWins.set(p.id, { ...personWins.get(p.id), [f]: s });
         out.hub.push({ kind: 'set', id: p.id, field: f, value: f === 'paid' ? day : s });
+        if (untidy) write.push(f);
       } else if (f === 'section' && mergedTab) {
         // ponytail: the Hub does not move a row between merged sections (unmerge, move, merge); it asks.
         m[f] = s;
@@ -733,7 +752,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     for (const f of SYNCED) {
       if (ov && PERSON.includes(f)) {
         v[f] = ov[f];
-        if (same(f, cellOf(r, f), v[f])) continue;
+        if (f === 'phone' ? text(at(r, f)) === v[f] : same(f, cellOf(r, f), v[f])) continue;
         if (f === 'confirmed' && legend) paint(r, v[f] ? 'confirmed' : 'pending');
         else if (col[f] != null) out.cells.push({ r, c: col[f]!, v: display(f, v[f]) });
         continue;
@@ -744,7 +763,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = '';
         if (f === 'confirmed' && legend) paint(r, 'pending');
         else if (f !== 'section') out.cells.push({ r, c: col[f]!, v: '' });
-      }
+      } else if (f === 'phone' && text(at(r, f)) !== s) out.cells.push({ r, c: col[f]!, v: s });
       v[f] = s;
     }
     // A roster player joining keeps their standing section and chair: the

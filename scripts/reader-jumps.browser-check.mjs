@@ -3,7 +3,7 @@
  * The Jump and Smart buttons screens (#reader-jumps) in a real Chrome with touches, on its harness, then both in the reader itself on the
  * AISO fixtures. By hand, about three minutes.
  *
- *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only screen|smart|reader|gestures]
+ *   node scripts/reader-jumps.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only screen|labels|named|smart|reader|gestures]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -47,9 +47,11 @@ async function open(w, h, query = '', first = '') {
   const on = async (side, x, y) => { const r = await ev(`(() => { const r = document.querySelectorAll('.place-page')[${side}].getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`); return [r[0] + r[2] * x, r[1] + r[3] * y]; };
   const ready = () => until(`document.querySelector('.place-page') && !document.querySelector('.place-page:not([aria-busy="false"])')`, 30_000);
   const type = async text => { await send('Input.insertText', { text }); await sleep(60); };
-  const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowRight: 39, Escape: 27, Delete: 46, Tab: 9 }[k] }); await sleep(60); };
+  /** A word half made, as a Chinese or Japanese keyboard holds it. `type` makes it whole. */
+  const half = async text => { await send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }); await sleep(60); };
+  const key = async k => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { ArrowRight: 39, PageDown: 34, PageUp: 33, Escape: 27, Delete: 46, Tab: 9, Enter: 13 }[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await sleep(60); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
-  const all = { type, on2, send, ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  const all = { type, half, on2, send, ev, until, touch, tap, drag, mid, on, ready, key, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
   if (first) {
     await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
     await send('Page.navigate', { url: `${base}/director?role=member` });
@@ -192,6 +194,91 @@ async function ways() {
   check(await g.ev(`document.querySelectorAll('.place-spot').length`) === 1, 'a second finger places nothing while the first drags');
   await g.tap(await g.on(1, 0.5, 0.5)); await g.shot('book'); await g.tap(TICK);
   const j = (await saved(g))?.[0]; check(j?.p === 2 && near(j.x, 245, 4) && near(j.y, 317, 4), `in a concert book the page kept is the part's own (${JSON.stringify(j)})`); await g.done();
+}
+
+/** Every label that shows: is it all there, and is any of it wider than its button? */
+const LABELS = `[...document.querySelectorAll('.spot-name')].map(n => { const b = n.parentElement.getBoundingClientRect(), all = [...n.children].map(l => { const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect(); }); return { text: [...n.children].map(l => l.textContent).join('/'), ok: all.every(r => r.left >= b.left - 0.5 && r.right <= b.right + 0.5), px: parseFloat(getComputedStyle(n).fontSize), disc: b.width }; })`;
+const LONG = ['Coda', 'Second/ending', 'Dal/segno/al fine'];
+/** Labels on the Jump screen at one size: what shows, typing one, and what a tap does then. */
+async function labels(w, h) {
+  let g = await open(w, h, '?labels'); const name = `labels, ${w} by ${h}`, BOX = `JSON.stringify([...document.querySelectorAll('.place-page')].map(b => b.getBoundingClientRect().toJSON()))`, still = await g.ev(BOX);
+  const l = await g.ev(LABELS);
+  check(l.length === 8 && l.every(x => x.ok) && LONG.every(t => l.some(x => x.text === t)) && l.some(x => /^[^/]+-\//.test(x.text)), `${name}: each label breaks by itself, and none is wider than its button (${JSON.stringify(l.slice(0, 4))})`);
+  await g.shot(`labels-${w}x${h}`); await g.done();
+  g = await open(w, h, '?none');
+  check(await g.ev(`document.querySelector('.place-name')?.disabled`) === true, `${name}: no jump, no label to type`);
+  await g.tap(await g.on(0, 0.5, 0.4)); await g.tap(await g.on(1, 0.5, 0.5)); await g.tap('.place-name');
+  check(await g.ev(`document.activeElement.className === 'place-name' && document.activeElement.getBoundingClientRect().bottom < innerHeight * 0.45`), `${name}: a tap opens the label, clear of a keyboard`);
+  await g.type('Second   ending'); await g.key('Enter'); await g.type('now');
+  check((await g.ev(LABELS)).map(x => x.text).join() === 'Second/ending/now,Second/ending/now', `${name}: it shows as it is typed, at both spots, and Return breaks the line`);
+  check(await g.ev(`(() => { const t = document.querySelector('.place-name'); return !!t && t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 50; })()`) && await g.ev(BOX) === still, `${name}: the box grows to show every line, and the music stays`);
+  await g.shot(`labels-type-${w}x${h}`);
+  await g.tap(await g.on(0, 0.95, 0.1));
+  check(await g.ev(`document.querySelectorAll('.place-side:first-child button.place-spot').length === 1 && document.activeElement.className === 'place-mode'`), `${name}: a tap beside it ends the typing, and begins no jump`);
+  check(await g.ev(`document.querySelector('.place-name')?.offsetHeight`) === 44, `${name}: and the box is one line again`); await g.shot(`labels-rest-${w}x${h}`);
+  const n = await g.ev(`(() => { const r = document.querySelector('.spot-name')?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.bottom - 3]; })()`) ?? [0, 0], to = await g.on(0, 0.3, 0.2), from = await g.mid('.place-side:first-child .place-spot');
+  await g.drag(n, [n[0] + to[0] - from[0], n[1] + to[1] - from[1]]);
+  const now = await g.mid('.place-side:first-child .place-spot');
+  check(near(now[0], to[0]) && near(now[1], to[1]), `${name}: a drag by the label moves the button`);
+  await g.tap('.place-name'); await g.key('Escape');
+  check(await g.ev(`!!document.querySelector('.place-mode') && document.activeElement.className === 'place-mode'`), `${name}: Escape leaves the label, and not the screen`);
+  check(await g.ev(BOX) === still, `${name}: nothing moved (${still} ${await g.ev(BOX)})`);
+  await g.tap(TICK); const [j] = await saved(g) ?? [];
+  check(j?.n === 'Second ending\nnow', `${name}: the label is kept (${JSON.stringify(j)})`); await g.done();
+  // The box is theirs while they type: a break put in the middle leaves the caret there, and a word half made in Chinese is whole.
+  g = await open(w, h, '?none'); await g.tap(await g.on(0, 0.5, 0.4)); await g.tap(await g.on(1, 0.5, 0.5)); await g.tap('.place-name');
+  const v = `document.querySelector('.place-name')?.value`;
+  await g.type('To the coda'); await g.ev(`document.querySelector('.place-name')?.setSelectionRange(6, 6)`); await g.key('Enter'); await g.type('X');
+  check(await g.ev(v) === 'To the\nX coda', `${name}: a break in the middle leaves the caret there (${JSON.stringify(await g.ev(v))})`);
+  await g.ev(`document.querySelector('.place-name')?.select()`); await g.half('zhong hua ren min gong he guo'); await g.type('中华人民共和国');
+  check(await g.ev(v) === '中华人民共和国', `${name}: Chinese typed by its sound is whole (${await g.ev(v)})`);
+  await g.ev(`document.querySelector('.place-name')?.select()`); await g.type('Dal segno al fine'); await g.tap(await g.on(0, 0.95, 0.1));
+  // Another right under its label, and then the one with the label in hand again: a finger on the other has the other.
+  await g.tap(await g.on(0, 0.15, 0.8)); await g.tap(await g.on(1, 0.15, 0.8)); const a = await g.mid('.place-side:first-child .place-at button.place-spot');
+  const under = [a[0], a[1] + await g.ev(`document.querySelector('.place-spot').getBoundingClientRect().height`) + 2];
+  await g.drag(await g.mid('.place-side:first-child .place-at[data-on] .place-spot'), under); await g.tap('.place-list > button:first-child');
+  check(await g.ev(`document.elementFromPoint(${under[0]}, ${under[1]})?.closest('button')?.dataset.i`) === '1', `${name}: a label never covers the spot under it`);
+  await g.done();
+}
+/** In the reader: shown, pressed by its label, said, shown where it lands, and as it was when the screen is opened again. */
+async function named1(w, h) {
+  const g = await reader(w, h), name = `a label in the reader, ${w} by ${h}`;
+  await menu(g, 'Interactivity', 'Jump'); await g.until(`document.querySelector('.place-mode')`); await g.ready(); await sleep(450);
+  const jump = async (x, y, n) => { await g.tap(await g.on(0, x, y)); await g.tap(await g.on(1, x, y)); if (n) { await g.tap('.place-name'); await g.type(n); await g.tap(await g.on(0, 0.02, 0.02)); } };
+  await g.tap('.place-side:nth-child(2) .place-slide button:last-child'); await g.ready();
+  // Well apart: on a phone the page is small, and a tap near a spot is the spot's.
+  await jump(0.2, 0.12, ''); await jump(0.8, 0.12, 'Coda'); await jump(0.4, 0.34, 'Second ending'); await jump(0.85, 0.5, 'Dal segno al fine'); await jump(0.5, 0.92, 'Rindfleischetikettierung');
+  await jump(0.3, 0.6, 'To the coda');
+  check(await g.ev(`(() => { const r = document.querySelector('.place-list > [aria-pressed="true"]').getBoundingClientRect(); return r.left >= 0 && r.right <= document.querySelector('.place-name')?.getBoundingClientRect().left; })()`), `${name}: the jump the label is for shows in the row`);
+  // As near under another as it may be: dragged there.
+  await g.drag(await g.mid('.place-side:first-child .place-at[data-on] .place-spot'), await g.on(0, 0.4, 0.43));
+  await g.tap('.place-name'); await g.key('Escape');
+  // And one right over the low one, whose label goes up.
+  await jump(0.15, 0.7, ''); await g.drag(await g.mid('.place-side:first-child .place-at[data-on] .place-spot'), await g.on(0, 0.5, 0.865));
+  await g.tap('.place-name'); await g.tap(TICK); await g.until(`!document.querySelector('.place-mode')`); await sleep(400);
+  const was = await g.ev(PAGE); await g.key('PageDown'); await sleep(300); const turned = await g.ev(PAGE); await g.key('PageUp'); await sleep(300);
+  check(turned !== was && await g.ev(PAGE) === was, `${name}: saved while typing, a pedal turns the page at once`);
+  const l = await g.ev(LABELS);
+  check(l.length === 5 && l.every(x => x.ok) && LONG.every(t => l.some(x => x.text === t)), `${name}: no label is wider than its button (${JSON.stringify(l)})`);
+  await g.shot(`named-${w}x${h}`);
+  const page = await g.ev(PAGE), hit = s => `[...document.querySelectorAll('.spot-on')].find(b => b.getAttribute('aria-label')?.startsWith('${s}'))`, tag = s => `[...document.querySelectorAll('.spot-name')].find(b => b.textContent.startsWith('${s}'))`;
+  check(/^Second ending, jump to page \d+$/.test(await g.ev(`${hit('Second')}?.getAttribute('aria-label') ?? ''`)), `${name}: a screen reader says it`);
+  const own = await g.ev(`[...document.querySelectorAll('.spot-on[aria-label]')].map(b => { b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.spot-on') === b; }).join()`);
+  check(own === Array(7).fill(true).join(), `${name}: a label never covers a button, under it or over it (${own})`);
+  await g.ev(`${hit('Dal')}?.scrollIntoView({ block: 'center' })`);
+  const on = await g.ev(`(() => { const r = ${tag('Dal')}?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; })()`) ?? [0, 0];
+  await g.tap(on); await sleep(250);
+  check(await g.ev(PAGE) !== page && await g.ev(`document.querySelector('.spot-landed .spot-name')?.textContent`) === 'Dalsegnoal fine', `${name}: a tap on the label jumps, and the landing shows it`);
+  await g.shot(`named-land-${w}x${h}`);
+  // Performance mode: the same labels, as big, and a tap on one jumps.
+  for (let i = 0; i < 12 && await g.ev(PAGE) !== page; i++) { await press(g, 'Previous page'); await sleep(150); }
+  await menu(g, 'Performance mode'); await sleep(400);
+  const c = await g.ev(LABELS); check(c.length === 5 && c.every(x => x.ok) && LONG.every(t => c.some(x => x.text === t)), `${name}: performance mode shows every label whole (${JSON.stringify(c)})`);
+  await g.shot(`named-performance-${w}x${h}`);
+  const o = await g.ev(`(() => { const b = ${tag('Dal')}; if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) ?? [0, 0];
+  await g.tap(o); await sleep(300);
+  check(await g.ev(PAGE) !== page && await g.ev(`document.querySelector('.spot-landed .spot-name')?.textContent`) === 'Dalsegnoal fine' && await g.ev(`!!document.querySelector('button[title="Locked"]')`), `${name}: performance mode: a tap on the label jumps, and it stays locked`);
+  await g.done();
 }
 
 // ── In the reader itself ──
@@ -372,6 +459,14 @@ try {
     await place(834, 1194); // alone first: the server makes the page's parts ready once
     await Promise.all([[1194, 834], [744, 1133], [375, 812]].map(s => place(...s)));
     await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
+  }
+  if (!only || only === 'labels') {
+    await labels(834, 1194);
+    await Promise.all([labels(1194, 834), labels(744, 1133), labels(375, 812), labels(812, 375), labels(320, 568)]);
+  }
+  if (!only || only === 'named') {
+    await named1(834, 1194);
+    await Promise.all([named1(1194, 834), named1(744, 1133), named1(375, 812)]);
   }
   if (!only || only === 'smart') {
     await smart(834, 1194);

@@ -441,6 +441,8 @@ span.pm-fill { cursor: default; }
 .pm-addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .pm-addrow .dir-input { min-width: 0; grid-column: 1 / -1; }
 .pm-addrow .pm-addfee { grid-column: 1; }
+.pm-addname { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pm-addrow .pm-addname .dir-input { grid-column: auto; padding-inline: 12px 6px; }
 .pm-addrow .dir-btn { flex: 0 0 auto; }
 .pm-addnote { grid-column: 1 / -1; margin: 0; }
 
@@ -455,7 +457,8 @@ span.pm-fill { cursor: default; }
 }
 .pc-who { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .pc-name .dir-input { font-size: 18px; font-weight: 700; }
-.pc-name .pc-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* One above the other on a phone, so a long last name reads whole. */
+.pc-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; align-items: start; }
 .pc-where { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
 .pc-seats { display: grid; gap: 8px; margin-top: 8px; }
 .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
@@ -488,6 +491,10 @@ span.pm-fill { cursor: default; }
 .pc-confirm-ask { margin: 0; font-size: 15px; color: var(--dir-text); overflow-wrap: anywhere; }
 .pc-lock { margin: 0; font-size: 13px; color: var(--dir-text); background: var(--dir-bg); padding: 6px 10px; border-radius: var(--dir-radius-sm); }
 .pc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pf-pick { display: flex; gap: 8px; align-items: flex-start; }
+.pf-pick > :first-child { flex: 1; min-width: 0; }
+.pf-pick > .dir-tool-btn { flex: none; min-height: 44px; }
+.pf-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .pc-fee { width: 120px; }
 .pc-paid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pc-yes { color: var(--pm-ok); }

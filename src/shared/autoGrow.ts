@@ -207,6 +207,8 @@ function listenViewport(): void {
 
 /** How far from the bottom-right corner a finger may start a drag. */
 const GRIP_HIT = 40;
+/** Has the finger moved far enough to be a drag? Anything less is a tap. */
+export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) >= 8;
 /** Two short diagonal lines, the look of a drag corner, in a grey that reads on a light and a dark box. */
 const GRIP = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" stroke="#8a8f98" stroke-width="1.6" stroke-linecap="round"><path d="M11 3 3 11M11 7.5 7.5 11"/></svg>')}")`;
 
@@ -216,7 +218,9 @@ const GRIP = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://w
  * background (an inline longhand, which no stylesheet's `background`
  * shorthand can take away) and dragged here. Stopping the touch's default
  * keeps the page from scrolling and the keyboard from opening; the pointer
- * events then carry the drag.
+ * events then carry the drag. It also takes the tap away from the box, so a
+ * finger that did not drag gets it back: on a two-row box the corner is most
+ * of the right end, and a tap there has to open the keyboard (#keyboard-return).
  */
 function grip(t: HTMLTextAreaElement): () => void {
   Object.assign(t.style, {
@@ -234,15 +238,28 @@ function grip(t: HTMLTextAreaElement): () => void {
   const onDown = (e: PointerEvent) => {
     if (!e.isPrimary || !inCorner(e.clientX, e.clientY)) return;
     e.preventDefault();
+    const x0 = e.clientX;
     const y0 = e.clientY;
+    let dragging = false;
     const h0 = t.offsetHeight;
     t.setPointerCapture(e.pointerId);
     // max-height (the cap) and any min-height still hold the drag in.
-    const move = (m: PointerEvent) => { t.style.height = `${Math.max(44, Math.round(h0 + m.clientY - y0))}px`; };
-    const up = () => {
+    const move = (m: PointerEvent) => {
+      dragging ||= isDrag(m.clientX - x0, m.clientY - y0);
+      if (dragging) t.style.height = `${Math.max(44, Math.round(h0 + m.clientY - y0))}px`;
+    };
+    const up = (u: PointerEvent) => {
       t.removeEventListener('pointermove', move);
       t.removeEventListener('pointerup', up);
       t.removeEventListener('pointercancel', up);
+      if (!dragging) {
+        if (u.type !== 'pointerup') return;
+        const typing = document.activeElement === t;
+        t.focus();
+        // To the end of the text, where a new line goes. Someone already typing keeps their place.
+        if (!typing) t.setSelectionRange(t.value.length, t.value.length);
+        return;
+      }
       fit(t); // records the new size as the person's own
     };
     t.addEventListener('pointermove', move);
