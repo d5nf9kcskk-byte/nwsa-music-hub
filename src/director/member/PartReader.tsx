@@ -4173,7 +4173,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
-  const inSight = halfOn ? page + 0.5 : page;
+  const inSight = halfOn && !auto ? page + 0.5 : page; // by themselves the halves come faster than the wait, and the bars would never go
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Nor while a finger is on the page strip, whatever else lifts.
