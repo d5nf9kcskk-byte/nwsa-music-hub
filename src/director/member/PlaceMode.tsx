@@ -9,8 +9,8 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, HelpCircle, Plus,
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { letGoUnlessHeld } from './heldPages';
 import { SpotName } from './MusicSpots';
+import { usePagePicture, type Size } from './pagePicture';
 import { SPOT_W, jumpLabel, onPage, type Jump, type Place } from './spots';
 import './placeMode.css';
 
@@ -18,7 +18,7 @@ type Side = 'from' | 'to';
 /** `n`: the label just as it is typed (`named` is the label itself). */
 type Pair = Partial<Record<Side, Place>> & { n?: string };
 const named = (v: Pair) => jumpLabel(v.n ?? '');
-export type Size = { width: number; height: number };
+export type { Size };
 /** Draws the player's marks on one page of the part, in its points: `wo`, what lies under the ink. */
 export type InkOf = (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => void;
 
@@ -32,47 +32,14 @@ export function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }
   onDown: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onMove: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onUp: (e: ReactPointerEvent<HTMLElement>) => void;
   children: (size: Size) => ReactNode;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [drawn, setDrawn] = useState<{ n: number; size: Size } | null>(null);
-  const [bad, setBad] = useState(0);
-  useEffect(() => {
-    let dead = false, task: { cancel: () => void } | null = null;
-    void (async () => {
-      const page = await doc.getPage(n), off = document.createElement('canvas');
-      try {
-      const size = page.getViewport({ scale: 1 }), scale = PICTURE_PX / size.width, vp = page.getViewport({ scale });
-      // Off screen first: the page before stays up until this one is whole.
-      const ctx = off.getContext('2d');
-      off.width = Math.ceil(vp.width); off.height = Math.ceil(vp.height);
-      if (dead || !ctx) return;
-      const t = page.render({ canvas: off, viewport: vp, annotationMode: 0 });
-      task = t;
-      await t.promise;
-      const c = canvas.current;
-      if (dead || !c) return;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ink?.(ctx, p, true);
-      ctx.globalCompositeOperation = 'multiply';
-      ink?.(ctx, p, false);
-      c.width = off.width; c.height = off.height;
-      c.getContext('2d')?.drawImage(off, 0, 0);
-      setDrawn({ n, size: { width: size.width, height: size.height } });
-      setBad(0);
-      // Drawn or called off: an iPhone keeps what is not let go by hand, and runs out.
-      } finally { off.width = off.height = 0; letGoUnlessHeld(page); }
-    })().catch(() => { if (!dead) setBad(n); });
-    return () => { dead = true; task?.cancel(); };
-    // The marks as they stand when the page is drawn: none can be made while this screen is up.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, n, p]);
-  const size = drawn?.size, ready = drawn?.n === n;
+  const { canvas, of, ready, bad } = usePagePicture(doc, n, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, p, wo))), size = of?.size;
   return (
     <div className="place-room">
       <div className="place-page" role="group" aria-label={word} aria-busy={!ready} style={{ '--ratio': size ? size.width / size.height : 0.77 } as React.CSSProperties}
         onPointerDown={e => { if (ready && size) onDown(e, size); }} onPointerMove={e => { if (size) onMove(e, size); }} onPointerUp={onUp} onPointerCancel={onUp}>
         <canvas ref={canvas} aria-hidden />
         {ready && size && children(size)}
-        {bad === n && <p className="place-bad">This page did not draw. Move the slider to try again.</p>}
+        {bad && <p className="place-bad">This page did not draw. Move the slider to try again.</p>}
       </div>
     </div>
   );

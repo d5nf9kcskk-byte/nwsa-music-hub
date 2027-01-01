@@ -35,7 +35,7 @@ const fromPart = (g: Laid, u: number, v: number): Pt => {
   return [(g.ox ?? 0) + cx + dx, (g.oy ?? 0) + cy + dy];
 };
 
-/** The page point at a place in the view (`fx`, `fy`: shares of it). Not held to the page: `heldTo` does that. */
+/** The page point at a place in the view (`fx`, `fy`: shares of it). Not held to the page: `heldPt` does that. */
 export const pointAt = (g: Laid, fx: number, fy: number): Pt => {
   const x0 = g.x0 ?? 0;
   return fromPart(g, ((fx - x0) / ((g.x1 ?? 1) - x0)) * g.size.width, fy * g.size.height);
@@ -73,7 +73,7 @@ export function heldMove(g: Laid, b: Box, dx: number, dy: number): Pt {
   return d;
 }
 /** A page point held to what shows of the page, and to the paper. `was`: where it began, which it may always go back to. */
-export function heldTo(g: Laid, x: number, y: number, was?: readonly [number, number]): Pt {
+export function heldPt(g: Laid, x: number, y: number, was?: readonly [number, number]): Pt {
   const { width, height } = g.size, top = g.y0 * height, bottom = g.y1 * height, paper = g.r ? g.paper : undefined;
   const [wu, wv] = was ? toPart(g, ...was) : [0, top], [wx, wy] = was ?? [0, 0];
   let p: Pt = [x, y];
@@ -111,3 +111,15 @@ export const turnOf = (g: Pick<Laid, 'size' | 'r'>, k: number): number[] | undef
   const cx = (g.size.width * k) / 2, cy = (g.size.height * k) / 2, [c, s] = spun(1, 0, g.r);
   return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy];
 };
+
+/** The part shown, as shares of the whole page. */
+export interface Cut { x: number; y: number; w: number; h: number }
+/** Crop mode's two fingers (#reader-crop): the cut that puts what was under `a` under `b`, `k` times as large. `a` and `b` are
+ *  shares of the frame, `paper` the page's size. The frame keeps its shape, and the cut stays on the page. It goes no smaller
+ *  than `least` of the page, or than it was. */
+export function recut(c: Cut, paper: Size, a: readonly [number, number], b: readonly [number, number], k: number, least = 0.2): Cut {
+  const s = clamp(1 / k, Math.min(1, Math.max(least / c.w, least / c.h)), Math.max(1, Math.min(1 / c.w, 1 / c.h))), w = c.w * s, h = c.h * s;
+  const lay = (q: Cut): Laid => ({ size: { width: q.w * paper.width, height: q.h * paper.height }, y0: 0, y1: 1, ox: q.x * paper.width, oy: q.y * paper.height });
+  const [px, py] = pointAt(lay(c), ...a), [qx, qy] = pointAt(lay({ x: 0, y: 0, w, h }), ...b);
+  return { x: clamp((px - qx) / paper.width, 0, Math.max(0, 1 - w)), y: clamp((py - qy) / paper.height, 0, Math.max(0, 1 - h)), w, h };
+}

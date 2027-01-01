@@ -199,36 +199,58 @@ export const GRAY_INK = '#6b7280';
 export const grayed = (m: Stroke): Stroke => (onPaper(m) ? m : { ...m, a: alphaOf(m) * 0.45 });
 
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
-/** A crop box (#reader-crop): where the printed part sits on every page, as fractions of the page (0 to 1, top-left origin). */
+/** A crop box (#reader-crop): where the printed part sits on the page, as fractions of the page (0 to 1, top-left origin). */
 export interface PartCrop { x: number; y: number; w: number; h: number }
-export type CropEdge = 'all' | 'l' | 'r' | 't' | 'b' | 'tl' | 'tr' | 'bl' | 'br';
+/** One page cut its own way, by the part file's own page. A box that is the whole page says that this page is not cut. */
+export interface PageCrop extends PartCrop { p: number }
+/** What a part's crops are made of: `crop` for every page, and `pc` for the pages that differ. A list and never a map: a save
+ *  merges, and a map would keep the pages that were taken out of it. An app from before the list reads `crop` alone. */
+export type PartCrops = Pick<PartPrefs, 'crop' | 'pc'>;
 const MIN_CROP = 0.05;
-const at = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-/** Read through this: a box off the page, too small, or the whole page reads as no crop. */
-export function readCrop(v: unknown): PartCrop | null {
+/** As many pages as a part can have here. */
+const MAX_PAGE = 999;
+const WHOLE: PartCrop = { x: 0, y: 0, w: 1, h: 1 };
+/** A box on the page and not too small, or null. */
+function readBox(v: unknown): PartCrop | null {
   const c = obj(v);
   if (!c || ![c.x, c.y, c.w, c.h].every(n => typeof n === 'number' && Number.isFinite(n))) return null;
   const k = { x: c.x as number, y: c.y as number, w: c.w as number, h: c.h as number };
-  if (k.x < 0 || k.y < 0 || k.w < MIN_CROP || k.h < MIN_CROP || k.x + k.w > 1.0001 || k.y + k.h > 1.0001) return null;
-  return isWhole(k) ? null : k;
+  return k.x < 0 || k.y < 0 || k.w < MIN_CROP || k.h < MIN_CROP || k.x + k.w > 1.0001 || k.y + k.h > 1.0001 ? null : k;
 }
 export const isWhole = (c: PartCrop) => c.x <= 0.001 && c.y <= 0.001 && c.w >= 0.999 && c.h >= 0.999;
-/** Drag one edge (or a corner, or the whole box) by a fraction of the page; never off the page, never under MIN_CROP. */
-export function dragCrop(c: PartCrop, edge: CropEdge, dx: number, dy: number): PartCrop {
-  if (edge === 'all') return { ...c, x: at(c.x + dx, 0, 1 - c.w), y: at(c.y + dy, 0, 1 - c.h) };
-  let x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
-  if (edge.includes('l')) x0 = at(x0 + dx, 0, x1 - MIN_CROP);
-  if (edge.includes('r')) x1 = at(x1 + dx, x0 + MIN_CROP, 1);
-  if (edge.includes('t')) y0 = at(y0 + dy, 0, y1 - MIN_CROP);
-  if (edge.includes('b')) y1 = at(y1 + dy, y0 + MIN_CROP, 1);
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+/** Read through this: a box off the page, too small, or the whole page reads as no crop. */
+export function readCrop(v: unknown): PartCrop | null {
+  const k = readBox(v);
+  return k && !isWhole(k) ? k : null;
 }
-/** The slider (Crop mode): `v` percent of the page added to each side of `base`; negative takes it in. */
-export function scaleCrop(base: PartCrop, v: number): PartCrop {
-  const g = v / 100;
-  const x0 = at(base.x - g, 0, base.x + base.w - MIN_CROP), y0 = at(base.y - g, 0, base.y + base.h - MIN_CROP);
-  const x1 = at(base.x + base.w + g, x0 + MIN_CROP, 1), y1 = at(base.y + base.h + g, y0 + MIN_CROP, 1);
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+/** The pages cut their own way: one a page, in page order, the later of two; what cannot be read is left out. */
+function readPageCrops(v: unknown): PageCrop[] {
+  const got = new Map<number, PageCrop>();
+  for (const e of Array.isArray(v) ? v : []) {
+    const k = readBox(e), p = obj(e)?.p;
+    if (k && Number.isInteger(p) && (p as number) >= 1 && (p as number) <= MAX_PAGE) got.set(p as number, { p: p as number, ...k });
+  }
+  return [...got.values()].sort((a, b) => a.p - b.p);
+}
+/** The crop of one page of a part: its own, else the one for every page. null: none set by hand. */
+export function cropFor({ crop, pc }: PartCrops, p: number): PartCrop | null {
+  const own = pc.find(c => c.p === p);
+  return own ? readCrop(own) : crop;
+}
+/** A box as it is kept: to a ten-thousandth of the page, and never past its edge. */
+const tidyCrop = (c: PartCrop | null): PartCrop | null => {
+  if (!c || isWhole(c)) return null;
+  const r = (n: number) => Math.round(n * 1e4) / 1e4, x = r(c.x), y = r(c.y);
+  return { x, y, w: Math.min(r(c.w), r(1 - x)), h: Math.min(r(c.h), r(1 - y)) };
+};
+/** A part's crops with some of its pages changed (null: no crop there), as they are saved. `count`: the pages it has: an
+ *  entry past them goes. All alike is one crop and no list, which an app from before the list draws too. Otherwise the crop for
+ *  every page stays as it was, and that app goes on showing it. */
+export function packCrops(had: PartCrops, changed: ReadonlyMap<number, PartCrop | null>, count: number): PartCrops {
+  const same = (a: PartCrop | null, b: PartCrop | null) => JSON.stringify(a) === JSON.stringify(b);
+  const base = tidyCrop(had.crop), now = Array.from({ length: Math.min(count, MAX_PAGE) }, (_, i) => tidyCrop(changed.has(i + 1) ? changed.get(i + 1)! : cropFor(had, i + 1)));
+  if (now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [] };
+  return { crop: base, pc: now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }])) };
 }
 /** A crop box as points of one page: the corner and size `cutOf` hands the page drawing. */
 export const cropPoints = (c: PartCrop, full: { width: number; height: number }) => ({
@@ -237,8 +259,10 @@ export const cropPoints = (c: PartCrop, full: { width: number; height: number })
 
 /** The player's own layers are on the same doc, at `prefs.own`, and are not here: they are read by readOwn and saved by writeOwn (ownLayers.ts), never whole. */
 export interface PartPrefs {
-  /** The crop box set by hand in Crop mode, on every page of the part (null: none). */
+  /** The crop box set by hand in Crop mode, on every page of the part that has none of its own (null: none). Read both through `cropFor`. */
   crop: PartCrop | null;
+  /** The pages cut their own way (#reader-crop). */
+  pc: PageCrop[];
   /** The shared layers switched off on this part. */
   hide: LayerKind[];
   /** The newest send this player has looked at (ms). */
@@ -261,7 +285,7 @@ export interface PartPrefs {
 export interface Bookmark { p: number; n: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { crop: null, hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [] };
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -275,6 +299,7 @@ export function readPrefs(v: unknown): PartPrefs {
     hide: Array.isArray(p.hide) ? p.hide.filter(isKind) : [],
     seen: typeof p.seen === 'number' ? p.seen : 0,
     crop: readCrop(p.crop),
+    pc: readPageCrops(p.pc),
     trim: p.trim === true,
     wide: p.wide === true,
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,

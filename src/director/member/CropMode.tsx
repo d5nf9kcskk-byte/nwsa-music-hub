@@ -1,134 +1,203 @@
 /**
- * Crop mode (#reader-crop; Grant, 2026-12-20, after Newzik's crop screen): a full-screen page with a box on it.
- * Drag the box's edges, corners or middle to set the crop by hand; the slider takes in or lets out every side
- * together from where the box was last set (its start is the automatic margin crop, `autoBox`). Done saves the box
- * on the part's prefs and it applies to every page of the part; Reset removes it; Cancel leaves it as it was.
- * The crop only changes what is drawn: marks stay where they were written, because the reader maps them through
- * the same cut it draws the page with (`cropPoints` feeds `cutOf` in PartReader).
+ * Crop (#reader-crop, after Newzik's): the frame stays still and the music moves in it. Two fingers size it and move it, one
+ * finger moves it. What is in the frame is what the reader shows of that page. The arrows and the page strip go to other
+ * pages, and each page keeps what was done to it. The "..." menu puts one page's crop on all pages, the odd ones or the even
+ * ones of its part, and takes crops off. Nothing is saved before Done, so Cancel puts everything back.
+ *
+ * A crop changes only what is drawn: marks stay where they were written. It is kept by the part file's own page (layers.ts),
+ * so in a concert book each page has its own part's. It is never larger than the page.
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ChevronLeft, ChevronRight, Copy, Ellipsis, Minus, Plus, RotateCcw } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { dragCrop, isWhole, scaleCrop, type CropEdge, type PartCrop } from './layers';
+import { useModalA11y } from '../../shared/useModalA11y';
+import type { PartCrop } from './layers';
 import { PageScrubber } from './PageScrubber';
+import { usePagePicture } from './pagePicture';
+import { recut } from './pagePoints';
 import './CropMode.css';
 
-/** How far the slider takes a side in or out, percent of the page. */
-const SLIDE = 20;
 const WHOLE: PartCrop = { x: 0, y: 0, w: 1, h: 1 };
-/** Each handle, where it sits on the box and which edges it moves. */
-const HANDLES: [CropEdge, number, number][] = [
-  ['tl', 0, 0], ['t', 50, 0], ['tr', 100, 0], ['r', 100, 50], ['br', 100, 100], ['b', 50, 100], ['bl', 0, 100], ['l', 0, 50],
-];
+/** How wide the page is drawn, in pixels: still sharp when it is made larger. */
+const PICTURE_PX = 1600;
+/** The smallest part of a page that fills the frame: the music five times as large. */
+const LEAST = 0.2;
+/** A finger has moved past this, in pixels: until then it is at rest, and nothing is cropped by it. */
+const MOVED = 4;
+const MID = [0.5, 0.5] as const;
+/** No page is marked on the strip here. */
+const NONE: ReadonlySet<number> = new Set();
 
-export function CropMode({ doc, pages, page, crop, autoBox, onGo, onDone, onCancel }: {
+/** A page of what is open: its part, its own page of `count`, its crop as saved, and whether the part's margins are trimmed. */
+export interface CropPage { path: string; p: number; count: number; crop: PartCrop | null; trim: boolean }
+/** What Done hands over for one part: the pages that were touched (null: no crop). */
+export interface CropChange { path: string; count: number; pages: ReadonlyMap<number, PartCrop | null> }
+
+const NO_CROPS = 'There is now no crop on any page of this part.';
+type Pt = readonly [number, number];
+type Which = 'all' | 'odd' | 'even';
+
+export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, ink, onDone, onCancel }: {
   doc: PDFDocumentProxy;
   pages: number;
+  /** The page to open on. */
   page: number;
-  /** The crop already saved for this part, if any. */
-  crop: PartCrop | null;
-  /** The automatic margin crop of a page, or null for a blank page. */
+  /** A page's part and crop, or null where none can be kept: the concert's own page, a TACET page, settings still on their way. */
+  of: (n: number) => CropPage | null;
+  /** A page's number as the reader says it, and out of how many. */
+  said: (n: number) => { n: number; of: number };
+  /** The pages where a piece begins. */
+  starts: ReadonlySet<number>;
+  /** The automatic margins of a page, or null for a blank page: where a page with its margins trimmed begins. */
   autoBox: (n: number) => Promise<PartCrop | null>;
-  onGo: (n: number) => void;
-  /** Save the box (null: no crop). */
-  onDone: (c: PartCrop | null) => void;
+  /** Draws the marks on page `n`, in its points: `wo`, what lies under the ink. */
+  ink?: (ctx: CanvasRenderingContext2D, n: number, wo: boolean) => void;
+  /** Save what was touched, and read on at `page`. */
+  onDone: (changes: CropChange[], page: number) => void;
   onCancel: () => void;
 }) {
-  const [box, setBox] = useState<PartCrop>(crop ?? WHOLE);
-  const [base, setBase] = useState<PartCrop>(crop ?? WHOLE);
-  const [slide, setSlide] = useState(0);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  /** The handle being dragged, where the pointer went down, and the box then. */
-  const [drag, setDrag] = useState<{ edge: CropEdge; x: number; y: number; start: PartCrop } | null>(null);
+  const [page, setPage] = useState(first);
+  /** What was done since the screen opened, by part and by the part's own page. */
+  const [edits, setEdits] = useState<ReadonlyMap<string, CropChange>>(new Map());
+  const [autos, setAutos] = useState<ReadonlyMap<number, PartCrop | null>>(new Map());
+  const [menu, setMenu] = useState(false);
+  const [note, setNote] = useState('');
+  const frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
+  const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
+  const card = useModalA11y<HTMLDivElement>(() => setMenu(false), menu);
 
-  // Start from the automatic margin crop, unless a crop is already saved.
+  const on = of(page), edited = on && edits.get(on.path)?.pages, mine = on ? (edited?.has(on.p) ? edited.get(on.p)! : on.crop) : null;
+  // A page with its margins trimmed and no crop of its own begins as the reader shows it.
+  const wants = !!on?.trim && !mine, cut = mine ?? (wants ? autos.get(page) : null) ?? WHOLE;
   useEffect(() => {
-    if (crop) return;
+    if (!wants || autos.has(page)) return;
     let dead = false;
-    void autoBox(page).then(b => { if (!dead && b) { setBox(b); setBase(b); } }, () => {});
+    const got = (b: PartCrop | null) => { if (!dead) setAutos(m => new Map(m).set(page, b)); };
+    void autoBox(page).then(got, () => got(null));
     return () => { dead = true; };
-    // Only on open: the box stays as the player set it while they turn pages.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [wants, page, autos, autoBox]);
+  const { canvas, of: shown, ready: drawn, bad } = usePagePicture(doc, page, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, page, wo))), paper = shown?.size;
+  /** The page on screen is the one meant, as the reader shows it: until then nothing moves it. */
+  const ready = drawn && !(wants && !autos.has(page)), can = ready && !!on;
 
-  // The page on screen, drawn large (its own size only; the box is set on top in fractions).
-  useEffect(() => {
-    let dead = false;
-    let task: { cancel: () => void } | null = null;
-    void doc.getPage(page).then(async p => {
-      const c = canvas.current;
-      if (dead || !c) return;
-      const vp = p.getViewport({ scale: 1.4 });
-      c.width = Math.ceil(vp.width);
-      c.height = Math.ceil(vp.height);
-      const t = p.render({ canvas: c, viewport: vp });
-      task = t;
-      await t.promise;
-    }).catch(() => {});
-    return () => { dead = true; task?.cancel(); };
-  }, [doc, page]);
+  /** Pages of this page's part, by the part's own numbers. */
+  const put = (to: (p: number) => PartCrop | null | undefined) => {
+    if (!on) return;
+    setEdits(m => {
+      const now = new Map(m.get(on.path)?.pages);
+      for (let p = 1; p <= on.count; p++) { const c = to(p); if (c !== undefined) now.set(p, c); }
+      return new Map(m).set(on.path, { path: on.path, count: on.count, pages: now });
+    });
+  };
+  const move = (a: Pt, b: Pt, k: number, c = cut) => {
+    if (!can || !paper || !on) return c;
+    const now = recut(c, paper, a, b, k, LEAST);
+    setNote('');
+    put(p => (p === on.p ? now : undefined));
+    return now;
+  };
+  // Odd and even as the page numbers on screen have them: a piece may be two parts, one after the other.
+  const apply = (which: Which) => {
+    if (!on) return;
+    const plus = said(page).n - on.p;
+    put(p => (which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0) ? mine : undefined));
+    setMenu(false);
+    setNote(mine ? `This crop is now on ${which === 'all' ? 'all' : `the ${which}`} pages of this part.` : which === 'all' ? NO_CROPS : `There is now no crop on the ${which} pages of this part.`);
+  };
+  const reset = (all: boolean) => {
+    put(p => (all || p === on?.p ? null : undefined));
+    setMenu(false);
+    setNote(all ? NO_CROPS : 'There is now no crop on this page.');
+  };
 
-  const down = (edge: CropEdge) => (e: ReactPointerEvent<HTMLElement>) => {
+  /** The fingers that are down; and where they were, how far apart, and the cut, when the last one came or went. */
+  const hands = useRef(new Map<number, Pt>());
+  const from = useRef<{ at: Pt; far: number; cut: PartCrop; on: boolean } | null>(null);
+  const spread = () => {
+    const [a, b] = [...hands.current.values()];
+    return b ? { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const, far: Math.hypot(b[0] - a[0], b[1] - a[1]) } : { at: a, far: 0 };
+  };
+  const begin = (moving: boolean) => { from.current = hands.current.size ? { ...spread(), cut: from.current?.cut ?? cut, on: moving } : null; };
+  /** A place on the screen, in shares of the frame. */
+  const share = ([x, y]: Pt): Pt => { const r = frame.current!.getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height]; };
+  const down = (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.button || !can || hands.current.size > 1 || (e.target as Element).closest('button')) return;
+    hands.current.set(e.pointerId, [e.clientX, e.clientY]);
+    begin(!!from.current?.on);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ }
+  };
+  const moved = (e: ReactPointerEvent<HTMLElement>) => {
+    const f = from.current;
+    if (!f || !hands.current.has(e.pointerId)) return;
+    hands.current.set(e.pointerId, [e.clientX, e.clientY]);
+    const now = spread();
+    if (!f.on) { if (Math.hypot(now.at[0] - f.at[0], now.at[1] - f.at[1]) > MOVED || Math.abs(now.far - f.far) > MOVED) begin(true); return; }
+    const c = move(share(f.at), share(now.at), f.far && now.far ? now.far / f.far : 1, f.cut);
+    // Held to the edge of the page, it starts again from here, or the way back would begin with nothing happening.
+    from.current = { ...now, cut: c, on: true };
+  };
+  const lift = (e: ReactPointerEvent<HTMLElement>) => { if (hands.current.delete(e.pointerId)) begin(!!from.current?.on); };
+  /** Another page: whatever finger is down lets go of this one. */
+  const go = useCallback((n: number) => { hands.current.clear(); from.current = null; setNote(''); setPage(n); }, []);
+
+  // A mouse wheel or a trackpad: two fingers move the music, a pinch (the wheel with Ctrl) sizes it. Listened for by hand, to
+  // keep the browser from making the whole screen larger.
+  const wheel = useEffectEvent((e: WheelEvent) => {
     e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ edge, x: e.clientX, y: e.clientY, start: box });
+    const at = [e.clientX, e.clientY] as const, a = share(at);
+    if (e.ctrlKey) move(a, a, Math.exp(-e.deltaY * 0.01)); else move(a, share([at[0] - e.deltaX, at[1] - e.deltaY]), 1);
+  });
+  useEffect(() => {
+    const el = stage.current;
+    el?.addEventListener('wheel', wheel, { passive: false });
+    return () => el?.removeEventListener('wheel', wheel);
+  }, []);
+  const size = (k: number) => move(MID, MID, k);
+  const keys = (e: ReactKeyboardEvent) => {
+    const by = e.shiftKey ? 0.1 : 0.02, [dx, dy] = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[e.key] ?? [0, 0];
+    if (dx || dy) move(MID, [0.5 + dx, 0.5 + dy], 1); else if (e.key === '+' || e.key === '=') size(1.05); else if (e.key === '-') size(1 / 1.05); else return;
+    e.preventDefault();
   };
-  const move = (e: ReactPointerEvent<HTMLElement>) => {
-    const d = drag;
-    const el = wrap.current;
-    if (!d || !el) return;
-    const r = el.getBoundingClientRect();
-    setBox(dragCrop(d.start, d.edge, (e.clientX - d.x) / r.width, (e.clientY - d.y) / r.height));
-  };
-  const up = () => {
-    if (!drag) return;
-    setDrag(null);
-    // The box as dragged is the new starting point for the slider.
-    setBase(box);
-    setSlide(0);
-  };
-  const slideTo = (v: number) => {
-    setSlide(v);
-    setBox(scaleCrop(base, v));
-  };
-  const keys = (e: ReactKeyboardEvent<HTMLDivElement>) => { if (e.key === 'Escape') onCancel(); };
 
+  // The strip has a picture of every page: not drawn again at each move of a finger.
+  const strip = useMemo(() => <PageScrubber doc={doc} pages={pages} page={page} lastOn={page} marked={NONE} starts={starts} onGo={go} />, [doc, pages, page, starts, go]);
+  const num = said(page), least = cut.w <= LEAST || cut.h <= LEAST, most = cut.w >= 0.999 || cut.h >= 0.999;
+  const row = (word: string, Icon: typeof Copy, act: () => void) => <button type="button" onClick={act}><Icon size={20} aria-hidden />{word}</button>;
   return (
-    <div className="crop-mode" role="dialog" aria-modal="true" aria-label="Crop" tabIndex={-1} onKeyDown={keys}>
-      <div className="crop-top">
+    <div ref={box} className="crop-mode" role="dialog" aria-modal="true" aria-label="Crop" tabIndex={-1}>
+      <header className="crop-top">
         <button type="button" className="crop-text" onClick={onCancel}>Cancel</button>
-        <div className="crop-slide">
-          <Minimize2 aria-hidden size={18} />
-          <input type="range" min={-SLIDE} max={SLIDE} step={1} value={slide} aria-label="How tight the crop is"
-            onChange={e => slideTo(Number(e.target.value))} />
-          <Maximize2 aria-hidden size={18} />
+        <h2>Crop</h2>
+        <button type="button" className="crop-more" aria-label="More" title="More" aria-haspopup="dialog" aria-expanded={menu} disabled={!on} onClick={() => setMenu(true)}><Ellipsis size={24} aria-hidden /></button>
+        <button type="button" className="crop-text crop-done" onClick={() => onDone([...edits.values()], page)}>Done</button>
+      </header>
+      {menu && <>
+        <div className="crop-beside" onPointerDown={e => { e.preventDefault(); setMenu(false); }} />
+        <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1}>
+          {row('Apply to all pages', Copy, () => apply('all'))}
+          {row('Apply to odd pages', Copy, () => apply('odd'))}
+          {row('Apply to even pages', Copy, () => apply('even'))}
+          {row('Reset this page', RotateCcw, () => reset(false))}
+          {row('Reset all pages', RotateCcw, () => reset(true))}
         </div>
-        <button type="button" className="crop-text crop-done" onClick={() => onDone(isWhole(box) ? null : box)}>Done</button>
-      </div>
-      <div className="crop-stage">
-        <button type="button" className="crop-arrow crop-prev" disabled={page <= 1} aria-label="Previous page" onClick={() => onGo(page - 1)}>
-          <ChevronLeft size={28} aria-hidden />
-        </button>
-        <div className="crop-page" ref={wrap}>
-          <canvas ref={canvas} />
-          <div className="crop-box" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }}
-            onPointerDown={down('all')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-            {HANDLES.map(([edge, x, y]) => (
-              <i key={edge} className="crop-handle" style={{ left: `${x}%`, top: `${y}%` }} data-edge={edge} onPointerDown={down(edge)} />
-            ))}
+      </>}
+      <div ref={stage} className="crop-stage" onPointerDown={down} onPointerMove={moved} onPointerUp={lift} onPointerCancel={lift}>
+        <div className="crop-room">
+          <div ref={frame} className="crop-frame" role="group" tabIndex={0} aria-busy={!ready} aria-label={`Page ${num.n} in its frame. Arrow keys move it, plus and minus size it`} onKeyDown={keys}
+            style={{ '--ratio': paper ? (paper.width * cut.w) / (paper.height * cut.h) : 0.77 } as React.CSSProperties}>
+            <canvas ref={canvas} aria-hidden style={{ width: `${100 / cut.w}%`, height: `${100 / cut.h}%`, left: `${(-cut.x / cut.w) * 100}%`, top: `${(-cut.y / cut.h) * 100}%` }} />
+            {bad && <p>This page did not draw. Go to another page and come back.</p>}
           </div>
         </div>
-        <button type="button" className="crop-arrow crop-next" disabled={page >= pages} aria-label="Next page" onClick={() => onGo(page + 1)}>
-          <ChevronRight size={28} aria-hidden />
-        </button>
+        <button type="button" className="crop-arrow" disabled={page <= 1} aria-label="Previous page" title="Previous page" onClick={() => go(page - 1)}><ChevronLeft size={26} aria-hidden /></button>
+        <button type="button" className="crop-arrow crop-next" disabled={page >= pages} aria-label="Next page" title="Next page" onClick={() => go(page + 1)}><ChevronRight size={26} aria-hidden /></button>
       </div>
       <div className="crop-foot">
-        <button type="button" className="crop-text" onClick={() => onDone(null)}>Reset</button>
-        <span className="crop-count">Page {page} of {pages}</span>
+        <button type="button" aria-label="Smaller" title="Smaller" disabled={!can || most} onClick={() => size(1 / 1.1)}><Minus size={22} aria-hidden /></button>
+        <p><b>Page {num.n} of {num.of}</b><span role="status">{note || (!on ? 'This page cannot be cropped.' : 'Two fingers size and move the music.')}</span></p>
+        <button type="button" aria-label="Larger" title="Larger" disabled={!can || least} onClick={() => size(1.1)}><Plus size={22} aria-hidden /></button>
       </div>
-      <PageScrubber doc={doc} pages={pages} page={page} lastOn={page} marked={new Set()} starts={new Set()} onGo={onGo} />
+      {strip}
     </div>
   );
 }

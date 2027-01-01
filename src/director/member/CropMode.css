@@ -1,17 +1,53 @@
-/* Crop mode (#reader-crop): a full-screen page on a cream ground, the box drawn over it. */
+/* Crop (#reader-crop): a still frame, the music moved in it. The stage has `touch-action: none`, or an iPad takes the fingers away. */
+.crop-mode { --blue: #0a62e0; position: fixed; inset: 0; z-index: var(--z-modal, 200); display: flex; flex-direction: column; background: #e9e9ec; color: #1d1d1f; outline: none; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; padding-bottom: env(safe-area-inset-bottom); font-size: 16px; }
+.crop-mode button { font: inherit; color: inherit; cursor: pointer; }
+.crop-mode button:disabled { opacity: 0.35; cursor: default; }
+.crop-mode :is(button, .crop-frame):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 /* Clear of a sideways phone's camera (#reader-notch): a bar's own room, or the camera's where that is more. */
-.crop-mode { position: fixed; inset: 0; z-index: var(--z-modal, 200); display: flex; flex-direction: column; background: #efe8d6; color: #1d1d1b; }
-.crop-top { display: flex; align-items: center; gap: 12px; padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); background: #f8f4e9; border-bottom: 1px solid rgba(0, 0, 0, 0.12); }
-.crop-text { background: none; border: 0; font: inherit; font-size: 16px; color: #0a6a78; padding: 8px 6px; min-width: 44px; min-height: 44px; flex: none; white-space: nowrap; cursor: pointer; }
-.crop-done { margin-left: auto; font-weight: 600; }
-.crop-slide { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 380px; margin: 0 auto; }
-.crop-slide input { flex: 1; min-width: 0; accent-color: #0a6a78; }
-.crop-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px max(8px, env(safe-area-inset-right)) 12px max(8px, env(safe-area-inset-left)); }
-.crop-arrow { flex: 0 0 auto; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 999px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; color: #1d1d1b; }
-.crop-arrow:disabled { opacity: 0.35; cursor: default; }
-.crop-page { position: relative; display: inline-block; line-height: 0; overflow: hidden; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); touch-action: none; user-select: none; }
-.crop-page canvas { display: block; max-width: 100%; max-height: calc(100vh - 230px); width: auto; height: auto; }
-.crop-box { position: absolute; box-sizing: border-box; border: 2px solid #0a6a78; background: transparent; box-shadow: 0 0 0 9999px rgba(40, 30, 10, 0.38); cursor: move; touch-action: none; }
-.crop-handle { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 4px; background: #0a6a78; border: 2px solid #fff; cursor: pointer; touch-action: none; }
-.crop-foot { display: flex; align-items: center; justify-content: space-between; padding: 4px max(14px, env(safe-area-inset-right)) 4px max(14px, env(safe-area-inset-left)); font-size: 14px; }
-.crop-count { color: #4a4638; }
+.crop-top, .crop-foot { flex: none; display: flex; align-items: center; gap: 8px; padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); background: #fafafb; }
+.crop-top { padding-block: calc(env(safe-area-inset-top) + 6px) 6px; border-bottom: 1px solid #cfcfd4; }
+.crop-top > h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; text-align: center; }
+.crop-mode .crop-text { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--blue); }
+.crop-mode .crop-done { font-weight: 600; }
+.crop-more { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; }
+.crop-more[aria-expanded="true"] { background: #e3e3e8; }
+
+/* The menu grows out of its button. */
+.crop-beside { position: absolute; inset: 0; z-index: 3; }
+.crop-menu { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 62px); right: max(14px, env(safe-area-inset-right)); box-sizing: border-box; width: min(290px, 100vw - 28px); max-height: calc(100dvh - 76px); overflow-y: auto; padding: 6px 0; border-radius: 22px; background: #fff; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.3); outline: none; transform-origin: calc(100% - 78px) 0; transition: opacity 170ms, scale 170ms cubic-bezier(.2, .7, .2, 1); }
+@starting-style { .crop-menu { opacity: 0; scale: 0.5; } }
+.crop-menu > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 6px 18px; border: 0; background: none; text-align: left; }
+.crop-menu > button > svg { flex: none; color: var(--blue); }
+.crop-menu > button:nth-of-type(4) { border-top: 1px solid #d5d5da; }
+.crop-menu > button:focus-visible { outline-offset: -3px; }
+
+.crop-stage { position: relative; flex: 1; min-height: 0; padding: 14px max(26px, env(safe-area-inset-right)) 14px max(26px, env(safe-area-inset-left)); touch-action: none; cursor: grab; }
+.crop-stage:active { cursor: grabbing; }
+.crop-room { width: 100%; height: 100%; display: grid; place-items: center; container-type: size; }
+.crop-frame { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); overflow: hidden; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28); touch-action: none; transition: scale 200ms cubic-bezier(.2, .7, .2, 1); }
+@starting-style { .crop-frame { scale: 0.7; } }
+.crop-frame > canvas { position: absolute; max-width: none; pointer-events: none; }
+.crop-frame[aria-busy="true"] > canvas { opacity: 0.4; }
+.crop-frame > p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 16px; background: #fff; text-align: center; }
+/* They hang half off the page, as in Newzik, and cover as little of it as a fingertip allows. */
+.crop-arrow { position: absolute; top: 50%; left: max(4px, env(safe-area-inset-left) - 22px); translate: 0 -50%; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid #77777d; border-radius: 50%; background: rgba(255, 255, 255, 0.94); }
+.crop-mode .crop-arrow { color: var(--blue); }
+.crop-next { left: auto; right: max(4px, env(safe-area-inset-right) - 22px); }
+
+/* Of one height whatever it says, or the page would move. */
+.crop-foot { padding-block: 4px; border-top: 1px solid #cfcfd4; }
+.crop-foot > button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #ececef; }
+.crop-foot > p { flex: 1; min-width: 0; height: 44px; margin: 0; display: grid; align-content: center; justify-items: center; text-align: center; font-size: 15px; line-height: 20px; }
+.crop-foot b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.crop-foot span { color: #55555c; }
+@media (max-width: 480px) { .crop-foot > p { height: 60px; } }
+/* A phone on its side: all it has is width, so the foot is in the top bar's middle, in place of the title. */
+@media (max-height: 500px) {
+  .crop-top > h2 { visibility: hidden; }
+  .crop-top { padding-block: calc(env(safe-area-inset-top) + 2px) 2px; }
+  .crop-foot { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 2px); left: calc(env(safe-area-inset-left) + 90px); right: calc(env(safe-area-inset-right) + 130px); padding: 0; border: 0; background: none; }
+  .crop-foot > p { height: 44px; font-size: 14px; line-height: 18px; }
+  .crop-stage { padding-block: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .crop-mode * { transition: none !important; } }
+@media print { .crop-mode { display: none; } }

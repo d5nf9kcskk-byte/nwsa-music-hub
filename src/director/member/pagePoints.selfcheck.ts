@@ -3,7 +3,7 @@
  * and the page, the marks and the touch all turn the same way. Run:
  *   node --experimental-strip-types src/director/member/pagePoints.selfcheck.ts
  */
-import { boxStyle, heldMove, heldTo, offPaper, pointAt, shows, toPagePoints, turnOf, viewAt, type Laid } from './pagePoints.ts';
+import { boxStyle, heldMove, heldPt, offPaper, pointAt, recut, shows, toPagePoints, turnOf, viewAt, type Cut, type Laid } from './pagePoints.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -59,7 +59,7 @@ for (const r of [0.5, 1, 20, 45, -45]) for (const name of ['whole', 'cut', 'top'
   for (const [dx, dy] of [[900, 0], [-900, 0], [0, 900], [0, -900], [700, 800], [-700, -800]]) {
     const [mx, my] = heldMove(g, b, dx, dy), at = box(b.x0 + mx, b.y0 + my, b.x1 + mx, b.y1 + my);
     check([[at.x0, at.y0], [at.x1, at.y0], [at.x1, at.y1], [at.x0, at.y1]].every(([x, y]) => shows(g, x, y, 0.05)) && at.x0 >= 0 && at.y0 >= 0 && at.x1 <= 612 && at.y1 <= 792, `${name} at ${r}: marks thrown ${dx},${dy} stay in sight and on the paper`);
-    const [x, y] = heldTo(g, mid[0] + dx, mid[1] + dy);
+    const [x, y] = heldPt(g, mid[0] + dx, mid[1] + dy);
     check(shows(g, x, y, 0.05) && !offPaper(g, x, y), `${name} at ${r}: a line drawn off at ${dx},${dy} stays in sight and on the paper`);
   }
 }
@@ -70,17 +70,31 @@ let out = 0;
 for (let i = 0; i < 12000; i++) {
   const g = turned(ways[['whole', 'cut', 'top', 'bottom', 'corner', 'corner'][i % 6]], some(-45, 45)), [x, y] = [some(10, 602), some(10, 782)], b = box(x - 8, y - 8, x + 8, y + 8);
   if (![[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].every(([u, v]) => shows(g, u, v))) continue;
-  const [dx, dy] = heldMove(g, b, some(-900, 900), some(-900, 900)), [px, py] = heldTo(g, some(-300, 900), some(-300, 1100));
+  const [dx, dy] = heldMove(g, b, some(-900, 900), some(-900, 900)), [px, py] = heldPt(g, some(-300, 900), some(-300, 1100));
   if (![[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].every(([u, v]) => shows(g, u + dx, v + dy, 0.05) && !offPaper(g, u + dx, v + dy)) || !shows(g, px, py, 0.05) || offPaper(g, px, py)) out++;
 }
 check(out === 0, `marks and lines stay in sight and on the paper from anywhere (${out} did not)`);
-check(near(heldTo(ways.cut, 0, 2000), [90, 670]) && near(heldTo(ways.cut, 0, 100, [40, 100]), [40, 100]), 'a point is held to what shows, or to where it began');
+check(near(heldPt(ways.cut, 0, 2000), [90, 670]) && near(heldPt(ways.cut, 0, 100, [40, 100]), [40, 100]), 'a point is held to what shows, or to where it began');
 const whole = turned(ways.whole, 45);
 check(offPaper(whole, ...pointAt(whole, 0.01, 0.01)) && !offPaper(whole, 306, 396) && !offPaper(ways.cut, -5, -5), 'the corner a turn leaves empty is no paper; with no turn there is none');
 
 const flat = boxStyle(ways.right, box(112, 140, 212, 340), 4), spun = boxStyle(turned(ways.right, 45), box(112, 140, 212, 340), 4);
 check(near([flat.left, flat.top, flat.width, flat.height].map(parseFloat), [(0.48 + 0.3 * 0.52) * 100, (200 / 700) * 100, (108 / 500) * 52, (208 / 700) * 100]) && !('transform' in flat), 'a box lies on its marks');
 check(spun.width === flat.width && spun.transform === 'translate(-50%, -50%) rotate(45deg)', 'a box turns with the page and keeps its size');
+
+// Crop mode's two fingers: what was under them still is, unless the edge of the page says no.
+const of = (c: Cut, [fx, fy]: readonly number[]) => [c.x + fx * c.w, c.y + fy * c.h];
+let slipped = 0, past = 0, bent = 0;
+for (let i = 0; i < 4000; i++) {
+  const w = 0.25 + some(0, 1) * 0.75, h = 0.25 + some(0, 1) * 0.75, c: Cut = { x: some(0, 1) * (1 - w), y: some(0, 1) * (1 - h), w, h };
+  const a = [some(0, 1), some(0, 1)] as const, b = [some(0, 1), some(0, 1)] as const, n = recut(c, paper, a, b, 0.3 + some(0, 1) * 3);
+  if (n.x < 0 || n.y < 0 || n.x + n.w > 1 + 1e-9 || n.y + n.h > 1 + 1e-9 || Math.min(n.w, n.h) < 0.2 - 1e-9) past++;
+  if (Math.abs(n.w / n.h - w / h) > 1e-9) bent++;
+  if (n.x > 1e-9 && n.y > 1e-9 && n.x + n.w < 1 - 1e-9 && n.y + n.h < 1 - 1e-9 && !near(of(n, b), of(c, a), 1e-9)) slipped++;
+}
+check(!slipped && !past && !bent, `two fingers keep hold of the music, on the page, in a frame of one shape (${slipped} slipped, ${past} off the page, ${bent} bent)`);
+const small = { x: 0.4, y: 0.4, w: 0.08, h: 0.1 };
+check(near(Object.values(recut(small, paper, [0.5, 0.5], [0.5, 0.5], 9)), Object.values(small)) && near(Object.values(recut(small, paper, [0.5, 0.5], [0.5, 0.5], 0.5)), [0.36, 0.35, 0.16, 0.2]), 'a crop from before, smaller than that, grows no smaller and can be let out');
 
 if (failures) { console.error(`pagePoints.selfcheck: ${failures} failed`); process.exit(1); }
 console.log('pagePoints.selfcheck: ok');

@@ -938,6 +938,13 @@ runs:
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
       shell: bash
 
+    # Where a touch lands on a page and where a mark shows (#reader-crop):
+    # there and back is the same point, with the page cut, halved or turned,
+    # and Crop's two fingers keep hold of the music.
+    - name: Check where a touch lands on a page
+      run: node --experimental-strip-types src/director/member/pagePoints.selfcheck.ts
+      shell: bash
+
     # Shared layers on parts (#reader-layers): a Send sends only the pages
     # that differ and never a tombstone, a reader draws every writer's marks
     # and trusts no doc whose id does not match it, and the log keeps thirty.
