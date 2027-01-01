@@ -32,14 +32,14 @@ export function Picture({ doc, n, p, ink, word, onDown, onMove, onUp, children }
   onDown: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onMove: (e: ReactPointerEvent<HTMLElement>, size: Size) => void; onUp: (e: ReactPointerEvent<HTMLElement>) => void;
   children: (size: Size) => ReactNode;
 }) {
-  const { canvas, of, ready, bad } = usePagePicture(doc, n, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, p, wo))), size = of?.size;
+  const { canvas, of, ready, bad, again } = usePagePicture(doc, n, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, p, wo))), size = of?.size;
   return (
     <div className="place-room">
       <div className="place-page" role="group" aria-label={word} aria-busy={!ready} style={{ '--ratio': size ? size.width / size.height : 0.77 } as React.CSSProperties}
         onPointerDown={e => { if (ready && size) onDown(e, size); }} onPointerMove={e => { if (size) onMove(e, size); }} onPointerUp={onUp} onPointerCancel={onUp}>
         <canvas ref={canvas} aria-hidden />
         {ready && size && children(size)}
-        {bad && <p className="place-bad">This page did not draw. Move the slider to try again.</p>}
+        {bad && <div className="place-bad"><p>This page did not draw.</p><button type="button" className="place-pill" onClick={again}>Try again</button></div>}
       </div>
     </div>
   );

@@ -59,7 +59,7 @@ async function open(w, h, query = '', first = '') {
     return all;
   }
   await send('Page.navigate', { url: `${base}/scripts/reader-jumps-harness.html${query}` });
-  await until(`document.querySelector('.place-mode')`, 40_000); await ready(); await sleep(450);
+  await until(`document.querySelector('.place-mode')`, 40_000); if (!query.endsWith('&bad')) await ready(); await sleep(450);
   return all;
 }
 const TICK = '.place-tick', saved = g => g.ev('window.t.saved'), says = g => g.ev(`document.querySelector('.place-said').textContent`);
@@ -127,6 +127,18 @@ async function smarts() {
   await g.ev(`document.querySelector('.place-middle').focus()`); await g.ev(`document.querySelector('.place-middle').click()`); await sleep(150);
   check(await g.ev(`!!document.activeElement.closest('.smart-card')`), 'made by a key, its card has the focus'); await g.key('Escape');
   check(await g.ev(`!document.querySelector('.smart-card') && !!document.querySelector('.place-mode')`), 'Escape shuts the card first'); await g.key('Escape'); check(await g.ev('window.t.closed') === 1, 'then the screen'); await g.done();
+}
+
+/** A page that does not draw, in a part of one page, where no slider can be moved: Try again draws it, on both screens. */
+async function undrawn() {
+  for (const query of ['?one&none&bad', '?one&smart&none&bad']) {
+    const g = await open(375, 812, query), bad = () => g.ev(`document.querySelectorAll('.place-bad').length`);
+    await g.until(`document.querySelector('.place-bad button')`); const n = await bad(); await g.shot(`undrawn${query.replace(/\W/g, '-')}`);
+    await g.tap('.place-bad button'); await sleep(900); check(await bad() === n, `${query}: it says so again when it fails again`);
+    await g.ev(`CanvasRenderingContext2D.prototype.drawImage = window.was; 0`); for (let i = 0; i < n; i++) { await g.tap('.place-bad button'); await sleep(500); }
+    await g.ready(); check(await bad() === 0 && await g.ev(`document.querySelectorAll('.place-spot').length`) === 0, `${query}: Try again draws it, and puts nothing on it`);
+    await g.tap(await g.on(0, 0.4, 0.3)); check(await g.ev(`document.querySelectorAll('.place-spot').length`) === 1, `${query}: and then a tap puts a spot there`); await g.done();
+  }
 }
 
 async function pairs() {
@@ -461,7 +473,7 @@ try {
   if (!only || only === 'screen') {
     await place(834, 1194); // alone first: the server makes the page's parts ready once
     await Promise.all([[1194, 834], [744, 1133], [375, 812]].map(s => place(...s)));
-    await Promise.all([place(812, 375), place(320, 568), pairs(), ways()]);
+    await Promise.all([place(812, 375), place(320, 568), pairs(), ways(), undrawn()]);
   }
   if (!only || only === 'labels') {
     await labels(834, 1194);

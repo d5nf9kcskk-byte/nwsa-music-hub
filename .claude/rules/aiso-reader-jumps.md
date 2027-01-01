@@ -32,17 +32,20 @@ around."
   presses one. A tap beside it turns the page. No spot is printed or saved into a copy.
 - **In the reader** `MusicSpots` is told what is on screen as each page is painted (`toSpots`), so a turn does not draw the
   reader again. A tap goes to the page and shows the landing (1.8 s, then a 0.9 s fade), brought to the middle once; any
-  other turn, marking and going into concert mode take it away. Jump is offered only once the part's settings have come (`prefs.has`):
-  a list saved over an unread one drops what it holds. Focus goes back to the reader, or a pedal's Space presses the spot again. No spot
+  other turn, marking and going into concert mode take it away. Jump is offered only once the part's settings have come (`prefs.has`),
+  and opens only once its list is in hand (`whenKnown` with `btn`, in `place`, the one door to both screens): with no signal an unread
+  list looks empty, and one saved over it drops what it holds. Focus goes back to the reader, or a pedal's Space presses the spot again. No spot
   while marking (it would take the pen), nor in the standalone reader. A page arrow moves up from a spot it would cover.
 - **Concert mode shows the jumps, and they press there as ever** (Grant, 2026-12-31: "The jump buttons should absolutely show
   in performance mode. That's part of the whole reason to have them."). The smart buttons stay out: the metronome is off
   there. Nothing is said there: a jump to a page this copy lacks does nothing.
-- **The saved list is made at the tick** from the settings as they are then, and a refused save is said (`failed` in
+- **The saved list is made at the tick**: the kind this screen holds as it was when the screen opened, with what was done there, and
+  the other kind from the settings as they are then. So a jump another device saved while the screen was open is lost (a known gap). A refused save is said (`failed` in
   `writePrefs`): they placed it by hand.
 - **Nothing on the screen may move the pictures while a finger is down.** The row of jumps and the line of words have
   their room from the start. A row that came with the first spot once moved the music under the finger.
 - **A tap does nothing until the page it is meant for is drawn**, or the spot lands on music nobody saw.
+  One that did not draw has Try again on it: a part of one page has no slider to move.
 - **Whatever is dragged has `touch-action: none` of its own**, or an iPad takes the finger away part of the way. Never on
   `.dir-part-reader`. Try a drag by touch in the iPad Simulator: Chrome does not show this fault.
 - **A smart button** (`SmartMode.tsx`, one page, the Jump screen's own `Picture` and slider) starts the metronome at its

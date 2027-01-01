@@ -1049,6 +1049,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [bmKnown, setBmKnown] = useState<ReadonlySet<string>>(new Set());
   /** And those whose crops are (#reader-crop). */
   const [cropsKnown, setCropsKnown] = useState<ReadonlySet<string>>(new Set());
+  const [spotsKnown, setSpotsKnown] = useState<ReadonlySet<string>>(new Set());
   /** The list each part was last saved with, and when: the next save is made from it (`listToBuildOn`). */
   const bmSent = useRef(new Map<string, ReturnType<typeof asSent>>());
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
@@ -1943,7 +1944,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       });
       offs.push(listen(false));
       const withIt = (had: ReadonlySet<string>) => had.has(path) ? had : new Set(had).add(path);
-      offs.push(whenKnown(marks.ownerId, key, 'bm', () => setBmKnown(withIt)), whenKnown(marks.ownerId, key, 'crop', () => setCropsKnown(withIt)));
+      offs.push(whenKnown(marks.ownerId, key, 'bm', () => setBmKnown(withIt)), whenKnown(marks.ownerId, key, 'crop', () => setCropsKnown(withIt)), whenKnown(marks.ownerId, key, 'btn', () => setSpotsKnown(withIt)));
       offs.push(watchPrefs(marks.ownerId, key, (d, known) => {
         changed.current++;
         setPrefs(m => new Map(m).set(path, readPrefs(d)));
@@ -3981,7 +3982,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setLanding({ path, at: s.to, n: Date.now() }); // a number of its own, so the same jump again shows again
   };
   const placingOn = placing && spanOf(placing.path);
-  const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => { closeSheet(); setAuto(false); setLanding(null); setPlacing({ kind, path: at.path, page: at.page }); };
+  /** The one door to both screens, once the part's list is in hand: one saved over a list not read yet would lose what it held. */
+  const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => {
+    closeSheet();
+    if (!spotsKnown.has(at.path)) { setInkNote(`Your saved ${kind === 'jump' ? 'jumps' : 'smart buttons'} have not loaded yet. Open this part once with internet, then add one.`); return; }
+    setAuto(false); setLanding(null); setPlacing({ kind, path: at.path, page: at.page });
+  };
   const keepSpots = (kind: 'jump' | 'smart', path: string, now: readonly Spot[]) => {
     const [Words, door] = kind === 'jump' ? ['Jumps', 'Jump'] : ['Smart buttons', 'Smart buttons'];
     savePrefs(path, { btn: swapSpots(spotsOf(path), kind, now) }, () => setInkNote(`Your ${Words.toLowerCase()} were not saved. Open ${door} and try again.`));
