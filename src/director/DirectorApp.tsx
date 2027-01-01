@@ -9,7 +9,7 @@ import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megapho
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
-import { useCurrentDirector } from './currentDirector';
+import { currentDirectorRoles, useCurrentDirector } from './currentDirector';
 import { TeacherApp } from './teacher/TeacherApp';
 import { AssistantApp } from './assistant/AssistantApp';
 import { ClassroomTeacherApp } from './classroom/ClassroomTeacherApp';
@@ -80,7 +80,7 @@ import { hasDirectorRole, isStaffMember } from './hooks/useDirectors';
 import type { CurrentDirector } from './currentDirector';
 import type { DirTab, DirNavOpts } from './types-nav';
 import { DirNavGroup, type DirNavGroupSpec } from './DirNavGroup';
-import { panelName, scopedTab, scopedTabs } from './scopedRoles';
+import { looksOnly, panelName, runsTheOffice, scopedTab, scopedTabs } from './scopedRoles';
 import { ORG } from '../org';
 import { SkipToMain } from '../shared/SkipToMain';
 
@@ -457,7 +457,7 @@ export default function DirectorApp() {
   const { ensembles } = useEnsembles();
   // Unread parent-messages badge (#parent-messages); listener only runs for
   // orgs with the contact form enabled.
-  const { messages: parentMsgs } = useParentMessages(ORG.features.contactForm);
+  const { messages: parentMsgs } = useParentMessages(__ORG_PERSONNEL__ ? ORG.features.contactForm && runsTheOffice({ roles: currentDirectorRoles() }) : ORG.features.contactForm);
   const newMsgCount = parentMsgs.filter(m => m.status === 'new').length;
   // Student Assistant requests waiting on a director (#approvals).
   const { actions: pendingActions } = usePendingActions();
@@ -675,7 +675,7 @@ export default function DirectorApp() {
             <span className="dir-panel-banner-dot" />
             <span>{panelName(me)}</span>
             <span className="dir-panel-banner-sub">
-              {'· editing area. Players see what you set here.'}
+              {looksOnly(me) ? '· view only. Nothing here can be changed.' : '· editing area. Players see what you set here.'}
             </span>
           </div> : null}
           {/* The first Tab stop, so a keyboard user can pass the menu. Focus

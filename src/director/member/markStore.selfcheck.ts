@@ -16,16 +16,24 @@ const mock: Record<string, string> = {
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
+  '../currentDirector': 'export const currentDirectorRoles = () => globalThis.__roles ?? ["member"];',
 };
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { keepAhead, primeMarks, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
+const { keepAhead, primeMarks, putSetup, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { if (!ok) { failed++; console.error(`FAIL: ${what}`); } };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// The Executive Director's reader settings stay on the device (#executive-view): nothing is sent. Anyone else's are.
+{
+  const sent = async (roles: string[]) => { Object.assign(globalThis, { __roles: roles }); try { await putSetup('u1', '{}', undefined); return false; } catch { return true; } };
+  check(!(await sent(['executive'])) && await sent(['executive', 'personnel']) && await sent(['member']), 'only someone who only looks keeps their reader settings off the Hub');
+  Object.assign(globalThis, { __roles: undefined });
+}
 const pen = (t: number) => ({ tool: 'pen' as const, color: 'k' as const, w: 1, t, pts: 'AAAAAAAAPAAP' });
 
 /** A fresh store, watched as the reader watches it. `answer()`: the listener is told of the next write; `settle`: the Hub takes or refuses a write. */

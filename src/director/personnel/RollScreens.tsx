@@ -6,6 +6,8 @@ import { useEvents } from '../hooks/useEvents';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { useContracts } from '../hooks/useContracts';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
+import { useCurrentDirector } from '../currentDirector';
+import { scopedTab } from '../scopedRoles';
 import { todayStr, addDays, toDateStr, parseDate, formatTimeRange } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import { byScoreSectionSeat, byWhen, isRollMark } from './personnelOrder';
@@ -40,6 +42,8 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
   const { events } = useEvents();
   const { personnel } = usePersonnel();
   const { records } = useServiceAttendance();
+  // Offered only where the screen is: the Executive Director has no Take Roll (#executive-view).
+  const takesRoll = scopedTab(useCurrentDirector(), 'roll') === 'roll';
   const today = todayStr();
   const [date, setDate] = useState(initialDate ?? today);
   const [view, setView] = useState<'day' | 'month'>('day');
@@ -113,9 +117,9 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
               <div key={e.id}>
                 <div className="dir-section-head">
                   <span>{[e.title || e.type, formatTimeRange(e.startTime, e.endTime)].filter(Boolean).join(' · ')}</span>
-                  <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id })}>
+                  {takesRoll && <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id })}>
                     <ClipboardList size={13} /> Take Roll
-                  </button>
+                  </button>}
                 </div>
                 {out.length === 0 && <div className="dir-empty-inline">Everyone called is expected.</div>}
                 {out.map(r => {

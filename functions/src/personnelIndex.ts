@@ -101,7 +101,7 @@ import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
-import { linkFor, serveMemberFeed } from './memberFeed.ts';
+import { linkFor, serveMemberFeed, viewOnlyEntry } from './memberFeed.ts';
 import { FEED_CACHE_CONTROL } from './feedCache.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
@@ -496,6 +496,8 @@ export const memberCalendar = capped.onRequest(async (req, res) => {
       if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     } else {
       const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
+      // Making or resetting a link writes: the Executive Director changes nothing (#executive-view).
+      if (staff?.director && viewOnlyEntry(staff.director)) { refuse(403, 'Your sign-in is view only, so it has no private calendar link. The calendar is in the Hub.'); return; }
       if (staff?.director && !isMemberEntry(staff.director)) email = staff.email;
     }
     if (!email) { refuse(401, SIGNED_OUT); return; }
