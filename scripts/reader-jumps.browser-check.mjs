@@ -7,6 +7,7 @@
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -294,8 +295,7 @@ async function reader(w, h, { settings = { autoHide: false }, keep = {} } = {}) 
   await g.until(`[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music'))`, 40_000);
   await g.ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
   await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700);
-  // The book opens on a page about the concert, which is no part's and has no jumps (#concert-front): on to the music.
-  for (let n = 0; n < 20 && / page 1 of /.test(await g.ev(PAGE) ?? ' page 1 of '); n++) { await g.key('PageDown'); await sleep(500); }
+  await g.ev(PAST_FRONT);
   return g;
 }
 /** A jump made by hand: From here on the page in view, To there `ahead` pages on. */
