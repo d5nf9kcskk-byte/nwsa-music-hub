@@ -874,6 +874,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     // A run that is cut short says so too, or its count would stay on the page.
     return () => { on = false; setStoring(null); };
   }, [uid, preview, listed, wantedKey, aheadRound]);
+  // Their saved settings and marks too, each once a device (`primeOnce`): with no signal in the hall, a part never read
+  // there takes no first bookmark or crop (#reader-crop). Quiet, and the next visit takes up what is left.
+  const myPaths = myParts.flatMap(x => x.parts.map(part => part.path)).join('\n');
+  useEffect(() => {
+    if (!READS || !marksOwner || preview || !listed || !myPaths) return;
+    void import('./markStore').then(async ({ primeOnce }) => { for (const path of myPaths.split('\n')) await primeOnce(marksOwner, await markKey(path)); }).catch(() => {});
+  }, [marksOwner, preview, listed, myPaths]);
   // "Download for this concert" (#concert-download): the player asks, and the
   // page fetches that concert's parts one at a time while they watch, then
   // reads their marks on them once. It says what stopped it; tapping again

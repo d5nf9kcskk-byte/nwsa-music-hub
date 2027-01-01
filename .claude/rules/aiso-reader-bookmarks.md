@@ -24,7 +24,7 @@ is saved, `PartReader.tsx` holds the marks and writes them.
   a note on the page lies under the panel. A save the store refuses shuts the panel and is said on the page. No `+` until
   the kept list is in hand (`whenKnown`): with no signal an unread list looks empty, and saving over it would lay
   one bookmark over all that are kept. A copy here counts only if it began as the Hub's own (`hub.settingsRead.…`, forgotten once no copy is
-  found): "nothing unsent" proves nothing, as a setting sent from a device that never read the part leaves a copy with that one setting. And a part once known stays known while a
+  found; the player's page reads every part once a device, `primeOnce`): "nothing unsent" proves nothing, as a setting sent from a device that never read the part leaves a copy with that one setting. And a part once known stays known while a
   copy of it is still on the device; until then the panel says so.
 - **A save is made from the list last sent** (`listToBuildOn`, 5 s), so two quick changes do not undo each other.
 - **One never moves to another part**, and the card says so.

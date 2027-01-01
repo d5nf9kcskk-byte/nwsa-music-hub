@@ -1,5 +1,5 @@
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
@@ -196,8 +196,10 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
-/** This device's word that its copy of a part's settings began as the Hub's own, whole. Kept beside that copy, across loads. */
+/** This device's word that its copy of a part's settings began as the Hub's own, whole. Kept beside that copy, across loads;
+ *  a tab whose copies live in memory has none to vouch for, and leaves the other tabs' word alone. */
 const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
+  if (!persisting) return !!now;
   const k = `hub.settingsRead.${ownerId}/${key}`;
   try {
     if (now === false) localStorage.removeItem(k);
@@ -250,6 +252,11 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
   const path: unknown = part.get('path');
   if (typeof path !== 'string') return;
   await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
+}
+
+/** The same, once a device: for every part on the player's page, so that a first bookmark or crop can be made in a hall with no signal. */
+export async function primeOnce(ownerId: string, key: string): Promise<void> {
+  if (persisting && !wasRead(ownerId, key)) await primeMarks(ownerId, key);
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

@@ -13,14 +13,14 @@ const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
     export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocs = async () => ({}), writeBatch = no, runTransaction = no;`,
-  '../firebase': 'export const db = {};',
+  '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
 };
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { primeMarks, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
+const { primeMarks, primeOnce, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
@@ -184,6 +184,11 @@ const start = (key: string, has: Doc = {}) => {
   check(await known('none', snap(false, false)) && await known('none', snap(true, true)), 'a part the Hub said has no settings yet: known, and still after the first one made here');
   g.__fake.once = () => Promise.resolve({ ...snap(true, false, false), get: () => undefined }); await primeMarks('me', 'primed');
   check(await known('primed', snap(true, false)), 'a part read ahead of the hall is known there');
+  let asked = 0; g.__fake.once = () => { asked++; return Promise.resolve(snap(true, false, false)); };
+  await primeOnce('me', 'ahead'); await primeOnce('me', 'ahead'); check(asked === 1 && await known('ahead', snap(true, false)), 'the parts list reads each part ahead once a device');
+  const memory = (on: boolean) => (globalThis as unknown as { __persist: (on: boolean) => void }).__persist(!on), notes = () => JSON.stringify([...kept]);
+  const before = notes(); memory(true); check(await known('tab', snap(true, false, false)) && !await known('read2', snap(true, false)) && !await known('ahead', snap(false, false), false) && notes() === before, 'a memory-only tab believes the Hub, and neither sets nor lifts a note');
+  memory(false); check(!await known('tab', snap(true, false)), 'so what it read does not vouch for the copy the other tabs keep');
 }
 if (failed) { console.error(`markStore: ${failed} failed`); process.exit(1); }
 console.log('markStore selfcheck: ok');
