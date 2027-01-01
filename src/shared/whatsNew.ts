@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Swipe to delete with Undo, and no browser boxes, in Bookmarks and Layers (#reader-swipe). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-swipe',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Bookmarks and layers: swipe to delete',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Swipe a bookmark or one of your own layers to the left, then tap Delete. Undo brings it back.',
+      'Naming or deleting a layer no longer opens a browser box. The card does it itself.',
+    ],
+  }] : []),
   // The tuner's instruments by key and name (#reader-practice). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-tuner-keys',
