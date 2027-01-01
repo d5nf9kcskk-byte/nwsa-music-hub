@@ -38,58 +38,17 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
-  // Zoom (#reader-zoom-far, #reader-pinch-small). Personnel orgs only.
+  // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-01-reader-zoom',
+    id: '2027-01-01-roll-ahead',
     personnel: true,
     date: '2027-01-01',
-    title: 'Zoom in closer on your music',
+    title: 'Take Roll asks before it marks a coming rehearsal',
     audience: 'staff' as const,
-    expires: '2027-01-31',
+    expires: '2027-01-15',
     bullets: [
-      'Two fingers now go in to four and a half times, up from three.',
-      'Pinch a page smaller than the screen and it springs back to full size.',
-    ],
-  }] : []),
-  // Two page turn settings (#reader-single, #reader-scroll-first). Personnel orgs only.
-  ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-01-reader-turn-settings',
-    personnel: true,
-    date: '2027-01-01',
-    title: 'Two new choices for page turns',
-    audience: 'staff' as const,
-    expires: '2027-01-31',
-    bullets: [
-      'In your music, tap the three dots, then Settings, then Page turn.',
-      'One page at a time: with two pages side by side, each turn moves one page, so the next page is always in sight.',
-      'Slow scroll: a page taller than the screen moves down slowly, so your eye can follow the line.',
-    ],
-  }] : []),
-  // The bars after a turn (#reader-bars-auto). Personnel orgs only.
-  ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-01-reader-bars',
-    personnel: true,
-    date: '2027-01-01',
-    title: 'The bars get out of the way sooner',
-    audience: 'staff' as const,
-    expires: '2027-01-31',
-    bullets: [
-      'Turn a page in your music and the bars are gone a second later, so they no longer cover the first and last lines.',
-      'Tap the middle of the page to bring them back. They then stay four seconds.',
-    ],
-  }] : []),
-  // The saved sign (#reader-saved). Personnel orgs only.
-  ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-01-reader-saved',
-    personnel: true,
-    date: '2027-01-01',
-    title: 'See that your marks are saved',
-    audience: 'staff' as const,
-    expires: '2027-01-31',
-    bullets: [
-      'At the top left of your music, "Saved" means every mark, bookmark and crop is on the Hub.',
-      'With no internet it says "Waiting for a signal". Your marks are sent when the signal is back.',
-      'If something could not be saved, it says so. Tap it to see what to do.',
+      'Late, Absent or Excused on a rehearsal or concert that has not started now asks you first. One tap used to save it.',
+      'Once the call has started, one tap marks it, as before.',
     ],
   }] : []),
   // A piece taken off a rehearsal stays off (#piece-unlink). Both builds.
@@ -157,6 +116,60 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap the bookmark button at the top of your music, then +. Give it a name and a color, and pick the page.',
       'Tap the i beside a bookmark to change it. Edit takes one off or renames it.',
       'Tap a bookmark to go straight to it.',
+    ],
+  }] : []),
+  // Zoom (#reader-zoom-far, #reader-pinch-small). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-zoom',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Zoom in closer on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Two fingers now go in to four and a half times, up from three.',
+      'Pinch a page smaller than the screen and it springs back to full size.',
+    ],
+  }] : []),
+  // Two page turn settings (#reader-single, #reader-scroll-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-turn-settings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Two new choices for page turns',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'In your music, tap the three dots, then Settings, then Page turn.',
+      'One page at a time: with two pages side by side, each turn moves one page, so the next page is always in sight.',
+      'Slow scroll: a page taller than the screen moves down slowly, so your eye can follow the line.',
+    ],
+  }] : []),
+  // The bars after a turn (#reader-bars-auto). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bars',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The bars get out of the way sooner',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Turn a page in your music and the bars are gone a second later, so they no longer cover the first and last lines.',
+      'Tap the middle of the page to bring them back. They then stay four seconds.',
+    ],
+  }] : []),
+  // The saved sign (#reader-saved). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-saved',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'See that your marks are saved',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'At the top left of your music, "Saved" means every mark, bookmark and crop is on the Hub.',
+      'With no internet it says "Waiting for a signal". Your marks are sent when the signal is back.',
+      'If something could not be saved, it says so. Tap it to see what to do.',
     ],
   }] : []),
   // The calendar opens an event to read first (#view-first). Personnel orgs only.

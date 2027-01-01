@@ -180,6 +180,12 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
 
+/** Has this call not started yet, by the orchestra's clock (orgClock)? A call
+ *  with no start time counts as started on its own day. Take Roll opens on the
+ *  next call, so a mark on one of these asks first (#roll-ahead). */
+export const stillToCome = (e: Pick<CalendarEvent, 'date' | 'startTime'>, { today, now }: { today: string; now: string }) =>
+  e.date > today || (e.date === today && !!e.startTime && e.startTime > now);
+
 type Receipt = NonNullable<CalendarEvent['rollTaken']>[string];
 
 /** "Roll taken" on a call (#roll-stamp): the school's own receipt,
