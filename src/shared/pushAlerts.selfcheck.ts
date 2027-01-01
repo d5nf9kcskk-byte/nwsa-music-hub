@@ -245,8 +245,8 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
     'PushAlertsButton renders nothing on a personnel build');
   const sched = src('director/schedule/ScheduleView.tsx');
   // The top of the Calendar is written twice, once per kind of org
-  // (#quiet-pages): the first half is the personnel build's.
-  const [, theirs = '', school = ''] = sched.match(/\{__ORG_PERSONNEL__ \? \(\n {8}<div className="dir-cal-toolbar">([\s\S]*?)\n {6}\) : \(\n([\s\S]*?)\n {6}\)\}\n/) ?? [];
+  // (#quiet-pages): the first half is the personnel build's, which an open event takes the place of (#view-first).
+  const [, theirs = '', school = ''] = sched.match(/\{__ORG_PERSONNEL__ \? \(page!\.id \? \(\n {8}<EventView\n[\s\S]*?\n {6}\) : \(\n {8}<div className="dir-cal-toolbar">([\s\S]*?)\n {6}\)\) : \(\n([\s\S]*?)\n {6}\)\}\n/) ?? [];
   const once = (part: string) => sched.split(part).length === 2 && school.includes(part) && !theirs.includes(part);
   check(theirs.includes('setQuickAdding(true)') && once('<FilteredCalendarSubscribe'),
     'ScheduleView: Subscribe and Changes only are hidden on a personnel build');
