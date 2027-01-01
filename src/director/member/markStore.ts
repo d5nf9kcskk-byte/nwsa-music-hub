@@ -1,4 +1,4 @@
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -194,6 +194,18 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   const path = `markings/${ownerId}/parts`;
   if (db) return onSnapshot(doc(db, path, key), snap => onChange(snap.data(), snap.exists() || !snap.metadata.fromCache), () => {});
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
+}
+
+/**
+ * Calls `ready` once a part's kept bookmarks are really in hand (#reader-bookmarks): the server's copy, a list in this
+ * device's own, or its own word that there is no settings doc. With no signal and nothing kept, an empty list is not
+ * known to be empty, and saving over it would lose every bookmark on the part.
+ */
+export function whenBookmarksKnown(ownerId: string, key: string, ready: () => void): () => void {
+  if (!db) { ready(); return () => {}; }
+  const ref = doc(db, `markings/${ownerId}/parts`, key);
+  getDocFromCache(ref).then(s => { if (!s.exists()) ready(); }, () => {});
+  return onSnapshot(ref, { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache || s.get('prefs.bm') !== undefined) ready(); }, () => {});
 }
 
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */

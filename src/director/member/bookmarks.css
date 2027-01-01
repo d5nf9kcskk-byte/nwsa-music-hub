@@ -6,6 +6,7 @@
 /* The on-screen keyboard up (keyboardViewport.ts): the card scrolls in what is left above it. */
 html[data-keyboard="up"] .dir-part-reader-changes-at > .dir-part-reader-sheet.dir-bm { max-height: calc(var(--vv-h) - var(--rd-sheet-top, 60px) - 12px); }
 .rd-bm { position: relative; overflow: hidden; }
+.rd-bm { outline: none; }
 .rd-bm-pane { display: flex; flex-direction: column; min-width: 0; outline: none; transition: translate 380ms ease-out, opacity 380ms ease-out; }
 /* The one behind takes no height and is not seen; `inert` keeps hands, keys and VoiceOver off it. Never `visibility`: a
    button just made visible again refuses the focus for a frame, and Escape then shuts the whole part. */

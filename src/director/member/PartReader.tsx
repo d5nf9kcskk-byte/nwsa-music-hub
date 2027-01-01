@@ -17,7 +17,7 @@ import {
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
-import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
+import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenBookmarksKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
@@ -1031,6 +1031,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The writer's drafts by draft path (also in `store`, where the pen finds them). */
   const [drafts, setDrafts] = useState<ReadonlyMap<string, PartMarks>>(new Map());
   const [prefs, setPrefs] = useState<ReadonlyMap<string, PartPrefs>>(new Map());
+  /** The parts whose kept bookmarks are in hand: only their lists are saved (#reader-bookmarks). */
+  const [bmKnown, setBmKnown] = useState<ReadonlySet<string>>(new Set());
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
   const [changes, setChanges] = useState<ReadonlyMap<string, number> | null>(null);
   const [sending, setSending] = useState(false);
@@ -1920,6 +1922,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
       });
       offs.push(listen(false));
+      offs.push(whenBookmarksKnown(marks.ownerId, key, () => setBmKnown(had => had.has(path) ? had : new Set(had).add(path))));
       offs.push(watchPrefs(marks.ownerId, key, (d, known) => {
         changed.current++;
         setPrefs(m => new Map(m).set(path, readPrefs(d)));
@@ -3872,8 +3875,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const saveBookmark = (to: number, name: string, colour?: string, from?: number) => {
     const got = marks ? putBookmark(marks.parts, path => prefs.get(path)?.bm ?? [], to, name, colour, from) : null;
     if (got === 'full') return `This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`;
+    if (got === 'other') return 'A bookmark stays with its own part. Make a new one on this page instead.';
     if (!got) return BOOKMARK_LOST;
-    savePrefs(got.path, { bm: got.bm }, () => setInkNote(BOOKMARK_LOST));
+    if (!bmKnown.has(got.path)) return 'Your saved bookmarks have not loaded yet. Check your internet and try again.';
+    // A note on the page lies under the panel: shut it, so the words are seen.
+    savePrefs(got.path, { bm: got.bm }, () => { setSheet(null); setInkNote(BOOKMARK_LOST); panel.current?.focus({ preventScroll: true }); });
     return undefined;
   };
   const goTo = () => {
@@ -4440,7 +4446,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
-            <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart)} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
+            <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
               picture={n => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
               onGo={at => { setSheet(null); if (rs.autoHide) setBarsOff(true); turnTo(at); panel.current?.focus({ preventScroll: true }); }} />
           </div>

@@ -16,7 +16,7 @@ const store = new Map<string, { bm: Bookmark[] }>();
 const listOf = (path: string) => store.get(path)?.bm ?? [];
 const put = (to: number, name: string, colour?: string, from?: number) => {
   const got = putBookmark(parts, listOf, to, name, colour, from);
-  if (got && got !== 'full') store.set(got.path, { bm: got.bm });
+  if (got && typeof got !== 'string') store.set(got.path, { bm: got.bm });
   return got;
 };
 const seen = () => placedBookmarks(parts, 9, store).map(b => `${b.at}:${b.path}:${b.p}:${b.n}:${b.c ?? '-'}`).join(' ');
@@ -28,7 +28,7 @@ check(JSON.stringify(listOf('b.pdf')) === '[{"p":2,"n":"Coda","c":"#1d4ed8"}]' &
 check(seen() === '2:a.pdf:2:Trio:- 6:b.pdf:2:Coda:#1d4ed8', 'listed at the book\'s pages, in reading order');
 put(8, 'Coda 2', '#16a34a', 6);
 check(seen() === '2:a.pdf:2:Trio:- 8:b.pdf:4:Coda 2:#16a34a', 'changed and moved within its part: gone from the old page');
-check(put(4, 'No part') === null && put(6, 'Other part', undefined, 2) === null && seen() === '2:a.pdf:2:Trio:- 8:b.pdf:4:Coda 2:#16a34a',
+check(put(4, 'No part') === null && put(6, 'Other part', undefined, 2) === 'other' && seen() === '2:a.pdf:2:Trio:- 8:b.pdf:4:Coda 2:#16a34a',
   'a TACET page takes none, and a bookmark never crosses into another part');
 put(5, 'Top');
 put(8, 'Top', undefined, 5);

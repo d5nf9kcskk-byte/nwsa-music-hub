@@ -1556,7 +1556,7 @@ check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : per
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 const bmPanel = readFileSync(new URL('./BookmarksPanel.tsx', import.meta.url), 'utf8');
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn/.test(reader) && /<BookmarksPanel list=\{bookmarks\} page=\{page\} write=\{WRITES\} canAdd=\{!!onPart && prefs\.has\(onPart\)\}/.test(reader) && /\{write && canAdd \? <button /.test(bmPanel) && /\{write && list\.length > 0 \? <button /.test(bmPanel) && /\{write && <button [^\n]*aria-label=\{`Change /.test(bmPanel) && /: rows\.length === 0/.test(bmPanel) && /list\.length === 0 \? write && canAdd && <button /.test(bmPanel)
+  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn/.test(reader) && /<BookmarksPanel list=\{bookmarks\} page=\{page\} write=\{WRITES\} canAdd=\{!!onPart && prefs\.has\(onPart\) && bmKnown\.has\(onPart\)\}/.test(reader) && /\{write && canAdd \? <button /.test(bmPanel) && /\{write && list\.length > 0 \? <button /.test(bmPanel) && /\{write && <button [^\n]*aria-label=\{`Change /.test(bmPanel) && /: rows\.length === 0/.test(bmPanel) && /list\.length === 0 \? write && canAdd && <button /.test(bmPanel)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -1738,7 +1738,8 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
 check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   && /putBookmark\(marks\.parts, path => prefs\.get\(path\)\?\.bm \?\? \[\], to, name, colour, from\)/.test(reader)
   && /if \(got === 'full'\) return `This part has /.test(reader)
-  && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => setInkNote\(BOOKMARK_LOST\)\);/.test(reader)
+  && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
+  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
   && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');

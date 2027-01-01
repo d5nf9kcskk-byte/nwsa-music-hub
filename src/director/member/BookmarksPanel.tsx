@@ -48,7 +48,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   const [filtering, setFiltering] = useState(false);
   const [only, setOnly] = useState<string | null>(null);
   /** The name being typed in the list (Edit), by its row. */
-  const [draft, setDraft] = useState<{ key: string; name: string } | null>(null);
+  const [draft, setDraft] = useState<{ key: string; name: string; was: string } | null>(null);
   /** Why the tick did not keep the card. Said in the card: a note on the page would lie under the panel. */
   const [bad, setBad] = useState('');
   const colours = PALETTE.map(h => h.ink).filter(c => list.some(b => (b.c ?? FIRST_COLOUR) === c));
@@ -56,12 +56,18 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   const said = (at: number) => at - pieceOf(at).first + 1;
 
   // Focus follows what is in front, so a key never lands behind the reader. Never in a text box: that raises the keyboard.
-  const addRef = useRef<HTMLButtonElement>(null), cardRef = useRef<HTMLFormElement>(null), was = useRef(false);
+  const root = useRef<HTMLDivElement>(null), addRef = useRef<HTMLButtonElement>(null), cardRef = useRef<HTMLFormElement>(null), was = useRef(false);
   useEffect(() => {
     if (shown === was.current) return;
     was.current = shown;
-    (shown ? cardRef.current : addRef.current)?.focus({ preventScroll: true });
+    (shown ? cardRef.current : addRef.current ?? root.current)?.focus({ preventScroll: true });
   }, [shown]);
+  // What had the focus can go away (a row taken off, a colour picked, an arrow at the last page). Keep it in the panel:
+  // from the page itself, Escape shuts the whole part.
+  useEffect(() => {
+    const a = document.activeElement;
+    if (a === document.body || (a instanceof HTMLButtonElement && a.disabled)) (shown ? cardRef.current : root.current)?.focus({ preventScroll: true });
+  });
 
   // Each opening is a card of its own: nothing typed or opened in the last one is left on it.
   const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); };
@@ -73,15 +79,15 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
     setShown(false);
   };
   /** A new name typed over one in the list (Edit), kept as it is typed: the panel can shut under the box with no blur.
-   *  Empty keeps the old one. */
+   *  Empty puts the old one back. */
   const rename = (b: Placed, key: string, typed: string) => {
-    setDraft({ key, name: typed });
-    const name = typed.trim();
-    if (name && name !== b.n) onSave(b.at, name, b.c, b.at);
+    const old = draft?.key === key ? draft.was : b.n;
+    setDraft({ key, name: typed, was: old });
+    onSave(b.at, typed.trim() || old, b.c, b.at);
   };
 
   return (
-    <div className="rd-bm" data-card={shown || undefined}>
+    <div ref={root} tabIndex={-1} className="rd-bm" data-card={shown || undefined}>
       <div className="rd-bm-pane rd-bm-list" inert={shown}>
         <div className="dir-part-reader-menu-head">
           {write && canAdd ? <button ref={addRef} type="button" className="dir-part-reader-icon" aria-label="New bookmark" title="New bookmark" onClick={fresh}><Plus size={22} aria-hidden /></button> : <span />}
@@ -107,7 +113,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
                     <button type="button" className="rd-bm-minus" aria-label={`Delete ${b.n}`} title="Delete" onClick={() => onRemove(b.at)}><i><Minus size={16} aria-hidden /></i></button>
                     <Square c={c} />
                     <LineBox className="rd-bm-rename" aria-label={`Name of the bookmark on page ${said(b.at)}`} value={draft?.key === key ? draft.name : b.n} maxLength={40} enterKeyHint="done"
-                      onChange={e => rename(b, key, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+                      onChange={e => rename(b, key, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); root.current?.focus({ preventScroll: true }); } }} />
                   </> : <>
                     <button type="button" className="rd-bm-go" aria-current={b.at === page || undefined} onClick={() => onGo(b.at)}>
                       <Square c={c} /><span>{b.n}<small>{title && `${title} · `}Page {said(b.at)}</small></span>
@@ -170,7 +176,7 @@ function CardForm({ ref, card, shown, set, bad, piece, picture, there, back, don
       </div>}
       <label className="rd-bm-page">Page
         <input type="number" inputMode="numeric" min={1} max={piece.count} value={typed ?? n} onFocus={e => e.currentTarget.select()} onBlur={() => setTyped(null)}
-          onChange={e => { setTyped(e.target.value); const k = Number(e.target.value); if (Number.isInteger(k) && k >= 1 && k <= piece.count) set({ ...card, to: piece.first + k - 1 }); }} />
+          onChange={e => { setTyped(e.target.value); const k = Number(e.target.value); if (Number.isInteger(k) && k >= 1) set({ ...card, to: piece.first + Math.min(k, piece.count) - 1 }); }} />
         <span>of {piece.count}{piece.title && ` · ${piece.title}`}</span>
       </label>
       {there && <p className="rd-bm-there" role="status">Page {n} has a bookmark, {there.n}. The tick replaces it.</p>}

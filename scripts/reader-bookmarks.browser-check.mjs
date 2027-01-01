@@ -143,6 +143,11 @@ async function run(w, h) {
   await tap(`Change ${long}`);
   await type('.rd-bm-page > input', '1'); await type('.rd-bm-name', 'Coda');
   check(await ev(`document.querySelector('.rd-bm-there')?.textContent ?? ''`).then(s => s.includes('Bookmark 1')), `${at}: moved onto a marked page, it says what the tick replaces`);
+  await type('.rd-bm-page > input', '99');
+  check(await ev(`document.querySelector('.rd-bm-picture img, .rd-bm-wait') && document.querySelector('.rd-bm-picture button[aria-label="Page after"]').disabled`), `${at}: a page past the end is the last one, not the first digit's`);
+  await tapOn(`document.querySelector('.rd-bm-swatch')`, 'the colour');
+  await tapOn(`document.querySelector('.rd-bm-card .rd-bm-colours button')`, 'a colour');
+  check(await ev(`!!document.activeElement.closest('.rd-bm-card')`), `${at}: a colour picked leaves the keys in the card`);
   await type('.rd-bm-page > input', '2'); await key('Enter');
   had = (await kept())[partOne];
   check(had.length === 2 && had[1].p === 2 && had[1].n === 'Coda', `${at}: changed in place (${JSON.stringify(had)})`);
@@ -159,10 +164,20 @@ async function run(w, h) {
   await type('.rd-bm-rows li:first-child .rd-bm-rename', ''); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', windowsVirtualKeyCode: 8 }); await sleep(200);
   await key('Enter');
   check((await kept())[partOne][0].n === 'Start' && await ev(`document.querySelector('.rd-bm-rename').value === 'Start'`), `${at}: a box left empty keeps the old name`);
+  // Rubbed out a letter at a time, then Return: the old name comes back, and Escape shuts the panel, never the part.
+  await ev(`(() => { const t = document.querySelector('.rd-bm-rows li:first-child .rd-bm-rename'); t.focus(); t.setSelectionRange(9, 9); })()`);
+  for (let i = 0; i < 5; i++) await key('Backspace');
+  await key('Enter');
+  check((await kept())[partOne][0].n === 'Start', `${at}: a name rubbed out letter by letter keeps the old one (${(await kept())[partOne][0].n})`);
+  await key('Escape');
+  check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after Return shuts the panel, never the part`);
+  await open(); await tapOn(`document.querySelector('.rd-bm-edit')`, 'Edit');
   await tap('Delete Start');
   had = (await kept())[partOne];
   check(had.length === 1 && had[0].n === 'Coda', `${at}: the red minus takes off that one only (${JSON.stringify(had)})`);
   check(Object.keys(await kept()).length === 2, `${at}: and the other part's stays`);
+  await key('Escape');
+  check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after the red minus shuts the panel, never the part`);
 
   await raw('Target.disposeBrowserContext', { browserContextId });
 }

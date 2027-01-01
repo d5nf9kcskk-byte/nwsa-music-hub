@@ -31,12 +31,14 @@ export function suggestedName(list: readonly { n: string }[]): string {
  * The part and its new list, to save: a bookmark on the reader's page `to`,
  * moved there from `from` when it was changed. With no name, the one on `to`
  * comes off. One a page: what was on `to` is replaced. 'full' when the part
- * holds all it can (withBookmark would drop one without a word). null where no
- * part is (a TACET page), or where `from` is another part's page.
+ * holds all it can (withBookmark would drop one without a word). 'other' where
+ * `from` is another part's page: one is kept with its part. null where no part
+ * is (a TACET page).
  */
-export function putBookmark(parts: readonly PartSpan[], listOf: (path: string) => readonly Bookmark[], to: number, name: string, colour?: string, from?: number): { path: string; bm: Bookmark[] } | 'full' | null {
+export function putBookmark(parts: readonly PartSpan[], listOf: (path: string) => readonly Bookmark[], to: number, name: string, colour?: string, from?: number): { path: string; bm: Bookmark[] } | 'full' | 'other' | null {
   const now = pageRef(parts, to), was = from === undefined ? null : pageRef(parts, from);
-  if (!now || (was && was.path !== now.path)) return null;
+  if (!now) return null;
+  if (was && was.path !== now.path) return 'other';
   const had = was ? withBookmark(listOf(now.path), was.page) : listOf(now.path);
   if (name.trim() && had.length >= MAX_BOOKMARKS && !had.some(b => b.p === now.page)) return 'full';
   return { path: now.path, bm: withBookmark(had, now.page, name, colour) };
