@@ -3,6 +3,7 @@ import { parseCentsInput } from './contractMoney.ts';
 import type { PayMethod, Personnel, PersonnelContact } from '../types.ts';
 import { scoreOrderRank } from '../scoreOrder.ts';
 import { namesInstrument } from '../../shared/instrumentName.ts';
+import { formatPhone } from './phoneFormat.ts';
 
 /**
  * Pure half of the personnel importer (#personnel): spreadsheet text in, a
@@ -332,9 +333,9 @@ export function planPersonnelImport(text: string, existingNames: string[], held:
         }
         case 'status': p.status = /inactive|archiv/i.test(v) ? 'Inactive' : /sub/i.test(v) ? 'SubList' : 'Contracted'; break;
         case 'email': p.email = v; break;
-        case 'phone': p.phone = v; break;
+        case 'phone': p.phone = formatPhone(v); break;
         case 'emergencyName': p.emergencyName = v; break;
-        case 'emergencyPhone': p.emergencyPhone = v; break;
+        case 'emergencyPhone': p.emergencyPhone = formatPhone(v); break;
         case 'address': p.address = v; break;
         case 'payMethod': p.payMethod = methodOf(v); break;
         case 'payHandle': p.payHandle = v.slice(0, 120); impliedMethod = methodOf(headers[i]); break;

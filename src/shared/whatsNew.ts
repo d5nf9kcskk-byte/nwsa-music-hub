@@ -51,6 +51,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
     ],
   },
+  // Phone numbers look one way (#phone-format). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-phone-format',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Phone numbers all look the same',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Type a phone number any way you like in Personnel or the Google Sheet. It is saved as (404) 555-0101. A number from another country stays as you typed it.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { db } from '../firebase';
+import { withPhones } from './phoneFormat';
 
 /**
  * In-memory writes for the local fixture build ONLY (no Firebase, `db` null),
@@ -89,7 +90,7 @@ export function useFixtureWrites<T extends Lists & Record<string, unknown>>(live
     payments: fxApply('payments', live.payments),
     addPersonnel: async (d: object) => fxPatch('personnel', null, { ...d, ...stamp() }),
     updatePersonnel: async (id: string, d: object) => { fxPatch('personnel', id, { ...d, ...stamp() }); },
-    savePersonnelContact: async (id: string, d: object) => { fxPatch('personnelContacts', id, { ...d }); },
+    savePersonnelContact: async (id: string, d: object) => { fxPatch('personnelContacts', id, withPhones(d as Record<string, unknown>)); },
     // Each step stamped once, as useContracts stamps it (#contract-steps).
     addContract: async (d: object) => fxPatch('contracts', null, { ...d, createdAt: Date.now(), createdBy: 'You (sample)', ...stamp() }),
     updateContract: async (id: string, d: { status?: string }) => {
