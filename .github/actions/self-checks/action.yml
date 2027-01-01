@@ -878,6 +878,11 @@ runs:
       run: node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
       shell: bash
 
+    # The screen test (#screen-test): stays on the device, keeps no typed word.
+    - name: Check the screen test
+      run: node --experimental-strip-types src/director/office/returnLog.selfcheck.ts
+      shell: bash
+
     - name: Check the messages screens' small rules
       run: node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
       shell: bash
