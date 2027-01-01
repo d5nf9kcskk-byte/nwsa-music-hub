@@ -76,8 +76,9 @@ A card with two tabs and a settings page.
   outside the card shuts it, and on the page does nothing else.
 - **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
   440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
-  transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
-  tone, one of four waves.
+  transposition, by key and instrument (`member/tunerKeys.ts`; every step from
+  an octave down to an octave up stays in the list); in tune within 2, 5 or 10
+  cents (5 to start); the pipe's tone, one of four waves.
 
 The pitch is found on the device from the microphone (autocorrelation, through a
 Fourier transform so that it does not hold up the pen, in `member/practice.ts`,

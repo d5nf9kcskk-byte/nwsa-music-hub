@@ -38,6 +38,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The tuner's instruments by key and name (#reader-practice). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-tuner-keys',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Tuner: pick your instrument by name',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',
