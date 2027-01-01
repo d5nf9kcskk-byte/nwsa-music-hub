@@ -194,7 +194,7 @@ const alongs = async () => {
   check(await g.ev('t.clicks.length') === n && await g.ev('t.running === false'), 'paused, it stops');
   // To the last second, with Repeat on: the bar begins again with the music.
   await g.tap('Repeat'); const [x, y, left, wide] = await g.at('Place in');
-  await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', left + wide - 9, y); await g.mouse('mouseReleased', left + wide - 9, y);
+  await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', left + wide - 14, y); await g.mouse('mouseReleased', left + wide - 14, y);
   await g.ev('(t.starts = [], t.firsts = [], 0)'); await g.tap('Play'); await g.until('t.starts.length > 1', 6000); await sleep(700);
   const [starts, firsts] = await g.ev('[t.starts, t.firsts]'), after = starts.slice(0, 2).map(s => Math.round(Math.min(...firsts.map(f => f - s).filter(d => d > 0))));
   check(after.every(d => d < 200), `the bar's first beat is where the music starts, and again where Repeat goes round (${after} ms after)`);
