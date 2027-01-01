@@ -609,8 +609,8 @@ frame. After each stroke the device's own store answers that the mark is kept,
 about 30 ms later, as the next letter begins, and the reader painted every mark
 on the page again for that answer, though it held nothing new. With
 300 marks the commands take about 2 ms and the drawing of them about 12 ms more,
-on a fast Mac. A frame is 16.7 ms, so the first frames of the next line came late,
-and an iPad is slower.
+on a fast Mac. A frame is 16.7 ms, so on anything slower than a quiet Mac the first
+frames of the next line can come late.
 
 **What changed.**
 
@@ -646,10 +646,7 @@ and an iPad is slower.
 
 **Measured** in WebKit, the engine Safari is made of, on the Mac in a window the
 size of an iPad (834 by 1194, two pixels a point), 36 letters with 75 ms between
-strokes, `main` and this change turn about. The iPad Simulator could not open a
-page that evening. The Mac was very busy (load 450 to 740), so late
-frames could not be compared: of 432 they swung from 18 to 101 before and from 5
-to 60 now, and zoomed in there was no difference to see.
+strokes, `main` and this change turn about, while the Mac was busy.
 
 | part of the way, page with 300 marks | before | now |
 |---|---|---|
@@ -661,6 +658,16 @@ to 60 now, and zoomed in there was no difference to see.
 | the line in hand, drawn each frame | 0.8 ms | 0.7 ms |
 | pen down; the moves of a frame; the lift | 1.0; 0.3; 1.0 ms | 1.0; 0.3; 1.0 ms |
 | a line of 1,400 points: each frame; the lift | 1.1; 9 ms | 1.1; 11 ms |
+
+Late frames (over 25 ms) in Safari 27.2, the iPad Pro 11-inch Simulator, the same
+writing, seven pairs turn about, 3,024 frames each: 156 before, 81 now. With the
+Mac quiet neither had one: it is fast enough to paint 300 marks within a frame.
+The difference shows when the machine is slowed, so how much an iPad gains depends
+on the iPad and on how many marks the page holds.
+
+Drawn by touch in the same Simulator: no line was cancelled, corners stayed sharp
+and each line ended where the finger left. Safari's own guesses ran up to 56 pixels
+ahead; the 12 pixel limit is what keeps them out of sight.
 
 **Looked at and left alone.**
 
