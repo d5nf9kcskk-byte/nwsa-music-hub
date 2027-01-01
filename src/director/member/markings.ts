@@ -67,7 +67,9 @@ const emOf = (g: unknown, size: number): number =>
 /** Words on a stamp are this share of its size. */
 const WORDS = 0.8;
 /** Typed text: one line, this long at most. */
-export const MAX_TEXT = 80;
+export const MAX_TYPED = 80;
+/** What a mark may hold, here and in the function that sends a copy (#reader-wider-marks): more than can be made yet, so that it is live before the reader makes it. */
+export const MAX_TEXT = 1000, LEAST_ALPHA = 0.05;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -403,7 +405,7 @@ export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: numbe
 
 /** A line of typed text, ready to store; null when there is nothing to keep. */
 export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
-  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TYPED);
   return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
@@ -435,7 +437,7 @@ export function isStroke(v: unknown): v is Stroke {
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && (s.r === undefined || (typeof s.r === 'number' && Number.isFinite(s.r)))
-    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= LEAST_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
