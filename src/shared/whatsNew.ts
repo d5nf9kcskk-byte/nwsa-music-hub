@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The saved sign (#reader-saved). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-saved',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'See that your marks are saved',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'At the top left of your music, "Saved" means every mark, bookmark and crop is on the Hub.',
+      'With no internet it says "Waiting for a signal". Your marks are sent when the signal is back.',
+      'If something could not be saved, it says so. Tap it to see what to do.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',

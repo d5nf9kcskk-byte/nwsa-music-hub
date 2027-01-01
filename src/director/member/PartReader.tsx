@@ -46,6 +46,7 @@ import { PageText } from './PageText';
 import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
 import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { LayersCard, type SharedLayer } from './LayersCard';
+import SavedSign from './SavedSign';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
 import './pageCurl.css';
@@ -4795,7 +4796,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{onFront ? FRONT_NOTE : TACET_NOTE}</p>}
       {/* The page number and the tools float over the page, as Newzik's (#reader-pills): each from a holder with no height of its
           own, one under the top bar and one over the strip, so they take no room from the page and nothing is measured. */}
-      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}</div>}
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}{WRITES && marks && ready && !__ORG_STANDALONE__ && <SavedSign owner={marks.ownerId} onLost={note => { setInkNote(note); panel.current?.focus({ preventScroll: true }); }} />}</div>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}

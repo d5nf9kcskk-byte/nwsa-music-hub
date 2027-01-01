@@ -4,6 +4,7 @@ import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
 import { layerPagesPath } from './layers';
+import { track } from './saved';
 import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
 
 /**
@@ -225,12 +226,15 @@ export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | '
   }, () => {});
 }
 
+/** The settings placed by hand: the player's own layers, bookmarks, crops and turns, jumps and smart buttons, half turn lines. */
+const PLACED = ['own', 'bm', 'crop', 'pc', 'turn', 'btn', 'hs'];
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */
 export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>, failed: () => void = () => {}): void {
   const path = `markings/${ownerId}/parts`;
   const data = { path: partPath.slice(0, 500), prefs };
-  if (db) void setDoc(doc(db, path, key), data, { merge: true }).catch(failed);
-  else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(failed);
+  // What they placed by hand is what the saved sign answers for (#reader-saved); a switch or a zoom only makes it wait.
+  const placed = Object.fromEntries(PLACED.filter(k => k in prefs).map(k => [k, prefs[k]]));
+  void track(`${path}/${key}`, Object.keys(placed).length ? { prefs: placed } : {}, () => (db ? setDoc(doc(db, path, key), data, { merge: true }) : FIXTURES_ON ? fxPut(path, [[key, data]], true) : Promise.reject(new Error('no database')))).catch(failed);
 }
 
 /** Save one change to the player's own layers on a part (#reader-own-layers): the one way the list is written, always a patch and always merged, so it never takes a layer off that another device added. */
@@ -312,7 +316,8 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
   if (db || late) {
     // Its own object, so that Redo sending one patch twice is two writes to settle.
     const mine = { ...patch };
-    const id = pageDocId(page, spill), sent = db ? setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true }) : new Promise(r => setTimeout(r, late)).then(fxWrite);
+    const id = pageDocId(page, spill), store = db;
+    const sent = track(`${path}/${id}`, Object.keys(patch).length ? { strokes: patch } : { sha256 }, () => (store ? setDoc(doc(store, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true }) : new Promise(r => setTimeout(r, late)).then(fxWrite)));
     if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), mine, sha256));
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
     const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
@@ -322,5 +327,5 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
     // ponytail: with no signal, a second tab's change to a mark this tab has just changed too shows here only once both are kept.
     return sent.then(() => { settled(); markSubs.get(path)?.forEach(f => f(false, { id, patch: mine })); }, e => { settled(); tell(false); throw e; });
   }
-  return FIXTURES_ON ? fxWrite() : Promise.reject(new Error('no database'));
+  return FIXTURES_ON ? track(`${path}/${pageDocId(page, spill)}`, { strokes: patch }, fxWrite) : Promise.reject(new Error('no database'));
 }

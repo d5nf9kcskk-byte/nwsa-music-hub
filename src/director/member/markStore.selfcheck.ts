@@ -12,7 +12,7 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), waitForPendingWrites = async () => {}, getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
