@@ -144,8 +144,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   turns only on a CLEAN TAP, decided on the lift (`handTurns`, `TAP_MS`,
   `MOVED_PX`, `PALM_MS`, `SWIPE_MS`: a web page gets no palm rejection; the
   values are for the iPad test). Finger writing is the framed mode
-  (`fingerMode`: a framed page and a large Done; Done, a pedal press, a
-  page arrow or closing ends it). Pinned in `markings.selfcheck.ts`. THE
+  (`fingerMode`: a framed page and a large Done; Done or
+  closing ends it, a turn does not, #reader-turn-marking). Pinned in `markings.selfcheck.ts`. THE
   TOOLS FLOAT, always (#reader-toolbar, #reader-throw, #reader-taps):
   `.claude/rules/aiso-reader-touch.md`. STAMPS
   (#reader-stamps, #reader-stamp-tray: 155 in `STAMPS`, `member/stamps.ts`,

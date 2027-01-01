@@ -271,6 +271,21 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // The lasso, the tools over a turn, a photo where you tap, more colours (#reader-lasso). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-select-page',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Turn the page and keep marking',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The marking tools stay open when you turn the page, with the same tool in your hand. Done closes them.',
+      'With Select, the line you draw stays around your marks. Drag anywhere inside it to move them.',
+      'A photo now goes where you tap the music, not in the middle of the page.',
+      'There are 26 more colors, under More colors.',
+    ],
+  }] : []),
   // A layer duplicated, or copied into another piece (#reader-layer-copy). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-layer-copy',

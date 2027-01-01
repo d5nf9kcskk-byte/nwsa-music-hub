@@ -970,6 +970,12 @@ runs:
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
       shell: bash
 
+    # The second page of colours (#reader-more-colours): 37 in all with the
+    # first eleven, no two alike, every one a colour a mark may have.
+    - name: Check the reader's second page of colours
+      run: node --experimental-strip-types src/director/member/colours.selfcheck.ts
+      shell: bash
+
     # A layer copied (#reader-layer-copy): every mark that shows, page for
     # page, none that was erased, and for the person who copied it alone.
     - name: Check copying a layer

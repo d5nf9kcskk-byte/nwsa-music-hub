@@ -3,7 +3,7 @@
  * Select, two fingers, Paste at the touch and words typed on the page (#reader-select-menu, #reader-twist, #reader-paste-here,
  * #reader-page-text) in a real Chrome, on the AISO fixtures, with a finger, a Pencil and a palm. By hand, a minute or two.
  *
- *   node scripts/reader-select.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *   node scripts/reader-select.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--size 834x1194] [--only turns|run|picture]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -24,11 +24,18 @@ const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port
 const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '';
 const wait = new Map(), errors = [];
-p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Fetch.requestPaused') void noSeat(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
+/** The sample player leads the flutes; `noSeat` is the same one who leads nobody, by the sample data as the page asks for it. */
+async function noSeat({ params, sessionId }) {
+  const was = await (await fetch(params.request.url)).text(), body = was.replace(/principals: \[\s*\{\s*section: ['"]Flute['"],\s*personnelId: ['"]fx-p02['"]\s*\}\s*\]/, 'principals: []');
+  if (body === was) check(false, 'the sample data still has the seat this check takes away');
+  await raw('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }], body: Buffer.from(body).toString('base64') }, sessionId);
+}
+
 /** The reader, marking, on a whole concert as a player. `hide`: with the bars hiding by themselves, as a player has them. */
-async function open(w, h, hide = false) {
+async function open(w, h, hide = false, seat = true) {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -37,6 +44,7 @@ async function open(w, h, hide = false) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1'); localStorage.setItem('hub.partReader.settings', '{"autoHide":${hide}}'); } catch { /* Chrome's own error page, before the server answers, has no storage */ }` });
+  if (!seat) await send('Fetch.enable', { patterns: [{ urlPattern: '*/fixturesAdult.ts*' }] });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `waited in vain for ${what}`); return false; };
   const FIND = name => `[...(document.querySelector('.dir-part-reader') ?? document).querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
@@ -89,8 +97,33 @@ async function run(w, h) {
 
   // ── Held: the menu, out of the way while it is dragged ──
   await g.finger(g.on(0.4, 0.4), g.on(0.55, 0.45));
-  await g.tap('Select'); await dab(g.on(0.475, 0.425));
-  check(await g.ev(`!!${HELD} && !!${MENU}`), `${at}: a tap takes the mark, and its menu comes`);
+  await g.tap('Select');
+  // ── The lasso (#reader-lasso): its dashes run, it stays round the marks, they turn darker, and it goes with them ──
+  {
+    const ink = `(() => { const c = document.querySelector('.dir-part-reader-ink'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i] * (765 - d[i - 1] - d[i - 2] - d[i - 3]) / 765; return s; })()`;
+    const live = `(() => { const c = document.querySelectorAll('.dir-part-reader-ink')[1], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) s = (s * 31 + i) % 1e9; return s; })()`;
+    const poly = `${HELD}?.querySelector('polygon')?.getBoundingClientRect()`, inkWas = await g.ev(ink), was = (await last()).pts;
+    const ring = Array.from({ length: 25 }, (_, i) => g.on(0.475 + 0.13 * Math.cos((i * Math.PI) / 12), 0.425 + 0.07 * Math.sin((i * Math.PI) / 12)));
+    await g.touch('touchStart', [ring[0]]); for (const q of ring.slice(1)) { await g.touch('touchMove', [q]); await sleep(8); }
+    const l0 = await g.ev(live); await sleep(90); const l1 = await g.ev(live); await g.shot(`${at}-lasso`); await g.touch('touchEnd', []); await sleep(200);
+    check(l0 !== l1, `${at}: the lasso's dashes run while the finger is still`);
+    const p0 = await g.ev(`(r => r && [r.left, r.top, r.width, r.height])(${poly})`), want = [g.on(0.345, 0)[0], g.on(0, 0.355)[1], g.on(0.605, 0)[0] - g.on(0.345, 0)[0], g.on(0, 0.495)[1] - g.on(0, 0.355)[1]];
+    check(!!p0 && p0.every((v, i) => Math.abs(v - want[i]) < 6), `${at}: the line drawn stays round the marks (${p0?.map(Math.round)}, drawn ${want.map(Math.round)})`);
+    const dark = await g.ev(ink); check(dark > inkWas * 1.01 && (await last()).pts === was, `${at}: the marks taken are darker, and nothing is written (${Math.round(inkWas)}, ${Math.round(dark)})`);
+    await g.shot(`${at}-lassoed`);
+    // Taken hold of inside the line, but off the marks' own box.
+    await g.finger(g.on(0.475, 0.365), [g.on(0.475, 0.365)[0] + 20, g.on(0.475, 0.365)[1] + 40]);
+    const p1 = await g.ev(`(r => r && [r.left, r.top])(${poly})`); check((await last()).pts !== was && !!p1 && Math.abs(p1[0] - p0[0] - 20) < 4 && Math.abs(p1[1] - p0[1] - 40) < 4, `${at}: a drag anywhere inside it moves the marks and the line (${p1?.map(Math.round)})`);
+    await g.tap('Undo'); check((await last()).pts === was, `${at}: and one Undo puts them back`);
+    // A new colour shows at once on a mark that is held: nothing of the old one lies over it.
+    await menu('Color'); await menu('Red'); await sleep(300);
+    const red = await g.ev(`(() => { const c = document.querySelector('.dir-part-reader-ink'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let black = 0, red = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) d[i - 3] > 120 ? red++ : black++; return { black, red }; })()`);
+    check(red.red > 50 && !red.black, `${at}: held and given another colour, it has that colour (${JSON.stringify(red)})`);
+    await g.tap('Undo'); await sleep(200);
+    await dab(g.on(0.2, 0.7)); { const now = await g.ev(ink), still = await g.ev(`!!${HELD}`); check(!still && Math.abs(now - inkWas) < (dark - inkWas) / 3, `${at}: let go, they look as they did (${Math.round(inkWas)}, ${Math.round(now)}, held ${still})`); }
+  }
+  await dab(g.on(0.475, 0.425));
+  check(await g.ev(`!!${HELD} && !!${MENU} && !${HELD}.dataset.loop`), `${at}: a tap takes the mark, and its menu comes`);
   let c = await g.ev(CLEAR);
   check(c.on && c.tools && c.marks, `${at}: the menu is on the screen, clear of the tools and of the marks ${JSON.stringify(c)}`);
   await g.shot(`${at}-menu`);
@@ -249,6 +282,33 @@ async function run(w, h) {
 }
 
 /** A picture: turned by two fingers, one Undo, copied to another page, in the saved file as on the screen; and hidden layers. */
+/** The tools stay open over a turn (#reader-turn-marking). */
+async function turns(w, h) {
+  const g = await open(w, h, false, false), at = `${w} by ${h}`, no = () => g.ev(`document.querySelector('.dir-part-reader-at').textContent`);
+  await g.tap('Select'); const p0 = await no();
+  const held = `${g.FIND('Select')}?.getAttribute('aria-pressed') === 'true' && !!${g.FIND('Done marking')}`;
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`); await sleep(900);
+  const p1 = await no(); check(p1 !== p0 && await g.ev(held), `${at}: a pedal turns the page, and the tools stay with the same one in hand (${p0}, ${p1})`);
+  await g.ev(`${g.FIND('Next page')}.click()`); await sleep(900);
+  check(await no() !== p1 && await g.ev(held), `${at}: so does the page arrow (${await no()})`);
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))`); await sleep(900); check(await no() === p1, `${at}: and a pedal goes back`);
+  // A panel that is open shuts with the turn, by pedal and by End and Home.
+  const TRAY = `!!document.querySelector('.dir-part-reader-tray:not([data-open="off"])')`;
+  for (const key of ['ArrowRight', 'Home', 'End']) {
+    await g.tap('Stamps'); await sleep(300); const was = await no(), up = await g.ev(TRAY); await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`); await sleep(900);
+    check(up && !await g.ev(TRAY) && await no() !== was && await g.ev(`!!${g.FIND('Done marking')}`), `${at}: ${key} with the stamps open turns the page and shuts them (${was}, ${await no()})`);
+    if (key === 'Home') { await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`); await sleep(900); }
+  }
+  // One shape with a lasso round it shows its handles and no line: a touch out there is not for it.
+  await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))`); await sleep(900); await g.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`); await sleep(900);
+  await g.tap('Shapes'); await sleep(400); await g.ev(`[...document.querySelectorAll('.dir-part-reader-shapecard button')].find(b => b.getAttribute('aria-label') === 'Line').click()`); await sleep(200); await g.tap('Shapes'); await sleep(400);
+  await g.finger(g.on(0.35, 0.45), g.on(0.65, 0.45)); const shape = JSON.stringify((await g.marks()).at(-1)); await g.tap('Select'); await g.touch('touchStart', [g.on(0.02, 0.03)]); await g.touch('touchEnd', []); await sleep(200);
+  const ring = Array.from({ length: 25 }, (_, i) => g.on(0.5 + 0.3 * Math.cos((i * Math.PI) / 12), 0.45 + 0.2 * Math.sin((i * Math.PI) / 12)));
+  await g.touch('touchStart', [ring[0]]); for (const q of ring.slice(1)) { await g.touch('touchMove', [q]); await sleep(8); } await g.touch('touchEnd', []); await sleep(200);
+  const took = await g.ev(`!!${HELD} && !${HELD}.querySelector('polygon')`); await g.finger(g.on(0.5, 0.3), g.on(0.55, 0.34));
+  check(took && !!shape && JSON.stringify((await g.marks()).at(-1)) === shape, `${at}: a shape taken by the lasso is not moved by a drag far from it (${took}, ${shape})`);
+  await g.done();
+}
 async function picture() {
   const g = await open(834, 1194), pics = async () => (await g.marks()).filter(m => m.tool === 'im');
   /** A file for the reader's own picker: red, its top fifth blue, so a turn can be seen. `big`: slow to make small. */
@@ -257,7 +317,11 @@ async function picture() {
   const two = async (a0, b0, a1, b1) => { const A = g.line(a0, a1), B = g.line(b0, b1); await g.touch('touchStart', [A[0]]); await g.touch('touchStart', [A[0], B[0]]); for (let i = 1; i < A.length; i++) { await g.touch('touchMove', [A[i], B[i]]); await sleep(12); } await g.touch('touchEnd', [B.at(-1)]); await g.touch('touchEnd', []); await sleep(300); };
   /** What colour a screen point has on the reader's canvas of pictures. */
   const at = ([x, y]) => g.ev(`(() => { const c = document.querySelector('.dir-part-reader-wo'), r = c.getBoundingClientRect(), d = c.getContext('2d').getImageData((${x} - r.left) * c.width / r.width, (${y} - r.top) * c.height / r.height, 1, 1).data; return d[3] < 50 ? 'none' : d[0] > d[2] ? 'red' : 'blue'; })()`);
-  await give(); await g.until(HELD); await sleep(400);
+  // It waits, and lands where the page is tapped (#reader-photo-place).
+  const ready = `[...document.querySelectorAll('.dir-part-reader-note')].some(e => /Your photo is ready/.test(e.textContent))`, spot = g.on(0.35, 0.3);
+  const still = await g.ev(LOOK); await give(); await g.until(ready); check((await pics()).length === 0 && await g.ev(`!${HELD}`) && await g.ev(LOOK) === still, 'a photo chosen waits: nothing is on the page yet, and the page has not moved'); await g.shot('photo-ready');
+  await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await sleep(200); await g.tap('Paste'); await g.until(HELD); await sleep(400);
+  { const q = await g.ev(`(r => [(r.left + r.right) / 2, (r.top + r.bottom) / 2])(${HELD}.getBoundingClientRect())`); check(Math.hypot(q[0] - spot[0], q[1] - spot[1]) < 8, `and it lands where the page is tapped (${q.map(Math.round)}, touched ${spot.map(Math.round)})`); }
   let b = await box(); const [cx, cy] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [hw, hh] = [(b[2] - b[0]) / 2, (b[3] - b[1]) / 2], was = (await pics())[0];
   check(!!was && await at([cx, cy - hh * 0.9]) === 'blue' && await at([cx, cy + hh * 0.5]) === 'red' && await g.ev(`!${MENU}.querySelector('[aria-label="Color"]')`), 'a picture is put in, held, and its menu has no color');
   // A quarter turn clockwise, and 4 degrees more that only start it.
@@ -286,16 +350,27 @@ async function picture() {
   return { g, kept: async out => { const s = await g.ev(`(async () => { if (!window.kept) return null; const a = new Uint8Array(await window.kept.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); })()`); if (s) writeFileSync(out, Buffer.from(s, 'base64')); return !!s; }, give, pics };
 }
 
-/** Back while words are being typed, and while a photo is made small: both are on the page, as they would be after Done. */
+/** Back while words are being typed, and while a photo is made small: both are on the page, as they would be after Done. And the lasso round a small mark. */
 async function back() {
   let g = await open(834, 1194); const spot = g.on(0.5, 0.3), words = 'slower here and watch for the cutoff then straight on with no breath before the second ending';
   await g.tap('Text'); await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await g.until(`document.querySelector('.dir-part-reader-typing textarea')`); await g.send('Input.insertText', { text: words }); await sleep(100);
   await g.ev('history.back()'); await g.until(`!document.querySelector('.dir-part-reader')`); await sleep(300);
   const m = (await g.marks()).find(x => x.s), q = decodePts(m?.pts ?? ''), lines = m?.s.split('\n') ?? [];
   check(m?.s.replace(/\s+/g, ' ') === words && lines.length > 1 && q[0] > 612 * 0.4, `Back while words are typed keeps them, broken where the box broke them and where they were typed (${lines.length} lines, from ${q[0]?.toFixed(0)})`); await g.done();
+  g = await open(834, 1194); const pics = async () => (await g.marks()).filter(x => x.tool === 'im').length, n = await pics();
+  await giveTo(g, true); await g.ev('history.back()'); await g.until(`!document.querySelector('.dir-part-reader')`); for (let i = 0; i < 100 && await pics() === n; i++) await sleep(100);
+  check(await pics() === n + 1, 'Back while a photo is made small puts it on the page: it is not lost'); await g.done();
+  // Round a mark smaller than a fingertip the line stays as it was drawn.
+  g = await open(834, 1194); { const [x, y] = g.on(0.7, 0.3); await g.finger([x, y], [x + 7, y + 3]); await g.tap('Select'); const ring = Array.from({ length: 25 }, (_, i) => [x + 4 + 13 * Math.cos((i * Math.PI) / 12), y + 2 + 13 * Math.sin((i * Math.PI) / 12)]);
+    await g.touch('touchStart', [ring[0]]); for (const q of ring.slice(1)) { await g.touch('touchMove', [q]); await sleep(8); } await g.touch('touchEnd', []); await sleep(250);
+    const r = await g.ev(`(r => r && [r.left, r.top, r.width, r.height])(${HELD}?.querySelector('polygon')?.getBoundingClientRect())`), want = [x - 9, y - 11, 26, 26];
+    check(!!r && r.every((v, i) => Math.abs(v - want[i]) < 3), `the line round a small mark stays where it was drawn (${r?.map(Math.round)}, drawn ${want.map(Math.round)})`); 
+    const h = await g.ev(`(() => { const a = ${HELD}.getBoundingClientRect(), b = ${HELD}.querySelector('.dir-part-reader-handle').getBoundingClientRect(); return [b.left - (a.left + a.right) / 2, b.top - (a.top + a.bottom) / 2]; })()`);
+    check(h.every(v => v > 20), `and its size handle stands clear of it (${h.map(Math.round)} points from its middle)`); await g.done(); }
 }
 
-{
+// With --size, the picture goes with the first size alone, so sizes side by side do not each do it again.
+if (arg('--only') ? arg('--only') === 'picture' : !arg('--size') || arg('--size') === '834x1194') {
   const { g, kept, give, pics } = await picture().catch(e => { check(false, `picture: ${e.stack}`); return {}; });
   if (g) {
     mkdirSync(shots ?? dir, { recursive: true });
@@ -310,13 +385,16 @@ async function back() {
     const layers = `[...document.querySelectorAll('.dir-part-reader button')].find(b => /^(Layer|My marks)/.test((b.getAttribute('aria-label') ?? b.textContent).trim()))`;
     await g.ev(`${layers}.click()`); await sleep(500);
     await give(true); await g.ev(`document.querySelector('.dir-part-reader button[aria-label^="Hide "]').click()`);
+    await g.until(`[...document.querySelectorAll('.dir-part-reader-note')].some(e => /Your photo is ready/.test(e.textContent))`, 15_000);
+    await g.ev(`${layers}?.getAttribute('aria-expanded') === 'true' && ${layers}.click()`); await sleep(300);
+    const spot = g.on(0.7, 0.8); await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await sleep(200); await g.tap('Paste');
     await g.until(`[...document.querySelectorAll('.dir-part-reader *')].some(e => e.children.length === 0 && /is showing again/.test(e.textContent))`, 15_000);
     check((await pics()).length === before + 1 && await g.ev(`!document.querySelector('.dir-part-reader button[aria-label^="Show "]')`), 'a photo that lands on a layer just hidden brings it back, and says so');
     await g.shot('hidden-layer'); await g.done();
   }
 }
-if (!arg('--size') || arg('--size') === '834x1194') await back().catch(e => check(false, `back: ${e.stack}`));
-for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) await run(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
+if (arg('--only') ? arg('--only') === 'back' : !arg('--size') || arg('--size') === '834x1194') await back().catch(e => check(false, `back: ${e.stack}`));
+for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) for (const scene of arg('--only') ? [{ turns, run }[arg('--only')]].filter(Boolean) : [turns, run]) await scene(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
 if (server) process.kill(-server.pid);
 p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 console.log(failed ? `${failed} failed` : 'reader-select: all passed');

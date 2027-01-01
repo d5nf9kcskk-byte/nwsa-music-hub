@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Copy, CopyPlus, MoreHorizontal, Scissors, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, CopyPlus, MoreHorizontal, Scissors, Trash2, X } from 'lucide-react';
 import { MIN_ALPHA, PALETTE, isColor, type Color } from './markings';
+import { MORE_COLOURS } from './colours';
 import { clearOf, menuPlace, type Rect } from './selectPlace';
 import './selectMenu.css';
 
@@ -24,15 +25,15 @@ const useOwn = (where: string) => {
 
 /**
  * The small blue menu beside the marks held (#reader-select-menu, Newzik's): Copy, Cut, Color, Delete, and More for Duplicate
- * and Opacity. `at`: the box round the marks, in shares of the page. `color` null: these marks have none (a
+ * and Opacity. Color has two pages of ready colours, the `recent` ones on the first (#reader-more-colours). `at`: the box round the marks, in shares of the page. `color` null: these marks have none (a
  * picture, white-out, a shared layer). Mounted afresh when a drag ends, which is what fades it in.
  */
-export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDuplicate, onColor, onCustom, onAlpha }: {
-  n: number; at: Rect; color: string | null; alpha: number | null;
+export function SelectMenu({ n, at, color, alpha, recent, onCopy, onCut, onDelete, onDuplicate, onColor, onCustom, onAlpha }: {
+  n: number; at: Rect; color: string | null; alpha: number | null; recent: readonly Color[];
   onCopy: () => void; onCut: () => void; onDelete: () => void; onDuplicate: () => void;
   onColor: (ink: Color, hi: Color) => void; onCustom: (c: Color) => void; onAlpha: (a: number, done: boolean) => void;
 }) {
-  const own = useOwn(`${at.l} ${at.t}`), el = useRef<HTMLDivElement>(null), [open, setOpen] = useState<'color' | 'more' | null>(null), place = useRef(() => {});
+  const own = useOwn(`${at.l} ${at.t}`), el = useRef<HTMLDivElement>(null), [open, setOpen] = useState<'color' | 'more' | null>(null), [more, setMore] = useState(false), place = useRef(() => {});
   useLayoutEffect(() => {
     // Written on the element, never through state: it follows a page that is scrolled or zoomed under it.
     place.current = () => {
@@ -57,6 +58,9 @@ export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDup
   const btn = (word: string, icon: ReactNode, go: () => void, on?: boolean) => (
     <button type="button" aria-label={word} title={word} aria-expanded={on} onClick={e => { giveBack(e.currentTarget); go(); }}>{icon}</button>
   );
+  const swatch = (word: string, ink: string, go: () => void) => (
+    <button key={word} type="button" aria-label={word} title={word} onClick={e => { giveBack(e.currentTarget); go(); setOpen(null); }}><i style={{ background: ink }} /></button>
+  );
   const flip = (w: 'color' | 'more') => () => setOpen(open === w ? null : w);
   const said = alpha === null ? '' : `${Math.round(alpha * 100)} percent`;
   return (
@@ -70,10 +74,14 @@ export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDup
       </div>
       {open === 'color' && color && (
         <div className="dir-part-reader-selcolors" role="group" aria-label="Color">
-          {PALETTE.map(h => <button key={h.name} type="button" aria-label={h.name} title={h.name} onClick={e => { giveBack(e.currentTarget); onColor(h.ink as Color, h.hi as Color); setOpen(null); }}><i style={{ background: h.ink }} /></button>)}
+          {more ? MORE_COLOURS.map(h => swatch(h.name, h.ink, () => onCustom(h.ink))) : <>
+            {PALETTE.map(h => swatch(h.name, h.ink, () => onColor(h.ink as Color, h.hi as Color)))}
+            {recent.map(c => swatch(`Recent colour ${c}`, c, () => onCustom(c)))}
+          </>}
           {/* Kept on the native change. An iPad says it at each colour and closes its picker if the keyboard goes: no giveBack here. */}
           <input type="color" aria-label="Custom colour" title="Custom colour: any colour you like" defaultValue={/^#[0-9a-f]{6}$/i.test(color) ? color : '#111111'}
             ref={i => { if (i) i.onchange = () => { const c = i.value.toLowerCase(); if (isColor(c)) onCustom(c); }; }} />
+          {btn(more ? 'The first colors' : 'More colors', more ? <ChevronLeft size={22} aria-hidden /> : <ChevronRight size={22} aria-hidden />, () => setMore(!more))}
         </div>
       )}
       {open === 'more' && (

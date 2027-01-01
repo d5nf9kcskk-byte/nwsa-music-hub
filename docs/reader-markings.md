@@ -83,8 +83,9 @@ Nothing to save or cancel: every stroke is saved as it is made.
 - **Until a Pencil is seen, finger drawing is an explicit mode.** One tap on the
   Mark button: the page wears a coloured frame, the button becomes a large
   Done, one finger draws and two fingers move or zoom the page. It ends on
-  Done, a pedal press, a page arrow, or closing the part. There is no
-  timer. A stroke is kept only when the finger lifts, so a second finger
+  Done or closing the part. Since January 2027 a pedal press or a page arrow
+  turns the page and leaves the tools open with the same one in hand, as
+  Newzik does (#reader-turn-marking). There is no timer. A stroke is kept only when the finger lifts, so a second finger
   landing leaves no dot.
 - **Always in the header, in one place:** the tool in hand (its icon; a
   tap opens the tools) and Undo.
@@ -250,6 +251,13 @@ blue menu beside them, as in Newzik. Then:
   and again, on any page of this part or another.
 - On a keyboard: Delete, and Cmd or Ctrl with C, X, V, D. A paste by key on
   the page it came from lands 12 points lower right.
+
+The lasso (#reader-lasso) is drawn with running dashes, and the line stays
+round the marks it took: a drag begun anywhere inside it moves them, and it
+moves and grows with them. Turned with two fingers, they get the plain box. The
+marks taken are drawn over themselves, so each shows in a darker shade of its
+own colour until let go; nothing is written for it. A shape taken alone keeps
+its handles and its frame instead of the line.
 
 A lasso takes a mark when the loop encloses or touches any part of it, and
 then the whole mark (#reader-select-part, Grant, 2 Jan 2027). A line or a shape
@@ -482,8 +490,11 @@ in `docs/reader-newzik-parity.md`.
 - **Picture** on the tool strip: the device's own file input
   (`accept="image/*"`), so the camera, the photo library or files. Made
   smaller on the device first (`toJpeg` in `member/markImages.ts`: on white,
-  1600 pixels on the long side, JPEG, under `MAX_PICTURE_BYTES`, 2 MB), put
-  in the middle of the page in view and selected.
+  1600 pixels on the long side, JPEG, under `MAX_PICTURE_BYTES`, 2 MB).
+  Then it waits on the Copy clipboard, a line over the page says so, and
+  Paste puts it where the music is tapped, on any page (#reader-photo-place).
+  Done tapped while it was being made small: it goes on the page at once, in
+  the middle, since nothing else would keep it.
 - Both are ONE new kind of mark, `im`, in the same `strokes` map: `{ tool:
   'im', color: 'k', w: 1, pts: <the box, top left then bottom right>, i:
   <the image's 20-letter id>, t, a?, r?, x? }` (`makePicture`). `r` is how far

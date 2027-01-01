@@ -23,6 +23,11 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   Everything over the page stops its own `pointerdown`, or the touch also draws under it.
   And what comes up under a finger must not take that same tap's click (`useOwn`): an iPad sends it after the lift, and
   one tap pasted unasked. Chrome's scripted touches send no such click, so look in the iPad Simulator.
+- **The line a lasso drew stays** (#reader-lasso): `held.loop`, in page points with the box the marks had then, so `loopAt`
+  puts it where their box is now. In memory only, never a mark. A turn of the marks drops it (`twistEnd`).
+  The darker shade is drawn in `paintInk` from the store (`strokesOn`), never from `held.list`, which is a step behind: a
+  mark given a new colour while held kept the old one over it.
+- **A turn leaves the tools open** (#reader-turn-marking), by pedal, arrow or finger, and shuts an open panel of theirs. Do not put `stopDraw` back on a turn.
 - **Two fingers on the marks held size and turn them; anywhere else they zoom** (#reader-twist). Both must land in the
   held box (`inHeld`), and the gesture stays a `pinch` with `hold`, so two-finger taps are still Undo. It is kept once,
   on the lift of a finger, and only for the marks it began on (`heldKeyOf`). A cancel, a palm where a Pencil is used, or
@@ -43,7 +48,9 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   The clipboard stays full, in memory only. A turn of the page takes the offer away.
 - **A new mark is held only once its part's marks have loaded** (`holdable`): what is held is drawn from the store, so
   before then a drag put it out of sight. Do not make the store guess instead: marks not read yet are never guessed at.
-- **A photo is kept as things stand when it is ready** (`keepNow`), not as they stood when it was picked: the layer may
+- **A photo waits for a tap** (#reader-photo-place): it goes on the clipboard (`keepClip`), not on the page, and what was held is let go, or a tap
+  inside it would offer no Paste.
+- **A photo whose marking ended meanwhile is kept as things stand when it is ready** (`keepNow`), not as they stood when it was picked: the layer may
   have been hidden in between, and then it is shown again with a note.
 - **Words are typed on the page** (#reader-page-text), never in `window.prompt`. `typeEnd` is the one end, and it KEEPS
   them for every way out but Escape. A new way to leave the page or the tool goes through its effect (`typeEnds`). The

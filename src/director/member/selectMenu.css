@@ -6,7 +6,7 @@
 .dir-part-reader-selmenu button:focus-visible, .dir-part-reader-pastehere button:focus-visible { outline: 3px solid white; outline-offset: -5px; }
 .dir-part-reader-selmenu button[aria-expanded="true"] { background: rgb(0 0 0 / 0.25); border-radius: 12px; }
 .dir-part-reader-selmenu i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid white; box-sizing: border-box; }
-.dir-part-reader-selcolors { display: grid; grid-template-columns: repeat(5, 46px); justify-content: center; border-top: 1px solid rgb(255 255 255 / 0.35); }
+.dir-part-reader-selcolors { display: grid; grid-template-columns: repeat(6, 46px); justify-content: center; border-top: 1px solid rgb(255 255 255 / 0.35); }
 .dir-part-reader-selcolors > button { padding: 0; }
 .dir-part-reader-selcolors > input { width: 26px; height: 26px; margin: 11px 10px; padding: 0; border: 2px solid white; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; appearance: none; }
 .dir-part-reader-selcolors > input::-webkit-color-swatch-wrapper { display: none; }
@@ -18,11 +18,25 @@
 .dir-part-reader-pastehere[data-under] { transform: translate(-50%, 12px); }
 .dir-part-reader-pastehere > button:first-child { padding: 0 16px; border-right: 1px solid rgb(255 255 255 / 0.45); }
 
+/* The second page of colours in a pen's settings (#reader-more-colours). */
+.dir-part-reader-more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 6px; font-weight: 700; cursor: pointer; }
+.dir-part-reader-more > summary::before { content: '+'; width: 1.2em; }
+.dir-part-reader-more[open] > summary::before { content: '\2212'; }
+
 /* The dashes round the marks held run along the box, as Newzik's (15 pixels each half second). A shape held by its ends has no box. */
-.dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"]) { border-color: transparent; background:
+/* Taken with a lasso, the line that was drawn stays round them instead (#reader-lasso). */
+/* Its box is the marks' own, never the least size and no border: the line is drawn in it, and would be drawn too large round a small mark. */
+.dir-part-reader-held[data-loop] { min-width: 0; min-height: 0; border: 0; }
+/* The size handle stands as far off as it does round a box of the least size, or it would lie on the small mark itself. */
+.dir-part-reader-held[data-loop] > .dir-part-reader-handle { right: calc(min(0px, 50% - 18px) - 34px); bottom: calc(min(0px, 50% - 18px) - 34px); }
+.dir-part-reader-held > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #0b6bd3; stroke-width: 1.5px; stroke-dasharray: 9px 6px; }
+.dir-part-reader-held > svg > polygon { vector-effect: non-scaling-stroke; }
+@media (prefers-reduced-motion: no-preference) { .dir-part-reader-held > svg { animation: reader-loop 500ms linear infinite; } }
+@keyframes reader-loop { to { stroke-dashoffset: -15px; } }
+.dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"], [data-loop]) { border-color: transparent; background:
   linear-gradient(90deg, #0b6bd3 60%, transparent 0) 0 0 / 15px 1.5px repeat-x border-box, linear-gradient(270deg, #0b6bd3 60%, transparent 0) 0 100% / 15px 1.5px repeat-x border-box,
   linear-gradient(0deg, #0b6bd3 60%, transparent 0) 0 0 / 1.5px 15px repeat-y border-box, linear-gradient(180deg, #0b6bd3 60%, transparent 0) 100% 0 / 1.5px 15px repeat-y border-box; }
-@media (prefers-reduced-motion: no-preference) { .dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"]) { animation: reader-dashes 500ms linear infinite; } }
+@media (prefers-reduced-motion: no-preference) { .dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"], [data-loop]) { animation: reader-dashes 500ms linear infinite; } }
 @keyframes reader-dashes { to { background-position: 15px 0, -15px 100%, 0 -15px, 100% 15px; } }
 
 /* Said in a card in the middle of the page; `key` makes a new one each time, and nothing but this takes it away. */
@@ -50,8 +64,11 @@
 
 .dir-part-reader-selmenu, .dir-part-reader-pastehere { transition: opacity 100ms ease-out; }
 @starting-style { .dir-part-reader-selmenu, .dir-part-reader-pastehere { opacity: 0; } }
+/* What a button of it opens grows out from under the button, as every panel does (readerMotion.css). */
+.dir-part-reader-selcolors, .dir-part-reader-selmore { transform-origin: 60% 0; transition: scale 200ms ease-out, opacity 200ms ease-out; }
+@starting-style { .dir-part-reader-selcolors, .dir-part-reader-selmore { scale: .15; opacity: 0; } }
 /* "Copied" still says itself, without the fade. */
 @media (prefers-reduced-motion: reduce) {
-  .dir-part-reader-selmenu, .dir-part-reader-pastehere { transition: none; }
+  .dir-part-reader-selmenu, .dir-part-reader-pastehere, .dir-part-reader-selcolors, .dir-part-reader-selmore { transition: none; }
   .dir-part-reader-copied { animation-timing-function: step-end; }
 }
