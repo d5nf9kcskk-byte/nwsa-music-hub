@@ -21,7 +21,7 @@ let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
-const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', '--autoplay-policy=user-gesture-required', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', '--autoplay-policy=user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '';
 const wait = new Map(), subs = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); } });
@@ -450,6 +450,27 @@ const looks = async () => {
 
 /** A video found with the reader's own Find on YouTube, shared from the office's reader, and the question a player is asked first.
  *  YouTube is blocked in both pages: the fixtures answer the search, and nothing is sent to it. */
+/** A take ends with a video open on a tall phone (#reader-rec-screen): its card is in the middle, and the window is not over it. */
+const took = async () => {
+  for (const [w, h] of [[430, 932], [834, 1194]]) {
+    const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); // the office's door to a part is on the wide screen
+    await g.send('Network.enable'); await g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] });
+    await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'staff:undefined' : get.call(this, k); }; })()`);
+    await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
+    await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
+    await g.until(HAS('Recordings of this piece'), 30_000); await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(600); while (await g.ev(HAS('Got it'))) await g.tap('Got it');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
+    await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample video')); await g.tap('Play A sample video');
+    const SEEN = `(() => { const b = document.querySelector('.dir-reader-tube-box'); return !!b && !b.hasAttribute('data-out') && b.getBoundingClientRect().height > 0; })()`;
+    check(await g.until(SEEN), `${w} by ${h}: a video is on the screen`);
+    await g.ev(`document.querySelector('.dir-part-reader [aria-label="Record"]').click()`); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await g.ev(`document.querySelector('.dir-reader-rec-go').click()`);
+    await sleep(4500); await g.ev(`document.querySelector('[aria-label="Stop recording"]').click()`); await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`); await sleep(700);
+    const over = await g.ev(`(() => { const t = document.querySelector('.dir-reader-tube-box'), c = document.querySelector('[data-tool=takes] > .dir-part-reader-changes').getBoundingClientRect(), b = t.getBoundingClientRect(); return ${SEEN} && getComputedStyle(t).visibility !== 'hidden' ? Math.round(Math.min(b.right, c.right) - Math.max(b.left, c.left)) > 0 && Math.round(Math.min(b.bottom, c.bottom) - Math.max(b.top, c.top)) : 0; })()`);
+    await g.shot(`took-video-${w}x${h}`);
+    check(!(over > 0), `${w} by ${h}: and is not over the take that has just ended (${over} px)`);
+    check(!g.errors.length, `no errors ${g.errors}`); await g.done();
+  }
+};
 const tube = async () => {
   const asks = []; subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
   const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
@@ -623,12 +644,12 @@ try {
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   const only = arg('--only');
-  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube })[only](); throw null; }
+  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube, took })[only](); throw null; }
   await Promise.all([plays(), stages(), edits(), keys()]);
   await Promise.all([counts(), alongs(), passages()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
-  await tube();
+  await Promise.all([tube(), took()]);
   for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });

@@ -409,7 +409,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       return { x, y, w: e.offsetWidth, h: e.offsetHeight };
     };
     const over: Over[] = [];
-    for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') });
+    for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') && (draw || !c.querySelector('.dir-reader-rec[data-phase="took"]')) }); // a finished take is in the middle of the page (#reader-rec-screen): shorter, it would still be under it
     for (const c of kit?.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) if (c.offsetHeight) over.push(seenAt(c)); // the layers' card is there while shut
     for (const c of piano?.querySelectorAll(':scope .dir-reader-piano-card') ?? []) over.push(seenAt(c));
     // By place in the page, not on the screen: a bar may be on its way in.

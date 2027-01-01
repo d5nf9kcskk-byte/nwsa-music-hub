@@ -57,7 +57,8 @@ row in the piece's recordings (#reader-recordings).
   piano and its cards, notes with their buttons, and Crop, which has the whole
   screen. Its tab, when it is put away, keeps off menus too. It takes a free corner, or with none it is out of sight and paused.
   A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
-  shorter than `CARD_LEAST`. A new thing that opens over the page is one
+  shorter than `CARD_LEAST`. Not a finished take's, which stands in the middle (#reader-rec-screen):
+  the window steps aside for that one. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
   A note alone never keeps a video away: with no room clear of it, the
   window lies over the note. (Under the row over the marking tools on a
