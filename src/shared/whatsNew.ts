@@ -38,6 +38,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Every button holds its words (#button-fit). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-button-fit',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Buttons now show all their words',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Buttons, tags and counts grow to fit their words. A contract both sides have signed now reads Signed by both.',
+    ],
+  }] : []),
   // Jumps on the music (#reader-jumps). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-jumps',

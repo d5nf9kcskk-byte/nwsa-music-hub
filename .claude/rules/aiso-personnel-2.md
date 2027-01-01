@@ -227,3 +227,20 @@ grouped by section with "an alphabetical sorting option".
 
 Pinned in `concertRoster.selfcheck.ts` 4d, `personnelStaffLook.selfcheck.ts` and
 `directorRoles.selfcheck.ts`.
+
+## Every button holds its words (Dec 30, 2026, #button-fit)
+
+Grant: "If a button has to be used it should change size based on the text."
+
+- **One rule** in `personnelLook.css`, AISO only: on the staff side and the
+  sign-in screen a button is as wide as its words, never wider than its row,
+  and wraps between words. A height on a button is a least height
+  (`min-height`), never a fixed one. Do not add `white-space: nowrap` or an
+  ellipsis to a button. A new pill or tag joins that file's list of pills.
+- **A picker cannot wrap**, so its options are short words.
+- **The office says "Signed by both"** (`contractPill`, `ROW_CONTRACT`). The
+  stored value, the Google Sheet's words, the Countersign button and the
+  printed signature lines stay "Countersigned".
+- **A message preview** may end in "…", after two lines.
+- **Check with `node scripts/button-fit.mjs`** (five widths, every staff
+  screen; `--dark`, `--long`, `--self-test`). By hand, not in CI.
