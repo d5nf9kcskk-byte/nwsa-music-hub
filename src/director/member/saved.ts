@@ -13,7 +13,8 @@ declare const __ORG_STANDALONE__: boolean;
  *  - what an earlier visit or another tab left unsettled (`hub.unsent.*`) is read on the Hub itself. A write refused while the
  *    app was shut tells nobody, and a tab that lives in memory (firestoreCache.ts) cannot see the device's store at all.
  */
-export type Saved = 'saved' | 'saving' | 'waiting' | 'late' | 'lost';
+export type Saved = 'saved' | 'saving' | 'waiting' | 'late' | 'shut' | 'lost';
+/** `late`, in a tab in memory with nothing of its own to send: what is left is in the device's store, and only a Hub opened afresh sends that. */
 
 /** Online this long with something not taken yet, and "Saving" is no longer the word. */
 export const SLOW_MS = 6_000;
@@ -187,7 +188,7 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
   const tell = () => {
     if (off) return;
     const at = flying.size ? Math.min(since, from) : from;
-    told = anyLost(owner) ? 'lost' : clear && !flying.size ? 'saved' : navigator.onLine === false ? 'waiting' : Date.now() - at > SLOW_MS ? 'late' : flying.size || told ? 'saving' : null;
+    told = anyLost(owner) ? 'lost' : clear && !flying.size ? 'saved' : navigator.onLine === false ? 'waiting' : Date.now() - at > SLOW_MS ? (persisting || flying.size ? 'late' : 'shut') : flying.size || told ? 'saving' : null;
     on(told);
   };
   /** A round is reading the Hub. One that has had no answer for half a minute is not waited for. */

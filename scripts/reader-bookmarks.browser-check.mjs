@@ -227,6 +227,15 @@ async function run(w, h, short = false) {
   await key('Escape');
   check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after Undo shuts the panel, never the part`);
 
+  // The only bookmark, deleted from the front page, which is no part's: the panel stays, with its Undo.
+  await open(); for (let n = Object.values(await kept()).flat().length; n > 1; n--) await tapOn(DEL, 'Delete'); await key('Escape');
+  const only = await sorted(), front = () => ev(`/ page 1 of 1$/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`);
+  for (let n = 0; n < 40 && !await front(); n++) { await ev(`document.querySelector('.dir-part-reader-arrow[data-to="back"]')?.click()`); await sleep(400); }
+  check(await front() && Object.values(await kept()).flat().length === 1, `${at}: on the front page, with one bookmark`);
+  await open(); await tapOn(DEL, 'Delete');
+  check(!Object.keys(await kept()).length && await ev(`!!${UNDO}`), `${at}: the only bookmark deleted from the front page, and Undo is there`);
+  await shot('front-undo'); await tapOn(UNDO, 'Undo'); check(await sorted() === only, `${at}: and Undo brings it back (${await sorted()})`); await key('Escape');
+
   await raw('Target.disposeBrowserContext', { browserContextId });
 }
 

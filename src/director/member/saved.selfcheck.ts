@@ -254,7 +254,7 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
   on.net = false; void t.write(mark('a')); await end(t);
   on.memory = true; on.net = true;
   const m = await open(); await pass(12_000);
-  check(!m.said.includes('saved') && m.now() === 'late', 'in memory, with the device\'s store still holding a mark: not saved, and not called lost');
+  check(!m.said.includes('saved') && m.now() === 'shut', 'in memory, with the device\'s store still holding a mark: not saved, not called lost, and told to open the Hub afresh');
   await pump(); await pass(4_000);
   check(m.now() === 'saved', 'once the Hub has it: saved');
   m.off(); on.memory = false;

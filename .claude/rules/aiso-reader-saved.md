@@ -22,7 +22,8 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   settled within a second is noted in `localStorage` (`hub.unsent.<tab>`: where, and a short number for each value, never
   the mark or the words), and what another tab or visit left is read on the Hub itself (`getDocFromServer`) before
   "Saved". Do not count writes in the page instead: that forgets at a reload.
-- **Five states**: Saved, Saving…, Waiting for a signal, Not saved yet (online, nothing heard for `SLOW_MS`), and "Some of it was
+- **Six states**: Saved, Saving…, Waiting for a signal, Not saved yet (online, nothing heard for `SLOW_MS`), the same with "Close the Hub and
+  open it again" (`shut`: a tab in memory with nothing of its own to send, which can never send what the device's store holds), and "Some of it was
   not saved", a button that stays until it is read (`forgetLost`). A field is lost only when the Hub still lacks it a second later, the
   store being empty; in a memory tab it is never called lost. A newer write here to the same field takes an older note's place.
 - A write takes the place of older notes of the same field, of what is inside it and of what it is inside (`overlap`): a mark made and
@@ -34,6 +35,8 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   was written meanwhile. An older round has not waited for the last write, and two that overtake each other never end: the sign stood on
   "Not saved yet" for good, in the real store only. One with no answer for half a minute is not waited for. Something lost and not
   read yet is asked for every half minute, not every three seconds, once nothing else is in doubt.
+- **Signing out takes the notes away** (`handleSignOut` in `AuthGate.tsx`), and only when the store was really cleared: a note left behind would
+  wait for a mark that is nowhere. A picture that did not go is tried again every half minute while the part is open (`sendWaiting`).
 - Known limits, all but the last on the safe side: where the device's picture list cannot be read at all (its store broken) the sign never gets to Saved; what was taken while our note was still here, and changed on ANOTHER device before this
   one looked, reads as lost; so may a list written in a tab in memory and then again elsewhere. And two tabs in memory, or one and another
   tab, that save the same list in the same moment are as two devices: the last one wins, and neither says so.

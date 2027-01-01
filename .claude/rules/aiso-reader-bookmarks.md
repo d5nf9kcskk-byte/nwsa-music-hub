@@ -45,8 +45,7 @@ is saved, `PartReader.tsx` holds the marks and writes them.
   one first, for as long as the panel is open. Never onto a page that has a bookmark again. The line is `sticky` at the foot
   of what shows (so `.rd-bm` clips with `clip`, never `hidden`). A name box keeps its own Cmd/Ctrl+Z (`typingUndo`):
   the reader would take a pen stroke off the page for it.
-  Not yet: deleting the ONLY bookmark with no part on screen (a front or TACET page) shuts the panel, so there is no
-  Undo. `PartReader` draws the panel only `if (onPart || bookmarks.length > 0)`; drop that condition.
+  So the panel stays when the last bookmark goes, on a front or TACET page too.
 - **A tap on a bookmark** goes there, shuts the panel, hides the bars (unless Settings keeps them) and gives the reader
   the keys, so a pedal turns the page.
 - **The card's picture** is the page strip's: the part's own thumbnail, or `drawPicture` (`pagePicture.ts`), one drawing
