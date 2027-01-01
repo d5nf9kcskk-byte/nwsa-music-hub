@@ -5,6 +5,7 @@ paths:
   - "functions/src/memberMessages.ts"
   - "functions/src/memberPush.ts"
   - "functions/src/announcementPush.ts"
+  - "functions/src/officePush.ts"
   - "functions/src/rosterReach.ts"
   - "src/shared/postAudience.ts"
   - "src/director/announcements/**"
@@ -182,8 +183,22 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Home Screen app only. The players' privacy page lists the record; change
   what it holds and that page together. Pinned in `pushAlerts.selfcheck.ts`,
   `pushSend.selfcheck.ts`, `csp.selfcheck.mjs` and
-  `aiso-roles.emulator-check.mjs`. Staff still have no Phone alerts door on a
-  personnel build. The FCM v1 API state is line 14 of *AISO console settings*.
+  `aiso-roles.emulator-check.mjs`. The office has its own (#office-push, next). The FCM v1 API state is line 14 of *AISO console settings*.
+- **The office's own devices** (#office-push; Grant, 2026-12-31: no
+  notification on his phone, iPad or Mac for a new message). "Alerts on this
+  device" in the admin menu, both widths, and a line in Messages while it is
+  off (`office/OfficeAlerts.tsx`), for `runsTheOffice()` only. A player's
+  message, request or sick notice, and a Website form message, alert every
+  device an Owner or Admin turned on (`functions/src/officePush.ts`), with no
+  tick: the tick is about email. It names the player and never says what they
+  wrote, because it shows on a locked screen. Whose device it is gets asked
+  again at every send (`isStaffEntry()`), and `pushSent/office_<key>` is
+  created first, so a retry sends nothing twice. The record is the school's
+  staff record, written by `member/memberPush.ts` under the player's own
+  storage key: one device, one record, so Sign out turns off either. Same-day
+  call changes and announcements do not alert the office. Pinned in
+  `pushSend.selfcheck.ts`, `pushAlerts.selfcheck.ts` and
+  `member-messages.emulator-proof.mjs`.
 - **Every new announcement alerts phones, once** (#announce-push; Grant,
   2026-12-26: "any post should push to the people it applies to if specified.
   If not specified, it should push to everyone"; and a ping is never an

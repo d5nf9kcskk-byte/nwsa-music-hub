@@ -21,7 +21,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
-import { byLastName, displayName, lastFirst } from '../../shared/personName';
+import { byLastName, displayName, lastFirst, parseName } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
 import { PlayerCard, type CardTab } from './PlayerCard';
@@ -35,12 +35,12 @@ import { contractTotalCents, paidCents, formatCents, parseCentsInput, startingPa
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
-import { refusedCell, toLastFirst } from './importPlan';
+import { refusedCell, toLastFirst, joinName, nameRefusal } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, viewCount, viewLine, countPeople, pickerYear, arranged, ARRANGE, type Arrange, type ArrangedCard, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, nameFound, viewCount, viewLine, countPeople, pickerYear, arranged, ARRANGE, type Arrange, type ArrangedCard, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard } from './concertRoster';
 import { PersonnelMenu, MenuGroup, MenuTick, MenuRound, MenuAction } from './PersonnelMenu';
 import { TickAll } from './TickAll';
 import { withTicks } from './ticks';
@@ -85,7 +85,8 @@ function withDeletes<T extends object>(patch: T): T {
   return out as T;
 }
 
-const nameKey = (n: string) => toLastFirst(n).toLowerCase();
+/** One person however the name is stored: "Ochoa Rojas, Ana" and "Ana Ochoa Rojas" are the same. */
+const nameKey = (n: string) => displayName(n).toLowerCase();
 
 export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** Open this person's card on arrival — a name picked in the staff search. */
@@ -227,7 +228,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
   const q = normalizeText(search.trim());
   /** Search matches accents and all: "Dvorak" finds "Dvořák". */
-  const nameMatches = (p: Personnel) => normalizeText(`${p.name} ${displayName(p.name)} ${p.preferredName ?? ''}`).includes(q);
+  const nameMatches = (p: Personnel) => nameFound(p, q);
   const has = (p: Pick<Personnel, 'id'>, f: ShowOnly) => {
     const c = concert ? concertContract(p.id) : undefined;
     return playerIs(f, { contract: c, payments: c ? paymentsByContract[c.id] ?? [] : [], saidYes: saidYes.has(p.id), contact: contacts[p.id], signIns: members.filter(m => m.personnelId === p.id) });
@@ -351,7 +352,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   function addNames(section: string) {
     const off = personnel.filter(p => p.status !== 'Inactive' && !called?.has(p.id));
     const subs = off.filter(p => p.section === section && p.status === 'SubList');
-    return [...subs, ...off.filter(p => !subs.includes(p))].map(p => displayName(p.name));
+    return [...subs, ...off.filter(p => !subs.includes(p))].map(p => lastFirst(p.name));
   }
 
   // ── Extra seats and their pay (#doubling) ──
@@ -956,7 +957,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
               <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={e => onTick([p.id], e.target.checked)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 {!arrangedRow && <span className="pm-seat">{p.seat ?? '–'}</span>}
-                <span className="pm-name">{lastFirst(p.name)}{p.where ? <small> · {p.where}</small> : null}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal"> · Principal</small> : null}
+                <span className="pm-name">{how === 'first' ? who : lastFirst(p.name)}{p.where ? <small> · {p.where}</small> : null}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal"> · Principal</small> : null}
                   {emailToConfirm(contacts[p.id]) ? <small className="pm-mail"> · email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail"> · no email</small> : null}</span>
                 {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
               </button>
@@ -1004,12 +1005,13 @@ const WordsBox = ({ onClose }: { onClose: () => void }) => (
   </PageBox>
 );
 
-/** Name, Tab, Email, Tab, Fee, Enter. Saves and stays open for the next one. */
+/** First name, Tab, Last name, Tab, Email, Tab, Fee, Enter. Saves and stays open for the next one. */
 function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
   concert: CalendarEvent | null; section: string; usualFeeCents?: number; names: string[];
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>; onDone: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
   const [email, setEmail] = useState('');
   const [fee, setFee] = useState(usualFeeCents != null ? (usualFeeCents / 100).toFixed(2) : '');
   /** What the row says last: a refusal, or what was added (only then the Enter and Escape hint). */
@@ -1018,22 +1020,33 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
   const nameRef = useRef<HTMLInputElement>(null);
   const listId = `pm-names-${section.replace(/\W+/g, '-')}`;
   async function submit() {
-    const n = name.trim(), e = email.trim();
+    const n = joinName(first, last), e = email.trim();
     if (!n) { onDone(); return; }
-    if ([n, e, fee].some(refusedCell)) { setNote({ text: 'That looks like a Social Security or employer id number. The Hub never stores those.', ok: false }); return; }
+    if ([first, last, e, fee].some(refusedCell)) { setNote({ text: 'That looks like a Social Security or employer id number. The Hub never stores those.', ok: false }); return; }
+    const why = nameRefusal(first, last);
+    if (why) { setNote({ text: why, ok: false }); return; }
     const cents = concert ? parseCentsInput(fee) : null;
     if (concert && (cents == null || cents < 0)) { setNote({ text: 'Type the fee as a dollar amount, like 250.', ok: false }); return; }
     setBusy(true);
     const said = await onAdd(n, e, cents);
     setBusy(false);
-    setNote({ text: said || `Added ${n} to ${section}.`, ok: !said || said.includes(' was on the roster') });
-    setName(''); setEmail('');
+    setNote({ text: said || `Added ${displayName(n)} to ${section}.`, ok: !said || said.includes(' was on the roster') });
+    setFirst(''); setLast(''); setEmail('');
     nameRef.current?.focus();
   }
+  /** A roster name picked from either box's list ("Last, First") fills both. */
+  const typed = (v: string, set: (v: string) => void) => {
+    if (!v.includes(',') || !names.includes(v)) { set(v); return; }
+    const p = parseName(v);
+    setFirst(p.first); setLast(p.last);
+  };
   return (
     <form className="pm-addrow" onSubmit={ev => { ev.preventDefault(); void submit(); }}
       onKeyDown={ev => { if (ev.key === 'Escape') { ev.stopPropagation(); onDone(); } }}>
-      <input ref={nameRef} className="dir-input" placeholder="Name" aria-label={`New player's name in ${section}`} list={listId} value={name} autoFocus onChange={e => setName(e.target.value)} />
+      <div className="pm-addname">
+        <input ref={nameRef} className="dir-input" placeholder="First name" aria-label={`New player's first name in ${section}`} autoComplete="off" list={listId} value={first} autoFocus onChange={e => typed(e.target.value, setFirst)} />
+        <input className="dir-input" placeholder="Last name" aria-label={`New player's last name in ${section}`} autoComplete="off" list={listId} value={last} onChange={e => typed(e.target.value, setLast)} />
+      </div>
       <datalist id={listId}>{names.map(x => <option key={x} value={x} />)}</datalist>
       <input className="dir-input" type="email" placeholder="Email" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} />
       {concert && <input className="dir-input pm-addfee" inputMode="decimal" placeholder="Fee $" aria-label="Fee in dollars" value={fee} onChange={e => setFee(e.target.value)} />}

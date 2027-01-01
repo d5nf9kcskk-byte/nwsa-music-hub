@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The office's own alerts (#office-push). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-office-push',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Get alerts when a player writes',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'In the menu, choose Alerts on this device, then Turn on. Do it once on your phone, your iPad and your computer.',
+      'You are alerted to new messages, requests, sick notices and website form messages. The alert says who wrote, never what they wrote.',
+      'On an iPhone or iPad, open the Hub from its Home Screen icon first.',
+    ],
+  }] : []),
   // Google always shows its account list (#google-choice). Every org.
   {
     id: '2026-12-31-google-choice',
@@ -51,16 +65,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
     ],
   },
-  // Phone numbers look one way (#phone-format). Personnel orgs only.
+  // The office's Music Library in concert order (#library-shelf). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-31-phone-format',
+    id: '2026-12-31-library-concert-order',
     personnel: true,
     date: '2026-12-31',
-    title: 'Phone numbers all look the same',
+    title: 'Music Library: the parts are in concert order',
     audience: 'staff' as const,
-    expires: '2027-01-30',
+    expires: '2027-01-14',
     bullets: [
-      'Type a phone number any way you like in Personnel or the Google Sheet. It is saved as (404) 555-0101. A number from another country stays as you typed it.',
+      'Under "The orchestra’s parts", pieces now follow the next concert’s program.',
+      'Tap "A to Z" for alphabetical order. The Hub remembers your choice on that device.',
     ],
   }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
@@ -73,6 +88,31 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Buttons, tags and counts grow to fit their words. A contract both sides have signed now reads Signed by both.',
+    ],
+  }] : []),
+  // Phone numbers look one way (#phone-format). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-phone-format',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Phone numbers all look the same',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Type a phone number any way you like in Personnel or the Google Sheet. It is saved as (404) 555-0101. A number from another country stays as you typed it.',
+    ],
+  }] : []),
+  // The concert book opens on the concert (#concert-front). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-concert-front',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The whole concert on the first page of your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open all my music now starts with one page about the concert: the day, the times, the place, what to wear and who to call.',
+      'Every piece is listed there in order, with your part at the right, or TACET when you do not play. Save and Print include the page.',
     ],
   }] : []),
   // Jumps on the music (#reader-jumps). Personnel orgs only.
@@ -143,6 +183,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
     ],
   }] : []),
+  // First and last name boxes on Personnel (#two-names). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-two-names',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'First name and last name on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'A person’s name now has two boxes, First name and Last name, wherever you add or edit someone.',
+      'To sort people by first name, open View and choose “A to Z, first name”. Search finds a first name, a last name, or both in either order.',
+    ],
+  }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-select-all',
@@ -153,7 +206,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Tick “Select all” above the players, or the tick beside a section’s name. It selects who is on the screen, so you can filter first.',
-      'View now starts with Arrange: By section, A to Z, By contract or By pay.',
+      'View now starts with Arrange: By section, A to Z by last or first name, By contract or By pay.',
       'The bar for selected people is smaller: Email, Text, Export and More. Before anything goes out it says who is left out and why, and an invitation names everyone it goes to.',
     ],
   }] : []),

@@ -76,7 +76,7 @@ const DEEP = [
   [P, 'input.tick', '.pers-bar .pm-menuwrap > button'],
   [P, 'input.tick', '.pers-bar .pm-menuwrap > button', 't:Invite'],
   [P, 'input.tick', '.pers-bar .pm-menuwrap > button', 't:as sent'],
-  [P, 't:View', 't:A to Z'],
+  [P, 't:View', 't:A to Z, last name'],
   [P, 't:View', 't:By contract'],
   [P, 't:View', 't:By pay'],
   ['/director/messages', 't:New'],
