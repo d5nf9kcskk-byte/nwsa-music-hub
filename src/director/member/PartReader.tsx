@@ -669,7 +669,7 @@ const noteFits = (note: HTMLElement | null) => {
 };
 /** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
 const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
-/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
+/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded once the part is open, since the bar is in the foot from the start (#reader-bar-start). The standalone reader ships none of it. */
 const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
 /** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
@@ -780,7 +780,7 @@ const toSight = (li: HTMLLIElement | null) => {
   list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
 };
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, sounds, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -806,6 +806,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
    *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
   viewOnly?: boolean;
+  /** A score to study has no marks, and its piece has recordings all the same: whose they are, the score's own path, and the piece's name. */
+  sounds?: { owner: string; path: string; title: string };
   /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
    *  by the part on the page). Absent, or undefined for a part: no Score button. */
   scoreFor?: (path: string) => ScoreDoor | undefined;
@@ -1211,7 +1213,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
-  /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
+  /** Recordings (#reader-recordings-list): the card that is open, whether they have been used (what they bring along is loaded then: the metronome, YouTube), and the place in the foot for the player bar. Nothing else of the sound is held here. */
   const [soundCard, setSoundCard] = useState<SoundCard>('');
   const [soundsUsed, setSoundsUsed] = useState(false);
   /** YouTube's window, once it is loaded, and where it ends while it is large, from the top of the reader. */
@@ -4070,6 +4072,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
   /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
   const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
+  /** Whose recordings, and of which piece: with a score to study too (`sounds`). */
+  const heard = marks ? { owner: marks.ownerId, piece: pieceKeyOf(here?.path), title: pc >= 0 ? pieces[pc].title : title }
+    : sounds && { owner: sounds.owner, piece: pieceKeyOf(sounds.path), title: sounds.title };
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : front || pages;
   /** The piece a page is in, for the bookmarks' numbers and the card's arrows (#reader-bookmarks). */
   const pieceOf = (at: number) => {
@@ -4785,7 +4790,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} onTone={setToneOn} recording={recording} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
-            takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
+            takes={WRITES && heard && !__ORG_STANDALONE__ ? { piece: heard.piece, onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -4794,18 +4799,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Recordings: beside the page, and still there with its card shut or while marking, so the sound goes on. In concert mode
           nothing of it shows or sounds, but a file being added goes on, and is told of afterwards. */}
-      {soundsUsed && marks && (
+      {pages > 0 && heard && !__ORG_STANDALONE__ && (
         <Suspense fallback={null}>
-          <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={marks.ownerId}
-            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES} video={tube ?? undefined}
+          <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={heard.owner}
+            piece={heard.piece} title={heard.title} canAdd={WRITES} video={tube ?? undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>
       )}
-      {ReaderYouTube && soundsUsed && marks && (
+      {ReaderYouTube && soundsUsed && heard && (
         <Suspense fallback={null}>
-          <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
+          <ReaderYouTube ref={setTube} owner={heard.owner} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
             onNarrow={() => { if (!soundCard) return; setSoundCard(''); if (!document.activeElement?.closest('.dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); }}
-            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: tubePiece?.title ?? title, composer: tubePiece?.composer ?? '' }} />
+            piece={{ key: WRITES ? heard.piece : '', title: tubePiece?.title ?? heard.title, composer: tubePiece?.composer ?? '' }} />
         </Suspense>
       )}
       {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
@@ -5235,10 +5240,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
           {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-changes-at" data-at="foot"><div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div></div>}
-          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar once they have been used. */}
-          {marks && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
+          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar: Play and Repeat pale until
+              something is loaded, and Record, from the start as Newzik's (#reader-bar-start). */}
+          {heard && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
             onClick={() => openSounds(soundCard ? '' : 'list')}><Music size={22} aria-hidden /></button>}
-          {soundsUsed && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
+          {heard && !__ORG_STANDALONE__ && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
         </>)}

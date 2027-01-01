@@ -413,6 +413,43 @@ const late = async (w, h) => {
 const single = async g => { await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`); await g.ev(`[...document.querySelectorAll('[id^=m-piece] button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(`/^Flute 1, /.test(document.querySelector('.dir-part-reader-now')?.innerText ?? '')`, 15000); await calm(g); };
 const beside = async g => { await g.tap('More'); await g.ev(`[...document.querySelectorAll('.dir-part-reader-row, .dir-part-reader button')].find(b => /^Score beside/.test(b.textContent.trim()) || b.getAttribute('aria-label') === 'Score beside the part').click()`); await g.until(`document.querySelector('.dir-part-reader-duo[data-on] .dir-study-pane canvas')`, 15000); };
 const record = async g => { await g.tap('Recordings of this piece'); await g.until(`document.querySelector('.dir-part-reader [aria-label="Record"]')`); await g.ev(`document.querySelector('.dir-part-reader [aria-label="Record"]').click()`); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.body.innerText.includes('Recording.')`, 15000); await calm(g); };
+/** Play, Repeat and Record in the foot before anything was opened (#reader-bar-start), at every size; and a score to study, which has
+ *  no marks, has its piece's recordings too: the ones the player's own part has. */
+const starts = async (w, h, size) => {
+  const g = await open(w, h, { size }), name = `${w} by ${h}${size ? `, ${size} text` : ''}, nothing opened yet`; await calm(g);
+  const FOOT = `[...document.querySelectorAll('.dir-part-reader-foot button')].filter(b => b.offsetWidth).map(b => { const r = b.getBoundingClientRect(); return { n: b.getAttribute('aria-label').split(':')[0], off: b.disabled, l: r.left, r: r.right, y: Math.round(r.top + r.height / 2), w: r.width, h: r.height, hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; })`;
+  await g.until(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]')`);
+  const foot = await g.ev(FOOT), last = foot.slice(-4);
+  check(last.map(b => b.n).join() === 'Recordings of this piece,Play,Repeat,Record' && last.map(b => b.off).join() === 'false,true,true,false', `${name}: Play and Repeat pale, and Record ready (${last.map(b => `${b.n}${b.off ? ' (pale)' : ''}`)})`);
+  check(foot.length === 7 && foot.every((b, i) => b.l >= 0 && b.r <= w && b.w >= 43.5 && b.h >= 43.5 && b.y === foot[0].y && b.hit && (!i || b.l >= foot[i - 1].r - 0.5)), `${name}: all seven buttons of the foot in one row, 44 px, none over another (${foot.map(b => `${Math.round(b.l)}-${Math.round(b.r)}`)})`);
+  // What the first use brings is not fetched before it: the metronome, the recorder, YouTube.
+  const early = await g.ev(`performance.getEntriesByType('resource').map(e => e.name).filter(n => /Reader(Tools|YouTube)\\b|RecorderCard/.test(n)).join()`);
+  check(!early && await g.ev(`!document.querySelector('[data-tool=sounds]')`), `${name}: and nothing else was loaded for it ${early}`);
+  await g.shot(`starts-${w}x${h}${size ? `-${size}` : ''}`);
+  const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
+  await g.tap('Record'); // "Recordings of this piece" begins with it too: the list
+  await g.until(`document.querySelector('[data-tool=sounds]')`); await g.tap('Close Recordings'); await sleep(300);
+  await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
+  check(await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`), `${name}: one tap on Record opens the recorder, its microphone ready`);
+  await sleep(300); await still(g, before, name); await g.done();
+};
+const scored = async (w, h) => {
+  const g = await open(w, h, { settings: { autoHide: false } }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
+  await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  await g.ev(`(() => { const li = [...document.querySelectorAll('[id^=m-piece] li')].find(l => l.textContent.trim().startsWith('Flute 1Updated')); window.piece = li.closest('[id^=m-piece]').id; [...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Score')).click(); })()`);
+  await g.until(`/^Score/.test(document.querySelector('.dir-part-reader-now')?.innerText ?? document.querySelector('.dir-part-reader')?.getAttribute('aria-label') ?? '')`, 15000); await g.until(HAS('Record')); await calm(g);
+  await g.shot(`scored-${w}x${h}`);
+  check(await g.ev(`['Mark', 'Save', 'Print', 'Bookmark'].every(n => ![...document.querySelectorAll('.dir-part-reader button')].some(b => b.offsetWidth && (b.getAttribute('aria-label') ?? '').startsWith(n)))`), `${name}: still only to read: no Mark, Save, Print or bookmark`);
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(LOAD); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
+  check(await g.until(`document.querySelector('.dir-part-reader-foot [aria-label="Pause"]')`), `${name}: a recording is added to its piece, and plays`);
+  await g.tap('Close Recordings'); await sleep(300); await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
+  check(await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`), `${name}: and the recorder opens on it`);
+  await g.tap('Close Record'); await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  await g.ev(`[...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(HAS('Mark'), 15000); await calm(g);
+  await g.tap('Recordings of this piece');
+  check(await g.until(HAS('Play Slow')) && await g.ev(`!/other pieces/.test(${LIST})`), `${name}: what was added there is with the player's own part of the piece`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
+};
 /** A take in the other layouts, Auto-dismiss off and the score beside: its note moves the page in neither. Then its card after the
  *  device turned with the bars away, and the pedal that ends finger drawing and opens the next piece in one press. */
 const take = async (w, h) => {
@@ -578,6 +615,8 @@ try {
   const parts = [
     ['numbers', [() => Promise.resolve(numbers()).then(piano), () => first(320, 568, 'largest')]],
     ...two('notch', notch, [[667, 375], [874, 402]]),
+    ...two('starts', starts, [[320, 568, ''], [320, 568, 'largest']], [[375, 812, ''], [360, 640, '']], [[568, 320, ''], [640, 520, '']], [[744, 1133, ''], [1194, 834, '']]),
+    ...two('scored', scored, [[375, 812], [834, 1194]]),
     ...two('plays', plays, [[320, 568], [375, 812]], [[375, 620], [480, 700]]),
     ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),
     ['bars', [() => slides(375, 812), () => slides(834, 1194)]], ['bars', [() => waits(834, 1194), () => noFlash(375, 812)]],

@@ -115,6 +115,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-31',
     bullets: [
+      'Play, Repeat and a red Record are in the bottom bar as soon as you open a part. They are there on a score too.',
       'A large 3, 2, 1 shows over the music before a take. While you record, the foot shows a red clock and Stop.',
       'After Stop you can hear the take, do it again or save it.',
       'The list has Edit at the top, to rename and delete, and a tick at the recording that is loaded.',

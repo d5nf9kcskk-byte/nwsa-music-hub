@@ -64,6 +64,12 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   of sound gives it a `Player`; never a second bar or a second play row.
   Every Play goes through `sayPlaying()`, and one that must fetch its sound first calls
   `inTap()` before it waits: Safari refuses a sound first played seconds after the tap.
+- **The bar is there from the start** (#reader-bar-start), as Newzik's: Play and Repeat pale until something is loaded, Record a red
+  ring. So `ReaderSounds` is mounted with every open part: mounting it asks for nothing, listens to nothing and opens no
+  microphone. What a first use brings (the metronome, YouTube's window) still waits for it (`soundsUsed`).
+- **A score to study has its piece's recordings** (`sounds` in `PartReader.tsx`), and no marks: the two are apart on purpose. It gives
+  an owner, a path and the piece's name, and the key is the piece's, so the score and the player's own part show the same
+  ones. Nothing of `viewOnly` is loosened by it. Not for those who only look on in the office: they have no space of their own.
 - **`ReaderSounds` holds all of it**: what is loaded, the clock, the timeline, the
   upload. The reader holds one word (`show`) and gives a place in the foot
   (`bar`). `viewKept` lets a new time through once a second.
@@ -77,7 +83,7 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   foot is one row or two, by width, text size and the player bar.
 - **The timeline has room to be dragged** (#reader-sound-room). At 520 px and less it has the row above the buttons to itself (but for the tools' row, below),
   and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
-  fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
+  fit beside a timeline (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
   with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
   exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
   (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay (and the screen
