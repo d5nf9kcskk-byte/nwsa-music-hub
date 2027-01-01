@@ -315,6 +315,21 @@ These change the school site and AISO alike, on purpose.
   on return, so `.dir-app` is `height: var(--app-h, 100dvh)`, with `--app-h`
   the visible height written by the same module whenever no keyboard is up,
   measured again 400 ms and 1200 ms after the app comes back.
+- **Never `blur()` a text box because the app went away or came back**
+  (#keyboard-return, Grant 2026-12-31: back on his iPad, no keyboard, only
+  iPadOS's small bar, whose menu said "Hide Keyboard"). Tried on iPadOS 27.2
+  in the Simulator, in Safari and as a Home Screen app; that exact menu was
+  never seen there and nothing is confirmed on his iPad. What was seen:
+  - Left with the keyboard up, for seconds or minutes, and opened again:
+    iPadOS puts the keyboard away and brings it back within about a second,
+    because the box still has focus. A blur would end that.
+  - The bar alone shows when iPadOS has a hardware keyboard and "Show
+    Keyboard" is not chosen in the bar. It also shows when a hardware
+    keyboard connects while the app is away or has just come back. A bare
+    page with none of our code does the same. A blur and a fresh tap then
+    gave the bar again, not the keyboard.
+  - No listener of ours on the return focuses, blurs or replaces a box.
+  A fix for this needs a stuck state on a real iPad that it is shown to free.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
   it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking
@@ -487,7 +502,8 @@ scrolls, and while an on-screen keyboard is up fits the part above it.
   stops the drag at the same 75%. An iPhone or iPad draws no corner for CSS
   `resize`, so on a touch screen `grip()` draws one (an inline
   `background-image`) and drags it with pointer events, after stopping the
-  touch's default so the page does not scroll.
+  touch's default so the page does not scroll. That also stops the tap, so a
+  finger that did not drag (`isDrag`) focuses the box itself.
 - `textarea { resize: vertical }` is in `base.css`. No stylesheet may set
   `resize: none`, `both` or `horizontal`, or `field-sizing` (it would make a
   restored draft's length the box's starting size).
