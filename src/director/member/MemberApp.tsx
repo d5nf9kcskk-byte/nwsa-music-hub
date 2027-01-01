@@ -47,7 +47,7 @@ import { partRights, rightsBlock, type PartRights } from '../../shared/partRight
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, concertSheet, type ConcertSheet, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   rehearsalPieces, setCoachDismissed, signOutQuestion, zoneName,
   feeBreakdown, partDates, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
@@ -567,7 +567,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
 
   /** `kind`: a concert's own book ('next' only from a note an older version left on the device). `back`: where the player was, and whose marks (#reader-resume).
    *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. */
-  async function openBook(c: { id: string; title?: string; type?: string }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
+  async function openBook(c: { id: string; title?: string; type?: string; front?: ConcertSheet }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
     const gen = ++openGen.current;
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     setPartError(null);
@@ -577,13 +577,20 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     if (!preview) recordActivity('part.open', `${title} · ${thisDevice()}`);
     let unkept = false;
     try {
-      const [{ PDFDocument }, { addTacetPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage')]);
+      const [{ PDFDocument }, { addTacetPage }, { addFrontPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage'), import('./frontPage')]);
       const book = await PDFDocument.create();
       // Which part each page of the book is, so marks made here and in the
       // single part are the same marks. A TACET page is one page of no part.
       const inBook: { path?: string; sha256?: string; pages: number; part?: string; piece?: string; composer?: string }[] = [];
       // The page each entry starts on, counted from 1.
       const starts: number[] = [];
+      // The concert on one page (#concert-front), no part's page, so it takes no marks and every part keeps its own pages.
+      if (c.front) {
+        const logo = await fetch(`${import.meta.env.BASE_URL}${ORG.logoFile}`, { signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined })
+          .then(async r => (r.ok ? new Uint8Array(await r.arrayBuffer()) : undefined)).catch(() => undefined);
+        await addFrontPage(book, c.front, logo);
+        inBook.push({ pages: 1 });
+      }
       for (const entry of parts) {
         starts.push(book.getPageCount() + 1);
         if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1, composer: entry.composer, piece: entry.pieceTitle }); continue; }
@@ -611,7 +618,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
       show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook),
-        place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
+        place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -1092,6 +1099,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       </div>
     );
   };
+  /** A concert book's first page (#concert-front), from the same answer as the book itself. */
+  const frontOf = (c: CalendarEvent) => concertSheet({ org: ORG, concert: c, view, conducts: conducted.has(c.id), program: concertPieces(pieces, c), mineOf: p => playing(partsOn(p, [c])) });
   /** A concert's whole program for the reader's Setlist (#reader-setlist), so a part opened from it can go to the next
    *  piece's part without closing: each piece's first part of theirs (pieceState's answer when there is none). */
   const setOf = (concertId: string | undefined, at: Where): OnSet | undefined => {
@@ -1555,7 +1564,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                       {leadOn(concert.id) && <p className="dir-member-concert-lead">You are principal, {leadOn(concert.id)}</p>}
                       {book && (
                         <BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)} busy={opening === `book:${concert.id}`}
-                          onOpen={el => { void openBook(concert, book.parts, 'list', el, 'book'); }} />
+                          onOpen={el => { void openBook({ ...concert, front: frontOf(concert) }, book.parts, 'list', el, 'book'); }} />
                       )}
                       {book && concertDownload(concert, book.parts, true)}
                       <ol className="dir-member-pieces" role="list" aria-label={`${concert.title || 'Concert'}, in concert order`}>

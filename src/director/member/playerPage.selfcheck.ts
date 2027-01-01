@@ -25,7 +25,10 @@ import {
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, partDates } from './playerPage';
-import { SIDE_ZONE } from './markings';
+import { SIDE_ZONE, bookSpans, pageRef, pieceStarts } from './markings';
+import { PDFDocument } from 'pdf-lib';
+import { addFrontPage } from './frontPage';
+import { concertSheet } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -326,6 +329,45 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(bookStart(book, 'cd') === 0 && bookStart(book, 's5') === 2 && bookStart(book, 'cd2') === 4
     && bookStart(book, 'ad') === undefined && bookStart(book, 'np') === undefined && bookStart([], 'cd') === undefined,
     'a piece opens its concert\'s book at its first part (a double at the first of the two, two pieces of one title each at its own); a tacet, a piece with no part of theirs and no book open nothing');
+}
+// The book's first page (#concert-front): the whole concert, and what this player plays on each piece.
+{
+  const part = [{ role: 'part' }];
+  const program = [
+    { title: 'Candide', composer: 'Bernstein', memberParts: part }, { title: 'Jasmine Flower 茉莉花', memberParts: part }, { title: 'Intermission' },
+    { title: 'New piece', memberParts: [{ role: 'score' }] }, { title: 'Adagio', tacet: true }, { title: 'Intermission Riff', memberParts: part },
+  ];
+  const mine: Record<string, { label: string; chair: string }[]> = { Candide: [{ label: 'Flute 1-2', chair: 'Flute 2' }, { label: 'Piccolo', chair: '' }], 'Intermission Riff': [{ label: 'Flute 2', chair: '' }] };
+  const ask = (conducts = false, extra = {}) => concertSheet({
+    org: { orgFullName: 'The Orchestra', dayOfPhone: { name: 'Ann', phone: '555-0100' } }, conducts, program, mineOf: p => mine[p.title] ?? [],
+    concert: { id: 'c', title: 'Gala', date: '2027-01-03', callTime: '14:00', startTime: '16:00', location: 'The Hall', ...extra },
+    view: { person: { name: 'Vega, Marisol', section: 'Flute', seat: 1 }, seats: [{ eventId: 'c', section: 'Piccolo' }], chairs: [{ eventId: 'c', section: 'Flute', seat: 2 }] },
+  });
+  const s = ask();
+  check(s.rows.map(r => `${r.n ?? '-'} ${r.title}: ${(r.plays ?? r.mark ?? '').replace(/\u00a0/g, ' ')}`).join(' | ')
+    === '1 Candide: Flute 2, Piccolo | 2 Jasmine Flower 茉莉花: TACET | - Intermission:  | 3 New piece: Parts not posted yet | 4 Adagio: TACET | 5 Intermission Riff: Flute 2',
+    `every piece in order with their part, TACET, or "not posted yet"; an intermission has no number and no part (${JSON.stringify(s.rows)})`);
+  check(s.facts.map(f => f.join(' ')).join(' | ') === 'Date Sunday, January 3, 2027 | Call time 2:00 PM | Concert 4:00 PM | Venue The Hall | On the day Call Ann, 555-0100',
+    `a fact the event does not hold is left off (${JSON.stringify(s.facts)})`);
+  check(s.who === 'Marisol Vega' && s.chair === 'Flute 2 · Piccolo', `the chair is this concert's, with any double (${s.chair})`);
+  check(ask(true).chair === 'Conductor' && ask(true).rows[1].mark === 'Score not posted yet' && ask(true).rows[4].mark === 'TACET', 'a conductor is never TACET for a score that is not up yet');
+  // One page, always, whatever is on it: everything after it is counted from it.
+  const long = { ...ask(false, { title: 'A very long concert title '.repeat(12), dress: 'black '.repeat(80), venueAddress: '好'.repeat(200) }), rows: Array.from({ length: 60 }, (_, i) => ({ n: i, title: 'Word '.repeat(60), by: '作曲家', plays: 'Percussion\u00a01, '.repeat(20) })) };
+  for (const x of [s, { ...s, rows: [] }, long, {} as typeof s]) {
+    const book = await PDFDocument.create();
+    const hush = console.error; console.error = () => {};
+    await addFrontPage(book, x, new Uint8Array([1, 2, 3]));
+    console.error = hush;
+    check(book.getPageCount() === 1, 'the front page is exactly one page, with a broken logo, no rows, far too much, or nothing at all');
+  }
+  const spans = bookSpans([{ pages: 1 }, { path: 'a', sha256: 's', pages: 3 }]);
+  check(pageRef(spans, 1) === null && pageRef(spans, 2)?.page === 1 && pieceStarts([{ pages: 1 }, { pages: 3, piece: 'Candide' }])[0].at === 2,
+    'the front page is no part\'s page, so marks stay on each part\'s own pages, and the Setlist goes to the music');
+  const src = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/if \(c\.front\) \{[\s\S]{0,600}await addFrontPage\(book, c\.front, logo\);\s*inBook\.push\(\{ pages: 1 \}\);\s*\}\s*for \(const entry of parts\)/.test(src)
+    && /call: \{ id: c\.id, title: c\.title, type: c\.type, front: c\.front \}/.test(src) && /openBook\(\{ \.\.\.concert, front: frontOf\(concert\) \}, book\.parts/.test(src)
+    && /mineOf: p => playing\(partsOn\(p, \[c\]\)\)/.test(src),
+    'the front page comes first, from the book\'s own answer, and the note that reopens a book carries it (a note without one reopens without one, on the same page)');
 }
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
@@ -1633,7 +1675,7 @@ check(/<button type="button" aria-pressed=\{on === 'mine'\} onClick=\{\(\) => pi
   && /\.dir-part-reader-who > button\[data-kind="s"\]\[aria-pressed="true"\] \{ border-color: #7e22ce; background: #7e22ce; color: #fff; \}/.test(css),
   'the control names both choices at all times, side by side, by who will see the mark ("Only me", "Everyone with this part") with the layer\'s name second; the chosen one is filled in its layer\'s colour and ticked, and each is 44 points tall');
 check(/\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(\s*<div className="dir-part-reader-where" data-on=\{pen === 'mine' \? undefined : pen\}>/.test(reader)
-  && /\{!onPart \? TACET_NOTE : !seat && anySeat \? NOT_YOURS : pen === 'mine' \? `Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.` : <>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<LayerShape kind=\{pen\} \/> Writing on everyone’s copy of this part\./.test(reader)
+  && /\{!onPart \? onFront \? FRONT_NOTE : TACET_NOTE : !seat && anySeat \? NOT_YOURS : pen === 'mine' \? `Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.` : <>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<LayerShape kind=\{pen\} \/> Writing on everyone’s copy of this part\./.test(reader)
   && /`\$\{unsent\} \$\{unsent === 1 \? 'page' : 'pages'\} not sent yet: tap “\$\{sendWord\}”\.` : 'A draft only you see until you send it\.'/.test(reader)
   && /const NOT_YOURS = 'You cannot write for everyone on this part\. The pen writes on your own copy: only you see these marks\.';/.test(reader)
   && /\.dir-part-reader-where\[data-on\] > p \{[^}]*background: var\(--layer-ink\); color: #fff; \}/.test(css) && /data-layer=\{pen !== 'mine' \? pen : undefined\}/.test(reader),
@@ -1886,8 +1928,8 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     && /\.dir-part-reader-done \{[^}]*background: var\(--rd-mark\); color: var\(--rd-mark-ink\);/.test(css)
     && /\.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking shows the bar in the marking colour, with Done filled in it, and frames the page');
-  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here';/.test(reader)
-    && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
+  check(/\{book && <small>\{nowLine\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : onFront \? 'Concert information' : 'Tacet: nothing to play here';/.test(reader)
+    && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && !onFront && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 
@@ -2670,6 +2712,6 @@ if (failures) { console.error(`playerPage self-check: ${failures} failed`); proc
 console.log('playerPage self-check OK');
 
 // #piece-pages (Grant, 2026-12-20): the page number and Go to page are the current piece's, not the whole book's.
-check(/const pCount = pc >= 0 \? \(pieces\[pc \+ 1\]\?\.at \?\? pages \+ 1\) - pFirst : pages;/.test(reader)
+check(/const pCount = pc >= 0 \? \(pieces\[pc \+ 1\]\?\.at \?\? pages \+ 1\) - pFirst : front \|\| pages;/.test(reader)
   && /turnTo\(pFirst \+ Math\.min\(n, pCount\) - 1\)/.test(reader) && /\{page - pFirst \+ 1\}/.test(reader) && /\/ \{pCount\}/.test(reader) && !/\/ \{pages\}<\/span>/.test(reader),
   'the page number and Go to page count within the current piece, clamped to its pages');

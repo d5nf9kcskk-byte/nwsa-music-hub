@@ -5,8 +5,9 @@ import { contractCalls, type BookEntry } from '../personnel/concertRoster';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
 // Beside concertPieces, where the synced calendar's function reads it too (#member-calendar).
 export { rehearsalPieces } from '../personnel/concertRoster';
-import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
+import { isOver, concertSeats, partChairs, partIsMine, type MemberPartChange, type MemberView, type PlayerSeat } from '../../shared/memberView';
 import { fmtMonthDay, fmtMonthDayYear } from '../../shared/dates';
+import { displayName } from '../../shared/personName';
 import { isUpdated, type PartsOpened } from './partStore';
 import { signupIsOpen } from '../../shared/signupEligibility';
 import type { SignupForm } from '../types';
@@ -309,6 +310,49 @@ export function bookWords(o: { scores?: boolean }): { name: string; open: string
     busy: `Getting your ${what} ready…`,
     line: `Every piece you play on this concert, in ${order}, as one book: turn the page to reach the next piece.`,
     order,
+  };
+}
+
+/** The first page of a concert's book (#concert-front), as words: plain data, so the note that reopens a book carries it. */
+export interface ConcertSheet {
+  org: string; title: string; facts: [label: string, value: string][]; who: string; chair: string;
+  /** In program order. `n` absent: an intermission. `plays`: their part or parts; else `mark` says why there is none. */
+  rows: { n?: number; title: string; by?: string; plays?: string; mark?: string }[];
+}
+
+/**
+ * The concert on one page (#concert-front; Grant, 2026-12-31: "a full information sheet for the concert and have all
+ * of the pieces listed on that page"). `mineOf` is the book's own answer (`playing(partsOn(...))`), so the sheet and the
+ * book never disagree. TACET is Grant's word here for a piece they have no part on; a piece with no parts posted for
+ * anyone says so instead (`pieceState`), and a conductor is never TACET for a score that is not up yet.
+ */
+export function concertSheet<P extends { title: string; composer?: string; tacet?: boolean; memberParts?: readonly { role: string }[] }>(o: {
+  org: { orgFullName: string; dayOfPhone?: { name: string; phone: string } };
+  concert: Pick<CalendarEvent, 'id' | 'title' | 'date' | 'callTime' | 'startTime' | 'location' | 'venueAddress' | 'dress'>;
+  view: Pick<MemberView, 'person' | 'seats' | 'chairs'> | null | undefined;
+  conducts: boolean; program: readonly P[]; mineOf: (piece: P) => readonly { label: string; chair: string }[];
+}): ConcertSheet {
+  const c = o.concert, me = o.view?.person as Partial<Personnel> | null | undefined, call = o.org.dayOfPhone;
+  const facts: [string, string | undefined][] = [
+    ['Date', formatDate(c.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })],
+    ['Call time', formatTime(c.callTime)], ['Concert', formatTime(c.startTime)], ['Dress', c.dress],
+    ['Venue', c.location], ['Address', c.venueAddress], ['On the day', call && `Call ${call.name}, ${call.phone}`],
+  ];
+  const seats = concertSeats(me as PlayerSeat | null | undefined, o.view, c.id).map(chairLine).filter(Boolean);
+  let n = 0;
+  return {
+    org: o.org.orgFullName, title: c.title || 'Concert',
+    facts: facts.filter((f): f is [string, string] => !!f[1]?.trim()),
+    who: displayName(me?.name ?? ''),
+    chair: o.conducts ? 'Conductor' : [me?.concertmaster ? 'Concertmaster' : '', ...new Set(seats)].filter(Boolean).join(' · '),
+    rows: o.program.map(p => {
+      if (/^\s*intermission\s*([^a-z\s].*)?$/i.test(p.title)) return { title: p.title.trim() };
+      const mine = o.mineOf(p);
+      const row = { n: ++n, title: p.title, ...(p.composer ? { by: p.composer } : {}) };
+      // A part's name never breaks in the middle of a line: "Flute 3" keeps its 3.
+      if (mine.length) return { ...row, plays: [...new Set(mine.map(x => (x.chair || x.label).replace(/ /g, '\u00a0')))].join(', ') };
+      return { ...row, mark: p.tacet ? 'TACET' : o.conducts ? 'Score not posted yet' : pieceState(p, 0) === 'unposted' ? PIECE_MARK.unposted : 'TACET' };
+    }),
   };
 }
 

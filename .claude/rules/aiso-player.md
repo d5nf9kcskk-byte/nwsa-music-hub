@@ -132,6 +132,17 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `member/playerPage.ts` is the one set of words (a conductor's is "All my
   scores"), used by My parts and the reader's title. `member/ConcertBooks.tsx` draws it: `BookButton` (the same
   everywhere). No page count: no part records one.
+  **Its first page is the concert** (#concert-front; Grant, 2026-12-31: "a full information sheet
+  for the concert and have all of the pieces listed on that page"). `concertSheet()` in
+  `member/playerPage.ts` says what is on it and `member/frontPage.ts` draws it: always ONE Letter
+  page, whatever fails (no logo, a script Helvetica lacks), because every page after it is counted
+  from it. It lists the whole program, the book only the player's own pieces; the parts at the
+  right are the book's own answer (`mineOf`). TACET is the word on this sheet for a piece they have
+  no part on, and only here and on a TACET page. In the book it is `{ pages: 1 }` with no path and
+  no piece, so it takes no marks and starts no piece. The reopening note carries the sheet
+  (`front`): a note from before it has none, and that book is built without one so its page still
+  holds. An office score book has no sheet: it opens one score at a time. Pinned in
+  `playerPage.selfcheck.ts` and `markings.selfcheck.ts`.
   **The reader's Setlist** (#reader-setlist; Grant, 2026-12-19: "a setlist view that will
   show the entire setlist in the order of the program"). A top-bar button (icon and word)
   whenever more than one piece is reachable, never in concert mode or while marking. In a
