@@ -70,8 +70,8 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const [autos, setAutos] = useState<ReadonlyMap<number, PartCrop | null>>(new Map());
   const [menu, setMenu] = useState(false);
   const [note, setNote] = useState('');
-  /** The slider is in hand: the grid shows. */
-  const [grid, setGrid] = useState(false);
+  /** The slider is in hand; two fingers are on the music. Either one shows the grid, and neither ends the other's. */
+  const [grid, setGrid] = useState(false), [pair, setPair] = useState(false);
   const frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
   const card = useModalA11y<HTMLDivElement>(() => setMenu(false), menu, { closeOnBack: true }); // or Back would leave Crop, and all that is not saved yet
@@ -140,6 +140,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     if (e.button || !can || hands.current.size > 1 || (e.target as Element).closest('button')) return;
     hands.current.set(e.pointerId, [e.clientX, e.clientY]);
     begin(!!from.current?.on);
+    if (hands.current.size > 1) setPair(true);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ }
   };
   const moved = (e: ReactPointerEvent<HTMLElement>) => {
@@ -152,9 +153,9 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     // Held to the edge of the page, it starts again from here, or the way back would begin with nothing happening.
     from.current = { ...now, cut: f.cut, on: true };
   };
-  const lift = (e: ReactPointerEvent<HTMLElement>) => { if (hands.current.delete(e.pointerId)) begin(!!from.current?.on); };
+  const lift = (e: ReactPointerEvent<HTMLElement>) => { if (hands.current.delete(e.pointerId)) { begin(!!from.current?.on); setPair(false); } };
   /** Another page, or the menu over this one: whatever finger is down lets go of it. */
-  const go = useCallback((n: number) => { hands.current.clear(); from.current = null; setNote(''); setPage(n); }, []);
+  const go = useCallback((n: number) => { hands.current.clear(); from.current = null; setPair(false); setNote(''); setPage(n); }, []);
 
   // A mouse wheel or a trackpad: two fingers move the music, a pinch (the wheel with Ctrl) sizes it. Listened for by hand, to
   // keep the browser from making the whole screen larger.
@@ -206,7 +207,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
       </div>
       <div ref={stage} className="crop-stage" onPointerDown={down} onPointerMove={moved} onPointerUp={lift} onPointerCancel={lift}>
         <div className="crop-room">
-          <div ref={frame} className="crop-frame" role="group" tabIndex={0} aria-busy={!ready} data-grid={grid || undefined} aria-label={`Page ${num.n} in its frame. Arrow keys move it, plus and minus size it`} onKeyDown={keys}>
+          <div ref={frame} className="crop-frame" role="group" tabIndex={0} aria-busy={!ready} data-grid={grid || pair || undefined} aria-label={`Page ${num.n} in its frame. Arrow keys move it, plus and minus size it`} onKeyDown={keys}>
             <canvas ref={canvas} aria-hidden style={{ width: `${100 / cut.w}%`, height: `${100 / cut.h}%`, left: `${(-cut.x / cut.w) * 100}%`, top: `${(-cut.y / cut.h) * 100}%`,
               ...(r ? { rotate: `${r}deg`, transformOrigin: `${(cut.x + cut.w / 2) * 100}% ${(cut.y + cut.h / 2) * 100}%` } : {}) }} />
             {bad && <div className="crop-bad"><p>This page did not draw.</p><button type="button" className="crop-text" onClick={again}>Try again</button></div>}

@@ -38,6 +38,16 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The grid under two fingers, in Crop. Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-crop-grid',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Crop: a grid under two fingers',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['In Crop, the grid now shows while two fingers size or move the page, so staves can be lined up.'],
+  }] : []),
   // Swipe to delete with Undo, and no browser boxes, in Bookmarks and Layers (#reader-swipe). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-swipe',
