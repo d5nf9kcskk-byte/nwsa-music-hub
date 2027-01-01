@@ -210,7 +210,8 @@ export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', re
   const id = `${ownerId}/${key}/${field}`;
   if (!db) { ready(); return () => {}; }
   const ref = doc(db, `markings/${ownerId}/parts`, key), yes = () => { inHand.add(id); ready(); };
-  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => {});
+  // No copy here any more: forget the part, or an unsent one written after this would be trusted next time.
+  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => { inHand.delete(id); });
   return onSnapshot(ref, { includeMetadataChanges: true }, s => {
     if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined || (s.exists() && !s.metadata.hasPendingWrites)) yes();
   }, () => {});
