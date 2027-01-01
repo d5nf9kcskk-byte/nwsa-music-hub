@@ -66,6 +66,8 @@ row in the piece's recordings (#reader-recordings).
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
   Simulator, where the window works though YouTube plays nothing.
+- **A sheet slides up as it opens** (#reader-search-slide; 330 ms, none with reduced motion), and goes at once. The layer is
+  `overflow: clip`, never only `hidden`: the keys go into the sheet while it is still below the screen, and that would scroll it.
 - **On a phone the list of recordings goes when a video is asked to play**
   (`clearTheWay()`): the timeline, the page strip and the list leave the window
   no corner, so it would be hidden and paused with nothing said. In the same

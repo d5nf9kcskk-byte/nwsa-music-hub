@@ -433,7 +433,15 @@ const tube = async () => {
   await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
   await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
   await reads(g);
-  await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834'); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
+  await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834');
+  // Caught at its start, held there, then let go (#reader-search-slide).
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
+  const slide = await g.ev(`(() => { const s = document.querySelector('.dir-reader-tube-sheet'), [a] = s.getAnimations(); if (!a) return []; a.pause(); a.currentTime = 0; const low = s.getBoundingClientRect().top; a.finish(); return [low, innerHeight, s.getBoundingClientRect().top, a.effect.getTiming().duration]; })()`);
+  check(slide[0] >= slide[1] && slide[2] < 40 && slide[3] === 330, `the search slides up from under the screen in a third of a second (${slide})`);
+  check(await g.ev(`(() => { for (let e = document.querySelector('.dir-reader-tube-sheet').parentElement; e; e = e.parentElement) if (e.scrollTop) return false; return true; })()`), 'and nothing was scrolled to follow the keys');
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  check(await g.ev(`getComputedStyle(document.querySelector('.dir-reader-tube-sheet')).animationName`) === 'none', 'with less motion asked for it is there at once');
   await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Add A sample video'));
   const hub = what => g.ev(`import('/src/director/member/audioStore.ts').then(a => { ${what} })`), strip = `document.querySelector('.dir-reader-tube-strip')?.innerText ?? ''`;
   const finds = async () => { if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube'); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(`document.querySelectorAll('.dir-reader-tube-sheet li').length === 3`); };
