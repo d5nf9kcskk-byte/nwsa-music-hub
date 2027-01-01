@@ -77,10 +77,10 @@
 .dir-reader-tube-found li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 4px; padding: 8px 0; border-top: 1px solid var(--dir-border, #8886); }
 /* The title goes under the picture where it has no room beside it: the smallest phone, the largest words. */
 .dir-reader-tube-video { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.dir-reader-tube-video > :last-child { flex: 1 1 4.5em; min-width: 0; }
+.dir-reader-tube-video > :last-child { flex: 1 1 4.5em; min-width: min-content; }
 .dir-reader-tube-picture { flex: none; display: grid; place-items: center; width: 128px; height: 72px; background: #0e1b33; color: #f4efe4; }
 .dir-reader-tube-picture > img { width: 100%; height: 100%; object-fit: cover; }
-.dir-reader-tube-video b { display: block; overflow-wrap: anywhere; line-height: 1.3; }
+.dir-reader-tube-video b { display: block; overflow-wrap: break-word; line-height: 1.3; }
 .dir-reader-tube-video small { display: block; margin-top: 2px; font-size: var(--m-13, 13px); opacity: 0.85; }
 .dir-reader-tube-add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-add[aria-disabled] { border-color: transparent; cursor: default; }

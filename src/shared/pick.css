@@ -1,0 +1,5 @@
+/* Pick.tsx (#no-cut-words): the box takes the look of the class it is given; the select itself is only touched. */
+.pick { position: relative; display: block; min-height: 44px; line-height: 1.35; text-align: left; overflow-wrap: break-word; }
+.pick > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--dir-blue, currentColor); outline-offset: 1px; }
+.pick:has(> select:disabled) { opacity: 0.55; }

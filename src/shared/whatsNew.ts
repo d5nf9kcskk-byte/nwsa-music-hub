@@ -53,6 +53,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With Text, tap the page and type right there.',
     ],
   }] : []),
+  // No cut-off words (#no-cut-words). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-no-cut-words',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Concert names, piece names and player names go on to a second line instead of ending in dots, on your page, in the music reader and in the office.',
+    ],
+  }] : []),
   // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-office-push',

@@ -605,8 +605,9 @@
   /* The confirm line's question takes its own line, not the buttons' room. */
   .dir-app:not(.dir-member) .dir-signup-qedit-row > .dir-field-hint { flex: 1 1 100%; }
   /* A tall round button's corners would reach into its words. */
-  :root[data-hub2="on"] body .dir-app :is(.dir-header-player, .dir-member-signout) { border-radius: 14px !important; padding-inline: 10px; height: auto; min-height: 44px; }
-  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 12px; }
+  :root[data-hub2="on"] body .dir-app :is(.dir-header-player, .dir-member-signout) { border-radius: 12px !important; padding-inline: 10px; height: auto; min-height: 44px; }
+  .dir-app:not(.dir-member) .dir-today-quick { display: flex; flex-wrap: wrap; }
+  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 6px; flex: 1 1 118px; }
 
   /* Pills and tags: the words clear the round ends. */
   .dir-app :is(.dir-alert-scope, .dir-event-status, .dir-group-picker-count, .dir-msg-replied, .dir-msg-topic,
@@ -624,5 +625,5 @@
   .dir-app .off-row[aria-expanded] { flex-wrap: wrap; }
   .dir-app .off-row[aria-expanded] > .off-row-main { flex-basis: 180px; }
   .dir-app .off-row[aria-expanded] > .off-pill { max-width: 100%; margin-left: auto; }
-  .dir-app .off-row:not([aria-expanded]) .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .dir-app .off-row:not([aria-expanded]) .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 }

@@ -7,6 +7,7 @@
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,7 +62,7 @@ async function open(w, h, hide = false) {
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await until(FIND('Open all my music'), 40_000);
   await ev(`${FIND('Open all my music')}.click()`);
-  await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
+  await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500); await ev(PAST_FRONT);
   if (await ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { await touch('touchStart', [[w / 2, h / 2]]); await touch('touchEnd', []); await sleep(600); }
   await tap('Mark'); await until(FIND('Done marking')); await sleep(300);
   };

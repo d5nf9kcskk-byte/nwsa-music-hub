@@ -528,3 +528,26 @@ scrolls, and while an on-screen keyboard is up fits the part above it.
 - `growBox.selfcheck.ts` pins all of it; `index.html` keeps
   `interactive-widget=resizes-content` for Android.
 
+## No cut-off words, anywhere (Dec 31, 2026, #no-cut-words)
+
+Grant: "Every single cut-off text or button that the text doesn't fit inside of,
+everything needs to be fixed... this should never be a problem."
+
+- **Words are whole at every width and text size.** A button, tab, pill, name,
+  title, date, amount, label or field value wraps between words or its box
+  grows. No "…", no split word, nothing past an edge.
+- **Only a preview may be cut**: the start of a longer text that opens in full
+  with one tap. Each is named, with its reason, in `scripts/cut-words.mjs`. A
+  title or a person's name is never one.
+- **`scripts/cut-words.selfcheck.mjs` (CI)** fails on an ellipsis, a line clamp
+  or one-line text with hidden overflow that is not on that list. `LEFT` there
+  is what the school's own pull request takes out; never add to it.
+- **Use the two parts**: `Pick` (`src/shared/Pick.tsx`) for a picker whose
+  choices are names, since a browser cuts a plain `<select>`; `LineBox`
+  (`src/shared/LineBox.tsx`) for a one-line box that can hold a long name,
+  title, address or link. A hint in a box is short enough to fit it.
+- **Wrap with `overflow-wrap: break-word`**, and `min-width: min-content` where a
+  row could squeeze a name. `anywhere` splits names: it is for links and emails.
+- **Measure with `node scripts/button-fit.mjs`** (`--org nwsa` for the school,
+  `--names` for long real-world names, `--text 130`, `--dark`, `--again`). By
+  hand, not in CI.

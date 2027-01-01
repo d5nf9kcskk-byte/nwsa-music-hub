@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { doc, getDoc } from 'firebase/firestore';
@@ -163,10 +164,10 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
               {!other && (
                 <>
                   <label htmlFor="m-req-pick" style={mutedStyle}>{sick ? 'Which rehearsal or concert? (optional)' : issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
-                  <select id="m-req-pick" className="dir-input" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
+                  <Pick id="m-req-pick" className="dir-select" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
                     <option value="">{sick ? 'Not sure, or more than one' : 'Choose…'}</option>
                     {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-                  </select>
+                  </Pick>
                 </>
               )}
               <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : sick ? 'Anything the office should know? (optional)' : 'What do you need?'}</label>
