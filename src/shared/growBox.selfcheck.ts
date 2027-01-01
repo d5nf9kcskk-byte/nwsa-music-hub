@@ -101,6 +101,7 @@ check(/t\.addEventListener\('touchstart', onTouch, \{ passive: false \}\);/.test
 check(/fit\(t\); \/\/ records the new size as the person's own/.test(read('src/shared/autoGrow.ts')),
   '... and whose size is kept like a dragged one');
 check(!isDrag(0, 0) && !isDrag(3, -4) && isDrag(0, 8) && isDrag(0, -30), 'a still finger is a tap, a moving one a drag');
+check(/dragging \|\|= isDrag\(m\.clientX - x0, m\.clientY - y0\);\s*if \(dragging\) t\.style\.height = /.test(grow), '... and a drag still sizes the box');
 check(/if \(!dragging\) \{\s*if \(u\.type !== 'pointerup'\) return;[^}]*?t\.focus\(\);/.test(grow),
   '... and a tap in the corner opens the box for typing, as a tap anywhere else in it does');
 for (const f of files.filter(p => p.endsWith('.css'))) {

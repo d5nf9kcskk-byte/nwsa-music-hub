@@ -252,7 +252,7 @@ function grip(t: HTMLTextAreaElement): () => void {
         if (u.type !== 'pointerup') return;
         const typing = document.activeElement === t;
         t.focus();
-        // The corner is the end of the text. Someone already typing keeps their place.
+        // To the end of the text, where a new line goes. Someone already typing keeps their place.
         if (!typing) t.setSelectionRange(t.value.length, t.value.length);
         return;
       }

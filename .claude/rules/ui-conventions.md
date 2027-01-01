@@ -328,7 +328,8 @@ These change the school site and AISO alike, on purpose.
     keyboard connects while the app is away or has just come back. A bare
     page with none of our code does the same. A blur and a fresh tap then
     gave the bar again, not the keyboard.
-  - No listener of ours on the return focuses, blurs or replaces a box.
+  - No listener of ours on the return focuses, blurs or replaces a box, but
+    for the one-shot stuck-cache reload (`firebase.ts`).
   A fix for this needs a stuck state on a real iPad that it is shown to free.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
