@@ -228,6 +228,26 @@ grouped by section with "an alphabetical sorting option".
 Pinned in `concertRoster.selfcheck.ts` 4d, `personnelStaffLook.selfcheck.ts` and
 `directorRoles.selfcheck.ts`.
 
+## First name and last name (Dec 31, 2026, #two-names)
+
+Grant: "for name, it should be first name and last name so that we can sort it
+by either or search by either."
+
+- **Two boxes, one stored name.** `personnel.name` stays "Last, First":
+  contracts, the sheet sync, the functions and the player page read it. Never
+  store the halves. `parseName()` fills the boxes and `joinName()`
+  (`importPlan.ts`) is the one way back; a new place to type a person's name
+  uses both, and asks `nameRefusal()` before it saves.
+- **One name only is the last name.** A last name of two words with no first
+  name is refused: the stored name could not say where it starts.
+- **The add row's list is "Last, First"**, and only a value with a comma counts
+  as picked, so typing a first name never fills both boxes by itself.
+- **The same person is the same displayed name** (`nameKey` in
+  `PersonnelManager.tsx`), however it is stored.
+- **Search is `nameFound()`**: every word typed, in any order, accents aside.
+
+Pinned in `concertRoster.selfcheck.ts` 4e.
+
 ## Every button holds its words (Dec 30, 2026, #button-fit)
 
 Grant: "If a button has to be used it should change size based on the text."

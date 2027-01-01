@@ -10,8 +10,8 @@ import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
-import { displayName } from '../../shared/personName';
-import { refusedCell, looksLikeAccount, toLastFirst } from './importPlan';
+import { displayName, parseName } from '../../shared/personName';
+import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
 import { usableEmail } from './concertRoster';
 
 /** The player card's own sentences, so both doors refuse a value the same way. */
@@ -47,7 +47,9 @@ export interface PersonnelContactDraft {
 }
 
 interface FormState {
-  name: string;
+  /** The stored `name` is one "Last, First" (joinName). */
+  first: string;
+  last: string;
   preferredName: string;
   pronunciation: string;
   instrument: string;
@@ -63,7 +65,7 @@ interface FormState {
 }
 
 const BLANK: FormState = {
-  name: '', preferredName: '', pronunciation: '', instrument: '', doubles: '',
+  first: '', last: '', preferredName: '', pronunciation: '', instrument: '', doubles: '',
   section: '', seat: '', sectionLeader: false, ensembleIds: [],
   status: 'Contracted', notes: '',
 };
@@ -74,7 +76,7 @@ const BLANK: FormState = {
 function normalize(form: FormState): Omit<Personnel, 'id'> {
   const seatNum = /^\d+$/.test(form.seat.trim()) ? Number(form.seat.trim()) : undefined;
   return {
-    name: toLastFirst(form.name),
+    name: joinName(form.first, form.last),
     preferredName: form.preferredName.trim(),
     pronunciation: form.pronunciation.trim(),
     instrument: form.instrument.trim(),
@@ -130,7 +132,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
   // effect (react-hooks/set-state-in-effect, the same discipline as the
   // Step 2 hooks' derived `loading`).
   const [form, setForm] = useState<FormState>(() => person ? {
-    name: person.name,
+    ...parseName(person.name),
     preferredName: person.preferredName ?? '',
     pronunciation: person.pronunciation ?? '',
     instrument: person.instrument ?? '',
@@ -170,22 +172,21 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
   /** The card's checks, run on every field: why the form cannot save, or ''. */
   function refusal(): string {
-    const texts = [form.name, form.preferredName, form.pronunciation, form.instrument, form.doubles, form.section, form.seat, form.notes,
+    const texts = [form.first, form.last, form.preferredName, form.pronunciation, form.instrument, form.doubles, form.section, form.seat, form.notes,
       contactForm.email, contactForm.phone, contactForm.address, contactForm.emergencyName, contactForm.emergencyPhone, contactForm.unionLocal, contactForm.payHandle];
     if (texts.some(refusedCell)) return TAX_ID;
     if (looksLikeAccount(contactForm.payHandle)) return ACCOUNT;
     if (contactForm.email.trim() && !usableEmail(contactForm.email)) return NOT_EMAIL;
     if (!isSeat(form.seat)) return NOT_SEAT;
-    return '';
+    return nameRefusal(form.first, form.last);
   }
 
   async function handleSave(anyway = false, removeSignIn?: boolean) {
-    if (!form.name.trim()) return;
     const why = refusal();
     setSaveError(why);
     if (why) return;
     if (!person && !anyway && findSame) {
-      const twin = findSame(form.name, contactForm.email.trim());
+      const twin = findSame(joinName(form.first, form.last), contactForm.email.trim());
       if (twin) { setSame(twin); return; }
     }
     setSame(null);
@@ -233,9 +234,15 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
-          <div className="dir-field">
-            <label className="dir-label">Name *</label>
-            <LineBox className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
+          <div className="dir-field-row">
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="pers-form-first">First name</label>
+              <LineBox id="pers-form-first" className="dir-input" autoComplete="off" value={form.first} onChange={e => set('first', e.target.value)} />
+            </div>
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="pers-form-last">Last name *</label>
+              <LineBox id="pers-form-last" className="dir-input" autoComplete="off" value={form.last} onChange={e => set('last', e.target.value)} />
+            </div>
           </div>
 
           <div className="dir-field-row">
@@ -426,7 +433,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
         )}
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !form.name.trim()}>
+          <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !joinName(form.first, form.last)}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

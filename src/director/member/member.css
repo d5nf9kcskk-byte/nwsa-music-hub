@@ -864,8 +864,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The way out: an X and the word, top left, always the same place. On a phone the X alone, so the title keeps its row. */
 .dir-part-reader-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px 0 6px; background: transparent; border: 0; border-radius: var(--m-box); color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; cursor: pointer; }
 .dir-part-reader-close > svg { flex: none; }
-/* In a book or a setlist the way out is its name, with a back arrow (#reader-top-bar); a long name wraps, never cut (#no-cut-words). */
-.dir-part-reader-close[data-book] > span { max-width: min(20em, 30vw); overflow-wrap: break-word; line-height: 1.2; text-align: left; text-wrap: balance; }
+/* In a book or a setlist the way out is its name, with a back arrow (#reader-top-bar); a long name goes on to another line,
+   never cut (#button-fit). Two lines fit the bar as it is. */
+.dir-part-reader-close[data-book] { line-height: 1.2; text-align: left; }
+.dir-part-reader-close[data-book] > span { max-width: min(14em, max(26vw, 190px)); overflow-wrap: anywhere; text-wrap: balance; }
 @media (max-width: 479px) { .dir-part-reader-close { padding: 0; } .dir-part-reader-close > span { display: none; } }
 /* The part's name first, on as many lines as it needs, so it is never cut off (#no-cut-words); in a book, the piece and part on the page
    under it, in the accent. */

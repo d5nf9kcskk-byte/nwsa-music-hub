@@ -9,10 +9,11 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, nameFound, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
 import { tickState, withTicks, selectedWords } from './ticks.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
-import { refusedCell } from './importPlan.ts';
+import { refusedCell, joinName, nameRefusal } from './importPlan.ts';
+import { parseName } from '../../shared/personName.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
@@ -151,6 +152,27 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert((src.match(/focusOn\('View'\)/g) ?? []).length === 4 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
 }
 
+// 4e. First name and Last name boxes, and the search (#two-names).
+{
+  const join = (f: string, l: string, want: string) => {
+    const got = joinName(f, l);
+    assert(got === want, `"${f}" + "${l}" is stored "${want}", got "${got}"`);
+    const back = parseName(got);
+    assert(joinName(back.first, back.last) === got, `and "${got}" comes back from the boxes unchanged`);
+  };
+  join('Ana', 'Ochoa Rojas', 'Ochoa Rojas, Ana');
+  join('  Ana  Maria ', ' Ochoa   Rojas ', 'Ochoa Rojas, Ana Maria');
+  join('', 'Zola', 'Zola'); join('Zola', '', 'Zola');
+  join('Ana,', 'Ochoa,', 'Ochoa, Ana'); join('Sam', 'King, Jr.', 'King Jr., Sam'); join('Jr., Sam', 'King', 'King, Jr., Sam');
+  join('Kay Zeller', '', 'Zeller, Kay'); join('', 'Zeller, Kay', 'Zeller, Kay');
+  join(' ', ' , ', '');
+  assert(nameRefusal(' ', ',') !== '' && nameRefusal('', 'Ochoa Rojas') !== '', 'no name, or a last name the Hub would read back wrong, is refused');
+  assert([['', 'Zola'], ['Zola', ''], ['Ana', 'Ochoa Rojas'], ['', 'Zeller, Kay']].every(([f, l]) => !nameRefusal(f, l)), 'and every other name is taken');
+  const dvo = { name: 'Dvořák, Zoë Ann', preferredName: 'Zee' };
+  for (const q of ['zoe', 'DVORAK', 'Dvořák', 'zoe dvorak', 'dvorak zoe', 'Dvorak, Zoe', 'ann dvorak', 'zee', ' dvo  zo ']) assert(nameFound(dvo, q), `"${q}" finds them`);
+  assert(nameFound({ name: 'Zoë Dvořák' }, 'dvorak zoe') && !nameFound(dvo, 'zoe smith'), 'either way it is stored, and every word counts');
+}
+
 // 4d. Select all and the ways to arrange people (#select-all).
 {
   const row = (id: string, name: string, section: string, seat?: number, more: Partial<SeatRow> = {}): SeatRow => ({ id, name, section, seat, status: 'Contracted', ...more });
@@ -165,9 +187,10 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   const st: Record<string, { contract: string; paid: string }> = { kay: { contract: 'Signed', paid: 'Paid' }, abe: { contract: 'Not sent', paid: 'Not due' }, bea: { contract: 'Signed', paid: 'Unpaid' } };
   const status = (id: string) => ({ ...st[id], yes: 'Said yes' }) as ReturnType<typeof rowStatus>;
   const show = (how: Parameters<typeof arranged>[0], from = all) => arranged(how, from, cards, status).map(c => `${c.title}: ${c.rows.map(r => r.id).join()}`).join(' | ');
-  assert(ARRANGE.map(a => a.label).join() === 'By section,A to Z,By contract,By pay' && ARRANGE.filter(a => !a.on).map(a => a.id).join() === 'section,az', 'four ways on a concert, two on the whole roster');
+  assert(ARRANGE.map(a => a.label).join() === 'By section,A to Z, last name,A to Z, first name,By contract,By pay' && ARRANGE.filter(a => !a.on).map(a => a.id).join() === 'section,az,first', 'five ways on a concert, three on the whole roster');
   assert(show('section') === 'Flute: kay,abe | Piccolo: kay | Podium, staff & unsectioned: bea', `by section nothing moves: ${show('section')}`);
   assert(show('az') === 'Everyone, A to Z: bea,abe,kay', `A to Z is by last name, a doubler once: ${show('az')}`);
+  assert(show('first') === 'Everyone, A to Z by first name: abe,bea,kay', `and by first name: ${show('first')}`);
   assert(show('contract') === 'Not sent: abe | Signed: bea,kay', `by contract, in the order things happen, no empty card: ${show('contract')}`);
   assert(show('pay') === 'Unpaid: bea | Not due: abe | Paid: kay', `by pay: ${show('pay')}`);
   const az = arranged('az', all.slice(1, 2), cards, status);
