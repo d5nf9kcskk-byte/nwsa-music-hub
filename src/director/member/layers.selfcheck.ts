@@ -153,16 +153,26 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   const oddly = kept(packCrops(one, new Map([1, 3, 5, 7, 9].map(p => [p, B])), 10));
   check(Array.from({ length: 10 }, (_, i) => J(cropFor(oddly, i + 1))).every((c, i) => c === J(i % 2 ? A : B)) && oddly.pc.length === 5, 'the odd pages one way, the even pages as they were');
   const all = packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, B])), 10);
-  check(J(all) === J({ crop: B, pc: [] }) && J(packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, null])), 10)) === J({ crop: null, pc: [] }), 'all pages alike are one crop and no list; Reset all leaves nothing');
-  check(J(kept(packCrops(one, new Map(), 10))) === J(one) && J(kept(packCrops(one, new Map([[1, null]]), NaN))) === J(one) && packCrops({ crop: A, pc: [{ p: 9, ...B }] }, new Map(), 4).pc.every(c => c.p === 0), 'nothing changed changes nothing; no page count loses nothing; an entry past the last page goes');
+  check(J(all) === J({ crop: B, pc: [], turn: [] }) && J(packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, null])), 10)) === J({ crop: null, pc: [], turn: [] }), 'all pages alike are one crop and no list; Reset all leaves nothing');
+  check(J(kept(packCrops(one, new Map(), 10))) === J(one) && J(kept(packCrops(one, new Map([[1, null]]), NaN))) === J(one) && [packCrops({ crop: A, pc: [{ p: 9, ...B }], turn: [{ p: 9, r: 2 }] }, new Map(), 4)].every(c => c.pc.every(k => k.p === 0) && !c.turn.length), 'nothing changed changes nothing; no page count loses nothing; an entry past the last page goes');
   // ...and WRITES: its crop or its Reset is for every page, and the merge leaves our list where it was. Its other settings say nothing of crops.
   const over = (c: PartCrops, its: object) => readPrefs({ prefs: { ...JSON.parse(J(packCrops(c, new Map(), 10))), ...its } });
   check([3, 2].every(p => J(cropFor(over(one, { crop: B2 }), p)) === J(B2) && cropFor(over(one, { crop: null }), p) === null), 'a crop or a Reset from an older app is for every page, those with their own included');
   check(J(cropFor(over(one, { trim: true }), 3)) === J(B) && J(cropFor(over(one, { crop: A }), 3)) === J(B), 'its other settings, or the same crop saved again, leave each page its own');
   check(J(kept(packCrops(over(one, { crop: B2 }), new Map([[5, A]]), 10)).pc) === J([{ p: 5, ...A }]), 'and what it did away with does not come back with the next save');
+  // Straighten (#reader-straighten): the turns are a list of their own, which no app from before them writes.
+  const T = { ...A, r: 1.25 }, level = { x: 0, y: 0, w: 1, h: 1, r: -2 };
+  const turned = kept(packCrops(old, new Map([[2, T], [3, level]]), 4)), every = kept(packCrops(old, new Map([1, 2, 3, 4].map(p => [p, T])), 4));
+  check(J(cropFor(turned, 2)) === J(T) && J(cropFor(turned, 3)) === J(level) && J(cropFor(turned, 1)) === J(A), 'a turned page keeps its turn, all of it shown or not');
+  check(J(every.crop) === J(A) && !every.pc.length && [1, 2, 3, 4].every(p => J(cropFor(every, p)) === J(T)), 'every page turned alike: one crop, and a turn for each');
+  check([46, -46, '3', NaN, 0].every(r => !readPrefs({ prefs: { turn: [{ p: 1, r }, { p: 0, r: 3 }, { r: 3 }, 'x'] } }).turn.length) && J(readPrefs({ prefs: { turn: [{ p: 2, r: 1 }, { p: 1, r: 45 }, { p: 2, r: 3, later: 1 }] } }).turn) === J([{ p: 1, r: 45 }, { p: 2, r: 3 }]), 'a turn past 45 degrees, or that is no number, or on no page, is left out; the later of two is kept');
+  // What #605 writes over this, on another page: its two fields, whole, with no turn in them. And an app from before it: `crop` alone.
+  const { crop: itsCrop, pc: itsPc } = packCrops({ ...turned, turn: [] }, new Map([[1, B]]), 4);
+  check(J(cropFor(over(turned, { crop: itsCrop, pc: itsPc }), 2)) === J(T) && J(cropFor(over(turned, { crop: itsCrop, pc: itsPc }), 1)) === J(B) && J(cropFor(over(turned, { crop: B2 }), 2)) === J({ ...B2, r: 1.25 }), 'a crop from an older app leaves the turns');
+  check(!packCrops(turned, new Map([[2, null], [3, A]]), 4).turn.length && J(packCrops(turned, new Map([[2, null]]), 4).turn) === J([{ p: 3, r: -2 }]), 'Reset, or a cut with no turn, clears it, on that page alone');
   // An app from before the list: it knows `crop` alone, and must always find one it can draw, or none.
   const before = (c: PartCrops) => { const k = JSON.parse(J(c)).crop; return k === null || (J(Object.keys(k)) === '["x","y","w","h"]' && k.x >= 0 && k.y >= 0 && k.w >= 0.05 && k.h >= 0.05 && k.x + k.w <= 1.0001 && k.y + k.h <= 1.0001); };
-  check([old, one, none, oddly, all, packCrops(NO_PREFS, new Map([[1, { x: 1 / 3, y: 2 / 3, w: 2 / 3, h: 1 / 3 }]]), 1)].every(before), 'whatever is saved, an older app reads a crop that is on the page, or none');
+  check([old, one, none, oddly, all, turned, every, packCrops(NO_PREFS, new Map([[1, { x: 1 / 3, y: 2 / 3, w: 2 / 3, h: 1 / 3 }]]), 1)].every(before), 'whatever is saved, an older app reads a crop that is on the page, or none');
   const odd = readPrefs({ prefs: { crop: A, pc: [{ p: 0, ...A }, { p: 2, ...B }, { p: 2, ...A }, { p: 0, ...B }, { p: 1.5, ...B }, { p: 4, x: 0.5, y: 0, w: 0.9, h: 1 }, { p: 5 }, 'junk', null, { p: 1000, ...B }, { p: 1, ...B, later: 7 }] } }).pc;
   check(J(odd) === J([{ p: 1, ...B }, { p: 2, ...A }]) && readPrefs({ prefs: { pc: { 1: B } } }).pc.length === 0, 'the list is read through the parser: whole pages, boxes on the page, the later of two, nothing it does not know');
   // Bookmarks (#reader-bookmarks): one a page, in page order, named by the player.

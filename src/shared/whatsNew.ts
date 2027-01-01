@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Straighten, in Crop (#reader-straighten). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-straighten',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Straighten a crooked page',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'In Crop, move the slider above the page until the staves are level with the grid. Tap the number for straight again.',
+      'The "…" menu puts the same turn on all, odd or even pages, with the crop.',
+      'Your marks turn with the page and stay on their notes.',
+    ],
+  }] : []),
   // Crop, page by page (#reader-crop). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-crop',

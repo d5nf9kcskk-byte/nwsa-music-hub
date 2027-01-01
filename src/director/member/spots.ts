@@ -5,8 +5,9 @@
  * A LIST, saved whole: the settings are saved with a merge, and a map would keep what was taken off. Two devices that
  * change it at once keep the last save, as bookmarks do. They are not marks: Undo, Save and Print never see them.
  * A place is the part file's own page and that page's points, as marks are kept, so a crop, a trim, a zoom or a
- * concert book moves nothing. Imports nothing and runs nothing at import.
+ * concert book moves nothing. Runs nothing at import.
  */
+import { shows, viewAt, type Laid } from './pagePoints.ts';
 export interface Place { p: number; x: number; y: number }
 /** `to`: where a jump lands. `n`: its label, its own line breaks kept. Left out when there is none. */
 export interface Jump extends Place { k: 'jump'; to: Place; n?: string }
@@ -98,10 +99,10 @@ export const spotSays = (s: Smart) => s.n || String(s.bpm);
 export const onPage = (p: number, x: number, y: number, size: { width: number; height: number }): Place =>
   place({ p, x: Math.min(size.width, Math.max(0, x)), y: Math.min(size.height, Math.max(0, y)) });
 
-/** One part's page as it lies on screen: `x0` to `y1` are shares of the view, `ox` and `oy` where the cut begins. */
-export interface SpotRegion { ref: { path: string; page: number } | null; size: { width: number; height: number }; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number }
+/** One part's page as it lies on screen. */
+export interface SpotRegion extends Laid { ref: { path: string; page: number } | null }
 /** Where a place lies in the view, or null while it is cut off or under a half page. */
 export function spotAt(g: SpotRegion, x: number, y: number) {
-  const x0 = g.x0 ?? 0, w = (g.x1 ?? 1) - x0, fx = (x - (g.ox ?? 0)) / g.size.width, fy = (y - (g.oy ?? 0)) / g.size.height;
-  return fx < 0 || fx > 1 || fy < g.y0 || fy > g.y1 ? null : { left: `${(x0 + fx * w) * 100}%`, top: `${fy * 100}%`, width: `${SPOT_W * w * 100}%` };
+  const [fx, fy] = viewAt(g, x, y);
+  return shows(g, x, y) ? { left: `${fx * 100}%`, top: `${fy * 100}%`, width: `${SPOT_W * ((g.x1 ?? 1) - (g.x0 ?? 0)) * 100}%` } : null;
 }

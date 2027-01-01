@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * The crop screen (#reader-crop) in a real Chrome with touches, on its harness and in the reader. By hand, about two minutes.
+ * The crop screen (#reader-crop) in a real Chrome with touches, on its harness and in the reader. By hand, about five minutes.
  *
- *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|one|keys|reader|views]
+ *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|one|keys|turn|reader|views|straight]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePts } from '../src/director/member/markings.ts';
+import { heldPt, pointAt, spun, viewAt } from '../src/director/member/pagePoints.ts';
 import { PAST_FRONT } from './reader-past-front.mjs';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -196,6 +197,47 @@ async function keys() {
   await g.done();
 }
 
+/** Straighten: the page turns about the middle of the frame, and the fingers still hold the music. */
+async function turn(w, h) {
+  const g = await open(w, h), name = `${w} by ${h}, straighten`, f = await g.frame();
+  // Where the page's corners are on the screen, from a copy of it laid in the same place; then any place on the screen, on the page.
+  const lies = () => g.ev(`(() => { const c = document.querySelector('.crop-frame > canvas'), d = document.createElement('div'); d.style.cssText = c.style.cssText + ';position:absolute'; for (const [x, y] of [[0, 0], [100, 0], [0, 100]]) { const i = document.createElement('i'); i.style.cssText = 'position:absolute;width:0;height:0;left:' + x + '%;top:' + y + '%'; d.append(i); } c.after(d); const at = [...d.children].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.top]; }); d.remove(); return at; })()`);
+  const on = ([o, a, b], [x, y]) => { const ux = a[0] - o[0], uy = a[1] - o[1], vx = b[0] - o[0], vy = b[1] - o[1], d = ux * vy - vx * uy, px = x - o[0], py = y - o[1]; return [(px * vy - vx * py) / d, (ux * py - px * uy) / d]; };
+  const slope = ([o, a]) => (Math.atan2(a[1] - o[1], a[0] - o[0]) * 180) / Math.PI, mid = at(f, 0.5, 0.5), was = on(await lies(), mid);
+  const set = async i => { await g.ev(`(() => { const e = document.querySelector('.crop-turn input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${i}); e.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(60); };
+  const r = await g.ev(`(() => { const r = document.querySelector('.crop-turn input').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width, innerWidth]; })()`);
+  check(r[0] >= 0 && r[0] + r[2] <= r[3] && r[2] > (h < 500 ? 180 : 120), `${name}: the slider is on the screen (${Math.round(r[2])} wide)`);
+  // On a phone on its side: beside the page, or over a shallow one, and never on it.
+  const clear = () => g.ev(`(() => { const s = document.querySelector('.crop-turn').getBoundingClientRect(), p = document.querySelector('.crop-frame').getBoundingClientRect(); return p.height > 90 && (s.right <= p.left || s.bottom <= p.top); })()`);
+  check(await clear(), `${name}: the slider is clear of the page`);
+  if (h < 500) {
+    await g.ev(`(() => { const m = document.querySelector('.crop-mode'); m.dataset.shallow = ''; m.style.setProperty('--ratio', 3); })()`); await sleep(300); check(await clear(), `${name}: and of a shallow page`); await g.shot(`turn-${w}x${h}-shallow`);
+    await g.ev(`(() => { const m = document.querySelector('.crop-mode'); delete m.dataset.shallow; m.style.setProperty('--ratio', ${f.w / f.h}); })()`); await sleep(300);
+  }
+  for (const [i, deg] of [[5, 1.25], [-4, -1], [1, 0.25], [99, 45], [-99, -45]]) {
+    await set(i); const q = await lies();
+    check(Math.abs(slope(q) - deg) < 0.01 && near(on(q, mid), was, 0.001) && await g.ev(`document.querySelector('.crop-turn button').textContent`) === `${deg}°`, `${name}: turned ${deg} degrees about the middle of the frame`);
+  }
+  await g.shot(`turn-${w}x${h}-45`);
+  await set(32); const q = await lies(), a = [at(f, 0.4, 0.45), at(f, 0.6, 0.55)], b = [at(f, 0.3, 0.4), at(f, 0.74, 0.62)], m = k => [(k[0][0] + k[1][0]) / 2, (k[0][1] + k[1][1]) / 2];
+  await g.slide(a, b); const z = await lies();
+  check(near(on(z, m(b)), on(q, m(a)), 0.025) && Math.abs(slope(z) - slope(q)) < 0.01, `${name}: two fingers keep hold of a page that is turned, and do not turn it (${R(on(q, m(a)))} then ${R(on(z, m(b)))})`);
+  const knob = [r[0] + r[2] * 0.82, r[1]], grid = () => g.ev(`document.querySelector('.crop-frame').hasAttribute('data-grid')`);
+  await g.touch('touchStart', [knob]); for (let i = 1; i < 8; i++) { await g.touch('touchMove', [[knob[0] - i * 4, knob[1]]]); await sleep(10); } await sleep(200);
+  const during = await grid(), now = await g.ev(`document.querySelector('.crop-turn button').textContent`); await g.shot(`turn-${w}x${h}-grid`);
+  await g.touch('touchEnd', []); await sleep(80);
+  check(during && !await grid() && now !== '12°', `${name}: a finger on the slider turns it, and the grid shows only then (${now})`);
+  check(await g.ev('window.t.lost') === 0, `${name}: no touch was cancelled`);
+  await g.tap('.crop-turn button'); check(Math.abs(slope(await lies())) < 0.001, `${name}: a tap on the number makes it straight again`);
+  // A finger resting on the music while another hand turns the page: it goes on from there, and does not put the old turn back.
+  const rest = at(f, 0.5, 0.5); await g.touch('touchStart', [rest]); await sleep(30); await g.touch('touchMove', [[rest[0] + 8, rest[1]]]); await sleep(40);
+  await set(5); await g.touch('touchMove', [[rest[0] + 14, rest[1]]]); await sleep(60); const kept = slope(await lies()); await g.touch('touchEnd', []); await sleep(60);
+  check(Math.abs(kept - 1.25) < 0.01, `${name}: a finger at rest on the music keeps the turn (${R([kept])})`);
+  await g.press('Done'); const [c] = await g.ev('window.t.saved');
+  check(c.pages.length === 1 && c.pages[0][1].r === 1.25, `${name}: Done hands over the turn with the crop`);
+  await g.done();
+}
+
 /** In the reader, with a concert's whole book open: in by three fingers, each page cut its own part's way, and a mark on a cut page lands on its music. */
 async function reader(w, h) {
   const name = `reading, ${w} by ${h}`, IN = `document.querySelector('.crop-mode')`, PAGE = `document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label')`;
@@ -283,7 +325,7 @@ async function views() {
     const prefs = async () => JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks')`))[`markings/${owner}/parts`][key].prefs;
     return { ...g, go, marks, sheet, spot, fingers, turn, write, set, prefs, first };
   };
-  const pages = (m, base = { x: 0, y: 0, w: 1, h: 1 }) => [{ p: 0, ...base }, ...Object.entries(m).map(([p, [x, y, w, h]]) => ({ p: +p, x, y, w, h }))];
+  const pages = (m, base = { x: 0, y: 0, w: 1, h: 1 }) => [{ p: 0, ...base }, ...Object.entries(m).map(([p, [x, y, w, h, r]]) => ({ p: +p, x, y, w, h, ...(r ? { r } : {}) }))];
   let g = await read(834, 1194);
 
   // Copied on a page that shows all of it, pasted by the keys on one that does not: in sight.
@@ -316,13 +358,16 @@ async function views() {
 
   // Half a turn on, the next page's top lies over this one's: each at its own shape, and the pen with it.
   g = await read(834, 1194, true);
-  for (const [say, set, two] of [['this page shallow', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3] }) }, [0, 0, 1, 1]], ['the next page shallow', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }, [0.05, 0.3, 0.9, 0.2]]]) {
+  for (const [say, set, two] of [['this page shallow', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3] }) }, [0, 0, 1, 1]], ['the next page shallow', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }, [0.05, 0.3, 0.9, 0.2]], ['the next page shallow and turned', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2, 12] }) }, [0.05, 0.3, 0.9, 0.2, 12]], ['this page shallow, the next one turned', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3], 2: [0.1, 0.1, 0.8, 0.8, -20] }) }, [0.1, 0.1, 0.8, 0.8, -20]]]) {
     await g.set(set); await g.turn('on'); const r = await g.sheet(), a = [0.3, 0.05], b = [0.3 + 60 / r[2], 0.05 + 60 / r[3]]; m = await g.write(a, b); await g.shot(`half-${say.replace(/ /g, '-')}`);
-    const k = (two[2] * 612) / r[2], s = await g.sheet(), want = (x, y) => [two[0] * 612 + x * two[2] * 612, two[1] * 792 + y * s[3] * ((two[2] * 612) / s[2])];
-    check(m.p === 2 && near([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]], [60 * k, 60 * k], 3.5), `half a turn on, ${say}: a line keeps its shape (${R([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]])}, meant ${R([60 * k, 60 * k])}; page ${m.p})`);
+    const k = (two[2] * 612) / r[2], s = await g.sheet(), deg = two[4] ?? 0, c = [two[2] * 306, two[3] * 396];
+    // Worked out here on its own: turned about the middle of the next page's cut, not of the half it lies in.
+    const want = (x, y) => { const [dx, dy] = spun(x * two[2] * 612 - c[0], y * s[3] * ((two[2] * 612) / s[2]) - c[1], -deg); return [two[0] * 612 + c[0] + dx, two[1] * 792 + c[1] + dy]; }, along = spun(60 * k, 60 * k, -deg);
+    check(m.p === 2 && near([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]], along, 3.5), `half a turn on, ${say}: a line keeps its shape (${R([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]])}, meant ${R(along)}; page ${m.p})`);
     check(near(m.pts.slice(0, 2), want(...a), 2.5), `half a turn on, ${say}: and its place (${R(m.pts.slice(0, 2))}, meant ${R(want(...a))})`);
   }
   // Under a next page that is too shallow for its half there is nothing: no mark begins there.
+  await g.set({ crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }); await g.turn('on');
   const HALF = `[...document.querySelectorAll('[aria-live]')].some(e => /with the top of the next page/.test(e.textContent))`, before = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.3, 0.38)], [await g.spot(0.6, 0.42)]); await sleep(300);
   const extra = (await g.marks()).slice(before); check(extra.every(q => q.pts.every((v, i) => (i % 2 ? v >= 0.3 * 792 - 0.2 && v <= 0.5 * 792 + 0.2 : v > 30 && v < 582))), `half a turn on: a line on the empty room is never kept out of sight (${extra.length} kept)`);
   const right = await g.ev(HALF); await g.slide([await g.spot(0.7, 0.4)], [await g.spot(0.3, 0.41)]); await sleep(600); check(right && await g.ev(HALF), `half a turn on: a line on that empty room, to the right or to the left, turns no page (${right}, ${await g.ev(HALF)})`); await g.go('Done');
@@ -330,6 +375,8 @@ async function views() {
   await g.set({ crop: null, pc: pages({ 2: [0.05, 0.7, 0.9, 0.25] }) }); await g.turn('on'); await g.write([0.45, 0.06], [0.5, 0.2]); await g.fingers(2); await g.go('Select');
   const c = await g.spot(0.475, 0.13); await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(400); await g.slide([[c[0] - 15, c[1] - 15], [c[0] + 15, c[1] + 15]], [[c[0] - 150, c[1] - 150], [c[0] + 150, c[1] + 150]]); await sleep(500);
   const grown = (await g.marks()).filter(q => q.p === 2).sort((a, b) => b.pts.at(-1) - a.pts.at(-1))[0]; check(grown.pts.at(-1) - grown.pts[1] > 150 && grown.pts.at(-1) <= 0.95 * 792 + 0.2, `half a turn on: two fingers make a mark larger, and never past what the page shows (${R(grown.pts.slice(0, 2))} to ${R(grown.pts.slice(-2))})`);
+  await g.go('Done'); await g.set({ crop: null, pc: pages({ 1: [0, 0, 1, 1, 30] }) }); const kept = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.97, 0.03)], [await g.spot(0.6, 0.04)]); await sleep(600);
+  check((await g.marks()).length === kept && !await g.ev(HALF) && / page 1 of /.test(await g.ev(PAGE)), 'a line from a corner that a turned page leaves empty writes nothing and turns no page'); await g.go('Done');
   await g.done();
 
   // Side by side: Crop on the page at the right, then Done, leaves the two that were there.
@@ -338,7 +385,113 @@ async function views() {
   check(await g.ev(PAGE) === pair, `side by side, Done on the right-hand page keeps the two on screen (${pair}; ${await g.ev(PAGE)})`); await g.done();
 }
 
-const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, one, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); }, views };
+/** In the reader, on a page that is cut and turned: the print, the ink and every touch agree on where the music is. `two`: two pages side by side. `half`: a half turn. */
+async function straight(w, h, place, { two = false, half = false } = {}) {
+  const g = await open(w, h, '', `for (const [k, v] of Object.entries(${JSON.stringify({ 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.partReader.settings': '{"autoHide":false}', ...(half ? { 'hub.partReader.half': '1' } : {}) })})) localStorage.setItem(k, v);`);
+  const B = n => `[...document.querySelectorAll('.dir-part-reader button, .dir-app button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`;
+  const go = async n => { await g.until(B(n)); await g.ev(`${B(n)}.click()`); await sleep(350); };
+  await g.until(B('Open all my music'), 40_000); await go('Open all my music');
+  await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700); await g.ev(PAST_FRONT); await sleep(300);
+  const docs = async end => Object.entries(JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).filter(([k]) => k.startsWith('markings/') && k.endsWith(end)).flatMap(([, d]) => Object.entries(d));
+  const marks = async () => (await docs('/pages')).flatMap(([p, d]) => Object.entries(d.strokes ?? {}).filter(([, s]) => s && !s.x).map(([id, s]) => ({ id, p: parseInt(p, 10), ...s, pts: decodePts(s.pts) }))).sort((a, b) => a.t - b.t);
+  const fingers = async n => { const x = w * (two ? 0.3 : 0.5), y = h * 0.45, all = [[x - 50, y], [x + 50, y], [x, y - 70]].slice(0, n); for (let i = 1; i <= n; i++) await g.touch('touchStart', all.slice(0, i)); await sleep(40); await g.touch('touchEnd', []); await sleep(600); };
+  const W = 612, H = 792;
+  await fingers(3); await g.until(`document.querySelector('.crop-mode')`); await g.ready(); let f = await g.frame();
+  await g.slide([at(f, 0.35, 0.4), at(f, 0.65, 0.5)], [at(f, 0.32, 0.38), at(f, 0.68, 0.5)]);
+  await g.ev(`(() => { const e = document.querySelector('.crop-turn input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${place}); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await g.pick('Apply to all pages');
+  if (!two && !half && w > 400) { // the next page lies another way, and shows its upper left alone, for what is pasted there
+    await g.tap('.crop-next'); await g.ready(); for (let i = 0; i < 5; i++) await g.press('Larger'); f = await g.frame(); await g.slide([at(f, 0.1, 0.1)], [at(f, 0.9, 0.9)]); await g.ev(`(() => { const e = document.querySelector('.crop-turn input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${place + 16}); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await g.tap('.crop-arrow'); await g.ready();
+  }
+  await g.press('Done'); await sleep(1000);
+  if (two) { await go('More'); await go('Settings'); await go('Display'); await go('Landscape double page'); await g.key('Escape'); await sleep(1200); }
+  if (half) { await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="on"]').click()`); await sleep(900); }
+  const c = (await docs('/parts')).map(([, d]) => d.prefs?.turn?.length && { ...(d.prefs.pc.find(q => q.p) ?? d.prefs.crop ?? { x: 0, y: 0, w: 1, h: 1 }), r: d.prefs.turn[0].r }).find(Boolean), name = `turned ${c?.r} degrees, ${w} by ${h}${two ? ', two pages' : half ? ', half a turn on' : ''}`;
+  check(!!c, `${name}: the turn is kept`);
+  const size = { width: c.w * W, height: c.h * H }, laid = { size, ox: c.x * W, oy: c.y * H, r: c.r, paper: { width: W, height: H } };
+  // The parts of the view: this page, and the next beside it or over its top half.
+  const parts = two ? [{ ...laid, x0: 0, x1: 0.5, y0: 0, y1: 1 }, { ...laid, x0: 0.5, x1: 1, y0: 0, y1: 1 }] : half ? [{ ...laid, y0: 0, y1: 0.5 }, { ...laid, y0: 0.5, y1: 1 }] : [{ ...laid, y0: 0, y1: 1 }];
+  const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  let S = await sheet(), px = 1; const on = q => [S[0] + q[0] * S[2], S[1] + q[1] * S[3]], back = ([x, y]) => [(x - S[0]) / S[2], (y - S[1]) / S[3]], look = async () => { S = await sheet(); px = (S[2] * ((parts[0].x1 ?? 1) - (parts[0].x0 ?? 0))) / size.width; };
+  /** Is there something dark within `d` pixels of a place on the screen, on the page's own picture or (`ink`) on what is written? */
+  const dark = (q, d, ink) => g.ev(`[...document.querySelectorAll('.dir-part-reader-page canvas')].filter(c => c.width && c.classList.contains('dir-part-reader-ink') === ${!!ink}).some(c => { const r = c.getBoundingClientRect(), k = c.width / r.width, x = (${q[0]} - r.left) * k, y = (${q[1]} - r.top) * k, e = ${d} * k; if (x < e || y < e || x > c.width - e || y > c.height - e) return false; const a = c.getContext('2d').getImageData(x - e, y - e, 2 * e + 1, 2 * e + 1).data; for (let i = 0; i < a.length; i += 4) if (${ink ? 'a[i + 3] > 90' : 'a[i] < 130 && a[i + 3] > 200'}) return true; return false; })`);
+  // The staff lines of the sample part (drawn by fixturePartPdf.ts): found on the page, then looked for where the sums say they are.
+  for (const [n, part] of parts.entries()) {
+    const lines = []; for (let y = 20; y < H - 20; y += 1) for (const x of [150, 306, 460]) { const v = viewAt(part, x, y); if (v[1] > part.y0 + 0.03 && v[1] < part.y1 - 0.03 && v[0] > (part.x0 ?? 0) + 0.03 && v[0] < (part.x1 ?? 1) - 0.03) lines.push([x, y, v]); }
+    const hit = new Map(); for (const [x, y, v] of lines) if (await dark(on(v), 0.6)) hit.set(x, [...(hit.get(x) ?? []), y]);
+    const [a, m, z] = [150, 306, 460].map(x => hit.get(x) ?? []), same = l => l.filter(y => m.some(q => Math.abs(q - y) <= 1.5)).length;
+    check(m.length > 4 && same(a) >= a.length * 0.9 && same(z) >= z.length * 0.9 && a.length + z.length > 8, `${name}: the print of page ${n + 1} in view lies where the sums say, level from end to end (${a.length}, ${m.length}, ${z.length} places; ${same(a)} and ${same(z)} level)`);
+  }
+  await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}`);
+  // ── Written with a finger ──
+  await fingers(2); await g.until(B('Done')); await sleep(800); await look();
+  const spots = two ? [[[0.1, 0.3], [0.3, 0.45]], [[0.62, 0.3], [0.85, 0.45]]] : half ? [[[0.3, 0.15], [0.6, 0.3]], [[0.3, 0.6], [0.6, 0.72]]] : [[[0.3, 0.3], [0.6, 0.45]]];
+  for (const [i, [a, b]] of spots.entries()) {
+    const n = (await marks()).length; await g.slide([on(a)], [on(b)]); await sleep(300); const all = await marks(), m = all.at(-1), to = [pointAt(parts[i], ...a), pointAt(parts[i], ...b)];
+    check(all.length === n + 1 && near(m.pts.slice(0, 2), to[0], 1) && near(m.pts.slice(-2), to[1], 2.5), `${name}: a line is kept where the finger was on page ${m?.p} (${R(m?.pts.slice(0, 2) ?? [])}, meant ${R(to[0])}; ${R(m?.pts.slice(-2) ?? [])}, meant ${R(to[1])})`);
+    check(await dark(on([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 2, true) && await dark(on([a[0] * 0.8 + b[0] * 0.2, a[1] * 0.8 + b[1] * 0.2]), 2, true), `${name}: and drawn under it`);
+  }
+  // Past a corner of the paper, and past the edge of what shows: held, never squashed and never lost.
+  if (!two && !half) {
+    await g.slide([on([0.5, 0.5])], [on([1.2, -0.2])]); await sleep(300); const m = (await marks()).at(-1), end = m.pts.slice(-2), v = viewAt(parts[0], ...end);
+    check(near(end, heldPt(parts[0], ...pointAt(parts[0], 1.2, -0.2)), 14) && v[0] < 1.01 && v[1] > -0.01 && end[0] <= W + 0.2 && end[1] >= 0, `${name}: a line drawn off the page stops at its edge (${R(end)})`);
+    await go('Undo');
+  }
+  // ── Held and moved, with one finger and with two ──
+  const HELD = `document.querySelector('.dir-part-reader-held')`, heldAt = () => g.ev(`(() => { const r = ${HELD}?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const centre = m => { const xs = m.pts.filter((_, i) => !(i % 2)), ys = m.pts.filter((_, i) => i % 2); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
+  const dab = async q => { await g.touch('touchStart', [q]); await g.touch('touchEnd', []); await sleep(300); };
+  const last = spots.length - 1, [a, b] = spots[last], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], part = parts[last];
+  await go('Select'); await dab(on(mid));
+  let m = (await marks()).at(-1); check(!!await heldAt() && near(await heldAt(), on(viewAt(part, ...centre(m))), 2), `${name}: a tap takes the line, and its frame is round it`);
+  check(await g.ev(`getComputedStyle(${HELD}).transform`).then(t => near(t.match(/[-\d.e]+/g).map(Number).slice(0, 2), spun(1, 0, c.r), 0.001)), `${name}: the frame is turned with the page`);
+  const q = await heldAt(); await g.slide([q], [[q[0] + 30, q[1] + 24]]); await sleep(300); let now = (await marks()).find(x => x.id === m.id), by = spun(30 / px, 24 / px, -c.r);
+  check(near([now.pts[0] - m.pts[0], now.pts[1] - m.pts[1]], by, 1) && near(await heldAt(), [q[0] + 30, q[1] + 24], 2.5), `${name}: dragged, it goes the way the finger goes (${R([now.pts[0] - m.pts[0], now.pts[1] - m.pts[1]])}, meant ${R(by)})`);
+  const e = await heldAt(), A = [[e[0] - 25, e[1]], [e[0] + 25, e[1]]], Z = [[e[0] - 15, e[1] + 20], [e[0] + 35, e[1] + 20]]; await g.slide(A, Z); await sleep(400);
+  const twice = (await marks()).find(x => x.id === m.id); by = spun(10 / px, 20 / px, -c.r);
+  check(near([twice.pts[0] - now.pts[0], twice.pts[1] - now.pts[1]], by, 1.5), `${name}: and with two fingers (${R([twice.pts[0] - now.pts[0], twice.pts[1] - now.pts[1]])}, meant ${R(by)})`);
+  await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}-held`);
+  const hq = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-handle')?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  if (hq) { const o = await heldAt(), out = [o[0] + (hq[0] - o[0]) * 1.3, o[1] + (hq[1] - o[1]) * 1.3]; await g.slide([hq], [out]); await sleep(300); const big = (await marks()).find(x => x.id === m.id), len = s => Math.hypot(s.pts.at(-2) - s.pts[0], s.pts.at(-1) - s.pts[1]);
+    check(Math.abs(len(big) / len(twice) - 1.3) < 0.04 && near(centre(big), centre(twice), 1), `${name}: its handle sizes it about its middle (${R([len(big) / len(twice)])})`); }
+  // ── Words, a stamp and Paste ──
+  await go('Text'); const tq = spots[last][0].map((v, i) => v + [0, 0.12][i]), BOX = `document.querySelector('.dir-part-reader-typing input')`; await dab(on(tq)); await g.until(BOX); await g.send('Input.insertText', { text: 'solo' }); await sleep(100);
+  await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}-words`);
+  const typed = await g.ev(`(() => { const r = ${BOX}.parentElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await g.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await sleep(500);
+  const words = (await marks()).at(-1); check(words.tool === 'tx' && near(words.pts, pointAt(part, ...tq), 1), `${name}: words are kept where the page was touched (${R(words.pts)}, meant ${R(pointAt(part, ...tq))})`);
+  check(await dark(typed, 7, true), `${name}: and are drawn where they were typed`);
+  // ── A box and a snippet dragged level along the music hold what was dragged round, whichever way the hand goes ──
+  if (!half && w > 400) {
+    const keys = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers: 4 }); await sleep(400); };
+    await look(); const top = viewAt(part, 306, 110)[1], L = (part.x0 ?? 0) + 0.25 * (two ? 0.5 : 1), Rr = (part.x0 ?? 0) + 0.75 * (two ? 0.5 : 1), box = [[L, top], [Rr, top + 0.06]], wide = [(Rr - L) * S[2] / px, 0.06 * S[3] / px], mid2 = pointAt(part, (L + Rr) / 2, top + 0.03);
+    const along = m => { const u = []; for (let i = 0; i < m.pts.length; i += 2) u.push(spun(m.pts[i], m.pts[i + 1], c.r)); const xs = u.map(q => q[0]), ys = u.map(q => q[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
+    await go('Shapes'); await sleep(400); await go('Box'); await go('Shapes'); await sleep(300);
+    for (const [say, p, q] of [['left to right', box[0], box[1]], ['right to left', [Rr, top], [L, top + 0.06]]]) {
+      await g.slide([on(p)], [on(q)]); await sleep(300); const m = (await marks()).at(-1);
+      check(m.k === 1 && near(along(m), wide, 1.5) && near(centre(m), mid2, 1.5), `${name}: a box dragged ${say} holds what was dragged round (${R(along(m))}, meant ${R(wide)})`);
+      check(await dark(on([(L + Rr) / 2, top]), 2, true) && await dark(on([L, top + 0.03]), 2, true), `${name}: and is drawn level`); await go('Undo');
+    }
+    await go('Shapes'); await sleep(300); await go('Crescendo'); await go('Shapes'); await sleep(300); await g.slide([on([L, top])], [on([Rr, top + 0.3])]); await sleep(300);
+    const pin = (await marks()).at(-1), [u, v, t] = [0, 2, 4].map(i => spun(pin.pts[i], pin.pts[i + 1], c.r)); await go('Undo');
+    check(near([v[1] - u[1]], [t[1] - v[1]], 0.3) && near([u[0]], [t[0]], 0.3) && v[1] - u[1] > 20, `${name}: a hairpin opens both ways alike (${R([v[1] - u[1], t[1] - v[1]])})`);
+    await go('Snippet'); await g.slide([on([Rr, top])], [on([L, top + 0.06])]); await g.until(`document.querySelector('.dir-part-reader').innerText.includes('Snippet copied')`, 8000); await keys('v', 86); await sleep(900);
+    const im = (await marks()).at(-1), flat = along(im);
+    check(im.tool === 'im' && Math.abs(im.r + c.r) < 0.11 && near(flat, wide, 1.5), `${name}: a snippet is level and as large as the box round it (${R(flat)}, meant ${R(wide)}; turned ${im.r})`);
+    await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : ''}-snippet`);
+    if (!two) { // Onto a page that lies another way, by the keys: turned where it is, and no smaller.
+      await keys('c', 67); await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="on"]').click()`); await sleep(1200); await keys('v', 86); await sleep(900);
+      const to = (await docs('/parts')).flatMap(([, d]) => d.prefs?.turn ?? []).find(q => q.p === im.p + 1)?.r, got = (await marks()).at(-1);
+      check(to && to !== c.r && got.id !== im.id && got.p === im.p + 1 && near(centre(got), centre(im), 0.3) && Math.abs(got.r + to) < 0.11 && await g.ev(`(() => { const q = ${HELD}.getBoundingClientRect(), r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return q.right > r.right + 5 || q.top < r.top - 5; })()`) && near([Math.hypot(got.pts[2] - got.pts[0], got.pts[3] - got.pts[1])], [Math.hypot(im.pts[2] - im.pts[0], im.pts[3] - im.pts[1])], 0.3),
+        `${name}: pasted by the keys on a page turned ${to}, it is turned where it is, partly out of view, as large as it was (${R(centre(got))}, from ${R(centre(im))}; turned ${got.r})`);
+    }
+  }
+  await g.done();
+}
+
+const jobs = { views, sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, one, keys, turn: async () => { for (const s of [[834, 1194], [375, 812], [812, 375]]) await turn(...s); }, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); },
+  straight: async () => { for (const s of [[834, 1194, 14], [834, 1194, -32], [1194, 834, 14, { two: true }], [834, 1194, 14, { half: true }], [375, 812, 41]]) await straight(...s).catch(e => check(false, `straight ${s.slice(0, 3)}: ${e.stack}`)); } };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

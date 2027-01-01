@@ -200,13 +200,19 @@ export const grayed = (m: Stroke): Stroke => (onPaper(m) ? m : { ...m, a: alphaO
 
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
 /** A crop box (#reader-crop): where the printed part sits on the page, as fractions of the page (0 to 1, top-left origin). */
-export interface PartCrop { x: number; y: number; w: number; h: number }
+/** `r` (#reader-straighten): the page turned about the middle of the box, in degrees, clockwise; left out when it is straight. */
+export interface PartCrop { x: number; y: number; w: number; h: number; r?: number }
 /** One page cut its own way, by the part file's own page. A box that is the whole page says that this page is not cut. */
-export interface PageCrop extends PartCrop { p: number }
+export interface PageCrop extends Omit<PartCrop, 'r'> { p: number }
+/** One page turned to straighten it. */
+export interface PageTurn { p: number; r: number }
 /** What a part's crops are made of: `crop` for every page, and `pc` for the pages that differ. A list and never a map: a save
- *  merges, and a map would keep the pages that were taken out of it. An app from before the list reads `crop` alone. */
-export type PartCrops = Pick<PartPrefs, 'crop' | 'pc'>;
+ *  merges, and a map would keep the pages that were taken out of it. An app from before the list reads `crop` alone.
+ *  `turn` is the pages that are turned: a list of its own, for an app from before it writes the other two whole. */
+export type PartCrops = Pick<PartPrefs, 'crop' | 'pc' | 'turn'>;
 const MIN_CROP = 0.05;
+/** As far as a page is turned to straighten it, each way. */
+export const MAX_TURN = 45;
 /** As many pages as a part can have here. */
 const MAX_PAGE = 999;
 const WHOLE: PartCrop = { x: 0, y: 0, w: 1, h: 1 };
@@ -237,10 +243,19 @@ function readPageCrops(v: unknown, crop: PartCrop | null): PageCrop[] {
   }
   return [...got.values()].sort((a, b) => a.p - b.p);
 }
-/** The crop of one page of a part: its own, else the one for every page. null: none set by hand. */
-export function cropFor({ crop, pc }: PartCrops, p: number): PartCrop | null {
-  const own = pc.find(c => c.p === p);
-  return own ? readCrop(own) : crop;
+/** The pages that are turned, the same way: one a page, in page order. */
+function readTurns(v: unknown): PageTurn[] {
+  const got = new Map<number, PageTurn>();
+  for (const e of Array.isArray(v) ? v : []) {
+    const { p, r } = (obj(e) ?? {}) as Partial<PageTurn>;
+    if (Number.isInteger(p) && p! >= 1 && p! <= MAX_PAGE && typeof r === 'number' && r !== 0 && Math.abs(r) <= MAX_TURN) got.set(p!, { p: p!, r });
+  }
+  return [...got.values()].sort((a, b) => a.p - b.p);
+}
+/** The crop of one page of a part: its own, else the one for every page; the whole page, where it is turned and not cut. null: none set by hand. */
+export function cropFor({ crop, pc, turn }: PartCrops, p: number): PartCrop | null {
+  const own = pc.find(c => c.p === p), box = own ? readCrop(own) : crop, r = turn.find(t => t.p === p)?.r;
+  return r ? { ...(box ?? WHOLE), r } : box;
 }
 /** A box as it is kept: to a ten-thousandth of the page, and never past its edge. */
 const tidyCrop = (c: PartCrop | null): PartCrop | null => {
@@ -253,12 +268,13 @@ const tidyCrop = (c: PartCrop | null): PartCrop | null => {
  *  every page stays as it was, and that app goes on showing it. */
 export function packCrops(had: PartCrops, changed: ReadonlyMap<number, PartCrop | null>, count: number): PartCrops {
   const base = tidyCrop(had.crop), now = Array.from({ length: Math.min(count, MAX_PAGE) }, (_, i) => tidyCrop(changed.has(i + 1) ? changed.get(i + 1)! : cropFor(had, i + 1)));
-  if (now.length && now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [] };
-  return { crop: base, pc: [{ p: 0, ...(base ?? WHOLE) }, ...(now.length ? now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }])) : had.pc)] }; // no pages at all is a count gone wrong, never a part with no crops
+  const turn = now.length ? now.flatMap((_, i) => { const p = i + 1, r = (changed.has(p) ? changed.get(p) : cropFor(had, p))?.r; return r ? [{ p, r }] : []; }) : had.turn;
+  if (now.length && now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [], turn };
+  return { crop: base, turn, pc: [{ p: 0, ...(base ?? WHOLE) }, ...(now.length ? now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }])) : had.pc)] }; // no pages at all is a count gone wrong, never a part with no crops
 }
-/** A crop box as points of one page: the corner and size `cutOf` hands the page drawing. */
+/** A crop box as points of one page: the corner, size and turn `cutOf` hands the page drawing. */
 export const cropPoints = (c: PartCrop, full: { width: number; height: number }) => ({
-  x: c.x * full.width, y: c.y * full.height, width: c.w * full.width, height: c.h * full.height,
+  x: c.x * full.width, y: c.y * full.height, width: c.w * full.width, height: c.h * full.height, ...(c.r ? { r: c.r } : {}),
 });
 
 /** The player's own layers are on the same doc, at `prefs.own`, and are not here: they are read by readOwn and saved by writeOwn (ownLayers.ts), never whole. */
@@ -267,6 +283,8 @@ export interface PartPrefs {
   crop: PartCrop | null;
   /** The pages cut their own way (#reader-crop). */
   pc: PageCrop[];
+  /** The pages turned to straighten them (#reader-straighten). */
+  turn: PageTurn[];
   /** The shared layers switched off on this part. */
   hide: LayerKind[];
   /** The newest send this player has looked at (ms). */
@@ -289,7 +307,7 @@ export interface PartPrefs {
 export interface Bookmark { p: number; n: string; c?: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { crop: null, pc: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [] };
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -305,6 +323,7 @@ export function readPrefs(v: unknown): PartPrefs {
     seen: typeof p.seen === 'number' ? p.seen : 0,
     crop: readCrop(p.crop),
     pc: readPageCrops(p.pc, readCrop(p.crop)),
+    turn: readTurns(p.turn),
     trim: p.trim === true,
     wide: p.wide === true,
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,

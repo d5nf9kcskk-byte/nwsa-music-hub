@@ -1,4 +1,5 @@
-/** Where things go round the marks Select holds (#reader-select-menu). Pure, no imports. */
+/** Where things go round the marks Select holds (#reader-select-menu). Pure. */
+import { spun, toPart, type Laid } from './pagePoints.ts';
 
 export interface Rect { l: number; t: number; r: number; b: number }
 
@@ -79,4 +80,23 @@ export function heldTo(parts: readonly Part[], t: Twist, page: Rect, room: Rect 
   const cut = round({ ...t, k }, parts.filter(p => p.w === undefined));
   nx += Math.max(0, -cut.l - nx); ny += Math.max(0, -cut.t - ny);
   return { ...t, k, dx: t.dx + (nx * c + ny * s) / k, dy: t.dy + (ny * c - nx * s) / k };
+}
+
+/** `heldTo` for a page as it lies in the view (#reader-straighten). What shows of a turned page is not square to the paper, so
+ *  the marks are held to the one and the other in turn. The paper comes last: past its top or left no point can be kept. */
+export function heldOn(g: Laid, parts: readonly Part[], t: Twist, stays = true): Twist {
+  const { width: w, height: h } = g.size, tall = Math.min(h, g.tall ?? h), l = g.ox ?? 0, top = g.oy ?? 0;
+  if (!g.r || !g.paper) return heldTo(parts, t, { l, t: top, r: l + w, b: top + tall }, { l, t: top + g.y0 * h, r: l + w, b: top + g.y1 * h }, stays);
+  // Far from 0, which `heldTo` takes for the paper's own edge.
+  const FAR = 1e5, at = (x: number, y: number) => toPart(g, x, y).map(v => v + FAR) as [number, number];
+  const lain = parts.map(p => ({ ...p, xy: Array.from({ length: p.xy.length >> 1 }, (_, i) => at(p.xy[2 * i], p.xy[2 * i + 1])).flat() }));
+  const shown: Rect = { l: FAR, t: FAR, r: FAR + w, b: FAR + tall }, room = { ...shown, t: FAR + g.y0 * h, b: FAR + g.y1 * h }, paper = { l: 0, t: 0, r: g.paper.width, b: g.paper.height };
+  let q = t;
+  for (let i = 0; i < 24; i++) {
+    const [dx, dy] = spun(q.dx, q.dy, g.r), [cx, cy] = at(q.cx, q.cy), p = heldTo(lain, { ...q, dx, dy, cx, cy }, shown, room, stays), [bx, by] = spun(p.dx, p.dy, -g.r);
+    q = heldTo(parts, { ...q, k: p.k, dx: bx, dy: by }, paper, paper, stays);
+    // In sight and on the paper at once: done, and in one round when nothing is near an edge.
+    if (i && Math.hypot(p.dx - dx, p.dy - dy) < 0.05) break;
+  }
+  return q;
 }

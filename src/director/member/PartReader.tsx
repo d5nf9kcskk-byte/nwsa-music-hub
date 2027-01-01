@@ -43,7 +43,8 @@ import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pl
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import { PasteHere, SelectMenu } from './SelectMenu';
 import { PageText } from './PageText';
-import { TWIST_ROOM, heldTo, twist, type Part, type Rect, type Twist } from './selectPlace';
+import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
+import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { LayersCard, type SharedLayer } from './LayersCard';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
@@ -135,7 +136,11 @@ const AHEAD_VIEWS = PHONE ? 4 : Infinity;
 const TURN_MS = 140;
 const TURN_SLIDE_PX = 24;
 /** A view's region before its marks' page reference is looked up at paint time. */
-type KeptRegion = Omit<Region, 'ref'> & { pn: number };
+type KeptRegion = Laid & { pn: number };
+/** What shows of a page, in its points: its corner, its size, and how far it is turned (#reader-straighten). */
+type PageCut = Size & { x: number; y: number; r?: number };
+/** ...as a region has it. `paper`: the whole page, which a turned cut can reach past at its corners. */
+const laidBy = (c: PageCut | null, { width, height }: Size) => ({ ox: c?.x, oy: c?.y, paper: { width, height }, ...(c?.r ? { r: c.r } : {}) });
 /** One drawn view: its bitmap, where its pages sit and its size in points. */
 type DrawnView = { c: HTMLCanvasElement; regions: KeptRegion[]; full: Size; n: number; h: boolean };
 const SWIPE_PX = 50;
@@ -193,9 +198,8 @@ type Pt = { x: number; y: number };
  *  score view, the left columns (this page) and the right ones (the next).
  *  The page fills columns `x0`..`x1` (all, when absent) top to bottom, and
  *  rows `y0`..`y1` of it show; all are shares of the canvas. `size` is that page at scale 1.
- *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page.
- *  `tall`: where `size` is taller than that part of the page (the next page's top in a half turn), how tall that part is. */
-type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number; tall?: number };
+ *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page. */
+type Region = Laid & { ref: PageRef | null };
 /** The region a pointer writes on. `ref` is the marks space the pen is on there: the player's own, or the draft of the
  *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
 type Under = Region & { ref: PageRef; ink?: string };
@@ -240,24 +244,24 @@ type Gesture =
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
-/** A box in PDF points on `on`'s page as shares (0..1) of the page canvas, `pad` points larger each way. */
-function boxFrac(on: Region, b: MarkBox, pad: number): { l: number; t: number; r: number; b: number } {
-  const x0 = on.x0 ?? 0, cw = (on.x1 ?? 1) - x0;
-  const fx = (px: number) => x0 + (cw * (px - (on.ox ?? 0))) / on.size.width, fy = (py: number) => (py - (on.oy ?? 0)) / on.size.height;
-  return { l: fx(b.x0 - pad), t: fy(b.y0 - pad), r: fx(b.x1 + pad), b: fy(b.y1 + pad) };
-}
 /** The box a chosen stamp's handle sits on, a little larger than the stamp. */
-function chosenBox(c: Chosen, w: number): { l: number; t: number; r: number; b: number } | null {
-  const box = stampBox(c.s.g, w), [x, y] = decodePts(c.s.pts);
-  return box ? boxFrac(c.on, { x0: x - box.w / 2, y0: y - box.h / 2, x1: x + box.w / 2, y1: y + box.h / 2 }, w * 0.15) : null;
+function chosenBox(c: Chosen, w: number): MarkBox | null {
+  const box = stampBox(c.s.g, w), [x, y] = decodePts(c.s.pts), pad = w * 0.15;
+  return box && { x0: x - box.w / 2 - pad, y0: y - box.h / 2 - pad, x1: x + box.w / 2 + pad, y1: y + box.h / 2 + pad };
 }
+/** Select's box stands this far off the marks, in points. */
+const HELD_PAD = 4;
+/** A page point as the place of something over the page. */
+const placeOn = (on: Region, x: number, y: number) => { const [l, t] = viewAt(on, x, y); return { left: `${l * 100}%`, top: `${t * 100}%` }; };
 /** The marks the Select tool holds (#reader-select): on one page of one marks space, and the reader page they were taken on. */
 type Picked = { on: Under; at: number; list: { id: string; spill: Spill; s: Stroke }[] };
 /** Which marks are held, as one string: a scale drag is kept only for the marks it began on. */
 const heldKeyOf = (p: Picked | null) => (p ? p.list.map(h => h.id).join() : '');
 /** What Copy and Cut keep, for Paste in this part or another (#reader-select). In memory only: never stored on the device. */
-let clip: { path: string; page: number; list: Stroke[]; n: number } | null = null;
-const keepClip = (path: string, page: number, list: Stroke[]) => { clip = { path, page, list, n: 0 }; };
+let clip: { path: string; page: number; list: Stroke[]; n: number; r: number } | null = null;
+const keepClip = (on: Under, list: Stroke[]) => { clip = { path: on.ref.path, page: on.ref.page, list, n: 0, r: on.r ?? 0 }; };
+/** How far what is pasted on another page turns, so that it looks as it did where it was copied (#reader-straighten). */
+const clipTurn = (on: Under) => (clip && !(clip.path === on.ref.path && clip.page === on.ref.page) ? clip.r - (on.r ?? 0) : 0);
 /** The marks to paste on (path, page): each paste on the page they came from lands 12 points lower right than the last. */
 /** `here`: where they were, for a paste that is put in its own place (#reader-paste-here). */
 function fromClip(path: string, page: number, here = false): Stroke[] {
@@ -276,16 +280,26 @@ type Typing = { on: Under; x: number; y: number; value: string; old?: { id: stri
  *  (off the page, or under the other half of a half turn). A box already past an edge is never pushed back by it (a tap
  *  moves nothing); it only cannot go further out. */
 function keepDelta(list: readonly Stroke[], on: Region, dx: number, dy: number): [number, number] {
-  const b = boxOf(list);
-  if (!b) return [dx, dy];
-  const x0 = on.ox ?? 0, x1 = x0 + on.size.width, y0 = (on.oy ?? 0) + on.y0 * on.size.height, y1 = (on.oy ?? 0) + on.y1 * on.size.height;
-  return [Math.max(Math.min(0, x0 - b.x0), Math.min(dx, Math.max(0, x1 - b.x1))), Math.max(Math.min(0, y0 - b.y0), Math.min(dy, Math.max(0, y1 - b.y1)))];
+  const t = list.length ? heldOn(on, list.map(partOf), { dx, dy, k: 1, deg: 0, cx: 0, cy: 0 }) : { dx, dy };
+  return [t.dx, t.dy];
 }
-/** What the reader shows of a page, and the part of it in sight, in points: for `heldTo`. */
-const roomsOf = (on: Region): [Rect, Rect] => {
-  const l = on.ox ?? 0, t = on.oy ?? 0, r = l + on.size.width, h = on.size.height;
-  return [{ l, t, r, b: t + Math.min(h, on.tall ?? h) }, { l, t: t + on.y0 * h, r, b: t + on.y1 * h }];
-};
+/** The shapes held by their sides (shapes.ts), which lie square to something: to what is seen. */
+const SIDED: ReadonlySet<ShapeId> = new Set(['cresc', 'dim', 'staff', 'rect', 'rectf', 'oval', 'ovalf']);
+/** A shape dragged out on a page (#reader-straighten): on a turned one, a box is level with the music and holds what was dragged round. */
+function shapeOn(on: Region, id: ShapeId, color: Color, xy: readonly number[], t: number, w: number, a?: number): Stroke | null {
+  const turn = !!on.r && SIDED.has(id);
+  const [x0, y0, x1, toY] = turn ? onSheet(on, levelled(on, xy)) : xy;
+  // A hairpin opens both ways alike, no farther than the paper leaves room for (`shapeLine` knows only a level page's top).
+  const y1 = turn && (id === 'cresc' || id === 'dim') ? y0 + Math.min(Math.abs(toY - y0), roomAt(on, (id === 'cresc' ? Math.max : Math.min)(x0, x1), y0)) : toY;
+  const s = newShape(id, color, x0, y0, x1, y1, t, w, a);
+  return s && turn ? { ...s, pts: encodePts(levelled(on, decodePts(s.pts), true)) } : s;
+}
+/** A line held still, made clean: upright for the eye, as the page is turned. */
+function snapOn(on: Region, xy: readonly number[], min: number): Snapped | null {
+  if (!on.r) return snapDrawn(xy, min);
+  const s = snapDrawn(levelled(on, xy), min);
+  return s?.kind === 'shape' ? { ...s, pts: levelled(on, onSheet(on, s.pts), true) } : s;
+}
 /** The lasso, as it is drawn: a thin dashed line, the same on any zoom. */
 /** A mark held by Select, drawn where it is going. White-out cannot show on the live (multiplied) layer: its box does. */
 function heldMark(ctx: CanvasRenderingContext2D, s: Stroke, m: { pts: string; w?: number }, pxPerPt: number, ink?: string, pic?: PictureOf) {
@@ -1014,9 +1028,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const g of shown.current) {
       const u = g.ref ? under({ ...g, ref: g.ref }) : null;
       if (!u || u.ref.path !== on.ref.path || u.ref.page !== on.ref.page) continue;
-      const fy = (y - (u.oy ?? 0)) / u.size.height, fx = (x - (u.ox ?? 0)) / u.size.width, ey = 0.1 / u.size.height, ex = 0.1 / u.size.width;
-      if (fy < u.y0 - ey || fy > u.y1 + ey || fx < -ex || fx > 1 + ex) continue;
-      const same = u.ink === on.ink && u.y0 === on.y0 && u.y1 === on.y1 && u.x0 === on.x0 && u.x1 === on.x1 && u.ox === on.ox && u.oy === on.oy
+      if (!shows(u, x, y, 0.1)) continue;
+      const same = u.ink === on.ink && u.y0 === on.y0 && u.y1 === on.y1 && u.x0 === on.x0 && u.x1 === on.x1 && u.ox === on.ox && u.oy === on.oy && u.r === on.r
         && u.size.width === on.size.width && u.size.height === on.size.height;
       return same ? on : u;
     }
@@ -1063,7 +1076,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const view =(onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
   const { trim, wide } = view;
   /** The crops of every part that is open (#reader-crop), as text: a setting of another kind draws no page again. */
-  const crops = useMemo(() => JSON.stringify([...prefs].flatMap(([path, { crop, pc }]) => (crop || pc.length ? [[path, { crop, pc }]] : []))), [prefs]);
+  const crops = useMemo(() => JSON.stringify([...prefs].flatMap(([path, { crop, pc, turn }]) => (crop || pc.length || turn.length ? [[path, { crop, pc, turn }]] : []))), [prefs]);
   /** Score view: two pages side by side, only while the page area is wider than tall. */
   const spread = view.two && box.w > box.h;
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
@@ -1671,7 +1684,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     ctx.clip();
     ctx.translate(x0, 0);
     ctx.scale(w / g.size.width, H / g.size.height);
-    ctx.translate(-(g.ox ?? 0), -(g.oy ?? 0));
+    toPagePoints(ctx, g);
     fn(ctx);
     ctx.restore();
   };
@@ -1992,8 +2005,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p, failed);
     else if (WRITES) return;
     // Crops as the store will say them back, or the pages are drawn a second time when it does (`crops`).
-    const { crop, pc } = readPrefs({ prefs: p });
-    setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p, ...(p.pc ? { crop, pc } : {}) }));
+    const { crop, pc, turn } = readPrefs({ prefs: p });
+    setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p, ...(p.pc ? { crop, pc, turn } : {}) }));
   };
   /** Pick what the pen writes on: 'o' or 's', 'mine' (the player's own, on the layer they were last on), or one own layer by its id.
    *  A shared layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
@@ -2270,9 +2283,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // the page's points (the whole page at scale `k`, its corner at -ox, -oy): marks sit where they always did.
     // Otherwise pdf.js draws it, as before.
     const sizeNow = pageSizeFor(Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0) * (window.devicePixelRatio || 1));
-    const paintPage = async (q: PDFPageProxy, n: number, c: HTMLCanvasElement, vp: ReturnType<PDFPageProxy['getViewport']>, k: number, ox: number, oy: number) => {
+    const paintPage = async (q: PDFPageProxy, n: number, c: HTMLCanvasElement, vp: ReturnType<PDFPageProxy['getViewport']>, k: number, cut: PageCut | null) => {
       const ref = refOf(n);
       const whole = q.getViewport({ scale: 1 });
+      // Turned about the middle of what shows (#reader-straighten), as `toPagePoints` turns the marks.
+      const turn = cut ? turnOf({ size: cut, r: cut.r }, k) : undefined;
       const pics = pageImagesRef.current;
       let img = ref && pics ? (await pics(ref.path, ref.sha256, sizeNow).catch(() => null))?.[ref.page - 1] : undefined;
       // A long score has no full-size pictures (its bundle passes MAX_BUNDLE_BYTES): the phone size, a little soft,
@@ -2288,12 +2303,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           ctx.fillStyle = 'white';
           ctx.fillRect(0, 0, c.width, c.height);
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(bm, -ox * k, -oy * k, whole.width * k, whole.height * k);
+          ctx.save();
+          if (turn) ctx.transform(...(turn as [number, number, number, number, number, number]));
+          ctx.drawImage(bm, -(cut?.x ?? 0) * k, -(cut?.y ?? 0) * k, whole.width * k, whole.height * k);
+          ctx.restore();
         }
         bm.close();
         return;
       }
-      const t = q.render({ canvas: c, viewport: vp, ...DRAW });
+      const t = q.render({ canvas: c, viewport: vp, ...(turn && { transform: turn }), ...DRAW });
       tasks.push(t);
       await t.promise;
     };
@@ -2319,7 +2337,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (dead) return null;
         const base = p.getViewport({ scale: 1 });
         // With the margins trimmed, `size` is the printed part of the page and `cut` its corner.
-        const cutOf = async (q: PDFPageProxy, m: number, full: Size) => {
+        const cutOf = async (q: PDFPageProxy, m: number, full: Size): Promise<PageCut | null> => {
           // Each page its own part's, by the part file's own page (#reader-crop).
           const ref = refOf(m), had = ref && cropsOf.get(ref.path), crop = had && cropFor(had, ref.page);
           if (crop) return cropPoints(crop, full);
@@ -2343,21 +2361,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
         off.width = Math.floor(full.width * px);
         off.height = Math.floor(size.height * px);
-        await paintPage(p, n, off, vp, px, cut?.x ?? 0, cut?.y ?? 0);
+        await paintPage(p, n, off, vp, px, cut);
         const split = size.width / full.width;
         // The room beside a last page is empty: not the part of that page its crop hides.
         if (spread) { const ctx = off.getContext('2d'), x = Math.floor(size.width * px); if (ctx) { ctx.fillStyle = 'white'; ctx.fillRect(x, 0, off.width - x, off.height); } }
-        let regions: KeptRegion[] = [{ pn: n, size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
+        let regions: KeptRegion[] = [{ pn: n, size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ...laidBy(cut, base) }];
         if (q2 && right && beside && !dead) {
           // Drawn on its own canvas (pdf.js paints the whole canvas it is given), then put beside this page.
           const k = (px * size.height) / right.height;
           const nv = q2.getViewport({ scale: k, offsetX: -(cut2?.x ?? 0) * k, offsetY: -(cut2?.y ?? 0) * k });
           beside.width = Math.max(1, off.width - Math.floor(size.width * px));
           beside.height = off.height;
-          await paintPage(q2, n + 1, beside, nv, k, cut2?.x ?? 0, cut2?.y ?? 0);
+          await paintPage(q2, n + 1, beside, nv, k, cut2);
           off.getContext('2d')?.drawImage(beside, Math.floor(size.width * px), 0);
           beside.width = beside.height = 0;
-          regions.push({ pn: n + 1, size: right, x0: split, x1: 1, y0: 0, y1: 1, ox: cut2?.x, oy: cut2?.y });
+          regions.push({ pn: n + 1, size: right, x0: split, x1: 1, y0: 0, y1: 1, ...laidBy(cut2, whole2!) });
         }
         if (top && !dead) {
           const q = await doc.getPage(n + 1);
@@ -2373,7 +2391,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             // At its own scale, as much of it as half the view holds: two pages may be cut to different shapes (#reader-crop).
             const mid = Math.floor(off.height / 2);
             top.height = Math.min(mid, Math.floor(next.height * nk));
-            await paintPage(q, n + 1, top, nv, nk, ncut?.x ?? 0, ncut?.y ?? 0);
+            await paintPage(q, n + 1, top, nv, nk, ncut);
             const ctx = off.getContext('2d');
             if (ctx) {
               ctx.fillStyle = 'white';
@@ -2382,7 +2400,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               ctx.fillStyle = HALF_LINE;
               ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
             }
-            regions = [{ pn: n + 1, size: { width: next.width, height: off.height / nk }, y0: 0, y1: top.height < mid ? top.height / off.height : 0.5, tall: next.height, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
+            regions = [{ pn: n + 1, ...inHeight({ size: next, y0: 0, y1: top.height < mid ? top.height / off.height : 0.5, ...laidBy(ncut, whole) }, off.height / nk) }, { pn: n, size, y0: 0.5, y1: 1, ...laidBy(cut, base) }];
             top.width = top.height = 0;
           } finally { letGo(q, n + 1); }
         }
@@ -2557,28 +2575,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g) return null;
     // A stroke stays in the part of the page it started on: in a half turn the
     // rest of that page is under the other one, where ink would land unseen; in score view, on its own page.
-    const x0 = g.x0 ?? 0, cw = (g.x1 ?? 1) - x0;
-    return { g, x: (g.ox ?? 0) + Math.min(Math.max((fx - x0) / cw, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: (r.width * cw) / g.size.width };
+    const p = pointAt(g, fx, fy);
+    if (!on && offPaper(g, ...p)) return null; // a corner a turned page leaves empty is no page
+    const [x, y] = heldPt(g, ...p);
+    return { g, x, y, pxPerPt: (r.width * ((g.x1 ?? 1) - (g.x0 ?? 0))) / g.size.width };
   };
   /** A point on a part of the page, in PDF points, back on the screen (onPage the other way). */
   const toScreen = (on: Region, x: number, y: number): [number, number] | null => {
     const r = canvasRef.current?.getBoundingClientRect();
     if (!r?.width || !r.height) return null;
-    const x0 = on.x0 ?? 0, cw = (on.x1 ?? 1) - x0;
-    return [r.left + (x0 + ((x - (on.ox ?? 0)) / on.size.width) * cw) * r.width, r.top + ((y - (on.oy ?? 0)) / on.size.height) * r.height];
+    const [fx, fy] = viewAt(on, x, y);
+    return [r.left + fx * r.width, r.top + fy * r.height];
   };
   /** A point of the page area in PDF points on `on`, wherever it is: two fingers on the marks held may pass the page's edge. */
   const ptOn = (on: Region, p: Pt): [number, number] | null => {
-    const r = canvasRef.current?.getBoundingClientRect(), a = areaRef.current?.getBoundingClientRect(), x0 = on.x0 ?? 0;
+    const r = canvasRef.current?.getBoundingClientRect(), a = areaRef.current?.getBoundingClientRect();
     if (!r?.width || !r.height || !a) return null;
-    return [(on.ox ?? 0) + (((p.x + a.left - r.left) / r.width - x0) / ((on.x1 ?? 1) - x0)) * on.size.width, (on.oy ?? 0) + ((p.y + a.top - r.top) / r.height) * on.size.height];
+    return pointAt(on, (p.x + a.left - r.left) / r.width, (p.y + a.top - r.top) / r.height);
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
   /** ...held to the part of the page it is on: a stamp taken by its edge cannot be left off the page, or under the other half of a half turn. */
   const putAt = (g: Ink) => {
-    const d = g.put?.grab, n = g.xy.length, { width, height } = g.on.size, ox = g.on.ox ?? 0, oy = g.on.oy ?? 0;
-    return [Math.min(Math.max(g.xy[n - 2] - (d?.dx ?? 0), ox), ox + width), Math.min(Math.max(g.xy[n - 1] - (d?.dy ?? 0), oy + g.on.y0 * height), oy + g.on.y1 * height)];
+    const d = g.put?.grab, n = g.xy.length;
+    return heldPt(g.on, g.xy[n - 2] - (d?.dx ?? 0), g.xy[n - 1] - (d?.dy ?? 0));
   };
   /** What the gesture is doing was settled when it began (`put`, `rub`): a tool picked with another pointer meanwhile changes nothing. */
   const paintLive = (g: Ink) => {
@@ -2589,21 +2609,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const n = g.xy.length, [dx, dy] = held ? keepDelta(held.list.map(h => h.s), g.on, g.xy[n - 2] - g.xy[0], g.xy[n - 1] - g.xy[1]) : [0, 0];
       if (g.sel.move && held) {
         inRegion(c, g.on, ctx => { for (const h of held.list) heldMark(ctx, h.s, moved(h.s, dx, dy), g.pxPerPt, g.on.ink, picOf); });
-        if (heldBox.current) heldBox.current.style.translate = `${dx * g.pxPerPt}px ${dy * g.pxPerPt}px`;
+        if (heldBox.current) heldBox.current.style.translate = spun(dx, dy, g.on.r ?? 0).map(v => `${v * g.pxPerPt}px`).join(' ');
         if (!carried && Math.hypot(dx, dy) * g.pxPerPt >= MOVED_PX / 2) setCarried(true);
       }
       else inRegion(c, g.on, ctx => lassoLine(ctx, g.xy, g.pxPerPt));
       return;
     }
     if (g.shape) {
-      const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], 0, styles.pen.w, styles.pen.a);
+      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'pen'), g.xy, 0, styles.pen.w, styles.pen.a);
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       // The end being placed, larger, once there is a shape: a touch that is no drag never flashes the glass.
       const centre = sh && g.at && !concert ? toScreen(g.on, ...placedAt(g.shape, decodePts(sh.pts), g.xy[2], g.xy[3])) : null;
       if (centre) showLoupe(centre, g.at); else noLoupe();
       return;
     }
-    if (g.snip) { inRegion(c, g.on, ctx => lassoLine(ctx, rectPath(g.xy[0], g.xy[1], g.xy[2], g.xy[3]), g.pxPerPt)); return; }
+    if (g.snip) { inRegion(c, g.on, ctx => { const [x0, y0, x1, y1] = levelled(g.on, g.xy); lassoLine(ctx, levelled(g.on, rectPath(x0, y0, x1, y1), true), g.pxPerPt); }); return; }
     if (g.put) {
       const at = putAt(g);
       inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), at, g.on.ink));
@@ -2926,7 +2946,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return out;
   };
   /** Copy: what is picked, for Paste here or in another part. */
-  const copyPicked = (p: Picked) => { keepClip(p.on.ref.path, p.on.ref.page, p.list.map(h => h.s)); setHasClip(true); setCopies(n => n + 1); setSaid('Copied'); };
+  const copyPicked = (p: Picked) => { keepClip(p.on, p.list.map(h => h.s)); setHasClip(true); setCopies(n => n + 1); setSaid('Copied'); };
   const deletePicked = (p: Picked) => {
     const now = stamp(), bySpill = new Map<Spill, StrokePatch>();
     for (const h of p.list) (bySpill.get(h.spill) ?? bySpill.set(h.spill, {}).get(h.spill)!)[h.id] = { x: now };
@@ -2948,10 +2968,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
     // Their middle where the finger was, and all of them in sight: this page may be cut another way than the one they were copied on.
     // From the keyboard they keep their own places, and are brought into sight only where none of them would be seen.
-    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my }, [, see] = roomsOf(g);
-    const seen = !to && keep.some(s => { const m = markBox(s); return !!m && m.x1 > see.l && m.x0 < see.r && m.y1 > see.t && m.y0 < see.b; });
-    const t = b && !seen && heldTo(keep.map(partOf), { dx: x - mx, dy: y - my, k: 1, deg: 0, cx: x, cy: y }, ...roomsOf(g), false);
-    const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : keep).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
+    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my };
+    const deg = clipTurn(g), put = { dx: x - mx, dy: y - my, k: 1, deg, cx: x, cy: y }, parts = keep.map(partOf);
+    // On a page that lies another way they are turned where they are, and kept on the paper: what is past its edge can never be picked up again.
+    const { width, height } = g.paper ?? g.size, own = deg ? heldTo(parts, put, { l: 0, t: 0, r: width, b: height }, undefined, false) : put, there = deg ? keep.map(s => twisted(s, own)) : keep;
+    const seen = !to && there.some(s => { const m = markBox(s), v = m && viewBox(g, m); return !!v && v.r > (g.x0 ?? 0) && v.l < (g.x1 ?? 1) && v.b > g.y0 && v.t < g.y1; });
+    const t = b && !seen && heldOn(g, parts, put, false);
+    const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : there).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(holdable(g, list));
     setPasteAt(null);
   };
@@ -2959,7 +2982,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const twistMove = (h: NonNullable<Extract<Gesture, { kind: 'pinch' }>['hold']>, m: Pt, n: Pt) => {
     const c = ptOn(h.on, m), d = ptOn(h.on, n);
     if (!held || heldKeyOf(held) !== h.key || !c || !d) return;
-    const w = twist(h.a, h.b, c, d), t = heldTo(h.parts, { ...w, dx: w.dx + h.from[0], dy: w.dy + h.from[1] }, ...roomsOf(h.on));
+    const w = twist(h.a, h.b, c, d), t = heldOn(h.on, h.parts, { ...w, dx: w.dx + h.from[0], dy: w.dy + h.from[1] });
     if (!h.t) { liftedMany.current = new Set(held.list.map(x => x.id)); paintInk(); }
     h.t = t;
     setTwistNow(t);
@@ -2988,7 +3011,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A snippet: the box dragged out on the printed page (not the marks on it) becomes a picture, kept on the device and on
    *  its way to Storage, and put on the Copy clipboard: Paste puts it on any page, of this part or another. */
   const takeSnippet = async (g: Ink) => {
-    const [ax, ay, bx, by] = g.xy, x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
+    // Level with what is seen: on a turned page (#reader-straighten) the box holds what was dragged round, and the picture is upright in it.
+    const [ax, ay, bx, by] = levelled(g.on, g.xy), x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
     if (!marks || !doc) return;
     if (g.on.ink) { setInkNote(PICTURE_OWN); return; }
     if (Math.min(x1 - x0, y1 - y0) * g.pxPerPt < MOVED_PX || Math.min(x1 - x0, y1 - y0) < MIN_PICTURE) { setInkNote(SNIP_SMALL); return; }
@@ -3004,11 +3028,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const k = Math.min(PICTURE_EDGE / Math.max(x1 - x0, y1 - y0), 8);
         c.width = Math.max(1, Math.round((x1 - x0) * k));
         c.height = Math.max(1, Math.round((y1 - y0) * k));
-        await p.render({ canvas: c, viewport: p.getViewport({ scale: k, offsetX: -x0 * k, offsetY: -y0 * k }) }).promise;
+        await p.render({ canvas: c, viewport: p.getViewport({ scale: k }), transform: levelTurn(g.on, x0, y0, k) }).promise;
       } finally { letGoUnlessHeld(p); }
-      const s = makePicture(await savePicture(marks.ownerId, await toJpeg(c, c.width, c.height)), x0, y0, x1, y1, stamp());
-      if (!s) return;
-      keepClip(g.on.ref.path, g.on.ref.page, [s]);
+      const up = makePicture(await savePicture(marks.ownerId, await toJpeg(c, c.width, c.height)), x0, y0, x1, y1, stamp());
+      if (!up) return;
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, [cx, cy] = levelled(g.on, [mx, my], true), s = twisted(up, { dx: cx - mx, dy: cy - my, k: 1, deg: -(g.on.r ?? 0), cx, cy });
+      keepClip(g.on, [s]);
       setHasClip(true);
       if (marking.current) pick('sel');
       setInkNote(SNIPPED);
@@ -3033,7 +3058,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const id = await savePicture(marks.ownerId, await toJpeg(b, b.width, b.height));
       // Two fifths of the page wide, never more than three fifths of it tall.
       const W = g.size.width, H = (g.y1 - g.y0) * g.size.height, k = Math.min((W * 0.4) / b.width, (H * 0.6) / b.height);
-      const w = b.width * k, h = b.height * k, x0 = (g.ox ?? 0) + (W - w) / 2, y0 = (g.oy ?? 0) + g.y0 * g.size.height + (H - h) / 2;
+      const w = b.width * k, h = b.height * k, [cx, cy] = pointAt(g, ((g.x0 ?? 0) + (g.x1 ?? 1)) / 2, (g.y0 + g.y1) / 2);
+      const on = (c: number, size: number, most = Infinity) => Math.max(0, Math.min(c - size / 2, most - size)), x0 = on(cx, w, g.paper?.width), y0 = on(cy, h, g.paper?.height);
       const s = makePicture(id, x0, y0, x0 + w, y0 + h, stamp());
       if (!s) { setInkNote(PICTURE_FAILED); return; }
       // As things stand now: while the photo was made small, its layer may have been hidden, which a write says and undoes.
@@ -3180,7 +3206,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pt = onPage(e, p.on), i = Number(hit.dataset.i), g = GRIPS[i];
     if (!pt) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-    const [x, y] = 'ends' in f ? [f.ends[2 * i], f.ends[2 * i + 1]] : [g[0] < 0 ? f.box.x0 : f.box.x1, g[1] < 0 ? f.box.y0 : f.box.y1];
+    const [x, y] = 'ends' in f ? [f.ends[2 * i], f.ends[2 * i + 1]] : [((1 - g[0]) * f.box.x0 + (1 + g[0]) * f.box.x1) / 2, ((1 - g[1]) * f.box.y0 + (1 + g[1]) * f.box.y1) / 2];
     // It keeps its distance from where it was taken hold of (the stamp's rule), so a drag never jumps it to the finger.
     pulling.current = { id: e.pointerId, touch: e.pointerType === 'touch', i, n: all.length, f, key: heldKeyOf(p), pts: p.list[0].s.pts, x0: x, y0: y, x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
   };
@@ -3195,9 +3221,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       liftedMany.current = new Set(p.list.map(h => h.id));
       paintInk();
     }
-    const { width, height } = p.on.size, ox = p.on.ox ?? 0, oy = p.on.oy ?? 0;
     // It stays on the part of the page in view, or where it was if it began outside it (half a page, a crop).
-    const x = Math.min(Math.max(pt.x + r.dx, Math.min(ox, r.x0)), Math.max(ox + width, r.x0)), y = Math.min(Math.max(pt.y + r.dy, Math.min(oy + p.on.y0 * height, r.y0)), Math.max(oy + p.on.y1 * height, r.y0));
+    const [x, y] = heldPt(p.on, pt.x + r.dx, pt.y + r.dy, [r.x0, r.y0]);
     const h = p.list[0], to = pulled(h.s, r.f, r.i, x, y);
     // Too short to be a shape: it stays as it last was.
     if (to) {
@@ -3395,7 +3420,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.sel) { finishSel(g); return; }
     window.clearTimeout(holdTimer.current);
     if (g.shape) {
-      const sh = newShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
+      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'pen'), g.xy, stamp(), styles.pen.w, styles.pen.a);
       const kept = sh && keepMark(g.on, sh, sh.t);
       // It stays held, so the card changes it. A tap draws nothing and lets it go, unless all it did was shut the card (a palm may
       // have shut it just before the Pencil landed, or after).
@@ -3600,7 +3625,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const at = ink.still;
       if (gesture.current !== ink || ink.straight || ink.snap || !at) return;
       // A drawn box, circle, triangle, hairpin, accent or slur is made clean (#reader-snap); anything else straightens.
-      const got = snapDrawn(ink.xy, (3 * MOVED_PX) / ink.pxPerPt);
+      const got = snapOn(ink.on, ink.xy, (3 * MOVED_PX) / ink.pxPerPt);
       if (!got) return;
       if (got.kind === 'shape') { ink.snap = got; ink.xy = got.pts.slice(); }
       else if (Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
@@ -4072,10 +4097,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  opacity its slider starts on (the first mark's). */
   const selNow = held && draw && (tool === 'sel' || tool === 'sh' || tool === 'tx') && held.at === page ? held : null;
   const selBox = selNow ? boxOf(selNow.list.map(h => (twistNow ? twisted(h.s, twistNow) : pullPts === null ? h.s : { ...h.s, pts: pullPts }))) : null;
-  const selBoxNow = selNow && selBox ? boxFrac(selNow.on, pickK === null ? selBox : (() => {
+  const selBoxNow = selNow && selBox ? (pickK === null ? selBox : (() => {
     const cx = (selBox.x0 + selBox.x1) / 2, cy = (selBox.y0 + selBox.y1) / 2;
     return { x0: cx + (selBox.x0 - cx) * pickK, y0: cy + (selBox.y0 - cy) * pickK, x1: cx + (selBox.x1 - cx) * pickK, y1: cy + (selBox.y1 - cy) * pickK };
-  })(), 4) : null;
+  })()) : null;
   /** What the menu's colour and opacity begin on: the first mark that has one (null: none of them does). */
   const inked = selNow && !selNow.on.ink ? selNow.list.find(h => !onPaper(h.s))?.s : undefined, seen = selNow?.list.find(h => h.s.tool !== 'wo')?.s;
   /** Screen pixels to a PDF point on a part of the page, as drawn: the spread's own scale, shared by its two pages. */
@@ -4094,9 +4119,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where a handle sits on the page: on the shape's end, or on the frame round a box. */
   const gripStyle = (i: number) => {
     if (!selNow || !shapeNow || !selBoxNow) return undefined;
-    if ('box' in shapeNow) { const [x, y] = GRIPS[i], b = selBoxNow; return { left: `${50 * (b.l + b.r + x * (b.r - b.l))}%`, top: `${50 * (b.t + b.b + y * (b.b - b.t))}%` }; }
-    const [x, y] = shapeNow.ends.slice(2 * i), at = boxFrac(selNow.on, { x0: x, y0: y, x1: x, y1: y }, 0);
-    return { left: `${at.l * 100}%`, top: `${at.t * 100}%` };
+    const [gx, gy] = GRIPS[i], b = selBoxNow, [x, y] = 'box' in shapeNow ? [(b.x0 + b.x1 + gx * (b.x1 - b.x0 + 2 * HELD_PAD)) / 2, (b.y0 + b.y1 + gy * (b.y1 - b.y0 + 2 * HELD_PAD)) / 2] : shapeNow.ends.slice(2 * i);
+    return placeOn(selNow.on, x, y);
   };
   // The Select handle gone, or the marks held changed, while a drag or scale is under way (Undo, a turn, Done, a tool
   // change, concert mode, another device): it ends, and the marks go back on the ink. A lift then finds nothing to keep.
@@ -4121,10 +4145,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   }, [heldShown, draw, tool, gripsShown, heldOne?.pts]);
   // The card gone while its slider or picker was at work: what was seen is kept.
   useEffect(() => { if (!tray && looking.current && selNow) lookHeld(selNow, {}, true); }, [tray]);
-  /** Where Paste is offered, and where words are typed, as shares of the page. */
-  const spotOn = (on: Region, x: number, y: number) => boxFrac(on, { x0: x, y0: y, x1: x, y1: y }, 0);
-  const pasteHere = pasteAt && draw && !concert && tool === 'sel' && pasteAt.at === page ? { ...spotOn(pasteAt.on, pasteAt.x, pasteAt.y), to: pasteAt } : null;
-  const typedBox = typed && draw && !concert ? spotOn(typed.on, typed.x, typed.y) : null;
+  /** Where Paste is offered, and where words are typed. */
+  const pasteHere = pasteAt && draw && !concert && tool === 'sel' && pasteAt.at === page ? { ...placeOn(pasteAt.on, pasteAt.x, pasteAt.y), to: pasteAt } : null;
+  const typedBox = typed && draw && !concert ? placeOn(typed.on, typed.x, typed.y) : null;
   const typedLook: Mark = typed?.old?.s ?? inkOf('tx');
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
@@ -4655,15 +4678,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <canvas ref={liveRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
                   {/* What the Select tool holds: its box, and a handle to size it all. */}
                   {selNow && selBoxNow && (
-                    <div ref={heldBox} className="dir-part-reader-chosen dir-part-reader-held" aria-hidden data-by={!grips.length || !shapeNow ? undefined : 'ends' in shapeNow ? 'ends' : 'sides'} style={{ left: `${((selBoxNow.l + selBoxNow.r) / 2) * 100}%`, top: `${((selBoxNow.t + selBoxNow.b) / 2) * 100}%`, width: `${(selBoxNow.r - selBoxNow.l) * 100}%`, height: `${(selBoxNow.b - selBoxNow.t) * 100}%` }}>
+                    <div ref={heldBox} className="dir-part-reader-chosen dir-part-reader-held" aria-hidden data-by={!grips.length || !shapeNow ? undefined : 'ends' in shapeNow ? 'ends' : 'sides'} style={boxStyle(selNow.on, selBoxNow, HELD_PAD)}>
                       {!grips.length && <span className="dir-part-reader-handle" onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => { pickMove(e, selNow); pickUp(e, selNow); }} onPointerCancel={e => pickUp(taken(e), selNow)} />}
                     </div>
                   )}
                   {pasteHere && (
-                    <PasteHere left={`${pasteHere.l * 100}%`} top={`${pasteHere.t * 100}%`} onPaste={() => pastePicked(pasteHere.to)} onClose={() => setPasteAt(null)} />
+                    <PasteHere left={pasteHere.left} top={pasteHere.top} onPaste={() => pastePicked(pasteHere.to)} onClose={() => setPasteAt(null)} />
                   )}
                   {typed && typedBox && (
-                    <PageText left={`${typedBox.l * 100}%`} top={`${typedBox.t * 100}%`} px={typedLook.w * pxOn(typed.on)} color={typed.on.ink ?? paintOf('tx', typedLook.color)} alpha={alphaOf(typedLook)} value={typed.value}
+                    <PageText {...typedBox} turn={typed.on.r} px={typedLook.w * pxOn(typed.on)} color={typed.on.ink ?? paintOf('tx', typedLook.color)} alpha={alphaOf(typedLook)} value={typed.value}
                       onText={value => { if (typing.current) { typing.current = { ...typing.current, value }; setTyped(typing.current); } }}
                       onDone={keep => { typeEnd(keep); panel.current?.focus({ preventScroll: true }); }} />
                   )}
@@ -4679,7 +4702,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   )}
                   {/* The chosen stamp's box, and its handle: drag it to size the stamp (the tray's slider does the same). */}
                   {sel && chosenBoxNow && (
-                    <div className="dir-part-reader-chosen" aria-hidden style={{ left: `${((chosenBoxNow.l + chosenBoxNow.r) / 2) * 100}%`, top: `${((chosenBoxNow.t + chosenBoxNow.b) / 2) * 100}%`, width: `${(chosenBoxNow.r - chosenBoxNow.l) * 100}%`, height: `${(chosenBoxNow.b - chosenBoxNow.t) * 100}%` }}>
+                    <div className="dir-part-reader-chosen" aria-hidden style={boxStyle(sel.on, chosenBoxNow, 0)}>
                       <span className="dir-part-reader-handle" onPointerDown={e => handleDown(e, sel)} onPointerMove={e => handleMove(e, sel)} onPointerUp={e => { handleMove(e, sel); handleUp(e, sel); }} onPointerCancel={e => handleUp(taken(e), sel)} />
                     </div>
                   )}
@@ -4810,7 +4833,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           {/* The marks held have their menu beside them (#reader-select-menu), and it is away while they move, size or turn. */}
           {selNow && selBoxNow && (tool === 'sel' || tool === 'tx') && !sheet && !carried && !twistNow && pickK === null && pullPts === null && (
-            <SelectMenu n={selNow.list.length} at={selBoxNow} color={inked ? paintOf(inked.tool, inked.color) : null} alpha={seen ? pickA ?? alphaOf(seen) : null}
+            <SelectMenu n={selNow.list.length} at={viewBox(selNow.on, selBoxNow, HELD_PAD)} color={inked ? paintOf(inked.tool, inked.color) : null} alpha={seen ? pickA ?? alphaOf(seen) : null}
               onCopy={() => copyPicked(selNow)} onCut={() => { copyPicked(selNow); deletePicked(selNow); }} onDelete={() => deletePicked(selNow)} onDuplicate={() => duplicatePicked(selNow)}
               onColor={(ink, hi) => recolourPicked(selNow, ink, hi)} onCustom={c => oneColour(selNow, () => recolourPicked(selNow, c, c))}
               onAlpha={(v, done) => { const to = Math.min(1, Math.max(MIN_ALPHA, Math.round(v * 100) / 100)); if (done) fadePicked(selNow, to); else setPickA(to); }} />

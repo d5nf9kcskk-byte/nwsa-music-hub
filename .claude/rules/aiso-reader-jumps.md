@@ -15,7 +15,7 @@ paths:
 Grant, 2026-12-31: "the jump feature needs a whole interactive screen and everything with buttons to be able to drag
 around."
 
-- **One list, two kinds.** `PartPrefs.btn` (`spots.ts`, no imports) holds jumps and smart buttons together, per person
+- **One list, two kinds.** `PartPrefs.btn` (`spots.ts`) holds jumps and smart buttons together, per person
   per part. It is a list and never a map: prefs are saved by merge, and a map keeps its old keys. A screen that changes one
   kind hands the other back untouched (`swapSpots`). `readSpots` drops what it cannot read, one spot at a time.
 - **A place is the part file's own page and the page's own points**, as marks are, so trimming, zoom, half turns, two
