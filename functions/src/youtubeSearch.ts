@@ -19,17 +19,17 @@
  */
 import { createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { LINKS_A_DAY, SEARCHES_ALL_DAY, SEARCHES_A_DAY, isVideoId, searchWords, type Video } from '../../src/shared/youtube.ts';
+import { LINKS_A_DAY, SEARCHES_ALL_DAY, SEARCHES_A_DAY, TITLES_AT_ONCE, TITLES_A_DAY, isVideoId, searchWords, type Video } from '../../src/shared/youtube.ts';
 
 /** 424: Google did not answer as it should. A 4xx, so the reader shows the words (libraryStore.ts `call`). */
 export type Refusal = { status: 400 | 404 | 424 | 429; message: string };
-export type Answer = { status: 200; videos: Video[] };
+export type Answer = { status: 200; videos: Video[] | Pick<Video, 'id' | 'title'>[] };
 const no = (status: Refusal['status'], message: string): Refusal => ({ status, message });
 
 const DAY_MS = 864e5;
 const GOOGLE = 'https://www.googleapis.com/youtube/v3/';
 const PATIENCE_MS = 10_000;
-const USED_UP = 'You have made all your new YouTube searches for today. You can still paste a link, or look on YouTube.';
+const SEARCHED = 'You have made all your new YouTube searches for today. You can still paste a link, or look on YouTube.';
 const ALL_USED_UP = 'The orchestra has used all its YouTube searches for today. You can still paste a link, or look on YouTube.';
 const LINKS_USED_UP = 'YouTube answers no more questions from the Hub today. Try again tomorrow.';
 const NOT_READY = 'YouTube search is not working yet. You can still look on YouTube itself. If it stays this way, tell the office.';
@@ -74,6 +74,9 @@ export function secondsOf(v: unknown): number {
   return m ? Number(m[1] ?? 0) * 86400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) : 0;
 }
 
+/** One line of Google's, as plain text. */
+const plain = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '');
+
 /**
  * One of Google's `videos` as the reader shows it, or null for one the reader
  * may not play: its owner keeps it off other sites, it is made for children
@@ -83,12 +86,11 @@ export function secondsOf(v: unknown): number {
 export function videoOf(item: Record<string, unknown>): Video | null {
   const part = (k: string) => (item[k] && typeof item[k] === 'object' ? item[k] : {}) as Record<string, unknown>;
   const s = part('snippet'), d = part('contentDetails'), st = part('status'), views = Number(part('statistics').viewCount ?? NaN);
-  const text = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '');
-  const id = item.id, title = text(s.title), seconds = secondsOf(d.duration), picture = (s.thumbnails as { medium?: { url?: unknown } } | undefined)?.medium?.url;
+  const id = item.id, title = plain(s.title), seconds = secondsOf(d.duration), picture = (s.thumbnails as { medium?: { url?: unknown } } | undefined)?.medium?.url;
   if (!isVideoId(id) || !title || !seconds) return null;
   if (st.embeddable !== true || st.madeForKids !== false || (st.privacyStatus !== 'public' && st.privacyStatus !== 'unlisted')) return null;
   return {
-    id, title, channel: text(s.channelTitle), at: text(s.publishedAt).slice(0, 10), seconds,
+    id, title, channel: plain(s.channelTitle), at: plain(s.publishedAt).slice(0, 10), seconds,
     ...(Number.isFinite(views) && views >= 0 ? { views } : {}),
     // The page policy lets pictures in from this one address.
     picture: typeof picture === 'string' && picture.startsWith('https://i.ytimg.com/') ? picture : '',
@@ -103,15 +105,23 @@ async function facts(deps: Deps, ids: string[]): Promise<Video[]> {
   return ids.map(id => by.get(id)).filter((v): v is Video => !!v);
 }
 
+/** What a person is counted for, apart: the most a day, and what the one after it is told. */
+const COUNTED = {
+  searches: [SEARCHES_A_DAY, SEARCHED],
+  links: [LINKS_A_DAY, 'That is a lot of links for one day. Try again tomorrow.'],
+  titles: [TITLES_A_DAY, LINKS_USED_UP],
+} as const;
+type Counted = keyof typeof COUNTED;
+
 const dayRef = (db: Firestore, now: number) => db.doc(`youtubeUse/${googleDay(now)}`);
 
 /** A place in today's count, or the refusal. Taken before Google is asked, since Google counts a search that fails too. */
-async function take(db: Firestore, owner: string, now: number, kind: 'searches' | 'links'): Promise<Refusal | null> {
+async function take(db: Firestore, owner: string, now: number, kind: Counted): Promise<Refusal | null> {
   const ref = dayRef(db, now), who = hash(owner);
   return db.runTransaction(async tx => {
     const day = await tx.get(ref);
     const mine = Number(day.get(`${kind}.${who}`)) || 0, all = Number(day.get('all')) || 0;
-    if (kind === 'links' ? mine >= LINKS_A_DAY : mine >= SEARCHES_A_DAY) return no(429, kind === 'links' ? 'That is a lot of links for one day. Try again tomorrow.' : USED_UP);
+    if (mine >= COUNTED[kind][0]) return no(429, COUNTED[kind][1]);
     if (kind === 'searches' && all >= SEARCHES_ALL_DAY) return no(429, ALL_USED_UP);
     tx.set(ref, { [kind]: { [who]: mine + 1 }, ...(kind === 'searches' ? { all: all + 1 } : {}), expireAt: new Date(now + 2 * DAY_MS) }, { merge: true });
     return null;
@@ -119,7 +129,7 @@ async function take(db: Firestore, owner: string, now: number, kind: 'searches' 
 }
 
 /** The place given back, where Google never counted the question: it was not reached, or it refused the key. */
-async function giveBack(db: Firestore, owner: string, now: number, kind: 'searches' | 'links'): Promise<void> {
+async function giveBack(db: Firestore, owner: string, now: number, kind: Counted): Promise<void> {
   const ref = dayRef(db, now), who = hash(owner);
   await db.runTransaction(async tx => {
     const day = await tx.get(ref), less = (field: string) => Math.max(0, (Number(day.get(field)) || 0) - 1);
@@ -143,13 +153,17 @@ export async function sweepYouTube(db: Firestore, now: number): Promise<number> 
 
 /**
  * `{ op: 'search', words }` -> up to 25 videos, best first; `{ op: 'video', video }`
- * -> the one video a pasted link names. Refusals are in words the reader shows.
+ * -> the one video a pasted link names; `{ op: 'titles', videos }` -> what these
+ * are called now, for the list of recordings. An id missing from that answer is
+ * a video removed or made private. Nothing of it is kept here: the reader keeps
+ * a title for some days (videoTitles.ts), and the recording's row never has one.
+ * Refusals are in words the reader shows.
  */
 export async function youtube(db: Firestore, owner: string, body: Record<string, unknown>, deps: Deps): Promise<Answer | Refusal> {
   const { now } = deps;
   if (!deps.key) { console.error('youtubeSearch: no key'); return no(424, NOT_READY); }
   /** The place taken and not yet spent at Google. */
-  let taken: 'searches' | 'links' | '' = '';
+  let taken: Counted | '' = '';
   try {
     if (body.op === 'video') {
       if (!isVideoId(body.video)) return no(400, 'That link does not open one video.');
@@ -158,6 +172,15 @@ export async function youtube(db: Firestore, owner: string, body: Record<string,
       taken = 'links';
       const videos = await facts(deps, [body.video]);
       return videos.length ? { status: 200, videos } : no(404, NOT_PLAYABLE);
+    }
+    if (body.op === 'titles') {
+      const ids = Array.isArray(body.videos) && body.videos.length <= TITLES_AT_ONCE ? [...new Set(body.videos.filter(isVideoId))] : [];
+      if (!ids.length) return no(400, 'Name the videos.');
+      const refused = await take(db, owner, now, 'titles');
+      if (refused) return refused;
+      taken = 'titles';
+      const items = await google(deps, 'videos', { part: 'snippet', id: ids.join(','), maxResults: '50' });
+      return { status: 200, videos: items.map(i => ({ id: i.id, title: plain((i.snippet as { title?: unknown } | undefined)?.title) })).filter((v): v is { id: string; title: string } => isVideoId(v.id) && !!v.title) };
     }
     const words = searchWords(body.words);
     if (body.op !== 'search' || !words) return no(400, 'Type what to look for.');
@@ -180,7 +203,7 @@ export async function youtube(db: Firestore, owner: string, body: Record<string,
     if (err instanceof GoogleSaid) {
       console.error('youtubeSearch: Google answered', err.message);
       if (err.why === 'full') {
-        if (body.op === 'video') return no(429, LINKS_USED_UP);
+        if (body.op !== 'search') return no(429, LINKS_USED_UP);
         // Google's own count is the one that decides: nobody else asks it again today.
         await dayRef(db, now).set({ all: SEARCHES_ALL_DAY, expireAt: new Date(now + 2 * DAY_MS) }, { merge: true });
         return no(429, ALL_USED_UP);

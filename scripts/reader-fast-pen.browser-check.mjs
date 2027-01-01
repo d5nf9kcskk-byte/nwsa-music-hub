@@ -34,6 +34,8 @@ const KIT = `
   const paper = () => document.querySelector('.dir-part-reader-page > canvas');
   const fire = (el, type, x, y, id, o = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, isPrimary: true, pointerType: 'pen', pressure: 0.5, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, ...o }));
   const pen = (type, x, y, id) => fire(paper(), type, x, y, id), touch = (type, x, y, id, first = true) => fire(paper(), type, x, y, id, { pointerType: 'touch', isPrimary: first });
+  // A concert's book opens on a page about the concert, which takes no marks (#concert-front): the music is the next one.
+  const music = async () => { document.querySelector('.dir-part-reader-arrow[data-to="on"]').click(); await until(() => !/page 1 of 1$/.test(paper()?.getAttribute('aria-label'))); await sleep(600); };
   const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).sort((a, b) => a.t - b.t);
   const points = s => s.pts.length / 6;
   const box = () => { const r = paper().getBoundingClientRect(), foot = document.querySelector('.dir-part-reader-tools')?.getBoundingClientRect().top ?? innerHeight - 200; return { l: r.left + 60, w: r.width - 120, t: Math.max(r.top, 0) + 90, h: foot - Math.max(r.top, 0) - 120 }; };
@@ -47,13 +49,13 @@ try {
   await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: 834, height: 1194, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1');` });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.removeItem('hub.partReader.open'); localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1');` });
   const ev = async body => { const { result: r } = await send('Runtime.evaluate', { expression: `(async () => { ${KIT}\n${body} })()`, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const base = url ?? `http://localhost:${port}`;
   for (let i = 0; i < 400; i++) { if (await fetch(base).then(() => true, () => false)) break; await sleep(100); }
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await sleep(500);
-  await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(400);`);
+  await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); await music(); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(400);`);
 
   // Fingers first: once a Pencil has been on the page, a finger never writes.
   const fingers = await ev(`touch('pointerdown', ...spot(20), 5); for (let k = 1; k < 9; k++) touch('pointermove', spot(20)[0] + k * 6, spot(20)[1], 5); const alone = marks().length;
@@ -81,7 +83,7 @@ try {
     await sleep(700); fire(a, 'pointerdown', x, y, 600); for (let k = 1; k < 10; k++) pen('pointermove', x - k * 6, y + k * 4, 600); pen('pointerup', x - 60, y + 40, 600); await sleep(300); const line = marks().length - n, stayed = label() === was;
     await sleep(700); fire(a, 'pointerdown', x, y, 601); pen('pointerup', x, y, 601); await sleep(900); return { line, stayed, dot: marks().length - n - line, was, now: label() };`);
   check(arrow.line === 1 && arrow.stayed, 'a line that begins on a page arrow is a line, and turns nothing');
-  check(arrow.dot === 0 && /page 1 of/.test(arrow.was) && /page 2 of/.test(arrow.now), `a Pencil's tap on the arrow turns one page and leaves no dot: ${arrow.was} to ${arrow.now}`);
+  check(arrow.dot === 0 && arrow.now !== arrow.was, `a Pencil's tap on the arrow turns one page and leaves no dot: ${arrow.was} to ${arrow.now}`);
   // The last note of the page, then the arrow at once: a line ends near it, its lift unheard or heard.
   const turned = await ev(`const r = document.querySelector('.dir-part-reader-arrow[data-to="on"]').getBoundingClientRect(), x = r.left + 20, y = r.top + 30, a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), out = [];
     for (const lift of [true, false]) { await sleep(700); const n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', x - 190, y, 610); pen('pointermove', x - 150, y, 610); if (lift) pen('pointerup', x - 150, y, 610); await sleep(150);
@@ -97,6 +99,49 @@ try {
     pen('pointerdown', x - 190, y, 801); pen('pointermove', x - 150, y, 801); pen('pointerup', x - 150, y, 801); await sleep(150); fire(a, 'pointerdown', x, y, 802); pen('pointerup', x, y, 802); await sleep(900);
     return { lines: marks().length - n, turned: paper().getAttribute('aria-label') !== was };`);
   check(byPen.lines === 1 && byPen.turned, `the same where the Pencil opened marking: ${JSON.stringify(byPen)}`);
+
+  // The Hub answers each write a moment later, as the next line begins (#reader-pen-lag): nothing is painted under it, and what
+  // is on the page is what painting it all again would show. `same`: the pixels that differ from that (Undo and Redo paint it all).
+  const INK = `
+    const canvas = n => document.querySelectorAll('canvas.dir-part-reader-ink')[n], ink = () => canvas(0), live = () => canvas(1);
+    const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const count = (c, f = () => true) => { const d = pixels(c); let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && f((i / 4) % c.width, Math.floor(i / 4 / c.width))) n++; return n; };
+    window.wipes ??= 0; if (!window.spied) { window.spied = true; const was = CanvasRenderingContext2D.prototype.clearRect; CanvasRenderingContext2D.prototype.clearRect = function (...a) { if (this.canvas === ink()) window.wipes++; return was.apply(this, a); }; }
+    const same = async () => { const a = pixels(ink()).slice(); btn('Undo').click(); await sleep(120); btn('Redo').click(); await sleep(120); const b = pixels(ink()); let n = 0; for (let i = 3; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 8 || (a[i] > 40 && Math.abs(a[i - 3] - b[i - 3]) + Math.abs(a[i - 2] - b[i - 2]) + Math.abs(a[i - 1] - b[i - 1]) > 24)) n++; return n; };
+    const cross = async id => { const b = box(), out = []; for (let j = 0; j < 6; j++) { const x = b.l + 30 + j * 24, y = b.t + 40; pen('pointerdown', x, y, id + j); for (let k = 1; k <= 12; k++) { pen('pointermove', x + k * 9 * (j % 2 ? -1 : 1), y + k * 9, id + j); await sleep(4); } pen('pointerup', x + 108 * (j % 2 ? -1 : 1), y + 108, id + j); await sleep(45); } };`;
+  await ev(`localStorage.removeItem('hub.fixture.marks'); localStorage.setItem('hub.fixture.late', '30'); localStorage.setItem('hub.partReader.hinted', '1');`);
+  const reopen = async () => {
+    await send('Page.navigate', { url: `${base}/director?role=member&late` }); await sleep(500);
+    await ev(`(await until(() => btn('Open all my music'))).click(); await until(() => paper()?.offsetWidth > 100); await sleep(1500); await music(); btn('Mark').click(); await until(() => btn('Done marking')); await sleep(500);`);
+  };
+  await reopen();
+  const top = await ev(`${INK} const n = marks().length, was = window.wipes; await cross(900); const wipes = window.wipes - was; return { lines: marks().length - n, wipes, same: await same(), ink: count(ink()) };`);
+  check(top.lines === 6 && top.wipes === 0 && top.ink > 500 && top.same === 0, `6 lines answered 30 ms later: the page is not painted again, and is as it would be (${JSON.stringify(top)})`);
+  const undo = await ev(`${INK} const n = count(ink()), was = window.wipes; btn('Undo').click(); await sleep(150); return { less: n - count(ink()), wipes: window.wipes - was };`);
+  check(undo.less > 50 && undo.wipes === 1, `Undo takes the line off the page, painted once (${JSON.stringify(undo)})`);
+  const back = await ev(`${INK} const n = count(ink()); ink().getContext('2d').clearRect(0, 0, ink().width, ink().height); document.dispatchEvent(new Event('visibilitychange')); await sleep(900); return { n, now: count(ink()) };`);
+  check(back.n > 500 && back.now === back.n, `marks the device let go of while the Hub was away are back when it is in sight (${JSON.stringify(back)})`);
+  // A palm's samples on the Pencil's event, as Safari can send them; and the browser's guess ahead of the tip.
+  const palm = await ev(`${INK} const b = box(), y = b.t + b.h * 0.6, at = (x, yy) => new PointerEvent('pointermove', { pointerId: 920, pointerType: 'pen', clientX: x, clientY: yy }); pen('pointerdown', b.l, y, 920);
+    for (let k = 1; k <= 20; k++) fire(paper(), 'pointermove', b.l + k * 6, y, 920, { coalescedEvents: k % 3 ? [at(b.l + k * 6 - 3, y), at(b.l + k * 6, y)] : [at(b.l + 300, y + 200), at(b.l + 301, y + 201)], predictedEvents: [at(b.l + 400, y + 260)] });
+    await sleep(40); const r = ink().getBoundingClientRect(), low = (y + 20 - r.top) * ink().height / r.height, stray = count(live(), (_, py) => py > low); pen('pointerup', b.l + 120, y, 920); await sleep(80); return { points: points(marks().at(-1)), stray, strayKept: count(ink(), (_, py) => py > low) };`);
+  check(palm.points >= 2 && !palm.stray && !palm.strayKept, `a palm's samples on the Pencil's event are not in its line (${JSON.stringify(palm)})`);
+  const ahead = await ev(`${INK} const b = box(), y = b.t + b.h * 0.8, at = x => new PointerEvent('pointermove', { pointerId: 930, pointerType: 'pen', clientX: x, clientY: y }), r = live().getBoundingClientRect(), k = live().width / r.width, past = (c, x) => count(c, (px, py) => px > (x + 3 - r.left) * k && Math.abs(py / k - (y - r.top)) < 6);
+    pen('pointerdown', b.l, y, 930); for (let j = 1; j <= 20; j++) { fire(paper(), 'pointermove', b.l + j * 8, y, 930, { predictedEvents: [at(b.l + j * 8 + 8), at(b.l + j * 8 + 16)] }); await new Promise(requestAnimationFrame); }
+    const tip = b.l + 160, on = past(live(), tip); await sleep(150); const rested = past(live(), tip), still = count(live()); pen('pointerup', tip, y, 930); await sleep(80); return { on, rested, still: still > 100, left: count(live()), kept: past(ink(), tip) };`);
+  check(ahead.on > 10 && ahead.rested === 0 && ahead.still && ahead.left === 0 && ahead.kept === 0, `the line runs a little ahead of the pen, comes back to it when it rests, and is kept without it (${JSON.stringify(ahead)})`);
+  // The page turned by a pedal with the line not lifted yet: it is on its own page, and not on the one that came.
+  const under = await ev(`${INK} const b = box(), y = b.t + b.h * 0.5, n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', b.l, y, 940); for (let j = 1; j <= 10; j++) pen('pointermove', b.l + j * 12, y, 940); await sleep(40); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(500);
+    const now = paper().getAttribute('aria-label'); pen('pointerup', b.l + 120, y, 940); await sleep(150); return { was, now, kept: marks().length - n, here: count(ink()) };`);
+  check(under.kept === 1 && under.now !== under.was && under.here === 0, `a line whose page was turned under it is not left on the next page (${JSON.stringify(under)})`);
+
+  // A layer above the pen's: the line lies over it while the hand writes, and where it belongs once it rests. A shared layer: with its sign.
+  for (const [name, take] of [['a layer under another', `window.prompt = () => 'Above'; const open = async () => { document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); }; await open(); (btn('New layer') ?? btn('Add a layer')).click(); await sleep(500); btn('Color') ; await cross(1000); await sleep(200); await open(); [...document.querySelectorAll('.dir-layers-name')].find(b => /My marks/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`],
+    ['a shared layer', `document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); [...document.querySelectorAll('.dir-layers-name')].find(b => /Section layer/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`]]) {
+    await ev(`localStorage.removeItem('hub.fixture.marks');`); await reopen();
+    const r = await ev(`${INK} ${take} const n = marks().length, was = window.wipes; await cross(1100); const wipes = window.wipes - was; await sleep(900); const rest = window.wipes - was - wipes; return { lines: marks().length - n, wipes, rest, same: await same(), ink: count(ink()), pen: document.querySelector('.dir-part-reader-layerbtn').textContent.trim() };`);
+    check(r.lines === 6 && r.wipes === 0 && r.rest === 1 && r.same === 0 && r.ink > 500, `${name}: painted once, when the hand rests, and then as it would be (${JSON.stringify(r)})`);
+  }
 } catch (e) { check(false, e.message); }
 p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }
 await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

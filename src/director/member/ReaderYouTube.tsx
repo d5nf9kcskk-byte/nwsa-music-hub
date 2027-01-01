@@ -1,19 +1,19 @@
-import { LineBox } from '../../shared/LineBox';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
-import { MAX_RECORDING_NAME, cleanRecordingName } from '../../shared/libraryAudio';
+import { Check, ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { agoWords, lengthWords, searchPage, searchWords, videoIn, videoPage, viewWords, type Video } from '../../shared/youtube';
 import { ORG } from '../../org';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { addVideo } from './audioStore';
+import { addVideo, deleteRecording, watchRecordings } from './audioStore';
 import { glide, stopGlide, trail } from './glide';
 import { LibraryRefused, call } from './libraryStore';
+import type { Recording } from '../../shared/libraryAudio';
 import { sayPlaying } from './practice';
 import { onMicTaken } from './recorder';
 import { NO_VIEW, soundsNow } from './takePlayer';
+import { AGREED, agreed, noteTitles } from './videoTitles';
 import { CORNERS, CORNER_WORDS, cardRoom, clearAtTop, landing, standsAt, steer, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
@@ -34,6 +34,8 @@ export interface YouTubeDoor {
   open(video: string, tell: (v: VideoView) => void): Promise<VideoPlayer | null>;
   /** The search sheet. */
   search(): void;
+  /** Who is told of a video that was not added, or not taken off, once nothing here is left to say it: the list of recordings. */
+  missed(say: (what: string) => void): void;
 }
 
 export interface YouTubeProps {
@@ -50,9 +52,6 @@ export interface YouTubeProps {
   onNarrow?: () => void;
 }
 
-/** Gone at sign-out (`clearParts` in partStore.ts names it too). */
-const AGREED = 'hub.youtubeAgreed';
-const agreed = (owner: string) => { try { return localStorage.getItem(AGREED) === owner; } catch { return false; } };
 /** In points: the strip above the video, the least YouTube allows a video, and the handle under a large one with its line. */
 const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
 /** The pills over the page strip take this much, and count from this height of the reader on. */
@@ -122,21 +121,57 @@ function Agree({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
   );
 }
 
-function Result({ v, piece, today, onPlay }: { v: Video; piece: YouTubeProps['piece']; today: string; onPlay: () => void }) {
-  const [step, setStep] = useState<'' | 'name' | 'busy' | 'kept'>('');
-  const [name, setName] = useState('');
-  const [wrong, setWrong] = useState('');
-  const keep = async (e: FormEvent) => {
-    e.preventDefault();
-    const mine = cleanRecordingName(name);
-    if (!mine) return;
-    setStep('busy'); setWrong('');
-    try { await addVideo({ piece: piece.key, title: piece.title, name: mine, video: v.id }); setStep('kept'); }
-    catch (err) { setWrong(whyNot(err)); setStep('name'); }
+/** `off`: what went wrong was the Undo. `refused`: the Hub said no, and trying again changes nothing. */
+type Adding = { step: '' | 'busy' | 'added' | 'had' | 'undone' } | { step: 'wrong'; off: boolean; why: string; refused: boolean };
+/** Those being taken off, or just taken off, by the recording's id: a list that has not heard yet still has them. */
+const leaving = new Map<string, Promise<void>>();
+/** A video added to a piece with nothing asked, and taken off again. Both doors use it: a tap on a result, whose word is in the window, and the plus, whose word is under the result. */
+function useAdding(owner: string, missed: (what: string) => void) {
+  const [now, setNow] = useState<Adding>({ step: '' });
+  /** The piece it is said of. */
+  const [of, setOf] = useState('');
+  /** The last one asked for: how an earlier one went is not said here. */
+  const turn = useRef(0), last = useRef<{ v: Video; piece: YouTubeProps['piece']; id: string } | null>(null);
+  const run = async (it: { v: Video; piece: YouTubeProps['piece'] }, off: boolean, what: () => Promise<Adding>) => {
+    const mine = ++turn.current;
+    setNow({ step: 'busy' });
+    const then = await what().catch((err: unknown): Adding => ({ step: 'wrong', off, why: whyNot(err), refused: err instanceof LibraryRefused }));
+    if (mine === turn.current) setNow(then);
+    // Its window or its sheet is gone, or another video is in it.
+    else if (then.step === 'wrong') missed(`“${it.v.title}” ${off ? 'is still with' : 'was not added to'} “${it.piece.title}”. ${then.why}`);
   };
+  useEffect(() => () => { turn.current = -1; }, []);
+  const add = (v: Video, piece: YouTubeProps['piece']) => {
+    const it = last.current = { v, piece, id: '' };
+    setOf(piece.key);
+    noteTitles([v]); // before the row is there, so the list has its title at once
+    void run(it, false, async () => { await Promise.allSettled(leaving.values()); const { id, had } = await addVideo({ piece: piece.key, title: piece.title, video: v.id }); it.id = id; return { step: had ? 'had' : 'added' }; });
+  };
+  const undo = () => {
+    const it = last.current;
+    if (!it?.id) return;
+    const off = deleteRecording(owner, it.id);
+    leaving.set(it.id, off);
+    void run(it, true, async () => { try { await off; } catch (err) { leaving.delete(it.id); throw err; } return { step: 'undone' }; });
+  };
+  return {
+    now, add,
+    /** What is said on this piece: a page turned to another takes the words and the Undo with it, but never what went wrong. */
+    on: (key: string): Adding => (now.step === 'wrong' || of === key ? now : { step: '' }),
+    again: () => { if (now.step === 'wrong' && now.off) undo(); else if (last.current) add(last.current.v, last.current.piece); },
+    undo,
+    clear: () => { turn.current++; setNow({ step: '' }); },
+  };
+}
+const SAID = { '': '', busy: 'One moment…', added: 'Added to this piece', had: 'Already with this piece', undone: 'Taken off this piece' };
+/** What went wrong is short: on the smallest phone, in the largest words, it shares one line with Try again. */
+const saidOf = (a: Adding) => (a.step !== 'wrong' ? SAID[a.step] : a.off ? 'Not taken off' : 'Not added');
+
+function Result({ v, owner, piece, today, kept, missed, onPlay }: { v: Video; owner: string; piece: YouTubeProps['piece']; today: string; kept: boolean; missed: (what: string) => void; onPlay: () => void }) {
+  const { now, add, undo } = useAdding(owner, missed);
   return (
     <li>
-      <button type="button" className="dir-reader-tube-video" onClick={onPlay} aria-label={`Play ${v.title}`}>
+      <button type="button" className="dir-reader-tube-video" onClick={onPlay} aria-label={`Play ${v.title}${!piece.key ? '' : kept ? ', already with this piece' : ' and add it to this piece'}`}>
         <span className="dir-reader-tube-picture">{v.picture ? <img src={v.picture} alt="" loading="lazy" /> : <Play size={22} aria-hidden="true" />}</span>
         <span>
           <b>{v.title}</b>
@@ -144,21 +179,15 @@ function Result({ v, piece, today, onPlay }: { v: Video; piece: YouTubeProps['pi
           <small>{[lengthWords(v.seconds), viewWords(v.views), agoWords(v.at, today)].filter(Boolean).join(' · ')}</small>
         </span>
       </button>
-      {piece.key && step === '' && <button type="button" className="dir-reader-tube-add" onClick={() => setStep('name')} aria-label={`Keep ${v.title} with this piece`} title="Keep with this piece"><Plus size={22} aria-hidden="true" /></button>}
-      {(step === 'name' || step === 'busy') && (
-        <form className="dir-reader-tube-name" onSubmit={keep}>
-          <label>Your name for it<LineBox autoFocus value={name} maxLength={MAX_RECORDING_NAME} placeholder="The recording we follow" onChange={e => setName(e.target.value)} /></label>
-          <button type="button" onClick={() => setStep('')}>Cancel</button>
-          <button type="submit" data-main="" disabled={!cleanRecordingName(name) || step === 'busy'}>{step === 'busy' ? 'Keeping…' : 'Keep'}</button>
-          {wrong && <p role="alert">{wrong}</p>}
-        </form>
-      )}
-      {step === 'kept' && <p className="dir-reader-tube-kept" role="status">Kept with this piece.</p>}
+      {/* One button all along, so the keys stay on it. */}
+      {piece.key && <button type="button" className="dir-reader-tube-add" aria-disabled={kept || now.step === 'busy' || undefined} onClick={() => { if (!kept && now.step !== 'busy') add(v, piece); }}
+        aria-label={kept ? `${v.title} is with this piece` : `Add ${v.title} without playing it`} title={kept ? 'With this piece' : 'Add without playing'}>{kept ? <Check size={22} aria-hidden="true" /> : <Plus size={22} aria-hidden="true" />}</button>}
+      <p className="dir-reader-tube-kept" role="status">{saidOf(now)}{now.step === 'wrong' ? `. ${now.why}` : ''}{now.step === 'added' && <button type="button" onClick={e => { (e.currentTarget.closest('li')?.querySelector('.dir-reader-tube-add') as HTMLElement | null)?.focus(); undo(); }} aria-label={`Undo: take ${v.title} off this piece`}>Undo</button>}</p>
     </li>
   );
 }
 
-function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPlay: (id: string) => void; onClose: () => void }) {
+function Search({ owner, piece, missed, onPlay, onClose }: { owner: string; piece: YouTubeProps['piece']; missed: (what: string) => void; onPlay: (v: Video, kept: boolean) => void; onClose: () => void }) {
   const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const [text, setText] = useState(() => searchWords(`${piece.composer} ${piece.title}`));
   const [now, setNow] = useState<{ busy?: true; wrong?: string; videos?: Video[] }>({});
@@ -177,6 +206,10 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
     } catch (err) { if (mine === turn.current) setNow({ wrong: whyNot(err) }); }
   };
   useEffect(() => () => { turn.current = -1; }, []);
+  /** The videos this piece has. Not known (no answer yet): the Hub adds none twice. */
+  const [rows, setRows] = useState<Recording[] | null>(null);
+  useEffect(() => watchRecordings(owner, setRows), [owner]);
+  const kept = (id: string) => !!rows?.some(r => r.piece === piece.key && r.video === id && !leaving.has(r.id));
   const today = new Date().toLocaleDateString('en-CA');
   return (
     <div className="dir-reader-tube-sheet" data-kind="search" role="dialog" aria-modal="true" aria-labelledby="tube-search" tabIndex={-1} ref={panel}>
@@ -190,18 +223,25 @@ function Search({ piece, onPlay, onClose }: { piece: YouTubeProps['piece']; onPl
         <button type="submit" data-main="" disabled={!searchWords(text) || now.busy}>{link === null ? 'Search' : 'Open link'}</button>
       </form>
       <div className="dir-reader-tube-found">
-        <p role="status">{now.busy ? 'Looking…' : now.videos && !now.videos.length ? 'Nothing found. Try other words.' : ''}</p>
+        <p role="status">{now.busy ? 'Looking…' : now.videos && !now.videos.length ? 'Nothing found. Try other words.' : now.videos && piece.key ? 'Tap a video to play it and add it to this piece.' : ''}</p>
         {now.wrong && <p role="alert">{now.wrong}</p>}
-        {!!now.videos?.length && <ul>{now.videos.map(v => <Result key={v.id} v={v} piece={piece} today={today} onPlay={() => onPlay(v.id)} />)}</ul>}
+        {!!now.videos?.length && <ul>{now.videos.map(v => <Result key={v.id} v={v} owner={owner} piece={piece} today={today} kept={kept(v.id)} missed={missed} onPlay={() => onPlay(v, kept(v.id))} />)}</ul>}
       </div>
       <footer><Out href={link === null ? searchPage(searchWords(text)) : link ? videoPage(link) : 'https://www.youtube.com/'}>Look on YouTube</Out></footer>
     </div>
   );
 }
 
+/** How long "Added to this piece" and its Undo stay. Later, it is Delete in the list. */
+const SAY_MS = 8000;
 const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
 export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onNarrow }: YouTubeProps) {
+  /** Until the list is there to hear it: nothing. */
+  const list = useRef<(what: string) => void>(() => {});
+  const missed = (what: string) => list.current(what);
+  const { now, on, add, again, undo, clear } = useAdding(owner, missed);
+  const adding = on(piece.key);
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
   /** The video in the window. '' with a frame: closed, and its frame kept a little. */
@@ -265,6 +305,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (byHand) tell({ ...seen.current, playing: false }, true);
     teller.current = null;
     setVideo('');
+    clear(); // one still on its way is told of by the list
     clearTimeout(drop.current);
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
@@ -291,6 +332,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     goOn.current = asking.current = false;
     hidden.current = asideNow.current;
     seen.current = AT_REST;
+    clear(); // what was said of the video before
     flushSync(() => { setFramed(true); setVideo(id); setView(AT_REST); setAway(''); setSheet(''); });
     // No place for it now: it waits until there is.
     if (outNow.current) hidden.current = true;
@@ -332,11 +374,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     },
     // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
     async search() { if (await mayI()) flushSync(() => setSheet('search')); },
+    missed(say) { list.current = say; },
   };
   // One handle for as long as it is on screen, always with today's answers: the reader may keep it in its state.
   const doorNow = useRef(door);
   useEffect(() => { doorNow.current = door; });
-  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search() }), []);
+  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say) }), []);
 
   // ── What it keeps clear of ──
   /** The reader as it stands: its bars, the marking tools, the piano, the open cards. By class name, from the reader itself. */
@@ -554,6 +597,18 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     return () => { reader.removeAttribute('data-tube-cap'); reader.style.removeProperty('--tube-cap'); };
   }, [cap]);
 
+  // Said for a while, then the strip is as it was. What went wrong stays until the next video.
+  const unsay = useEffectEvent(clear);
+  // By its step alone: a playing video draws this again every second, which would begin the wait again.
+  useEffect(() => {
+    if (now.step === '' || now.step === 'busy' || now.step === 'wrong') return;
+    const id = window.setTimeout(() => unsay(), SAY_MS);
+    return () => clearTimeout(id);
+  }, [now.step]);
+  // Undo and Try again go as they are pressed, with their time, or with the page. The keys do not go with them.
+  const keysBack = useEffectEvent(() => { if (!sheet && document.activeElement === document.body) toReader(); });
+  useEffect(() => keysBack(), [adding.step]);
+
   const at = room.stands || corner;
   const wrong = view.trouble && WRONG[view.trouble];
   const Side = away === 'left' ? ChevronRight : ChevronLeft;
@@ -568,11 +623,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
           <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
             <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
               aria-label={large ? 'YouTube' : `Move the video, now at the ${CORNER_WORDS[at]}`} aria-disabled={large || undefined}>
-              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span>The sound stops when the screen locks</span>
+              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span>{(adding.step !== 'busy' && saidOf(adding)) || 'The sound stops when the screen locks'}</span>
             </button>
+            {/* In the strip, where it takes no room: the window would be taller, and a phone may have no place for it then. */}
+            {adding.step === 'added' && <button type="button" className="dir-reader-tube-word" onClick={undo} aria-label="Undo: take it off this piece">Undo</button>}
+            {adding.step === 'wrong' && <button type="button" className="dir-reader-tube-word" onClick={() => { if (adding.refused) window.alert(adding.why); else again(); }}>{adding.refused ? 'Why?' : 'Try again'}</button>}
             {!room.two && <button type="button" onClick={enlarge} aria-label={big ? 'Smaller' : 'Larger'} title={big ? 'Smaller' : 'Larger'}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>}
             <button type="button" onClick={() => { shut(true); toReader(); }} aria-label="Close the video" title="Close"><X size={22} aria-hidden="true" /></button>
           </div>
+          <p className="dir-reader-tube-told" role="status">{adding.step !== 'busy' && saidOf(adding)}{adding.step === 'wrong' && `. ${adding.why}`}</p>
           <div className="dir-reader-tube-wrong" role="alert">
             {wrong && <p>{wrong} {(view.trouble === 'load' || view.trouble === 'offline') && <button type="button" onClick={() => tube.current?.again()}>Try again</button>} {view.trouble !== 'offline' && <Out href={videoPage(video)}>Open in YouTube</Out>}</p>}
           </div>
@@ -592,7 +651,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
         }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
-      {sheet === 'search' && <Search piece={piece} onClose={() => setSheet('')} onPlay={id => { start(id, null); play(); }} />}
+      {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { start(v.id, null); play(); if (piece.key && !kept) add(v, piece); }} />}
     </div>
   );
 }

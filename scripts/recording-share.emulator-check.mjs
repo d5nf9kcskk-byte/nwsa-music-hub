@@ -269,6 +269,8 @@ await reaches('the day after the concert, nobody does', A, 'Reference', [], AFTE
   status('a YouTube video is shared the same way', await share(owner, v.id, { parts: ['Flute 1'] }), 200);
   const row = (await sharedWithMe(adminDb, ana.me, LARGO, CLOCK)).recordings.find(r => r.id === v.id);
   say(row?.video === 'dQw4w9WgXcQ' && row.kind === 'youtube' && !(await list(ben)).includes('A video'), 'its player gets the video\'s id, the others nothing');
+  await adminDb.doc(`library/${owner.me.owner}/recordings/${v.id}`).update({ name: '' });
+  say((await sharedWithMe(adminDb, ana.me, LARGO, CLOCK)).recordings.find(r => r.id === v.id)?.name === '', 'with no name of the sharer\'s own it still comes, for its player to see YouTube\'s title');
   status('it has no sound of its own to send', await hear(ana, v.id), 404);
   await recDelete(adminDb, bucket, owner.me, v.id);
 

@@ -14,10 +14,14 @@
  *   2. it is true only for a typing field with a shorter visible box at
  *      scale 1 (a pinch zoom is not a keyboard);
  *   3. the box is measured again on the events that come without a
- *      visualViewport event: focus changes, return to the app, window resize.
+ *      visualViewport event: focus changes, return to the app, window resize;
+ *   4. the page fills the screen whatever the keyboard does (#page-fills,
+ *      Grant 2026-12-31, two iPad pictures of pages that ended too high): the
+ *      module runs here on a stand-in page, through the numbers logged in the
+ *      iPad and iPhone Simulators.
  */
 import { readFileSync } from 'node:fs';
-import { keyboardUp } from './keyboardViewport.ts';
+import { coversPage, initKeyboardViewport, keyboardUp } from './keyboardViewport.ts';
 
 let failed = 0;
 const check = (ok: boolean, what: string) => {
@@ -51,13 +55,160 @@ const src = readFileSync(new URL('./keyboardViewport.ts', import.meta.url), 'utf
 for (const ev of ['visibilitychange', 'pageshow', 'focusin', 'focusout']) {
   check(new RegExp(`addEventListener\\('${ev}', (schedule|resume)\\)`).test(src), `listens for ${ev}`);
 }
-check(/const resume = \(\) => \{ schedule\(\); setTimeout\(schedule/.test(src), 'resume measures again after iOS settles');
-check(/setProperty\('--app-h'/.test(src), 'writes --app-h with no keyboard up');
+check(/\[400, 1200\]\.map\(ms => setTimeout\(\(\) => settle\([\s\S]+const resume = \(e: Event\) => \{ schedule\(\); settleSoon\(/.test(src), 'resume measures again after iOS settles');
+check(/setProperty\('--app-h'/.test(src), 'writes --app-h');
 check(readFileSync(new URL('../director/director.css', import.meta.url), 'utf8').includes('height: var(--app-h, 100dvh)'),
   '.dir-app height follows --app-h (#keyboard-stuck, 2026-12-21)');
+check(readFileSync(new URL('../public/public.css', import.meta.url), 'utf8').includes('height: var(--app-h, 100dvh)'),
+  '.pub-app height follows --app-h (#page-fills)');
+check(/Math\.abs\(dy\) > 1 && \(coversPage\(vv, html\.clientHeight\) \|\|/.test(readFileSync(new URL('./autoGrow.ts', import.meta.url), 'utf8')),
+  'a text box lifts the page for a keyboard only, not for the small bar');
+// [covered, of a page this tall]: iPad 13-inch upright and sideways, iPhone upright and sideways; then the bar.
+for (const [c, h] of [[403, 1344], [498, 1000], [328, 797], [190, 390]]) check(coversPage({ height: h - c }, h), `coversPage: a keyboard over ${c} of ${h}`);
+for (const [c, h] of [[170, 1344], [218, 1000], [218, 800], [218, 720]]) check(!coversPage({ height: h - c }, h), `coversPage: the small bar over ${c} of ${h} is no keyboard`);
+check(/@media print \{[^}]*:root \{ --app-h: auto !important; \}/.test(readFileSync(new URL('../base.css', import.meta.url), 'utf8')),
+  'a printout is not cut at the window\'s height');
 check(/window\.addEventListener\('resize', schedule\)/.test(src), 'listens for window resize');
 check(/keyboardUp\(vv, document\.documentElement\.clientHeight,\s*document\.activeElement/.test(src),
   'apply() asks keyboardUp with the focused element');
+
+// 4. The page fills the screen, in any order of events. `vv` is the visible
+// height, `ch` the page's own (clientHeight), `dvh` is never read here.
+type Box = { tagName: string; type?: string; foot?: number };
+const page = async (run: (p: {
+  set: (v: { vv?: number; ch?: number; scrollY?: number; scale?: number; active?: Box | null; long?: number; hidden?: boolean }) => void;
+  fire: (on: 'vv' | 'window' | 'document', ev: string) => void; tick: () => void; wait: (between?: () => void) => void; waiting: () => number;
+  h: () => string | undefined; y: () => number; kb: () => string | undefined;
+}) => void) => {
+  const props = new Map<string, string>();
+  const frames: (() => void)[] = []; let timers: { id: number; f: () => void }[] = []; let id = 0;
+  const vv = Object.assign(new EventTarget(), { height: 1344, scale: 1, offsetTop: 0 });
+  const win = Object.assign(new EventTarget(), {
+    visualViewport: vv, scrollY: 0, scrollTo: (o: { top: number; behavior?: string }) => { if (o.behavior === 'instant') win.scrollY = o.top; },
+  });
+  const root = {
+    clientHeight: 1344, scrollHeight: 1344, dataset: {} as Record<string, string>,
+    style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k) },
+  };
+  const doc = Object.assign(new EventTarget(), {
+    documentElement: root, activeElement: null as unknown, visibilityState: 'visible', querySelector: () => null,
+  });
+  const g = globalThis as Record<string, unknown>;
+  const was = { st: g.setTimeout, ct: g.clearTimeout };
+  Object.assign(g, {
+    window: win, document: doc,
+    requestAnimationFrame: (f: () => void) => frames.push(f), setTimeout: (f: () => void) => { timers.push({ id: ++id, f }); return id; },
+    clearTimeout: (n: number) => { timers = timers.filter(t => t.id !== n); },
+  });
+  const tick = () => { for (const f of frames.splice(0)) f(); };
+  try {
+    initKeyboardViewport(); tick();
+    run({
+      set: v => {
+        if (v.vv !== undefined) vv.height = v.vv;
+        if (v.hidden !== undefined) doc.visibilityState = v.hidden ? 'hidden' : 'visible';
+        if (v.scale !== undefined) vv.scale = v.scale;
+        if (v.ch !== undefined) root.clientHeight = root.scrollHeight = v.ch;
+        if (v.long !== undefined) root.scrollHeight = v.long;
+        if (v.scrollY !== undefined) win.scrollY = v.scrollY;
+        if (v.active !== undefined) doc.activeElement = v.active && { ...v.active, matches: () => false, getBoundingClientRect: () => ({ bottom: (v.active?.foot ?? 400) - win.scrollY }) };
+      },
+      fire: (on, ev) => { (on === 'vv' ? vv : on === 'window' ? win : doc).dispatchEvent(new Event(ev)); },
+      tick, wait: between => { tick(); for (const t of timers.splice(0)) { t.f(); tick(); between?.(); } }, waiting: () => timers.length,
+      h: () => props.get('--app-h'), y: () => win.scrollY, kb: () => root.dataset.keyboard,
+    });
+  } finally { g.setTimeout = was.st; g.clearTimeout = was.ct; }
+};
+const area = { tagName: 'TEXTAREA' };
+
+await page(p => { // iPad upright: the box loses focus first, the keyboard is still on screen
+  p.set({ active: area }); p.fire('document', 'focusin'); p.set({ vv: 941 }); p.fire('vv', 'resize'); p.tick();
+  check(p.h() === '1344px' && p.kb() === 'up', 'typing: the page keeps its height, the drawers get the visible one');
+  p.set({ active: null }); p.fire('document', 'focusout'); p.tick();
+  check(p.h() === '1344px', 'focus gone, keyboard still up: the page stays full');
+  p.wait(); check(p.h() === '1344px', 'and no last resize ever comes: still full');
+});
+await page(p => { // picture 2: the small keyboard bar stays, nothing in the page has focus
+  p.set({ vv: 1275.5 }); p.fire('vv', 'resize'); p.wait();
+  check(p.h() === '1344px', 'the small keyboard bar: no band at the foot');
+});
+await page(p => { // picture 1: sideways with the keyboard up, focus gone, then upright with the short height left over
+  p.set({ active: area }); p.fire('document', 'focusin'); p.set({ vv: 439.75, ch: 1000 }); p.fire('window', 'resize'); p.tick();
+  check(p.h() === '1000px', 'turned while typing: the page takes the new height');
+  p.set({ active: null, scrollY: 30 }); p.fire('document', 'focusout'); p.tick();
+  check(p.h() === '1000px', 'sideways, focus gone, keyboard up: full');
+  p.set({ ch: 1344 }); p.fire('window', 'resize'); p.wait();
+  check(p.h() === '1344px', 'turned upright with a left-over short height: full');
+  check(p.y() === 0, 'the page iOS pushed up under the strip comes back down');
+});
+await page(p => { // back in the app with a stale short box, with and without the field still focused
+  for (const active of [area, null]) {
+    p.set({ active, vv: 626.5 }); p.fire('document', 'visibilitychange'); p.wait();
+    check(p.h() === '1344px', `back in the app, ${active ? 'field focused' : 'no focus'}: full`);
+  }
+});
+await page(p => { // the keyboard's own hide key: the box keeps focus, a small bar stays, and so did iOS's lift
+  for (const [foot, bar, y, say] of [
+    [560, 782.5, 0, 'the page comes back down'], [960, 782.5, 0, 'a low box too: the bar is not a keyboard'],
+    [560, 600, 69, 'only a shorter keyboard (iOS opens one in two steps, 401 then 469): the lift stays'],
+  ] as const) {
+    p.set({ ch: 1000, vv: 502, scrollY: 260, active: { ...area, foot } }); p.fire('vv', 'resize'); p.wait();
+    check(p.y() === 260, 'the keyboard opens: the lift is iOS\'s own');
+    p.set({ vv: bar, scrollY: 69 }); p.fire('vv', 'resize'); p.wait();
+    check(p.y() === y && p.h() === '1000px', say);
+  }
+});
+await page(p => { // back in the app with the page still lifted, whichever event iOS sends
+  for (const [on, ev] of [['window', 'pageshow'], ['document', 'visibilitychange']] as const) {
+    p.set({ scrollY: 137 }); p.fire(on, ev); p.wait(); check(p.y() === 0, `${ev}: the lifted page comes back down`);
+  }
+  let late = 69; // iOS lifts it again between the two looks
+  p.fire('document', 'focusout'); p.wait(() => { p.set({ scrollY: late }); late = 0; });
+  check(p.y() === 0, 'a late lift is caught by the second look');
+  p.fire('document', 'visibilitychange'); p.tick(); p.set({ ch: 1000, vv: 1000 }); p.wait();
+  check(p.h() === '1000px', 'a height that changed with no event is measured again');
+  p.set({ vv: 400, active: { ...area, foot: 900 }, scrollY: 260 }); p.fire('document', 'visibilitychange'); p.wait();
+  check(p.y() === 260, 'back while typing low: the lift stays');
+  p.set({ vv: 700 }); p.fire('vv', 'resize'); p.wait();
+  p.set({ active: { ...area, foot: 800 }, scrollY: 260 }); p.fire('document', 'visibilitychange'); p.wait();
+  check(p.y() === 260, 'the box would be covered without the lift: it stays');
+  p.set({ active: { ...area, foot: 650 } }); p.fire('document', 'visibilitychange'); p.wait();
+  check(p.y() === 0, 'back with the box in view and a height left over: the page comes down');
+  p.set({ vv: 400, active: { ...area, foot: 900 }, scrollY: 260 }); p.fire('vv', 'resize'); p.wait();
+  p.set({ vv: 1000 }); p.fire('vv', 'resize'); p.wait();
+  check(p.y() === 0, 'and comes down when the keyboard goes');
+  p.set({ vv: 400, scrollY: 260 }); p.fire('document', 'focusin'); p.wait(); // no resize event said so
+  p.set({ vv: 1000 }); p.fire('vv', 'resize'); p.wait();
+  check(p.y() === 0, 'and when its opening sent no event');
+});
+await page(p => { // from one field to a low one: iOS has lifted the page, and its visible height is not short yet
+  p.fire('document', 'focusout'); p.set({ active: { ...area, foot: 900 }, scrollY: 323 }); p.fire('document', 'focusin'); p.wait();
+  check(p.y() === 323, 'a field just tapped keeps its lift');
+  for (const [on, ev] of [['vv', 'resize'], ['document', 'visibilitychange']] as const) { // timers left from before the tap
+    p.set({ vv: 941, active: null, scrollY: 0 }); p.fire('vv', 'resize'); p.wait();
+    p.set({ vv: 1344 }); p.fire(on, ev); p.tick();
+    p.set({ active: { ...area, foot: 900 }, scrollY: 323 }); p.fire('document', 'focusin'); p.wait();
+    check(p.y() === 323, `a field tapped just after ${ev} keeps its lift`);
+  }
+});
+await page(p => { // the height itself, and the timers
+  p.set({ vv: 1000, ch: 941 }); p.fire('vv', 'resize'); p.tick();
+  check(p.h() === '1000px', 'a layout height left short: the visible one is the page');
+  p.set({ vv: 300, ch: 300, hidden: true }); p.fire('vv', 'resize'); p.tick();
+  check(p.h() === '1000px', 'in the background: nothing is measured');
+  for (let i = 0; i < 60; i++) { p.set({ vv: 300 + i * 10 }); p.fire('vv', 'resize'); p.tick(); }
+  check(p.waiting() === 2, 'a keyboard sliding away leaves two timers, not two a frame');
+  p.set({ vv: 400 }); p.wait(); p.fire('vv', 'resize'); p.tick(); check(p.waiting() === 0, 'a keyboard coming up starts none');
+});
+await page(p => { // left alone: a page that really scrolls, a pinch zoom, someone typing
+  p.set({ scrollY: 500, long: 4000 }); p.fire('document', 'focusout'); p.wait();
+  check(p.y() === 500, 'a long page keeps its place');
+  p.set({ scrollY: 80, long: 1344, scale: 2, vv: 672 }); p.fire('document', 'focusout'); p.wait();
+  check(p.y() === 80 && p.h() === '1344px', 'a pinch zoom is not moved');
+  p.set({ scale: 1, vv: 941, active: area }); p.fire('vv', 'resize'); p.wait();
+  p.set({ scrollY: 200, active: null }); p.fire('document', 'focusout'); p.set({ active: area }); p.wait();
+  check(p.y() === 200, 'from one field to the next: the page stays where the field is');
+});
 
 if (failed) { console.error(`${failed} keyboard viewport check(s) failed`); process.exit(1); }
 console.log('keyboardViewport.selfcheck: all checks pass');
