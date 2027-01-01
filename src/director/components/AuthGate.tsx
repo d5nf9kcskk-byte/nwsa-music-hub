@@ -12,7 +12,7 @@ import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClie
 import { noteEntryForDrive } from '../driveSignIn';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markClearPending, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
-import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
+import { clearParts, forgetMember, forgetUnsent, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { claimSetupHere } from '../member/readerSettings';
 import { dropOldTitles } from '../member/videoTitles';
 import { clearDrafts } from '../office/officeCore';
@@ -707,8 +707,8 @@ export function AuthGate({ children }: Props) {
       signedOut = !problems.includes('signOut');
       if (__ORG_PERSONNEL__) unwatch?.();
       problem = signOutMessage(problems);
-      // The store is empty, so what the saved sign noted as unsent (#reader-saved, saved.ts) is gone too, as they were told.
-      if (__ORG_PERSONNEL__ && !problems.length) try { for (const k of Object.keys(localStorage)) if (k.startsWith('hub.unsent.')) localStorage.removeItem(k); } catch { /* private mode */ }
+      // The store is empty, so what the saved sign noted as unsent (#reader-saved) is gone too, as they were told.
+      if (__ORG_PERSONNEL__ && !problems.length) forgetUnsent();
       if (__ORG_PERSONNEL__ && signedOut && forgetTakes && !(await forget())) problem = [problem, takesLeft].filter(Boolean).join('\n\n');
     } finally {
       // A signed-out device is a public device again. A refused sign-out

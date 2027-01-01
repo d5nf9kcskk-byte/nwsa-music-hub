@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, forgetUnsent, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -15,9 +15,9 @@ const throws = (fn: () => unknown, m: string) => { try { fn(); check(false, m); 
 
 // ── Minimal localStorage (Node's own warns without a file) ──
 const ls = new Map<string, string>();
-(globalThis as Record<string, unknown>).localStorage = {
+(globalThis as Record<string, unknown>).localStorage = new Proxy({
   getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); },
-};
+}, { ownKeys: () => [...ls.keys()], getOwnPropertyDescriptor: (_, k) => (ls.has(String(k)) ? { value: ls.get(String(k)), enumerable: true, configurable: true } : undefined) }); // its keys can be listed, as a browser's can
 
 // ── Minimal IndexedDB: versions, named stores, a transaction that commits
 // after its requests (a timer, so every queued request has run), a cursor.
@@ -309,6 +309,14 @@ check(!ls.has('hub.youtubeTitles'), 'and what their videos are called');
   await clearParts();
   check(openPlace('uidA', T) === null, 'sign-out drops the note with the parts');
 }
+
+// The saved sign's notes go at a sign-out that emptied the store, and at no other time (#reader-saved).
+ls.set('hub.unsent.aa', '{}'); ls.set('hub.unsent.aa.', '{}'); ls.set('hub.partReader.hinted', '1');
+await clearParts(); check(ls.has('hub.unsent.aa'), 'clearing the parts leaves the notes of what was not sent: the store may still hold it');
+forgetUnsent(); check(!ls.has('hub.unsent.aa') && !ls.has('hub.unsent.aa.') && ls.has('hub.partReader.hinted'), 'an emptied store takes those notes with it, and nothing else');
+ls.delete('hub.partReader.hinted');
+check(/const PRE = 'hub\.unsent\.';/.test(readFileSync(new URL('./saved.ts', import.meta.url), 'utf8')), 'the notes go by the name saved.ts gives them');
+check(/if \(__ORG_PERSONNEL__ && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the sign-out had no problem');
 
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub

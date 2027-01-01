@@ -35,7 +35,7 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
   was written meanwhile. An older round has not waited for the last write, and two that overtake each other never end: the sign stood on
   "Not saved yet" for good, in the real store only. One with no answer for half a minute is not waited for. Something lost and not
   read yet is asked for every half minute, not every three seconds, once nothing else is in doubt.
-- **Signing out takes the notes away** (`handleSignOut` in `AuthGate.tsx`), and only when the store was really cleared: a note left behind would
+- **Signing out takes the notes away** (`forgetUnsent` in `partStore.ts`, called in `AuthGate.tsx`, which may use no localStorage itself), and only when the store was really cleared: a note left behind would
   wait for a mark that is nowhere. A picture that did not go is tried again every half minute while the part is open (`sendWaiting`).
 - Known limits, all but the last on the safe side: where the device's picture list cannot be read at all (its store broken) the sign never gets to Saved; what was taken while our note was still here, and changed on ANOTHER device before this
   one looked, reads as lost; so may a list written in a tab in memory and then again elsewhere. And two tabs in memory, or one and another

@@ -239,6 +239,8 @@ const MEMBER_KEY = 'hub.memberUid';
 const local = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
 export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
+/** The saved sign's notes of what was not sent yet (`PRE` in saved.ts), once a sign-out has emptied the store that held it. Not in clearParts: that runs with the store still full. */
+export function forgetUnsent(): void { try { for (const k of Object.keys(localStorage)) if (k.startsWith('hub.unsent.')) localStorage.removeItem(k); } catch { /* private mode */ } }
 export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
 /** Whose library this account's is (#reader-library), so it lists and opens with no signal, before the Hub has said who is signed in. */
 const OWNER_KEY = 'hub.libraryOwner';
