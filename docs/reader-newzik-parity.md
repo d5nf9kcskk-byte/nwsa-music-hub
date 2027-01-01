@@ -203,7 +203,7 @@ Hub tags each shared layer by colour and shape.
 | Pitch pipe | Have | A wheel of twelve notes in octaves 2 to 6, four tones (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Piano keyboard | Partial | In the "…" menu (`ReaderPiano.tsx`): a keyboard over the music with several fingers, sliding, sustain, octaves, key size, touch, the tuner's A and six sounds made in code. Missing: recorded instrument sounds. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
 | Note Identifier | Missing | Needs music recognition (LiveScore). | https://support.newzik.com/en/support/solutions/articles/77000595614-identify-notes-and-chords-on-your-score-with-the-note-identifier |
-| Loop chosen bars | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
+| Loop chosen bars | Partial | A passage of a recording, a take or a video is marked by its start and end and goes round (`ReaderSounds.tsx`). By time, not by bars | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
 | Start and stop playback with Space or Return | Missing | Space turns pages in the reader; the recording has its own buttons. | https://support.newzik.com/en/support/solutions/articles/77000571108-newzik-ios-7-6-0-release-notes |
 | Make a MIDI file from MusicXML | Missing | No MusicXML. | https://support.newzik.com/en/support/solutions/articles/77000153442-generating-a-midi-file-from-a-musicxml-file |
 
@@ -404,7 +404,7 @@ Every Partial or Missing row in tables 5 to 18.
 - Metronome (Partial)
 - Piano keyboard (Partial)
 - Note Identifier (Missing)
-- Loop chosen bars (Missing)
+- Loop chosen bars (Partial)
 - Start and stop playback with Space or Return (Missing)
 - Make a MIDI file from MusicXML (Missing)
 - Tap zones (Partial)
