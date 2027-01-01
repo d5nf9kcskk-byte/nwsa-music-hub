@@ -946,6 +946,12 @@ runs:
       run: node --experimental-strip-types src/director/member/spots.selfcheck.ts
       shell: bash
 
+    # A player's own order of the pages (#reader-rearrange): a list laid over
+    # the posted file, and every page shown is still its own posted page.
+    - name: Check the reader's page order
+      run: node --experimental-strip-types src/director/member/pageOrder.selfcheck.ts
+      shell: bash
+
     # A player's own layers (#reader-own-layers): the first is the marks they
     # had, no change to the list can lose a layer, two devices keep both, and
     # the copies, the delete and the offline copy know every layer.
