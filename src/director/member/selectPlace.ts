@@ -46,9 +46,11 @@ export function twist(a: Pt, b: Pt, c: Pt, d: Pt): Twist {
 
 /**
  * The same, held to the page: never larger than it, and never past an edge. Points are kept at 0 or more, so what went over
- * the top or the left would come back squashed. `xy`: every point of what is held. What was past the right or the bottom already may stay.
+ * the top or the left would come back squashed. `xy`: every point of what is held. `page`: what the reader shows of the page
+ * (trimmed margins are not); `room`: the part of it in sight (half of it, in a half turn), which is kept to by all that fits it.
+ * `stays`: what was past an edge already may stay there. Not for a paste: where it was copied from says nothing of here.
  */
-export function heldTo(xy: readonly number[], t: Twist, width: number, height: number): Twist {
+export function heldTo(xy: readonly number[], t: Twist, page: Rect, room: Rect = page, stays = true): Twist {
   const a = (t.deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   const size = (k: number) => {
     const b = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
@@ -58,10 +60,13 @@ export function heldTo(xy: readonly number[], t: Twist, width: number, height: n
     }
     return b;
   };
-  const even = (i: number) => Math.max(...xy.filter((_, j) => j % 2 === i));
-  const right = Math.max(width, even(0)), bottom = Math.max(height, even(1)), full = size(t.k);
-  const k = t.k * Math.min(1, right / Math.max(full.r - full.l, 1e-6), bottom / Math.max(full.b - full.t, 1e-6)), b = size(k);
+  const xs = xy.filter((_, j) => j % 2 === 0), ys = xy.filter((_, j) => j % 2);
+  const wide = (r: Rect): Rect => (stays ? { l: Math.min(r.l, ...xs), t: Math.min(r.t, ...ys), r: Math.max(r.r, ...xs), b: Math.max(r.b, ...ys) } : r);
+  const most = wide(page), near = wide(room), full = size(t.k);
+  const k = t.k * Math.min(1, (most.r - most.l) / Math.max(full.r - full.l, 1e-6), (most.b - most.t) / Math.max(full.b - full.t, 1e-6)), b = size(k);
+  // How far to push [lo, hi] so it is in the part in sight, or, too long for that, on the page.
+  const push = (lo: number, hi: number, n0: number, n1: number, m0: number, m1: number) => { const [a0, a1] = hi - lo <= n1 - n0 ? [n0, n1] : [m0, m1]; return Math.max(a0 - lo, 0) || Math.min(a1 - hi, 0); };
   // Moved before it is sized and turned, so the nudge goes back through both.
-  const nx = Math.max(-b.l, 0) || Math.min(right - b.r, 0), ny = Math.max(-b.t, 0) || Math.min(bottom - b.b, 0);
+  const nx = push(b.l, b.r, near.l, near.r, most.l, most.r), ny = push(b.t, b.b, near.t, near.b, most.t, most.b);
   return { ...t, k, dx: t.dx + (nx * c + ny * s) / k, dy: t.dy + (ny * c - nx * s) / k };
 }

@@ -1235,13 +1235,14 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(k
 {
   const menu = readFileSync(new URL('./SelectMenu.tsx', import.meta.url), 'utf8'), typing = readFileSync(new URL('./PageText.tsx', import.meta.url), 'utf8');
   check(['Copy', 'Cut', 'Color', 'Delete', 'More'].every(w => menu.includes(`btn('${w}'`)) && /aria-label=\{word\} title=\{word\}/.test(menu) && /Duplicate<\/button>/.test(menu) && /aria-label="Opacity"/.test(menu)
-    && (menu.match(/\{\.\.\.own\}/g) ?? []).length === 2 && /onPointerDown=\{e => e\.stopPropagation\(\)\}/.test(typing),
+    && (menu.match(/\{\.\.\.own\}/g) ?? []).length === 2 && /onPointerDown=\{e => e\.stopPropagation\(\)\}/.test(typing)
+    && /if \(e\.detail && !landed\.current && e\.timeStamp - since\.current < TAP_CLICK_MS\)/.test(menu),
     'the menu beside the marks held: each button says its name; no touch on it, on Paste or in the words draws on the page under it');
   check(/!sheet && !carried && !twistNow && pickK === null && pullPts === null && \(\s*<SelectMenu/.test(reader), 'the menu is away while the marks move, size or turn');
   check(/const holdable = [^\n]*store\.current\.has\(on\.ref\.path\) \? \{ on, at, list \} : null\)/.test(reader), 'a new mark is not held, so never lifted out of sight, before its part\'s marks have loaded');
   check(/const putDown = \(\) => \{\s*liftedMany\.current = new Set\(\);\s*if \(heldBox\.current\) heldBox\.current\.style\.translate = '';\s*setCarried\(false\);\s*setTwistNow\(null\);/.test(reader)
     && /if \(g\.hold\) \{ if \(g\.far && m && n\) twistMove\(g\.hold, m, n\); return; \}/.test(reader)
-    && /if \(pointers\.current\.size <= 1\) twistEnd\(g, e\.type === 'pointerup'\);/.test(reader)
+    && /if \(pointers\.current\.size <= 1 \|\| e\.type !== 'pointerup'\) twistEnd\(g, e\.type === 'pointerup'\);/.test(reader)
     && /if \(gesture\.current\?\.kind === 'pinch' && \(pen \|\| e\.isPrimary\)\) twistEnd\(gesture\.current, false\);/.test(reader)
     && /if \(keep && held && heldKeyOf\(held\) === h\.key\) change\(held, s => twistOf\(s, t\)\); else paintInk\(\);/.test(reader),
     'two fingers on the marks held never move the page; what they did is kept once, for the marks they began on, and dropped for a palm, a cancel or the Pencil');
@@ -1995,7 +1996,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
-      && /gesture\.current = \{ kind: 'pinch'[^;]*\};[\s\S]{0,700}?lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
+      && /gesture\.current = \{ kind: 'pinch'[^;]*\};[\s\S]{0,1600}?lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
     // Review of the first PR: Escape ends marking before it
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.

@@ -12,7 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, reaches, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, reaches, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
@@ -40,7 +40,7 @@ import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pl
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import { PasteHere, SelectMenu } from './SelectMenu';
 import { PageText } from './PageText';
-import { heldTo, twist, type Twist } from './selectPlace';
+import { heldTo, twist, type Rect, type Twist } from './selectPlace';
 import { LayersCard, type SharedLayer } from './LayersCard';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
@@ -205,7 +205,7 @@ type Gesture =
       n: number; from: Map<number, Pt>; far: boolean;
       /** Both landed on the marks held (#reader-twist): they move, size and turn those, not the page. Where they landed, in PDF
        *  points, every point held, and what they have come to. */
-      hold?: { key: string; on: Under; a: readonly [number, number]; b: readonly [number, number]; xy: number[]; t?: Twist } }
+      hold?: { key: string; on: Under; a: readonly [number, number]; b: readonly [number, number]; from: readonly [number, number]; xy: number[]; t?: Twist } }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** Begun on a bar (`onBar`): the button there, or null; and whether it is the next dot whatever its size. */ over?: HTMLElement | null; quick?: boolean;
@@ -279,6 +279,11 @@ function keepDelta(list: readonly Stroke[], on: Region, dx: number, dy: number):
   const x0 = on.ox ?? 0, x1 = x0 + on.size.width, y0 = (on.oy ?? 0) + on.y0 * on.size.height, y1 = (on.oy ?? 0) + on.y1 * on.size.height;
   return [Math.max(Math.min(0, x0 - b.x0), Math.min(dx, Math.max(0, x1 - b.x1))), Math.max(Math.min(0, y0 - b.y0), Math.min(dy, Math.max(0, y1 - b.y1)))];
 }
+/** What the reader shows of a page, and the part of it in sight, in points: for `heldTo`. */
+const roomsOf = (on: Region): [Rect, Rect] => {
+  const l = on.ox ?? 0, t = on.oy ?? 0, r = l + on.size.width, h = on.size.height;
+  return [{ l, t, r, b: t + h }, { l, t: t + on.y0 * h, r, b: t + on.y1 * h }];
+};
 /** The lasso, as it is drawn: a thin dashed line, the same on any zoom. */
 /** A mark held by Select, drawn where it is going. White-out cannot show on the live (multiplied) layer: its box does. */
 function heldMark(ctx: CanvasRenderingContext2D, s: Stroke, m: { pts: string; w?: number }, pxPerPt: number, ink?: string, pic?: PictureOf) {
@@ -294,10 +299,10 @@ function drawMark(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number[
   const b = s.tool === 'im' && s.i ? pic?.(s.i) : null;
   if (!b) { drawStroke(ctx, s, xy, ink); return; }
   ctx.globalAlpha = alphaOf(s);
-  const w = xy[2] - xy[0], h = xy[3] - xy[1];
-  if (!s.r) { ctx.drawImage(b, xy[0], xy[1], w, h); return; }
+  const [x0, y0, x1, y1] = upright(xy, s.r), w = x1 - x0, h = y1 - y0;
+  if (!s.r) { ctx.drawImage(b, x0, y0, w, h); return; }
   ctx.save();
-  ctx.translate(xy[0] + w / 2, xy[1] + h / 2);
+  ctx.translate(x0 + w / 2, y0 + h / 2);
   ctx.rotate((s.r * Math.PI) / 180);
   ctx.drawImage(b, -w / 2, -h / 2, w, h);
   ctx.restore();
@@ -2916,18 +2921,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const from = fromClip(g.ref.path, g.ref.page, !!to), keep = g.ink ? from.filter(s => s.tool !== 'im') : from;
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
     // Their middle where the finger was, and all of them on the page.
-    const b = to && boxOf(keep), t = to && b ? held2page(keep, g, { dx: to.x - (b.x0 + b.x1) / 2, dy: to.y - (b.y0 + b.y1) / 2, k: 1, deg: 0, cx: to.x, cy: to.y }) : null;
+    const b = to && boxOf(keep), t = to && b ? heldTo(keep.flatMap(reaches), { dx: to.x - (b.x0 + b.x1) / 2, dy: to.y - (b.y0 + b.y1) / 2, k: 1, deg: 0, cx: to.x, cy: to.y }, ...roomsOf(g), false) : null;
     const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : keep).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(holdable(g, list));
     setPasteAt(null);
   };
-  /** What two fingers, or a paste, would do, kept to the page it is on. */
-  const held2page = (list: readonly Stroke[], on: Region, t: Twist) => heldTo(list.flatMap(reaches), t, (on.ox ?? 0) + on.size.width, (on.oy ?? 0) + on.size.height);
   /** Two fingers on the marks held move, size and turn them (#reader-twist): drawn in hand, and their box with them. */
   const twistMove = (h: NonNullable<Extract<Gesture, { kind: 'pinch' }>['hold']>, m: Pt, n: Pt) => {
     const c = ptOn(h.on, m), d = ptOn(h.on, n);
     if (!held || heldKeyOf(held) !== h.key || !c || !d) return;
-    const t = heldTo(h.xy, twist(h.a, h.b, c, d), (h.on.ox ?? 0) + h.on.size.width, (h.on.oy ?? 0) + h.on.size.height);
+    const w = twist(h.a, h.b, c, d), t = heldTo(h.xy, { ...w, dx: w.dx + h.from[0], dy: w.dy + h.from[1] }, ...roomsOf(h.on));
     if (!h.t) { liftedMany.current = new Set(held.list.map(x => x.id)); paintInk(); }
     h.t = t;
     setTwistNow(t);
@@ -2937,7 +2940,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** They are done: what they reached is kept, one write and one Undo; or dropped (`keep` false), and all is as it was. */
   const twistEnd = (g: Extract<Gesture, { kind: 'pinch' }>, keep: boolean) => {
     const h = g.hold, t = h?.t;
-    g.hold = undefined;
+    if (h) g.hold = { ...h, key: 'gone', t: undefined }; // a finger still down must not zoom the page with what is left
     if (!h || !t) return;
     putDown();
     wiped(liveRef.current);
@@ -3519,8 +3522,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         t0: was?.kind === 'one' ? was.t : was?.kind === 'ink' ? was.t0 : -Infinity };
       // Both on the marks held: those are what they move, size and turn. Anywhere else, the page.
       const at = [m, n].map(q => held && draw && !concert && ptOn(held.on, q)), px = held ? pxOn(held.on) : 0;
-      if (held && px && at[0] && at[1] && at.every(q => q && inHeld(held.on.ref, { x: q[0], y: q[1] }, ERASER_PX / px, TWIST_ROOM / px)))
-        gesture.current.hold = { key: heldKeyOf(held), on: held.on, a: at[0], b: at[1], xy: held.list.flatMap(h => reaches(h.s)) };
+      // The first finger may have moved them already: the second joins it there, and the move goes on as part of this.
+      const from: [number, number] = held && was?.kind === 'ink' && was.sel?.move && was.sel.key === heldKeyOf(held) ? keepDelta(held.list.map(h => h.s), was.on, was.xy[was.xy.length - 2] - was.xy[0], was.xy[was.xy.length - 1] - was.xy[1]) : [0, 0];
+      if (held && px && at[0] && at[1] && at.every(q => q && inHeld(held.on.ref, { x: q[0] - from[0], y: q[1] - from[1] }, ERASER_PX / px, TWIST_ROOM / px))) {
+        gesture.current.hold = { key: heldKeyOf(held), on: held.on, a: at[0], b: at[1], from, xy: held.list.flatMap(h => reaches(h.s)) };
+        if (gesture.current.far) twistMove(gesture.current.hold, m, n);
+      }
       lastTap.current = null;
       window.clearTimeout(barsTimer.current);
     } else if (gesture.current?.kind === 'pinch') {
@@ -3727,7 +3734,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g?.kind === 'pinch') {
       // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
       if (e.type !== 'pointerup') g.far = true;
-      if (pointers.current.size <= 1) twistEnd(g, e.type === 'pointerup');
+      if (pointers.current.size <= 1 || e.type !== 'pointerup') twistEnd(g, e.type === 'pointerup');
       if (pointers.current.size === 1) {
         const dx = g.m1.x - g.m0.x;
         // A tap of two or three fingers (#reader-taps, #reader-trash): all down together (within TAP_MS), up again within
@@ -4048,7 +4055,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (pulling.current && (pulling.current.key !== heldShown || pulling.current.n !== gripsShown || pulling.current.pts !== heldOne?.pts)) { pulling.current = null; setPullPts(null); noLoupe(); }
     const two = gesture.current?.kind === 'pinch' ? gesture.current : null;
     const gone = !!two?.hold && two.hold.key !== heldShown;
-    if (two && gone) gesture.current = { ...two, hold: undefined };
+    // Those fingers do nothing more: the page under them must not take their spread for a zoom.
+    if (two?.hold && gone) gesture.current = { ...two, hold: { ...two.hold, key: 'gone' } };
     if (!liftedMany.current.size || typing.current || (two?.hold?.t && !gone) || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current || pulling.current) return;
     putDown();
     looking.current = null;

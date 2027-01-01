@@ -226,7 +226,9 @@ blue menu beside them, as in Newzik. Then:
   and shapes turn their points; a picture turns by its `r` (degrees); a stamp
   and typed words change size and place and stay upright. Turning starts past
   4 degrees (`TURN_FROM`), so a plain spread tilts nothing. What is held is
-  kept whole on the page (`heldTo`). One Undo takes back all of it.
+  kept whole where it can be seen (`heldTo`: inside trimmed margins, and on the
+  half in sight in a half turn). A finger that had begun to move the marks is
+  joined by the second where it is. One Undo takes back all of it.
 - **The menu** (`SelectMenu.tsx`): Copy, Cut, Color, Delete, and More, which
   holds Duplicate and Opacity. It stands over the marks, else under them, and
   always on the screen and clear of the marking bar (`menuPlace`, `clearOf`).
@@ -460,9 +462,12 @@ in `docs/reader-newzik-parity.md`.
 - Both are ONE new kind of mark, `im`, in the same `strokes` map: `{ tool:
   'im', color: 'k', w: 1, pts: <the box, top left then bottom right>, i:
   <the image's 20-letter id>, t, a?, r?, x? }` (`makePicture`). `r` is how far
-  it is turned, in degrees, about the middle of its box (#reader-twist); the box
-  stays the upright one. A build from before `r` draws it upright and loses
-  nothing. So Select moves,
+  it is turned, in degrees, about its middle (#reader-twist). With `r`, `pts`
+  is its top left and bottom right corners as drawn, turned: points are 0 or
+  more, and the upright box of a wide picture on its side near the edge would
+  hang off the page (`upright` gives the box back). A build from before `r`
+  leaves a turned picture out until it is refreshed, and loses nothing.
+  So Select moves,
   sizes (keeping its shape), changes its opacity, copies, cuts, duplicates
   and deletes it; Undo, Redo, Erased and Bring back work as for any mark.
   The eraser takes a picture only by its EDGE (`rubsOut`: its full reach

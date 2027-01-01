@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Copy, CopyPlus, MoreHorizontal, Scissors, Trash2, X } from 'lucide-react';
 import { MIN_ALPHA, PALETTE, isColor, type Color } from './markings';
 import { clearOf, menuPlace, type Rect } from './selectPlace';
@@ -6,8 +6,21 @@ import './selectMenu.css';
 
 /** After a touch the reader has the keyboard again, so a pedal turns the page and presses no button. */
 const giveBack = (el: HTMLElement) => { if (!el.matches(':focus-visible')) el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
-/** Its touches are its own: none begins a line or a lasso on the page under it. */
-const own = { onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation() };
+/** Well past the click a browser sends after a tap. */
+const TAP_CLICK_MS = 500;
+/**
+ * Its touches are its own: none begins a line or a lasso on the page under it. Nor is the tap that brought it up a press of it:
+ * an iPad sends that tap's click after the lift, when the button is already under the finger, and one tap pasted unasked.
+ * `where` changes when it comes up afresh. A screen reader's press has no touch before it, so the time decides.
+ */
+const useOwn = (where: string) => {
+  const landed = useRef(false), since = useRef(0);
+  useLayoutEffect(() => { landed.current = false; since.current = performance.now(); }, [where]);
+  return {
+    onPointerDown: (e: { stopPropagation(): void }) => { e.stopPropagation(); landed.current = true; },
+    onClickCapture: (e: MouseEvent) => { if (e.detail && !landed.current && e.timeStamp - since.current < TAP_CLICK_MS) { e.stopPropagation(); e.preventDefault(); } },
+  };
+};
 
 /**
  * The small blue menu beside the marks held (#reader-select-menu, Newzik's): Copy, Cut, Color, Delete, and More for Duplicate
@@ -19,7 +32,7 @@ export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDup
   onCopy: () => void; onCut: () => void; onDelete: () => void; onDuplicate: () => void;
   onColor: (ink: Color, hi: Color) => void; onCustom: (c: Color) => void; onAlpha: (a: number, done: boolean) => void;
 }) {
-  const el = useRef<HTMLDivElement>(null), [open, setOpen] = useState<'color' | 'more' | null>(null), place = useRef(() => {});
+  const own = useOwn(`${at.l} ${at.t}`), el = useRef<HTMLDivElement>(null), [open, setOpen] = useState<'color' | 'more' | null>(null), place = useRef(() => {});
   useLayoutEffect(() => {
     // Written on the element, never through state: it follows a page that is scrolled or zoomed under it.
     place.current = () => {
@@ -78,7 +91,7 @@ export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDup
 
 /** "Paste | X" where the page was touched (#reader-paste-here). `left` and `top` are on the page, so it stays there through a zoom. */
 export function PasteHere({ left, top, onPaste, onClose }: { left: string; top: string; onPaste: () => void; onClose: () => void }) {
-  const el = useRef<HTMLDivElement>(null);
+  const own = useOwn(`${left} ${top}`), el = useRef<HTMLDivElement>(null);
   // Over the touch; under it where the marking tools, or the top of the page's room, would cover it. Never past a side (the css).
   useLayoutEffect(() => {
     const m = el.current, reader = m?.closest('.dir-part-reader');

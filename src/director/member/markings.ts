@@ -441,7 +441,7 @@ export function isStroke(v: unknown): v is Stroke {
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     // A picture is its id and a box with room in it, top left first.
-    && (s.tool !== 'im' || (s.pts.length === 12 && typeof s.i === 'string' && IMAGE_ID.test(s.i) && pictureBox(s.pts) !== null))
+    && (s.tool !== 'im' || (s.pts.length === 12 && typeof s.i === 'string' && IMAGE_ID.test(s.i) && pictureBox(s.pts, s.r) !== null))
     && typeof s.t === 'number'
     && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
@@ -457,7 +457,15 @@ export const turned = (x: number, y: number, cx: number, cy: number, deg: number
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), dx = x - cx, dy = y - cy;
   return [cx + dx * c - dy * s, cy + dx * s + dy * c];
 };
-/** A picture's four corners as it lies on the page, from its box and its turn. */
+/** A picture's box as it lies upright, from its points. A turned one (`r`) is kept by two opposite corners AS DRAWN: those are on
+ *  the page wherever the picture is, and its upright box need not be, where points cannot be kept (they are 0 or more). Two
+ *  devices that turned and moved it at once can leave points and turn that do not fit: then the points are its box, never nothing. */
+export const upright = (xy: readonly number[], r?: number): number[] => {
+  if (!r) return xy.slice(0, 4);
+  const mx = (xy[0] + xy[2]) / 2, my = (xy[1] + xy[3]) / 2, b = [...turned(xy[0], xy[1], mx, my, -r), ...turned(xy[2], xy[3], mx, my, -r)];
+  return b[2] - b[0] >= 1 && b[3] - b[1] >= 1 ? b : [Math.min(xy[0], xy[2]), Math.min(xy[1], xy[3]), Math.max(xy[0], xy[2]), Math.max(xy[1], xy[3])];
+};
+/** A picture's four corners as it lies on the page, from its upright box and its turn. */
 const corners = ([x0, y0, x1, y1]: readonly number[], deg = 0): number[] =>
   [x0, y0, x1, y0, x1, y1, x0, y1].reduce<number[]>((out, v, i, all) => (i % 2 ? out : [...out, ...turned(v, all[i + 1], (x0 + x1) / 2, (y0 + y1) / 2, deg)]), []);
 /** Where (x, y) is on a picture, as if it lay upright. */
@@ -466,8 +474,8 @@ const onPicture = (s: Stroke, [x0, y0, x1, y1]: readonly number[], x: number, y:
 
 type StrokeMap = Record<string, unknown>;
 /** A picture's box from its points, or null when it has no room. */
-function pictureBox(pts: string): Box | null {
-  const [x0, y0, x1, y1] = decodePts(pts);
+function pictureBox(pts: string, r?: number): Box | null {
+  const [x0, y0, x1, y1] = upright(decodePts(pts), r);
   return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
 }
 
@@ -509,7 +517,7 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
     return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // A picture: its box.
-  if (s.tool === 'im') { const [px, py] = onPicture(s, xy, x, y); return px >= xy[0] - r && px <= xy[2] + r && py >= xy[1] - r && py <= xy[3] + r; }
+  if (s.tool === 'im') { const xy = upright(decodePts(s.pts), s.r), [px, py] = onPicture(s, xy, x, y); return px >= xy[0] - r && px <= xy[2] + r && py >= xy[1] - r && py <= xy[3] + r; }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
@@ -527,7 +535,7 @@ export function rubsOut(s: Stroke, x: number, y: number, r: number): boolean {
   if (s.tool !== 'im') return hitsStroke(s, x, y, r);
   // Its full reach outside the box, a quarter of it inside: rubbing out a fingering near the edge of a one-staff snippet
   // must not take the snippet.
-  const xy = decodePts(s.pts), [x0, y0, x1, y1] = xy, [px, py] = onPicture(s, xy, x, y), i = r / 4;
+  const xy = upright(decodePts(s.pts), s.r), [x0, y0, x1, y1] = xy, [px, py] = onPicture(s, xy, x, y), i = r / 4;
   return hitsStroke(s, x, y, r) && !(px > x0 + i && px < x1 - i && py > y0 + i && py < y1 - i);
 }
 
@@ -750,7 +758,7 @@ export function markBox(s: Stroke): Box {
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
   if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
-  if (s.tool === 'im') xy.splice(0, 4, ...(s.r ? corners(xy, s.r) : xy));
+  if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
   return b;
 }
@@ -783,24 +791,28 @@ export function lassoed(list: readonly (readonly [string, Stroke])[], poly: read
  *  tool's range) and, for a picture that was turned, its angle (null: upright again). A line turns point by point. A stamp and
  *  words go round with the rest and stay upright, to be read (#reader-twist). */
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, deg = 0): { pts: string; w: number; r?: number | null } {
+  if (s.tool === 'im') {
+    // Never too small to be a picture, or it could not be drawn or taken again: smaller each time, it was gone.
+    const [x0, y0, x1, y1] = upright(decodePts(s.pts), s.r), least = MIN_PICTURE / Math.min(x1 - x0, y1 - y0), by = Math.max(k, Math.min(1, least));
+    const [mx, my] = turned(cx + ((x0 + x1) / 2 + dx - cx) * k, cy + ((y0 + y1) / 2 + dy - cy) * k, cx, cy, deg), hw = ((x1 - x0) * by) / 2, hh = ((y1 - y0) * by) / 2;
+    const r = keptTurn((s.r ?? 0) + deg), c = corners([mx - hw, my - hh, mx + hw, my + hh], r);
+    // Past the top or left edge it is brought back whole (#reader-pictures): points are kept at 0 or more, and a box cut
+    // there would come back squashed.
+    const sx = Math.max(0, -Math.min(c[0], c[2], c[4], c[6])), sy = Math.max(0, -Math.min(c[1], c[3], c[5], c[7]));
+    return { pts: encodePts([c[0] + sx, c[1] + sy, c[4] + sx, c[5] + sy]), w: clampWidth(s.tool, s.w * k), ...(deg ? { r: r ?? null } : {}) };
+  }
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k)), w = clampWidth(s.tool, s.w * k);
-  if (deg && s.tool === 'im') {
-    const [x0, y0, x1, y1] = xy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, [tx, ty] = turned(mx, my, cx, cy, deg);
-    for (const i of [0, 2]) { xy[i] += tx - mx; xy[i + 1] += ty - my; }
-  } else if (deg) {
+  if (deg) {
     // Words are kept by their left end: it is their middle that goes round.
     const half = s.tool === 'tx' ? ((s.s?.length ?? 0) * w * 0.55) / 2 : 0;
     for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + half, xy[i + 1], cx, cy, deg); xy[i] = x - half; xy[i + 1] = y; }
   }
-  // A picture past the top or left edge is brought back whole (#reader-pictures): points are kept at 0 or more, and a
-  // box cut there would come back squashed.
-  if (s.tool === 'im') { const sx = Math.max(0, -xy[0]), sy = Math.max(0, -xy[1]); xy[0] += sx; xy[2] += sx; xy[1] += sy; xy[3] += sy; }
-  return { pts: encodePts(xy), w, ...(deg && s.tool === 'im' ? { r: keptTurn((s.r ?? 0) + deg) ?? null } : {}) };
+  return { pts: encodePts(xy), w };
 }
 /** The points a mark reaches to, [x, y, x, y, ...]: a line's own, a picture's corners, or the box of a stamp or words. */
 export function reaches(s: Stroke): number[] {
   const xy = decodePts(s.pts), b = s.tool === 'st' || s.tool === 'tx' ? markBox(s) : null;
-  return b ? corners([b.x0, b.y0, b.x1, b.y1]) : s.tool === 'im' ? corners(xy, s.r) : xy;
+  return b ? corners([b.x0, b.y0, b.x1, b.y1]) : s.tool === 'im' ? corners(upright(xy, s.r), s.r) : xy;
 }
 /** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
 export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
@@ -1214,7 +1226,7 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
   const { tool, w } = m, a = alphaOf(m);
   // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
   if (tool === 'im') {
-    const [x0, y0, x1, y1, x2, y2, x3, y3] = corners(xy, m.r);
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = corners(upright(xy, m.r), m.r);
     ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#9ca3af';

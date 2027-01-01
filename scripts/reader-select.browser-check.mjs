@@ -112,6 +112,13 @@ async function run(w, h) {
   check(await g.ev(LOOK) === page, `${at}: and the page stays as it was`);
   check(await g.ev(`!!${HELD}`), `${at}: it is still held`);
   await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: one Undo takes back the whole of it`);
+  // One finger moves it, a second joins: the move goes on as part of the same.
+  await dab(g.on(0.475, 0.425)); b = await box();
+  { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, d = g.line([x - 20, y], [x - 20, y + 90]), m0 = mid(await last());
+    await g.touch('touchStart', [d[0]]); for (const q of d) { await g.touch('touchMove', [q]); await sleep(8); }
+    await g.touch('touchStart', [d.at(-1), [x + 20, y + 90]]); await sleep(60); await g.touch('touchEnd', [d.at(-1)]); await g.touch('touchEnd', []); await sleep(250);
+    const b3 = await box(); check(mid(await last())[1] > m0[1] && Math.abs(b3[1] - b[1] - 90) < 12 && await g.ev(LOOK) === page, `${at}: a second finger that joins a move does not undo it (${Math.round(b3[1] - b[1])} of 90)`);
+    await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: and it is one Undo`); }
   // Off it, they zoom the page.
   await dab(g.on(0.475, 0.425));
   const p0 = g.on(0.3, 0.75), p1 = g.on(0.6, 0.75), pts = (await last()).pts;
@@ -128,6 +135,8 @@ async function run(w, h) {
   const count = await n(), to = g.on(0.5, 0.7);
   await dab(to);
   check(await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`), `${at}: a tap on bare music offers Paste`);
+  await g.ev(`document.querySelector('.dir-part-reader-pastehere button').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))`); // an iPad's own click, after that tap
+  check(await n() === count && await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`), `${at}: and pastes nothing until Paste is pressed`);
   await g.shot(`${at}-paste`);
   await g.tap('Paste');
   const put = await box();
@@ -218,6 +227,8 @@ async function picture() {
   await g.ev(`${MENU}.querySelector('[aria-label="Copy"]').click()`); await g.ev(`${g.FIND('Next page')}.click()`); await sleep(900); const to = g.on(0.6, 0.4);
   await dab(to); await g.tap('Paste'); const all = await pics(); b = await box();
   check(all.length === 2 && all.every(p => p.r === all[0].r) && !!b && Math.hypot((b[0] + b[2]) / 2 - to[0], (b[1] + b[3]) / 2 - to[1]) < 8, 'it is pasted on the next page where that is touched, turned the same');
+  // To the left edge: a picture on its side goes all the way, and its outline with it.
+  { const q = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; await g.finger(q, [q[0] - 700, q[1]]); const e = await box(), left = g.on(0, 0)[0], p = (await pics()).at(-1); check(Math.abs(e[0] - left) < 10 && Math.abs(boxOf([p]).x0) < 0.2 && await at([e[0] + 12, (e[1] + e[3]) / 2]) !== 'none', `turned, it goes to the very edge (${Math.round(e[0] - left)})`); await g.tap('Undo'); if (!await g.ev(`!!${HELD}`)) await dab(q); b = await box(); }
   // Turned by the round handle's sizing: it stays turned.
   const h = [b[2] + 19, b[3] + 19]; await g.finger(h, [h[0] - 50, h[1] - 50]); check((await pics()).at(-1).w === all.at(-1).w && (await pics()).at(-1).r === all[0].r && (await pics()).at(-1).pts !== all.at(-1).pts, 'its handle sizes it and leaves the turn');
   await g.ev(`${g.FIND('Previous page')}.click()`); await sleep(900);

@@ -17,6 +17,8 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   on the element; `menuPlace` and `clearOf` say where: on the screen, clear of the marks and of the marking bar. It is
   away while the marks move (`carried`, `twistNow`), so no finger is ever over it. Nothing it opens may move the page.
   Everything over the page stops its own `pointerdown`, or the touch also draws under it.
+  And what comes up under a finger must not take that same tap's click (`useOwn`): an iPad sends it after the lift, and
+  one tap pasted unasked. Chrome's scripted touches send no such click, so look in the iPad Simulator.
 - **Two fingers on the marks held size and turn them; anywhere else they zoom** (#reader-twist). Both must land in the
   held box (`inHeld`), and the gesture stays a `pinch` with `hold`, so two-finger taps are still Undo. It is kept once,
   on the lift of a finger, and only for the marks it began on (`heldKeyOf`). A cancel, a palm where a Pencil is used, or
@@ -24,9 +26,13 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   return in `move` or `end` calls it, or the outline stays where the finger was.
 - **A picture's turn is `r`, in degrees** (`keptTurn`), on pictures only. A new stroke field goes in four places:
   `isStroke`, `StrokePatch`, `sameStroke` and the function's `ownStrokes`, and **the function goes live before the site**,
-  or a piece sent in between loses it. `pts` stays the upright box: use `corners` and `onPicture`, never the box alone,
-  for where a picture is. Lines and shapes turn their points; stamps and words stay upright.
-- **What is turned or sized stays whole on the page** (`heldTo`), as a move does.
+  or a piece sent in between loses it. With `r`, `pts` is two opposite corners AS DRAWN, since points
+  cannot be less than 0 and the upright box of a wide picture on its side hangs off the page. So never read a picture's `pts`
+  as its box: `upright` gives the box, `reaches` its corners. It is never made smaller than `MIN_PICTURE`, or it is gone. Lines and shapes turn their points; stamps and words stay upright.
+- **What is turned, sized or pasted stays whole where it can be seen** (`heldTo` with `roomsOf`): inside trimmed margins,
+  and on the half in sight in a half turn.
+- **A twist that is over stays over** (`hold.key = 'gone'`): fingers still down must not zoom the page with what is left.
+  A second finger that joins a one-finger move carries the move on (`hold.from`).
 - **Paste is offered where a tap lands on bare music** (#reader-paste-here), with Select in hand and something copied.
   The clipboard stays full, in memory only. A turn of the page takes the offer away.
 - **A new mark is held only once its part's marks have loaded** (`holdable`): what is held is drawn from the store, so

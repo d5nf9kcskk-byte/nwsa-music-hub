@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { stampName, swatchOf, decodePts, drawStroke, type Spill, type Stroke } from './markings';
+import { stampName, swatchOf, decodePts, drawStroke, reaches, type Spill, type Stroke } from './markings';
 
 /**
  * Erased marks (#reader-longtail, docs/reader-longtail.md): the player's own
@@ -34,7 +34,8 @@ const Thumb = memo(function Thumb({ s }: { s: Stroke }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const xy = decodePts(s.pts);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i + 1 < xy.length; i += 2) { x0 = Math.min(x0, xy[i]); x1 = Math.max(x1, xy[i]); y0 = Math.min(y0, xy[i + 1]); y1 = Math.max(y1, xy[i + 1]); }
+    const all = s.r ? reaches(s) : xy; // a turned picture, whole
+    for (let i = 0; i + 1 < all.length; i += 2) { x0 = Math.min(x0, all[i]); x1 = Math.max(x1, all[i]); y0 = Math.min(y0, all[i + 1]); y1 = Math.max(y1, all[i + 1]); }
     if (s.tool === 'tx') { ctx.font = `${s.w}px Helvetica, Arial, sans-serif`; x1 = x0 + ctx.measureText(s.s ?? '').width; }
     // Room for the line's own width; a stamp and a line of text reach about their size either way.
     const pad = s.tool === 'st' || s.tool === 'tx' ? s.w : s.w / 2 + 1;
