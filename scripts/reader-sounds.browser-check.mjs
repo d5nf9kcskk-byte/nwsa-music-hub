@@ -237,9 +237,15 @@ const passages = async () => {
 };
 const edits = async () => {
   const g = await open('');
+  await g.until(HAS('Edit recordings'));
+  check(await g.ev(`${HAS('Save a copy: Take')} && !${HAS('Rename')} && !document.querySelector('.dir-reader-sounds-tick')`), 'a take has Share on its row, and nothing is ticked yet');
+  await g.tap('Edit recordings'); const [rows, drops] = await g.ev(`[document.querySelectorAll('.dir-reader-sounds > ul > li').length, [...document.querySelectorAll('.dir-reader-sounds > ul > li button')].filter(b => b.textContent === 'Delete').length]`);
+  check(rows > 1 && rows === drops && await g.ev(`!${HAS('More for')}`), `Edit opens Rename and Delete under every row (${drops} of ${rows})`); await g.shot('list-edit');
+  await g.tap('Done editing'); check(await g.ev(`!${HAS('Rename')} && ${HAS('More for')}`), 'and Done puts them away');
   await g.until(HAS('Play Take'));
   await g.tap('Play Take');
   check(await g.until(`document.querySelector('.dir-reader-time > span:last-child')?.textContent === '00:05'`) && await g.ev(SECONDS) < 2, 'a take plays from where its music starts: 5 seconds of an 8 second file');
+  check(await g.ev(`document.querySelectorAll('.dir-reader-sounds-tick').length === 1 && !!document.querySelector('li[data-now] .dir-reader-sounds-tick')`), 'the one that is loaded has the tick');
   await g.tap('More for Take');
   g.say({ accept: true, promptText: 'My best one' }); await g.tap('Rename');
   check(await g.until(HAS('Pause My best one')) || await g.until(HAS('Play My best one')), 'a take is renamed');

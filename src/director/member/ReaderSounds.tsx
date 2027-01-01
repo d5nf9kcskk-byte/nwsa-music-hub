@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, Mic, Minus, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
+import { Check, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
@@ -221,12 +221,15 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     if (quiet.length) setAdded(`Added ${quiet.join(', ')} during concert mode.`);
   };
 
+  /** Edit, as Newzik's: what the three dots hold, open under every row. Over once the list is shut. `any`: there is a row to edit. */
+  const [editing, setEditing] = useState(false);
+  const [any, setAny] = useState(false);
   // A card that is shut shrinks away before it goes.
   const [last, setLast] = useState<SoundCard>(show);
   if (show && show !== last) setLast(show);
   useEffect(() => {
     if (show || !last) return;
-    const id = window.setTimeout(() => { setLast(''); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);
+    const id = window.setTimeout(() => { setLast(''); setEditing(false); setAny(false); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
@@ -243,12 +246,15 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : tuneName} closing={!show} onClose={() => onShow('')}
-          action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
+          action={card === 'list' && (any || (canAdd && piece)) ? <span className="dir-reader-head-two">
+            {canAdd && piece && <>{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></>}
+            {any && <button type="button" className="dir-reader-pill" onClick={() => setEditing(!editing)} aria-label={editing ? 'Done editing' : 'Edit recordings'}>{editing ? 'Done' : 'Edit'}</button>}
+          </span> : null}>
           {card === 'tune'
             ? <PitchCard tune={film ? null : view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'}>
                 <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
               </PitchCard>
-            : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
+            : <List {...{ owner, piece, title, canAdd, video, editing }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
@@ -322,8 +328,10 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
 }
 
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
-function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
-  owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith;
+function List({ owner, piece, title, canAdd, video, editing, onAny, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
+  owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith; editing: boolean;
+  /** Is there a row of one's own: then there is an Edit. */
+  onAny: (any: boolean) => void;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
   playing: string; waiting: boolean; on: boolean;
   onPick: (r: Row) => void; onGone: (r: Row) => void; onNamed: (key: string, name: string) => void; onNote: (s: string) => void; children: ReactNode;
@@ -375,6 +383,8 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
   // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
   const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => isIt(r, playing))?.name : undefined;
+  const any = here.length + elsewhere.length > 0, sayAny = useEffectEvent(() => onAny(any));
+  useEffect(() => { sayAny(); }, [any]);
   const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
   useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
@@ -418,7 +428,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   };
 
   const row = (r: Row, far = false) => {
-    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = isIt(r, playing), share = r.file?.share;
+    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = isIt(r, playing), share = r.file?.share, Kind = film ? Video : r.take ? Mic : Music, open = (editing || more === r.key) && !r.shared, hand = isTouch() ? 'Share' : 'Save a copy';
     const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? (r.gone ? 'Removed or private on YouTube' : 'YouTube') + (r.name === NO_TITLE ? `. Added ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '') : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
     const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
@@ -427,13 +437,14 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
           <button type="button" className="dir-reader-sounds-go" disabled={pending || noWindow} aria-disabled={(now && waiting) || undefined} aria-current={now || undefined}
             aria-label={`${now && on ? 'Pause' : 'Play'} ${r.name}, ${who}${about}${to}`} onClick={() => onPick(r)}>
             {now && on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
-            <span><b>{r.name}</b><small>{far ? `${r.title}. ` : ''}{who}{about}{to}</small></span>
+            <span><b>{r.name}</b><small><Kind size={14} aria-hidden /> {far ? `${r.title}. ` : ''}{who}{about}{to}</small></span>
+            {now && <Check className="dir-reader-sounds-tick" size={20} strokeWidth={3} aria-hidden />}
           </button>
-          {!r.shared && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
+          {r.take && <button type="button" className="dir-reader-sounds-more" aria-label={`${hand}: ${r.name}`} title={hand} onClick={() => { void act(r, 'share'); }}><Share size={20} aria-hidden /></button>}
+          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
         </div>
-        {more === r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
+        {open && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
           {canAdd && !pending && !r.old && <button type="button" onClick={() => { void act(r, 'rename'); }}>Rename</button>}
-          {r.take && <button type="button" onClick={() => { void act(r, 'share'); }}>{isTouch() ? 'Share' : 'Save a copy'}</button>}
           {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
             ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
             : share && <button type="button" onClick={() => { void setShare(r, null); }}>Stop sharing</button>)}

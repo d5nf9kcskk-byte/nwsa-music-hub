@@ -29,6 +29,10 @@
 .dir-reader-sounds li > div:first-child { display: flex; align-items: center; gap: 4px; }
 .dir-reader-sounds li .dir-reader-sounds-go { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; margin: 0; padding: 4px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
 .dir-reader-sounds-go > svg { flex: none; color: var(--rd-accent); }
+.dir-reader-sounds-go small > svg { vertical-align: -2px; }
+/* The one that is loaded: a green tick at the end of its row, as Newzik's. */
+.dir-reader-sounds-go > .dir-reader-sounds-tick { margin-left: auto; color: #2e7d32; }
+[data-dir-theme="dark"] .dir-reader-sounds-tick { color: #81c784; }
 .dir-reader-sounds-go > span { min-width: 0; display: grid; }
 .dir-reader-sounds-go b { overflow-wrap: anywhere; }
 .dir-reader-sounds-go small { font-size: var(--m-13, 13px); font-weight: 400; color: var(--dir-text-muted); overflow-wrap: anywhere; }

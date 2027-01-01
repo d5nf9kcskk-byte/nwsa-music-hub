@@ -359,8 +359,10 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
 
 - The list shows this piece's recordings, YouTube videos and the player's own
   takes on this device, newest first. A tap on a row plays it and a second tap
-  pauses. The three dots open Rename, Delete (which asks first) and, for a take,
-  Share. + adds MP3, M4A or WAV files, several at once, one after another. A file
+  pauses. The three dots open Rename and Delete (which asks first); Edit at the top
+  opens them under every row at once, and Done shuts them (#reader-list-details). A
+  take has Share on its row, a small picture says what each one is (a file, a take, a
+  video), and the one that is loaded has a green tick. + adds MP3, M4A or WAV files, several at once, one after another. A file
   that is refused is named, and the others go on.
 - "On your other pieces" holds the rest, so a person whose space is full can
   find and delete all of them from any page. A TACET page has only that.
