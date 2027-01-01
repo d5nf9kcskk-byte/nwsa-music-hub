@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { createPortal } from 'react-dom';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -96,11 +97,11 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <Eye size={16} />
         <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>
-        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ ...BAR_PICK, flex: '3 1 160px' }}>
+        <Pick value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ ...BAR_PICK, flex: '3 1 160px' }}>
           {listed.map(p => <option key={p.id} value={p.id}>{order === 'name'
             ? `${lastFirst(p.name)}${p.section ? ` (${p.section})` : ''}`
             : `${p.section ? `${p.section}: ` : ''}${lastFirst(p.name)}`}</option>)}
-        </select>
+        </Pick>
         <select value={order} onChange={e => setOrder(e.target.value as typeof order)} aria-label="Sort players" style={BAR_PICK}>
           <option value="name">By name</option>
           <option value="instrument">By instrument, A to Z</option>

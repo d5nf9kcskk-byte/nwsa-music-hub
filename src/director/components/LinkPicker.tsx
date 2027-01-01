@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import './directorSearch.css';
 import { FORMS_PATH, formPath } from '../../shared/formLink';
 import { useMemo, useState } from 'react';
@@ -407,13 +408,13 @@ export function LinkPicker({ onPick, onClose }: Props) {
             {/* ── Anything else on the web ── */}
             <details className="dir-linkpick-fold" name="linkpick">
               <summary><Link2 size={12} /> Paste a link</summary>
-              <input
+              <LineBox
                 className="dir-input"
                 value={pastedLabel}
                 onChange={e => setPastedLabel(e.target.value)}
                 placeholder="What to call it (optional)"
               />
-              <input
+              <LineBox
                 className="dir-input"
                 style={{ marginTop: 6 }}
                 value={pasted}

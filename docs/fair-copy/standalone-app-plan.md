@@ -359,8 +359,9 @@ whether the web ink is good enough.
   test, office accounts only) that says how many pen points a second the page
   is receiving, so the test produces a number as well as a feeling; and the
   predicted pen points drawn ahead of the tip, so the web ink is judged at its
-  best. The predicted points are drawn only while the pen test is on, so no
-  player's ink changes before the test says it should.
+  best. (The predicted points were drawn only while the pen test was on.
+  Since 2026-12-31 everyone has them, held short: `docs/reader-markings.md`,
+  "The ink keeps up with the pen".)
 - **The test, on your iPad with your Pencil, in the Home Screen app:**
   1. Write fast and small: fingerings, bowings, a dynamic. Does the line keep
      up with the tip, and are curves smooth or made of straight pieces?

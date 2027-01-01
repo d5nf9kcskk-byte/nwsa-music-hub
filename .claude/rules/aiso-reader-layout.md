@@ -47,6 +47,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   (Repertoire's does not yet: it shuts the reader first).
 - **The icons at the top right are plain lines** with no box; the ink is their edge. Mark is the one filled button (Grant's
   colours, #reader-colors). They are not `dir-tool-btn`: AISO's office look would box them and draw them in gold.
+- **The way out of a book is its whole name** (#button-fit; Grant, 2026-12-31): `.dir-part-reader-close[data-book]` wraps,
+  never cuts. Two lines fit the bar as it is, and the page does not move for more. Under 480px it is the arrow alone.
 - **A panel grows out of its own button** (#reader-cards): 200 ms, `scale` and opacity, in `readerMotion.css`. `aimAt` measures
   the button as the panel opens, and again when the reader's size changes: `--rd-sheet-aim` for a panel, `--rd-tool-aim` for the tuner, metronome and recorder (two
   names, since a take's card stays up while a panel opens), `--rd-sheet-top` for how tall it may be. `scale`, never `transform`:

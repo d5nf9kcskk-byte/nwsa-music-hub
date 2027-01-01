@@ -7,6 +7,7 @@
  *
  * Without --url it starts its own dev server. Not an iPad: Safari tells a held finger differently, so try the drag in the Simulator too.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,7 @@ async function open(w, h, kept = {}, library = false) {
   const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `${w} by ${h}: waited in vain for ${what}`); return false; };
   const NAMED = name => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
   const press = async name => { await until(NAMED(name), 40_000); await ev(`${NAMED(name)}?.click()`); await sleep(100); };
+  const book = async () => { await press('Open all my music'); await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await ev(PAST_FRONT); };
   const mark = async () => { await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await press('Mark'); await until(`${BTN}.length`); await sleep(500); };
   const order = () => ev(`${BTN}.map(b => b.getAttribute('aria-label').replace(/, .*?(, not saved)?$/, '$1'))`);
   const kit = () => ev(`(() => { const r = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(); return JSON.stringify({ bar: [r.left, r.top, r.width, r.height].map(Math.round), page: document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect().top, marks: Object.keys(JSON.parse(localStorage.getItem('${MARKS}') ?? '{}')).filter(k => k !== 'readerSetup'), hand: document.querySelector('${ROW} > [aria-pressed="true"]')?.getAttribute('aria-label'), panel: !!document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])') }); })()`);
@@ -67,9 +69,9 @@ async function open(w, h, kept = {}, library = false) {
   const key = async k => { const code = { Tab: 9, Enter: 13, Escape: 27 }[k]; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await sleep(100); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
   await send('Page.navigate', { url: `${base}/director${library ? '' : '?role=member'}` });
-  if (library) await library({ ev, until, press, send }); else await press('Open all my music');
+  if (library) await library({ ev, until, press, send }); else await book();
   await mark();
-  return { ev, until, press, mark, order, kit, at, touch, drag, key, shot, send, errors, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  return { ev, until, press, book, mark, order, kit, at, touch, drag, key, shot, send, errors, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -112,8 +114,8 @@ const size = async (w, h) => {
   await tap(1); check(await g.ev(`${BTN}[1].getAttribute('aria-pressed') === 'true'`), `${name}: a tap takes a pen up`);
   await tap(1); check(await g.until(`document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])')`), `${name}: a second opens its options`);
   const B = word => `[...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === '${word}')`;
-  const box = await g.ev(`['Move left', 'Move right', 'Remove pen'].map(t => [...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === t)).map(b => { if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !!b.querySelector('svg') && r.left >= 0 && r.right <= innerWidth && r.height >= 44 && b.scrollWidth <= b.clientWidth + 1; })`);
-  check(same(box, [true, true, true]), `${name}: Move left, Move right and Remove pen, each with a picture, all on the screen (${box})`);
+  const box = await g.ev(`['Move left', 'Move right', 'Delete pen'].map(t => [...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === t)).map(b => { if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !!b.querySelector('svg') && r.left >= 0 && r.right <= innerWidth && r.height >= 44 && b.scrollWidth <= b.clientWidth + 1; })`);
+  check(same(box, [true, true, true]), `${name}: Move left, Move right and Delete pen, each with a picture, all on the screen (${box})`);
   await g.shot(`${w}x${h}-options`);
   const mine = (await g.order())[1]; await g.ev(`${B('Move left')}.focus()`); await g.key('Enter');
   check((await g.order())[0] === mine && await g.ev(`${B('Move left')}.disabled && document.activeElement === ${B('Move right')}`), `${name}: Move left puts it first; the button goes out and the keys go to Move right`);
@@ -136,7 +138,7 @@ const everywhere = async () => {
   await g.drag(5, 0); const all = await g.order(); check(same(all, ['Yellow highlighter', ...purple.slice(0, 5)]) && await hand() === held, `dropped in first place, it is saved there, and the pen in hand is still in hand (${all.join(', ')})`);
   await g.drag(4, 3); const last = await g.order();
   await g.press('Done'); await g.press('Next piece'); await g.mark(); check(same(await g.order(), last), 'the next piece shows the same order');
-  await g.send('Page.reload'); await sleep(500); await g.press('Open all my music'); await g.mark(); check(same(await g.order(), last), 'and so does a reload');
+  await g.send('Page.reload'); await sleep(500); await g.book(); await g.mark(); check(same(await g.order(), last), 'and so does a reload');
   await sleep(2500); // the account's copy goes out a moment after a change
   const store = JSON.parse(await g.ev(`localStorage.getItem('${MARKS}')`)); check(!!store.readerSetup, 'the account has a copy');
   const only = { [MARKS]: JSON.stringify({ readerSetup: store.readerSetup }) };

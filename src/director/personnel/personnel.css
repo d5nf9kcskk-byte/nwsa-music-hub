@@ -120,8 +120,8 @@
   cursor: pointer;
 }
 .dir-tmpl-row:hover { background: var(--dir-surface-2); }
-.dir-tmpl-name { font-weight: 600; flex: 1; min-width: 0; }
-.dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); flex-shrink: 0; }
+.dir-tmpl-name { font-weight: 600; flex: 1; min-width: min-content; }
+.dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); }
 .dir-tmpl-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .dir-tmpl-body { font-size: 13px; line-height: 1.5; }
 .dir-tmpl-tokens { margin: 4px 0 12px; font-size: 13px; }
@@ -230,7 +230,8 @@
 }
 @media (max-width: 480px) {
   .dir-svc-att-row { flex-wrap: wrap; padding: 6px 0; gap: 6px; }
-  .dir-svc-att-btns { width: 100%; }
+  .dir-svc-att-btns { width: 100%; flex-wrap: wrap; }
+  .dir-svc-att-btns .dir-att-btn { min-width: min-content; flex: 1 1 auto; }
 }
 /* Dark ink: white on the amber is about 2:1. */
 .dir-att-btn.svc-late.active {
@@ -262,6 +263,8 @@
 .dir-pay-summary strong { color: var(--dir-text); }
 .dir-pay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; }
 .dir-pay-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+/* Wide enough for "$ 260.00 (balance)" and "Check # (optional)", whole (#no-cut-words). */
+.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 190px); }
 
 /* Importer preview. */
 .pers-import-refused { color: var(--dir-danger); font-size: 13px; }
@@ -382,8 +385,8 @@
   background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: var(--dir-radius);
   box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
 }
-.pm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pm-sec-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow-wrap: break-word; }
+.pm-sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pm-sec-head h3 { flex: 1 1 auto; min-width: min-content; margin: 0; font-size: 15px; overflow-wrap: break-word; }
 /* Select all (#select-all), in line with the ticks in the cards under it. */
 .pm-all { justify-self: start; display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
 /* Arranged another way than by section, a card takes the whole line, its names A to Z down as many columns as fit:
@@ -441,6 +444,8 @@ span.pm-fill { cursor: default; }
 .pm-addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .pm-addrow .dir-input { min-width: 0; grid-column: 1 / -1; }
 .pm-addrow .pm-addfee { grid-column: 1; }
+.pm-addname { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px; }
+.pm-addrow .pm-addname .dir-input { grid-column: auto; padding-inline: 12px 6px; }
 .pm-addrow .dir-btn { flex: 0 0 auto; }
 .pm-addnote { grid-column: 1 / -1; margin: 0; }
 
@@ -455,7 +460,8 @@ span.pm-fill { cursor: default; }
 }
 .pc-who { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .pc-name .dir-input { font-size: 18px; font-weight: 700; }
-.pc-name .pc-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* One above the other on a phone, so a long last name reads whole. */
+.pc-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; align-items: start; }
 .pc-where { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
 .pc-seats { display: grid; gap: 8px; margin-top: 8px; }
 .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
@@ -464,7 +470,11 @@ span.pm-fill { cursor: default; }
    column, its picker over the Chair box. The initials step aside and the chair narrows. */
 @media (max-width: 359.98px) {
   .pc-avatar { display: none; }
-  .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 56px 40px; }
+}
+@media (max-width: 429.98px) {
+  /* The section has the line to itself, so its name is whole (#no-cut-words); the chair and the × are under it. */
+  .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 40px; }
+  .pc-seats .pc-where > :first-child { grid-column: 1 / -1; }
 }
 .pc-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
 .pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
@@ -472,6 +482,7 @@ span.pm-fill { cursor: default; }
 .pc-pill.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
 .pc-tabs { flex-shrink: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 8px 72px 8px 12px; }
 .pc-tabs > * { flex-shrink: 0; }
+@media (max-width: 359.98px) { .pc-tabs { flex-wrap: wrap; padding-right: 12px; } }
 .pc-staff { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); }
 .pc-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 12px; align-content: start; }
 .pc-field { display: grid; gap: 4px; position: relative; }
@@ -488,6 +499,10 @@ span.pm-fill { cursor: default; }
 .pc-confirm-ask { margin: 0; font-size: 15px; color: var(--dir-text); overflow-wrap: anywhere; }
 .pc-lock { margin: 0; font-size: 13px; color: var(--dir-text); background: var(--dir-bg); padding: 6px 10px; border-radius: var(--dir-radius-sm); }
 .pc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pf-pick { display: flex; gap: 8px; align-items: flex-start; }
+.pf-pick > :first-child { flex: 1; min-width: 0; }
+.pf-pick > .dir-tool-btn { flex: none; min-height: 44px; }
+.pf-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .pc-fee { width: 120px; }
 .pc-paid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pc-yes { color: var(--pm-ok); }

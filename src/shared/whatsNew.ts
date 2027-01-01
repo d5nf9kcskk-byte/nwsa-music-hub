@@ -38,6 +38,85 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Select's menu, two fingers, Paste at the touch, words on the page (#reader-twist). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-select',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Marking parts: move, turn and paste with your fingers',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'With Select, a small menu stands beside what you picked: copy, cut, color, delete and more.',
+      'Put two fingers on it to move it, size it and turn it. This works for photos too.',
+      'After you copy, tap the music where you want it, then Paste.',
+      'With Text, tap the page and type right there.',
+    ],
+  }] : []),
+  // No cut-off words (#no-cut-words). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-no-cut-words',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Concert names, piece names and player names go on to a second line instead of ending in dots, on your page, in the music reader and in the office.',
+    ],
+  }] : []),
+  // The same for the school (#no-cut-words).
+  {
+    id: '2026-12-31-no-cut-words-school',
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both',
+    expires: '2027-01-21',
+    bullets: [
+      'Concert names, piece names, student names and links go on to a second line instead of ending in dots.',
+      'A box you type in grows when the words do not fit on one line.',
+    ],
+  },
+  // The office's own alerts (#office-push). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-office-push',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Get alerts when a player writes',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'In the menu, choose Alerts on this device, then Turn on. Do it once on your phone, your iPad and your computer.',
+      'You are alerted to new messages, requests, sick notices and website form messages. The alert says who wrote, never what they wrote.',
+      'On an iPhone or iPad, open the Hub from its Home Screen icon first.',
+    ],
+  }] : []),
+  // Google always shows its account list (#google-choice). Every org.
+  {
+    id: '2026-12-31-google-choice',
+    personnel: __ORG_PERSONNEL__,
+    date: '2026-12-31',
+    title: 'Choose your Google account each time you sign in',
+    audience: 'staff',
+    expires: '2027-01-14',
+    bullets: [
+      'Sign in with Google now always shows your list of accounts, so you can pick which one to use.',
+      'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
+    ],
+  },
+  // The office's Music Library in concert order (#library-shelf). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-library-concert-order',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Music Library: the parts are in concert order',
+    audience: 'staff' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Under "The orchestra’s parts", pieces now follow the next concert’s program.',
+      'Tap "A to Z" for alphabetical order. The Hub remembers your choice on that device.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
@@ -48,6 +127,31 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Buttons, tags and counts grow to fit their words. A contract both sides have signed now reads Signed by both.',
+    ],
+  }] : []),
+  // Phone numbers look one way (#phone-format). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-phone-format',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Phone numbers all look the same',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Type a phone number any way you like in Personnel or the Google Sheet. It is saved as (404) 555-0101. A number from another country stays as you typed it.',
+    ],
+  }] : []),
+  // The concert book opens on the concert (#concert-front). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-concert-front',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The whole concert on the first page of your music',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Open all my music now starts with one page about the concert: the day, the times, the place, what to wear and who to call.',
+      'Every piece is listed there in order, with your part at the right, or TACET when you do not play. Save and Print include the page.',
     ],
   }] : []),
   // Jumps on the music (#reader-jumps). Personnel orgs only.
@@ -61,9 +165,22 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'With your music open, tap the three dots, then Interactivity, then Jump.',
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
+      'Give a jump a label if you like, such as Second ending. It shows under the spot on your music.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
-      'Only you see your jumps and buttons, and they do not show in performance mode.',
+      'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
+    ],
+  }] : []),
+  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-lag',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The ink keeps up with your Apple Pencil',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
     ],
   }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
@@ -115,7 +232,33 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'The pens you make in the reader are now there in every score, part and Music Library file, and on every iPad, phone or computer you sign in on. So are your stamps and reader settings.',
-      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
+      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Delete pen.',
+    ],
+  }] : []),
+  // Instruments picked from a list (#instrument-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-instrument-list',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Pick an instrument from a list',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'On a person’s form in Personnel, Instrument and Doubles are now picked from a list in score order, so a name cannot be misspelled.',
+      'To add one that is not there, press New beside it. Once you save that person, everyone in the office has it in the list.',
+    ],
+  }] : []),
+  // First and last name boxes on Personnel (#two-names). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-two-names',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'First name and last name on Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'A person’s name now has two boxes, First name and Last name, wherever you add or edit someone.',
+      'To sort people by first name, open View and choose “A to Z, first name”. Search finds a first name, a last name, or both in either order.',
     ],
   }] : []),
   // Select all and Arrange on Personnel (#select-all). Personnel orgs only.
@@ -128,7 +271,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'Tick “Select all” above the players, or the tick beside a section’s name. It selects who is on the screen, so you can filter first.',
-      'View now starts with Arrange: By section, A to Z, By contract or By pay.',
+      'View now starts with Arrange: By section, A to Z by last or first name, By contract or By pay.',
       'The bar for selected people is smaller: Email, Text, Export and More. Before anything goes out it says who is left out and why, and an invitation names everyone it goes to.',
     ],
   }] : []),
@@ -244,6 +387,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2026-12-31-reader-youtube-tap',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'One tap keeps a YouTube video with your piece',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tap a video in the YouTube results and it plays and goes on the piece’s list of recordings. You do not have to name it. Tap Undo if you did not want it there.',
+      'The list shows the title YouTube gives it. For a name of your own, tap the three dots beside it, then Rename.',
+      'The plus adds a video without playing it. A tick means the piece has it already.',
+    ],
+  }, {
     id: '2026-12-31-reader-youtube',
     personnel: true,
     date: '2026-12-31',
@@ -253,7 +408,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
       'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
-      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
+      'A video you tap stays with the piece, in your list of recordings.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.

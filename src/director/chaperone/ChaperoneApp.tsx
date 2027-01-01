@@ -105,7 +105,7 @@ export function ChaperoneApp({ user, signOut, onExit }: { user: User; signOut: (
                   </div>
                   <div className="dir-signup-card-meta">
                     {turnedIn.length} turned in · {waiting.length} still waiting
-                    {f.deadline && <> · due {f.deadline}</>}
+                    {f.deadline && <> · due <span style={{ whiteSpace: 'nowrap' }}>{f.deadline}</span></>}
                   </div>
                 </button>
               );
@@ -192,7 +192,7 @@ function TripDetail({ form, responses, target, user, onBack }: {
       <p className="dir-field-hint">
         {turnedIn.length} of {turnedIn.length + waiting.length} turned in · {arrivedCount} of {rows.length} arrived
         {goingHome.length > 0 && <> · {goingHome.length} going home with a parent</>}
-        {form.deadline && <> · due {form.deadline}</>}
+        {form.deadline && <> · due <span style={{ whiteSpace: 'nowrap' }}>{form.deadline}</span></>}
       </p>
       {goingHome.length > 0 && (
         <div className="dir-trip-pickups dir-card" role="note">

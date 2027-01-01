@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { customKey, tallyKey, TALLY_POINTS_MAX, type GradeCategory } from '../../shared/ensembleGrades';
 
@@ -24,7 +26,7 @@ export function OwnColumnForm({ mode, plan, onAdd, onCancel }: {
     <form className="gb-form" onSubmit={e => { e.preventDefault(); if (key) onAdd(key); }}>
       <label className="gb-field">
         <span>{mode === 'grade' ? 'Column name' : 'What is being counted'}</span>
-        <input className="dir-input" value={name} maxLength={40} autoFocus
+        <LineBox className="dir-input" value={name} maxLength={40} autoFocus
           placeholder={mode === 'grade' ? 'Sight-reading quiz' : 'Cell phone violations'}
           onChange={e => setName(e.target.value)} />
       </label>
@@ -36,9 +38,9 @@ export function OwnColumnForm({ mode, plan, onAdd, onCancel }: {
       )}
       <label className="gb-field">
         <span>{mode === 'grade' ? 'Counts toward' : 'Taken off'}</span>
-        <select className="dir-input" value={catId} onChange={e => setCatId(e.target.value)}>
+        <Pick className="dir-input" value={catId} onChange={e => setCatId(e.target.value)}>
           {plan.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
+        </Pick>
       </label>
       <p className="gb-form-says">
         {mode === 'grade'

@@ -31,15 +31,28 @@ const start = (key: string, has: Doc = {}) => {
   const queue: { id: string; data: Doc }[] = [], settle: { ok: () => void; no: () => void }[] = [];
   const docs = new Map<string, Doc>([['1', has]]);
   let tell = () => {};
+  const read: string[] = [];
   g.__fake = {
     write: (id, data) => { queue.push({ id, data }); return new Promise<void>((ok, no) => settle.push({ ok, no: () => no(new Error('refused')) })); },
-    watch: cb => { tell = () => cb({ forEach: (f: (d: unknown) => void) => docs.forEach((d, id) => f({ id, data: () => structuredClone(d) })) }); tell(); return () => {}; },
+    // As the real one: only the docs that changed since it last spoke, and what went.
+    watch: cb => {
+      let was = new Map<string, string>();
+      tell = () => {
+        const now = new Map([...docs].map(([id, d]) => [id, JSON.stringify(d)]));
+        const went = [...was.keys()].filter(id => !now.has(id)).map(id => ({ type: 'removed', doc: { id, data: () => ({}) } }));
+        const came = [...now].filter(([id, d]) => was.get(id) !== d).map(([id, d]) => { read.push(id); return { type: was.has(id) ? 'modified' : 'added', doc: { id, data: () => JSON.parse(d) as Doc } }; });
+        was = now;
+        cb({ docChanges: () => [...went, ...came] });
+      };
+      tell();
+      return () => {};
+    },
   };
-  const seen: { ids: string[]; own: boolean; marks: Record<string, unknown> }[] = [];
-  const off = watchMarks('me', key, (pages, own) => { const s = pages.get('1')?.strokes; seen.push({ ids: liveStrokes(s).map(([id]) => id), own, marks: s ?? {} }); }, () => {});
+  const seen: { ids: string[]; own: boolean; same: boolean; marks: Record<string, unknown>; pages: Map<string, unknown> }[] = [];
+  const off = watchMarks('me', key, (pages, own, same) => { const s = pages.get('1')?.strokes; seen.push({ ids: liveStrokes(s).map(([id]) => id), own, same, marks: s ?? {}, pages }); }, () => {});
   const answer = () => { const w = queue.shift(); if (w) docs.set(w.id, { ...docs.get(w.id), strokes: applyPatch(docs.get(w.id)?.strokes, w.data.strokes as never) as never }); tell(); };
   const put = (patch: Parameters<typeof writeMarks>[4]) => { const p = writeMarks('me', key, 1, '', patch, 'sha'); p.catch(() => {}); return p; };
-  return { seen, answer, put, settle, off, docs, tell: () => tell(), last: () => seen[seen.length - 1] };
+  return { seen, answer, put, settle, off, docs, read, tell: () => tell(), last: () => seen[seen.length - 1] };
 };
 
 { // Ten marks before the store has answered one.
@@ -52,6 +65,31 @@ const start = (key: string, has: Doc = {}) => {
   check(s.seen.length === told, 'a mark that is kept draws nothing again');
   s.docs.set('1', { strokes: {} }); s.tell();
   check(same(s.last().ids, []), 'once the Hub has kept the marks the listener is believed again: what another device takes away goes');
+}
+{ // The answer to a mark made here holds nothing new, so nothing is painted under the next one (#reader-pen-lag). What is new always is.
+  const s = start('lag', { sha256: 'sha', strokes: { old: pen(1) } });
+  s.docs.set('2', { sha256: 'sha', strokes: { far: pen(1) } }); s.tell();
+  check(!s.seen[0].same && !s.last().same, 'the first answer, and a page from another device, are new');
+  const far = s.last().pages.get('2');
+  for (let i = 0; i < 5; i++) { void s.put({ [`n${i}`]: pen(i + 2) }); check(s.last().own && !s.last().same, 'a mark made here is told at once'); s.answer(); check(s.last().same && !s.last().own && s.last().ids.length === i + 2, 'and the answer to it says it is the same'); }
+  check(s.last().pages.get('2') === far && s.read.filter(id => id === '2').length === 1, 'a page not written to is not read again');
+  void s.put({ old: { x: 9 } }); s.answer(); check(s.last().same, 'an erase is answered the same');
+  for (const w of s.settle) w.ok();
+  await new Promise(r => setTimeout(r));
+  s.docs.set('1', { ...s.docs.get('1'), strokes: { ...s.docs.get('1')?.strokes, n1: { ...pen(3), pts: 'theirs' } } }); s.tell();
+  check(!s.last().same, 'a mark changed on another device is new');
+  s.docs.set('1', { ...s.docs.get('1'), sha256: 'other' }); s.tell(); check(!s.last().same, 'so is a page now made on another copy');
+  const rest = { ...s.docs.get('1')!.strokes! }; delete rest.n0; s.docs.set('1', { ...s.docs.get('1'), strokes: rest }); s.tell(); check(!s.last().same, 'so is a mark that went');
+  s.docs.delete('2'); s.tell(); check(!s.last().same && !s.last().pages.has('2'), 'and a page that went');
+}
+{ // A mark on a page made on an older copy: the page's own copy changes with the answer, so the note about it is looked at again.
+  const s = start('older', { sha256: 'before', strokes: { a: pen(1) } });
+  void s.put({ b: pen(2) }); s.docs.set('1', { sha256: 'sha', strokes: { a: pen(1), b: pen(2) } }); s.tell();
+  check(!s.last().same, 'an answer that moves the page to this copy is new');
+}
+{ // Refused after it was answered: the page is painted again without it.
+  const s = start('no3'); void s.put({ a: pen(1) }); s.answer(); check(s.last().same, 'answered'); s.docs.set('1', { strokes: {} }); s.settle[0].no(); await new Promise(r => setTimeout(r)); s.tell();
+  check(s.seen.some(x => !x.same && !x.own && !x.ids.length && s.seen.indexOf(x) > 2), 'a refused mark is never called the same');
 }
 { // Undo before the store has answered, one mark at a time.
   const s = start('undo');

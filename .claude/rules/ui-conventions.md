@@ -310,11 +310,44 @@ These change the school site and AISO alike, on purpose.
   visualViewport event on return, so the box is also measured again on
   `visibilitychange`, `pageshow`, `focusin`/`focusout` and window `resize`.
   Never set those values from anywhere else. Pinned in
-  `keyboardViewport.selfcheck.ts`. The whole page too (Grant 2026-12-21,
-  Calendar ended over a blank band): iOS can leave `100dvh` keyboard-sized
-  on return, so `.dir-app` is `height: var(--app-h, 100dvh)`, with `--app-h`
-  the visible height written by the same module whenever no keyboard is up,
-  measured again 400 ms and 1200 ms after the app comes back.
+  `keyboardViewport.selfcheck.ts`.
+- **The page fills the screen, keyboard or not** (#page-fills, Grant
+  2026-12-21 on an iPhone, 2026-12-31 on an iPad: Messages ended a third of
+  the way down, Personnel above an empty band). `.dir-app` and `.pub-app` are
+  `height: var(--app-h, 100dvh)`. The same module writes `--app-h`, the larger
+  of the visible height and `clientHeight`, and never asks whether a keyboard
+  is up. Neither of the others will do alone: iOS can leave `100dvh`
+  keyboard-sized on return to a Home Screen app, and the visible height is
+  short with no field in focus while a keyboard slides away, leaves its small
+  bar, or is Safari's own. `clientHeight` stayed right in every step logged
+  (iOS 27 Simulators, iPad and iPhone). iOS also scrolls the WINDOW to lift a
+  low field over the keyboard, and leaves it lifted when the keyboard's own
+  hide key is used (the field keeps focus, a small bar stays). 400 ms and
+  1200 ms after focus leaves, the app comes back or more of the page is in
+  view, a page with nothing to scroll is put back to the top: never pinched,
+  never for a field tapped since, and with a field in focus only when no
+  keyboard covers the page, or on return to the app if the field is in view
+  without the lift. The small bar is no keyboard: `coversPage` tells them apart
+  in pixels (a share of the page could fail on a smaller iPad), and `reveal` in
+  `autoGrow.ts` asks it too before it moves the page. On paper
+  `--app-h` is `auto` (`base.css`), or a printout stops at the window's
+  height. The sequences are replayed in `keyboardViewport.selfcheck.ts`.
+- **Never `blur()` a text box because the app went away or came back**
+  (#keyboard-return, Grant 2026-12-31: back on his iPad, no keyboard, only
+  iPadOS's small bar, whose menu said "Hide Keyboard"). Tried on iPadOS 27.2
+  in the Simulator, in Safari and as a Home Screen app; that exact menu was
+  never seen there and nothing is confirmed on his iPad. What was seen:
+  - Left with the keyboard up, for seconds or minutes, and opened again:
+    iPadOS puts the keyboard away and brings it back within about a second,
+    because the box still has focus. A blur would end that.
+  - The bar alone shows when iPadOS has a hardware keyboard and "Show
+    Keyboard" is not chosen in the bar. It also shows when a hardware
+    keyboard connects while the app is away or has just come back. A bare
+    page with none of our code does the same. A blur and a fresh tap then
+    gave the bar again, not the keyboard.
+  - No listener of ours on the return focuses, blurs or replaces a box, but
+    for the one-shot stuck-cache reload (`firebase.ts`).
+  A fix for this needs a stuck state on a real iPad that it is shown to free.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
   it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking
@@ -487,10 +520,35 @@ scrolls, and while an on-screen keyboard is up fits the part above it.
   stops the drag at the same 75%. An iPhone or iPad draws no corner for CSS
   `resize`, so on a touch screen `grip()` draws one (an inline
   `background-image`) and drags it with pointer events, after stopping the
-  touch's default so the page does not scroll.
+  touch's default so the page does not scroll. That also stops the tap, so a
+  finger that did not drag (`isDrag`) focuses the box itself.
 - `textarea { resize: vertical }` is in `base.css`. No stylesheet may set
   `resize: none`, `both` or `horizontal`, or `field-sizing` (it would make a
   restored draft's length the box's starting size).
 - `growBox.selfcheck.ts` pins all of it; `index.html` keeps
   `interactive-widget=resizes-content` for Android.
 
+## No cut-off words, anywhere (Dec 31, 2026, #no-cut-words)
+
+Grant: "Every single cut-off text or button that the text doesn't fit inside of,
+everything needs to be fixed... this should never be a problem."
+
+- **Words are whole at every width and text size.** A button, tab, pill, name,
+  title, date, amount, label or field value wraps between words or its box
+  grows. No "…", no split word, nothing past an edge.
+- **Only a preview may be cut**: the start of a longer text that opens in full
+  with one tap. Each is named, with its reason, in `scripts/cut-words.mjs`. A
+  title or a person's name is never one.
+- **`scripts/cut-words.selfcheck.mjs` (CI)** fails on an ellipsis, a line clamp
+  or one-line text with hidden overflow that is not on that list.
+- **Use the two parts**: `Pick` (`src/shared/Pick.tsx`) for a picker whose
+  choices are names, since a browser cuts a plain `<select>`; `LineBox`
+  (`src/shared/LineBox.tsx`) for a one-line box that can hold a long name,
+  title, address or link. A hint in a box is short enough to fit it.
+  They are a `<span class="pick">` and a `<textarea>`: a style that names `input`
+  or `select` stops reaching the box, so change that rule in the same commit.
+- **Wrap with `overflow-wrap: break-word`**, and `min-width: min-content` where a
+  row could squeeze a name. `anywhere` splits names: it is for links and emails.
+- **Measure with `node scripts/button-fit.mjs`** (`--org nwsa` for the school,
+  `--names` for long real-world names, `--text 130`, `--dark`, `--again`). By
+  hand, not in CI.

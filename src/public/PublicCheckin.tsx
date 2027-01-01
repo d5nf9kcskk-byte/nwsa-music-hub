@@ -1,3 +1,4 @@
+import { LineBox } from '../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router';
 import {
@@ -340,15 +341,14 @@ export function PublicCheckin() {
           <label className="pub-checkin-label" htmlFor="checkin-email">
             <Mail size={16} aria-hidden /> {t('ci.schoolEmail')}
           </label>
-          <input
+          <LineBox
             id="checkin-email"
             className="pub-input"
-            type="email"
             inputMode="email"
             autoComplete="email"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder={hint ? hint.split(',')[0].replace('@', t('ci.youAt')) : t('ci.schoolEmailPh')}
+            placeholder={t('ci.schoolEmailPh')}
             value={email}
             onChange={e => { setEmailInput(e.target.value); setError(''); }}
           />
@@ -567,19 +567,17 @@ function CollegeStep({ settings, first, setFirst, last, setLast, email, setEmail
 
       <label className="pub-checkin-label" htmlFor="checkin-first">{t('abs.step.name')}</label>
       <div className="pub-checkin-name-row">
-        <input
+        <LineBox
           id="checkin-first"
           className="pub-input"
-          type="text"
           autoComplete="given-name"
           placeholder={t('ci.first')}
           value={first}
           onChange={e => setFirst(e.target.value)}
         />
-        <input
+        <LineBox
           id="checkin-last"
           className="pub-input"
-          type="text"
           autoComplete="family-name"
           placeholder={t('ci.last')}
           value={last}
@@ -590,15 +588,14 @@ function CollegeStep({ settings, first, setFirst, last, setLast, email, setEmail
       <label className="pub-checkin-label" htmlFor="checkin-college-email">
         <Mail size={16} aria-hidden /> {t('ci.collegeEmail')}
       </label>
-      <input
+      <LineBox
         id="checkin-college-email"
         className="pub-input"
-        type="email"
         inputMode="email"
         autoComplete="email"
         autoCapitalize="off"
         spellCheck={false}
-        placeholder={hint ? hint.split(',')[0].replace('@', t('ci.youAt')) : t('ci.collegeEmailPh')}
+        placeholder={t('ci.collegeEmailPh')}
         value={email}
         onChange={e => setEmail(e.target.value)}
       />

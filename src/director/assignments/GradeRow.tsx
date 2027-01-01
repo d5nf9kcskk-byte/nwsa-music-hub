@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, FileText, Mail, Video } from 'lucide-react';
 import {
@@ -264,7 +266,7 @@ export function GradeRow({
                         <span className="dir-rubric-line-max"> / {c.max}</span>
                       </span>
                       {note && <span className="dir-rubric-line-note">{note}</span>}
-                      <select
+                      <Pick
                         className="dir-select dir-rubric-pick"
                         value={picked === undefined ? '' : String(picked)}
                         disabled={saving}
@@ -282,7 +284,7 @@ export function GradeRow({
                         {Array.from({ length: c.max + 1 }, (_, i) => c.max - i).map(n => (
                           <option key={n} value={n}>{n}</option>
                         ))}
-                      </select>
+                      </Pick>
                     </label>
                   );
                 })}
@@ -394,7 +396,7 @@ export function GradeRow({
                 )}
               </span>
             )}
-            <input
+            <LineBox
               className="dir-input dir-grade-note"
               value={notes}
               placeholder="Comment for your records (staff only)"

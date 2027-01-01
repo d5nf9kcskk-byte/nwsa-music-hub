@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { Mail, MessageSquare, Copy, Share2, X } from 'lucide-react';
 import {
@@ -111,7 +113,7 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
       </div>
 
       <div className="dir-roster-mailbar-row">
-        <select
+        <Pick
           className="dir-input"
           value={audience}
           onChange={e => { setAudience(e.target.value as EmailAudience); setSent(0); }}
@@ -121,8 +123,8 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
           {(['guardians', 'students', 'both'] as const).map(a => (
             <option key={a} value={a}>{EMAIL_AUDIENCE_LABEL[a]}</option>
           ))}
-        </select>
-        <input
+        </Pick>
+        <LineBox
           className="dir-input"
           placeholder="Subject / message (optional)"
           value={subject}

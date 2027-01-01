@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
@@ -112,10 +114,10 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
             <input className="dir-input" type="date" aria-label="Date paid" value={paidOn} onChange={e => setPaidOn(e.target.value)} />
           </div>
           <div className="dir-signup-qedit-row">
-            <select className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
+            <Pick className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
               {payMethodChoices(PAY_METHODS, ORG.payMethods, method).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-            </select>
-            <input className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
+            </Pick>
+            <LineBox className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
           </div>
           <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>
           {typed != null && !payableCents(typed) && <p className="dir-field-hint">A payment is more than $0. To take one back, remove it above.</p>}
@@ -334,13 +336,14 @@ export function ContractSheet({
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract, ${name}`}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 'min-content' }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
             </div>
+            {/* Under the name, so a long name keeps the whole line and the × keeps its corner. */}
+            <span className={`dir-contract-pill ${c.status}`} style={{ display: 'inline-block', marginTop: 6 }}>{contractPill(c.status)}</span>
           </div>
-          <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
           <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
 
@@ -435,7 +438,7 @@ export function ContractSheet({
                   and after that the terms cannot be edited.
                 </p>
                 <div className="dir-signup-qedit-row" style={{ marginTop: 6 }}>
-                  <input
+                  <LineBox
                     className="dir-input"
                     aria-label="Name as signed"
                     value={signature}

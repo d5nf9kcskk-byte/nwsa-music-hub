@@ -16,9 +16,9 @@
   justify-content: center;
   gap: 5px;
   min-height: 44px;
-  padding: 5px 11px;
+  padding: 5px 14px;
   border: 1px solid var(--pub-border);
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--pub-surface);
   color: var(--pub-accent);
   font: inherit;
@@ -26,7 +26,6 @@
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
-  white-space: nowrap;
 }
 .pub-atc-btn:active { background: var(--pub-accent-soft); }
 
@@ -79,11 +78,11 @@
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
-  white-space: nowrap;
 }
 /* The two choices on Android and a computer: Google Calendar, or a .ics file
    for Apple Calendar and Outlook. Full-width rows a thumb can hit. */
 .pub-atc-choose {
+  scroll-margin-block: 80px calc(var(--nwsa-bottom-chrome, 0px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 4px;

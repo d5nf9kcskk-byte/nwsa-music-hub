@@ -29,9 +29,13 @@
 .dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: 44px; }
 .dir-reader-tube-strip > button { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
+.dir-reader-tube-strip > .dir-reader-tube-word { width: auto; padding: 0 8px; color: #e2b257; font-size: var(--m-15, 15px); font-weight: 700; text-decoration: underline; white-space: nowrap; }
+/* Heard, not seen: the strip shows it, inside a button with a name of its own. */
+.dir-reader-tube-told { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dir-reader-tube-grip[aria-disabled] { cursor: default; }
 .dir-reader-tube-grip > svg { flex: none; }
-.dir-reader-tube-grip > span { font-size: var(--m-13, 13px); line-height: 1.2; text-align: left; }
+/* Held on a small phone, or the largest words would stand over the video. */
+.dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 4vw); line-height: 1.2; text-align: left; }
 .dir-reader-tube-wrong > p { margin: 0; padding: 4px 12px 10px; font-size: var(--m-15, 15px); line-height: 1.35; }
 .dir-reader-tube-wrong :is(button, a) { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-right: 14px; padding: 0; border: 0; background: none; color: #e2b257; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .dir-reader-tube-pull { flex: none; display: grid; place-items: center; height: 24px; touch-action: none; cursor: ns-resize; }
@@ -71,16 +75,18 @@
 .dir-reader-tube-sheet > footer { flex: none; border-top: 1px solid var(--dir-border, #8886); }
 .dir-reader-tube-found ul { list-style: none; margin: 10px 0 0; padding: 0; }
 .dir-reader-tube-found li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 4px; padding: 8px 0; border-top: 1px solid var(--dir-border, #8886); }
-.dir-reader-tube-video { display: grid; grid-template-columns: 128px 1fr; gap: 12px; align-items: start; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.dir-reader-tube-picture { display: grid; place-items: center; width: 128px; height: 72px; background: #0e1b33; color: #f4efe4; }
+/* The title goes under the picture where it has no room beside it: the smallest phone, the largest words. */
+.dir-reader-tube-video { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.dir-reader-tube-video > :last-child { flex: 1 1 4.5em; min-width: min-content; }
+.dir-reader-tube-picture { flex: none; display: grid; place-items: center; width: 128px; height: 72px; background: #0e1b33; color: #f4efe4; }
 .dir-reader-tube-picture > img { width: 100%; height: 100%; object-fit: cover; }
-.dir-reader-tube-video b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
+.dir-reader-tube-video b { display: block; overflow-wrap: break-word; line-height: 1.3; }
 .dir-reader-tube-video small { display: block; margin-top: 2px; font-size: var(--m-13, 13px); opacity: 0.85; }
 .dir-reader-tube-add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
-.dir-reader-tube-name { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
-.dir-reader-tube-name > label { flex: 1 1 220px; font-size: var(--m-13, 13px); font-weight: 700; }
-.dir-reader-tube-name > p { flex-basis: 100%; margin: 0; }
-.dir-reader-tube-kept { grid-column: 1 / -1; font-weight: 700; }
+.dir-reader-tube-add[aria-disabled] { border-color: transparent; cursor: default; }
+.dir-reader-tube-sheet .dir-reader-tube-kept { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; margin: 0; font-weight: 700; }
+.dir-reader-tube-kept:not(:empty) { min-height: 44px; }
+.dir-reader-tube-kept > button { flex: none; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: var(--rd-accent, inherit); font-weight: 700; text-decoration: underline; cursor: pointer; }
 /* A phone on its side: as small as YouTube lets it be, so the bars stay in reach. */
 @media (max-height: 480px) {
   .dir-reader-tube-box:not([data-big]) { width: min(320px, calc(100% - 24px)); }
@@ -96,4 +102,3 @@
 .dir-part-reader[data-tube] .dir-reader-flash { top: var(--tube-end); }
 /* A tool's card under a window at the top is as tall as what is left there, and scrolls. */
 .dir-part-reader.dir-part-reader[data-tube-cap] .dir-part-reader-changes-at[data-tool] > .dir-part-reader-changes { max-height: var(--tube-cap); }
-@media (max-width: 479px) { .dir-reader-tube-name > label { flex-basis: 100%; } }

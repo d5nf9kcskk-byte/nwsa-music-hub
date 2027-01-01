@@ -8,6 +8,8 @@ paths:
   - "functions/src/youtubeSearch.ts"
   - "functions/src/youtubeSearch.selfcheck.ts"
   - "scripts/youtube-search.emulator-check.mjs"
+  - "src/director/member/videoTitles.ts"
+  - "src/director/member/videoTitles.selfcheck.ts"
 ---
 
 # YouTube in the reader (#reader-youtube, AISO only)
@@ -94,7 +96,27 @@ row in the piece's recordings (#reader-recordings).
 - **What is kept**: the answer under a scrambled key with no words and no
   person, and the day's counts. Both are deleted within about a week, under
   YouTube's 30 days. Never store a title, a picture or a channel with a
-  recording: the name is the person's own, and its box starts empty.
+  recording: its `name` is the person's own, and empty until they give one.
+- **One tap on a result plays it AND adds it to the piece** (Grant,
+  2026-12-31: "just tapping on the title or the picture ... should add it to
+  the list permanently"). Nothing asks for a name. Play comes first, inside
+  the tap; adding follows and may fail, and then the strip says so. The plus
+  adds without playing. One that is not added once its window or its sheet is
+  gone is told of in the list (`missed`). `recBegin` adds no video twice to a piece (`had`), so
+  two taps or two devices cannot either. What is said of it stands in the
+  strip, in the grip's own place: a line more would make the window taller, and
+  a phone may have no corner for it then.
+- **YouTube's title is borrowed, never kept with the recording.** YouTube's
+  rules (III.E.4.d) let it be kept 30 days at most. The list asks the function
+  (`titles`, up to 50 ids, one unit, no search used) and keeps the answer in
+  `hub.youtubeTitles` on the device: asked again after three days, never shown
+  or kept past a week (`videoTitles.ts`; AuthGate drops old ones at each start,
+  sign-out all of them). The server keeps none. An id the answer leaves out was
+  removed or made private: the row stays and says so. The question names nobody
+  and goes out from our server, and still none is asked about a video shared with
+  a person who has not agreed (`agreed()`, or a video of their own): the privacy
+  page says nothing goes to YouTube before. Such a row is "YouTube video" and its
+  date. The list shows no picture: a picture comes from YouTube itself.
 - A refusal is a 4xx: `call()` shows the words of those and no others.
 - Nothing of it shows in concert mode (`aside`), and the keys come back to the
   reader after a touch on the video, or a page-turn pedal would stop working.

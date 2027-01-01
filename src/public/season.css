@@ -9,7 +9,7 @@
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   padding: 7px 12px; border: 1px solid var(--pub-border); border-radius: 9px;
   background: var(--pub-surface); font-size: 13px; font-weight: 700;
-  color: var(--pub-accent); cursor: pointer; white-space: nowrap; font-family: inherit;
+  color: var(--pub-accent); cursor: pointer; font-family: inherit;
 }
 .pub-season-print:active { background: var(--pub-accent-soft); }
 
@@ -46,7 +46,6 @@
 /* Who plays it: plain names, each after a dot in its ensemble's color
    (inline from `ensembleColor()`). Replaced a row of filled chips. */
 .pub-season-ens { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; font-weight: 600; color: var(--pub-ink); }
-.pub-season-ens > span { white-space: nowrap; }
 .pub-season-ens-dot { margin-right: 5px; font-size: 10px; vertical-align: 1px; }
 
 .pub-season-meta {

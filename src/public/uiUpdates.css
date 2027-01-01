@@ -167,7 +167,7 @@
   display: inline-flex; align-items: center; gap: 5px;
   padding: 7px 12px; border: 1px solid var(--pub-border); border-radius: 9px;
   background: var(--pub-surface); font-size: 13px; font-weight: 700;
-  color: var(--pub-accent); cursor: pointer; white-space: nowrap;
+  color: var(--pub-accent); cursor: pointer;
 }
 .pub-view-toggle:active { background: var(--pub-accent-soft); }
 .pub-filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
@@ -217,7 +217,7 @@
   cursor: pointer; text-align: left;
 }
 .pub-fm-btn.active { border-color: var(--pub-accent); background: var(--pub-accent-soft); }
-.pub-fm-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-fm-btn-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .pub-fm-caret { flex: none; color: var(--pub-muted); transition: transform 0.15s; }
 .pub-fm-panel {
   position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 100%;
@@ -228,12 +228,12 @@
 .pub-fm-opt {
   display: flex; align-items: center; gap: 9px; width: 100%;
   padding: 9px 10px; font-size: 14.5px; font-weight: 600; color: var(--pub-ink);
-  background: none; border: none; border-radius: 9px; cursor: pointer; text-align: left; white-space: nowrap;
+  background: none; border: none; border-radius: 9px; cursor: pointer; text-align: left;
 }
 .pub-fm-opt:hover { background: var(--pub-accent-soft); }
 .pub-fm-opt.checked { color: var(--pub-accent); }
 .pub-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.pub-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pub-fm-opt-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 
 /* Selected-day detail on the public calendar (mirrors the schedule page). */
 .pub-day-detail { margin-top: 6px; }
@@ -375,9 +375,10 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
    hub2 glass rule for the same bar. */
 :root[data-keyboard] body .pub-tabbar { display: none; }
 .pub-tabbar-btn {
-  flex: 1; min-height: 52px;
+  flex: 1 1 auto; min-height: 52px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: none; background: none; cursor: pointer;
+  padding: 5px; text-align: center; line-height: 1.15;
   font-size: 11px; font-weight: 700; color: var(--pub-muted); text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -511,7 +512,7 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
 
 /* Identity chip in menu (#1) */
 .pub-menu-me { background: var(--pub-accent-soft); border-radius: 10px; margin: 0 8px 4px; font-weight: 700; }
-.pub-menu-switch { font-size: 12px; color: var(--pub-accent); font-weight: 700; white-space: nowrap; }
+.pub-menu-switch { font-size: 12px; color: var(--pub-accent); font-weight: 700; }
 
 .pub-announce-urgent { border-left: 4px solid #dc2626 !important; background: #fef2f2; }
 .pub-assign-form-btn {
@@ -920,7 +921,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
    gaps under them. The wrapper now carries the h1's own margin, so the two
    are the same block however the page was written. */
 .pub-pagehead {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 10px; margin: 4px 0 14px;
 }
 .pub-pagehead .pub-h1 { margin: 0; }

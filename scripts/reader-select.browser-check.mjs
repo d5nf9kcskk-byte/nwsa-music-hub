@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+/**
+ * Select, two fingers, Paste at the touch and words typed on the page (#reader-select-menu, #reader-twist, #reader-paste-here,
+ * #reader-page-text) in a real Chrome, on the AISO fixtures, with a finger, a Pencil and a palm. By hand, a minute or two.
+ *
+ *   node scripts/reader-select.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
+ *
+ * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { boxOf, decodePts } from '../src/director/member/markings.ts';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const shots = arg('--shots'), port = 5800 + Math.floor(Math.random() * 500), base = arg('--url') ?? `http://localhost:${port}`;
+const dir = mkdtempSync(join(tmpdir(), 'select-')), sleep = ms => new Promise(r => setTimeout(r, ms));
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+let id = 0, buf = '';
+const wait = new Map(), errors = [];
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
+const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+/** The reader, marking, on a whole concert as a player. `hide`: with the bars hiding by themselves, as a player has them. */
+async function open(w, h, hide = false) {
+  const { result: { browserContextId } } = await raw('Target.createBrowserContext');
+  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
+  const send = (m, params) => raw(m, params, sessionId);
+  await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1'); localStorage.setItem('hub.partReader.settings', '{"autoHide":${hide}}'); } catch { /* Chrome's own error page, before the server answers, has no storage */ }` });
+  const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+  const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `waited in vain for ${what}`); return false; };
+  const FIND = name => `[...(document.querySelector('.dir-part-reader') ?? document).querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+  const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  /** A button pressed with a finger, brought into sight first (the tools scroll on a phone). */
+  const tap = async name => {
+    const at = await ev(`(() => { const b = ${FIND(name)}; if (!b) return null; b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    if (!at) { check(false, `there is a button ${name}`); return; }
+    await touch('touchStart', [at]); await touch('touchEnd', []); await sleep(120);
+  };
+  const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+  const finger = async (a, b, mid) => { const l = line(a, b); await touch('touchStart', [l[0]]); for (const q of l.slice(1)) { await touch('touchMove', [q]); await sleep(8); } await mid?.(); await touch('touchEnd', []); await sleep(120); };
+  const pen = async (a, b, seen = 'null') => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
+    f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
+  /** Every mark kept and not erased, oldest first. */
+  const marks = async () => Object.values(JSON.parse(await ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.entries(d.strokes ?? {})).filter(([, s]) => s && !s.x).map(([k, s]) => ({ id: k, ...s })).sort((a, b) => a.t - b.t);
+  const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  const start = async () => {
+  await send('Page.navigate', { url: `${base}/director?role=member` });
+  await until(FIND('Open all my music'), 40_000);
+  await ev(`${FIND('Open all my music')}.click()`);
+  await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
+  if (await ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { await touch('touchStart', [[w / 2, h / 2]]); await touch('touchEnd', []); await sleep(600); }
+  // The concert's own sheet is first, and takes no marks (#concert-front).
+  for (let n = 0; n < 20 && !await ev(`!!document.querySelector('[aria-label^="Page 2"][aria-current]')`); n++) { await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`); await sleep(500); }
+  await tap('Mark'); await until(FIND('Done marking')); await sleep(300);
+  };
+  await start();
+  const page = await ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return { l: Math.max(r.left, 0), t: Math.max(r.top, 0), r: Math.min(r.right, innerWidth), b: Math.min(r.bottom, t.top > innerHeight / 2 ? t.top : innerHeight) }; })()`);
+  const on = (x, y) => [page.l + (page.r - page.l) * x, page.t + (page.b - page.t) * y];
+  return { start, ev, until, tap, finger, pen, touch, marks, line, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+}
+
+const MENU = `document.querySelector('.dir-part-reader-selmenu')`, HELD = `document.querySelector('.dir-part-reader-held')`;
+const mid = s => { const b = boxOf([s]); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }, wide = s => { const b = boxOf([s]); return b.x1 - b.x0; };
+/** Is every corner of the menu on the page's free space, clear of the tools and of what it is for? */
+const CLEAR = `(() => { const r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, m = r(${MENU}), t = r(document.querySelector('.dir-part-reader-bar')), h = r(${HELD}), hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+  return { on: m[0] >= 0 && m[1] >= 0 && m[2] <= innerWidth && m[3] <= innerHeight, tools: !hit(m, t), marks: !hit(m, h), m: m.map(Math.round), h: h.map(Math.round), t: t.map(Math.round) }; })()`;
+const LOOK = `(() => { const e = document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect(); return [e.left, e.top, e.width].map(Math.round).join(); })()`;
+
+async function run(w, h) {
+  const g = await open(w, h), at = `${w} by ${h}`, last = async () => (await g.marks()).at(-1), n = async () => (await g.marks()).length;
+  /** The box of what is held, on the screen. */
+  const box = () => g.ev(`(() => { const r = ${HELD}?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; })()`);
+  const two = async (a0, b0, a1, b1, seen) => { const A = g.line(a0, a1), B = g.line(b0, b1); await g.touch('touchStart', [A[0]]); await g.touch('touchStart', [A[0], B[0]]); for (let i = 1; i < A.length; i++) { await g.touch('touchMove', [A[i], B[i]]); await sleep(12); } const r = seen && await g.ev(seen); await g.touch('touchEnd', [B.at(-1)]); await g.touch('touchEnd', []); await sleep(250); return r; };
+  const dab = async p => { await g.touch('touchStart', [p]); await g.touch('touchEnd', []); await sleep(200); };
+  /** A button of the blue menu, by its name there. */
+  const menu = async name => { const q = await g.ev(`(() => { const b = [...(${MENU}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}), r = b?.getBoundingClientRect(); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`); if (q) await dab(q); else check(false, `${at}: the menu has ${name}`); };
+  const start = await n();
+
+  // ── Held: the menu, out of the way while it is dragged ──
+  await g.finger(g.on(0.4, 0.4), g.on(0.55, 0.45));
+  await g.tap('Select'); await dab(g.on(0.475, 0.425));
+  check(await g.ev(`!!${HELD} && !!${MENU}`), `${at}: a tap takes the mark, and its menu comes`);
+  let c = await g.ev(CLEAR);
+  check(c.on && c.tools && c.marks, `${at}: the menu is on the screen, clear of the tools and of the marks ${JSON.stringify(c)}`);
+  await g.shot(`${at}-menu`);
+  const page = await g.ev(LOOK), a = await last(); let b = await box();
+  const gone = { at: null };
+  const from = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  await g.finger(from, [from[0] + 40, from[1] + 60], async () => { gone.at = await g.ev(`({ menu: !!${MENU}, x: ${HELD}.getBoundingClientRect().left })`); });
+  check(!gone.at.menu && Math.abs(gone.at.x - b[0] - 40) < 4, `${at}: while it is dragged the menu is away and the outline goes along (${JSON.stringify(gone.at)}, from ${b[0]})`);
+  const moved = await last(), b2 = await box();
+  check(mid(moved)[1] > mid(a)[1] && Math.abs(b2[0] - b[0] - 40) < 4 && await g.ev(`!!${MENU}`), `${at}: it is kept where it was let go, and the menu is back`);
+  await g.tap('Undo'); check((await last()).pts === a.pts, `${at}: one Undo puts it back`);
+
+  // ── Two fingers on it size and turn it; the page stays ──
+  await dab(g.on(0.475, 0.425)); b = await box();
+  const [mx, my] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const was = await last(), live = await two([mx - 25, my], [mx + 25, my], [mx - 50, my - 50], [mx + 50, my + 50], `({ menu: !!${MENU}, w: ${HELD}.getBoundingClientRect().width })`);
+  const big = await last();
+  check(wide(big) !== wide(was) && big.pts !== was.pts && !live.menu, `${at}: two fingers on it size and turn it (${Math.round(wide(was))} to ${Math.round(wide(big))} wide)`);
+  check(await g.ev(LOOK) === page, `${at}: and the page stays as it was`);
+  check(await g.ev(`!!${HELD}`), `${at}: it is still held`);
+  await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: one Undo takes back the whole of it`);
+  // One finger above the other, clear of the menu; and with the upper one on the menu, the lower one does nothing to the page.
+  await dab(g.on(0.475, 0.425)); b = await box();
+  { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, at0 = `document.querySelector('.dir-part-reader-at').textContent`;
+    await two([x, y - 44], [x, y + 44], [x - 40, y - 44], [x + 40, y + 44]); check((await last()).pts !== was.pts, `${at}: one finger above the other turns it`); await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: and one Undo turns it back`);
+    if (!await g.ev(`!!${HELD}`)) await dab(g.on(0.475, 0.425));
+    const m = (await g.ev(CLEAR)).m, top = [m[0] + 6, (m[1] + m[3]) / 2], no = await g.ev(at0), low = g.line([x + 60, y + 150], [x - 190, y + 150]);
+    await g.touch('touchStart', [top]); await g.touch('touchStart', [top, low[0]]); for (const q of low) { await g.touch('touchMove', [top, q]); await sleep(8); } await g.touch('touchEnd', [top]); await g.touch('touchEnd', []); await sleep(500);
+    check(await g.ev(at0) === no && await g.ev(LOOK) === page && (await last()).pts === was.pts, `${at}: a finger on the menu and one on the page: the page stays (${no}, ${await g.ev(at0)})`); }
+  // One finger moves it, a second joins: the move goes on as part of the same.
+  await dab(g.on(0.475, 0.425)); b = await box();
+  { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, d = g.line([x - 20, y], [x - 20, y + 90]), m0 = mid(await last());
+    await g.touch('touchStart', [d[0]]); for (const q of d) { await g.touch('touchMove', [q]); await sleep(8); }
+    await g.touch('touchStart', [d.at(-1), [x + 20, y + 90]]); await sleep(60); await g.touch('touchEnd', [d.at(-1)]); await g.touch('touchEnd', []); await sleep(250);
+    const b3 = await box(); check(mid(await last())[1] > m0[1] && Math.abs(b3[1] - b[1] - 90) < 12 && await g.ev(LOOK) === page, `${at}: a second finger that joins a move does not undo it (${Math.round(b3[1] - b[1])} of 90)`);
+    await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: and it is one Undo`); }
+  // Off it, they zoom the page.
+  await dab(g.on(0.475, 0.425));
+  const p0 = g.on(0.3, 0.75), p1 = g.on(0.6, 0.75), pts = (await last()).pts;
+  await two([p0[0] + 30, p0[1]], [p1[0] - 30, p1[1]], [p0[0] - 40, p0[1]], [p1[0] + 40, p1[1]]);
+  check(await g.ev(LOOK) !== page && (await last()).pts === pts, `${at}: two fingers anywhere else zoom the page and change no mark`);
+  await sleep(500); await g.shot(`${at}-zoomed`);
+  c = await g.ev(`${HELD} && ${MENU} ? ${CLEAR} : null`); check(!!c && c.on && c.tools, `${at}: zoomed, the menu is still on the screen`);
+  await two([p0[0] - 40, p0[1]], [p1[0] + 40, p1[1]], [p0[0] + 45, p0[1]], [p1[0] - 45, p1[1]]); await sleep(400);
+  await g.ev(`document.querySelector('.dir-part-reader-area')?.scrollTo(0, 0)`);
+
+  // ── Copy, and Paste where the page is touched ──
+  if (!await g.ev(`!!${HELD}`)) await dab(g.on(0.475, 0.425));
+  await menu('Copy'); check(await g.ev(`!!document.querySelector('.dir-part-reader-copied')`), `${at}: "Copied" is said`);
+  const count = await n(), to = g.on(0.5, 0.7);
+  await dab(to);
+  check(await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`), `${at}: a tap on bare music offers Paste`);
+  await g.ev(`document.querySelector('.dir-part-reader-pastehere button').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))`); // an iPad's own click, after that tap
+  check(await n() === count && await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`), `${at}: and pastes nothing until Paste is pressed`);
+  await g.shot(`${at}-paste`);
+  await g.tap('Paste');
+  const put = await box();
+  check(await n() === count + 1 && !!put && Math.hypot((put[0] + put[2]) / 2 - to[0], (put[1] + put[3]) / 2 - to[1]) < 8, `${at}: it is pasted round the touch and held (${put?.map(Math.round)}, touched ${to.map(Math.round)})`);
+  await dab(g.on(0.2, 0.75)); await g.tap('Close');
+  check(await n() === count + 1 && await g.ev(`!document.querySelector('.dir-part-reader-pastehere')`), `${at}: its X shuts it and pastes nothing`);
+  // At the page's corner: whole, not squashed.
+  await dab(g.on(0.02, 0.3)); if (await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`)) { await g.tap('Paste'); check(Math.abs(wide(await last()) - wide(was)) < 0.5 && Math.min(...decodePts((await last()).pts)) >= 0, `${at}: at the edge it is pasted whole, on the page`); await g.shot(`${at}-edge`); await menu('Delete'); } else check(false, `${at}: Paste is offered at the edge`);
+  // The menu's other acts.
+  await dab(to); await g.shot(`${at}-again`); if (await g.ev(`!!${MENU}`)) {
+    await menu('More'); await g.shot(`${at}-more`); await menu('Duplicate'); check(await n() === count + 2, `${at}: Duplicate adds one`);
+    await menu('Color'); await g.shot(`${at}-colors`); await menu('Red'); check((await last()).color !== a.color, `${at}: a color for it`);
+    await menu('Delete'); check(await n() === count + 1 && await g.ev(`!${HELD}`), `${at}: Delete takes it`);
+    await dab(to); await menu('Cut'); check(await n() === count, `${at}: Cut takes it`);
+  } else check(false, `${at}: a tap takes what was pasted`);
+
+  // ── Words typed on the page ──
+  await g.tap('Text'); const tx = g.on(0.25, 0.62), BOX = `document.querySelector('.dir-part-reader-typing input')`;
+  await dab(tx);
+  check(await g.ev(`!!${BOX} && document.activeElement === ${BOX}`), `${at}: Text, and a tap puts a box on the page with the keyboard in it`);
+  check(await g.ev(`parseFloat(getComputedStyle(${BOX}).fontSize) >= 16`), `${at}: in letters an iPhone does not zoom at`);
+  await g.send('Input.insertText', { text: 'watch me p' }); await g.shot(`${at}-typing`); const tall = await g.ev(`${BOX}.closest('label').getBoundingClientRect().height`);
+  check(await g.ev(`${BOX}.value`) === 'watch me p' && await n() === count, `${at}: what is typed is in it, no key is the reader's, and nothing is kept yet`);
+  await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
+  let words = await last();
+  check(await n() === count + 1 && words.s === 'watch me p' && await g.ev(`!!${HELD} && !!${MENU} && !${BOX}`), `${at}: Return keeps them, held, with the menu`);
+  b = await box(); await g.shot(`${at}-words`);
+  await g.finger([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(b[0] + b[2]) / 2 + 30, (b[1] + b[3]) / 2 + 30]);
+  check((await last()).pts !== words.pts && await n() === count + 1, `${at}: held words are moved with the Text tool still in hand`);
+  words = await last(); b = await box();
+  // A whole tap, with the mouse press a browser sends after it, 7px above them (the outline may be taller than they are): it opens them, and that press does not shut them.
+  await g.send('Input.synthesizeTapGesture', { x: Math.round((b[0] + b[2]) / 2), y: Math.round((b[1] + b[3] - tall) / 2 - 7), gestureSourceType: 'touch' }); await sleep(500);
+  check(await g.ev(`${BOX}?.value === 'watch me p' && document.activeElement === ${BOX}`), `${at}: a tap just above them opens them, and its own mouse press leaves the keyboard up`);
+  await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
+  await dab([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
+  check(await g.ev(`${BOX}?.value`) === 'watch me p', `${at}: a tap on them opens them to be changed`);
+  await g.ev(`${BOX}.setSelectionRange(99, 99)`); await g.send('Input.insertText', { text: '!' }); // the caret is where the tap was
+  await dab(g.on(0.8, 0.3));
+  check((await last()).s === 'watch me p!' && await n() === count + 1, `${at}: a touch beside them keeps the change and starts nothing else`);
+  await g.tap('Undo'); check((await last()).s === 'watch me p', `${at}: one Undo`);
+  // A turn keeps what was typed.
+  await dab(g.on(0.7, 0.2)); await g.send('Input.insertText', { text: 'dim.' });
+  await g.ev(`${g.FIND('Next page')}.click()`); await sleep(500);
+  check((await g.marks()).some(m => m.s === 'dim.'), `${at}: a turn keeps what was being typed`);
+  await g.ev(`${g.FIND('Previous page')}.click()`); await sleep(600);
+  await dab(g.on(0.7, 0.15)); await g.send('Input.insertText', { text: 'no' }); await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
+  check(!(await g.marks()).some(m => m.s === 'no') && await g.ev(`!!document.querySelector('.dir-part-reader')`), `${at}: Escape drops it, and the part stays open`);
+
+  // ── The Pencil, and the hand that holds it ──
+  await g.tap('Select');
+  b = (await dab(g.on(0.475, 0.425)), await box());
+  if (!b) check(false, `${at}: the line is taken again`); else {
+    const line = (await g.marks()).find(m => m.pts === a.pts), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    await g.pen([cx, cy], [cx + 30, cy + 30]);
+    check((await g.marks()).find(m => m.id === line.id).pts !== line.pts, `${at}: the Pencil drags what is held`);
+    const pen = (await g.marks()).map(m => m.pts).join();
+    await two([cx - 10, cy], [cx + 40, cy + 30], [cx - 12, cy + 2], [cx + 42, cy + 32]);
+    check((await g.marks()).map(m => m.pts).join() === pen, `${at}: a hand that rests on it just after changes nothing`);
+    await sleep(1500);
+    b = await box();
+    if (b) { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; await two([x - 25, y], [x + 25, y], [x - 45, y], [x + 45, y]); check((await g.marks()).map(m => m.pts).join() !== pen, `${at}: two fingers still size it where a Pencil is used`); } else check(false, `${at}: it is still held after the Pencil`);
+  }
+  // A hand laid down right after a Pencil line, and kept there: the other hand's finger still turns the page.
+  { const no = () => g.ev(`document.querySelector('.dir-part-reader-at').textContent`), was = await no(), rest = g.on(0.8, 0.75), l = g.line(g.on(0.75, 0.5), g.on(0.25, 0.5));
+    await g.pen(g.on(0.3, 0.2), g.on(0.5, 0.2)); await g.touch('touchStart', [rest]); await sleep(700);
+    await g.touch('touchStart', [rest, l[0]]); for (const q of l) { await g.touch('touchMove', [rest, q]); await sleep(8); } await g.touch('touchEnd', [rest]); await g.touch('touchEnd', []); await sleep(600);
+    check(await no() !== was, `${at}: a finger turns the page while the hand of a Pencil rests on it (${was}, ${await no()})`); }
+  await g.shot(`${at}-end`);
+  check(start >= 0 && !errors.length, `${at}: no error on the page ${errors.join(' ').slice(0, 300)}`);
+  await g.done();
+}
+
+/** A picture: turned by two fingers, one Undo, copied to another page, in the saved file as on the screen; and hidden layers. */
+async function picture() {
+  const g = await open(834, 1194), pics = async () => (await g.marks()).filter(m => m.tool === 'im');
+  /** A file for the reader's own picker: red, its top fifth blue, so a turn can be seen. `big`: slow to make small. */
+  const give = big => g.ev(`(async () => { const c = document.createElement('canvas'); c.width = ${big ? 6000 : 400}; c.height = ${big ? 4000 : 300}; const x = c.getContext('2d'); x.fillStyle = '#dc0000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#0000dc'; x.fillRect(0, 0, c.width, c.height / 5); const b = await new Promise(r => c.toBlob(r, 'image/jpeg')), d = new DataTransfer(), i = document.querySelector('.dir-part-reader input[type=file][accept="image/*"]'); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const box = () => g.ev(`(() => { const r = ${HELD}?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; })()`);
+  const two = async (a0, b0, a1, b1) => { const A = g.line(a0, a1), B = g.line(b0, b1); await g.touch('touchStart', [A[0]]); await g.touch('touchStart', [A[0], B[0]]); for (let i = 1; i < A.length; i++) { await g.touch('touchMove', [A[i], B[i]]); await sleep(12); } await g.touch('touchEnd', [B.at(-1)]); await g.touch('touchEnd', []); await sleep(300); };
+  /** What colour a screen point has on the reader's canvas of pictures. */
+  const at = ([x, y]) => g.ev(`(() => { const c = document.querySelector('.dir-part-reader-wo'), r = c.getBoundingClientRect(), d = c.getContext('2d').getImageData((${x} - r.left) * c.width / r.width, (${y} - r.top) * c.height / r.height, 1, 1).data; return d[3] < 50 ? 'none' : d[0] > d[2] ? 'red' : 'blue'; })()`);
+  await give(); await g.until(HELD); await sleep(400);
+  let b = await box(); const [cx, cy] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [hw, hh] = [(b[2] - b[0]) / 2, (b[3] - b[1]) / 2], was = (await pics())[0];
+  check(!!was && await at([cx, cy - hh * 0.9]) === 'blue' && await at([cx, cy + hh * 0.5]) === 'red' && await g.ev(`!${MENU}.querySelector('[aria-label="Color"]')`), 'a picture is put in, held, and its menu has no color');
+  // A quarter turn clockwise, and 4 degrees more that only start it.
+  const a = (94 * Math.PI) / 180, steps = Array.from({ length: 16 }, (_, i) => { const t = (a * i) / 15; return [[cx - 60 * Math.cos(t), cy - 60 * Math.sin(t)], [cx + 60 * Math.cos(t), cy + 60 * Math.sin(t)]]; });
+  await g.touch('touchStart', [steps[0][0]]); await g.touch('touchStart', steps[0]); for (const s of steps) { await g.touch('touchMove', s); await sleep(16); } await g.shot('picture-in-hand'); await g.touch('touchEnd', [steps.at(-1)[1]]); await g.touch('touchEnd', []); await sleep(400);
+  let got = (await pics())[0];
+  check(Math.abs(got.r - 90) < 1.5, `two fingers turn it (${got.r} degrees)`);
+  check(await at([cx + hh * 0.9, cy]) === 'blue' && await at([cx - hh * 0.5, cy]) === 'red' && await at([cx - hw * 0.95, cy]) === 'none', 'and it is drawn turned, where its outline is');
+  await g.shot('picture-turned');
+  await g.tap('Undo'); got = (await pics())[0]; check(!got.r && got.pts === was.pts, 'one Undo makes it upright again');
+  await g.tap('Redo'); got = (await pics())[0]; check(Math.abs(got.r - 90) < 1.5, 'and Redo turns it');
+  // Taken by a tap where it is drawn now, copied, and pasted on the next page, turned as it is.
+  const dab = async p => { await g.touch('touchStart', [p]); await g.touch('touchEnd', []); await sleep(200); };
+  if (await g.ev(`!!${HELD}`)) await dab(g.on(0.9, 0.05)); await dab([cx, cy + hw * 0.9]); check(await g.ev(`!!${HELD}`), 'a tap on its turned end takes it');
+  await g.ev(`${MENU}.querySelector('[aria-label="Copy"]').click()`); await g.ev(`${g.FIND('Next page')}.click()`); await sleep(900); const to = g.on(0.6, 0.4);
+  await dab(to); await g.tap('Paste'); const all = await pics(); b = await box();
+  check(all.length === 2 && all.every(p => p.r === all[0].r) && !!b && Math.hypot((b[0] + b[2]) / 2 - to[0], (b[1] + b[3]) / 2 - to[1]) < 8, 'it is pasted on the next page where that is touched, turned the same');
+  // To the left edge: a picture on its side goes all the way, and its outline with it.
+  { const q = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; await g.finger(q, [q[0] - 700, q[1]]); const e = await box(), left = g.on(0, 0)[0], p = (await pics()).at(-1); check(Math.abs(e[0] - left) < 10 && Math.abs(boxOf([p]).x0) < 0.2 && await at([e[0] + 12, (e[1] + e[3]) / 2]) !== 'none', `turned, it goes to the very edge (${Math.round(e[0] - left)})`); await g.tap('Undo'); if (!await g.ev(`!!${HELD}`)) await dab(q); b = await box(); }
+  // Turned by the round handle's sizing: it stays turned.
+  const h = [b[2] + 19, b[3] + 19]; await g.finger(h, [h[0] - 50, h[1] - 50]); check((await pics()).at(-1).w === all.at(-1).w && (await pics()).at(-1).r === all[0].r && (await pics()).at(-1).pts !== all.at(-1).pts, 'its handle sizes it and leaves the turn');
+  await g.ev(`${g.FIND('Previous page')}.click()`); await sleep(900);
+  // Save: the file made, caught before the device has it.
+  await g.tap('Done marking'); await sleep(500);
+  await g.ev(`window.kept = null; Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true }); Object.defineProperty(navigator, 'share', { value: async d => { window.kept = d.files[0]; }, configurable: true });`);
+  return { g, kept: async out => { const s = await g.ev(`(async () => { if (!window.kept) return null; const a = new Uint8Array(await window.kept.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); })()`); if (s) writeFileSync(out, Buffer.from(s, 'base64')); return !!s; }, give, pics };
+}
+
+{
+  const { g, kept, give, pics } = await picture().catch(e => { check(false, `picture: ${e.stack}`); return {}; });
+  if (g) {
+    mkdirSync(shots ?? dir, { recursive: true });
+    // Both hand over the one marked copy, here to a share sheet that keeps it. Look at the files: the picture is a quarter turn round.
+    for (const word of ['Save', 'Print']) {
+      await g.ev(`window.kept = null; (${g.FIND(`${word} this part`)} ?? ${g.FIND('Share this part')}).click()`); await g.until('window.kept', 15_000);
+      const out = join(shots ?? dir, `${word}.pdf`);
+      check(await kept(out), `${word} hands over the part with its marks (${out})`);
+    }
+    // The layer hidden while a photo is made small: it shows again, and says so (an old fault: kept there unseen).
+    await g.tap('Mark'); await sleep(500); const before = (await pics()).length;
+    const layers = `[...document.querySelectorAll('.dir-part-reader button')].find(b => /^(Layer|My marks)/.test((b.getAttribute('aria-label') ?? b.textContent).trim()))`;
+    await g.ev(`${layers}.click()`); await sleep(500);
+    await give(true); await g.ev(`document.querySelector('.dir-part-reader button[aria-label^="Hide "]').click()`);
+    await g.until(`[...document.querySelectorAll('.dir-part-reader *')].some(e => e.children.length === 0 && /is showing again/.test(e.textContent))`, 15_000);
+    check((await pics()).length === before + 1 && await g.ev(`!document.querySelector('.dir-part-reader button[aria-label^="Show "]')`), 'a photo that lands on a layer just hidden brings it back, and says so');
+    await g.shot('hidden-layer'); await g.done();
+  }
+}
+for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) await run(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
+if (server) process.kill(-server.pid);
+p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+console.log(failed ? `${failed} failed` : 'reader-select: all passed');
+process.exit(failed ? 1 : 0);

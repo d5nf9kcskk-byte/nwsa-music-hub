@@ -21,9 +21,10 @@
  *      on an iPhone or iPad, which draw none, a drawn corner a finger drags;
  *   5. Android: the viewport keeps `interactive-widget=resizes-content`.
  */
+import { pressSubmit } from './pressSubmit.ts';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { GROW_CAP, capFor, nextHeight } from './autoGrow.ts';
+import { GROW_CAP, capFor, isDrag, nextHeight } from './autoGrow.ts';
 
 let failed = 0;
 const check = (ok: boolean, msg: string): void => { if (!ok) { failed++; console.error(`FAIL: ${msg}`); } };
@@ -100,6 +101,10 @@ check(/t\.addEventListener\('touchstart', onTouch, \{ passive: false \}\);/.test
   '... whose drag does not scroll the page or open the keyboard');
 check(/fit\(t\); \/\/ records the new size as the person's own/.test(read('src/shared/autoGrow.ts')),
   '... and whose size is kept like a dragged one');
+check(!isDrag(0, 0) && !isDrag(3, -4) && isDrag(0, 8) && isDrag(0, -30), 'a still finger is a tap, a moving one a drag');
+check(/dragging \|\|= isDrag\(m\.clientX - x0, m\.clientY - y0\);\s*if \(dragging\) t\.style\.height = /.test(grow), '... and a drag still sizes the box');
+check(/if \(!dragging\) \{\s*if \(u\.type !== 'pointerup'\) return;[^}]*?t\.focus\(\);/.test(grow),
+  '... and a tap in the corner opens the box for typing, as a tap anywhere else in it does');
 for (const f of files.filter(p => p.endsWith('.css'))) {
   const css = noComments(read(f.slice(root.length)));
   check(!/resize:\s*(none|both|horizontal)/.test(css), `${f.slice(root.length)}: a text box keeps its drag corner, downward only`);
@@ -109,6 +114,19 @@ for (const f of files.filter(p => p.endsWith('.css'))) {
 // 5. Android's keyboard resizes the page itself.
 check(/<meta name="viewport" content="[^"]*interactive-widget=resizes-content/.test(read('index.html')),
   'the viewport keeps interactive-widget=resizes-content');
+
+// 6. Return in a one-line box (LineBox) sends the form as an <input> does: never past a button that is off.
+{
+  const sent = (button: { disabled: boolean } | null) => {
+    let n = 0;
+    pressSubmit({ querySelector: () => button && { click: () => { if (!button.disabled) n++; } }, requestSubmit: () => { n++; } } as unknown as HTMLFormElement);
+    return n;
+  };
+  check(sent({ disabled: false }) === 1, 'Return sends the form once');
+  check(sent({ disabled: true }) === 0, 'Return does not send a form whose submit button is off');
+  check(sent(null) === 1, 'Return sends a form that has no button');
+  check(/pressSubmit\(e\.currentTarget\.form\)/.test(read('src/shared/LineBox.tsx')) && !/requestSubmit/.test(read('src/shared/LineBox.tsx')), 'LineBox sends through pressSubmit');
+}
 
 if (failed) { console.error(`growBox.selfcheck: ${failed} failed`); process.exit(1); }
 console.log('growBox.selfcheck: ok');

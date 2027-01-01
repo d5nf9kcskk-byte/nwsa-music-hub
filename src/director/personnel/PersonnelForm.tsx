@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type { Personnel, PersonnelContact, Ensemble, PayMethod } from '../types';
@@ -9,15 +11,17 @@ import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
-import { displayName } from '../../shared/personName';
-import { refusedCell, looksLikeAccount, toLastFirst } from './importPlan';
+import { displayName, parseName } from '../../shared/personName';
+import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
 import { usableEmail } from './concertRoster';
+import { InstrumentFields, type AddingInstrument } from './InstrumentFields';
 
 /** The player card's own sentences, so both doors refuse a value the same way. */
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
 const ACCOUNT = 'That looks like an account number. Use a Zelle email or phone, or a Venmo or PayPal name.';
 const NOT_EMAIL = 'Not an email address, so no sign-in invitation can go out.';
 const NOT_SEAT = 'A chair is a whole number, like 2.';
+const NOT_ADDED = 'The new instrument is not added yet. Press Add, or Cancel, beside it.';
 const isSeat = (v: string) => !v.trim() || /^\d+$/.test(v.trim());
 
 /**
@@ -46,12 +50,13 @@ export interface PersonnelContactDraft {
 }
 
 interface FormState {
-  name: string;
+  /** The stored `name` is one "Last, First" (joinName). */
+  first: string;
+  last: string;
   preferredName: string;
   pronunciation: string;
   instrument: string;
-  /** Comma-separated in the input; split into `doubles: string[]` on save. */
-  doubles: string;
+  doubles: string[];
   section: string;
   /** Kept as text in the input; a valid 1-based number saves, '' clears. */
   seat: string;
@@ -62,7 +67,7 @@ interface FormState {
 }
 
 const BLANK: FormState = {
-  name: '', preferredName: '', pronunciation: '', instrument: '', doubles: '',
+  first: '', last: '', preferredName: '', pronunciation: '', instrument: '', doubles: [],
   section: '', seat: '', sectionLeader: false, ensembleIds: [],
   status: 'Contracted', notes: '',
 };
@@ -73,11 +78,11 @@ const BLANK: FormState = {
 function normalize(form: FormState): Omit<Personnel, 'id'> {
   const seatNum = /^\d+$/.test(form.seat.trim()) ? Number(form.seat.trim()) : undefined;
   return {
-    name: toLastFirst(form.name),
+    name: joinName(form.first, form.last),
     preferredName: form.preferredName.trim(),
     pronunciation: form.pronunciation.trim(),
-    instrument: form.instrument.trim(),
-    doubles: form.doubles.split(',').map(s => s.trim()).filter(Boolean),
+    instrument: form.instrument,
+    doubles: form.doubles,
     section: form.section.trim(),
     sectionLeader: form.sectionLeader,
     ensembleIds: form.ensembleIds,
@@ -96,6 +101,8 @@ interface Props {
   hasContracts: boolean;
   /** Section names already on the roster, offered as the Section box's list. */
   sections: string[];
+  /** Every instrument and double on the roster: the rest of the Instrument list (#instrument-list). */
+  instruments: string[];
   /** Has a Hub sign-in, and the person editing may remove it (Owner or Admin). */
   hasSignIn: boolean;
   /** A new person: someone on the roster with this name or email, to ask about first. */
@@ -122,18 +129,18 @@ function draftFromContact(contact: PersonnelContact | null): PersonnelContactDra
   };
 }
 
-export function PersonnelForm({ person, contact, ensembles, hasContracts, sections, hasSignIn, findSame, onOpenExisting, onSave, onDelete, onClose }: Props) {
+export function PersonnelForm({ person, contact, ensembles, hasContracts, sections, instruments, hasSignIn, findSame, onOpenExisting, onSave, onDelete, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   // The drawer mounts fresh each time it opens (the manager renders it
   // conditionally), so props seed lazy initializers — no state-syncing
   // effect (react-hooks/set-state-in-effect, the same discipline as the
   // Step 2 hooks' derived `loading`).
   const [form, setForm] = useState<FormState>(() => person ? {
-    name: person.name,
+    ...parseName(person.name),
     preferredName: person.preferredName ?? '',
     pronunciation: person.pronunciation ?? '',
     instrument: person.instrument ?? '',
-    doubles: (person.doubles ?? []).join(', '),
+    doubles: person.doubles ?? [],
     section: person.section ?? '',
     seat: person.seat != null ? String(person.seat) : '',
     sectionLeader: person.sectionLeader ?? false,
@@ -151,6 +158,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
     setSeededContact(true);
     setContactForm(draftFromContact(contact));
   }
+  const [adding, setAdding] = useState<AddingInstrument>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -169,22 +177,22 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
   /** The card's checks, run on every field: why the form cannot save, or ''. */
   function refusal(): string {
-    const texts = [form.name, form.preferredName, form.pronunciation, form.instrument, form.doubles, form.section, form.seat, form.notes,
+    const texts = [form.first, form.last, form.preferredName, form.pronunciation, form.instrument, ...form.doubles, form.section, form.seat, form.notes,
       contactForm.email, contactForm.phone, contactForm.address, contactForm.emergencyName, contactForm.emergencyPhone, contactForm.unionLocal, contactForm.payHandle];
     if (texts.some(refusedCell)) return TAX_ID;
+    if (adding?.text.trim()) return NOT_ADDED;
     if (looksLikeAccount(contactForm.payHandle)) return ACCOUNT;
     if (contactForm.email.trim() && !usableEmail(contactForm.email)) return NOT_EMAIL;
     if (!isSeat(form.seat)) return NOT_SEAT;
-    return '';
+    return nameRefusal(form.first, form.last);
   }
 
   async function handleSave(anyway = false, removeSignIn?: boolean) {
-    if (!form.name.trim()) return;
     const why = refusal();
     setSaveError(why);
     if (why) return;
     if (!person && !anyway && findSame) {
-      const twin = findSame(form.name, contactForm.email.trim());
+      const twin = findSame(joinName(form.first, form.last), contactForm.email.trim());
       if (twin) { setSame(twin); return; }
     }
     setSame(null);
@@ -232,32 +240,34 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
-          <div className="dir-field">
-            <label className="dir-label">Name *</label>
-            <input className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
+          <div className="dir-field-row">
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="pers-form-first">First name</label>
+              <LineBox id="pers-form-first" className="dir-input" autoComplete="off" value={form.first} onChange={e => set('first', e.target.value)} />
+            </div>
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="pers-form-last">Last name *</label>
+              <LineBox id="pers-form-last" className="dir-input" autoComplete="off" value={form.last} onChange={e => set('last', e.target.value)} />
+            </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Goes by <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
+              <LineBox className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Pronounced <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="see-oh-MAH-rah" />
+              <LineBox className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="MAH-rah" />
             </div>
           </div>
 
-          <div className="dir-field-row">
-            <div className="dir-field">
-              <label className="dir-label">Instrument <span className="dir-label-hint">blank for staff</span></label>
-              <input className="dir-input" value={form.instrument} onChange={e => set('instrument', e.target.value)} placeholder="e.g. Violin" />
-            </div>
-            <div className="dir-field">
-              <label className="dir-label">Doubles <span className="dir-label-hint">comma-separated</span></label>
-              <input className="dir-input" value={form.doubles} onChange={e => set('doubles', e.target.value)} placeholder="e.g. Piccolo, Alto Flute" />
-            </div>
-          </div>
+          <InstrumentFields
+            instrument={form.instrument} doubles={form.doubles}
+            stored={[person?.instrument ?? '', ...(person?.doubles ?? [])]} roster={instruments}
+            onInstrument={v => set('instrument', v)} onDoubles={v => set('doubles', v)}
+            adding={adding} onAdding={setAdding}
+          />
 
           <div className="dir-field-row">
             <div className="dir-field">
@@ -293,11 +303,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Status</label>
-            <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
+            <Pick className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
               <option value="Contracted">Contracted</option>
               <option value="SubList">Sub list</option>
               <option value="Inactive">Archived</option>
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">
@@ -310,7 +320,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Email</label>
-              <input className="dir-input" type="email" inputMode="email" autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
+              <LineBox className="dir-input" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Phone</label>
@@ -320,13 +330,13 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Mailing address <span className="dir-label-hint">for checks and 1099s</span></label>
-            <input className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
+            <LineBox className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Emergency contact</label>
-              <input className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name (optional)" />
+              <LineBox className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Emergency phone</label>
@@ -337,32 +347,32 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Union local</label>
-              <input className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. AFM Local 148-462" />
+              <LineBox className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. Local 148" />
             </div>
             <div className="dir-field">
               {/* A status only, on purpose — the W-9 itself (and the TIN on
                   it) stays with the org's accountant, never in this app. */}
               <label className="dir-label">W-9</label>
-              <select className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
+              <Pick className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
                 <option value="not-requested">Not requested</option>
                 <option value="requested">Requested</option>
                 <option value="on-file">On file</option>
-              </select>
+              </Pick>
             </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Pay method</label>
-              <select className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
+              <Pick className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
                 <option value="">Not set</option>
                 {payMethodChoices(PAY_METHODS, ORG.payMethods, contactForm.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-              </select>
+              </Pick>
             </div>
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}
               <label className="dir-label">Pay to <span className="dir-label-hint">email, phone or @name</span></label>
-              <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="never a bank or card number" />
+              <LineBox className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="not a bank number" />
             </div>
           </div>
 
@@ -425,7 +435,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
         )}
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !form.name.trim()}>
+          <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !joinName(form.first, form.last)}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

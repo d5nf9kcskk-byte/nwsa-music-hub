@@ -111,15 +111,15 @@ import type { CalendarEvent } from '../../src/director/types.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
-// The staff test alert (#push). Staff have no Phone alerts door on a
-// personnel build (pushAlerts.selfcheck.ts), so nothing calls it; it stays
-// deployed rather than be deleted by hand.
+// "Send a test alert" on an admin's own device (#office-push).
 export { pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
 // the office's own alert when a player writes or files a request.
 export { memberMailSend, memberMailScheduled, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail } from './memberMessages.ts';
 // A phone alert for every new announcement (#announce-push).
 export { announcementPosted, announcementRemoved } from './announcementPush.ts';
+// The office's own devices: players' messages and requests (memberMessages.ts) and the website form (#office-push).
+export { websiteMessageFiled } from './officePush.ts';
 
 /**
  * Phone alerts for players (#player-push; Grant, 2026-12-11). Staff change or
@@ -689,7 +689,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
 
 /**
  * YouTube search for the reader (#reader-youtube, youtubeSearch.ts). POST
- * { op: 'search', words } or { op: 'video', video } with the Bearer token of
+ * { op: 'search', words }, { op: 'video', video } or { op: 'titles', videos } with the Bearer token of
  * an active player or staff. Answers { ok: true, videos } or { ok: false,
  * message }.
  *

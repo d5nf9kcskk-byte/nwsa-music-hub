@@ -100,7 +100,7 @@ const cal = code(`${DIR}/schedule/ScheduleView.tsx`);
 check(cal.includes('<Fold title="Filter" says={filterSays}>') && cal.includes('lead={groupFilter}') && /const filterSays = \[\s*\.\.\.SCHED_TYPE_OPTIONS\.filter[^\n]*\n\s*\.\.\.ATTENDANCE_OPTIONS\.filter[^\n]*\n\s*\.\.\.COLLEGE_PRESETS\.filter/.test(cal),
   'ScheduleView.tsx: the group picker is on the page, and the closed Filter names the types, the required or optional pick and the college preset.');
 const roster = code(`${DIR}/roster/RosterView.tsx`);
-check(/lead=\{students\.length > 0 && \(\s*<input/.test(roster) && roster.includes("says={[VIEW_LABEL[view], sort === 'scoreOrder' && 'Score order']"),
+check(/lead=\{students\.length > 0 && \(\s*<LineBox/.test(roster) && roster.includes("says={[VIEW_LABEL[view], sort === 'scoreOrder' && 'Score order']"),
   'RosterView.tsx: search is on the page, and the closed View names the list and the order that are on.');
 check(roster.indexOf('<EnsembleFilter') > 0 && roster.indexOf('<EnsembleFilter') < roster.indexOf('<Fold title="View"') && roster.split('<EnsembleFilter').length === 2,
   'RosterView.tsx: the group picker is on the page, above the View fold.');

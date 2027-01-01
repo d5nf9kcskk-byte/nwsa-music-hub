@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Tip } from '../quiet/Tip';
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
@@ -770,7 +772,7 @@ function SheetHeader({ teacherName, student, term, termOptions, onTermChange }: 
       <div>
         <dt><label htmlFor="dir-log-term">Term</label></dt>
         <dd>
-          <select
+          <Pick
             id="dir-log-term"
             className="dir-select"
             value={termRank(term)}
@@ -782,7 +784,7 @@ function SheetHeader({ teacherName, student, term, termOptions, onTermChange }: 
             {termOptions.map(t => (
               <option key={termRank(t)} value={termRank(t)}>{t.term} {t.schoolYear}</option>
             ))}
-          </select>
+          </Pick>
         </dd>
       </div>
     </dl>
@@ -1244,9 +1246,9 @@ function SlotEditor({ student, slot, today, onSave, onCancel }: {
       <div style={{ padding: '0 16px' }}>
         <div className="dir-field">
           <label className="dir-label">Day</label>
-          <select className="dir-select" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
+          <Pick className="dir-select" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
             {WEEKDAY_OPTIONS.map(d => <option key={d.weekday} value={d.weekday}>{d.label}</option>)}
-          </select>
+          </Pick>
         </div>
         <div className="dir-field-row">
           <div className="dir-field">
@@ -1261,7 +1263,7 @@ function SlotEditor({ student, slot, today, onSave, onCancel }: {
         {!valid && <div className="dir-page-hint" style={{ marginTop: 0 }}>The end time has to be after the start.</div>}
         <div className="dir-field">
           <label className="dir-label">Room (optional)</label>
-          <input className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="Room 214" />
+          <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="Room 214" />
         </div>
         {/* Only offered when there IS an old time to keep before the switch.
             On a first-time setup there is nothing to date from. */}
@@ -1408,14 +1410,14 @@ function SheetExtrasPanel({ sheet, studentName, onSave }: {
       {rows.map((r, i) => (
         <div className="dir-jury-row" key={i}>
           <span className="dir-jury-num">{i + 1}.</span>
-          <input
+          <LineBox
             className="dir-input"
             value={r.composer}
             onChange={e => setRow(i, { composer: e.target.value })}
             placeholder="Composer"
             aria-label={`Jury piece ${i + 1} composer`}
           />
-          <input
+          <LineBox
             className="dir-input"
             value={r.title}
             onChange={e => setRow(i, { title: e.target.value })}
@@ -1474,7 +1476,7 @@ function SignatureRow({ label, name, date, onName, onDate }: {
     <div className="dir-sig-row">
       <div className="dir-field" style={{ margin: 0 }}>
         <label className="dir-label">{label}</label>
-        <input className="dir-input" value={name} onChange={e => onName(e.target.value)} placeholder="Type full name" />
+        <LineBox className="dir-input" value={name} onChange={e => onName(e.target.value)} placeholder="Type full name" />
       </div>
       <div className="dir-field" style={{ margin: 0 }}>
         <label className="dir-label">Date</label>
@@ -1879,7 +1881,7 @@ function LessonLogPage({
                 />
               </td>
               <td>
-                <input
+                <LineBox
                   className="dir-input"
                   value={teacherInitials}
                   disabled={step === 'student'}
@@ -1948,7 +1950,7 @@ function LessonLogPage({
                 )}
               </td>
               <td>
-                <select
+                <Pick
                   className="dir-select"
                   value={payrollMinutes}
                   disabled={step === 'student'}
@@ -1957,7 +1959,7 @@ function LessonLogPage({
                 >
                   <option value={45}>45 min</option>
                   <option value={60}>1 hr</option>
-                </select>
+                </Pick>
               </td>
             </tr>
             ))}
@@ -1974,11 +1976,11 @@ function LessonLogPage({
           <>
             <div className="dir-field" style={{ marginTop: 8 }}>
               <label className="dir-label"><MapPin size={12} /> Location</label>
-              <input className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Practice Room 3" />
+              <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Practice Room 3" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Internal notes</label>
-              <input className="dir-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional, not on the paper log" />
+              <LineBox className="dir-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional, not on the paper log" />
             </div>
           </>
         )}
@@ -2024,7 +2026,7 @@ function LessonLogPage({
               initials go on this line, beside yours.
             </div>
             <div className="dir-field">
-              <input
+              <LineBox
                 className="dir-input"
                 value={studentInitials}
                 onChange={e => setStudentInitials(e.target.value.toUpperCase())}

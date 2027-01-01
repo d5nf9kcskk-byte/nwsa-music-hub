@@ -49,7 +49,7 @@
   border-bottom: 1px solid var(--dir-border);
   margin-bottom: 8px;
 }
-.dir-menu-title { font-size: 15px; font-weight: 800; color: var(--dir-text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-menu-title { font-size: 15px; font-weight: 800; color: var(--dir-text); flex: 1; min-width: 0; overflow-wrap: break-word; }
 .dir-menu-close {
   width: 34px; height: 34px; border: none; background: var(--dir-bg);
   border-radius: 8px; color: var(--dir-text-muted); cursor: pointer;
@@ -74,19 +74,19 @@
 /* ── Segmented control (Take Roll/Tracker, range, form toggles) ── */
 .dir-mode-toggle,
 .dir-segment {
-  display: flex; gap: 4px;
+  display: flex; flex-wrap: wrap; gap: 4px;
   background: var(--dir-surface-2);
   border: 1.5px solid var(--dir-border);
   border-radius: 12px; padding: 4px;
 }
 .dir-mode-toggle { margin: 12px 16px 4px; }
 .dir-segment-btn {
-  flex: 1;
+  flex: 1 1 auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 42px; padding: 0 12px;
   border: none; background: none; border-radius: 9px;
   font-size: 15px; font-weight: 700; color: var(--dir-text-muted);
-  cursor: pointer; white-space: nowrap;
+  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.12s, color 0.12s;
 }
@@ -107,7 +107,7 @@
   display: flex; align-items: center; gap: 8px;
   margin: 6px 16px 4px; padding: 0 12px;
   background: var(--dir-surface); border: 1.5px solid var(--dir-border);
-  border-radius: 11px; height: 44px;
+  border-radius: 11px; min-height: 44px;
 }
 .dir-sc-search svg { color: var(--dir-text-muted); flex-shrink: 0; }
 .dir-sc-search-input { flex: 1; border: none; outline: none; background: none; font-size: 15px; color: var(--dir-text); }
@@ -375,10 +375,10 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-swatch.active { border-color: var(--dir-text); }
 
 /* Misc */
-.dir-field-row { display: flex; gap: 10px; }
+.dir-field-row { display: flex; flex-wrap: wrap; gap: 10px; }
 /* min-width: 0, or a flex item never shrinks below its input's built-in
    width (~183px) and a two-up row runs off a phone screen (Add Person). */
-.dir-field-row > .dir-field { flex: 1; min-width: 0; }
+.dir-field-row > .dir-field { flex: 1 1 130px; min-width: min-content; }
 .dir-loading { padding: 40px 16px; text-align: center; color: var(--dir-text-muted); font-size: 14px; }
 
 /* Formal toggle (announcement Pin, etc.) — inline, obvious on/off */
@@ -413,6 +413,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-sc-ov.lesson { border-left-color: var(--dir-late); }
 
 .dir-field-hint { font-size: 12px; color: var(--dir-text-muted); margin-top: 5px; line-height: 1.4; }
+.dir-field-hint code { overflow-wrap: break-word; }
 
 /* "Send later" scheduling block (announcement form) — a checkbox-style
  * toggle that reveals the date/time fields below it when switched on. */
@@ -602,7 +603,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
   cursor: pointer; text-align: left;
 }
 .dir-fm-btn.active { border-color: var(--dir-primary); }
-.dir-fm-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-fm-btn-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .dir-fm-caret { flex: none; color: var(--dir-text-muted); transition: transform 0.15s; }
 .dir-fm-panel {
   position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; min-width: 100%;
@@ -618,7 +619,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-fm-opt:hover { background: var(--dir-surface-2); }
 .dir-fm-opt.checked { color: var(--dir-primary); }
 .dir-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.dir-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dir-fm-opt-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 
 /* Venue address suggestions (#venue-search, VenueAddressInput.tsx): the
    FilterMenu panel and rows, two lines per row, and Google's credit line. */
@@ -795,7 +796,7 @@ html:has(.dir-app[data-dir-theme="dark"]),
 }
 .dir-assign-card-form:hover { text-decoration: underline; }
 
-/* The list card is a summary: one line of the instructions, so a page of
+/* The list card is a summary: the first two lines of the instructions, so a page of
    playing-exam text can't bury the next assignment. */
 .dir-assign-card-desc {
   display: -webkit-box;
@@ -933,27 +934,30 @@ html:has(.dir-app[data-dir-theme="dark"]),
   color: #991b1b;
   vertical-align: 1px;
 }
-.dir-today-quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.dir-today-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.dir-today-quick > * { box-sizing: border-box; flex: 1 1 calc((100% - 16px) / 3); min-width: min-content; }
 .dir-quick-btn {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 14px 6px; border: 1.5px solid var(--dir-border); border-radius: 12px;
+  padding: 14px 10px; border: 1.5px solid var(--dir-border); border-radius: 12px;
   background: var(--dir-surface); color: var(--dir-blue-text);
   font-size: 12px; font-weight: 700; cursor: pointer; text-align: center;
 }
 .dir-quick-btn svg { color: var(--dir-blue-text); }
 .dir-quick-btn:active { background: var(--dir-surface-2); }
 .dir-up-row {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  padding: 11px 4px; border: none; border-bottom: 1px solid var(--dir-border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; text-align: left;
+  padding: 13px 14px; border: none; border-bottom: 1px solid var(--dir-border);
   background: none; cursor: pointer;
 }
 .dir-up-date { font-size: 13px; font-weight: 700; color: var(--dir-text-muted); width: 92px; flex-shrink: 0; }
 .dir-up-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.dir-up-label { font-size: 14.5px; font-weight: 600; color: var(--dir-text); flex: 1; min-width: 0; }
+.dir-up-label { font-size: 14.5px; font-weight: 600; color: var(--dir-text); flex: 1; min-width: min-content; }
 /* On a line of its own, whole: "7:00 PM - 9:00 PM" broke in the middle at 320px. */
 .dir-up-time { display: block; white-space: nowrap; color: var(--dir-text-muted); font-weight: 500; font-size: 13px; }
 .dir-up-chev { margin-left: auto; color: var(--dir-text-muted); flex-shrink: 0; }
-.dir-ens-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Two to a row; a name too long for half the row takes one of its own (#no-cut-words). */
+.dir-ens-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.dir-ens-grid > * { box-sizing: border-box; flex: 0 1 calc(50% - 5px); min-width: min-content; }
 .dir-ens-grid-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 13px; background: var(--dir-surface);
@@ -1015,8 +1019,7 @@ html:has(.dir-app[data-dir-theme="dark"]),
 }
 .dir-seat-piece-title {
   flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--dir-text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+overflow-wrap: break-word; }
 .dir-seat-piece-list { margin-top: 6px; max-height: 260px; overflow-y: auto; }
 
 /* A chart's public address, shown in both the student view and the editor. */
@@ -1032,8 +1035,7 @@ html:has(.dir-app[data-dir-theme="dark"]),
 .dir-seat-share-row { display: flex; align-items: center; gap: 6px; }
 .dir-seat-share-url {
   flex: 1; min-width: 0; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--dir-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+  color: var(--dir-text-muted); overflow-wrap: anywhere; }
 
 /* Announce-to-this-group composer inside the seating editor. */
 .dir-seat-announce {
@@ -1136,7 +1138,7 @@ html:has(.dir-app[data-dir-theme="dark"]),
   font-size: 11px; font-weight: 800; color: var(--dir-blue, #2563eb); padding: 4px; cursor: pointer;
 }
 .dir-chart-seat-num { font-size: 10px; font-weight: 900; color: var(--dir-text-muted); }
-.dir-chart-seat-name { font-size: 12.5px; font-weight: 700; color: var(--dir-text); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-chart-seat-name { font-size: 12.5px; font-weight: 700; color: var(--dir-text); max-width: 120px;text-align: center;}
 .dir-chart-seat-status { font-size: 9.5px; font-weight: 900; text-transform: uppercase; color: var(--dir-text-muted); }
 
 /* Legibility (#44): podium-sized targets */
@@ -1373,7 +1375,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--dir-border);
-  background: var(--dir-surface);
+  background: var(--hub2-surface, var(--dir-surface));
 }
 .dir-assign-page-top {
   display: flex;
@@ -1624,9 +1626,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-grade-who .dir-assign-name { display: block; }
 .dir-grade-who .dir-assign-instr {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .dir-grade-sub-inline {
   display: inline-flex;
@@ -1823,7 +1823,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 }
 .dir-rubric-edit-row { display: flex; align-items: center; gap: 6px; }
 .dir-rubric-edit-label { flex: 1; min-width: 0; }
-.dir-rubric-edit-pts { width: 4.4rem; flex-shrink: 0; text-align: center; }
+.dir-rubric-edit-pts { width: calc(4ch + 48px); flex-shrink: 0; text-align: center; }
 .dir-rubric-edit-x {
   flex-shrink: 0;
   width: 34px;
@@ -1907,7 +1907,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 /* ── Change a Day: "Type what changed" (#day-change-parse) ── */
 .dir-typed-change { margin: 0 0 12px; }
 .dir-typed-change .dir-label { display: block; margin-bottom: 4px; }
-.dir-typed-change-row { display: flex; gap: 8px; align-items: stretch; }
+.dir-typed-change-row { display: flex; gap: 8px; align-items: center; }
 .dir-typed-change-row .dir-input { flex: 1 1 auto; min-width: 0; }
 .dir-typed-change-row .dir-btn { flex: 0 0 auto; padding: 0 18px; white-space: nowrap; }
 .dir-typed-change .dir-sc-error { margin-top: 6px; }
@@ -1919,9 +1919,11 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
    header's #share pattern). Display, Player view, Search and Menu are one family of 44px
    squares with even spacing; the Player view button is wider for its word.
    The mark is centred in its tile both ways (the tile grew to 44px on touch
-   screens while the picture stayed at the left). The header stays on one
-   line from 320px: the title truncates and the logo yields below 430px. */
-.dir-app .dir-header { flex-wrap: nowrap; }
+   screens while the picture stayed at the left). A long page
+   name wraps between its words (#no-cut-words); when its longest word has no
+   room beside the buttons, they go to a line of their own under it. The logo
+   yields below 430px. */
+.dir-app .dir-header { flex-wrap: wrap; row-gap: 4px; }
 .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) { gap: 8px; flex-shrink: 0; }
 .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) :is(.dir-hamburger, .dir-header-icon-btn) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) :is(.dir-hamburger, .dir-header-icon-btn).dir-header-player { width: auto; padding: 0 12px; gap: 6px; }
@@ -1931,14 +1933,22 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 }
 .dir-app .dir-header .dir-header-mark { height: 32px; width: auto; max-width: 36px; object-fit: contain; }
 .dir-app .dir-header .dir-header-word { font-size: 13px; font-weight: 700; white-space: nowrap; }
-.dir-app .dir-header .dir-header-brand { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.dir-app .dir-header .dir-header-brand { min-width: min-content; flex: 1 1 min-content; }
+/* Three lines keep clear of the bar's own edges. */
+.dir-app:not(.dir-member) .dir-header .dir-header-brand { padding-block: 6px; }
+@media (max-width: 360px) { .dir-app:not(.dir-member) .dir-header .dir-header-title { font-size: 16px; } }
 .dir-app .dir-header .dir-header-title,
-.dir-app .dir-header .dir-header-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-app .dir-header .dir-header-sub { line-height: 1.2; }
 .dir-app .dir-display-menu {
   left: 0; right: auto; text-align: left; min-width: 230px; max-width: calc(100vw - 24px);
   background: var(--hub2-surface, var(--dir-surface)); border: 1px solid var(--dir-border); color: var(--dir-text);
 }
 .dir-app .dir-display-menu.flip { left: auto; right: 0; }
+/* On a phone it hangs from the header, whole: from the button it ran off the left edge (#no-cut-words). */
+@media (max-width: 480px) {
+  .dir-app .dir-display-wrap { position: static; }
+  .dir-app .dir-display-menu, .dir-app .dir-display-menu.flip { left: auto; right: 0; margin-right: 12px; }
+}
 .dir-app .dir-display-menu .pub-textsize-menu-title { color: var(--dir-text-muted); }
 .dir-app .dir-display-menu .pub-textsize-opt { color: var(--dir-text); }
 .dir-app .dir-display-menu .pub-textsize-opt:hover,

@@ -13,6 +13,7 @@
  */
 
 import type { PartRights } from '../../shared/partRights';
+import type { ConcertSheet } from './playerPage';
 export const PARTS_DB = 'hub-member-parts';
 const STORE = 'parts';
 /** One small record per part, beside its bytes, so drawing the list never
@@ -268,7 +269,7 @@ export const RESUME_MS = 6 * 60 * 60 * 1000;
 export type OpenEntry = { part: { path: string; label: string }; pieceTitle: string } | { tacet: true; pieceTitle: string; composer?: string };
 export type OpenWhat =
   | { kind: 'part'; path: string; label: string; pieceTitle: string }
-  | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string }; entries: OpenEntry[] };
+  | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string; /** The book's first page (#concert-front). A note without one is a book without one, so its page numbers still hold. */ front?: ConcertSheet }; entries: OpenEntry[] };
 export interface OpenPlace { uid: string; what: OpenWhat; owner: string; page: number; at: number }
 const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isWhat = (w: unknown): w is OpenWhat => {
@@ -357,7 +358,7 @@ export const CLEAR_LIMIT_MS = 5000;
 export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   forgetOpen();
-  try { local()?.removeItem(OWNER_KEY); local()?.removeItem(OPENED_KEY); if (typeof __ORG_YOUTUBE__ !== 'undefined' && __ORG_YOUTUBE__) local()?.removeItem('hub.youtubeAgreed'); } catch { /* private mode */ }
+  try { local()?.removeItem(OWNER_KEY); local()?.removeItem(OPENED_KEY); if (typeof __ORG_YOUTUBE__ !== 'undefined' && __ORG_YOUTUBE__) { local()?.removeItem('hub.youtubeAgreed'); local()?.removeItem('hub.youtubeTitles'); } } catch { /* private mode */ }
   return new Promise(resolve => {
     const timer = setTimeout(resolve, limitMs);
     const done = () => { clearTimeout(timer); resolve(); };

@@ -1,3 +1,5 @@
+import { Pick } from '../shared/Pick';
+import { LineBox } from '../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Search, Check, Copy, AlertTriangle } from 'lucide-react';
@@ -284,7 +286,7 @@ export function PublicCopyRequest() {
           </div>
           <div className="pub-card">
             <label className="pub-absence-label" htmlFor="cr-ens">Ensemble</label>
-            <select
+            <Pick
               id="cr-ens"
               className="pub-absence-input"
               value={ensembleId}
@@ -292,7 +294,7 @@ export function PublicCopyRequest() {
             >
               <option value="">Choose…</option>
               {ensembleOptions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+            </Pick>
 
             {ensembleId && choice?.kind === 'listed' && (
               <div className="pub-signup-me" style={{ marginTop: 12 }}>
@@ -341,13 +343,13 @@ export function PublicCopyRequest() {
                   </p>
                 )}
                 <label className="pub-absence-label" htmlFor="cr-title">Name of the piece</label>
-                <input id="cr-title" className="pub-absence-input" maxLength={COPY_LIMITS.pieceTitle}
+                <LineBox id="cr-title" className="pub-absence-input" maxLength={COPY_LIMITS.pieceTitle}
                   value={typedTitle} onChange={e => setTypedTitle(e.target.value)}
                   placeholder="e.g. Symphony No. 5, 1st movement" />
                 <label className="pub-absence-label" htmlFor="cr-composer">
                   Composer <span className="pub-signup-optional">(optional)</span>
                 </label>
-                <input id="cr-composer" className="pub-absence-input" maxLength={COPY_LIMITS.composer}
+                <LineBox id="cr-composer" className="pub-absence-input" maxLength={COPY_LIMITS.composer}
                   value={typedComposer} onChange={e => setTypedComposer(e.target.value)} />
                 {ensemblePieces.length > 0 && (
                   <button className="pub-signup-switch" style={{ marginTop: 10 }} onClick={resetPiece}>
@@ -381,7 +383,7 @@ export function PublicCopyRequest() {
                   </div>
                 )}
                 <label className="pub-absence-label" htmlFor="cr-part">Part</label>
-                <input id="cr-part" className="pub-absence-input" maxLength={COPY_LIMITS.part}
+                <LineBox id="cr-part" className="pub-absence-input" maxLength={COPY_LIMITS.part}
                   value={part} onChange={e => setPart(e.target.value)}
                   placeholder={student.instrument ? `e.g. ${student.instrument} 2` : 'e.g. Trumpet 1 in B♭'} />
                 {missingFamily && (
@@ -405,7 +407,7 @@ export function PublicCopyRequest() {
                 <label className="pub-absence-label" htmlFor="cr-pages">
                   Pages, measures, or movement <span className="pub-signup-optional">(optional)</span>
                 </label>
-                <input id="cr-pages" className="pub-absence-input" maxLength={COPY_LIMITS.pages}
+                <LineBox id="cr-pages" className="pub-absence-input" maxLength={COPY_LIMITS.pages}
                   value={pages} onChange={e => setPages(e.target.value)}
                   placeholder="Leave blank for the whole part, or e.g. pages 3–4, mm. 120–180" />
               </div>
@@ -447,7 +449,7 @@ export function PublicCopyRequest() {
                 <label className="pub-absence-label" htmlFor="cr-email">
                   Your email <span className="pub-signup-optional">(optional, so your director can tell you if they can’t make this copy)</span>
                 </label>
-                <input id="cr-email" className="pub-absence-input" type="email" inputMode="email"
+                <LineBox id="cr-email" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
                   autoComplete="email" maxLength={COPY_LIMITS.email} value={email} onChange={e => setEmail(e.target.value)} />
               </div>
 

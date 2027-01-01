@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Download, FileUp } from 'lucide-react';
 import { saveQuizFile, setQuizAnswer, setQuizOpen, setQuizSelection, type QuizSubmissionState } from '../hooks/useQuiz';
@@ -204,7 +205,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
           {onTestQuestions.filter(q => q.kind === 'choice').map(q => (
             <label key={q.id} className={`dir-quiz-keyrow ${key && q.id in key ? '' : 'unset'}`}>
               <span className="dir-quiz-keyrow-q">{q.prompt}</span>
-              <select
+              <Pick
                 className="dir-select dir-quiz-keypick"
                 value={key?.[q.id] ?? ''}
                 disabled={busy || keyLoading}
@@ -212,7 +213,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
               >
                 <option value="">Not set — not scored</option>
                 {(q.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
+              </Pick>
             </label>
           ))}
         </div>

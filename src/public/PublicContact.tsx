@@ -1,3 +1,5 @@
+import { Pick } from '../shared/Pick';
+import { LineBox } from '../shared/LineBox';
 import { useState } from 'react';
 import { Mail, Send } from 'lucide-react';
 import { Link } from 'react-router';
@@ -142,14 +144,14 @@ export function PublicContact() {
 
       <div className="pub-contact-card">
         <label className="pub-absence-label" htmlFor="pc-name">Your name</label>
-        <input id="pc-name" className="pub-absence-input" value={parentName}
+        <LineBox id="pc-name" className="pub-absence-input" value={parentName}
           onChange={e => setParentName(e.target.value)} maxLength={120}
           placeholder="e.g. Jordan Rivera" autoComplete="name" />
 
         <label className="pub-absence-label" htmlFor="pc-email">Your email</label>
-        <input id="pc-email" className="pub-absence-input" type="email" value={email}
+        <LineBox id="pc-email" className="pub-absence-input" value={email}
           onChange={e => setEmail(e.target.value)} maxLength={254}
-          placeholder="you@example.com" autoComplete="email" inputMode="email" />
+          placeholder="you@example.com" autoComplete="email" inputMode="email" spellCheck={false} autoCapitalize="off" />
 
         {!__ORG_PERSONNEL__ && (
           <label className="pub-absence-label" htmlFor="pc-student">
@@ -157,20 +159,20 @@ export function PublicContact() {
           </label>
         )}
         {!__ORG_PERSONNEL__ && (
-          <input id="pc-student" className="pub-absence-input" value={studentName}
+          <LineBox id="pc-student" className="pub-absence-input" value={studentName}
             onChange={e => setStudentName(e.target.value)} maxLength={120}
             placeholder="If your question is about a student in the program" />
         )}
 
         <label className="pub-absence-label" htmlFor="pc-topic">What’s this about?</label>
-        <select id="pc-topic" className="pub-absence-input" value={topic}
+        <Pick id="pc-topic" className="pub-absence-input" value={topic}
           onChange={e => setTopic(e.target.value as ParentMessageTopic)}>
           {__ORG_PERSONNEL__
             ? OFFICE_TOPICS.map(k => <option key={k} value={k}>{OFFICE_TOPIC_LABELS[k]}</option>)
             : PARENT_MESSAGE_TOPICS.map(k => (
               <option key={k} value={k}>{TOPIC_LABELS[k]}</option>
             ))}
-        </select>
+        </Pick>
 
         <label className="pub-absence-label" htmlFor="pc-message">Your message</label>
         <GrowTextarea id="pc-message" className="pub-absence-input pub-contact-textarea"

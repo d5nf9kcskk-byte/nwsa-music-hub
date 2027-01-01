@@ -14,10 +14,12 @@ import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, ter
 import { forgetStaffDevice, markClearPending, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { claimSetupHere } from '../member/readerSettings';
+import { dropOldTitles } from '../member/videoTitles';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
+import { googleProvider } from '../../shared/googleProvider';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
 import type { Director } from '../hooks/useDirectors';
@@ -30,6 +32,7 @@ import { HomeScreenHint } from './HomeScreenHint';
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
 declare const __ORG_PERSONNEL__: boolean;
+declare const __ORG_YOUTUBE__: boolean;
 
 /**
  * A personnel org's signed-out screen (#member-sign-in): players sign in with
@@ -197,6 +200,7 @@ export function AuthGate({ children }: Props) {
       setUser(u);
       if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } void offMemberAlerts?.(); }
       if (u) claimSetupHere(u); // the last person's pens go (#reader-setup)
+      if (__ORG_YOUTUBE__ && u) dropOldTitles(); // YouTube's titles are kept a week at most (#reader-youtube)
     } : u => setUser(u));
   }, []);
 
@@ -568,14 +572,14 @@ export function AuthGate({ children }: Props) {
     setConfirmBusy(true);
     recording.current = true;
     try {
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      const result = await signInWithPopup(auth, googleProvider());
       afterAnswer(await recordWith(result));
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
       if (code === 'auth/popup-blocked' && window.matchMedia('(display-mode: standalone)').matches) {
         try {
-          await signInWithRedirect(auth, new GoogleAuthProvider());
+          await signInWithRedirect(auth, googleProvider());
           return; // navigating away; the result is recorded when the page comes back
         } catch { /* fall through to the message */ }
       }
@@ -595,7 +599,7 @@ export function AuthGate({ children }: Props) {
     setSignInError('');
     recording.current = true;
     try {
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      const result = await signInWithPopup(auth, googleProvider());
       // Every Google sign-in is the moment to confirm the account, if it is
       // not confirmed yet: the server answers "bound" at once when it is.
       afterAnswer(await recordWith(result));
@@ -609,7 +613,7 @@ export function AuthGate({ children }: Props) {
       // prevention can drop the result; popup stays the primary path.
       if (code === 'auth/popup-blocked' && window.matchMedia('(display-mode: standalone)').matches) {
         try {
-          await signInWithRedirect(auth, new GoogleAuthProvider());
+          await signInWithRedirect(auth, googleProvider());
           return; // navigating away
         } catch { /* fall through to the error message */ }
       }

@@ -36,8 +36,10 @@
  *     reported, so a renamed column does not stop without a word.
  *   • A value the Hub refuses (a tax id's shape, a word in Seat, a date
  *     outside the season) is put back, and counted.
+ *   • A phone number is one look on both sides (#phone-format): see `tidy`.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
+import { formatPhone } from '../../src/director/personnel/phoneFormat.ts';
 import { colLetter, nameKey, nearHeading, personKey, sectionKey, type Cell } from './sheetPlan.ts';
 
 /** A value the Hub writes: a plain cell, or a date/time with its display pattern. */
@@ -56,6 +58,9 @@ export interface Column {
   show?: (v: string) => Out;
   /** Comparable form; two values are the same field value when these match. */
   fold?: (v: string) => string;
+  /** `read` tidies what was typed: a cell the sheet changed is written back in
+   *  that form. One both sides hold letter for letter is left as it is. */
+  tidy?: true;
   /** The form a row is MATCHED by, when looser than `fold` (a name's accents). */
   matchFold?: (v: string) => string;
   /** Why the sheet may not give the Hub this value; '' when it may. */
@@ -211,7 +216,15 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
     const m = { ...x.vals };
     for (const c of shown) {
       const s = read(c, cell(r, c.key)), hub = x.vals[c.key] ?? '';
-      if (same(c, s, hub)) continue;
+      const raw = text(cell(r, c.key));
+      if (same(c, s, hub)) {
+        // The same value written two ways: both sides take the tidy form.
+        if (!c.tidy || raw === hub) continue;
+        m[c.key] = s;
+        if (s !== hub) out.hub.push({ kind: 'set', id, field: c.key, value: s });
+        if (s !== raw) out.cells.push({ r, c: col[c.key], v: show(c, s) });
+        continue;
+      }
       let sheetWins: boolean;
       if (!b) sheetWins = hub === '' && s !== ''; // first meeting: the sheet fills what the Hub lacks
       else if (same(c, s, b[c.key])) sheetWins = false; // only the Hub moved
@@ -224,7 +237,10 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
       const why = sheetWins ? no(c, s) : '';
       if (why) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${c.label} ${why}, so the Hub put its value back.` }); }
       if (sheetWins && c.key === spec.brake) braked.push({ id, r, c, s, hub, m });
-      else if (sheetWins) { m[c.key] = s; out.hub.push({ kind: 'set', id, field: c.key, value: s }); }
+      else if (sheetWins) {
+        m[c.key] = s; out.hub.push({ kind: 'set', id, field: c.key, value: s });
+        if (c.tidy && s !== raw) out.cells.push({ r, c: col[c.key], v: show(c, s) });
+      }
       else out.cells.push({ r, c: col[c.key], v: show(c, hub) });
     }
     merged.set(id, m);
@@ -248,7 +264,7 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
       if (why && c.key === spec.anchor) { refusedAnchor = why; break; }
       if (why) { out.counts.refused++; problems.push({ r, why: `${c.label} ${why}, so the Hub cleared it.` }); s = ''; }
       if (s === '' && c.blank) s = c.blank;
-      if (col[c.key] != null && (why || (s === c.blank && !text(cell(r, c.key))))) out.cells.push({ r, c: col[c.key], v: s === '' ? '' : show(c, s) });
+      if (col[c.key] != null && (why || (c.tidy && s !== text(cell(r, c.key))) || (s === c.blank && !text(cell(r, c.key))))) out.cells.push({ r, c: col[c.key], v: s === '' ? '' : show(c, s) });
       v[c.key] = s;
     }
     if (refusedAnchor) {
@@ -311,7 +327,7 @@ export function musiciansSpec(): TableSpec {
         show: v => STATUS_LABEL[v] ?? v,
         refuse: v => (STATUS_LABEL[v] ? '' : 'takes Contracted, Sub list or Inactive') },
       { key: 'email', label: 'Email', heads: /^(e-?mail|email address)$/, fold: v => v.toLowerCase() },
-      { key: 'phone', label: 'Phone', heads: /^(phone|cell|mobile|phone number)$/ },
+      { key: 'phone', label: 'Phone', heads: /^(phone|cell|mobile|phone number)$/, read: v => formatPhone(text(v)), fold: formatPhone, tidy: true },
     ],
     gone: () => null,
     goneWhy: 'Deleting a row does not take a player off the roster, so the Hub put it back. To retire a player, set their Status to Inactive.',

@@ -1,3 +1,5 @@
+import { Pick } from '../shared/Pick';
+import { LineBox } from '../shared/LineBox';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { FORMS_PATH } from '../shared/formLink';
 import { formKindOf } from '../shared/formKind';
@@ -478,7 +480,7 @@ export function PublicSignup() {
             {openMode ? (
               <>
                 <label className="pub-absence-label" htmlFor="su-name">{t('su.fullName')}</label>
-                <input id="su-name" className="pub-absence-input" maxLength={120}
+                <LineBox id="su-name" className="pub-absence-input" maxLength={120}
                   autoComplete="name" autoCapitalize="words" value={typedName}
                   onChange={e => setTypedName(e.target.value)} placeholder={t('su.fullNamePh')} />
                 <div className="pub-signup-note">{t('su.openNote')}</div>
@@ -545,12 +547,12 @@ export function PublicSignup() {
                     : t('su.gradeIn')}
                 </label>
                 {openMode ? (
-                  <input id="su-grade" className="pub-absence-input" maxLength={40}
+                  <LineBox id="su-grade" className="pub-absence-input" maxLength={40}
                     value={effectiveGrade}
                     onChange={e => { setGradeTouched(true); setGrade(e.target.value); }}
                     placeholder={t('su.gradePh')} />
                 ) : (
-                  <select
+                  <Pick
                     id="su-grade"
                     className="pub-absence-input"
                     value={effectiveGrade}
@@ -558,7 +560,7 @@ export function PublicSignup() {
                   >
                     <option value="">{t('su.chooseGrade')}</option>
                     {gradeChoices(student?.grade).map(g => <option key={g} value={g}>{g}</option>)}
-                  </select>
+                  </Pick>
                 )}
                 {student?.grade && effectiveGrade && effectiveGrade !== student.grade && (
                   <div className="pub-signup-note">
@@ -570,7 +572,7 @@ export function PublicSignup() {
                 {form.collectEmail && (
                   <>
                     <label className="pub-absence-label" htmlFor="su-email">{t('abs.email')}</label>
-                    <input id="su-email" className="pub-absence-input" type="email" inputMode="email"
+                    <LineBox id="su-email" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
                       autoComplete="email" maxLength={254} value={email}
                       onChange={e => setEmail(e.target.value)} placeholder={t('abs.emailPh')} />
                     <div className="pub-signup-note">{t('su.emailNote')}</div>
@@ -623,7 +625,7 @@ export function PublicSignup() {
                         {asksFor('studentName') && (
                           <>
                             <label className="pub-absence-label" htmlFor="su-pdf-name">{t('su.pdfName')}</label>
-                            <input id="su-pdf-name" className="pub-absence-input" maxLength={80}
+                            <LineBox id="su-pdf-name" className="pub-absence-input" maxLength={80}
                               autoCapitalize="words" value={pdfName ?? identityName}
                               onChange={e => setPdfName(e.target.value)} />
                           </>
@@ -676,7 +678,7 @@ export function PublicSignup() {
                   <div className="pub-card">
                     <div className="pub-signup-statement"><NotesText text={form.signatureStatement ?? ''} /></div>
                     <label className="pub-absence-label" htmlFor="su-sign">{t('su.signLabel')}</label>
-                    <input id="su-sign" className="pub-absence-input pub-signup-sign" maxLength={120}
+                    <LineBox id="su-sign" className="pub-absence-input pub-signup-sign" maxLength={120}
                       autoComplete="off" autoCapitalize="words" value={signature}
                       onChange={e => setSignature(e.target.value)} placeholder={identityName} />
                     <div className="pub-signup-note">{t('su.signNote')}</div>
@@ -686,17 +688,17 @@ export function PublicSignup() {
                         <div className="pub-signup-divider" />
                         <div className="pub-signup-statement"><NotesText text={form.guardianStatement ?? ''} /></div>
                         <label className="pub-absence-label" htmlFor="su-gname">{t('abs.parentName')}</label>
-                        <input id="su-gname" className="pub-absence-input" maxLength={120}
+                        <LineBox id="su-gname" className="pub-absence-input" maxLength={120}
                           autoComplete="name" value={guardianName}
                           onChange={e => setGuardianName(e.target.value)} placeholder={t('su.gNamePh')} />
                         <label className="pub-absence-label" htmlFor="su-gsign">{t('su.gSign')}</label>
-                        <input id="su-gsign" className="pub-absence-input pub-signup-sign" maxLength={120}
+                        <LineBox id="su-gsign" className="pub-absence-input pub-signup-sign" maxLength={120}
                           autoComplete="off" autoCapitalize="words" value={guardianSignature}
                           onChange={e => setGuardianSignature(e.target.value)} placeholder={t('su.gSignPh')} />
                         <label className="pub-absence-label" htmlFor="su-gemail">
                           {t('su.gEmail')} <span className="pub-signup-optional">{t('misc.optional')}</span>
                         </label>
-                        <input id="su-gemail" className="pub-absence-input" type="email" inputMode="email"
+                        <LineBox id="su-gemail" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
                           maxLength={254} value={guardianEmail}
                           onChange={e => setGuardianEmail(e.target.value)} placeholder={t('su.gEmailPh')} />
                       </>
@@ -784,11 +786,11 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
         <GrowTextarea id={`su-q-${question.id}`} className="pub-absence-input pub-signup-textarea"
           rows={4} maxLength={ANSWER_MAX} value={value} onChange={e => onChange(e.target.value)} />
       ) : question.type === 'choice' ? (
-        <select id={`su-q-${question.id}`} className="pub-absence-input"
+        <Pick id={`su-q-${question.id}`} className="pub-absence-input"
           value={value} onChange={e => onChange(e.target.value)}>
           <option value="">{t('su.choose')}</option>
           {(question.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
-        </select>
+        </Pick>
       ) : question.type === 'timeslot' ? (
         <div className="pub-signup-slots" id={`su-q-${question.id}`} role="radiogroup" aria-label={question.label}>
           {(question.options ?? []).map((slot, i) => {
@@ -837,7 +839,7 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
           ))}
         </div>
       ) : (
-        <input id={`su-q-${question.id}`} className="pub-absence-input"
+        <LineBox id={`su-q-${question.id}`} className="pub-absence-input"
           maxLength={ANSWER_MAX} value={value} onChange={e => onChange(e.target.value)} />
       )}
       {question.help && <div className="pub-signup-note">{question.help}</div>}

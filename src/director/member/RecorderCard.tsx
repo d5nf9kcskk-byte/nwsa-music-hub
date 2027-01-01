@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { RotateCcw, Save, SlidersHorizontal, Trash2 } from 'lucide-react';
 import PitchCard from './PitchCard';
@@ -58,7 +59,7 @@ function TakeNameBox({ take, onName, onFail }: { take: Take; onName: (name: stri
   const last = useEffectEvent(keep);
   useEffect(() => () => last(), []);
   return (
-    <input type="text" className="dir-reader-rec-name" value={take.name ?? ''} placeholder={takeName({ at: take.at })} aria-label="Title of this recording" maxLength={80} autoComplete="off" enterKeyHint="done"
+    <LineBox className="dir-reader-rec-name" value={take.name ?? ''} placeholder={takeName({ at: take.at })} aria-label="Title of this recording" maxLength={80} autoComplete="off" enterKeyHint="done"
       onChange={e => onName(e.target.value)} onBlur={keep}
       onKeyDown={e => {
         // Its keys are its own: the reader turns pages with some of them, and shuts the card on Escape.

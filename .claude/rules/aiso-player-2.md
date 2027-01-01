@@ -161,7 +161,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   first 17 stamps within 15% of their old drawn size (pinned): do not
   change them without the same pin. SELECT (#reader-select) takes marks by
   a lasso or a tap and changes only the fields it changes (`pts`, `w`,
-  `color`, `a`), one Undo per action; Delete is a tombstone; what is copied
+  `color`, `a`, `r`), one Undo per action; Delete is a tombstone; what is copied
   is in memory only (`clip`), never on the device. SHAPES (#reader-shapes)
   are pen strokes with `k: 1` (straight joins) and, when filled, `f: 1`; a
   pen or highlighter line held still `HOLD_MS` snaps straight. A new stroke
@@ -287,7 +287,12 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from
   the player page. Proof: `scripts/library.emulator-check.mjs`;
-  pins: `src/shared/library.selfcheck.ts`. The privacy page and
+  pins: `src/shared/library.selfcheck.ts`. The shelf is in CONCERT order
+  unless the person picks A to Z (Grant, 2026-12-31; remembered on the
+  device): each coming concert's program, else the latest one's, numbered as
+  a player's page numbers it, then "Other music" A to Z
+  (`member/shelfOrder.ts`, `concertPieces`: no second program-order rule).
+  `shelf` itself stays A to Z (`hubParts` and the reader read it). The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **Hidden from players since 2026-12-19** (Grant: "For now, hide my
   library from everyone's view. That's just confusing it all the more."):
@@ -444,12 +449,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 - **The pen test** (#pen-test, Dec 2026; `docs/fair-copy/pencil-test.md`):
   File, Pen test, office accounts only (a `staff:` owner). After each line it
   says what the page was sent (`penRate()` in `markings.ts`): pen points and
-  events a second, and what drawing cost. It sets state once a line, on the
-  lift, never while the pen moves. While it is on, a plain pen or highlighter
-  line is also drawn to the browser's predicted points (`ink.guess`), which
-  are never kept and never drawn in concert mode. Do not draw them for every
-  player until the test on a real iPad says to. Nothing of it shows in
-  concert mode. Pinned in `markings.selfcheck.ts`.
+  events a second, ms from the Pencil to its ink (usual and longest), and what
+  drawing cost. It sets state once a line, on the lift, never while the pen
+  moves. It can switch off the line drawn ahead of the tip, to compare
+  (everyone has that line now, #reader-pen-lag in `aiso-reader-touch.md`).
+  Nothing of it shows in concert mode. Pinned in `markings.selfcheck.ts`.
 - **The reader is a Fair Copy add-on** (#reader-addon, spec
   `docs/reader-addon.md`). `features.reader` in the org config: `"on"`,
   `"read-only"` or `"off"` (missing = off; needs `personnel`). The bundle
