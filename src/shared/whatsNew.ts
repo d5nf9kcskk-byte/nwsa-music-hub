@@ -132,6 +132,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
     ],
   }] : []),
+  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-lag',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The ink keeps up with your Apple Pencil',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
+    ],
+  }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-fast-pen',

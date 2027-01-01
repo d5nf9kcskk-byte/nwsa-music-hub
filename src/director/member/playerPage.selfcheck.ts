@@ -992,7 +992,7 @@ check(/const MOVED_PX = 10;/.test(reader) && /export const TAP_MS = 250;/.test(r
   && /const held = e\.timeStamp - g\.t;\s*const hand = pencil && e\.pointerType === 'touch' \? handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\) : undefined;\s*if \(hand === null\) return;/.test(reader)
   && /if \(hand \? hand !== 'tap' : g\.moved && !concert\) return;/.test(reader),
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
-check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*(\/\/[^\n]*\n\s*const rubbed = new Map<Spill, StrokePatch>\(\);\s*)?for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
+check(/const all = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\], last = all\.at\(-1\);/.test(reader) && /samples = ours \? all : \[\];\s*const \[fromX, fromY\] = ink\.xy\.slice\(-2\);\s*(\/\/[^\n]*\n\s*const rubbed = new Map<Spill, StrokePatch>\(\);\s*)?for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
 check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);/.test(reader)
   && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,600}?const back = eraseUndo\(g\);\s*if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);\s*gesture\.current = null;\s*\};/.test(reader)
@@ -1001,7 +1001,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\
   'a stroke is kept when the pointer lifts, and a Pencil\'s when the next one lands before its lift is heard; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
-check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256, true\);/.test(reader)
+check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256, here\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
   'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
 // No marking mode to leave (2026-12-13): the tools put themselves away after
@@ -1067,7 +1067,7 @@ check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
   && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+else paintInk\(\);\s*\};/.test(reader)
   && /const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{\s*follow\(\);\s*if \(drawn\.current \|\| owing\.current\) return;\s*owing\.current = true;\s*queueMicrotask\(\(\) => \{ owing\.current = false; onInk\(\); \}\);\s*\}\);/.test(reader)
-  && (reader.match(/drawn\.current = /g) ?? []).length === 2 && /drawn\.current = onPage \|\| !!hid;\s*if \(WRITES && marks && key\) writeMarks\([^\n]*\n\s*drawn\.current = false;/.test(reader) && (reader.match(/ref\.sha256, true\);/g) ?? []).length === 1
+  && (reader.match(/drawn\.current = /g) ?? []).length === 2 && /drawn\.current = onPage \|\| !!hid;\s*if \(WRITES && marks && key\) writeMarks\([^\n]*\n\s*drawn\.current = false;/.test(reader) && (reader.match(/ref\.sha256, here\);/g) ?? []).length === 1
   && /\(\) => setInkNote\(NOT_LOADED\), store\.current\.get\(space\)\)\);/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
@@ -1144,7 +1144,7 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /const pulls = pulling\.current\?\.touch;\s*if \(pulls\) dropPull\(\);\s*\/\/[^\n]*\n\s*else if \(pen && endDrag\(e\) && tool === 'sel'\) return;\s*if \(!pen && \(pulls \|\| \(!e\.isPrimary && \(scaling\.current \|\| resizing\.current\)\)\)\) \{ hushed\.current = true; return; \}\s*const was = gesture\.current;/.test(reader)
   && /const takeHandle = \(e: ReactPointerEvent\): boolean => \{\s*if \(pulling\.current\?\.touch\) dropPull\(\);\s*if \(e\.pointerType !== 'pen'\) return true;\s*freeGrip\(\);\s*lastPen\.current = e\.timeStamp;\s*if \(!pencil\) setPencil\(true\);\s*const g = gesture\.current;\s*if \(g\?\.kind === 'ink' && g\.touch\) letGo\(g, e\.timeStamp\);\s*else if \(g\?\.kind === 'ink'\) \{ endLine\(g, e\); return false; \}\s*return !endDrag\(e\);/.test(reader)
   && /const endLine = \(g: Ink, e: ReactPointerEvent\) => end\(\{ \.\.\.e, type: 'lostpointercapture', clientX: g\.now\[0\], clientY: g\.now\[1\], pointerId: g\.id, pointerType: 'pen' \}\);/.test(reader)
-  && /if \(own\) onOwn\(\); else onMarks\(\);/.test(reader) && /if \(own\) \{ onOwn\(\); return; \}/.test(reader)
+  && /if \(own\) onOwn\(\); else onMarks\(same\);/.test(reader) && /if \(own\) \{ onOwn\(\); return; \}/.test(reader)
   && ['pickMove(e, selNow); pickUp(e, selNow);', 'pullMove(e, selNow); pullUp(e, selNow);', 'handleMove(e, sel); handleUp(e, sel);'].every(both => reader.includes(`onPointerUp={e => { ${both} }}`))
   && (reader.match(/e\.stopPropagation\(\);\s*if \(!takeHandle\(e\)\) return;/g) ?? []).length === 3
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
@@ -1280,9 +1280,18 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
 // Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity): each tool keeps its own on this device; the live line
 // and the kept stroke are one width, one colour and one opacity.
+// The answer to a line paints nothing (#reader-pen-lag), so the line is drawn as it stays: only where its page still is, with a shared
+// layer's sign, and under a layer above its own once the hand rests.
+check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf\); if \(kind\) drawLayerTag\(/.test(reader)
+  && /if \(kind \|\| \(home && ownRefs\(\{ \.\.\.ref, path: home\.path \}\)\[0\]\?\.path !== ref\.path\)\) \{ inkDue\.current = true; inkRests\(\); \}/.test(reader)
+  && /if \(inkDue\.current \|\| \(moved && /.test(reader) && /woLive\.current = inkDue\.current = false;/.test(reader)
+  && /const onMarks = useEffectEvent\(\(same = false\) => \{ if \(!same\) paintInk\(\); if \(toolBox === 'erased'\)/.test(reader) && /setDrafts\(m => new Map\(m\)\.set\(draft, pages\)\); if \(!same\) onInk\(\);/.test(reader),
+  'a line kept is not painted again by the Hub\'s answer, and it is right without that');
+check(/if \(began - \(g\.came \?\? 0\) > AHEAD_MS\) g\.guess = undefined;/.test(reader) && /if \(!document\.hidden\) \{ inkDue\.current = true; back\(\); \}/.test(reader),
+  'the line comes back to the pen when it rests, and marks a device let go of while the Hub was away are painted again');
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
 check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
-check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.guess\?\.length \? g\.xy\.concat\(g\.guess\) : g\.xy, tool\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
+check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
   && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); setSelPanel\(null\); if \(t !== 'sel' && !\(t === 'sh' && \(tool === 'sh' \|\| \(held\?\.list\.length === 1 && held\.list\[0\]\.s\.tool === 'pen' && findShape\(held\.list\[0\]\.s\)\)\)\)\) setHeld\(null\); \};/.test(reader)

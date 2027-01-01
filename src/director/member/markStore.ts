@@ -80,9 +80,11 @@ export function putDoc(path: string, id: string, data: Record<string, unknown> |
 /** Watch every doc of one collection, by id. */
 export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void, onError: () => void): () => void {
   if (db) {
+    // Only what changed is read again: a page not written to is the object it was, however long the part.
+    let docs = new Map<string, T>();
     return onSnapshot(collection(db, path), snap => {
-      const docs = new Map<string, T>();
-      snap.forEach(d => { docs.set(d.id, d.data() as T); });
+      docs = new Map(docs);
+      for (const { type, doc: d } of snap.docChanges()) if (type === 'removed') docs.delete(d.id); else docs.set(d.id, d.data() as T);
       onChange(docs);
     }, onError);
   }
@@ -110,6 +112,10 @@ export function putSetup(uid: string, v: string, was: unknown): Promise<void> {
 const unheard = new Map<string, Map<string, Unheard>>();
 const markSubs = new Map<string, Set<(own: boolean, kept?: { id: string; patch: StrokePatch }) => void>>();
 const sameMark = (a: unknown, b: unknown) => { const x = (a ?? {}) as Record<string, unknown>, y = (b ?? {}) as Record<string, unknown>; return Object.keys({ ...x, ...y }).every(k => x[k] === y[k]); };
+const samePages = (a: PartMarks, b: PartMarks) => a.size === b.size && [...b].every(([id, d]) => {
+  const was = a.get(id), x = was?.strokes ?? {}, y = d.strokes ?? {};
+  return was === d || (!!was && was.sha256 === d.sha256 && Object.keys({ ...x, ...y }).every(k => x[k] === y[k] || sameMark(x[k], y[k])));
+});
 const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
   const docs = unheard.get(path) ?? new Map<string, Unheard>();
   if (w) unheard.set(path, docs.set(id, w));
@@ -118,8 +124,9 @@ const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
 
 /** Watch one part's marks. `own`: only a write made here just now is new, and whoever made it has drawn it, or waits for the
  *  listener to. `onError`: they could not be read (signed out, or no longer on the roster). `known`: what is there already, for a
- *  layer just made: a write on it is told at once, not once the Hub has first answered. */
-export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean) => void, onError: () => void, known: PartMarks | null = null): () => void {
+ *  layer just made: a write on it is told at once, not once the Hub has first answered. `same`: the listener's answer to a write
+ *  made here, with nothing in it that was not told already. It comes as the next line begins, so it must not be painted (#reader-pen-lag). */
+export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean, same: boolean) => void, onError: () => void, known: PartMarks | null = null): () => void {
   const path = pagesPath(ownerId, key);
   let heard = known, told: PartMarks | null = null;
   const tell = (own: boolean, kept?: { id: string; patch: StrokePatch }) => {
@@ -128,8 +135,9 @@ export function watchMarks(ownerId: string, key: string, onChange: (pages: PartM
     for (const [id, w] of unheard.get(path) ?? []) pages.set(id, { sha256: w.sha256, ...heard.get(id), strokes: applyPatch(heard.get(id)?.strokes, w.strokes) });
     // A write that is kept nearly always leaves the page as it was, and a repaint would come under the next line.
     if (kept && told && Object.keys(kept.patch).every(k => sameMark(told?.get(kept.id)?.strokes?.[k], pages.get(kept.id)?.strokes?.[k]))) return;
-    told = pages;
-    onChange(pages, own);
+    const same = !own && !!told && samePages(told, pages);
+    if (!same) told = pages;
+    onChange(told ?? pages, own, same);
   };
   const subs = markSubs.get(path) ?? new Set();
   markSubs.set(path, subs.add(tell));

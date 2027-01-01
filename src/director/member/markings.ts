@@ -982,16 +982,44 @@ export function pointerRole(kind: string, fingers: number, penSeen: boolean, mar
 export const handTurns = (sincePen: number, held: number, moved: boolean): 'tap' | 'swipe' | null =>
   sincePen < PALM_MS || held > SWIPE_MS ? null : !moved && held <= TAP_MS ? 'tap' : 'swipe';
 
+/** How far ahead of the pen its line is ever drawn, in CSS pixels: about 2 mm on an iPad. */
+export const AHEAD_PX = 12;
+/**
+ * The line drawn a little ahead of the pen, to where the browser says it goes next (#reader-pen-lag): the screen shows a page a
+ * moment late, so without this the ink trails the tip. `xy`: the line, its tip last; `now` and `was`: how far the pen came in
+ * this event and in the one before; `guess`: the browser's points. Never farther than the pen has just come, less as it slows
+ * or turns, and nothing at a sharp turn, so no hook shows there and next to nothing is taken back at the lift. Never kept.
+ */
+export function aheadOf(xy: readonly number[], now: readonly [number, number], was: readonly [number, number], guess: readonly number[], most: number): number[] {
+  const step = Math.hypot(...now), before = Math.hypot(...was), out: number[] = [];
+  if (!step || !before) return out;
+  const bend = (now[0] * was[0] + now[1] * was[1]) / (step * before);
+  let left = Math.min(step, (step * step) / before, most) * Math.max(0, 2 * bend - 1);
+  let x = xy[xy.length - 2], y = xy[xy.length - 1];
+  for (let i = 0; i + 1 < guess.length && left > 0; i += 2) {
+    const dx = guess[i] - x, dy = guess[i + 1] - y, d = Math.hypot(dx, dy);
+    if (!d) continue;
+    // A guess that leaves the way the pen is going is no guess of this pen's.
+    if (dx * now[0] + dy * now[1] < 0.5 * d * step) break;
+    const share = Math.min(1, left / d);
+    x += dx * share; y += dy * share; left -= d;
+    out.push(x, y);
+  }
+  return out;
+}
+
 // ── Pen test (#pen-test): what the page was sent while one line was drawn ──
 /** One line as the page received it: `n` pen points (the first one counted) in `events` pointer events between `t0`
- *  and `t1` (ms), `paint` ms spent drawing it as it grew in `draws` drawings, and the most points the browser offered ahead of the tip. */
-export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; draws: number; ahead: number }
-/** The pen test's numbers for that line: points and events a second, and ms a drawing.
+ *  and `t1` (ms), `paint` ms spent drawing it as it grew in `draws` drawings, and the farthest it was drawn ahead of
+ *  the tip (CSS px). `wait`: ms from the pen moving to its ink being drawn, added up; `late`: the longest of those, over the short lines just before too. */
+export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; draws: number; ahead: number; wait: number; late: number }
+/** The pen test's numbers for that line: points and events a second, ms a drawing, and ms from the pen to the ink, usual and longest.
  *  Null: a line under a quarter of a second (a dot, a flick) is too short to say. */
-export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number } | null => {
+export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number; waitMs: number; lateMs: number } | null => {
   const s = (t.t1 - t.t0) / 1000;
   return t.n < 2 || !(s >= 0.25) ? null
-    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.draws, 1)) * 10) / 10, ahead: t.ahead };
+    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.draws, 1)) * 10) / 10, ahead: Math.round(t.ahead),
+      waitMs: Math.round(t.wait / Math.max(t.draws, 1)), lateMs: Math.round(t.late) };
 };
 // ── Where the marking tools sit (#reader-toolbar, Newzik's draggable toolbar) ──
 /** A box on the screen, in CSS pixels. */

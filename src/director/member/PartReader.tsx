@@ -14,7 +14,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
-  SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -135,6 +135,10 @@ type DrawnView = { c: HTMLCanvasElement; regions: KeptRegion[]; full: Size; n: n
 const SWIPE_PX = 50;
 /** A finger that moves this far is a drag or a swipe, not a tap. */
 const MOVED_PX = 10;
+/** Samples this far from the event they came with are another touch's (CSS pixels). */
+const STRAY_PX = 40;
+/** The line drawn ahead of the pen goes back to the pen when nothing more has come for this long: two frames. */
+const AHEAD_MS = 34;
 /** How long a held line, arrow, bracket or slur is on screen before its ends get handles (#reader-shapes). */
 const END_GAP_PX = 24;
 const MAX_ZOOM = 3;
@@ -220,8 +224,9 @@ type Gesture =
       still?: { x: number; y: number }; straight?: boolean;
       /** Held still and made a clean shape (#reader-snap): its points, which stay put until the pointer lifts. */
       snap?: Extract<Snapped, { kind: 'shape' }>;
-      /** Where the browser expects the pen next (#pen-test): drawn ahead of the tip on a plain line, never kept. */
-      guess?: number[] };
+      /** The line a little ahead of the tip, where the browser expects the pen next (#reader-pen-lag): drawn on a plain line, never
+       *  kept. `came`: when the last event came; `step`: how far the pen went in it. */
+      guess?: number[]; came?: number; step?: readonly [number, number] };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
@@ -872,11 +877,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  This reading only, never kept on the device: a stored flag once left a player's finger unable to write. */
   const [pencil, setPencil] = useState(false);
   /** The pen test (#pen-test, More, staff only): after each line, what the page was sent while it was drawn. While it
-   *  is on, and `lookAhead` with it, a plain line is also drawn to where the browser expects the pen next. */
+   *  is on, the line drawn ahead of the tip (`guess`) can be switched off, to compare. */
   const [penTest, setPenTest] = useState(false);
   const [lookAhead, setLookAhead] = useState(true);
   const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
-  const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0 });
+  const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 });
   const [inkNote, setInkNote] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -897,6 +902,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const inkOn = useRef(new WeakMap<HTMLCanvasElement, typeof WHOLE>());
   const inkStill = useRef(false);
   const inkTimer = useRef(0);
+  const inkDue = useRef(false);
   const inkNow = useRef({ paint: () => {}, moves: () => {} });
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
   const woLive = useRef(false);
@@ -1649,11 +1655,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  missing from what comes into sight, and sharp again when it has been still for SETTLE_MS with no hand on it. */
   const inkMoves = () => {
     if (inkStill.current) { inkStill.current = false; if (inkRef.current && (inkOn.current.get(inkRef.current) ?? WHOLE) !== WHOLE) paintInk(); }
+    inkRests();
+  };
+  /** Once no hand is on the page and no line has just been made: the sharp ink, and a line that lies over what should be over it (`inkDue`). */
+  const inkRests = () => {
     window.clearTimeout(inkTimer.current);
     const rest = () => {
       if (gesture.current || performance.now() - lastInk.current < CALM_MS) { inkTimer.current = window.setTimeout(rest, SETTLE_MS); return; }
+      const moved = !inkStill.current;
       inkStill.current = true;
-      if (canvasRef.current && spreadThin(canvasRef.current).soft) inkNow.current.paint();
+      if (inkDue.current || (moved && canvasRef.current && spreadThin(canvasRef.current).soft)) inkNow.current.paint();
     };
     inkTimer.current = window.setTimeout(rest, SETTLE_MS);
   };
@@ -1695,7 +1706,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const paintInk = () => {
     const c = wiped(inkRef.current), paper = wiped(woRef.current);
     if (!c) return;
-    woLive.current = false;
+    woLive.current = inkDue.current = false;
     const stale: PageRef[] = [];
     for (const g of shown.current) {
       const ref = g.ref;
@@ -1746,9 +1757,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
   useEffect(() => {
     const back = () => inkNow.current.moves(), all = () => { back(); window.clearTimeout(inkTimer.current); };
+    // A device can let go of what a canvas held while the Hub was put away. The next line no longer brings it back (`same`).
+    const seen = () => { if (!document.hidden) { inkDue.current = true; back(); } };
     window.addEventListener('beforeprint', all);
     window.addEventListener('afterprint', back);
-    return () => { window.clearTimeout(inkTimer.current); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
+    document.addEventListener('visibilitychange', seen);
+    return () => { window.clearTimeout(inkTimer.current); document.removeEventListener('visibilitychange', seen); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
   }, []);
   // And while marking it goes there in full colour, whatever the pen is on (after the step above; `wiped` keeps the hole away).
   const onPrint = useEffectEvent((on: boolean) => { onSheet.current = on; if (draw && !concert) paintInk(); });
@@ -1782,8 +1796,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.addEventListener('online', go);
     return () => window.removeEventListener('online', go);
   }, [marks]);
-  /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
-  const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
+  /** Word of the player's own marks: drawn (unless it says nothing new, `same`: it is on the page already), and the list of erased ones (if it is open) read again. */
+  const onMarks = useEffectEvent((same = false) => { if (!same) paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   const onOwns = useEffectEvent(() => {
     const id = onPart && ownAt.get(onPart), lost = id ? ownOn(onPart).find(l => l.id === id && l.gone) : undefined;
     // Gone from under the pen: it goes to a layer that shows. Said only while they are writing on their own (deleting it here
@@ -1854,7 +1868,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const draftKey = draft ? await markKey(draft) : '';
       if (dead) return;
       keys.current.set(path, key);
-      offs.push(watchMarks(marks.ownerId, key, (pages, own) => { changed.current++; store.current.set(path, pages); if (own) onOwn(); else onMarks(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, key, (pages, own, same) => { changed.current++; store.current.set(path, pages); if (own) onOwn(); else onMarks(same); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
       // The rules give them to those the Hub has handed the part. Refused on a copy this device
       // kept: ask the Hub once to check and note it (marks.handed), then listen again.
@@ -1871,7 +1885,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       }));
       if (!draft) return;
       keys.current.set(draft, draftKey);
-      offs.push(watchMarks(marks.ownerId, draftKey, (pages, own) => { changed.current++; store.current.set(draft, pages); if (own) { onOwn(); return; } setDrafts(m => new Map(m).set(draft, pages)); onInk(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, draftKey, (pages, own, same) => { changed.current++; store.current.set(draft, pages); if (own) { onOwn(); return; } setDrafts(m => new Map(m).set(draft, pages)); if (!same) onInk(); }, () => setInkNote(NOT_LOADED)));
     })).then(() => { if (!dead) setReady(true); }, () => { if (!dead) setInkNote(NOT_LOADED); });
     return () => { dead = true; for (const off of offs) off(); };
   }, [marks]);
@@ -1883,7 +1897,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => {
     if (!marks || !ownSpaces) return;
     for (const space of ownSpaces.split('\n')) if (!ownOffs.current.has(space)) ownOffs.current.set(space,
-      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(); }, () => setInkNote(NOT_LOADED), store.current.get(space)));
+      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own, same) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(same); }, () => setInkNote(NOT_LOADED), store.current.get(space)));
   }, [marks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
   // A layer switched off or on draws at once.
@@ -2523,17 +2537,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.snap || g.straight ? g.xy : smooth(g.guess?.length ? g.xy.concat(g.guess) : g.xy, tool), g.on.ink)); // as it is kept (#reader-smooth)
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.snap || g.straight ? g.xy : smooth(g.xy, tool).concat(g.guess ?? []), g.on.ink)); // as it is kept (#reader-smooth), and a little ahead
   };
+  /** The time of the last move that has been drawn (the pen test). */
+  const drawnTo = useRef(0);
   /** The stroke in hand, drawn once a frame, just before the screen shows it: a pen faster than the screen never queues work (#reader-still). */
   const liveSoon = () => {
     liveRaf.current ||= requestAnimationFrame(() => {
       liveRaf.current = 0;
       const g = gesture.current, began = tick();
       if (g?.kind !== 'ink') return;
+      // No word of the pen for two frames: it is not where it was expected, and the line goes back to where it is.
+      if (began - (g.came ?? 0) > AHEAD_MS) g.guess = undefined;
       paintLive(g);
-      tally.current.draws++;
-      tally.current.paint += tick() - began;
+      const t = tally.current, done = tick();
+      if (t.t1 > drawnTo.current) { t.draws++; t.paint += done - began; t.wait += done - t.t1; t.late = Math.max(t.late, done - t.t1); drawnTo.current = t.t1; }
+      if (g.guess?.length) liveSoon();
     });
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
@@ -2693,7 +2712,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       still.current = { w: panel.current.clientWidth, h: panel.current.clientHeight, top: d?.top ?? 0, bottom: d?.bottom ?? 0, score: scorePath };
     }
     gesture.current = g;
-    tally.current = { n: 1, events: 0, t0: e.timeStamp, t1: e.timeStamp, paint: 0, draws: 0, ahead: 0 };
+    tally.current = { n: 1, events: 0, t0: e.timeStamp, t1: e.timeStamp, paint: 0, draws: 0, ahead: 0, wait: 0, late: penRate(tally.current) ? 0 : tally.current.late };
+    drawnTo.current = e.timeStamp;
     if (g.rub) eraseAt(g, p.x, p.y);
     else if (tool === 'sel') {
       // Inside the marks it holds (a fingertip round them): drag them. Anywhere else: a new lasso.
@@ -2715,6 +2735,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (hit) { lifted.current = hit.id; paintInk(); }
     }
     paintLive(g);
+    tally.current.late = Math.max(tally.current.late, tick() - e.timeStamp);
     return true;
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
@@ -2725,16 +2746,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return null; }
     if (making.current?.p.t === s.tool) making.current.wrote = true;
-    // On the page at once; the listener draws it again with the rest (`drawn`).
-    const cv = onPaper(s) ? woRef.current : inkRef.current;
-    if (cv) inRegion(cv, on, ctx => drawMark(ctx, s, decodePts(s.pts), on.ink, picOf));
+    // On the page at once, and nothing draws it again (`drawn`, `same`): so as it would be drawn with the rest, a shared layer's sign
+    // and all. A page turned under the pen has other marks there: the page is drawn again instead. With a layer above this one,
+    // the line lies over it only until the hand rests.
+    const cv = onPaper(s) ? woRef.current : inkRef.current, xy = decodePts(s.pts), home = homeOf(ref.path);
+    const here = !pages || inView(on, xy[0], xy[1]) === on, kind = LAYER_KINDS.find(k => LAYER_INK[k] === on.ink);
+    if (cv && here) inRegion(cv, on, ctx => { drawMark(ctx, s, xy, on.ink, picOf); if (kind) drawLayerTag(ctx, kind, ...tagAt(s, xy)); });
+    if (kind || (home && ownRefs({ ...ref, path: home.path })[0]?.path !== ref.path)) { inkDue.current = true; inkRests(); }
     // And among the kept marks at once: the Hub's listener answers a moment later, and a redraw before then (marking opening after a
     // Pencil's first line, a page turned) would take the line off the screen until it did.
     if (pages) {
       const doc = pageDocId(ref.page, place.spill), was = pages.get(doc);
       store.current.set(ref.path, new Map(pages).set(doc, { ...was, sha256: ref.sha256, strokes: applyPatch(was?.strokes, { [id]: s }) }));
     }
-    send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256, true);
+    send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256, here);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };
   };
@@ -3434,7 +3459,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Every sample the screen took since the last event, where the browser
       // gives them (Safari from 18.2); else the event itself.
       const native = e.nativeEvent;
-      const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [];
+      const all = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [], last = all.at(-1);
+      // Not the samples of another touch: with a palm down, Safari can hand the Pencil's event the palm's (#reader-pen-lag).
+      const ours = !last || Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < STRAY_PX, samples = ours ? all : [];
+      const [fromX, fromY] = ink.xy.slice(-2);
       // The precise eraser's writes for all of this event's samples, sent once a page doc after them.
       const rubbed = new Map<Spill, StrokePatch>();
       for (const ev of samples.length ? samples : [native]) {
@@ -3451,15 +3479,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       else if (ink.shape || ink.straight || ink.snip) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
       else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
-      // The pen test (#pen-test): where the browser expects the pen next, where it says (Safari from 18.2), is drawn
-      // ahead of the tip and never kept; and what this line was sent, and what drawing it cost, is counted. Only a
-      // plain pen or highlighter line is drawn ahead (as paintLive draws it), and never in concert mode.
+      // Where the browser expects the pen next, where it says (Safari from 18.2), is drawn ahead of the tip and never kept
+      // (#reader-pen-lag, `aheadOf`). Only a plain pen or highlighter line is (as paintLive draws it), and never in concert
+      // mode. For the pen test (#pen-test), what this line was sent, and what drawing it cost, is counted.
       const plain = !ink.rub && !ink.put && !ink.sel && !ink.shape && !ink.straight && !ink.snap && (tool === 'pen' || tool === 'hi');
-      ink.guess = penTest && lookAhead && !concert && plain && typeof native.getPredictedEvents === 'function'
-        ? native.getPredictedEvents().flatMap(ev => { const p = onPage(ev, ink.on); return p ? [p.x, p.y] : []; }) : undefined;
+      const step = [ink.xy[ink.xy.length - 2] - fromX, ink.xy[ink.xy.length - 1] - fromY] as const;
+      ink.guess = (lookAhead || !penTest) && !concert && plain && ours && ink.step && typeof native.getPredictedEvents === 'function'
+        ? aheadOf(ink.xy, step, ink.step, native.getPredictedEvents().flatMap(ev => { const p = onPage(ev, ink.on); return p ? [p.x, p.y] : []; }), AHEAD_PX / ink.pxPerPt) : undefined;
+      ink.step = step;
+      ink.came = tick();
       const t = tally.current;
       liveSoon();
-      t.n += samples.length || 1; t.events++; t.t1 = e.timeStamp; t.ahead = Math.max(t.ahead, (ink.guess?.length ?? 0) / 2);
+      t.n += samples.length || 1; t.events++; t.t1 = e.timeStamp;
+      if (ink.guess?.length) t.ahead = Math.max(t.ahead, Math.hypot(ink.guess[ink.guess.length - 2] - ink.xy[ink.xy.length - 2], ink.guess[ink.guess.length - 1] - ink.xy[ink.xy.length - 1]) * ink.pxPerPt);
       return;
     }
     if (!pointers.current.has(e.pointerId)) return;
@@ -4294,7 +4326,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
       {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
-        {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} points.` : 'This browser offers no look-ahead.'}`
+        {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
         <button type="button" onClick={() => { setPenStat(null); setLookAhead(!lookAhead); }}>{lookAhead ? 'Turn look-ahead off' : 'Turn look-ahead on'}</button>{' '}
         <button type="button" onClick={() => setPenTest(false)}>Done</button>
