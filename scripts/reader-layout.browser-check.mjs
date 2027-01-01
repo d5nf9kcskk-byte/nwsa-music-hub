@@ -3,7 +3,7 @@
  * The reader's layout (#reader-layout) in a real Chrome, on the AISO fixtures: the page never moves and is never
  * drawn again for a card or the piano, and everything stays on the screen at every size. By hand, about a minute.
  *
- *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]
+ *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]  (or --only plays,cards)
  *
  * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
  */
@@ -356,6 +356,8 @@ const take = async (w, h) => {
   const zoom = await s.ev(`(() => { const b = [...document.querySelectorAll('.dir-study-bar button')].find(b => /zoom in/i.test(b.getAttribute('aria-label') ?? '') || b.title === 'Zoom in'), r = b.getBoundingClientRect(), at = [r.left + r.width / 2, r.top + r.height / 2]; return b.contains(document.elementFromPoint(...at)) ? at : null; })()`);
   check(zoom, `${w} by ${h}: "You are recording" lets a tap through to the score's buttons`);
   if (zoom) { await s.click(...zoom); check(await s.until(`!document.querySelector('.dir-part-reader-over > *')`), `${w} by ${h}: and the tap puts it away`); }
+  // While a take goes on the top bar is away (#reader-rec-screen), so it ends here.
+  await s.ev(`document.querySelector('[aria-label="Stop recording"]').click()`); await s.until(`document.querySelector('.dir-reader-rec-rows')`); await s.ev(`[...document.querySelectorAll('.dir-reader-rec-rows button')].find(b => b.textContent.trim() === 'Save').click()`); await s.until(HAS('Close Recordings')); await s.tap('Close Recordings');
   // A press on the score that shuts a menu but never becomes a click: the next key still turns the score.
   const SCORE = `document.querySelector('.dir-study-page').textContent`, was = await s.ev(SCORE);
   if (await s.ev(OFF)) { await s.key('Tab'); await s.until(`!(${OFF})`); await sleep(400); }
@@ -428,6 +430,8 @@ const plays = async (w, h) => {
     const g = await open(w, h, { settings: { autoHide: !what.includes('Auto'), minis: !what.includes('no strip') } });
     if (what.includes('beside')) { await single(g); await beside(g); }
     await calm(g);
+    // On a busy Mac the bars have gone by themselves by now.
+    if (await g.ev(OFF)) { await g.key('Tab'); await g.until(`!(${OFF})`); await sleep(400); }
     const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
     await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(load); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
     check(await g.until(`document.querySelector('.dir-part-reader-foot .dir-reader-time')`), `${w} by ${h}, ${what}: the timeline is there`); await sleep(500);
@@ -499,27 +503,25 @@ const first = async (w, h, size) => {
 
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
-  const only = arg('--only')?.split('x').map(Number);
+  const only = arg('--only') ?? '', size = /^\d+x\d+$/.test(only) && only.split('x').map(Number), named = !size && only ? only.split(',') : null;
   await (await open(834, 1194)).done();
-  if (only) await reads(...only);
-  else {
-    await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
-    await Promise.all([notch(667, 375), notch(874, 402)]);
-    await Promise.all([plays(320, 568), plays(375, 812)]);
-    await Promise.all([plays(375, 620), plays(480, 700)]);
-    await Promise.all([first(375, 812, 'largest'), first(834, 1194, '')]);
-    await Promise.all([first(568, 320, 'largest'), first(667, 375, '')]);
-    await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
-    await Promise.all([first(402, 714, ''), first(874, 402, '')]);
-    await Promise.all([first(600, 560, ''), first(640, 520, '')]);
-    await Promise.all([slides(375, 812), slides(834, 1194)]);
-    for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
-    for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
-    for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => late(w, h)));
-    await Promise.all([take(375, 812), take(834, 1194)]);
-    await Promise.all([noted(375, 812), noted(667, 375)]);
-    for (const two of [[[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]]) await Promise.all(two.map(([w, h]) => reads(w, h)));
-  }
+  // Two at a time: this may not be all the Mac is doing.
+  const two = (name, run, ...pairs) => pairs.map(sizes => [name, sizes.map(a => () => run(...a))]);
+  const parts = [
+    ['numbers', [() => Promise.resolve(numbers()).then(piano), () => first(320, 568, 'largest')]],
+    ...two('notch', notch, [[667, 375], [874, 402]]),
+    ...two('plays', plays, [[320, 568], [375, 812]], [[375, 620], [480, 700]]),
+    ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),
+    ...two('slides', slides, [[375, 812], [834, 1194]]),
+    ...two('pills', pills, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
+    ...two('cards', cards, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
+    ...two('late', late, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
+    ...two('take', take, [[375, 812], [834, 1194]]),
+    ...two('noted', noted, [[375, 812], [667, 375]]),
+    ...two('reads', reads, [[320, 568], [375, 812]], [[667, 375], [834, 1194]], [[744, 1133], [1194, 834]]),
+  ];
+  if (named?.some(n => !parts.some(([name]) => name === n))) throw new Error(`--only knows ${[...new Set(parts.map(([n]) => n))]}`);
+  if (size) await reads(...size); else for (const [name, runs] of parts) if (!named || named.includes(name)) await Promise.all(runs.map(f => f()));
 } catch (e) { check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
 if (server) process.kill(-server.pid);
