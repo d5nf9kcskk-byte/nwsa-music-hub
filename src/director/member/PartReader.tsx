@@ -1883,7 +1883,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => {
     if (!marks || !ownSpaces) return;
     for (const space of ownSpaces.split('\n')) if (!ownOffs.current.has(space)) ownOffs.current.set(space,
-      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(); }, () => setInkNote(NOT_LOADED)));
+      watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(); }, () => setInkNote(NOT_LOADED), store.current.get(space)));
   }, [marks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
   // A layer switched off or on draws at once.
@@ -1993,14 +1993,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     .map(s => ({ ...s, span, fresh: s.at > (changes.get(span.path) ?? 0) && s.by !== seatFor(marks, span.path)?.by })))
     .sort((a, b) => Number(b.span.path === onPart) - Number(a.span.path === onPart) || b.at - a.at);
 
-  const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
+  /** `onPage`: it has drawn itself (`drawn`). */
+  const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string, onPage = false) => {
     const key = keys.current.get(ref.path), home = homeOf(ref.path), hid = hidden.get(ref.path);
     const dead = goneOn(ref.path);
     if (dead) setInkNote(`“${dead.name}” was deleted on another device. What you just wrote is on it: Edit can put it back.`);
     // Nothing is ever written unseen: a hidden layer shows again.
     if (home && !listed.current.has(home.path)) early.current.add(home.path);
     if (home && hid) { saveOwn(home.path, hideOwn(hid.id, false)); setInkNote(`“${hid.name}” is showing again.`); }
+    // A hidden layer is drawn when its list says it shows (`owns`). Sooner, it reads as hidden still, and what was just pasted is let go.
+    drawn.current = onPage || !!hid;
     if (WRITES && marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256, ref.path, home?.part).catch(() => setInkNote(NOT_SAVING));
+    drawn.current = false;
   };
   const remember = (back: UndoStep) => {
     undo.current.push(back);
@@ -2730,9 +2734,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const doc = pageDocId(ref.page, place.spill), was = pages.get(doc);
       store.current.set(ref.path, new Map(pages).set(doc, { ...was, sha256: ref.sha256, strokes: applyPatch(was?.strokes, { [id]: s }) }));
     }
-    drawn.current = true;
-    send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
-    drawn.current = false;
+    send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256, true);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };
   };

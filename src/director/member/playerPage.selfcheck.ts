@@ -954,7 +954,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\
   'a stroke is kept when the pointer lifts, and a Pencil\'s when the next one lands before its lift is heard; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
-check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
+check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256, true\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
   'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
 // No marking mode to leave (2026-12-13): the tools put themselves away after
@@ -1020,7 +1020,8 @@ check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
   && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+else paintInk\(\);\s*\};/.test(reader)
   && /const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{\s*follow\(\);\s*if \(drawn\.current \|\| owing\.current\) return;\s*owing\.current = true;\s*queueMicrotask\(\(\) => \{ owing\.current = false; onInk\(\); \}\);\s*\}\);/.test(reader)
-  && (reader.match(/drawn\.current = true;/g) ?? []).length === 1 && /drawn\.current = true;\s*send\([^\n]*\n\s*drawn\.current = false;/.test(reader)
+  && (reader.match(/drawn\.current = /g) ?? []).length === 2 && /drawn\.current = onPage \|\| !!hid;\s*if \(WRITES && marks && key\) writeMarks\([^\n]*\n\s*drawn\.current = false;/.test(reader) && (reader.match(/ref\.sha256, true\);/g) ?? []).length === 1
+  && /\(\) => setInkNote\(NOT_LOADED\), store\.current\.get\(space\)\)\);/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
   && /const place = placeStroke\(docs, strokeBytes\(id, s\), now\);/.test(reader)

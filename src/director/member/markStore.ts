@@ -117,10 +117,11 @@ const setUnheard = (path: string, id: string, w: Unheard | undefined) => {
 };
 
 /** Watch one part's marks. `own`: only a write made here just now is new, and whoever made it has drawn it, or waits for the
- *  listener to. `onError`: they could not be read (signed out, or no longer on the roster). */
-export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean) => void, onError: () => void): () => void {
+ *  listener to. `onError`: they could not be read (signed out, or no longer on the roster). `known`: what is there already, for a
+ *  layer just made: a write on it is told at once, not once the Hub has first answered. */
+export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks, own: boolean) => void, onError: () => void, known: PartMarks | null = null): () => void {
   const path = pagesPath(ownerId, key);
-  let heard: PartMarks | null = null, told: PartMarks | null = null;
+  let heard = known, told: PartMarks | null = null;
   const tell = (own: boolean, kept?: { id: string; patch: StrokePatch }) => {
     if (!heard) return;
     const pages: PartMarks = new Map(heard);

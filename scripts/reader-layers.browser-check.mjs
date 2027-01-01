@@ -224,6 +224,10 @@ const own = async (w, h, shot) => {
   check(slip.every(v => Math.abs(v) < 6), `${name}: a line's end pulled twice on a layer of their own (${JSON.stringify([e0, e1])})`);
   await letGo(); for (let i = 0; i < 3; i++) await g.tap('Undo');
   await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); check(same(await spaces(), both), `${name}: and Undo leaves every layer as it was (${JSON.stringify([await spaces(), both])})`);
+  // Pasted on a hidden layer, a mark shows it again and stays in hand, however late the store is.
+  await take(); await g.tap('Copy'); await card(); await g.tap('Hide Bowings'); await shut(); await g.ev(`localStorage.setItem('hub.fixture.late', '3000')`);
+  await g.tap('Paste'); await sleep(300); n = await g.ev(INKS); check(await held() && n.own > 20 && (await note()).includes('“Bowings” is showing again'), `${name}: pasted on a hidden layer, a mark shows it again and stays in hand (${JSON.stringify(n)})`);
+  await letGo(); await g.tap('Undo'); await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); check(same(await spaces(), both), `${name}: and Undo takes only that away (${JSON.stringify(await spaces())})`);
   let took = await take(); await card(); await g.tap('Hide Bowings'); check(took && !await held(), `${name}: its eye lets go of what is held on it (${took})`);
   await g.tap('Show Bowings'); check(!(await note()).includes('is hidden'), `${name}: shown again, it is not said to be hidden`); took = await take(); await card(); await g.tap('My marks: write on it'); check(took && !await held(), `${name}: and so does a change of layer (${took})`);
   check(same(await spaces(), both), `${name}: neither changed a mark (${JSON.stringify(await spaces())})`);

@@ -114,5 +114,13 @@ const start = (key: string, has: Doc = {}) => {
   const again = start('shut');
   check(same(again.last().ids, ['a']), 'a part opened again at once still has the mark');
 }
+{ // A layer just made is known to be empty: what is written there is told at once, before the store has said anything of it.
+  g.__fake = { write: () => new Promise<void>(() => {}), watch: () => () => {} };
+  const told: string[][] = [], listen = (key: string, known?: Parameters<typeof watchMarks>[4]) => watchMarks('me', key, pages => { told.push(liveStrokes(pages.get('1')?.strokes).map(([id]) => id)); }, () => {}, known);
+  const off = [listen('unread'), listen('made', new Map())];
+  void writeMarks('me', 'unread', 1, '', { a: pen(1) }, 'sha'); check(!told.length, 'marks not read yet are not guessed at');
+  void writeMarks('me', 'made', 1, '', { a: pen(1) }, 'sha'); check(same(told, [['a']]), 'a mark on a layer just made is known the moment it is written');
+  for (const o of off) o();
+}
 if (failed) { console.error(`markStore: ${failed} failed`); process.exit(1); }
 console.log('markStore selfcheck: ok');
