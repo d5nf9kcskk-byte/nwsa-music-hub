@@ -1580,7 +1580,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   check(/const SmartMode = lazy\(\(\) => import\('\.\/SmartMode'\)/.test(reader) && !/^import .*'\.\/SmartMode'/m.test(reader), 'the Smart buttons screen is loaded when asked');
   check(/const go = !\(metroOn && bpm === s\.bpm\);\s*ask\(\{ what: 'metro', bpm: s\.bpm, \.\.\.\(s\.k === 'metro' \? \{ go \} : \{\}\) \}\);/.test(reader), 'a metronome button starts it and, pressed again, stops it; a tempo button never starts or stops it');
   check(/drop\(\);[^\n]*\n\s*count\.current = firstCount\(audio\.current\.currentTime \+ 0\.08\);/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8')), 'started again while it runs, the click begins at beat one with none of the old clicks left');
-  check(/const SPOTS_IN_CONCERT = false;/.test(reader) && /\{marks && !draw && !placing && \(!concert \|\| SPOTS_IN_CONCERT\) && !__ORG_STANDALONE__ && \(\s*<MusicSpots /.test(reader), 'no spot in concert mode, while marking or in the standalone reader');
+  check(/\{marks && !draw && !placing && !__ORG_STANDALONE__ && \(\s*<MusicSpots [^\n]* of=\{concert \? path => spotsOf\(path\)\.filter\(isJump\) : spotsOf\}/.test(reader), 'concert mode shows the jumps and no smart button; no spot while marking or in the standalone reader');
   check(/swapSpots\(spotsOf\(path\), kind, now\)/.test(reader), 'jumps, or smart buttons, are saved over the list as it is now, so the other kind stays');
   check(/\{!__ORG_STANDALONE__ && <Row Icon=\{Piano\} word="Piano" onClick=/.test(menu) && /<Row Icon=\{CircleHelp\} word="Help"/.test(menu) && /const ReaderPiano = lazy\(\(\) => __ORG_STANDALONE__ \?/.test(reader) && /\{piano && !concert && !draw && \(/.test(reader),
     'the piano and Help are in the menu; the standalone reader has no piano, and concert mode none');
@@ -1616,6 +1616,9 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
     'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
 }
+const bookName = css.match(/\.dir-part-reader-close\[data-book\] > span \{[^}]*\}/)?.[0] ?? '';
+check(/overflow-wrap: anywhere;/.test(bookName) && !/nowrap|ellipsis|overflow: hidden|line-clamp/.test(bookName),
+  'the way out of a book holds its whole name, on as many lines as it takes (#button-fit)');
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
   && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),

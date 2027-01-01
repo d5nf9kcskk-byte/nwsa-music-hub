@@ -611,8 +611,6 @@ const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').cat
 /** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
 const PlaceMode = lazy(() => import('./PlaceMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./PlaceMode').default })));
 const SmartMode = lazy(() => import('./SmartMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./SmartMode').default })));
-/** Jumps in concert mode (never the smart buttons: the metronome is off there): Grant's to decide. Until he does, none shows there. */
-const SPOTS_IN_CONCERT = false;
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -4480,8 +4478,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     </div>
                   )}
                 </>}
-                {marks && !draw && !placing && (!concert || SPOTS_IN_CONCERT) && !__ORG_STANDALONE__ && (
-                  <MusicSpots ref={set => { toSpots.current = set; set?.(shown.current); }} of={spotsOf} landing={landing} playing={metroOn ? bpm : 0}
+                {/* In concert mode the jumps show and press as ever (Grant: "part of the whole reason to have them"). The smart buttons do not: the metronome is off there. */}
+                {marks && !draw && !placing && !__ORG_STANDALONE__ && (
+                  <MusicSpots ref={set => { toSpots.current = set; set?.(shown.current); }} of={concert ? path => spotsOf(path).filter(isJump) : spotsOf} landing={landing} playing={metroOn ? bpm : 0}
                     say={(path, p) => { const on = spanOf(path); return on ? p + plusOf(on) : p; }}
                     onPress={(s, path, e) => { if (!e.detail || e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) pressSpot(s, path); }} onLanded={() => setLanding(null)} />
                 )}

@@ -18,6 +18,7 @@ import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
+import { googleProvider } from '../../shared/googleProvider';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
 import type { Director } from '../hooks/useDirectors';
@@ -568,14 +569,14 @@ export function AuthGate({ children }: Props) {
     setConfirmBusy(true);
     recording.current = true;
     try {
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      const result = await signInWithPopup(auth, googleProvider());
       afterAnswer(await recordWith(result));
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
       if (code === 'auth/popup-blocked' && window.matchMedia('(display-mode: standalone)').matches) {
         try {
-          await signInWithRedirect(auth, new GoogleAuthProvider());
+          await signInWithRedirect(auth, googleProvider());
           return; // navigating away; the result is recorded when the page comes back
         } catch { /* fall through to the message */ }
       }
@@ -595,7 +596,7 @@ export function AuthGate({ children }: Props) {
     setSignInError('');
     recording.current = true;
     try {
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      const result = await signInWithPopup(auth, googleProvider());
       // Every Google sign-in is the moment to confirm the account, if it is
       // not confirmed yet: the server answers "bound" at once when it is.
       afterAnswer(await recordWith(result));
@@ -609,7 +610,7 @@ export function AuthGate({ children }: Props) {
       // prevention can drop the result; popup stays the primary path.
       if (code === 'auth/popup-blocked' && window.matchMedia('(display-mode: standalone)').matches) {
         try {
-          await signInWithRedirect(auth, new GoogleAuthProvider());
+          await signInWithRedirect(auth, googleProvider());
           return; // navigating away
         } catch { /* fall through to the error message */ }
       }
