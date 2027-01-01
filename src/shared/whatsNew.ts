@@ -126,6 +126,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'With your music open, tap the three dots, then Interactivity, then Jump.',
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
+      'Give a jump a label if you like, such as Second ending. It shows under the spot on your music.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
       'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
