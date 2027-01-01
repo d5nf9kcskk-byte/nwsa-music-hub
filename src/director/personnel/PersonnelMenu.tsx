@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
+const roomAt = (b: HTMLElement, up?: boolean) => {
+  const at = b.getBoundingClientRect();
+  const top = b.closest('.dir-content')?.getBoundingClientRect().top ?? 0;
+  return { tall: Math.max(120, up ? at.top - Math.max(0, top) - 14 : window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) };
+};
+
 /**
  * Personnel's one menu shape (#personnel-view): a pill button and a small card
  * under it, for View and for More. Never a sheet from the side. A group is a
@@ -19,9 +25,7 @@ export function PersonnelMenu({ icon, label, up, children }: { icon: ReactNode; 
   const openIt = (b: HTMLElement) => {
     // Little room below it, as on a phone on its side: the button goes to the top first, so the card's last line can be reached.
     if (!up && window.innerHeight - b.getBoundingClientRect().bottom < 284) b.scrollIntoView({ block: 'start', behavior: 'instant' });
-    const at = b.getBoundingClientRect();
-    const top = b.closest('.dir-content')?.getBoundingClientRect().top ?? 0;
-    setRoom({ tall: Math.max(120, up ? at.top - Math.max(0, top) - 14 : window.innerHeight - at.bottom - 20), left: at.right - 330 < (b.closest('.pm')?.getBoundingClientRect().left ?? 0) });
+    setRoom(roomAt(b, up));
   };
   const close = () => { setRoom(null); button.current?.focus({ preventScroll: true }); };
 
@@ -42,13 +46,18 @@ export function PersonnelMenu({ icon, label, up, children }: { icon: ReactNode; 
       setRoom(null);
       button.current?.focus({ preventScroll: true });
     }
+    // The buttons can move while it is open (a list that loads late, a turned iPad): it picks its side again (#no-cut-words).
+    const b = button.current, page = b?.closest('.pm') ?? b?.parentElement;
+    const moved = new ResizeObserver(() => { if (b) setRoom(roomAt(b, up)); });
+    if (page) moved.observe(page);
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey, true);
     return () => {
+      moved.disconnect();
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [open, up]);
 
   function onArrows(e: KeyboardEvent) {
     const all = items();
