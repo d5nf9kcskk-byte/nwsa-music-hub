@@ -49,7 +49,7 @@
 .dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > [role="status"] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 .dir-reader-rec-word { color: var(--rd-rec); font-weight: 800; letter-spacing: 0.08em; }
 /* 3, 2, 1 over the music. A touch goes through it. */
-.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-tool-big[data-count] { position: fixed; inset: 0; display: grid; place-items: center; font-size: min(50vh, 60vw, 360px); line-height: 1; pointer-events: none; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-tool-big[data-count] { position: fixed; inset: 0; min-width: 0; display: grid; place-items: center; font-size: min(50vh, 60vw, 360px); line-height: 1; pointer-events: none; }
 /* Ended: the page is dimmed, with the take in the middle. The dim takes the touches beside it, and a video stays over it. */
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="took"]) { inset: 0; display: grid; place-items: center; background: rgb(14 27 51 / 0.45); }
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="took"]) > .dir-part-reader-changes { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); transform-origin: 50% 50%; }
