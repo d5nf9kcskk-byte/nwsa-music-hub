@@ -284,6 +284,13 @@ These change the school site and AISO alike, on purpose.
 - **A print window that is blocked says so** (`print.blocked`) on every build,
   and never prints the screen behind it.
 
+- **A piece taken off any event loses its own link too** (#piece-unlink, Grant
+  2027-01-01: "every time I save it, it goes back"). Every reader takes the
+  union of `event.pieceIds` and `piece.eventIds`, so `pieceLinkWrites()` in
+  `formGuards.ts` clears the piece's side on a rehearsal as on a concert. Only a
+  concert or event is ever added to a piece, and `programmedFor()` keeps the
+  piece form from saving a rehearsal onto it. Pinned in
+  `scripts/schedule-day-plan.selfcheck.mjs`.
 - **#office-guards and #uncancel are both orgs' now** for Edit Event, and the
   announcement form asks "Discard changes?" too. `askToClose` lives in
   `src/shared/overlayBack.ts`. `cancelPostId(event, posts, events)` never
@@ -354,7 +361,11 @@ These change the school site and AISO alike, on purpose.
     gave the bar again, not the keyboard.
   - No listener of ours on the return focuses, blurs or replaces a box, but
     for the one-shot stuck-cache reload (`firebase.ts`).
-  A fix for this needs a stuck state on a real iPad that it is shown to free.
+  - A keyboard from another maker (a test one, Jan 2027) came back too: after
+    it opened its own app, was put away, crashed, was frozen or was killed
+    while the Hub was away. `clientHeight` stayed right every time.
+  A fix for this needs a stuck state on a real iPad that it is shown to free:
+  the screen test (#screen-test, `aiso-messages.md`) is there to catch one.
 - **Nothing paints under a header on an iPhone** (#header-bleed, Grant
   2026-12-19: "nothing should go behind the header and then be seen above
   it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking
