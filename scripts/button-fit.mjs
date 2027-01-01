@@ -247,7 +247,7 @@ function measure(previews, wide) {
   // Words that run under a button beside them.
   for (const b of document.querySelectorAll('button, a.dir-btn, a.dir-tool-btn, a.pub-btn')) {
     if (b.closest(SKIP) || !b.textContent.trim() || !b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-    const s = getComputedStyle(b), r = b.getBoundingClientRect();
+    const s = getComputedStyle(b), q = b.getBoundingClientRect(), h = held(b), r = { left: Math.max(q.left, h.sl), right: Math.min(q.right, h.sr), top: Math.max(q.top, h.st), bottom: Math.min(q.bottom, h.sb) }; // the part in sight
     if (s.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(s.borderLeftWidth)) continue;
     const a = spans.find(a => !b.contains(a.el) && !a.el.contains(b) && Math.min(a.r, r.right) - Math.max(a.l, r.left) > 3 && Math.min(a.b, r.bottom) - Math.max(a.t, r.top) > 4 && !layered(a.el, b));
     if (a) named(a.el, 'overlap', `${a.w} / ${b.textContent.trim().slice(0, 30)}`, 'the words run under the button');
