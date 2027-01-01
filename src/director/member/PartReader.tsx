@@ -4833,7 +4833,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { stopGlide(canvasRef.current?.parentElement ?? null); if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         // The mouse press a browser sends after the tap that opened the typing box: beside the box, it would take the keyboard away.
         onMouseDown={e => { if (typing.current && !(e.target as Element).closest('.dir-part-reader-typing')) e.preventDefault(); }}>
         <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
