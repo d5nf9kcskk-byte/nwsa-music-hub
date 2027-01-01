@@ -11,6 +11,7 @@ type Batch = { at: string; data: Data; ok: () => void; no: (e: Error) => void };
 type Tab = typeof import('./saved.ts');
 const on = { net: true, refuse: false, throws: false, memory: false };
 const hub = new Map<string, Data>(), kept = new Map<string, string>();
+let reads = 0, slow = 0;
 let queue: Batch[] = [], waits: { last: Batch; go: () => void }[] = [];
 const isMap = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array.isArray(v);
 const merge = (a: Data, b: Data): Data => { const out = { ...a }; for (const [k, v] of Object.entries(b)) { if (v === null) delete out[k]; else out[k] = isMap(v) && Object.keys(v).length ? merge(isMap(out[k]) ? out[k] as Data : {}, v) : v; } return out; };
@@ -28,7 +29,7 @@ define('navigator', { get onLine() { return on.net; } });
 g.__ORG_STANDALONE__ = false;
 g.__hub = {
   wait: () => (on.memory || !queue.length ? Promise.resolve() : new Promise<void>(go => waits.push({ last: queue[queue.length - 1], go }))),
-  read: async (at: string) => { if (!on.net) throw new Error('unavailable'); return { data: () => structuredClone(hub.get(at)) }; },
+  read: async (at: string) => { reads++; if (slow) await new Promise(r => setTimeout(r, slow)); if (!on.net) throw new Error('unavailable'); return { data: () => structuredClone(hub.get(at)) }; },
   get persisting() { return !on.memory; },
 };
 const fakes: Record<string, string> = {
@@ -206,6 +207,32 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
   check(t.now() === 'saved', 'a view switch, and an empty list, are saved like any other');
   t.off();
 }
+{ // A thing and what is inside it, in one note: only the later can be on the Hub.
+  await fresh();
+  const prefs = 'markings/me/parts/p';
+  let t = await open();
+  on.net = false;
+  void t.write(mark('a')); void t.write({ strokes: { a: null } });
+  void t.write({ prefs: { crop: null } }, prefs); void t.write({ prefs: { crop: { l: 1 } } }, prefs);
+  await end(t); t = await open();
+  void t.write({ prefs: { crop: null } }, prefs); await pass(2_000); await end(t);
+  on.net = true; await pump();
+  t = await open(); await pass(8_000);
+  check(t.now() === 'saved' && !t.said.includes('lost'), 'made and taken away again with no signal, in one visit and across two: saved, not lost');
+  await end(t);
+}
+{ // Long with no signal: one question when it is back, not one for every time it was asked. And an answer slower than the next time of asking counts.
+  await fresh();
+  let t = await open();
+  on.net = false; void t.write(mark('a')); await end(t);
+  t = await open(); await pass(60_000);
+  reads = 0; on.net = true; await pump();
+  check(t.now() === 'saved' && reads === 1, `a minute with no signal, then one question to the Hub (${reads})`);
+  on.net = false; void t.write(mark('b')); await end(t); on.net = true; await pump();
+  slow = 4_000; t = await open(); await pass(10_000); slow = 0;
+  check(t.now() === 'saved', 'a Hub that takes four seconds to answer is heard');
+  await end(t);
+}
 { // Two tabs.
   await fresh();
   const a = await open(), b = await open();
@@ -226,7 +253,15 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
   check(!m.said.includes('saved') && m.now() === 'late', 'in memory, with the device\'s store still holding a mark: not saved, and not called lost');
   await pump(); await pass(4_000);
   check(m.now() === 'saved', 'once the Hub has it: saved');
-  m.off();
+  m.off(); on.memory = false;
+  // The same list written again from there is taken, and the older one is still to be sent over it.
+  const prefs = 'markings/me/parts/p';
+  const o = await open(); on.net = false; void o.write({ prefs: { bm: [1] } }, prefs); await end(o);
+  const old = queue.splice(0);
+  on.memory = true; on.net = true;
+  const n = await open(); void n.write({ prefs: { bm: [2] } }, prefs); await pump(); await pass(8_000);
+  check(!n.said.includes('saved'), 'a newer list from a tab in memory, the older still in the device\'s store: not saved');
+  queue = old; await pump(); n.off();
 }
 { // Pictures go their own way, to Storage.
   await fresh();

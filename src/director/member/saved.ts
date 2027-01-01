@@ -35,6 +35,8 @@ const sumOf = (v: unknown): string => {
 /** Each field a merge sets, as `strokes/<id>/pts`, with what it should then hold. */
 const fieldsOf = (v: unknown, at = ''): [string, string][] => (v === undefined ? []
   : plain(v) && (!at || Object.keys(v).length) ? Object.entries(v).flatMap(([k, x]) => fieldsOf(x, at ? `${at}/${k}` : k)) : [[at, sumOf(v)]]);
+/** One is the other, or is inside it: of two writes that are, only the later can be read on the Hub. */
+const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 const fieldAt = (d: unknown, at: string) => at.split('/').reduce<unknown>((v, k) => (plain(v) ? v[k] : undefined), d);
 
 // ── What this tab has written ──
@@ -43,14 +45,15 @@ type Note = { h: string; lost?: boolean };
 const notes = new Map<string, Map<string, Note>>();
 const flying = new Set<Promise<unknown>>();
 /** Fields written here since the last note: an older note of them, from another tab or visit, has nothing more to say. */
-const fresh = new Set<string>();
+const fresh = new Map<string, Set<string>>();
 let since = 0, noteTimer: ReturnType<typeof setTimeout> | undefined, noted = false;
 const hears = new Set<() => void>();
 
 const keep = () => {
   clearTimeout(noteTimer);
   noteTimer = undefined;
-  if (fresh.size) for (const key of others()) for (const at of Object.keys(leftIn(key))) renote(key, at, (k, h) => (fresh.has(`${at} ${k}`) && !h.startsWith('!') ? null : h));
+  // Not from a tab in memory: the older write may still be in the device's store, to be sent over this one.
+  if (fresh.size && persisting) for (const key of others()) renote(key, (at, k, h) => (!h.startsWith('!') && [...fresh.get(at) ?? []].some(f => overlaps(f, k)) ? null : h));
   fresh.clear();
   try {
     if (notes.size) localStorage.setItem(ME, JSON.stringify(Object.fromEntries([...notes].map(([at, of]) => [at, Object.fromEntries([...of].map(([k, n]) => [k, (n.lost ? '!' : '') + n.h]))]))));
@@ -73,7 +76,9 @@ export function track(at: string, data: Record<string, unknown>, write: () => Pr
   if (__ORG_STANDALONE__) return write().then(() => {});
   const mine = fieldsOf(data).map(([k, h]) => [k, { h } as Note] as const), of = notes.get(at) ?? new Map<string, Note>();
   if (mine.length) notes.set(at, of);
-  for (const [k, n] of mine) { of.set(k, n); fresh.add(`${at} ${k}`); }
+  if (mine.length && !fresh.has(at)) fresh.set(at, new Set());
+  for (const k of of.keys()) if (mine.some(([m]) => overlaps(m, k))) of.delete(k);
+  for (const [k, n] of mine) { of.set(k, n); fresh.get(at)?.add(k); }
   let sent: Promise<void>;
   try { sent = write().then(() => {}); } catch (e) { sent = Promise.reject(e); }
   if (!flying.size) since = Date.now();
@@ -95,12 +100,15 @@ export function track(at: string, data: Record<string, unknown>, write: () => Pr
 type Left = Record<string, Record<string, string>>;
 const others = (): string[] => { try { return Object.keys(localStorage).filter(k => k.startsWith(PRE) && k !== ME); } catch { return []; } };
 const leftIn = (key: string): Left => { try { const v: unknown = JSON.parse(localStorage.getItem(key) ?? '{}'); return plain(v) ? v as Left : {}; } catch { return {}; } };
-/** One note changed as it is now, in one go: its own tab may have written it again meanwhile. `f`: what the field's note becomes, or null for none. */
-const renote = (key: string, at: string, f: (k: string, h: string) => string | null) => {
-  const left = leftIn(key), was = JSON.stringify(left[at]), of = Object.fromEntries(Object.entries(left[at] ?? {}).flatMap(([k, h]) => { const now = f(k, h); return now === null ? [] : [[k, now]]; }));
-  if (JSON.stringify(of) === was) return;
-  if (Object.keys(of).length) left[at] = of; else delete left[at];
-  try { if (Object.keys(left).length) localStorage.setItem(key, JSON.stringify(left)); else localStorage.removeItem(key); } catch { /* as `keep` */ }
+/** A note changed as it is now, in one go: its own tab may have written it again meanwhile. `f`: what a field's becomes, or null for none. */
+const renote = (key: string, f: (at: string, k: string, h: string) => string | null) => {
+  const left = leftIn(key), was = JSON.stringify(left);
+  for (const [at, of] of Object.entries(left)) {
+    for (const [k, h] of Object.entries(of)) { const now = f(at, k, h); if (now === null) delete of[k]; else of[k] = now; }
+    if (!Object.keys(of).length) delete left[at];
+  }
+  const now = JSON.stringify(left);
+  if (now !== was) try { if (now === '{}') localStorage.removeItem(key); else localStorage.setItem(key, now); } catch { /* as `keep` */ }
 };
 const mineIn = (owner: string, left: Left) => Object.entries(left).filter(([at]) => at.startsWith(`markings/${owner}/`));
 /** Fields the Hub did not hold when last asked. Missing twice, it is lost: once may be another tab in the middle of a change. */
@@ -112,7 +120,8 @@ async function settleLeft(owner: string): Promise<boolean> {
   if (!db) return sure; // a fixture has no Hub to ask
   for (const key of others()) for (const [at, of] of mineIn(owner, leftIn(key))) {
     const now = (await getDocFromServer(doc(db, at))).data();
-    renote(key, at, (k, h) => {
+    renote(key, (on, k, h) => {
+      if (on !== at) return h;
       const id = `${key} ${at} ${k} ${h}`;
       if (of[k] !== h) { sure = false; return h; }
       if (sumOf(fieldAt(now, k)) === h.replace('!', '')) { missed.delete(id); return null; }
@@ -134,13 +143,13 @@ const anyLost = (owner: string) => [...notes].some(([at, of]) => at.startsWith(`
 export function forgetLost(owner: string): void {
   for (const [at, of] of notes) if (at.startsWith(`markings/${owner}/`)) { for (const [k, n] of of) if (n.lost) of.delete(k); if (!of.size) notes.delete(at); }
   keep();
-  for (const key of others()) for (const [at] of mineIn(owner, leftIn(key))) renote(key, at, (_, h) => (h.startsWith('!') ? null : h));
+  for (const key of others()) renote(key, (at, _, h) => (h.startsWith('!') && at.startsWith(`markings/${owner}/`) ? null : h));
   for (const f of hears) f();
 }
 
 /** Told how `owner`'s things stand, now and at each change; null until it is known. `pictures`: how many are not in Storage yet. */
 export function watchSaved(owner: string, pictures: () => Promise<number>, on: (s: Saved | null) => void): () => void {
-  let clear = false, round = 0, from = Date.now(), told: Saved | null = null, off = false;
+  let clear = false, round = 0, reading = 0, from = Date.now(), told: Saved | null = null, off = false;
   const tell = () => {
     if (off) return;
     const at = flying.size ? Math.min(since, from) : from;
@@ -152,8 +161,12 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
     let ok = false;
     try {
       if (db) await waitForPendingWrites(db); else await Promise.allSettled([...flying]);
+      // With no signal every ask waits here, and they are all let go at once: only the last one goes on.
+      if (n !== round) return;
+      reading = n;
       ok = !(await pictures()) && await settleLeft(owner);
     } catch { /* no answer: not known to be saved */ }
+    if (reading === n) reading = 0;
     if (n !== round) return;
     if (clear && !ok) from = Date.now();
     clear = ok;
@@ -163,7 +176,7 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
   const doubt = () => { if (clear) from = Date.now(); clear = false; tell(); void ask(); };
   const stored = (e: StorageEvent) => { if (e.key?.startsWith(PRE)) doubt(); };
   const back = () => { tell(); void ask(); };
-  const timer = setInterval(() => { if (told !== 'saved') back(); }, AGAIN_MS);
+  const timer = setInterval(() => { if (told !== 'saved') { tell(); if (!reading) void ask(); } }, AGAIN_MS);
   hears.add(doubt);
   window.addEventListener('storage', stored);
   window.addEventListener('online', back);

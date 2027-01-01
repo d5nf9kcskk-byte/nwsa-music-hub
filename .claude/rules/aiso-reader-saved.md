@@ -25,8 +25,10 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
 - **Five states**: Saved, Saving…, Waiting for a signal, Not saved yet (online, nothing heard for `SLOW_MS`), and "Some of it was
   not saved", a button that stays until it is read (`forgetLost`). A field is lost only when the Hub lacks it twice, the
   store being empty; in a memory tab it is never called lost. A newer write here to the same field takes an older note's place.
-- Known limit: a list another device saved again after ours was taken, with our note still here, reads as lost. That says "look",
-  which is the safe side.
+- A write takes the place of older notes of the same field, of what is inside it and of what it is inside (`overlaps`): a mark made and
+  rubbed out offline leaves one thing to look for. Never from a memory tab: the older write may yet be sent over it.
+- Known limit: what was taken while our note was still here, and changed on ANOTHER device before this one looked, reads as
+  lost (a mark moved there, a list saved there). That says "look", which is the safe side.
 - **It is there with the bars only**: in the top holder (`data-at="top"`), so not while marking, not in concert mode, and nothing listens
   for it under the pen. With the score above the part (portrait) the holder is away, and so is the sign. It takes no touch but
   for its button, moves nothing, and has no motion. The standalone reader has none and keeps no notes.
