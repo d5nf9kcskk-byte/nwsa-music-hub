@@ -235,7 +235,7 @@ Hub tags each shared layer by colour and shape.
 
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
-| Crop margins by hand, per page or for all, odd or even pages | Partial | Trim margins (View group) cuts the white margins automatically, per part. Missing: setting margins by hand, per page, or for odd and even pages. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
+| Crop margins by hand, per page or for all, odd or even pages | Have | "…", Edition, Crop, or a tap of three fingers: the music moves in a still frame, for one page, all pages, the odd or the even ones, with Reset for a page or for all (`CropMode.tsx`, #reader-crop). Trim margins still cuts the white margins by itself. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
 | Straighten a page with a rotation slider | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
 | Rearrange pages: reorder, rotate, duplicate, renumber, insert, delete | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153407-reorder-rotate-your-pages-and-more-with-the-rearrange-feature |
 | Extract pages into a new part or piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000537835-extract-pages-of-a-part-to-create-another-part |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 90, Partial 42, Missing 67, Not applicable 9 (208 rows). Updated with jumps and smart buttons (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
+Have 91, Partial 41, Missing 67, Not applicable 9 (208 rows). Updated with jumps and smart buttons (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 
@@ -421,7 +421,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Page thumbnails (Missing)
 - Smart Buttons on the page (Partial)
 - Web progress slider (Partial)
-- Crop margins by hand (Partial)
 - Straighten a page with a rotation slider (Missing)
 - Rearrange pages (Missing)
 - Extract pages into a new part or piece (Missing)

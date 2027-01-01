@@ -22,8 +22,9 @@ is saved, `PartReader.tsx` holds the marks and writes them.
   and nothing else.
 - **Never dropped without a word here.** Two devices still write one list whole: the last save wins. A full part is said (`withBookmark` would drop one by page order), and the card says it, since
   a note on the page lies under the panel. A save the store refuses shuts the panel and is said on the page. No `+` until
-  the kept list is in hand (`whenBookmarksKnown`): with no signal an unread list looks empty, and saving over it would lay
-  one bookmark over all that are kept. A copy here with nothing unsent counts, and a part once known stays known while a
+  the kept list is in hand (`whenKnown`): with no signal an unread list looks empty, and saving over it would lay
+  one bookmark over all that are kept. A copy here counts only if it began as the Hub's own (`hub.settingsRead.…`, forgotten once no copy is
+  found; at each visit, the app back in front counted, the player's page asks the Hub for the settings of every part that opens with no signal, `keepAhead`, or a copy from long ago would be saved over what another device added. Marks are read ahead once: what another device writes later shows when the part is opened with signal, and nothing of it is lost): "nothing unsent" proves nothing, as a setting sent from a device that never read the part leaves a copy with that one setting. And a part once known stays known while a
   copy of it is still on the device; until then the panel says so.
 - **A save is made from the list last sent** (`listToBuildOn`, 5 s), so two quick changes do not undo each other.
 - **One never moves to another part**, and the card says so.

@@ -1,0 +1,125 @@
+/**
+ * Where a place on the screen is on the page, and back (#reader-crop). Every touch that becomes a page point, and every
+ * mark that becomes a box on the screen, goes through `pointAt` and `viewAt`, so a page that is cut, turned, halved or
+ * beside another is worked out here and nowhere else.
+ *
+ * Page points are the PDF's own, as marks are kept: nothing here is ever stored, and turning a page rewrites no mark.
+ * With no turn the sums are the ones the reader always did. Imports nothing and runs nothing at import.
+ */
+type Size = { width: number; height: number };
+type Box = { x0: number; y0: number; x1: number; y1: number };
+type Pt = [number, number];
+
+/** A page as it lies in the view. It fills columns `x0`..`x1` of it (all, when absent), and its rows `y0`..`y1` show: shares
+ *  of the view. `size` is the part of the page shown, in points, `ox`,`oy` its corner on the whole page. `r` turns the page
+ *  about the middle of that part, in degrees, clockwise as seen; `paper` is then the whole page's size, which the part shown
+ *  can reach past at its corners. */
+export interface Laid { size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number; r?: number; paper?: Size }
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+/** (x, y) turned by `deg` degrees, clockwise as seen (y runs down). */
+const spun = (x: number, y: number, deg: number): Pt => {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [x * c - y * s, x * s + y * c];
+};
+/** A page point in the part shown, in points from its corner; and back. */
+const toPart = (g: Laid, x: number, y: number): Pt => {
+  const px = x - (g.ox ?? 0), py = y - (g.oy ?? 0);
+  if (!g.r) return [px, py];
+  const cx = g.size.width / 2, cy = g.size.height / 2, [dx, dy] = spun(px - cx, py - cy, g.r);
+  return [cx + dx, cy + dy];
+};
+const fromPart = (g: Laid, u: number, v: number): Pt => {
+  if (!g.r) return [(g.ox ?? 0) + u, (g.oy ?? 0) + v];
+  const cx = g.size.width / 2, cy = g.size.height / 2, [dx, dy] = spun(u - cx, v - cy, -g.r);
+  return [(g.ox ?? 0) + cx + dx, (g.oy ?? 0) + cy + dy];
+};
+
+/** The page point at a place in the view (`fx`, `fy`: shares of it). Not held to the page: `heldPt` does that. */
+export const pointAt = (g: Laid, fx: number, fy: number): Pt => {
+  const x0 = g.x0 ?? 0;
+  return fromPart(g, ((fx - x0) / ((g.x1 ?? 1) - x0)) * g.size.width, fy * g.size.height);
+};
+/** ...and where a page point is in the view. */
+export const viewAt = (g: Laid, x: number, y: number): Pt => {
+  const x0 = g.x0 ?? 0, [u, v] = toPart(g, x, y);
+  return [x0 + (u / g.size.width) * ((g.x1 ?? 1) - x0), v / g.size.height];
+};
+
+/** Does a page point show? `give`: points of give at each edge. */
+export const shows = (g: Laid, x: number, y: number, give = 0): boolean => {
+  const [u, v] = toPart(g, x, y), { width, height } = g.size;
+  return u >= -give && u <= width + give && v >= g.y0 * height - give && v <= g.y1 * height + give;
+};
+/** Is a page point off the paper: in a corner that a turn leaves empty? */
+export const offPaper = (g: Laid, x: number, y: number): boolean => !!g.r && !!g.paper && (x < 0 || y < 0 || x > g.paper.width || y > g.paper.height);
+
+/** One move held so that a box stays between `lo` and `hi`. A box already past an edge is never pushed back, it only goes no further. */
+const held = (d: number, b0: number, b1: number, lo: number, hi: number) => clamp(d, Math.min(0, lo - b0), Math.max(0, hi - b1));
+/** A move of a box of marks, cut short where the box would leave what shows, or the paper (a mark past its top or left edge
+ *  would be squashed as it is kept). Turned, the two are not square to each other: what satisfies both is found by holding to
+ *  one and the other in turn, which comes within a hair in a few rounds. */
+export function heldMove(g: Laid, b: Box, dx: number, dy: number): Pt {
+  const { width, height } = g.size, top = g.y0 * height, bottom = g.y1 * height;
+  const at = ([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as const).map(([x, y]) => toPart(g, x, y)), us = at.map(p => p[0]), vs = at.map(p => p[1]);
+  const inPart = (x: number, y: number): Pt => [held(x, Math.min(...us), Math.max(...us), 0, width), held(y, Math.min(...vs), Math.max(...vs), top, bottom)];
+  if (!g.r) return inPart(dx, dy);
+  const paper = g.paper;
+  let d: Pt = [dx, dy];
+  for (let i = 0; i < 30; i++) {
+    d = spun(...inPart(...spun(...d, g.r)), -g.r);
+    if (paper) d = [held(d[0], b.x0, b.x1, 0, paper.width), held(d[1], b.y0, b.y1, 0, paper.height)];
+  }
+  return d;
+}
+/** A page point held to what shows of the page, and to the paper. `was`: where it began, which it may always go back to. */
+export function heldPt(g: Laid, x: number, y: number, was?: readonly [number, number]): Pt {
+  const { width, height } = g.size, top = g.y0 * height, bottom = g.y1 * height, paper = g.r ? g.paper : undefined;
+  const [wu, wv] = was ? toPart(g, ...was) : [0, top], [wx, wy] = was ?? [0, 0];
+  let p: Pt = [x, y];
+  for (let i = 0; i < (paper ? 30 : 1); i++) {
+    const [u, v] = toPart(g, ...p);
+    p = fromPart(g, clamp(u, Math.min(0, wu), Math.max(width, wu)), clamp(v, Math.min(top, wv), Math.max(bottom, wv)));
+    if (paper) p = [clamp(p[0], Math.min(0, wx), Math.max(paper.width, wx)), clamp(p[1], Math.min(0, wy), Math.max(paper.height, wy))];
+  }
+  return p;
+}
+
+/** A box of the page, `pad` points larger each way, as the style of an element over the view whose own middle is its place
+ *  (member.css moves it half its size back): it turns with the page. */
+export const boxStyle = (g: Laid, b: Box, pad: number): { left: string; top: string; width: string; height: string; transform?: string } => {
+  const [x, y] = viewAt(g, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+  return {
+    left: `${x * 100}%`, top: `${y * 100}%`,
+    width: `${((b.x1 - b.x0 + 2 * pad) / g.size.width) * ((g.x1 ?? 1) - (g.x0 ?? 0)) * 100}%`, height: `${((b.y1 - b.y0 + 2 * pad) / g.size.height) * 100}%`,
+    ...(g.r ? { transform: `translate(-50%, -50%) rotate(${g.r}deg)` } : {}),
+  };
+};
+
+/** Takes a canvas that draws in points from the corner of the part shown to one that draws in the page's own points. */
+export function toPagePoints(ctx: Pick<CanvasRenderingContext2D, 'translate' | 'rotate'>, g: Laid) {
+  const ox = g.ox ?? 0, oy = g.oy ?? 0;
+  if (!g.r) { ctx.translate(-ox, -oy); return; }
+  const cx = g.size.width / 2, cy = g.size.height / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate((g.r * Math.PI) / 180);
+  ctx.translate(-(ox + cx), -(oy + cy));
+}
+/** The same turn for the printed page, as pdf.js takes it (`transform`, in the canvas's pixels, `k` to a point). */
+export const turnOf = (g: Pick<Laid, 'size' | 'r'>, k: number): number[] | undefined => {
+  if (!g.r) return undefined;
+  const cx = (g.size.width * k) / 2, cy = (g.size.height * k) / 2, [c, s] = spun(1, 0, g.r);
+  return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy];
+};
+
+/** The part shown, as shares of the whole page. */
+export interface Cut { x: number; y: number; w: number; h: number }
+/** Crop mode's two fingers (#reader-crop): the cut that puts what was under `a` under `b`, `k` times as large. `a` and `b` are
+ *  shares of the frame, `paper` the page's size. The frame keeps its shape, and the cut stays on the page. It goes no smaller
+ *  than `least` of the page, or than it was. */
+export function recut(c: Cut, paper: Size, a: readonly [number, number], b: readonly [number, number], k: number, least = 0.2): Cut {
+  const s = clamp(1 / k, Math.min(1, Math.max(least / c.w, least / c.h)), Math.max(1, Math.min(1 / c.w, 1 / c.h))), w = c.w * s, h = c.h * s;
+  const lay = (q: Cut): Laid => ({ size: { width: q.w * paper.width, height: q.h * paper.height }, y0: 0, y1: 1, ox: q.x * paper.width, oy: q.y * paper.height });
+  const [px, py] = pointAt(lay(c), ...a), [qx, qy] = pointAt(lay({ x: 0, y: 0, w, h }), ...b);
+  return { x: clamp((px - qx) / paper.width, 0, Math.max(0, 1 - w)), y: clamp((py - qy) / paper.height, 0, Math.max(0, 1 - h)), w, h };
+}

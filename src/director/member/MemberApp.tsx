@@ -31,7 +31,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
-import { MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { LIBRARY, MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, pageRef, partWords, pieceStarts, wholePart, type PartSpan, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
 import type { ScoreDoor } from './StudyView';
@@ -874,6 +874,19 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     // A run that is cut short says so too, or its count would stay on the page.
     return () => { on = false; setStoring(null); };
   }, [uid, preview, listed, wantedKey, aheadRound]);
+  // Their saved settings too, at every visit, and the marks once (`keepAhead`): with no signal in the hall, a part never read
+  // takes no first bookmark or crop, and one read long ago would lose what another device added (#reader-crop). The parts on
+  // this page, and all that is stored on this device: scores, older parts and their own library open with no signal too.
+  const myPaths = myParts.flatMap(x => x.parts.map(part => part.path)).join('\n');
+  useEffect(() => {
+    if (!READS || !marksOwner || !uid || preview || !listed) return;
+    let on = true, stop = () => {};
+    const stored = (under?: string) => listParts(uid, under).then(l => l.map(p => p.path), () => []);
+    void import('./markStore').then(({ keepAhead }) => {
+      if (on) stop = keepAhead(marksOwner, async () => [...myPaths.split('\n').filter(Boolean), ...await stored(), ...await stored(LIBRARY)]);
+    }).catch(() => {});
+    return () => { on = false; stop(); };
+  }, [marksOwner, uid, preview, listed, myPaths]);
   // "Download for this concert" (#concert-download): the player asks, and the
   // page fetches that concert's parts one at a time while they watch, then
   // reads their marks on them once. It says what stopped it; tapping again

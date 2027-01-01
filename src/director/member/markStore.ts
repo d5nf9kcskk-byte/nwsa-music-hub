@@ -1,5 +1,5 @@
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
+import { db, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
@@ -196,22 +196,32 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
-/** Parts whose kept bookmarks have been in hand since the page was loaded, by owner and key. */
-const inHand = new Set<string>();
+/** This device's word that its copy of a part's settings began as the Hub's own, whole. Kept beside that copy, across loads;
+ *  a tab whose copies live in memory has none to vouch for, and leaves the other tabs' word alone. */
+const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
+  if (!persisting) return !!now;
+  const k = `hub.settingsRead.${ownerId}/${key}`;
+  try {
+    if (now === false) localStorage.removeItem(k);
+    else if (now) localStorage.setItem(k, '1');
+    return localStorage.getItem(k) === '1';
+  } catch { return !!now; } // private mode: only what is in hand now counts
+};
 /**
- * Calls `ready` once a part's kept bookmarks are really in hand (#reader-bookmarks): the server's copy; a copy here that
- * holds a list, or has nothing of this device's still unsent (it came whole from the server); or this device's own word
- * that there is no settings doc. With no signal and none of those, an empty list is not known to be empty, and saving
- * over it would lose every bookmark on the part.
+ * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks) or its crops
+ * (`crop`, saved always with `pc`, #reader-crop): the Hub's copy; a copy here that holds it, or that began as the Hub's
+ * (`wasRead`); or this device's own word that there is no settings doc. With no signal and none of those, an empty list is
+ * not known to be empty, and saving over it would lose every bookmark or crop on the part. "Nothing unsent" is no proof: a
+ * setting sent from a device that never read the part leaves a copy here with that one setting in it and nothing unsent.
  */
-export function whenBookmarksKnown(ownerId: string, key: string, ready: () => void): () => void {
-  const id = `${ownerId}/${key}`;
+export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', ready: () => void): () => void {
   if (!db) { ready(); return () => {}; }
-  const ref = doc(db, `markings/${ownerId}/parts`, key), yes = () => { inHand.add(id); ready(); };
-  // No copy here any more: forget the part, or an unsent one written after this would be trusted next time.
-  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => { inHand.delete(id); });
+  const ref = doc(db, `markings/${ownerId}/parts`, key);
+  // No copy here any more: forget the part, or one this device makes after this would be trusted next time.
+  getDocFromCache(ref).then(s => { if (wasRead(ownerId, key, s.exists() ? undefined : true) || !s.exists()) ready(); }, () => { wasRead(ownerId, key, false); });
   return onSnapshot(ref, { includeMetadataChanges: true }, s => {
-    if (!s.metadata.fromCache || s.get('prefs.bm') !== undefined || (s.exists() && !s.metadata.hasPendingWrites)) yes();
+    if (!s.metadata.fromCache) wasRead(ownerId, key, true);
+    if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined) ready();
   }, () => {});
 }
 
@@ -237,10 +247,51 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
   if (!db) return;
   const store = db;
   const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
-  const [part] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
+  const [part, marks] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
   const path: unknown = part.get('path');
-  if (typeof path !== 'string') return;
-  await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
+  const own = typeof path === 'string' ? await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id))))) : [];
+  // Last, and only when the Hub answered for all of it: a list of marks that came from here, empty, would never be asked for again.
+  if ([part, marks, ...own].every(s => !s.metadata.fromCache)) wasRead(ownerId, key, true);
+}
+
+/**
+ * For every part that opens with no signal, at each visit (`keepAhead`), so that a bookmark or a crop can be made in a hall with no
+ * signal. The settings are asked of the Hub every time: a copy read here long ago is taken for the kept list there, and one
+ * bookmark made on it would be saved over all that another device has added since. The marks are read once, with the first
+ * copy, and again when that copy is gone (signed out, the cache cleared).
+ */
+export async function readAhead(ownerId: string, key: string): Promise<void> {
+  if (!db || !persisting) return;
+  const ref = doc(db, `markings/${ownerId}/parts`, key);
+  if (wasRead(ownerId, key) && await getDocFromCache(ref).then(() => true, () => false)) await getDocFromServer(ref);
+  else {
+    wasRead(ownerId, key, false); // a note left from before signing out says nothing of what is read now
+    await primeMarks(ownerId, key);
+    if (!wasRead(ownerId, key)) throw new Error('not read from the Hub');
+  }
+}
+/** A round of `readAhead` now, and at every visit after: the app back in front (a Home Screen app is left open for days), or the
+ *  signal back. Not twice in half a minute. A round that missed a part is made again by itself, for no event need tell that a
+ *  weak signal is good now: after half a minute, then twice as long each time, to ten minutes. Hands back how to stop. */
+export function keepAhead(ownerId: string, paths: () => Promise<string[]>): () => void {
+  const REST = 30_000;
+  let on = true, next = 0, wait = REST, timer: ReturnType<typeof setTimeout> | undefined;
+  const go = async () => {
+    if (!on || document.visibilityState === 'hidden' || Date.now() < next) return;
+    clearTimeout(timer);
+    next = Date.now() + REST;
+    // ponytail: side by side, so one that hangs holds up no other; a few at a time if a large library slows an old iPad.
+    const got = await paths().then(all => Promise.allSettled([...new Set(all)].map(async p => readAhead(ownerId, await markKey(p))))).catch(() => null);
+    if (got?.every(r => r.status === 'fulfilled')) { wait = REST; return; }
+    next = 0;
+    clearTimeout(timer);
+    if (on) timer = setTimeout(go, wait);
+    wait = Math.min(wait * 2, 600_000);
+  };
+  void go();
+  document.addEventListener('visibilitychange', go);
+  window.addEventListener('online', go);
+  return () => { on = false; clearTimeout(timer); document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

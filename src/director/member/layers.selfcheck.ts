@@ -5,7 +5,7 @@
  */
 import { makePicture, makeStamp, makeStroke, markKey, stampBox, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, dragCrop, scaleCrop, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, cropFor, packCrops, NO_PREFS, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark, type PartCrops } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -142,11 +142,29 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   // Crop (#reader-crop): a box of fractions of the page; read through readCrop, dragged and slid within the page.
   const cropped = readPrefs({ prefs: { crop: { x: 0.1, y: 0.05, w: 0.8, h: 0.9 } } }).crop;
   check(cropped?.w === 0.8 && readPrefs({ prefs: { crop: { x: 0.5, y: 0, w: 0.9, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: { x: 0, y: 0, w: 1, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: 'box' } }).crop === null, 'a crop is a box on the page; one off the page, too small or whole reads as no crop');
-  const whole = { x: 0, y: 0, w: 1, h: 1 };
-  const dr = dragCrop({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 'r', 2, 0);
-  check(Math.abs(dr.x - 0.1) < 1e-9 && dr.x + dr.w <= 1 && dragCrop(whole, 'all', 0.5, 0).x <= 1e-9 && dragCrop({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, 'tl', 9, 9).w >= 0.05, 'a drag moves its edges, stays on the page and keeps a minimum size');
-  const sh = scaleCrop({ x: 0.2, y: 0.2, w: 0.6, h: 0.6 }, -10), gr = scaleCrop({ x: 0.2, y: 0.2, w: 0.6, h: 0.6 }, 20);
-  check(Math.abs(sh.x - 0.3) < 1e-9 && Math.abs(sh.w - 0.4) < 1e-9 && gr.x === 0 && gr.w === 1 && JSON.stringify(scaleCrop(whole, 0)) === JSON.stringify(whole), 'the slider takes in and lets out every side from its base, within the page');
+  // Page by page: a list beside the crop for every page.
+  const A = { x: 0.1, y: 0.05, w: 0.8, h: 0.9 }, B = { x: 0.2, y: 0.1, w: 0.6, h: 0.5 }, B2 = { x: 0.3, y: 0.2, w: 0.5, h: 0.6 }, J = JSON.stringify;
+  const old = readPrefs({ prefs: { crop: A } }), kept = (c: PartCrops) => readPrefs({ prefs: JSON.parse(J(c)) });
+  check(old.pc.length === 0 && [1, 2, 99].every(p => J(cropFor(old, p)) === J(A)) && cropFor(NO_PREFS, 1) === null, 'a crop from before the list cuts every page, as it did');
+  const one = kept(packCrops(old, new Map([[3, B]]), 10));
+  check(J(one.crop) === J(A) && J(one.pc) === J([{ p: 3, ...B }]) && J(cropFor(one, 3)) === J(B) && J(cropFor(one, 2)) === J(A), 'one page cut its own way; the others keep the crop they had');
+  const none = kept(packCrops(one, new Map([[3, null], [4, null]]), 10));
+  check(cropFor(none, 3) === null && cropFor(none, 4) === null && J(cropFor(none, 5)) === J(A), 'Reset this page: no crop on it, though every other page has one');
+  const oddly = kept(packCrops(one, new Map([1, 3, 5, 7, 9].map(p => [p, B])), 10));
+  check(Array.from({ length: 10 }, (_, i) => J(cropFor(oddly, i + 1))).every((c, i) => c === J(i % 2 ? A : B)) && oddly.pc.length === 5, 'the odd pages one way, the even pages as they were');
+  const all = packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, B])), 10);
+  check(J(all) === J({ crop: B, pc: [] }) && J(packCrops(oddly, new Map(Array.from({ length: 10 }, (_, i) => [i + 1, null])), 10)) === J({ crop: null, pc: [] }), 'all pages alike are one crop and no list; Reset all leaves nothing');
+  check(J(kept(packCrops(one, new Map(), 10))) === J(one) && J(kept(packCrops(one, new Map([[1, null]]), NaN))) === J(one) && packCrops({ crop: A, pc: [{ p: 9, ...B }] }, new Map(), 4).pc.every(c => c.p === 0), 'nothing changed changes nothing; no page count loses nothing; an entry past the last page goes');
+  // ...and WRITES: its crop or its Reset is for every page, and the merge leaves our list where it was. Its other settings say nothing of crops.
+  const over = (c: PartCrops, its: object) => readPrefs({ prefs: { ...JSON.parse(J(packCrops(c, new Map(), 10))), ...its } });
+  check([3, 2].every(p => J(cropFor(over(one, { crop: B2 }), p)) === J(B2) && cropFor(over(one, { crop: null }), p) === null), 'a crop or a Reset from an older app is for every page, those with their own included');
+  check(J(cropFor(over(one, { trim: true }), 3)) === J(B) && J(cropFor(over(one, { crop: A }), 3)) === J(B), 'its other settings, or the same crop saved again, leave each page its own');
+  check(J(kept(packCrops(over(one, { crop: B2 }), new Map([[5, A]]), 10)).pc) === J([{ p: 5, ...A }]), 'and what it did away with does not come back with the next save');
+  // An app from before the list: it knows `crop` alone, and must always find one it can draw, or none.
+  const before = (c: PartCrops) => { const k = JSON.parse(J(c)).crop; return k === null || (J(Object.keys(k)) === '["x","y","w","h"]' && k.x >= 0 && k.y >= 0 && k.w >= 0.05 && k.h >= 0.05 && k.x + k.w <= 1.0001 && k.y + k.h <= 1.0001); };
+  check([old, one, none, oddly, all, packCrops(NO_PREFS, new Map([[1, { x: 1 / 3, y: 2 / 3, w: 2 / 3, h: 1 / 3 }]]), 1)].every(before), 'whatever is saved, an older app reads a crop that is on the page, or none');
+  const odd = readPrefs({ prefs: { crop: A, pc: [{ p: 0, ...A }, { p: 2, ...B }, { p: 2, ...A }, { p: 0, ...B }, { p: 1.5, ...B }, { p: 4, x: 0.5, y: 0, w: 0.9, h: 1 }, { p: 5 }, 'junk', null, { p: 1000, ...B }, { p: 1, ...B, later: 7 }] } }).pc;
+  check(J(odd) === J([{ p: 1, ...B }, { p: 2, ...A }]) && readPrefs({ prefs: { pc: { 1: B } } }).pc.length === 0, 'the list is read through the parser: whole pages, boxes on the page, the later of two, nothing it does not know');
   // Bookmarks (#reader-bookmarks): one a page, in page order, named by the player.
   const bm = withBookmark(withBookmark(withBookmark([], 7, '  Trio  '), 2, 'Letter B'), 7, 'Coda');
   check(JSON.stringify(bm) === JSON.stringify([{ p: 2, n: 'Letter B' }, { p: 7, n: 'Coda' }]), 'a bookmark is a page and a name; a page has one, and they read in page order');

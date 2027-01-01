@@ -90,7 +90,7 @@ export const appCheckReady: Promise<AppCheck | null> = !(app && appCheckSiteKey)
 // the memory cache: one failed IndexedDB request latches the SDK for the life
 // of the page, and a student saw that latch as "INTERNAL ASSERTION FAILED
 // (ID: b815)" on Submit Video. The why and the three rules: firestoreCache.ts.
-const persisting = wantsPersistence(storageArea('localStorage'), storageArea('sessionStorage'));
+export const persisting = wantsPersistence(storageArea('localStorage'), storageArea('sessionStorage'));
 export const db = app ? initializeFirestore(app, {
   ignoreUndefinedProperties: true,
   localCache: persisting

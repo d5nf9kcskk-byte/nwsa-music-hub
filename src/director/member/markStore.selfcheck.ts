@@ -4,21 +4,23 @@
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
-type Fake = { cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+type Fake = { once?: () => Promise<unknown>; lists?: boolean; server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+const kept = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const g = globalThis as unknown as { __ORG_STANDALONE__: boolean; __fake: Fake };
 g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = no, getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocs = no, writeBatch = no, runTransaction = no;`,
-  '../firebase': 'export const db = {};',
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
+  '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
 };
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { watchMarks, whenBookmarksKnown, writeMarks } = await import('./markStore.ts');
+const { keepAhead, primeMarks, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
@@ -160,22 +162,57 @@ const start = (key: string, has: Doc = {}) => {
   void writeMarks('me', 'made', 1, '', { a: pen(1) }, 'sha'); check(same(told, [['a']]), 'a mark on a layer just made is known the moment it is written');
   for (const o of off) o();
 }
-{ // Bookmarks with no signal (#reader-bookmarks): known from a copy that came whole from the server, never from one this device only wrote to.
-  const snap = (there: boolean, pending: boolean, fromCache = true) => ({ exists: () => there, get: () => undefined, metadata: { fromCache, hasPendingWrites: pending } });
-  const known = async (key: string, s: ReturnType<typeof snap>, here = true) => {
+{ // Bookmarks and crops with no signal (#reader-bookmarks, #reader-crop): known from a copy that came whole from the server, never from one this device only wrote to.
+  const snap = (there: boolean, pending: boolean, fromCache = true, has = '') => ({ exists: () => there, get: (f: string) => (f === has ? [] : undefined), metadata: { fromCache, hasPendingWrites: pending } });
+  const known = async (key: string, s: ReturnType<typeof snap>, here = true, field: 'bm' | 'crop' = 'bm') => {
     let yes = false;
     g.__fake = { write: () => Promise.resolve(), watch: cb => { cb(s); return () => {}; }, cached: () => (here ? Promise.resolve(s) : Promise.reject(new Error('not in cache'))) };
-    whenBookmarksKnown('me', key, () => { yes = true; });
+    whenKnown('me', key, field, () => { yes = true; });
     await new Promise(r => setTimeout(r));
     return yes;
   };
-  check(await known('zoomed', snap(true, false)), 'settings kept here with no bookmark yet, no signal: one can be added');
+  const made = snap(true, true, true, 'prefs.bm'); // a bookmark made here with no signal, on a part never read
+  check(await known('made', made) && !await known('made', made, true, 'crop'), 'a list kept here is in hand, and says nothing of the crops, which were never read');
   check(!await known('unread', snap(true, true)), 'a doc this device only wrote to is not the kept list');
+  check(!await known('unread', snap(true, false), true, 'crop'), 'nor is it once that one setting was sent: nothing is unsent, and the Hub has more');
   check(!await known('never', snap(false, false), false), 'nothing here and no signal is not known to be empty');
-  check(await known('zoomed', snap(true, true)), 'once known it stays known, whatever is written with no signal');
-  check(!await known('zoomed', snap(false, false), false), 'but not with no copy left here');
-  check(!await known('zoomed', snap(true, true)), 'and once no copy was found, an unsent one written since is not the kept list');
-  check(await known('online', snap(false, false, false), false), 'the server\'s own answer is believed');
+  check(await known('read', snap(true, false, false)), 'the Hub\'s own answer is believed');
+  check(await known('read', snap(true, false)) && await known('read', snap(true, false), true, 'crop'), 'settings that began as the Hub\'s, no bookmark and no crop yet, no signal: both can be made');
+  check(await known('read', snap(true, true)), 'and still, with a setting changed here and unsent');
+  check(!await known('read', snap(false, false), false), 'but not with no copy left here (signed out, the cache cleared, a memory-only tab): the note goes with the copy');
+  check(!await known('read', snap(true, true)), 'and once no copy was found, one written here since is not the kept list');
+  check(await known('none', snap(false, false)) && await known('none', snap(true, true)), 'a part the Hub said has no settings yet: known, and still after the first one made here');
+  g.__fake.once = () => Promise.resolve({ ...snap(true, false, false), get: () => undefined }); await primeMarks('me', 'primed');
+  check(await known('primed', snap(true, false)), 'a part read ahead of the hall is known there');
+  let first = 0, hub = 0, here = false; const lists = () => (globalThis as unknown as { __lists?: number }).__lists ?? 0;
+  const ahead = async () => { const was = [first, hub, lists()]; g.__fake = { ...g.__fake, once: () => { first++; here = true; return Promise.resolve(snap(true, false, false)); }, server: () => { hub++; return Promise.resolve(snap(true, false, false)); }, cached: () => (here ? Promise.resolve(snap(true, false)) : Promise.reject(new Error('not in cache'))) }; await readAhead('me', 'ahead'); return [first - was[0], hub - was[1], lists() - was[2]].join(); };
+  check(await ahead() === '1,0,1' && await known('ahead', snap(true, false)), 'a part on the player\'s page is read ahead, its settings and its marks');
+  check(await ahead() === '0,1,0' && await ahead() === '0,1,0', 'its settings are asked of the Hub again at every visit, never of the copy here; its marks are not');
+  here = false; check(await ahead() === '1,0,1', 'signed out and in again the note is left and the copy is not: all of it is read again');
+  // The signal goes between the settings and the marks: the marks came from here, and would never have been asked for again.
+  g.__fake = { ...g.__fake, lists: true, once: () => Promise.resolve(snap(true, false, false)) };
+  check(await readAhead('me', 'cut').then(() => false, () => true) && !await known('cut', snap(true, false)), 'a part whose marks did not come from the Hub is not read, and says so');
+  kept.set('hub.settingsRead.me/cut', '1'); g.__fake = { ...g.__fake, cached: () => Promise.reject(new Error('not in cache')) };
+  check(await readAhead('me', 'cut').then(() => false, () => true), 'nor by a note left from before they signed out');
+  { // Visits: the app opened, back in front, the signal back.
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
+    Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;
+    const rest = () => new Promise(r => setTimeout(r, 5)), back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
+    g.__fake = { ...g.__fake, lists: false, cached: () => Promise.reject(new Error('not in cache')), once: () => (fails ? Promise.reject(new Error('no signal')) : Promise.resolve(snap(true, false, false))) };
+    const stop = keepAhead('me', async () => { rounds++; return ['a.pdf', 'b.pdf', 'a.pdf']; }); await rest();
+    check(rounds === 1 && await back(0.3) === 0 && await back(0.3) === 1, 'the app back in front asks again, and not twice in half a minute');
+    page.visibilityState = 'hidden'; check(await back(10) === 0, 'not as it goes'); page.visibilityState = 'visible';
+    fails = true; await back(1); fails = false; check(await back(0, win, 'online') === 1, 'a round that missed a part is made again when the signal is back');
+    const real = globalThis.setTimeout, waits: number[] = []; let due = () => {};
+    globalThis.setTimeout = ((f: () => void, ms = 0) => (ms < 1000 ? real(f, ms) : (waits.push(ms / 1000), due = f, 0))) as typeof setTimeout;
+    fails = true; await back(1); due(); await rest(); due(); await rest(); fails = false; const was = rounds; due(); await rest();
+    check(waits.join() === '30,60,120' && rounds === was + 1, `...and by itself with no word of a signal, later each time (${waits})`);
+    fails = true; await back(1); check(waits.at(-1) === 30, 'a good round begins the waits again'); fails = false;
+    stop(); due(); check(await back(10) === 0, 'and no more once the page is gone'); Date.now = clock; globalThis.setTimeout = real;
+  }
+  const memory = (on: boolean) => (globalThis as unknown as { __persist: (on: boolean) => void }).__persist(!on), notes = () => JSON.stringify([...kept]);
+  const before = notes(); memory(true); check(await known('tab', snap(true, false, false)) && !await known('read2', snap(true, false)) && !await known('ahead', snap(false, false), false) && notes() === before, 'a memory-only tab believes the Hub, and neither sets nor lifts a note');
+  memory(false); check(!await known('tab', snap(true, false)), 'so what it read does not vouch for the copy the other tabs keep');
 }
 if (failed) { console.error(`markStore: ${failed} failed`); process.exit(1); }
 console.log('markStore selfcheck: ok');

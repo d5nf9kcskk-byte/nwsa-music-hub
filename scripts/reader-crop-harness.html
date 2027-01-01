@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- The crop screen on its own (#reader-crop), over a made-up concert book of 12 pages: page 1 takes no crop; pages 2 to 6 are
+     part A, with its margins trimmed; 7 to 12 are part B, which the reader numbers 6 to 11 and which has a crop on every page (?one: page 7 is a part by itself).
+     Never built or shipped: the AISO fixtures server only, at /scripts/reader-crop-harness.html   ?page=3 opens there.
+     What Done handed over is in window.t.saved. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Crop harness</title>
+  </head>
+  <body style="margin: 0; font-family: system-ui">
+    <div id="root"></div>
+    <script type="module">
+      import '/src/base.css';
+      import '/src/director/director.css';
+      import '/src/director/member/memberScale.css';
+      import '/src/director/member/member.css';
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+      import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+      import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+      import { CropMode } from '/src/director/member/CropMode.tsx';
+      const q = new URLSearchParams(location.search);
+      pdfjs.GlobalWorkerOptions.workerSrc = worker;
+      const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
+      for (let n = 1; n <= 12; n++) {
+        const page = pdf.addPage(n === 12 ? [792, 612] : [612, 792]), tall = page.getHeight(), wide = page.getWidth();
+        page.drawText(`Page ${n}`, { x: 60, y: tall - 50, size: 20, font });
+        for (let s = 0; s < tall / 88 - 1.5; s++) for (let l = 0; l < 5; l++) page.drawLine({ start: { x: 60, y: tall - 90 - s * 76 - l * 7 }, end: { x: wide - 60, y: tall - 90 - s * 76 - l * 7 }, thickness: 0.6, color: rgb(0, 0, 0) });
+      }
+      const doc = await pdfjs.getDocument({ data: await pdf.save() }).promise;
+      const EVERY = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 };
+      const of = n => (n === 7 && q.has('one') ? { path: 'B', p: 1, count: 1, crop: EVERY, trim: false } : n === 1 ? null : n <= 6 ? { path: 'A', p: n - 1, count: 5, crop: null, trim: true } : { path: 'B', p: n - 6, count: 6, crop: EVERY, trim: false });
+      const said = n => (n === 1 ? { n: 1, of: 1 } : { n: n - 1, of: 11 });
+      const ink = (ctx, n, wo) => { if (!wo && n === 3) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } };
+      window.t = { saved: null, page: null, closed: 0, lost: 0 };
+      addEventListener('pointercancel', () => { window.t.lost++; }, true);
+      const starts = new Set([1, 2]);
+      function App() {
+        const [open, setOpen] = useState(true);
+        return open ? h(CropMode, { doc, pages: 12, page: Number(q.get('page') ?? 7), of, said, starts, ink, autoBox: async () => ({ x: 0.08, y: 0.03, w: 0.84, h: 0.9 }),
+          onDone: (l, page) => { window.t.saved = l.map(c => ({ ...c, pages: [...c.pages] })); window.t.page = page; setOpen(false); }, onCancel: () => { window.t.closed++; setOpen(false); } })
+          : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, JSON.stringify(window.t)));
+      }
+      createRoot(document.getElementById('root')).render(h('div', { className: 'dir-app dir-member dir-part-reader', 'data-dir-theme': 'light' }, h(App)));
+    </script>
+  </body>
+</html>

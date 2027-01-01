@@ -938,6 +938,13 @@ runs:
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
       shell: bash
 
+    # Where a touch lands on a page and where a mark shows (#reader-crop):
+    # there and back is the same point, with the page cut, halved or turned,
+    # and Crop's two fingers keep hold of the music.
+    - name: Check where a touch lands on a page
+      run: node --experimental-strip-types src/director/member/pagePoints.selfcheck.ts
+      shell: bash
+
     # A bookmark in a concert book is saved under its own part, at that part's page.
     - name: Check the reader's bookmarks
       run: node --experimental-strip-types src/director/member/bookmarks.selfcheck.ts
