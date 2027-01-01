@@ -91,6 +91,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
 
   const stop = () => {
     turn.current++;
+    beat.now?.music(false);
     beat.now?.end();
     live.current?.close();
     live.current = null;
@@ -115,14 +116,15 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
   const titled = (name: string) => { called.current = name; try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
-  /** A recording whose Play has the metronome's count before it, where that is on. A video has none: an iPad lets one start only in the tap itself. */
-  const withCount = (p: Player): Player => {
+  /** A recording whose Play has the metronome's count before it, where that is on. A video (`film`) has none: an iPad lets one start only in the tap itself. */
+  const withBeat = (p: Player, film = false): Player => {
     let due = false;
     const off = () => { due = false; setCounting(false); };
     const me: Player = {
       ...p,
       play() {
-        if (!beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
+        if (film) beat.now?.warm(); // it says later that it plays
+        if (film || !beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
         due = true;
         setCounting(true);
         soundsNow(me); // what sounded stops now, and whatever sounds next stops the count
@@ -140,24 +142,33 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     loaded.current = r.key;
     called.current = r.name;
     const mine = turn.current;
-    const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
+    let at = 0;
+    const tell = (v: PlayerView) => {
+      if (mine !== turn.current) return;
+      // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
+      beat.now?.music(v.playing, v.at < at && v.at <= v.from);
+      at = v.at;
+      setView(was => viewKept(was, v));
+    };
     try {
       let made: Player | null;
       const film = filmOf(r);
       if (film) {
         if (!video || !film.video) throw new Error('no window');
+        beat.now?.warm();
         made = await video.open(film.video, v => {
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
         });
         if (!made) { if (mine === turn.current) stop(); return; }
+        made = withBeat(made, true);
       } else {
         const begun = inTap();
         beat.now?.warm();
         const blob = r.take ? await takeBlob(r.take) : r.shared ? await fetchShared(r.piece, r.shared) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
-        made = withCount(makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun));
+        made = withBeat(makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun));
       }
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;

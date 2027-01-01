@@ -30,6 +30,9 @@ must not regress.
   Every way a count ends calls `then` or `off` once, and a stopped audio clock plays the recording after a second.
   Its sheet lies over the reader and under a video's window, and takes no focus: a pedal still turns. The reader is not
   told of a count (`quiet`). None during a take, and none before a video.
+- **Metronome during playback follows the sound, not the button** (#reader-metro-along): `beat.now.music()` is told from the
+  player's own answers (`tell` in `ReaderSounds`), so headphones, a call, the end and a video's own buttons stop it too. What
+  the music started it ends (`mine`); what was started by hand it leaves. After a count it is never started again (`flows`).
 - **Pedals keep turning after a finger used the card.** A pointer press gives
   focus back to the card, never leaves it on a button, slider or radio (Space
   and arrows would press it). A select keeps it until chosen, and a pedal's

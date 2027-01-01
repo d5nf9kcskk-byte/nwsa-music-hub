@@ -134,12 +134,12 @@ function Seg<T extends string | number>({ label, value, options, onPick }: { lab
   );
 }
 
-/** `lead`: count in before a recording plays, `bars` bars of it. The number is kept while it is off. */
-type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean; see: See; lead: boolean; bars: number };
+/** `lead`: count in before a recording plays, `bars` bars of it. The number is kept while it is off. `along`: click while a recording plays. */
+type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean; see: See; lead: boolean; bars: number; along: boolean };
 const BARS = Array.from({ length: COUNT_IN_MAX }, (_, i) => ({ id: i + 1, name: String(i + 1) }));
 const keptMetro = (): MetroKept => {
   const k = keptNumber(METRO_KEY) as Partial<MetroKept> | null;
-  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false, see: seeOf(k?.see), lead: k?.lead === true, bars: clampCountBars(k?.bars) };
+  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false, see: seeOf(k?.see), lead: k?.lead === true, bars: clampCountBars(k?.bars), along: k?.along === true };
 };
 
 /** The green frame round the screen. It lives beside the tools' box, which is hidden with its card shut; the metronome lights it. */
@@ -149,14 +149,14 @@ const spent = new WeakSet<Cue>();
 
 /** The count before a recording (#reader-count-in): so many bars of so many beats, `done` of them counted. */
 type Counting = { bars: number; beats: number; done: number };
-/** One count: its length in beats, what it calls, whether the click was going already and so goes on after it, and `due`, its end is on the clock. */
-type Lead = { bars: number; beats: number; then: () => void; off: () => void; stays: boolean; due?: true };
+/** One count: its length in beats, what it calls, whether the click was going already (`stays`: it goes on whatever becomes of the count), whether it goes on into the music, and `due`, its end is on the clock. */
+type Lead = { bars: number; beats: number; then: () => void; off: () => void; stays: boolean; into: boolean; due?: true };
 /** An audio clock that does not run by now never will: the music starts without its count. */
 const NO_CLOCK_MS = 1000;
 
 function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; onCount: (c: Counting | null) => void; recording: boolean; cue: Cue | null }) {
   const [m, setM] = useState<MetroKept>(keptMetro);
-  const { bpm, beats, sub, sound, vol, accent, see, lead, bars } = m;
+  const { bpm, beats, sub, sound, vol, accent, see, lead, bars, along } = m;
   const [on, setOn] = useState(false);
   const [beat, setBeat] = useState(0);
   const [note, setNote] = useState('');
@@ -178,43 +178,65 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
   const drop = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
   const hush = () => { drop(); void audio.current?.close().catch(() => {}); audio.current = null; };
   const counting = useRef<Lead | null>(null);
+  /** The click goes (`on`, for what is asked before the next draw); the music started it, so it ends with it; a recording sounds; and the count has just run on into it. */
+  const going = useRef(false), mine = useRef(false), heard = useRef(false), flows = useRef(false);
   /** The count is over: it ran out, or it was called off. */
-  const counted = (l: Lead, did: () => void) => {
+  const counted = (l: Lead, played: boolean) => {
     counting.current = null;
     onCount(null);
-    did();
-    if (!l.stays) run(false, true);
+    flows.current = played && l.into;
+    if (played) l.then(); else l.off();
+    if (!l.stays && !(played && l.into)) run(false, true);
   };
-  const callOff = () => { const l = counting.current; if (l) counted(l, l.off); };
+  const callOff = () => { const l = counting.current; if (l) counted(l, false); };
   const wake = () => { audio.current ??= newAudio(); void audio.current?.resume().catch(() => {}); return audio.current; };
   /** `quiet`: a count's own clicks. The reader is not told: its switch is for the click that goes on, and telling it draws the page's frame twice as the music starts. */
   const run = (go: boolean, quiet = false) => {
     if (!quiet) callOff();
+    mine.current = false;
     if (go) {
       if (!wake() || !audio.current) { setNote(NO_SOUND); return; }
       drop(); // asked to start while it runs (a smart button): from the first beat, with none of the old clicks
       count.current = firstCount(audio.current.currentTime + 0.08);
     } else hush();
     setNote('');
+    going.current = go;
     setOn(go);
     if (!quiet) onRunning(go);
+  };
+  /** The click with the music: from the bar's first beat as it starts, unless the count has just brought it there, and over when it stops. One that was going by hand goes on. */
+  const follow = (go: boolean) => {
+    const was = going.current && !mine.current, counted = flows.current;
+    flows.current = false;
+    if (!go) { if (mine.current) run(false); return; }
+    if (counted) { if (!was) onRunning(true); return; }
+    run(true);
+    mine.current = !was;
   };
   // Today's settings each time it draws.
   useEffect(() => {
     // Not during a take: the count would be in it, and lie over its Stop.
     const wanted = lead && !recording;
     beatDoor.now = {
-      warm: () => { if (wanted) wake(); },
+      warm: () => { if (wanted || along) wake(); },
       begin: (then, off) => {
-        if (!wanted || !wake()) return false;
-        const l: Lead = { bars, beats, then, off, stays: on };
+        if (wanted || along) wake();
+        if (!wanted || !audio.current) return false;
+        const l: Lead = { bars, beats, then, off, stays: going.current && !mine.current, into: along };
         counting.current = l;
         onCount({ bars, beats, done: 0 });
         run(true, true);
+        mine.current = !l.stays;
         window.setTimeout(() => { if (counting.current === l && audio.current?.state !== 'running') { callOff(); then(); } }, NO_CLOCK_MS);
         return true;
       },
-      end: () => { if (counting.current) callOff(); else if (!on) hush(); },
+      music: (playing, again) => {
+        // Switched off by hand meanwhile, a repeat does not bring it back.
+        if (playing === heard.current && !(playing && again && going.current)) return;
+        heard.current = playing;
+        follow(playing && along);
+      },
+      end: () => { if (counting.current) callOff(); else if (!going.current) hush(); },
     };
   });
   // The reader's cue: the foot's switch (start or stop) or a tempo asked for.
@@ -234,11 +256,11 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
     retime(count.current, bpm);
     const more = () => {
       const c = count.current, l = counting.current;
-      while (!(l?.due && !l.stays) && c.next < ctx.currentTime + AHEAD_S) {
+      while (!(l?.due && !l.stays && !l.into) && c.next < ctx.currentTime + AHEAD_S) {
         // The beat after the count is the music's own.
         if (l && !l.due && !c.part && c.beat === l.bars * l.beats) {
           l.due = true;
-          after(Math.max(0, (c.next - ctx.currentTime) * 1000), () => counted(l, l.then));
+          after(Math.max(0, (c.next - ctx.currentTime) * 1000), () => counted(l, true));
           continue;
         }
         const { at, beat, part: inBeat } = takeClick(c, bpm, sub, ctx.currentTime), k = beat % beats;
@@ -269,7 +291,7 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
   }, [on, bpm, beats, sub, sound, vol, accent, see]);
   // In the background it stops: a metronome nobody can see must not keep clicking.
   useEffect(() => {
-    const hide = () => { if (document.hidden) { callOff(); hush(); setOn(false); onRunning(false); } };
+    const hide = () => { if (document.hidden) { callOff(); hush(); going.current = mine.current = false; setOn(false); onRunning(false); } };
     document.addEventListener('visibilitychange', hide);
     // Closed, or taken away by concert mode: no click, and no frame left lit.
     return () => { document.removeEventListener('visibilitychange', hide); counting.current?.off(); counting.current = null; onCount(null); beatDoor.now = null; hush(); };
@@ -333,6 +355,11 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
           <Seg label="Bars to count in" value={bars} options={BARS} onPick={v => set({ bars: v })} />
         </div>
         <p>Counted before a recording plays. Tap the page to stop it. A YouTube video starts at once.</p>
+        <div className="dir-reader-line">
+          <b>Metronome during playback</b>
+          <button type="button" role="switch" aria-checked={along} aria-label="Metronome during playback" className="dir-reader-switch" onClick={() => { set({ along: !along }); if (heard.current) follow(!along); }}><i aria-hidden /></button>
+        </div>
+        <p>Clicks at your tempo from the moment a recording plays. It does not know the recording’s own tempo.</p>
       </div>}
       {note && <p role="alert">{note}</p>}
       {on && <p>It keeps going with this card closed. The switch beside the tempo stops it.</p>}

@@ -89,10 +89,12 @@ export const flashMs = (bpm: number) => Math.min(140, 30000 / bpm);
  * `begin` that has not waited are called in the tap, or an iPhone keeps the clicks silent.
  */
 export interface Beat {
-  /** The sound must be fetched first: the clicks are made ready now. */
+  /** The sound must be fetched first, or starts by itself later: the clicks are made ready now. */
   warm(): void;
   /** true: it counts, and calls `then` on the beat the music starts, or `off` if that was called off. false: no count is wanted, so play now. */
   begin(then: () => void, off: () => void): boolean;
+  /** The recording sounds, or no longer: told as often as anyone likes. `again`: it is back at its start, and so is the bar. */
+  music(playing: boolean, again?: boolean): void;
   /** The count, or what was made ready for one, is no longer wanted. */
   end(): void;
 }

@@ -101,6 +101,7 @@ check(clampCountBars(undefined) === 1 && clampCountBars(9) === 4 && clampCountBa
 {
   const tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'), sounds = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
   check(/lead: k\?\.lead === true/.test(tools), 'and off until the player turns it on');
+  check(/along: k\?\.along === true/.test(tools) && /beat\.now\?\.music\(v\.playing,/.test(sounds), 'the click during playback is off until turned on, and follows what the player says, not the button');
   check(/const wanted = lead && !recording;/.test(tools), 'none during a take: it would be recorded, and lie over Stop');
   check(/const begun = inTap\(\);\n\s*beat\.now\?\.warm\(\);/.test(sounds), 'its clicks are made ready in the tap, before the sound is fetched, or an iPhone keeps them silent');
 }
@@ -147,7 +148,7 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
   check((tools.match(/onBpm\(/g) ?? []).length === 1 && Number(/const FOOT_MS = (\d+);/.exec(tools)?.[1]) >= 100
     && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\); return \(\) => window\.clearTimeout\(id\); \}, \[bpm, onBpm\]/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
   check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools)
-    && /if \(document\.hidden\) \{ callOff\(\); hush\(\); setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\);[^\n]* hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
+    && /if \(document\.hidden\) \{ callOff\(\); hush\(\); going\.current = mine\.current = false; setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\);[^\n]* hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
   check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /const put = [^\n]*show\(\); \};/.test(piano) && /was\.length === now\.length && was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
   check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
 }

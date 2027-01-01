@@ -60,6 +60,15 @@ the microphone, concert mode and the background. Repeat going round does not cou
 again. No count before a YouTube video (an iPad lets one start only in the
 tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
 
+**Metronome during playback** (#reader-metro-along; off by default, same
+card). The click starts with a recording, a take or a video, on the first beat
+of the bar, and stops when it does. After a count-in it runs straight on. Where
+the music goes back to its start (Repeat, the timeline), the bar begins again
+too. It clicks at the metronome's tempo and knows nothing of the recording's. The
+switch in the reader's corner stops it for the rest of that playing. A
+metronome started by hand goes on after the recording, as before. Brought back
+from the background, it clicks again at the next Play.
+
 **What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
 (`bpm`), or both. A tempo with no `go` leaves the click as it is.
 
