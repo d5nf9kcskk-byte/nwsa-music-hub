@@ -19,7 +19,6 @@ import { usePayments } from '../hooks/usePayments';
 import { useMemberEntries, CONFIRM_FIRST } from '../hooks/useMemberEntries';
 import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
-import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { editsPayroll, isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
@@ -28,6 +27,8 @@ import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
 import { PlayerCard, type CardTab } from './PlayerCard';
 import { ContractSheet } from './ContractSheet';
+import { RecordHistory } from '../history/RecordHistory';
+import { RecordOpened } from '../historyOut';
 import { ContractForm, type ContractDraftData } from './ContractForm';
 import { ContractTemplatesView } from './ContractTemplatesView';
 import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
@@ -127,8 +128,6 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   // Sections with an add still saving: a second add there would read the
   // same free chair, so it waits for the first (addPlayer, addToConcert).
   const adding = useRef(new Set<string>());
-
-  useEffect(() => { if (edits) recordActivity('personnel.view'); }, [edits]);
 
   // ── Which concert ──
   const concerts = useMemo(() => events
@@ -712,8 +711,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         />
       )}
 
+      {open && <RecordOpened action="player.open" doc={`personnel/${open.id}`} name={displayName(open.name)} />}
       {open && (
         <PlayerCard
+          history={<RecordHistory player={open.id} />}
           key={`${open.id}#${openTab}`}
           initialTab={openTab}
           person={open}
@@ -799,8 +800,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       )}
 
       {/* Contract sheet — stacks over the player card; closing returns there. */}
+      {openContract && contractEdit === null && <RecordOpened action="contract.open" doc={`contracts/${openContract.id}`} name={displayName(openContract.personnelName)} />}
       {openContract && contractEdit === null && (
         <ContractSheet
+          history={<RecordHistory doc={`contracts/${openContract.id}`} />}
           contract={openContract}
           edits={edits}
           templates={templates}

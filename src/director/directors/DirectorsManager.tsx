@@ -421,8 +421,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
         {/* Activity log (#activity-log): Owner-only record of notable actions
             (opened Schedule, opened Roster, saved a rehearsal note, …) — not
-            just sign-in. */}
-        <button
+            just sign-in. AISO has the History screen for it (#history). */}
+        {!__ORG_PERSONNEL__ && <button
           className="dir-btn dir-btn-ghost"
           style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}
           onClick={() => setShowActivity(s => !s)}
@@ -430,7 +430,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
         >
           <Activity size={15} /> Activity log
           {showActivity ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+        </button>}
         {showActivity && <ActivityHistory />}
       </div>
 

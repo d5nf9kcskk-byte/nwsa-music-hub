@@ -224,6 +224,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
     const body = panelRef.current?.querySelector('.dir-qrkit-body')?.innerHTML;
     const w = body ? window.open('', '_blank') : null;
     if (!w || !body) { window.print(); return; }
+    if (__ORG_PERSONNEL__) window.dispatchEvent(new CustomEvent('hub:print', { detail: 'the QR kit' })); // #history
     w.document.write(
       '<!doctype html><html><head><meta charset="utf-8">'
       + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName} — QR kit</title>`)

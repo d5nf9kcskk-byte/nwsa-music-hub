@@ -4,6 +4,8 @@ import { db } from '../firebase';
 import { currentDirectorEmail, currentDirectorName, currentDirectorRole, currentDirectorRoles } from '../currentDirector';
 import type { DirectorRole } from './useDirectors';
 import { clipLogText, LOG_DETAIL_MAX, LOG_NAME_MAX } from '../logText';
+import { scopedLoginRole } from '../scopedRoles';
+import { logRefused } from './useLoginEvents';
 
 /**
  * Activity log (#activity-log): one entry per notable action a signed-in
@@ -42,28 +44,42 @@ const lastLogged = new Map<string, number>();
 
 /**
  * Append an activity entry. Fire-and-forget — logging must never block or
- * break the action it's recording.
+ * break the action it's recording. `ref` is the record it is about, as
+ * 'personnel/<id>' (personnel builds only, #history).
  */
-export function recordActivity(action: string, detail?: string) {
+export function recordActivity(action: string, detail?: string, ref?: string): Promise<unknown> | void;
+export function recordActivity(action: string, detail?: string): Promise<unknown> | void {
   if (!db) return;
+  // Not a third parameter: an unused one would stay in the school's bundle.
+  // eslint-disable-next-line prefer-rest-params
+  const ref = __ORG_PERSONNEL__ ? arguments[2] as string | undefined : undefined;
+  // A screen says it was opened in one place there (ScreenOpened, historyOut.ts).
+  if (__ORG_PERSONNEL__ && action.endsWith('.view')) return;
   const email = currentDirectorEmail();
   if (!email) return; // not signed in yet (shouldn't happen, but be safe)
-  const throttleKey = `${email}:${action}:${detail ?? ''}`;
+  const throttleKey = `${email}:${action}:${__ORG_PERSONNEL__ ? [ref, detail].join(' ') : detail ?? ''}`;
   const now = Date.now();
   const last = lastLogged.get(throttleKey);
-  if (last && now - last < THROTTLE_MS) return;
+  // A second print is a second print: only looking is counted once in a while (#history).
+  if (last && now - last < (__ORG_PERSONNEL__ && !/\.(open|view)$/.test(action) ? 1000 : THROTTLE_MS)) return;
   lastLogged.set(throttleKey, now);
   const name = currentDirectorName();
-  addDoc(collection(db, 'activityLog'), {
+  const sent = addDoc(collection(db, 'activityLog'), {
     email,
     ...(name ? { name: clipLogText(name, LOG_NAME_MAX) } : {}),
-    // A player's entry claims 'member', the role the rules check it against
-    // (personnel builds only; folds away in the school's build).
-    role: __ORG_PERSONNEL__ && (currentDirectorRoles() as string[]).includes('member') ? 'member' : currentDirectorRole(),
+    // The role the rules check the entry against: a player's is 'member', and
+    // Personnel, a Librarian and the Executive Director claim their own level
+    // (personnel builds only; folds away in the school's build). They used to
+    // claim 'director', were refused, and nothing they did was ever here.
+    role: __ORG_PERSONNEL__
+      ? (currentDirectorRoles() as string[]).includes('member') ? 'member' : scopedLoginRole({ roles: currentDirectorRoles() }) ?? currentDirectorRole()
+      : currentDirectorRole(),
     action,
     ...(detail ? { detail: clipLogText(detail, LOG_DETAIL_MAX) } : {}),
+    ...(__ORG_PERSONNEL__ && ref ? { ref } : {}),
     at: now,
-  }).catch(() => { /* audit trail is best-effort */ });
+  });
+  return __ORG_PERSONNEL__ ? sent.catch(logRefused) : void sent.catch(() => { /* audit trail is best-effort */ });
 }
 
 /** Live recent activity, newest first. Owner-only per firestore.rules —

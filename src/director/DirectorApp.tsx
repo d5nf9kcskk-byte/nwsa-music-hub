@@ -5,11 +5,12 @@ import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
-import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic } from 'lucide-react';
+import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, History as HistoryIcon } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
 import { currentDirectorRoles, useCurrentDirector } from './currentDirector';
+import { ScreenOpened } from './historyOut';
 import { TeacherApp } from './teacher/TeacherApp';
 import { AssistantApp } from './assistant/AssistantApp';
 import { ClassroomTeacherApp } from './classroom/ClassroomTeacherApp';
@@ -116,6 +117,7 @@ const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNav
 const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
 const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
 const OfficeAlertsButton = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeAlerts').then(m => ({ default: m.OfficeAlertsButton }))) : null;
+const HistoryView = __ORG_PERSONNEL__ ? lazy(() => import('./history/HistoryView')) : null;
 const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
 
 /**
@@ -219,7 +221,7 @@ const ADULT_TABS: readonly DirTab[] = [
   'today', 'roll', 'schedule', 'whosOut',
   'personnel',
   'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages', 'requests',
-  'ensembles', 'ensembleHub', 'directors',
+  'ensembles', 'ensembleHub', 'directors', 'history',
 ];
 if (__ORG_PERSONNEL__) {
   const kept = (i: NavItem) => ADULT_TABS.includes(i.id);
@@ -236,7 +238,7 @@ if (__ORG_PERSONNEL__) {
   }
 }
 
-const TAB_TITLES: Record<DirTab, string> = {
+const TAB_TITLES = {
   today:           'Today',
   roll:            'Take Roll',
   roster:          'Roster',
@@ -268,7 +270,8 @@ const TAB_TITLES: Record<DirTab, string> = {
   personnel:       'Personnel',
   directors:       __ORG_PERSONNEL__ ? 'Admins' : 'Directors',
   setup:           'Setup and tools',
-};
+  ...(__ORG_PERSONNEL__ ? { history: 'History' } : {}),
+} as Record<DirTab, string>;
 
 const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [
   'today', 'roll', 'lessons', 'myLessons', 'schedule', 'scheduleChanges', 'repertoire', 'documents',
@@ -334,6 +337,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Section chat links and the Contact Us form are here too.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in to the Office, and what each person can do.',
+    history:       'Everything done in the Hub, newest first: who did it, when, and what it said before. Only you see this, and nobody can change it.',
   } : {}),
 };
 
@@ -499,6 +503,8 @@ export default function DirectorApp() {
     ? navGroups(showMyLessons)
       .map(g => ({ ...g, items: [...g.items, ...(oneOrchestra && g.head === 'Library' ? [{ id: 'ensembles' as const, label: 'Ensembles', Icon: Music }] : [])] }))
       .map(g => ({ ...g, items: g.items.filter(i => scopedTab(me, i.id) === i.id) })).filter(g => g.items.length)
+      // The Owner's alone (#history): the rules refuse everybody else.
+      .map(g => (g.head === 'People' && isOwner ? { ...g, items: [...g.items, { id: 'history' as const, label: 'History', Icon: HistoryIcon }] } : g))
     : navGroups(showMyLessons);
   // Scheduled URGENT posts queue their Teams/email relay when their moment
   // passes — swept from here so any open director session fires it, not just
@@ -672,6 +678,7 @@ export default function DirectorApp() {
           {/* A dark strip that names the Office. The school has the gold chip in
               the header instead (#quiet-pages), and its five taps with it. */}
           {__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
+            <ScreenOpened name={title} />
             <span className="dir-panel-banner-dot" />
             <span>{panelName(me)}</span>
             <span className="dir-panel-banner-sub">
@@ -866,7 +873,7 @@ export default function DirectorApp() {
             {tab === 'ensembleHub' && intent.ensembleId && (
               <EnsembleHubView key={intentKey} ensembleId={intent.ensembleId} onNavigate={go} />
             )}
-            {tab === 'directors' && (
+            {__ORG_PERSONNEL__ && HistoryView && tab === 'history' ? <Suspense fallback={null}><HistoryView /></Suspense> : tab === 'directors' && (
               <DirectorsManager currentEmail={user.email} currentRole={me?.role ?? 'director'} currentRoles={me?.roles} />
             )}
           </main>

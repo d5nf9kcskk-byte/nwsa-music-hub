@@ -1,6 +1,6 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet, CalendarDays } from 'lucide-react';
@@ -60,6 +60,8 @@ interface Props {
   onDeletePayment: (id: string) => Promise<void>;
   /** The calendar, once it has loaded: the calls this contract covers (#contract-calls). */
   events?: CalendarEvent[];
+  /** Who changed what (#history), handed in so this sheet draws with no Firebase. */
+  history?: ReactNode;
   onClose: () => void;
 }
 
@@ -298,7 +300,7 @@ export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: 
 export function ContractSheet({
   contract: c, templates, edits = true,
   onEdit, onMarkSent, onSign, onCountersign, onVoid, onDeleteDraft, onSaveNotes,
-  payments, defaultMethod, onMarkPaid, onDeletePayment, events, onClose,
+  payments, defaultMethod, onMarkPaid, onDeletePayment, events, history, onClose,
 }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const printRef = useRef<HTMLDivElement>(null);
@@ -480,6 +482,7 @@ export function ContractSheet({
               </button>
             )}
           </div>
+          {history}
         </div>
 
         {/* Off-screen print host — position, not display:none, on purpose

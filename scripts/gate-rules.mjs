@@ -122,6 +122,44 @@ const firestoreRoles = [
   //    expression budget and the create is refused.
   ['allow create: if (isKnownRole() || isChaperoneRole())',
    `allow create: if signedIn() && ${ROLES}.hasAny(['owner', 'director', 'personnel', 'librarian', 'executive', 'teacher', 'classroom', 'assistant', 'chaperone'])`, 1],
+  // 4b. (#history) Every staff level's own line in the action log, whatever it is called: the claim is checked against
+  //     the entry by roleClaimValid(), one read. The school's list of five refused Personnel and the Librarian without a
+  //     word, so nothing they opened was ever recorded. `ref` is the record the line is about.
+  [`      allow create: if ((request.resource.data.role == 'member' && isMember())
+          || (request.resource.data.role in ['owner', 'director', 'teacher', 'classroom', 'assistant']
+              && hasRole(request.resource.data.role)))
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
+`, `      // AISO (#history; changed by scripts/gate-rules.mjs): any level the entry holds, and the record it is about.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at', 'ref'])
+        && (!('ref' in request.resource.data) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 300))
+`, 1],
+  // 4c. (#history) The history itself, and the note a save carries to say whose it is (src/director/historyStamp.ts).
+  [`    // ── Concert check-in / check-out (#concert-checkin) ─
+`, `    // AISO only (#history; added by scripts/gate-rules.mjs): who did what, when, and what it said before. Written by
+    // functions/src/history.ts alone. The Owner reads it, and nobody, the Owner included, changes or removes a row.
+    match /history/{id} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+    // The note saved in the same commit as a change. An account signs as itself and as nobody else, at the
+    // server's own time, and once.
+    match /historyWho/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.keys().hasOnly(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.tapped is int
+        && request.resource.data.paths is list && request.resource.data.paths.size() > 0
+        && request.resource.data.paths.size() <= 1000
+        && request.resource.data.gone is list && request.resource.data.gone.size() <= 1000;
+    }
+
+    // ── Concert check-in / check-out (#concert-checkin) ─
+`, 1],
   // 6. the writes the school takes with no sign-in (#members-gate). AISO's
   //    public pages sit behind MembersGate, so everyone who can reach these
   //    forms is signed in: the office's contact form ("Website form") and a
