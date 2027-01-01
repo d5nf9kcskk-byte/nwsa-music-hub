@@ -1,5 +1,5 @@
 import { ShareButton } from '../shared/ShareButton';
-import { useEffect, useMemo, useRef, useCallback } from 'react';
+import { useContext, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Link, useLocation } from 'react-router';
 import { CalendarPlus, MapPin, ScrollText, XCircle, AlertTriangle, Music, Armchair } from 'lucide-react';
 import { BackLink } from './components/BackLink';
@@ -29,6 +29,8 @@ import { percussionPlan, shownEquipment } from '../shared/equipment';
 import { schoolTally } from '../shared/equipmentRoster';
 import { useStudentsPublic, usePublicOverrides } from './hooks/usePublicRoster';
 import { audienceEnsembleIds } from '../shared/requiredAudience';
+import { OfficeEvent } from './officeEvent';
+import { ORG } from '../org';
 import './pubDaySheet.css';
 import './pubEventShell.css';
 
@@ -39,11 +41,15 @@ declare const __ORG_PERSONNEL__: boolean;
  * Dedicated page for one calendar event — rehearsal, concert, school date —
  * with everything a student/parent needs: time, place, repertoire (with
  * parts), student-facing notes, and any cancellation / schedule change.
+ * On a personnel build the office calendar shows this same page when an event
+ * is tapped (#view-first, EventView.tsx), naming the event by OfficeEvent.
  */
 export function PublicEvent() {
   useLang();
   const { id = '' } = useParams();
-  const { event, loading } = useEvent(id);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const office = __ORG_PERSONNEL__ ? useContext(OfficeEvent) : '';
+  const { event, loading } = useEvent(__ORG_PERSONNEL__ ? office || id : id);
   const { ensembles } = useEnsembles();
   const { pieces } = useRepertoire();
 
@@ -54,7 +60,7 @@ export function PublicEvent() {
   if (!event) {
     return (
       <div className="pub-page">
-        <BackLink fallback="/calendar" label={t('event.back')} className="pub-back-link" />
+        {__ORG_PERSONNEL__ && office ? null : <BackLink fallback="/calendar" label={t('event.back')} className="pub-back-link" />}
         <div className="pub-card pub-muted">{t('event.notOnCalendar')}</div>
       </div>
     );
@@ -91,6 +97,8 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
   masterClass: boolean;
 }) {
   useLang();
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const office = __ORG_PERSONNEL__ ? useContext(OfficeEvent) : '';
   const audienceNames = audienceEnsembleIds(event).map(id => ensembleDisplayName(ensembleMap[id])).filter(Boolean);
   // Dock the action bar flush against the real rendered tab bar — its height
   // varies with safe-area insets, the Aa zoom level, and label wrapping.
@@ -128,12 +136,12 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
 
   return (
     <div className="pub-page pub-page-wide pub-hall">
-      <BackLink fallback="/calendar" label={t('event.back')} className="pub-back-link" />
+      {__ORG_PERSONNEL__ && office ? null : <BackLink fallback="/calendar" label={t('event.back')} className="pub-back-link" />}
 
       <div className="pub-hero">
         <div className="pub-hero-kicker">{infoTitle}</div>
         <h1 className="pub-h1" style={{ marginBottom: 2 }}>{heroTitle}</h1>
-        <ShareButton title={String(heroTitle)} className="pub-share-inline" />
+        <ShareButton title={String(heroTitle)} {...(__ORG_PERSONNEL__ ? { url: `${ORG.publicUrl.replace(/\/$/, '')}/event/${event.id}` } : {})} className="pub-share-inline" />
         <div className="pub-hero-date">{dateLabel}{isToday ? ` ${t('event.todaySuffix')}` : ''}</div>
         {isSharedBlock(event) && (
           <div className="pub-hero-date">
@@ -264,11 +272,11 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
             </>
           )}
 
-          <div className="pub-subscribe-section">
+          {__ORG_PERSONNEL__ && office ? null : <div className="pub-subscribe-section">
             <Link to={`/calendar?ensemble=${event.ensembleIds[0] ?? ''}`} className="pub-quick-btn" style={{ maxWidth: 260, margin: '0 auto' }}>
               <CalendarPlus size={20} /><span>{t('event.seeFullCalendar')}</span>
             </Link>
-          </div>
+          </div>}
         </div>
       </div>
 

@@ -204,7 +204,7 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    min-height: 100dvh;
+    min-height: var(--app-h, 100dvh);
     height: auto;
   }
   /* While an iPhone keyboard is up (data-keyboard, keyboardViewport.ts) a
@@ -462,19 +462,8 @@
     break-after: auto;
     page-break-after: auto;
   }
-  /* A staff or player screen printed whole: the shell is one screen tall and
-     clips, so only the first page printed, and the page's minimum height
-     pushed a blank page after the season sheet. */
-  .dir-app, .pub-app, .dir-content, .pub-content {
-    height: auto !important;
-    overflow: visible !important;
-  }
-  body, #root { min-height: 0 !important; }
-  /* White words on a header or a sent message print on white paper. */
-  :is(.dir-header, .pub-header, .off-bubble.mine),
-  :is(.dir-header, .pub-header) * {
-    color: #111 !important;
-  }
+  /* White words on a sent message print on white paper (headers: base.css). */
+  .off-bubble.mine { color: #111 !important; }
 }
 
 /* The season sheet names the orchestra on paper only (SeasonPage.tsx). */
@@ -513,18 +502,25 @@
    off, and a title that is one long word ("Announcements" at 280px, Largest)
    breaks with a hyphen. */
 .pub-app .pub-pagehead { flex-wrap: wrap; }
+.dir-event-view .pub-h1,
 .pub-app .pub-h1 { overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
 /* An event's When & where: the date and the time share a row, and at 280px
    with Largest text the date was squeezed to "Decemb / er". Each keeps its
    longest word whole, and when two whole words will not fit side by side the
    time drops under the date. Wide enough, the row is as before. */
+.dir-event-view .pub-daysheet-row:has(> .pub-daysheet-time),
 .pub-app .pub-daysheet-row:has(> .pub-daysheet-time) { flex-wrap: wrap; }
+.dir-event-view .pub-daysheet-row:has(> .pub-daysheet-time) > *,
 .pub-app .pub-daysheet-row:has(> .pub-daysheet-time) > * { flex: 1 1 0; min-width: auto; overflow-wrap: break-word; }
 /* Sync to my calendar (#member-calendar) wraps its words rather than running
    past its edge, and its icon is never squeezed to nothing (280px, Largest). */
+.dir-event-view .pub-subscribe-btn,
 .pub-app .pub-subscribe-btn { white-space: normal; min-height: 44px; }
+.dir-event-view .pub-subscribe-btn, .dir-event-view .pub-subscribe-btn:active,
 .pub-app .pub-subscribe-btn, .pub-app .pub-subscribe-btn:active { background: var(--hub2-ink); color: var(--hub2-surface); border-color: transparent; }
+.dir-event-view .pub-daysheet .pub-subscribe-btn,
 .pub-app .pub-daysheet .pub-subscribe-btn { margin: 6px 0 10px; }
+.dir-event-view .pub-subscribe-btn > svg,
 .pub-app .pub-subscribe-btn > svg { flex-shrink: 0; }
 /* The tab bar's four words touched end to end at 280px with Larger or
    Largest text ("HomeCalendarRepertoireConcerts"). Only that narrow, they
@@ -612,3 +608,18 @@
   .dir-app .off-row[aria-expanded] > .off-pill { max-width: 100%; margin-left: auto; }
   .dir-app .off-row:not([aria-expanded]) .off-row-sub { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* An event opened on the office calendar is the players' own page
+   (#view-first, schedule/EventView.tsx), under a bar with Back and Edit that
+   stays while the page scrolls under it: solid. */
+.dir-event-view { color: var(--pub-ink); }
+.dir-event-view-bar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 16px;
+  background: var(--hub2-bg, var(--dir-bg));
+  border-bottom: 1px solid var(--dir-border);
+}
+.dir-event-view-bar .dir-day-back { min-height: 44px; color: var(--pub-accent); }
+.dir-event-view-bar .dir-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; font-size: 15px; }
+@media (min-width: 1024px) { .dir-event-view .pub-event-side { top: 78px; } } /* under that bar */

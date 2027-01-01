@@ -122,6 +122,19 @@ a.skip-main:focus { transform: none; }
      would otherwise come out in the dark theme's light ink on white paper. */
   body { background: #fff !important; color: #18212f !important; }
   .no-print { display: none !important; }
+  /* A screen printed whole (#print-whole): the shell is one screen tall and
+     clips, so only the first page printed, and the page's minimum height pushed
+     a blank page after a short one. */
+  .dir-app, .pub-app, .dir-content, .pub-content {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body, #root { min-height: 0 !important; }
+  /* White words on a header print on white paper. */
+  :is(.dir-header, .pub-header),
+  :is(.dir-header, .pub-header) * {
+    color: #111 !important;
+  }
 }
 
 /* Every button holds its words (#button-fit, Grant 2026-12-30: "If a button

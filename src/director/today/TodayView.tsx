@@ -452,7 +452,8 @@ function TodayCard({
       <div className="dir-today-body">
         {/* The card itself opens the event for editing — a director tapping a
             rehearsal on Today means "let me at it", not "show me a button
-            that opens it". The row buttons below stopPropagation so they
+            that opens it". On a personnel build it opens the players' page,
+            with Edit on it (#view-first). The row buttons below stopPropagation so they
             still do their own jobs. */}
         <button type="button" className="dir-today-open" onClick={openEvent}>
           <span className="dir-today-name">
@@ -530,7 +531,7 @@ function TodayCard({
             </button>
           )}
           <button className="dir-btn dir-btn-ghost dir-today-action" onClick={() => onNavigate('schedule', { date: event.date, eventId: event.id })}>
-            {linkedPieces.length > 0 || event.repertoire ? (__ORG_PERSONNEL__ ? 'Details' : 'Edit / details') : <><Plus size={14} /> Add repertoire</>}
+            {__ORG_PERSONNEL__ || linkedPieces.length > 0 || event.repertoire ? (__ORG_PERSONNEL__ ? 'Details' : 'Edit / details') : <><Plus size={14} /> Add repertoire</>}
           </button>
         </div>
       </div>

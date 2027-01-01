@@ -423,3 +423,26 @@ Usage: `docs/hub-tools.md`. Rules that keep them safe:
   concert early: it carries the check-in door, and check-out comes after the
   concert ends.
 
+## The calendar opens an event to read first (Dec 31, 2026, #view-first)
+
+Grant: "the first thing that shows is a full page (the way that the musicians
+would see it)... there should be an edit button, but it should not be the
+first thing". Personnel builds; the school's calendar still opens the form.
+
+- **A tap on an event, in the list or the month, and a link to one (Today, a
+  search, a concert's heading) opens `EventView.tsx`**, never `EventForm`.
+  Edit is in the bar at its top, and the form opens over the page, so closing
+  it shows the event as it now stands.
+- **It is the members' own `PublicEvent`, never a copy.** `OfficeEvent`
+  (`src/public/officeEvent.ts`) names the event and hides the page's own Back
+  and "See full calendar". What players should read about an event goes on
+  `PublicEvent` or `PubEventCard`, and both sides have it.
+- **`useEventPage.ts` owns the way back**: the calendar returns where it was
+  left. An event opened by a link takes no Back entry, so Back returns to the
+  screen that linked it. A link on the page goes through `leaving()`, or
+  closing the calendar undoes the move (`leaveOverlays`).
+- **`<html>` follows the office's light or dark while the page is open**: the
+  members' colours are set there, by another switch.
+- **A rehearsal's call time and dress are on `PubEventCard`** too.
+
+Pinned in `scripts/adult-shell.selfcheck.mjs` and `hub2.selfcheck.ts` section 7.

@@ -66,6 +66,18 @@ export function keyboardUp(
 export const coversPage = (vv: { height: number }, layoutHeight: number) =>
   layoutHeight - vv.height > Math.min(layoutHeight * 0.4, 260);
 
+/**
+ * How tall the box a drawer sits in is while a field is being typed in. Over a
+ * keyboard it is what iOS says is visible. Over the small bar iOS says up to 218
+ * is covered, but the bar itself takes the last 69 (iPadOS 27 Simulator, upright
+ * and sideways), so the drawer stops there. A <select> keeps what iOS says: a
+ * picker wheel is solid and may be no taller than the bar's 218.
+ */
+const BAR = 69;
+export const drawerHeight = (vv: { height: number }, layoutHeight: number, active: Active) =>
+  coversPage(vv, layoutHeight) || active?.tagName.toUpperCase() === 'SELECT'
+    ? vv.height : Math.max(vv.height, layoutHeight - BAR);
+
 export function initKeyboardViewport() {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
   if (!vv) return;
@@ -88,11 +100,12 @@ export function initKeyboardViewport() {
     // Against clientHeight (the layout viewport), never innerHeight: iOS
     // reports innerHeight as the VISIBLE height, so it shrinks with the
     // keyboard and the two never differ (measured, iOS 27 Simulator).
+    const active = document.activeElement as HTMLInputElement | null;
     const shrunk = keyboardUp(vv, document.documentElement.clientHeight,
-      document.activeElement as HTMLInputElement | null, document.visibilityState === 'hidden');
+      active, document.visibilityState === 'hidden');
     if (shrunk) {
       root.setProperty('--vv-top', `${vv.offsetTop}px`);
-      root.setProperty('--vv-h', `${vv.height}px`);
+      root.setProperty('--vv-h', `${drawerHeight(vv, document.documentElement.clientHeight, active)}px`);
       // Safari (iOS 26+) draws page content below the visible box, behind
       // its floating address bar; overlays run this far past it to cover it.
       root.setProperty('--vv-pad', '200px');
@@ -138,7 +151,15 @@ export function initKeyboardViewport() {
     // leave it there. A page with nothing to scroll belongs at the top. Not
     // on scroll events: that would fight a finger's own bounce.
     const html = document.documentElement;
-    if (window.scrollY <= 0 || Math.abs(vv.scale - 1) >= 0.01 || html.scrollHeight > html.clientHeight + 1) return;
+    if (Math.abs(vv.scale - 1) >= 0.01 || html.scrollHeight > html.clientHeight + 1) return;
+    // A Home Screen app loaded again while its keyboard was up reports 0 but
+    // leaves the sticky header undrawn until something scrolls (measured,
+    // iPhone, iOS 27 Simulator). Asking for 1 is enough: nothing moves.
+    if (why === 'pageshow' && window.scrollY === 0 && !takesTyping(document.activeElement as HTMLInputElement | null)) {
+      window.scrollTo(0, 1);
+      window.scrollTo(0, 0);
+    }
+    if (window.scrollY <= 0) return;
     // With a field still focused (the keyboard's own hide key leaves it so,
     // with a small bar on screen) the page comes down once no keyboard covers
     // it, or on return to the app if the field is in view without the lift:
