@@ -1040,7 +1040,7 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /setDraw\(!draw\);\s*setTool\(wrote\.current\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with Done in plain sight; while marking the bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
-  && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;[\s\S]*?if \(db \|\| late\) \{\s*\/\/[^\n]*\n\s*const mine = \{ \.\.\.patch \};\s*const id = pageDocId\(page, spill\), sent = db \? setDoc\(doc\(db, path, id\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\) :[\s\S]*?return sent\.then\(\(\) => \{ settled\(\); markSubs\.get\(path\)\?\.forEach\(f => f\(false, \{ id, patch: mine \}\)\); \}, e => \{ settled\(\); tell\(false\); throw e; \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
+  && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;[\s\S]*?if \(db \|\| late\) \{\s*\/\/[^\n]*\n\s*const mine = \{ \.\.\.patch \};\s*const id = pageDocId\(page, spill\), store = db;\s*const sent = track\([^\n]*\(store \? setDoc\(doc\(store, path, id\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\) :[\s\S]*?return sent\.then\(\(\) => \{ settled\(\); markSubs\.get\(path\)\?\.forEach\(f => f\(false, \{ id, patch: mine \}\)\); \}, e => \{ settled\(\); tell\(false\); throw e; \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
 // Stamps (#reader-stamps, #reader-stamp-tray): one button on the strip opens a tray of pages (the last used, the starred, and
 // the musician's groups), a tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
@@ -1684,7 +1684,9 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('  );', reader.indexOf('<span className="dir-part-reader-footright"')));
     check((reader.match(/\{tools\}/g) ?? []).length === 1 && (reader.match(/\{pill\}/g) ?? []).length === 1
-      && ['top">{pill}', 'bottom">{scorePath && pill}{tools}'].every(k => reader.includes(`{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="${k}</div>}`))
+      && reader.includes('{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="bottom">{scorePath && pill}{tools}</div>}')
+      // The saved sign (#reader-saved) stands in the top one: with the bars, never while marking or in concert mode, and not in the reader on its own.
+      && reader.includes('{pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}{WRITES && marks && ready && !__ORG_STANDALONE__ && <SavedSign owner={marks.ownerId} ')
       && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; \}/.test(css)
       && right.indexOf(": 'Tuner'}") > 0 && /: 'Tuner'\} title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf(": 'Tuner'}") && right.indexOf('role="switch"') > right.indexOf('beats a minute')
       && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
