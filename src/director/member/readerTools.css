@@ -58,7 +58,7 @@
 .dir-reader-line > :is(select, .pick) { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
 @media (forced-colors: active) { .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: auto; appearance: auto; } }
 /* The transposition's box has no system list to hand back, and forced colors drops the drawn arrow: a letter for it. */
-@media (forced-colors: active) { .dir-reader-line > .pick::after { content: '\25BE'; position: absolute; right: 10px; } }
+@media (forced-colors: active) { .dir-reader-line > .pick::after { content: '\25BE' / ''; position: absolute; right: 10px; pointer-events: none; } }
 .dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }
 .dir-reader-line input[type="range"] { flex: 1; min-width: 120px; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-line input[type="checkbox"] { width: 24px; height: 24px; }
