@@ -214,11 +214,11 @@ Hub tags each shared layer by colour and shape.
 | Tap zones: left third back, right third on, middle shows or hides the bars | Partial | Left and right thirds turn; a double tap in the middle zooms. Missing: a middle tap that hides the bars (they stay on screen). | https://support.newzik.com/en/support/solutions/articles/77000152001-page-screen-division |
 | Swipe to turn; scroll down the page in landscape | Have | Swipe turns; a phone held sideways fits the page width and scrolls, then turns. | https://support.newzik.com/en/support/solutions/articles/77000152010-turning-pages-manually |
 | Bluetooth pedals, arrow keys, Page Up and Down | Have | Any pedal that sends keys; one press is one page (`PEDAL_MS`). | https://support.newzik.com/en/support/solutions/articles/77000152012-turning-pages-with-a-bluetooth-foot-pedal |
-| Half-page turns, with a split you can move per page | Partial | Half page (Turns group) lays the top of the next page over the bottom of this one, kept on the device. Missing: moving the split, or setting it per page. | https://support.newzik.com/en/support/solutions/articles/77000152013-using-half-page-turns-for-difficult-turns |
+| Half-page turns, with a split you can move per page | Have | Settings, Page turn, Half-page turn. Drag the dot on the line up or down for that page; "On every page" sets the whole part; at the very bottom that page turns whole. Kept with the part. | https://support.newzik.com/en/support/solutions/articles/77000152013-using-half-page-turns-for-difficult-turns |
 | Turn with face gestures | Missing | Not built, decided out (`docs/reader-longtail.md`). | https://support.newzik.com/en/support/solutions/articles/77000572319-turning-pages-with-face-gestures |
 | Turn by knocking on the stand | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000152032-page-turning-with-shock-detection |
 | Slow Scroll | Partial | Automatic page turns at a set pace, 5 to 600 seconds a page (Turns group). Missing: a smooth, continuous scroll. | https://support.newzik.com/en/support/solutions/articles/77000152014-slow-scroll |
-| Scroll Mark after a turn | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000152029-scroll-mark |
+| Scroll Mark after a turn | Have | On a page taller than the screen a turn scrolls first, and a red mark at the left edge shows where you were. Settings, Page turn, Red mark after scrolling switches the mark off. | https://support.newzik.com/en/support/solutions/articles/77000152029-scroll-mark |
 | Scroll by line (MusicXML, Lyrics & Chords) | Missing | No reflowing pieces. | https://support.newzik.com/en/support/solutions/articles/77000152030-scrolling-by-line |
 | Auto-scroll for Lyrics & Chords | Missing | No Lyrics & Chords pieces. | https://support.newzik.com/en/support/solutions/articles/77000586260-newzik-ios-7-9-0-release-notes |
 | Page turns synced to a recording | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153425-synchronizing-page-turns-with-a-media-file |
@@ -409,11 +409,9 @@ Every Partial or Missing row in tables 5 to 18.
 - Start and stop playback with Space or Return (Missing)
 - Make a MIDI file from MusicXML (Missing)
 - Tap zones (Partial)
-- Half-page turns with a split you can move (Partial)
 - Turn with face gestures (Missing)
 - Turn by knocking on the stand (Missing)
 - Slow Scroll (Partial)
-- Scroll Mark after a turn (Missing)
 - Scroll by line (Missing)
 - Auto-scroll for Lyrics & Chords (Missing)
 - Page turns synced to a recording (Missing)

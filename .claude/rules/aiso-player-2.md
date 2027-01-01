@@ -211,9 +211,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   A concert book maps each page back to (part, page) with `bookSpans` /
   `pageRef`; a TACET page takes no marks. A replaced part (card sha256 is
   not the marks' sha256) keeps its marks by page number and says "made on
-  an older copy", with Keep and Clear this page. The half-page turn (Half
-  page under Turns, `hub.partReader.half`) shows the top of the next page over the
-  bottom of this one. Marks are KEPT after a concert; the cleanup run
+  an older copy", with Keep and Clear this page. The half-page turn (Settings,
+  Page turn, `hub.partReader.half`) lays the top of the next page over this one,
+  down to a line the player can move (`aiso-reader-turning.md`). Marks are KEPT after a concert; the cleanup run
   deletes a player's only once their roster row is gone AND their newest
   mark is over 400 days old (`aiso-after-concert.mjs`, `KEEP_MARKS_DAYS`,
   the privacy page's own number). An Owner or Admin who gives
@@ -319,7 +319,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Piano stands above Piece details (#reader-piano).
   After them, the Hub's own rows: Score beside the part, Principal, Assign,
   Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
-  MusicXML, Note Identifier, Smart Annotations, Rearrange (no such feature), Scroll mark, shock detection, face gestures,
+  MusicXML, Note Identifier, Smart Annotations, Rearrange (no such feature), shock detection, face gestures,
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
   Settings live in `member/readerSettings.ts` and follow the account (#reader-setup; one localStorage
@@ -330,7 +330,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
   pages: the old `PageStrip` is gone and the page number asks for a page),
   Auto-dismiss menu bars (the 4 s hide of #reader-bars-auto, on by default),
-  Animation (the 140 ms turn slide) and Close the toolbar after (3, 6 or 10
+  Animation (the 140 ms turn slide, and a tall page's glide), Red mark after scrolling (#reader-scroll-first) and Close the toolbar after (3, 6 or 10
   s with nothing touched ends marking; Never, the default, keeps the tools
   until Done). The foot is Newzik's:
   previous and next piece (long arrows), the setlist, then recordings. The page number, the

@@ -22,6 +22,7 @@
  */
 import { alphaOf, liveStrokes, onPaper, stampBox, type Stroke } from './markings.ts';
 import { readSpots, type Spot } from './spots.ts';
+import { readSplits, type Split } from './halfSplit.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -302,12 +303,14 @@ export interface PartPrefs {
   two: boolean;
   /** The player's jumps and smart buttons on this part (#reader-jumps, spots.ts). */
   btn: Spot[];
+  /** Where a half-page turn is cut (#reader-half-split, halfSplit.ts), by page; page 0 is every page. */
+  hs: Split[];
 }
 /** A page of the part file (its own numbering, not a concert book's), the player's name for it and its colour (#rrggbb; none on an older one). */
 export interface Bookmark { p: number; n: string; c?: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [] };
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -331,6 +334,7 @@ export function readPrefs(v: unknown): PartPrefs {
     bare: p.bare === true,
     two: p.two === true,
     btn: readSpots(p.btn),
+    hs: readSplits(p.hs),
     bm: (Array.isArray(p.bm) ? p.bm : []).reduce<Bookmark[]>((l, v) => {
       const b = obj(v);
       return b && Number.isInteger(b.p) && (b.p as number) >= 1 && (b.p as number) <= 999 && typeof b.n === 'string' ? withBookmark(l, b.p as number, b.n, b.c) : l;

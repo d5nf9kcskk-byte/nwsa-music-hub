@@ -6,12 +6,12 @@ export type Pedal = 'both' | 'arrows' | 'pages';
 export type ReaderSettings = {
   sepia: boolean; minis: boolean; autoHide: boolean;
   closeAfter: 0 | 3 | 6 | 10; direct: boolean; fingers: boolean;
-  anim: boolean; nextPiece: boolean; nextTitle: boolean; pedal: Pedal;
+  anim: boolean; scrollMark: boolean; nextPiece: boolean; nextTitle: boolean; pedal: Pedal;
 };
 export const SETTINGS_KEY = 'hub.partReader.settings';
 export const DEFAULT_SETTINGS: ReaderSettings = {
   sepia: false, minis: true, autoHide: true, closeAfter: 0, direct: true, fingers: true,
-  anim: true, nextPiece: false, nextTitle: true, pedal: 'both',
+  anim: true, scrollMark: true, nextPiece: false, nextTitle: true, pedal: 'both',
 };
 export function readSettings(): ReaderSettings {
   try {

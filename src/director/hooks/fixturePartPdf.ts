@@ -15,6 +15,8 @@ export async function fixturePartPdf(label: string, pieceTitle: string): Promise
   doc.setModificationDate(fixed);
   doc.setTitle(`${pieceTitle}: ${label} (sample)`);
   const pages = 3;
+  // A browser check can ask for pages that do not look alike (reader-turns-reader.browser-check.mjs).
+  const apart = !!localStorage.getItem('hub.fixture.apart');
   for (let n = 1; n <= pages; n++) {
     const page = doc.addPage([612, 792]);
     if (n === 1) {
@@ -25,7 +27,7 @@ export async function fixturePartPdf(label: string, pieceTitle: string): Promise
     page.drawText(String(n), { x: 556, y: 30, size: 10, font });
     // Ten systems of five staff lines, a rehearsal letter on each page.
     for (let s = 0; s < 10; s++) {
-      const top = 680 - s * 62;
+      const top = 680 - s * 62 - (apart ? n * 12 : 0);
       for (let l = 0; l < 5; l++) page.drawLine({ start: { x: 48, y: top - l * 7 }, end: { x: 564, y: top - l * 7 }, thickness: 0.6 });
     }
     page.drawText(String.fromCharCode(64 + n), { x: 48, y: 690, size: 16, font: bold });

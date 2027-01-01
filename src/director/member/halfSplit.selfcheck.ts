@@ -1,0 +1,27 @@
+/** Run: node --experimental-strip-types src/director/member/halfSplit.selfcheck.ts */
+import assert from 'node:assert/strict';
+import { readSplits, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit.ts';
+
+const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 1e-3, `${a} is not ${b}`);
+const TALL = 800, cut = { y: 80, height: 600 };
+near(splitOn([], 3, null, TALL), 0.5); // nobody has dragged it: the middle of what shows, cropped or not
+near(splitOn([], 3, cut, TALL), 0.5);
+const one = withSplit([], 3, splitAt(0.7, cut, TALL));
+near(splitOn(one, 3, cut, TALL), 0.7); // where it was dropped
+near(splitOn(one, 3, null, TALL), (80 + 0.7 * 600) / TALL); // the crop goes: the same place on the paper
+near(splitOn(one, 4, cut, TALL), 0.5); // that page only
+near(splitOn(one, 3, { y: 700, height: 100 }, TALL), 0.1); // a crop that leaves the line out: as near as it goes
+// Off for one page, and on again at the part's own line; "every page" leaves an off page off.
+const off = withSplit(one, 5, splitAt(0.97, cut, TALL));
+assert.equal(splitOn(off, 5, cut, TALL), null);
+const all = withSplit(off, 0, splitAt(0.3, null, TALL));
+near(splitOn(all, 3, null, TALL), 0.3);
+near(splitOn(all, 99, null, TALL), 0.3);
+assert.equal(splitOn(all, 5, null, TALL), null);
+near(splitOn(withoutSplit(all, 5), 5, null, TALL), 0.3);
+assert.ok(splitAt(0.9, { y: 400, height: 400 }, TALL) < 1, 'a low line on a page cut at its foot is a line, not off');
+// What was stored is read with care.
+assert.deepEqual(readSplits([{ p: 1, y: 0.4 }, { p: 1, y: 0.6 }, { p: -1, y: 0.5 }, { p: 2, y: 0 }, { p: 2, y: NaN }, null, 'x', { p: 1.5, y: 0.5 }]), [{ p: 1, y: 0.6 }] satisfies Split[]);
+assert.deepEqual(readSplits({ 0: { p: 1, y: 0.5 } }), []);
+assert.ok(readSplits(Array.from({ length: 999 }, (_, i) => ({ p: i, y: 0.5 }))).length <= 300);
+console.log('halfSplit: ok');
