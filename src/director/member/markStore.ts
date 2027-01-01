@@ -196,24 +196,30 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
-/** What has been in hand since the page was loaded, by owner, key and field: a bookmark kept here with no signal says nothing of the crops. */
-const inHand = new Set<string>();
-/**
+/** This device's word that its copy of a part's settings began as the Hub's own, whole. Kept beside that copy, across loads. */
+const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
+  const k = `hub.settingsRead.${ownerId}/${key}`;
+  try {
+    if (now === false) localStorage.removeItem(k);
+    else if (now) localStorage.setItem(k, '1');
+    return localStorage.getItem(k) === '1';
+  } catch { return !!now; } // private mode: only what is in hand now counts
+};
 /**
  * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks) or its crops
- * (`crop`, saved always with `pc`, #reader-crop): the server's copy; a copy here that holds it, or has nothing of this
- * device's still unsent (it came whole from the server); or this device's own word that there is no settings doc. With no
- * signal and none of those, an empty list is not known to be empty, and saving over it would lose every bookmark or crop
- * on the part.
+ * (`crop`, saved always with `pc`, #reader-crop): the Hub's copy; a copy here that holds it, or that began as the Hub's
+ * (`wasRead`); or this device's own word that there is no settings doc. With no signal and none of those, an empty list is
+ * not known to be empty, and saving over it would lose every bookmark or crop on the part. "Nothing unsent" is no proof: a
+ * setting sent from a device that never read the part leaves a copy here with that one setting in it and nothing unsent.
  */
 export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', ready: () => void): () => void {
-  const id = `${ownerId}/${key}/${field}`;
   if (!db) { ready(); return () => {}; }
-  const ref = doc(db, `markings/${ownerId}/parts`, key), yes = () => { inHand.add(id); ready(); };
-  // No copy here any more: forget the part, or an unsent one written after this would be trusted next time.
-  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => { inHand.delete(id); });
+  const ref = doc(db, `markings/${ownerId}/parts`, key);
+  // No copy here any more: forget the part, or one this device makes after this would be trusted next time.
+  getDocFromCache(ref).then(s => { if (wasRead(ownerId, key, s.exists() ? undefined : true) || !s.exists()) ready(); }, () => { wasRead(ownerId, key, false); });
   return onSnapshot(ref, { includeMetadataChanges: true }, s => {
-    if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined || (s.exists() && !s.metadata.hasPendingWrites)) yes();
+    if (!s.metadata.fromCache) wasRead(ownerId, key, true);
+    if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined) ready();
   }, () => {});
 }
 
@@ -240,6 +246,7 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
   const store = db;
   const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
   const [part] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
+  if (!part.metadata.fromCache) wasRead(ownerId, key, true);
   const path: unknown = part.get('path');
   if (typeof path !== 'string') return;
   await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
