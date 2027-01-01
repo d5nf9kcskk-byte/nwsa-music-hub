@@ -974,8 +974,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The page's stage: the sides that turn it lie over the area, and the area
    scrolls when the page is zoomed or fitted to its width. The reader runs
    its own gestures (touch-action: none), so a pinch zooms the part, never
-   the screen. */
-.dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; }
+   the screen. What lies over the page in it (the curl, the arrows) is under what floats over the page, beside a score too. */
+.dir-part-reader-stage { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; touch-action: none; }
 /* An iPad reads touch-action from the box painted on top, and the page lies UNDER the reader's own box (z-index -1, below):
    that box, at auto, took every stroke for a scroll of the page behind, and cancelled the line after two points
    (#reader-ink-ipad). So the box itself takes no touch, and what is in it does (:where, so any rule of its own wins).

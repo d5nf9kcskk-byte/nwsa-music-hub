@@ -55,4 +55,6 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
   longest frame of a turn: a fold that carried the old page and its marks was about 3 ms longer than the slide it was to replace. This one
   is shorter than the slide on every kind of page, the middle of three runs: with marks 29 ms (slide 39), without 28 (37), half turns 30 (40),
   cut pages 31 (41), turned pages 31 (39). Nothing of a page is copied, so no mark can be lost.
+- **It curls for a turn alone** (`turning`, set by `turnTo` and `turn`), never because the page is drawn another way: two pages side by side,
+  the iPad turned, the half turn switched off or its line dropped at the foot. Over its own side of the line only where the page stayed put.
 - Crop and the Jump screens open over a still page (`stillPage`): no curl over it, no glide under it.

@@ -978,7 +978,7 @@ check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(
 check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
-check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halves && whole && page < pages\) setHalf\(true\);/.test(reader)
+check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else \{ turning\.current = true; setHalf\(false\); \} \}\s*else if \(by > 0 && halves && whole && page < pages\) \{ turning\.current = true; setHalf\(true\); \}/.test(reader)
   && /const halves = halfTurns && !spread && lineOf\(page\) !== 1;/.test(reader) && /const halfOn = half && !spread && lineOf\(page\) !== 1;/.test(reader)
   && /const whole = !zoomed && !!a && \(!scrolls\(\) \|\| a\.scrollHeight <= a\.clientHeight \+ 1\);/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)

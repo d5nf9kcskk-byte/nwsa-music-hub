@@ -199,7 +199,7 @@ async function glides(w, h) {
   await press('PageDown'); await sleep(90); const a = await g.spot(0.5, 0.25); a[1] = h * 0.5; await g.touch('touchStart', [a]); await sleep(500); const put = (await at()).top; for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] + i * 6]]); await sleep(16); } const held = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
   check(put > 60 && put - held >= 0 && put - held <= 32, `${name}: a finger that waits takes the page from where it landed (${put}, then ${held})`);
   // A pedal under a finger that has dragged already: the finger goes on from there.
-  await g.ev(`${AREA}.scrollTop = 0`); await sleep(200); await g.touch('touchStart', [a]); for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] - i * 6]]); await sleep(16); } await press('PageDown'); await sleep(600); const on = (await at()).top; await g.touch('touchMove', [[a[0], a[1] - 32]]); await sleep(50); const then = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
+  await g.ev(`${AREA}.scrollTop = 0`); await sleep(200); await g.touch('touchStart', [a]); for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] - i * 6]]); await sleep(16); } await sleep(150); await press('PageDown'); await sleep(600); const on = (await at()).top; await g.touch('touchMove', [[a[0], a[1] - 32]]); await sleep(50); const then = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
   check(on > 60 && Math.abs(then - on) < 10, `${name}: a finger that dragged before a pedal press goes on from where the pedal left it (${on}, then ${then})`);
   // Cut another way, or back to a size it had, the page has no mark of before.
   await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const marked = (await at()).mark; await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900); check(marked && (await at()).mark === null, `${name}: the mark goes when the margins are trimmed`); await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900);
@@ -292,6 +292,46 @@ async function curl(w, h) {
   g = await open(w, h, { less: true }); n = await none(['PageDown']); check(n === 0 && / page 2 of /.test(await g.says()), `${name}: none with reduced motion (${n})`); await g.done();
 }
 
+/** Every curl that comes while something else is done: where it lies, as shares of what is in sight of the page. */
+const watch = async (g, what) => {
+  await g.ev(`(() => { window.__curls = []; window.__watch?.disconnect(); window.__watch = new MutationObserver(l => { for (const m of l) for (const a of m.addedNodes) if (a.className === 'dir-part-reader-curl') { const c = a.getBoundingClientRect(), p = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), s = ${AREA}.getBoundingClientRect(), top = Math.max(p.top, s.top), all = Math.min(p.bottom, s.bottom) - top; window.__curls.push([(c.top - top) / all, (c.bottom - top) / all].map(n => +n.toFixed(2))); } }); window.__watch.observe(document.querySelector('.dir-part-reader'), { subtree: true, childList: true }); })()`);
+  await what(); await sleep(900); return g.ev('JSON.stringify(window.__curls)');
+};
+/** It curls for a turn and for nothing else, over what the turn changed, and under what floats over the page. */
+async function turnsOnly() {
+  const n = 'curl, only for a turn', dot = async g => g.ev(`(() => { const r = document.querySelector('${DOT}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  // The layout changes and the page does not.
+  let g = await open(1194, 834, {}); const two = async () => { await g.go('More'); await g.row('Settings'); await g.row('Display'); await g.row('Landscape double page'); await shut(g); };
+  let c = await watch(g, two); check(c === '[]', `${n}: none as two pages come side by side (${c})`);
+  const size = (width, height) => g.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  c = await watch(g, async () => { await size(834, 1194); await sleep(900); await size(1194, 834); await sleep(900); }); check(c === '[]', `${n}: none as the iPad is turned (${c})`);
+  c = await watch(g, () => g.turn('on')); check(c === '[[0,1]]', `${n}: and one as the two are turned (${c})`); await two(); await sleep(600);
+  // Beside the score the page number lies over the page, and over the curl.
+  await g.go('More'); await g.row('Score beside the part'); await sleep(2500);
+  const over = await g.ev(`(async () => { document.querySelector('.dir-part-reader-arrow[data-to="on"]').click(); for (let i = 0; i < 20 && !document.querySelector('.dir-part-reader-curl'); i++) await new Promise(requestAnimationFrame); const e = document.querySelector('.dir-part-reader-curl'); if (!e) return 'no curl'; e.style.pointerEvents = 'auto'; const c = e.getBoundingClientRect(), b = [...document.querySelectorAll('.dir-part-reader-float *')].map(x => [x, x.getBoundingClientRect()]).find(([, r]) => r.width > 20 && r.width < 200 && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top); if (!b) return 'nothing floats there'; const x = (Math.max(b[1].left, c.left) + Math.min(b[1].right, c.right)) / 2, y = (Math.max(b[1].top, c.top) + Math.min(b[1].bottom, c.bottom)) / 2; return document.elementFromPoint(x, y)?.closest('.dir-part-reader-curl') ? 'under the curl' : 'over'; })()`);
+  check(over === 'over', `${n}: beside the score, what floats over the page stays over it (${over})`); await g.done();
+  // The half goes, and nobody turned.
+  g = await open(834, 1194, { half: true }); await g.turn('on'); const d = await dot(g), low = await g.spot(0.5, 0.995);
+  c = await watch(g, () => g.slide(d, [d[0], low[1]])); check(c === '[]' && !await g.ev(`!!document.querySelector('${DOT}')`), `${n}: none as the line is dropped at the foot (${c})`);
+  await settings(g); await g.row('Half turn on this page'); await shut(g); await sleep(500); await g.turn('on');
+  c = await watch(g, async () => { await settings(g); await g.row('Half turn on this page'); await shut(g); }); check(c === '[]', `${n}: none as this page's half turn is switched off (${c})`);
+  await settings(g); await g.row('Half turn on this page'); await shut(g); await sleep(500); await g.turn('on');
+  c = await watch(g, async () => { await settings(g); await g.row('Half-page turn'); await shut(g); }); check(c === '[]', `${n}: nor as all are (${c})`);
+  await settings(g); await g.row('Half-page turn'); await shut(g); await sleep(500); await g.turn('on'); c = await watch(g, () => g.turn('back')); check(c === '[[0,0.5]]', `${n}: and a half turned back does, on its own side (${c})`); await g.done();
+  // A half shows, zoomed: the next page comes at its top, and all that is in sight is new.
+  g = await open(834, 1194, { half: true }); await g.turn('on'); const mid = await g.spot(0.5, 0.3); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [mid]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
+  const was = await g.says(), big = await g.ev(`${AREA}.scrollHeight - ${AREA}.clientHeight`); c = await watch(g, async () => { for (let i = 0; i < 9 && await g.says() === was; i++) { await g.key('PageDown', 34); await sleep(600); } });
+  check(big > 50 && await g.says() !== was && c === '[[0,1]]', `${n}: from a half, zoomed, the whole of what is in sight curls (${c})`); await g.done();
+  // A turn whose page is not drawn yet when Crop opens: no curl comes over the Crop screen, and none later.
+  g = await open(834, 1194, {}); await g.go('More'); await g.row('Edition'); await g.send('Emulation.setCPUThrottlingRate', { rate: 6 }); const w0 = await g.ev(`${CANVAS}.width`); await g.send('Emulation.setDeviceMetricsOverride', { width: 822, height: 1182, deviceScaleFactor: 2, mobile: true });
+  c = await watch(g, () => g.ev(`(async () => { const r = document.querySelector('.dir-part-reader'), c = ${CANVAS}; for (let i = 0; i < 900 && c.width === ${w0}; i++) await new Promise(f => setTimeout(f, 5)); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })); await new Promise(f => setTimeout(f, 0)); ${ROW('Crop')}.click(); await new Promise(f => setTimeout(f, 2500)); })()`));
+  const inCrop = await g.ev(`!!document.querySelector('.crop-mode')`), lateBy = await g.ev(`${CANVAS}.dataset.waitMs`); await g.send('Emulation.setCPUThrottlingRate', { rate: 1 }); check(inCrop && +lateBy > 0 && c === '[]', `${n}: none over Crop, opened before the page was drawn (${lateBy} ms; ${c})`); await g.done();
+  // Two presses before the page after the half was drawn: all of it is new.
+  g = await open(834, 1194, { half: true }); await g.turn('on'); await g.send('Emulation.setCPUThrottlingRate', { rate: 6 }); const wide = await g.ev(`${CANVAS}.width`); await g.send('Emulation.setDeviceMetricsOverride', { width: 822, height: 1182, deviceScaleFactor: 2, mobile: true });
+  c = await watch(g, () => g.ev(`(async () => { const r = document.querySelector('.dir-part-reader'), c = ${CANVAS}, k = () => r.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true })); for (let i = 0; i < 900 && c.width === ${wide}; i++) await new Promise(f => setTimeout(f, 5)); k(); await new Promise(f => setTimeout(f, 0)); k(); await new Promise(f => setTimeout(f, 2500)); })()`));
+  check(c === '[[0,1]]' && / page 2 of /.test(await g.says()) && /top of the next page/.test(await g.live()), `${n}: two presses in one go curl the whole page (${c})`); await g.done();
+}
+
 /** How long from a press to the page on the screen, with the pages ahead ready. The processor is slowed four times. */
 async function time() {
   for (const half of [false, true]) {
@@ -304,7 +344,7 @@ async function time() {
   }
 }
 
-const jobs = { curl: () => curl(834, 1194).then(() => curl(375, 812)), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
+const jobs = { curl: () => curl(834, 1194).then(() => curl(375, 812)).then(turnsOnly), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

@@ -39,6 +39,10 @@ assert.match(css, /\.dir-part-reader-curl \{[^}]*pointer-events: none;/);
 // A turn is instant where nothing moves; Crop and the Jump screens find a still page.
 const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
 assert.match(reader, /const turnCurls = useEffectEvent\(\(\) => curls\(performance\.now\(\), !moves\(\) \|\| metroOn \|\| auto\)\);/);
-assert.match(reader, /const stillPage = \(\) => \{ endCurl\(\); scroller\.stop\(\); \};/);
+assert.match(reader, /const stillPage = \(\) => \{ turning\.current = false; endCurl\(\); scroller\.stop\(\); \};/);
 assert.equal(reader.match(/stillPage\(\); set(?:Cropping|Placing)\(/g)?.length, 2);
+// Every way to another page is a turn and says so: `turnTo` holds the one `setPage`, beside the one that keeps an opening file's page in range.
+assert.equal(reader.match(/\bsetPage\(/g)?.length, 2);
+assert.match(reader, /turning\.current = true;\s*letSettle\(\);\s*setPage\(to\);/);
+assert.equal(reader.match(/turning\.current = true;/g)?.length, 3);
 console.log('pageCurl: ok');

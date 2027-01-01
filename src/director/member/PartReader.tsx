@@ -1332,6 +1332,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Pages in view whose decoded images pdf.js keeps (#reader-speed). */
   const heldPages = useRef(new Map<number, PDFPageProxy>());
   const landAt = useRef<'top' | 'bottom' | null>(null);
+  /** Somebody, or automatic turns, turned (`turnTo`, `turn`): the next paint may curl. Not a page drawn another way: another layout, the half turn switched off. */
+  const turning = useRef(false);
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture | null>(null);
   // The setup follows the account (#reader-setup, readerSetup.ts), whichever door opened this reader. What another device
@@ -1590,6 +1592,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
     if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
     landAt.current = land;
+    turning.current = true;
     letSettle();
     setPage(to);
     if (toolBox === 'erased') setErased(erasedOn(to));
@@ -1607,8 +1610,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const whole = !zoomed && !!a && (!scrolls() || a.scrollHeight <= a.clientHeight + 1);
     if (!autoTurn.current) setAuto(false);
     if (still.current) { letSettle(); fitPage(); }
-    if (halfOn) { if (by > 0) turnTo(page + 1); else setHalf(false); }
-    else if (by > 0 && halves && whole && page < pages) setHalf(true);
+    if (halfOn) { if (by > 0) turnTo(page + 1); else { turning.current = true; setHalf(false); } }
+    else if (by > 0 && halves && whole && page < pages) { turning.current = true; setHalf(true); }
     else if (by > 0 && lastOn >= pages && rs.nextPiece && nextGo.current) nextGo.current();
     else turnTo(turnLands(page, pages, by, spread, starts), land);
   };
@@ -2344,7 +2347,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
 
   /** Crop and the Jump screens open over a page that is still: no curl over it, and no glide under it. */
-  const stillPage = () => { endCurl(); scroller.stop(); };
+  const stillPage = () => { turning.current = false; endCurl(); scroller.stop(); };
   /** Does this turn curl (#reader-curl)? Not with the metronome or automatic turns running, nor where nothing moves. */
   const turnCurls = useEffectEvent(() => curls(performance.now(), !moves() || metroOn || auto));
   /** A new page lands: a press that came before it was drawn measured the old one, so its glide and its mark go. */
@@ -2542,12 +2545,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const turnedBand = (d: DrawnView, from: number, half: boolean): Band => {
       const old = views.get(keyOf(from, half)), at = (halfOn ? d : old)?.line?.at;
       if (at === undefined || !old || Math.abs(old.full.width / old.full.height - d.full.width / d.full.height) >= 0.005) return [0, 1];
-      return page === from ? [0, at] : half && page === from + 1 ? [at, 1] : [0, 1];
+      return page === from ? [0, at] : half && !halfOn && page === from + 1 ? [at, 1] : [0, 1];
     };
     const paint = (d: DrawnView) => {
       const from = shownAt.current, turned = `${page}|${halfOn}|${spread}`, was = paintedFor.current;
       const isTurn = was !== '' && was !== turned;
-      const band = isTurn && turnCurls() ? turnedBand(d, from, was === `${from}|true|${spread}`) : null;
+      let band = isTurn && turnCurls() && turning.current && was.endsWith(`|${spread}`) ? turnedBand(d, from, was === `${from}|true|${spread}`) : null;
+      turning.current = false;
       pageSize.current = d.full;
       setDrawnSize(was => (was && was.width === d.full.width && was.height === d.full.height ? was : d.full));
       canvas.width = d.c.width;
@@ -2567,7 +2571,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const a = areaRef.current;
       const at = landAt.current;
       landAt.current = null;
-      if (a && at) { landed(); a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
+      if (a && at) {
+        landed();
+        const { scrollLeft, scrollTop } = a;
+        a.scrollLeft = 0;
+        a.scrollTop = at === 'bottom' ? a.scrollHeight : 0;
+        // Seen from elsewhere, all of it is new, above a half turn's line too.
+        if (band && (a.scrollLeft !== scrollLeft || a.scrollTop !== scrollTop)) band = [0, 1];
+      }
       edgesNow();
       // The turn shows itself: a page's back passes over the new one, which is there already (#reader-curl).
       if (a && band) curlPage(a, canvas.parentElement!, band, page < from || (page === from && !halfOn));

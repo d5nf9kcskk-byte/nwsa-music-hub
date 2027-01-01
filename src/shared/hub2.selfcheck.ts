@@ -466,7 +466,7 @@ let ambientLoops = 0;
     // mode, for reduced motion, or with Settings, Page turn, Animation off.
     const reader = strip(read('../director/member/PartReader.tsx'));
     assert.match(reader, /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/, 'PartReader.tsx: the turn must skip concert mode, reduced motion and Animation off');
-    assert.match(reader, /const band = isTurn && turnCurls\(\) \? /, 'PartReader.tsx: only a turn curls');
+    assert.match(reader, /let band = isTurn && turnCurls\(\) && turning\.current && was\.endsWith\(`\|\$\{spread\}`\) \? /, 'PartReader.tsx: only a turn curls');
     assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts'].sort(), 'the dissolve and the liquid tap are the only Web Animations in src/');
     // And the slide of a thing thrown across the reader (#reader-throw; Grant, 2026-12-30: "if I throw it... it needs to keep
     // going in that direction... in a very Apple way"): one transition, of the transform alone, in the reader's one motion
