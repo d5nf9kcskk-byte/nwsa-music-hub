@@ -500,9 +500,6 @@
 /* The public site at every width and text size (#public-fit, 2026-12-20): every
    control measured at 280 to 1600px in Normal, Large and Largest text. Text
    size is zoom on .pub-app, so these are in the page's own px. */
-/* Home's quick tiles: columns may shrink, and a word too long for its tile
-   ("Announcements" at 390px, Largest) breaks with a hyphen instead of pushing
-   the third tile off the screen. Normal text keeps the same three columns. */
 /* Coming up: the label wraps by words and the date may take two lines, so the
    row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
 .pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
