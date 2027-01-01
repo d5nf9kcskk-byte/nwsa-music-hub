@@ -12,9 +12,10 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  GoogleAuthProvider, getRedirectResult, isSignInWithEmailLink, sendSignInLinkToEmail,
+  getRedirectResult, isSignInWithEmailLink, sendSignInLinkToEmail,
   signInWithEmailLink, signInWithPopup, signInWithRedirect, type Auth,
 } from 'firebase/auth';
+import { googleProvider } from '../shared/googleProvider';
 import { LINK_EMAIL_KEY, looksLikeEmail, signInWords } from './readerAccount';
 
 const codeOf = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? '');
@@ -87,8 +88,8 @@ export default function ReaderSignIn({ auth }: { auth: Auth | null }) {
     try {
       // A Home Screen app goes to Google's page and back: a window opened from one can be lost or never answer.
       // That works only while the sign-in helper is served from the reader's own address (Firebase Hosting, docs).
-      if (homeScreenApp()) await signInWithRedirect(auth, new GoogleAuthProvider());
-      else await signInWithPopup(auth, new GoogleAuthProvider());
+      if (homeScreenApp()) await signInWithRedirect(auth, googleProvider());
+      else await signInWithPopup(auth, googleProvider());
     } catch (e) {
       fail(e);
     } finally {

@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { ChevronUp, ChevronDown, ChevronLeft, Pencil, Plus, CalendarDays } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -197,7 +198,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Name *</label>
-            <input className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jazz Ensemble" />
+            <LineBox className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jazz Ensemble" />
           </div>
 
           {/* Personnel builds list performing groups only: a class or college
@@ -240,7 +241,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
             <label className="dir-label">
               Conductor <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'printed on concert programs' : 'printed on concert programs, e.g. "Dr. Hyunjee Chung"'}</span>
             </label>
-            <input className="dir-input" value={conductorName} onChange={e => setConductorName(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Full name' : 'e.g. Hyunjee Chung'} />
+            <LineBox className="dir-input" value={conductorName} onChange={e => setConductorName(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Full name' : 'e.g. Hyunjee Chung'} />
           </div>
 
           {/* Shown on a class page beside the room and the time. A college
@@ -256,13 +257,13 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
                 <label className="dir-label">
                   Course number <span className="dir-label-hint">optional, e.g. "MUH 3211"</span>
                 </label>
-                <input className="dir-input" value={courseCode} onChange={e => setCourseCode(e.target.value)} placeholder="e.g. MUH 3211" />
+                <LineBox className="dir-input" value={courseCode} onChange={e => setCourseCode(e.target.value)} placeholder="e.g. MUH 3211" />
               </div>
               <div className="dir-field">
                 <label className="dir-label">
                   Semester <span className="dir-label-hint">optional, e.g. "Fall 2026"</span>
                 </label>
-                <input className="dir-input" value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. Fall 2026" />
+                <LineBox className="dir-input" value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. Fall 2026" />
               </div>
             </div>
           )}
@@ -285,7 +286,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
 
           <div className="dir-field">
             <label className="dir-label">Default Location</label>
-            <input className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
+            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
           </div>
 
           <div className="dir-field-row">
@@ -439,7 +440,7 @@ function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Location</label>
-            <input className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
+            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
           </div>
 
           {preview.length > 0 && (

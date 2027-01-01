@@ -144,6 +144,9 @@ function downloadIcs(event: CalendarEvent, ensembleName?: string) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/** The choices clear of the tab bar, which lies over the page's last lines. */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
 /**
  * "Add to my calendar" (#14, reworked in the redesign). On iOS one tap sends
  * the .ics straight to the Apple Calendar add sheet. On Android and on a
@@ -213,7 +216,7 @@ export function AddToCalendarButton({ event, ensembleName, variant }: { event: C
         <span className="pub-atc-tip" role="tooltip">{t('atc.cancelledTip')}</span>
       )}
       {tip === 'choose' && (
-        <span className="pub-atc-tip pub-atc-choose" role="group" aria-label={t('misc.addToCalendar')}>
+        <span className="pub-atc-tip pub-atc-choose" ref={reveal} role="group" aria-label={t('misc.addToCalendar')}>
           <button type="button" className="pub-atc-pick" onClick={openGoogle}>{t('atc.google')}</button>
           <button type="button" className="pub-atc-pick" onClick={saveFile}>{t('atc.icsFile')}</button>
         </span>

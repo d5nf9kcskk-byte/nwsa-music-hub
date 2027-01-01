@@ -17,6 +17,8 @@
 import { scoreOrderRank } from '../scoreOrder.ts';
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
 import { rosterCsv } from './personnelCsv.ts';
+import { formatPhone, withPhones, withoutExt } from './phoneFormat.ts';
+import { telHref } from './paperCalls.ts';
 import { delimiterOf, parseDelimited } from '../roster/rosterCsv.ts';
 import type { Personnel } from '../types.ts';
 
@@ -168,12 +170,37 @@ const back = planPersonnelImport(rosterCsv([
 const [kr, ao] = back.people;
 assert(!back.refused && back.people.length === 2, `the Roster CSV is not refused: ${back.refused}`);
 assert(kr.seat === 2 && ao.seat === 4, `"Part 2" and "Stand 2, inside" are seats 2 and 4, got ${kr.seat} / ${ao.seat}`);
-assert(kr.phone === '404-555-0101' && kr.emergencyPhone === '404-555-0199' && kr.emergencyName === 'Sami Khoury', 'Emergency phone never replaces Phone');
+assert(kr.phone === '(404) 555-0101' && kr.emergencyPhone === '(404) 555-0199' && kr.emergencyName === 'Sami Khoury', 'Emergency phone never replaces Phone');
 assert(kr.preferredName === 'Ra' && JSON.stringify(kr.doubles) === '["Piccolo","Alto Flute"]', 'Goes by and Doubles are read');
 assert(Object.keys(kr.extra).length === 0, `nothing in the Hub's own CSV becomes a note: ${JSON.stringify(kr.extra)}`);
 assert(kr.w9Status === 'requested' && ao.w9Status === 'not-requested', 'W-9 "not-requested" is not "requested"');
 assert(ao.status === 'Inactive', 'an Archived status stays archived');
 assert(planPersonnelImport('Name,W-9\nA B,Not requested', []).people[0].w9Status === 'not-requested', 'W-9 "Not requested" is not "requested"');
+
+// ── One look for every phone number (#phone-format, phoneFormat.ts) ──
+{
+  const US = '(404) 555-0101';
+  for (const v of ['4045550101', '404-555-0101', '404.555.0101', '404 555 0101', '(404)555-0101', ' (404) 555-0101 ', '404/555-0101', '404–555–0101', '404\u00a0555\u00a00101',
+    '\u202a(404) 555-0101\u202c', '14045550101', '1-404-555-0101', '1 (404) 555-0101', '+1 404 555 0101', '+14045550101', '(+1) 404-555-0101', '+1 (404) 555-0101', US]) {
+    assert(formatPhone(v) === US, `"${v}" is ${US}, got "${formatPhone(v)}"`);
+  }
+  for (const v of ['404-555-0101 x12', '4045550101x12', '(404) 555-0101, ext 12', '404.555.0101 Ext. 12', '1 404 555 0101 extension 12', '404 555 0101 #12', `${US} ext. 12`]) {
+    assert(formatPhone(v) === `${US} ext. 12`, `"${v}" keeps its extension one way, got "${formatPhone(v)}"`);
+  }
+  // Another country's, too few or too many digits, two numbers, words: as typed, only trimmed.
+  for (const v of ['', '555-0101', '404-555-010', '404-555-01011', '+44 20 7946 0958', '+65 6123 4567', '65 6123 45678', '01 23 45 67 89', '020 7946 0958', '+404 555 0101', '138 1234 5678', '+86 138 1234 5678',
+    '404-555-0101 / 404-555-0102', '404-555-0101 or 404-555-0102', '555-0101 / 102', '555-0101, 102', '404-555-0101 home', 'cell 404-555-0101', '404-555-0101 x', '404-555-0101?', 'call me', '123-45-6789', '404555010112', '1'.repeat(200)]) {
+    assert(formatPhone(v) === v && formatPhone(` ${v} `) === v, `"${v}" stays as typed, got "${formatPhone(v)}"`);
+  }
+  for (const v of ['4045550101 x7', '14045550101', '+44 20 7946 0958', ' 555-0101 ']) assert(formatPhone(formatPhone(v)) === formatPhone(v), `"${v}" twice is the same as once`);
+  const c = withPhones({ phone: '4045550101', emergencyPhone: '', payHandle: '4045550101' });
+  assert(c.phone === US && c.emergencyPhone === '' && c.payHandle === '4045550101', 'both phone boxes; blank stays blank; never the payment handle');
+  assert(!('phone' in withPhones({ emergencyPhone: '1' })), 'a box that was not sent is not added');
+  assert(withoutExt(`${US} ext. 12`) === US && telHref(`${US} ext. 12`) === 'tel:4045550101', 'Call dials the number, not the number and the extension run together');
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert(/if \(__ORG_PERSONNEL__\) data = withPhones\(data\);/.test(src('../hooks/usePersonnelContacts.ts')) && /withPhones\(d as/.test(src('./fixtureWrites.ts')), 'every save in the Hub goes through it, the sample build too');
+  assert(!/^import/m.test(src('./phoneFormat.ts')), 'phoneFormat.ts has no imports: the functions and plain scripts load it');
+}
 
 // The preview counts the rows that say something else than the Hub holds
 // for someone already on the roster, and an Instrument cell joins a section

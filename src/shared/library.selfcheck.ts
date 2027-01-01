@@ -9,6 +9,9 @@ import {
   MAX_SETLISTS, MAX_SETLIST_TEXT, SETLIST_ID, freeSetlistId, itemsFrom, itemsText, libraryOp, sendable, titleFromFileName,
 } from './library.ts';
 import { partsInScoreOrder } from '../director/scoreOrder.ts';
+// eslint-disable-next-line no-restricted-imports -- a self-check is in no bundle
+import { shelfGroups, shelfPrograms } from '../director/member/shelfOrder.ts';
+import type { CalendarEvent, RepertoirePiece } from '../director/types.ts';
 
 let failures = 0;
 const check = (cond: boolean, msg: string) => { if (!cond) { failures++; console.error(`  ✗ ${msg}`); } };
@@ -130,6 +133,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const left = !!from && !from\.includes\('\/'\) && !from\.startsWith\('staff:'\) && playerEnded\(/.test(server), 'an offer from a player who has left the roster is not taken');
   check(/if \(known\.has\(o\.name\.slice\(o\.name\.lastIndexOf\('\/'\) \+ 1\)\)\) await unlink\(bucket, o\);/.test(server) && /if \(named\.has\([^\n]*\) \{ await unlink\(bucket, o\); continue; \}/.test(server), 'every sweep takes a download link off a piece and off a recording');
   check(/\.\.\.\(s\.a !== undefined \? \{ a: s\.a \} : \{\}\)/.test(server), 'a sent mark keeps its opacity (#reader-palette)');
+  check(/\.\.\.\(i \? \{ i, \.\.\.\(s\.r \? \{ r: s\.r \} : \{\}\) \} : \{\}\)/.test(server), 'a sent picture keeps its angle (#reader-twist)');
   check(/let room = SENT_MARKS_BYTES, left = SENT_MARKS_PAGES;[\s\S]*for \(const \[i, l\] of layers\.entries\(\)\) \{[\s\S]*if \(left <= 0\) break;[\s\S]*\.limit\(left\)\.stream\(\)\) \{\s*left--;/.test(server) && /room -= JSON\.stringify\(raw \?\? \{\}\)\.length;\s*if \(room < 0\) break;\s*if \(![^\n]*\.test\(p\.id\)\) continue;\s*await ownPictures\(bucket, from, caller\.owner, raw, pictures\);\s*const strokes = ownStrokes\(raw, pictures\);/.test(server) && /const SENT_MARKS_PAGES = 300,/.test(server), 'the marks that travel are read a page at a time, charged as read (erased ink too), up to a held size and one count of pages, every layer together');
   // Pictures on sent marks (#reader-pictures; proved in scripts/mark-images.emulator-check.mjs): each copied into the
   // recipient's own space with its link and name taken off, a bounded number an accept; a mark whose picture was not copied is left behind.
@@ -187,7 +191,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(got('dvorak') === 'Slavonic Dance:Violin 1', 'a composer finds the whole piece, accents aside');
     check(got('violin') === 'Festive Overture:Violin 1|Slavonic Dance:Violin 1', 'a part\'s name leaves only that part of each piece');
     check(got('festive flute') === 'Festive Overture:Flute 2' && got('tuba') === '', 'words may be split between the piece and the part; no match is nothing');
-    check(/shelf=\{shelf\} layerFor=\{layerFor\} scoreFor=\{scoreFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
+    check(/shelf=\{shelf\} programs=\{programs\} layerFor=\{layerFor\} scoreFor=\{scoreFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
     // Grant, 2026-12-19: "Music Library", the score then score order, one line per file. Tico-Tico (Morch) as posted, alphabetical.
     const posted = ['Accordion', 'Alto Saxophone 1', 'Alto Saxophone 2', 'Bass Clarinet', 'Bass Guitar', 'Bassoon', 'Cello', 'Clarinet 1', 'Clarinet 2', 'Flute 1', 'Flute 2', 'Flute 3', 'Guitar',
       'Keyboard 1', 'Keyboard 2', 'Percussion 1 (Triangle)', 'Percussion 2 (Maracas)', 'Percussion 3 (Bongos)', 'Percussion 4 (Drum Set)', 'Piccolo', 'Tenor Saxophone', 'Trombone', 'Trumpet 1', 'Trumpet 2', 'Tuba', 'Violin 1', 'Violin 2']
@@ -203,6 +207,20 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, sha256, partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
       && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen) && /const sha256 = await sha256Hex\(bytes\);\s*if \(still && !still\(\)\) return undefined;/.test(screen),
       'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');
+  }
+  // Concert order (Grant, 2026-12-31): the next concert's program first, by concertPieces, the players' own order.
+  {
+    const concert = (id: string, date: string, pieceIds: string[], more = {}) => ({ id, date, type: 'Concert', title: id, pieceIds, ...more }) as unknown as CalendarEvent;
+    const pieces = ['a', 'b', 'c', 'd', 'x'].map(id => ({ id, title: id, ...(id === 'x' ? { tacet: true } : {}) })) as unknown as RepertoirePiece[];
+    const events = [concert('spring', '2027-03-01', ['a']), concert('ny', '2027-01-03', ['c', 'x', 'd', 'b']), concert('old', '2026-11-01', ['d']), concert('off', '2027-01-02', ['a'], { status: 'Cancelled' })];
+    const shelf = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const got = (on: CalendarEvent[], today: string) => shelfGroups(shelf, shelfPrograms(on, pieces, today)).map(g => `${g.program?.id ?? 'other'}:${g.rows.map(r => `${r.n ?? ''}${r.piece.id}`).join(' ')}`).join('|');
+    check(got(events, '2027-01-03') === 'ny:1c 3b|spring:1a', 'coming concerts in date order, each in its own program order, numbered over the whole program (d has no parts)');
+    check(got(events, '2027-04-01') === 'spring:1a|other:b c', 'no concert coming: the most recent one, then the rest A to Z');
+    check(got([], '2027-01-01') === 'other:a b c', 'no concert at all: the shelf as it is');
+    check(/useState\(savedAz\)/.test(screen) && /localStorage\.getItem\(ORDER_KEY\) === 'az'/.test(screen) && /\[false, 'Concert order'\], \[true, 'A to Z'\]/.test(screen) && /aria-pressed=\{az === v\}/.test(screen)
+      && /shelfGroups\(shelved, programs\)/.test(screen) && /\.dir-library-shelf-head \.dir-segment-btn \{ min-height: 44px; \}/.test(read('../director/member/member.css')),
+      'concert order by default, A to Z by a 44px two-way control, remembered on the device; search keeps the order');
   }
   check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
     'a library file opens in the Hub\'s one reader, with the owner\'s own marks keyed by its path');

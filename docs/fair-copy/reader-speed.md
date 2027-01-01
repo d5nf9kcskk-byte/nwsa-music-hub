@@ -288,7 +288,8 @@ than the Mac under the Simulator. The rules a later button must keep are in
 `.claude/rules/aiso-reader-practice.md`, `-piano.md`, `-takes.md` and `-sound.md`.
 
 Marks made fast (2026-12-31, #reader-fast-pen) are in `docs/reader-markings.md`,
-"Marks made fast": what lost them was not drawing cost.
+"Marks made fast": what lost them was not drawing cost. What made the pen lag
+behind (#reader-pen-lag) is there too, "The ink keeps up with the pen".
 
 ## What must not break (CLAUDE.md #parts-reader, #reader-markings, #parts-guard)
 

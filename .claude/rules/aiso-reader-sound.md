@@ -31,7 +31,7 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
   `youtube`; takes stay on the device. Never add the kind here.
 - **Only `memberLibrary` makes or removes one** (`recBegin`, `recCommit`,
   `recDelete`). The row is the upload's ticket and its id is never used
-  twice. The owner may change `name` and nothing else.
+  twice. The owner may change `name` and nothing else, and empty it only on a video.
 - **One quota.** `space()` in `memberLibrary.ts` is the one sum of pieces,
   their audio and recordings. A step that takes room asks it, inside its
   transaction.
@@ -45,8 +45,9 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
 - **The older route stays** (`audioBegin`, `audioCommit`, `audioDelete`, one
   recording on a library piece): the standalone reader uses it, and has no
   recordings of this kind.
-- **A YouTube row keeps the video's id and the person's own name for it.**
-  Never store a title, a picture or anything else YouTube gives.
+- **A YouTube row keeps the video's id and the person's own name for it, which may be empty.**
+  Never store a title, a picture or anything else YouTube gives: the list shows YouTube's title from
+  `videoTitles.ts` (`called()` in `soundRows.ts`), and Rename never stores that title as a name.
 - **Landing order** for any change here: merge, deploy the AISO functions,
   let the rules deploy, and only then a site that can upload.
 - The privacy page must say what is kept before players get a screen that

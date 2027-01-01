@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo, useRef } from 'react';
 import { Search, Plus, ChevronUp, ChevronDown, X, ListMusic, GripVertical } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -350,7 +351,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
           <Search size={13} className="dir-piece-search-icon" />
           <input
             className="dir-piece-search-input"
-            placeholder="Search pieces to add…"
+            placeholder="Search pieces…"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -367,14 +368,14 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
 
       {showQuickAdd && (
         <div className="dir-piece-quickadd">
-          <input
+          <LineBox
             className="dir-input"
             placeholder="Title *"
             value={qaTitle}
             onChange={e => setQaTitle(e.target.value)}
             autoFocus
           />
-          <input
+          <LineBox
             className="dir-input"
             placeholder="Composer (optional)"
             value={qaComposer}

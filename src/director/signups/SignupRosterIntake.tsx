@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { UserPlus, AlertTriangle, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import {
@@ -195,7 +197,7 @@ export function SignupRosterIntake({
 
           <div className="dir-field dir-signup-intake-grade">
             <label htmlFor="intake-year-q">Year each student is in</label>
-            <select
+            <Pick
               id="intake-year-q"
               className="dir-input"
               value={yearQuestionId}
@@ -205,7 +207,7 @@ export function SignupRosterIntake({
               {(form.questions ?? []).map(q => (
                 <option key={q.id} value={q.id}>Read it from “{q.label}”</option>
               ))}
-            </select>
+            </Pick>
             <div className="dir-signup-help">
               {yearQuestionId
                 ? `Freshman, sophomore, junior and senior are read from each student’s own answer — “1st year”, “Soph”, “Year 3” and the rest all land in the right place. Anyone whose answer isn’t one of the four gets “${grade}”, and what they typed stays on their contact record either way.`
@@ -215,7 +217,7 @@ export function SignupRosterIntake({
 
           <div className="dir-field dir-signup-intake-grade">
             <label htmlFor="intake-grade">{yearQuestionId ? 'Grade when the year is missing' : 'Grade to record'}</label>
-            <input
+            <LineBox
               id="intake-grade"
               className="dir-input"
               value={grade}

@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { ChevronLeft, MapPin, Pencil, Plus } from 'lucide-react';
 import { useLocations } from '../hooks/useLocations';
@@ -140,23 +141,23 @@ function LocationForm({ location, onSave, onDelete, onBack, onClose }: FormProps
           {location && <EditedByLine updatedAt={location.updatedAt} updatedBy={location.updatedBy} />}
           <div className="dir-field">
             <label className="dir-label">Room *</label>
-            <input className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Room 121" />
+            <LineBox className="dir-input" value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Room 121" />
             <div className="dir-loc-hint">Must match the location text you type on events, exactly.</div>
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Plain-English label *</label>
-            <input className="dir-input" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Band Hall" />
+            <LineBox className="dir-input" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Band Hall" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Directions</label>
-            <input className="dir-input" value={directions} onChange={e => setDirections(e.target.value)} placeholder="e.g. enter through East doors" />
+            <LineBox className="dir-input" value={directions} onChange={e => setDirections(e.target.value)} placeholder="e.g. enter through East doors" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Map anchor</label>
-            <input className="dir-input" value={mapAnchor} onChange={e => setMapAnchor(e.target.value)} placeholder="e.g. band-hall" />
+            <LineBox className="dir-input" value={mapAnchor} onChange={e => setMapAnchor(e.target.value)} placeholder="e.g. band-hall" />
             <div className="dir-loc-hint">Optional id on the campus map page; adds a "Where is this?" link on public pages.</div>
           </div>
 

@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useState, useMemo } from 'react';
 import { Repeat, Plus, Trash2, Pencil, CalendarClock } from 'lucide-react';
 import { ORG } from '../../org';
@@ -265,20 +266,20 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           {!editing && (
             <div className="dir-field">
               <label className="dir-label">Student</label>
-              <select className="dir-input" value={studentId} onChange={e => { setStudentId(e.target.value); setBaseId(''); setDestId(''); }}>
+              <Pick className="dir-input" value={studentId} onChange={e => { setStudentId(e.target.value); setBaseId(''); setDestId(''); }}>
                 <option value="">— pick a student —</option>
                 {pickable.map(s => (
                   <option key={s.id} value={s.id}>{s.name}{s.instrument ? ` (${s.instrument})` : ''}</option>
                 ))}
-              </select>
+              </Pick>
             </div>
           )}
           <div className="dir-field">
             <label className="dir-label">Base ensemble</label>
-            <select className="dir-input" value={baseId} onChange={e => setBaseId(e.target.value)} disabled={!student}>
+            <Pick className="dir-input" value={baseId} onChange={e => setBaseId(e.target.value)} disabled={!student}>
               <option value="">— pick an ensemble —</option>
               {baseOptions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+            </Pick>
           </div>
           <div className="dir-field">
             <label className="dir-label">But on</label>
@@ -298,12 +299,12 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           </div>
           <div className="dir-field">
             <label className="dir-label">They're with</label>
-            <select className="dir-input" value={destId} onChange={e => setDestId(e.target.value)} disabled={!student}>
+            <Pick className="dir-input" value={destId} onChange={e => setDestId(e.target.value)} disabled={!student}>
               <option value="">— pick an ensemble —</option>
               {musicEnsembles(ensembles).filter(e => e.id !== baseId).map(e => (
                 <option key={e.id} value={e.id}>{e.name}</option>
               ))}
-            </select>
+            </Pick>
           </div>
           <div className="dir-field-row">
             <div className="dir-field">

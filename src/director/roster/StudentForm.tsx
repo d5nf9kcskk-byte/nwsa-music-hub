@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Student, StudentContact, Guardian, Ensemble } from '../types';
@@ -181,7 +183,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Name *</label>
-            <input className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
+            <LineBox className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
           </div>
 
           <div className="dir-field">
@@ -196,43 +198,43 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Instrument</label>
-            <input className="dir-input" value={form.instrument} onChange={e => set('instrument', e.target.value)} placeholder="e.g. Violin" />
+            <LineBox className="dir-input" value={form.instrument} onChange={e => set('instrument', e.target.value)} placeholder="e.g. Violin" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Goes by <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.preferredName ?? ''} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Alex" />
+              <LineBox className="dir-input" value={form.preferredName ?? ''} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Alex" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Pronounced <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.pronunciation ?? ''} onChange={e => set('pronunciation', e.target.value)} placeholder="see-oh-MAH-rah" />
+              <LineBox className="dir-input" value={form.pronunciation ?? ''} onChange={e => set('pronunciation', e.target.value)} placeholder="see-oh-MAH-rah" />
             </div>
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Section / Role</label>
-            <input className="dir-input" value={form.section ?? ''} onChange={e => set('section', e.target.value)} placeholder="e.g. First Chair" />
+            <LineBox className="dir-input" value={form.section ?? ''} onChange={e => set('section', e.target.value)} placeholder="e.g. First Chair" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Grade</label>
-            <input className="dir-input" value={form.grade ?? ''} onChange={e => set('grade', e.target.value)} placeholder="e.g. 10th" />
+            <LineBox className="dir-input" value={form.grade ?? ''} onChange={e => set('grade', e.target.value)} placeholder="e.g. 10th" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Status</label>
-            <select className="dir-select" value={form.status} onChange={e => setStatus(e.target.value as Student['status'])}>
+            <Pick className="dir-select" value={form.status} onChange={e => setStatus(e.target.value as Student['status'])}>
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
               <option value="Graduated">Graduated</option>
-            </select>
+            </Pick>
           </div>
 
           {form.status !== 'Active' && (
             <div className="dir-field">
               <label className="dir-label">Why they left</label>
-              <input
+              <LineBox
                 className="dir-input"
                 value={form.archivedLabel ?? ''}
                 onChange={e => set('archivedLabel', e.target.value)}
@@ -307,11 +309,11 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
                 <div className="dir-field-row">
                   <div className="dir-field">
                     <label className="dir-label">Name</label>
-                    <input className="dir-input" value={g.name ?? ''} onChange={e => setGuardian(i, 'name', e.target.value)} placeholder="e.g. Maria Alvarez" />
+                    <LineBox className="dir-input" value={g.name ?? ''} onChange={e => setGuardian(i, 'name', e.target.value)} placeholder="e.g. Maria Alvarez" />
                   </div>
                   <div className="dir-field">
                     <label className="dir-label">Relationship</label>
-                    <input className="dir-input" value={g.relation ?? ''} onChange={e => setGuardian(i, 'relation', e.target.value)} placeholder="e.g. Mother" />
+                    <LineBox className="dir-input" value={g.relation ?? ''} onChange={e => setGuardian(i, 'relation', e.target.value)} placeholder="e.g. Mother" />
                   </div>
                 </div>
                 <div className="dir-field-row">
@@ -339,7 +341,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
               {Object.entries(contactForm.extra).map(([k, v]) => (
                 <div key={k} className="dir-field dir-extra-field">
                   <label className="dir-label dir-label-hint">{k}</label>
-                  <input className="dir-input" value={v} onChange={e => setExtra(k, e.target.value)} />
+                  <LineBox className="dir-input" value={v} onChange={e => setExtra(k, e.target.value)} />
                 </div>
               ))}
             </div>

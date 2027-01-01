@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useLocations } from '../hooks/useLocations';
 const key = (s?: string) => (s ?? '').trim().toLowerCase();
 
@@ -15,11 +16,11 @@ export function SavedVenues({ name, address, onPick }: { name: string; address: 
   return (
     <div className="dir-field-row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
       {locations.length > 0 && (
-        <select className="dir-select" aria-label="Saved venues" value={saved?.id ?? ''}
+        <Pick className="dir-select" aria-label="Saved venues" value={saved?.id ?? ''}
           onChange={e => { const v = locations.find(l => l.id === e.target.value); if (v) onPick(v.room, v.address ?? ''); }}>
           <option value="">Saved venues…</option>
           {locations.map(l => <option key={l.id} value={l.id}>{l.room}</option>)}
-        </select>
+        </Pick>
       )}
       {typed && !saved && (
         <button type="button" className="dir-tool-btn" onClick={() => void addLocation({ room: typed, label: typed, ...(address.trim() ? { address: address.trim() } : {}) })}>

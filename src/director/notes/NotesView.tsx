@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { NotebookPen, FileText } from 'lucide-react';
@@ -24,7 +25,7 @@ export function NotesView() {
     <div>
       {/* Student filter */}
       <div className="dir-filter-bar">
-        <select
+        <Pick
           className="dir-select"
           style={{ flex: 1 }}
           value={filterStudentId}
@@ -34,7 +35,7 @@ export function NotesView() {
           {students.filter(s => s.status === 'Active').map(s => (
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
-        </select>
+        </Pick>
       </div>
 
       <div className="dir-note-list">

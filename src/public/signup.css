@@ -19,8 +19,7 @@
 .pub-signup-alert-title { font-size: 14px; font-weight: 800; }
 .pub-signup-alert-sub {
   font-size: 13px; color: var(--pub-muted); margin-top: 1px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+overflow-wrap: break-word; }
 
 /* ── Index rows ── */
 .pub-signup-row {

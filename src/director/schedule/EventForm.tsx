@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
@@ -769,7 +771,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
             )}
             {!__ORG_PERSONNEL__ && (
-            <input
+            <LineBox
               className="dir-input"
               value={performerQuery}
               onChange={e => setPerformerQuery(e.target.value)}
@@ -817,7 +819,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     ))}
                   </div>
                 )}
-                <input
+                <LineBox
                   className="dir-input"
                   value={guestQuery}
                   onChange={e => setGuestQuery(e.target.value)}
@@ -895,7 +897,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   })}
                 </div>
               )}
-              <input
+              <LineBox
                 className="dir-input"
                 value={audienceQuery}
                 onChange={e => setAudienceQuery(e.target.value)}
@@ -1083,7 +1085,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           {(__ORG_PERSONNEL__ || form.type === 'Concert' || form.type === 'Event' || form.type === 'Class') && (
             <div className="dir-field">
               <label className="dir-label">Title</label>
-              <input
+              <LineBox
                 className="dir-input dir-hall-title"
                 value={form.title ?? ''}
                 onChange={e => set('title', e.target.value)}
@@ -1128,7 +1130,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </Suspense>
               </>
             ) : <label className="dir-label">Location</label>}
-            <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Rehearsal hall, or Main stage' : 'e.g. Band Room / Auditorium'} />
+            <LineBox className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Rehearsal hall, or Main stage' : 'e.g. Band Room / Auditorium'} />
           </div>
           <div className="dir-field">
             <label className="dir-label">Venue address</label>
@@ -1159,7 +1161,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-field">
                 <label className="dir-label">Dress</label>
-                <input className="dir-input" value={form.dress ?? ''} onChange={e => set('dress', e.target.value)} placeholder="e.g. Street clothes, or Concert black for the dress" />
+                <LineBox className="dir-input" value={form.dress ?? ''} onChange={e => set('dress', e.target.value)} placeholder="e.g. Street clothes, or Concert black for the dress" />
               </div>
             </>
           ) : form.type === 'Concert' && (
@@ -1194,7 +1196,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-field">
                 <label className="dir-label">Dress</label>
-                <input
+                <LineBox
                   className="dir-input"
                   value={form.dress ?? ''}
                   onChange={e => set('dress', e.target.value)}
@@ -1313,7 +1315,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-field">
                 <label className="dir-label">Our slot</label>
-                <input
+                <LineBox
                   className="dir-input"
                   value={form.slot ?? ''}
                   onChange={e => set('slot', e.target.value)}
@@ -1341,13 +1343,13 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   <div className="dir-parts-list">
                     {(form.partBooks ?? []).map((b, i) => (
                       <div key={bookKeys[i] ?? `b${i}`} className="dir-part-row">
-                        <input
+                        <LineBox
                           className="dir-input dir-part-instr"
                           placeholder="Player e.g. Violin I"
                           value={b.instrument}
                           onChange={e => updateBook(i, 'instrument', e.target.value)}
                         />
-                        <input
+                        <LineBox
                           className="dir-input dir-part-url"
                           placeholder="Link to the PDF"
                           value={b.url}
@@ -1362,7 +1364,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     ))}
                   </div>
                 )}
-                <input
+                <LineBox
                   className="dir-input"
                   style={{ marginTop: 6 }}
                   value={form.partBooksSharedUrl ?? ''}
@@ -1383,7 +1385,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           {classEvent ? (
             <div className="dir-field">
               <label className="dir-label">Unit / topic covered</label>
-              <input
+              <LineBox
                 className="dir-input"
                 value={form.unitInfo ?? ''}
                 onChange={e => set('unitInfo', e.target.value)}
@@ -1399,7 +1401,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               {!masterClassEvent && (
                 <div className="dir-field">
                   <label className="dir-label">Repertoire notes</label>
-                  <input className="dir-input" value={form.repertoire ?? ''} onChange={e => set('repertoire', e.target.value)} placeholder="Free-text pieces / focus areas" />
+                  <LineBox className="dir-input" value={form.repertoire ?? ''} onChange={e => set('repertoire', e.target.value)} placeholder="Free-text pieces / focus areas" />
                 </div>
               )}
 
@@ -1534,11 +1536,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           <SchoolFold title="Status and change note" says={says.status} open={form.status !== 'Scheduled' || !!form.changeNote || !!event?.changeFrom || asksAboutPost}>
           <div className="dir-field">
             <label className="dir-label">Status</label>
-            <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as EventStatus)}>
+            <Pick className="dir-select" value={form.status} onChange={e => set('status', e.target.value as EventStatus)}>
               <option value="Scheduled">Scheduled</option>
               <option value="Completed">{__ORG_PERSONNEL__ ? 'Done' : 'Completed'}</option>
               <option value="Cancelled">Cancelled</option>
-            </select>
+            </Pick>
             {asksAboutPost && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
                 <input type="checkbox" className="tick" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
@@ -1550,7 +1552,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Schedule change note</label>
-            <input
+            <LineBox
               className="dir-input"
               value={form.changeNote ?? ''}
               onChange={e => setChangeNote(e.target.value)}

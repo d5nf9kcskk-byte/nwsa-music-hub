@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type {
@@ -277,11 +279,11 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Engaged as</label>
-              <select className="dir-select" value={form.category} onChange={e => set('category', e.target.value as PositionCategory)}>
+              <Pick className="dir-select" value={form.category} onChange={e => set('category', e.target.value as PositionCategory)}>
                 <option value="chair">Player (chair)</option>
                 <option value="podium">Podium</option>
                 <option value="staff">Staff</option>
-              </select>
+              </Pick>
             </div>
             <div className="dir-field">
               <label className="dir-label">Position *</label>
@@ -302,7 +304,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             <div className="dir-field-row">
               <div className="dir-field">
                 <label className="dir-label">Section</label>
-                <input className="dir-input" value={form.section} onChange={e => set('section', e.target.value)} placeholder="e.g. Violin I" />
+                <LineBox className="dir-input" value={form.section} onChange={e => set('section', e.target.value)} placeholder="e.g. Violin I" />
               </div>
               <div className="dir-field">
                 <label className="dir-label">Chair <span className="dir-label-hint">1 = principal</span></label>
@@ -314,7 +316,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Season</label>
-              <input className="dir-input" value={form.season} onChange={e => set('season', e.target.value)} placeholder="e.g. 2026-27" />
+              <LineBox className="dir-input" value={form.season} onChange={e => set('season', e.target.value)} placeholder="e.g. 2026-27" />
             </div>
           </div>
           <div className="dir-field-row">
@@ -369,13 +371,13 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Base rate ($) *</label>
-              <input className="dir-input" inputMode="decimal" value={form.baseRate} onChange={e => set('baseRate', e.target.value)} placeholder="e.g. 150 or 82.50" />
+              <input className="dir-input" inputMode="decimal" value={form.baseRate} onChange={e => set('baseRate', e.target.value)} placeholder="e.g. 82.50" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Basis</label>
-              <select className="dir-select" value={form.baseRateBasis} onChange={e => set('baseRateBasis', e.target.value as RateBasis)}>
+              <Pick className="dir-select" value={form.baseRateBasis} onChange={e => set('baseRateBasis', e.target.value as RateBasis)}>
                 {BASES.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
-              </select>
+              </Pick>
             </div>
             {form.baseRateBasis !== 'flat' && (
               <div className="dir-field">
@@ -390,19 +392,19 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             {form.lineItems.map((li, i) => (
               <div key={li.id} className="dir-contract-line-edit">
                 <div className="dir-signup-qedit-row">
-                  <select className="dir-select" aria-label="Kind of amount" value={li.type} onChange={e => setLine(i, { type: e.target.value })}>
+                  <Pick className="dir-select" aria-label="Kind of amount" value={li.type} onChange={e => setLine(i, { type: e.target.value })}>
                     {LINE_ITEM_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                  <input className="dir-input" aria-label="What for, for example Harp cartage" value={li.label} onChange={e => setLine(i, { label: e.target.value })} placeholder="What for" />
+                  </Pick>
+                  <LineBox className="dir-input" aria-label="What for, for example Harp cartage" value={li.label} onChange={e => setLine(i, { label: e.target.value })} placeholder="What for" />
                 </div>
                 <div className="dir-signup-qedit-row">
                   <input className="dir-input" inputMode="decimal" aria-label="Dollar amount, negative for a deduction" value={li.amount} onChange={e => setLine(i, { amount: e.target.value })} placeholder="$ amount" />
-                  <select className="dir-select" aria-label="Paid how often" value={li.basis} onChange={e => setLine(i, { basis: e.target.value as LineDraft['basis'] })}>
+                  <Pick className="dir-select" aria-label="Paid how often" value={li.basis} onChange={e => setLine(i, { basis: e.target.value as LineDraft['basis'] })}>
                     <option value="one-time">One-time</option>
                     <option value="per-service">Per service</option>
                     <option value="per-week">Per week</option>
                     <option value="hourly">Hourly</option>
-                  </select>
+                  </Pick>
                   {li.basis !== 'one-time' && li.basis !== 'flat' && (
                     <input className="dir-input" inputMode="numeric" aria-label="How many" value={li.quantity} onChange={e => setLine(i, { quantity: e.target.value })} placeholder="How many" style={{ maxWidth: 100 }} />
                   )}
@@ -433,7 +435,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
               </div>
             )}
             {templateChoices.length > 0 && (
-              <select
+              <Pick
                 className="dir-select"
                 value=""
                 onChange={e => { if (e.target.value) applyTemplate(e.target.value); e.target.value = ''; }}
@@ -443,7 +445,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                 {templateChoices.map(t => (
                   <option key={t.id} value={t.id}>{t.name} (v{t.version})</option>
                 ))}
-              </select>
+              </Pick>
             )}
             <RichTextArea
               className="dir-input dir-tmpl-body"

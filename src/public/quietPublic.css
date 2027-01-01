@@ -61,6 +61,5 @@
 .pub-nav-says { min-width: 0; }
 .pub-nav-says + svg { flex: none; }
 .pub-nav-says > small {
-  display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--pub-muted);
+  display: block; margin-top: 1px; overflow-wrap: break-word;  font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--pub-muted);
 }

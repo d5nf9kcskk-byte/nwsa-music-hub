@@ -59,7 +59,7 @@ check(SHAPE_LIST.every(d => newShape(d.id, 'k', 100, 200, 101, 200.5, 5) === nul
   check(hole <= 0.02, `an arrow's head has no hole in it at any width (${hole.toFixed(3)} pt)`);
   let torn = 0, lost = 0;
   for (const w of [0.4, 1.4, 4, 6, 8]) for (const k of [0.3, 1.5, 2, 3, 5]) {
-    const s = make('arrow', 100, 200, 180, 230, w), big = { ...s, ...scaled(s, k, 100, 200) }, p = decodePts(big.pts), f = findShape(big);
+    const s = make('arrow', 100, 200, 180, 230, w), big = { ...s, ...scaled(s, k, 100, 200) } as Stroke, p = decodePts(big.pts), f = findShape(big);
     if (f?.id !== 'arrow' || !('ends' in f) || !near(f.ends, [100, 200, 100 + 80 * k, 200 + 30 * k], 0.2)) lost++;
     for (let i = 0; i <= 12; i++) for (let j = 0; i + j <= 12; j++) {
       const [a, b] = [i / 12, j / 12], c = 1 - a - b;
@@ -96,7 +96,7 @@ check(SHAPE_LIST.every(d => newShape(d.id, 'k', 100, 200, 101, 200.5, 5) === nul
 {
   const hand = makeStroke('pen', 'k', Array.from({ length: 80 }, (_, i) => [100 + i, 200 + 6 * Math.sin(i / 9)]).flat(), 5);
   const tilted: Stroke = { ...make('rect'), pts: encodePts([100, 200, 160, 210, 156, 240, 96, 230, 100, 200]) };
-  const grown = { ...make('arrow', 100, 200, 160, 200, 1), ...moved(make('arrow', 100, 200, 160, 200, 1), 0, 0, 2.5, 130, 200) };
+  const grown = { ...make('arrow', 100, 200, 160, 200, 1), ...moved(make('arrow', 100, 200, 160, 200, 1), 0, 0, 2.5, 130, 200) } as Stroke;
   check(findShape(hand) === null && findShape(tilted) === null && findShape(grown) === null && findShape({ ...hand, k: 1 }) === null, 'handwriting, a slanted box and an arrow scaled out of its shape are not guessed at');
   check(findShape(makeStroke('pen', 'k', [100, 200, 100, 200], 5)) === null && findShape(makeStroke('hi', 'k', [100, 200, 180, 204], 5))?.id === 'line' && findShape({ ...make('line'), tool: 'wo' }) === null,
     'a dot is no line; a highlighter line held straight is; white-out is not a shape');

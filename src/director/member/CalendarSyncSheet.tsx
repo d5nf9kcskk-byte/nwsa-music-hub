@@ -8,6 +8,7 @@ import { detectPlatform, type Platform } from '../../public/platform';
 import { webcalUrl } from '../../public/feedUrl';
 import { backdropClose } from '../../shared/backdropClose';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 import type { CalendarSheetProps } from '../../shared/CalendarSync';
 import './calendarSync.css';
 
@@ -106,7 +107,7 @@ export function CalendarSyncSheet({ first, onClose }: CalendarSheetProps) {
             {device !== 'android' && apple}
             {device !== 'ios' && <a className="cal-sync-go" href={google} target="_blank" rel="noreferrer"><CalendarPlus size={18} aria-hidden /> Add to Google Calendar</a>}
             <div className="cal-sync-link">
-              <input readOnly value={url} aria-label="Your calendar link" onFocus={e => e.target.select()} />
+              <GrowTextarea readOnly rows={1} value={url} aria-label="Your calendar link" onFocus={e => e.target.select()} />
               <button type="button" onClick={() => { void copy(); }}>{copied === url ? <><Check size={16} aria-hidden /> Copied</> : <><Copy size={16} aria-hidden /> Copy link</>}</button>
             </div>
             <p className="cal-sync-quiet">Your calendar app decides how often it looks for changes. Google can take up to a day. For a change on the same day, trust the Hub.</p>

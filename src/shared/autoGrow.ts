@@ -22,6 +22,7 @@
  * the part a person can see. A pinch zoom shrinks it too, and the box then
  * fits what is seen.
  */
+import { coversPage } from './keyboardViewport.ts';
 
 /** The share of the visible screen a box may grow to before it scrolls. */
 export const GROW_CAP = 0.75;
@@ -97,7 +98,8 @@ export function fit(t: HTMLTextAreaElement): boolean {
   let b = boxes.get(t);
   if (!b) boxes.set(t, (b = { base: t.offsetHeight, set: t.style.height, hand: null }));
   const cs = getComputedStyle(t);
-  const text = measure(t, cs, t.value);
+  // An empty box is as tall as its hint (#no-cut-words).
+  const text = measure(t, cs, t.value || t.placeholder);
   // The drag corner writes the box's height itself: one we did not write.
   if (t.style.height !== b.set) b.hand = { h: t.offsetHeight, text };
   // In a drawer the box also stays inside the drawer's own scrolling body,
@@ -139,7 +141,10 @@ export function reveal(t: HTMLTextAreaElement): void {
     p.scrollTop += dy;
     dy -= p.scrollTop - was;
   }
-  if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+  // A page that fills the screen moves only for a keyboard: lifted for the
+  // small bar, it stayed up with an empty band at the foot (#page-fills).
+  const html = document.documentElement;
+  if (Math.abs(dy) > 1 && (coversPage(vv, html.clientHeight) || html.scrollHeight > html.clientHeight + 1)) window.scrollBy(0, dy);
 }
 
 /** After a box gets shorter, scroll its text so the caret stays in it. */
@@ -203,6 +208,8 @@ function listenViewport(): void {
 
 /** How far from the bottom-right corner a finger may start a drag. */
 const GRIP_HIT = 40;
+/** Has the finger moved far enough to be a drag? Anything less is a tap. */
+export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) >= 8;
 /** Two short diagonal lines, the look of a drag corner, in a grey that reads on a light and a dark box. */
 const GRIP = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" stroke="#8a8f98" stroke-width="1.6" stroke-linecap="round"><path d="M11 3 3 11M11 7.5 7.5 11"/></svg>')}")`;
 
@@ -212,7 +219,9 @@ const GRIP = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://w
  * background (an inline longhand, which no stylesheet's `background`
  * shorthand can take away) and dragged here. Stopping the touch's default
  * keeps the page from scrolling and the keyboard from opening; the pointer
- * events then carry the drag.
+ * events then carry the drag. It also takes the tap away from the box, so a
+ * finger that did not drag gets it back: on a two-row box the corner is most
+ * of the right end, and a tap there has to open the keyboard (#keyboard-return).
  */
 function grip(t: HTMLTextAreaElement): () => void {
   Object.assign(t.style, {
@@ -230,15 +239,28 @@ function grip(t: HTMLTextAreaElement): () => void {
   const onDown = (e: PointerEvent) => {
     if (!e.isPrimary || !inCorner(e.clientX, e.clientY)) return;
     e.preventDefault();
+    const x0 = e.clientX;
     const y0 = e.clientY;
+    let dragging = false;
     const h0 = t.offsetHeight;
     t.setPointerCapture(e.pointerId);
     // max-height (the cap) and any min-height still hold the drag in.
-    const move = (m: PointerEvent) => { t.style.height = `${Math.max(44, Math.round(h0 + m.clientY - y0))}px`; };
-    const up = () => {
+    const move = (m: PointerEvent) => {
+      dragging ||= isDrag(m.clientX - x0, m.clientY - y0);
+      if (dragging) t.style.height = `${Math.max(44, Math.round(h0 + m.clientY - y0))}px`;
+    };
+    const up = (u: PointerEvent) => {
       t.removeEventListener('pointermove', move);
       t.removeEventListener('pointerup', up);
       t.removeEventListener('pointercancel', up);
+      if (!dragging) {
+        if (u.type !== 'pointerup') return;
+        const typing = document.activeElement === t;
+        t.focus();
+        // To the end of the text, where a new line goes. Someone already typing keeps their place.
+        if (!typing) t.setSelectionRange(t.value.length, t.value.length);
+        return;
+      }
       fit(t); // records the new size as the person's own
     };
     t.addEventListener('pointermove', move);

@@ -295,6 +295,12 @@ await db.doc('personnelContacts/pAda').update({ email: 'ada.whitlock@example.org
 const usedBefore = batches;
 note = await pushConcert();
 check(`Use it: both sides already agree (${note})`, /^Up to date/.test(note) && batches === usedBefore && grid[2][3] === 'ada.whitlock@example.org');
+// 5b2. A phone typed in the sheet as a bare number (#phone-format): formatted on both sides in one pass.
+grid[3][4] = 4045550101;
+await pushConcert();
+check(`a bare phone number is formatted in the Hub and on the sheet (${grid[3][4]})`, grid[3][4] === '(404) 555-0101'
+  && (await db.doc('personnelContacts/pBram').get()).data().phone === '(404) 555-0101');
+check('and settles', /^Up to date/.test(await pushConcert()));
 // Rings cannot make a document grow: forty rings, each with a long list of ids.
 const shape = async p => { const d = (await db.doc(p).get()).data() ?? {}; return [Object.keys(d).sort().join(), JSON.stringify(d).length]; };
 const stateBefore = JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data());

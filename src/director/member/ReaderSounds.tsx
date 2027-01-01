@@ -1,20 +1,21 @@
-import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
 import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
-import { addRecording, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
+import { addRecording, askTitles, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
-import { rowsOf, sharedRows, sharedWith, viewKept, type Row } from './soundRows';
+import { NO_TITLE, rowsOf, sharedRows, sharedWith, viewKept, type Row, type Titles } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
+import { agreed, keptTitles, titlesOf } from './videoTitles';
 import './readerTools.css';
 import './readerSounds.css';
 
@@ -37,12 +38,16 @@ export interface VideoWith {
   open: (video: string, tell: (v: PlayerView & { closed?: true }) => void) => Promise<Player | null>;
   /** Opens the search for one, to add to this piece. */
   search: () => void;
+  /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
+  missed: (say: (what: string) => void) => void;
 }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
 /** A video, of one's own or shared: it plays in its own window. */
 const filmOf = (r: Row | null) => { const f = r?.file ?? r?.shared; return f?.kind === 'youtube' ? f : null; };
+/** The videos in an answer, as one word: a new array with the same ones in it is not asked about again. */
+const filmsIn = (rows: readonly Pick<Recording, 'kind' | 'video'>[] | null | undefined) => [...new Set((rows ?? []).flatMap(r => (r.kind === 'youtube' && r.video ? [r.video] : [])))].sort().join();
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
@@ -76,6 +81,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const live = useRef<Player | null>(null);
   /** The key of what is loaded now: a delete is answered later, and by then it may be another. */
   const loaded = useRef('');
+  /** What it is called now: its title may be told while it is still being fetched. */
+  const called = useRef('');
+  useEffect(() => { video?.missed(what => setNote(was => [was, what].filter(Boolean).join('\n'))); }, [video]);
 
   const stop = () => {
     turn.current++;
@@ -101,14 +109,15 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   // The microphone opens (a recording, the tuner): what is loaded falls silent, a video's window too, and one still being fetched is let go, or it would start in the middle of the take.
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
-  const titled = (name: string) => { try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
-  const begin = (p: Player, name: string) => { titled(name); p.play(); };
+  const titled = (name: string) => { called.current = name; try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
+  const begin = (p: Player) => { titled(called.current); p.play(); };
   const pick = async (r: Row) => {
-    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player, r.name); return; }
+    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player); return; }
     stop();
     setNote('');
     setSound(r);
     loaded.current = r.key;
+    called.current = r.name;
     const mine = turn.current;
     const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
     try {
@@ -131,7 +140,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;
       setPlayer(made);
-      begin(made, r.name);
+      begin(made);
     } catch (e) {
       if (mine !== turn.current) return;
       stop();
@@ -179,7 +188,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
             ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
             : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
               onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
-              onNamed={(r, name) => { if (loaded.current !== r.key) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
+              onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
               {added && <p role="status">{added}</p>}
               {note && <p role="alert" className="dir-reader-sounds-note">{note}</p>}
@@ -232,7 +241,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
   playing: string; waiting: boolean; on: boolean;
-  onPick: (r: Row) => void; onGone: (r: Row) => void; onNamed: (r: Row, name: string) => void; onNote: (s: string) => void; children: ReactNode;
+  onPick: (r: Row) => void; onGone: (r: Row) => void; onNamed: (key: string, name: string) => void; onNote: (s: string) => void; children: ReactNode;
 }) {
   /** undefined: not answered yet. null: refused, or no connection and nothing kept. */
   const [saved, setSaved] = useState<Recording[] | null | undefined>(undefined);
@@ -256,6 +265,17 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   const readTakes = () => listTakes(takesOf()).then(setTakes, () => setTakes([])); // no store on this device: no takes
   useEffect(() => { void readTakes(); }, []);
 
+  // What YouTube calls the videos, one's own and the shared: asked each time the list opens, and only for those this device does not know of late.
+  const films = filmsIn(saved), sharedFilms = filmsIn(sharedOf?.rows);
+  const [told, setTold] = useState<{ of: string; titles: Titles }>({ of: '', titles: new Map() });
+  // A shared one only for a person who has agreed to YouTube, here or, with a video of their own, elsewhere: the privacy page says nothing goes there before.
+  const asking = __ORG_YOUTUBE__ ? [films, films || agreed(owner) ? sharedFilms : ''].filter(Boolean).join() : '';
+  useEffect(() => { let on = true; if (__ORG_YOUTUBE__) void titlesOf(asking ? asking.split(',') : [], askTitles).then(titles => { if (on && asking) setTold({ of: asking, titles }); }); return () => { on = false; }; }, [asking]);
+  // Read again as a video comes in: the search notes its title here as it adds it.
+  const titles = useMemo<Titles>(() => (asking ? new Map([...keptTitles(), ...told.titles]) : told.titles), [asking, told]);
+  /** A row waits for its title as for any answer: it would grow by a line under a finger. */
+  const untitled = (rows: readonly Pick<Recording, 'kind' | 'name' | 'video'>[] | null | undefined) => !late && !!rows?.some(r => r.kind === 'youtube' && !r.name && asking.includes(r.video ?? '') && !titles.has(r.video ?? '') && !told.of.includes(r.video ?? ''));
+
   // A button that went with what it did (Rename, Delete) leaves the keys on the page, where Escape shuts the part: the card takes them.
   const box = useRef<HTMLDivElement>(null);
   // The share card opens at its top, and so does the list after it.
@@ -263,21 +283,27 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   useEffect(() => { if (document.activeElement === document.body) box.current?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true }); });
 
   const old = oldOf?.piece === piece ? oldOf.a : null;
-  const ready = (!!saved && !!takes && (!piece.startsWith('lib/') || oldOf?.piece === piece)) || late;
-  const { here, elsewhere } = rowsOf(piece, ready ? saved ?? [] : [], (ready && takes) || [], ready ? old : null);
+  const ready = (!!saved && !!takes && (!piece.startsWith('lib/') || oldOf?.piece === piece) && !untitled(saved)) || late;
+  const { here, elsewhere } = rowsOf(piece, ready ? saved ?? [] : [], (ready && takes) || [], ready ? old : null, titles);
   /** Below one's own rows, and what is under them waits for them: no row moves under a finger. */
-  const settled = sharedOf?.piece === piece, looking = settled && sharedOf.look !== look, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows) : [];
-  const choosing = saved?.find(r => r.id === sharing);
+  const settled = sharedOf?.piece === piece && !untitled(sharedOf.rows), looking = settled && sharedOf.look !== look, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows, titles) : [];
+  const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
+  // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
+  const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => r.key === playing)?.name : undefined;
+  const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
+  useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
 
   const act = async (r: Row, what: 'rename' | 'delete' | 'share') => {
     onNote('');
     try {
       if (what === 'rename') {
-        const typed = window.prompt('Name of this recording', r.name)?.trim();
-        if (!typed || typed === r.name) return;
-        if (r.take) await renameTake(r.take, typed); else await renameRecording(owner, r.file!.id, typed);
-        onNamed(r, cleanRecordingName(typed) || r.name);
+        // A video may go without: YouTube's title shows then. That title itself is never stored as a name.
+        const film = filmOf(r), was = film ? film.name : r.name, typed = window.prompt(film ? 'Your name for this video. Leave it empty to show YouTube’s title.' : 'Name of this recording', was);
+        if (typed === null) return;
+        const name = film && cleanRecordingName(typed) === titles.get(film.video ?? '') ? '' : cleanRecordingName(typed);
+        if (name === was || (!name && !film)) return;
+        if (r.take) await renameTake(r.take, name); else await renameRecording(owner, r.file!.id, name);
       } else if (what === 'delete') {
         if (!window.confirm(`Delete “${r.name}”? ${r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}`)) return;
         if (r.take) await deleteTake(r.take); else if (r.old) await removeAudio(owner, r.piece.slice(4)); else await deleteRecording(owner, r.file!.id);
@@ -297,9 +323,10 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
     }
   };
 
-  const setShare = async (r: Recording, share: RecordingShare | null) => {
+  const setShare = async (r: Row, share: RecordingShare | null) => {
+    const { id } = r.file!;
     onNote('');
-    try { await shareRecording(r.id, share); setSharing(s => (s === r.id ? '' : s)); setMore(''); } catch (e) {
+    try { await shareRecording(id, share); setSharing(s => (s === id ? '' : s)); setMore(''); } catch (e) {
       onNote(`“${r.name}”: ${said(e)}`);
       if (box.current) box.current.scrollTop = 0; // where the note is
     }
@@ -307,7 +334,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
 
   const row = (r: Row, far = false) => {
     const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = r.key === playing, share = r.file?.share;
-    const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? 'YouTube' : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
+    const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? (r.gone ? 'Removed or private on YouTube' : 'YouTube') + (r.name === NO_TITLE ? `. Added ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '') : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
     const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
       <li key={r.key} data-now={now || undefined}>
@@ -324,7 +351,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
           {r.take && <button type="button" onClick={() => { void act(r, 'share'); }}>{isTouch() ? 'Share' : 'Save a copy'}</button>}
           {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
             ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
-            : share && <button type="button" onClick={() => { void setShare(r.file!, null); }}>Stop sharing</button>)}
+            : share && <button type="button" onClick={() => { void setShare(r, null); }}>Stop sharing</button>)}
           <button type="button" onClick={() => { void act(r, 'delete'); }}>Delete</button>
         </div>}
       </li>
@@ -333,7 +360,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   if (choosing) return (
     <div ref={box} className="dir-reader-tool dir-reader-sounds">
       {children}
-      <ShareWith key={choosing.id} recording={choosing} onShare={share => setShare(choosing, share)} onBack={() => setSharing('')} />
+      <ShareWith key={choosing.key} recording={{ ...choosing.file!, name: choosing.name }} onShare={share => setShare(choosing, share)} onBack={() => setSharing('')} />
     </div>
   );
   return (

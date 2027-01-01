@@ -8,7 +8,6 @@
   border-radius: 9px;
   border: 1px solid transparent; /* borderColor tinted inline per ensemble */
   line-height: 1.4;
-  white-space: nowrap;
 }
 
 .pub-eventchip-mono {

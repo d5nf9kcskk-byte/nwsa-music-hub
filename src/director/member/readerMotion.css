@@ -28,12 +28,12 @@
 .dir-part-reader > .dir-part-reader-flash { transition: opacity 200ms ease-out 600ms; }
 @starting-style { .dir-part-reader > .dir-part-reader-flash { opacity: 1; } }
 /* A panel grows out of its button in a fifth of a second (#reader-cards), as Newzik's do; where its button is, is its
-   transform-origin (member.css). `scale` and not `transform`, which is what places the marking tools' panels. Select's bar comes from no button: it is just there. */
-.dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray:not(.dir-part-reader-selbar)), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes, .dir-part-reader-changes-at::before { transition: scale 200ms ease-out, opacity 200ms ease-out; }
+   transform-origin (member.css). `scale` and not `transform`, which is what places the marking tools' panels. */
+.dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes, .dir-part-reader-changes-at::before { transition: scale 200ms ease-out, opacity 200ms ease-out; }
 /* What a row of the "…" menu opens unrolls under it. */
 .dir-part-reader-sub { transition: grid-template-rows 300ms ease-out; }
 @starting-style {
-  .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray:not(.dir-part-reader-selbar)), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes { scale: .15; opacity: 0; }
+  .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes { scale: .15; opacity: 0; }
   .dir-part-reader-changes-at::before { opacity: 0; }
   .dir-part-reader-sub { grid-template-rows: 0fr; }
 }

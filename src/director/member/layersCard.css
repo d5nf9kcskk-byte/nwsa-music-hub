@@ -21,7 +21,7 @@
 .dir-layers-in > section { grid-area: 1 / 1; min-width: 0; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; background: var(--dir-bg, #fff); }
 .dir-layers header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--dir-border); background: inherit; }
 .dir-layers header > :last-child { justify-self: end; }
-.dir-layers h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-18); font-weight: 700; text-align: center; }
+.dir-layers h3 { margin: 0; min-width: 0; overflow-wrap: break-word; font-size: var(--m-18); font-weight: 700; text-align: center; }
 .dir-layers h4 { margin: 14px 18px 4px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
 .dir-layers p { margin: 8px 18px; font-size: var(--m-13); }
 .dir-layers .dir-layers-note:empty { margin: 0; }
@@ -34,7 +34,7 @@
 .dir-layers .dir-layers-pill { padding: 0 14px; border-radius: 999px; background: var(--rd-tile); color: inherit; font-weight: 600; }
 .dir-layers .dir-layers-red { color: var(--red); }
 .dir-layers li > .dir-layers-name { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: inherit; text-align: left; }
-.dir-layers-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-layers-name > span { min-width: 0; overflow-wrap: break-word; }
 /* Hidden: the name goes gray, and the eye has its line through it. */
 .dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
 .dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
@@ -42,7 +42,8 @@
 /* A shared layer's shape has its colour inline, which the blue would swallow. */
 .dir-layers li[data-on] > .dir-layers-name > svg { color: inherit !important; }
 .dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }
-.dir-layers input { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px; padding: 0 12px; border: 1px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: max(16px, var(--m-16)); }
+/* The name's box wraps and grows (LineBox), so it is a <textarea>. */
+.dir-layers textarea { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px; padding: 10px 12px; border: 1px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: max(16px, var(--m-16)); line-height: 1.35; }
 .dir-layers-owner { display: flex; align-items: center; gap: 10px; }
 .dir-layers-owner > b { width: 36px; height: 36px; display: grid; place-items: center; flex: none; border-radius: 50%; background: var(--rd-tile); }
 .dir-layers-owner > span { flex: 1; }

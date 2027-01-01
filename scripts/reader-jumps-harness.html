@@ -2,6 +2,7 @@
 <!-- The Jump screen on its own (#reader-jumps), over a made-up part of 12 pages. Never built or shipped: the AISO fixtures
      server only, at /scripts/reader-jumps-harness.html
      ?none no jumps yet, ?short the part now has 6 pages, ?one a part of one page, ?first=5 a part inside a concert book.
+     ?labels five jumps: no label, one line, two, three, one very long word.
      ?smart the Smart buttons screen in its place.
      What the tick handed over is in window.t.saved, and on the page. -->
 <html lang="en">
@@ -31,11 +32,12 @@
       }
       const doc = await pdfjs.getDocument({ data: await pdf.save() }).promise;
       const jumps = q.has('none') ? [] : [{ k: 'jump', p: 2, x: 500, y: 300, to: { p: 9, x: 80, y: 200 } }, { k: 'jump', p: 2, x: 300, y: 600, to: { p: 1, x: 80, y: 100 } }];
+      if (q.has('labels')) jumps.splice(0, 2, ...['', 'Coda', 'Second ending', 'Dal segno al fine', 'Rindfleischetikettierung'].map((n, i) => ({ k: 'jump', p: 2, x: 80 + i * 110, y: 120 + i * 130, to: { p: 9, x: 80 + i * 110, y: 200 }, ...(n ? { n } : {}) })));
       window.t = { saved: null, closed: 0, lost: 0 };
       addEventListener('pointercancel', () => { window.t.lost++; }, true);
       function App() {
         const [open, setOpen] = useState(true);
-        return open ? h(q.has('smart') ? SmartMode : PlaceMode, { bpm: 72, buttons: q.has('none') ? [] : [{ k: 'metro', p: 2, x: 500, y: 300, bpm: 96, n: 'Allegro' }, { k: 'tempo', p: 9, x: 80, y: 200, bpm: 60, n: '' }], doc, first, count, page: q.has('one') ? 1 : 2, jumps, room: 4, ink: (ctx, p, wo) => { if (!wo && p === 2) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } },
+        return open ? h(q.has('smart') ? SmartMode : PlaceMode, { bpm: 72, buttons: q.has('none') ? [] : [{ k: 'metro', p: 2, x: 500, y: 300, bpm: 96, n: 'Allegro' }, { k: 'tempo', p: 9, x: 80, y: 200, bpm: 60, n: '' }], doc, first, count, page: q.has('one') ? 1 : 2, jumps, room: q.has('labels') ? 9 : 4, ink: (ctx, p, wo) => { if (!wo && p === 2) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } },
           onDone: l => { window.t.saved = l; setOpen(false); }, onCancel: () => { window.t.closed++; setOpen(false); } })
           : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap' } }, JSON.stringify(window.t)));
       }

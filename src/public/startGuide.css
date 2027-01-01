@@ -8,7 +8,7 @@
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   padding: 7px 12px; border: 1px solid var(--pub-border); border-radius: 9px;
   background: var(--pub-surface); font-size: 13px; font-weight: 700;
-  color: var(--pub-accent); cursor: pointer; white-space: nowrap; font-family: inherit;
+  color: var(--pub-accent); cursor: pointer; font-family: inherit;
 }
 .pub-sg-print-btn:active { background: var(--pub-accent-soft); }
 

@@ -65,8 +65,8 @@ assert(ASSISTANT_CAPABILITY_LABEL.schedule === 'Rehearsals & concerts', 'schedul
 // 2026; Grant: the personnel manager is an Admin). The rules give Personnel
 // the paid roster and nothing that is Owner/Admin only: player sign-ins, the
 // sheet link, Messages and Requests. So no screen offers it those, no hook
-// listens for them, and the Admins screen says so. (Phone alerts are off for
-// every personnel-org user in PushAlertsButton itself.)
+// listens for them, and the Admins screen says so. (Alerts on this
+// device, #office-push, ask runsTheOffice too: pushAlerts.selfcheck.ts.)
 assert(runsTheOffice({ roles: ['owner'] }) && runsTheOffice({ roles: ['director'] }) && runsTheOffice({}), 'Owner, Admin and a legacy entry run the office');
 assert(runsTheOffice({ roles: ['director', 'personnel'] }), 'Admin plus Personnel is an Admin');
 assert(!runsTheOffice({ roles: ['personnel'] }) && !runsTheOffice({ roles: ['librarian'] }), 'the scoped levels do not');

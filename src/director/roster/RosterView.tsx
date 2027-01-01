@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo, useEffect } from 'react';
 import { UserPlus, Users, SlidersHorizontal, Music, MapPinned, CalendarX, GraduationCap, Upload } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -120,10 +121,10 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
         <DirPageHead
           title="Roster"
           lead={students.length > 0 && (
-            <input
+            <LineBox
               className="dir-input"
-              placeholder="Search name, instrument, or grade…"
-              aria-label="Search the roster"
+              placeholder="Search the roster…"
+              aria-label="Search the roster by name, instrument or grade"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />

@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, mb } from '../../shared/library';
 import { NOT_AUDIO, SOUND_SLICE, audioKind, audioOf, audioPath, cleanRecordingName, recordingOf, recordingPath, type AudioType, type PieceAudio, type Recording, type RecordingMeta, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
 import { LibraryRefused, call, callBytes } from './libraryStore';
 import { inSlices, sharedNow, type KeptShare } from './soundRows';
+import type { Titled } from './videoTitles';
 import { RECORDINGS, deletePart, getPart, listParts, putPart } from './partStore';
 import { takesOwner } from './takeStore';
 
@@ -145,14 +146,27 @@ export async function addRecording(owner: string, given: Omit<RecordingMeta, 'vi
   return id;
 }
 
-/** Add a YouTube video to a piece, under a name the person typed or confirmed. */
-export async function addVideo(row: { piece: string; title: string; name: string; video: string }): Promise<string> {
+/** Add a YouTube video to a piece. It asks for no name: the list shows YouTube's title. `had`: it was with the piece already, and is not added twice (the Hub decides, so neither do two devices). */
+export async function addVideo(row: { piece: string; title: string; video: string }): Promise<{ id: string; had?: true }> {
   if (fxOn) {
+    await new Promise(r => setTimeout(r, fxHub.wait));
+    if (fxHub.dead) throw new Error('no answer');
+    if (fxHub.refuse) throw new LibraryRefused(fxHub.refuse);
+    const was = fxRec.rows.find(r => r.kind === 'youtube' && r.piece === row.piece && r.video === row.video);
+    if (was) return { id: was.id, had: true };
     const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-    fxRows([...fxRec.rows, { ...row, kind: 'youtube', id, state: 'ready', size: 0, at: Date.now() }]);
-    return id;
+    fxRows([...fxRec.rows, { ...row, name: '', kind: 'youtube', id, state: 'ready', size: 0, at: Date.now() }]);
+    return { id };
   }
-  return (await call<{ id: string }>('recBegin', { ...row, kind: 'youtube' })).id;
+  return call<{ id: string; had?: true }>('recBegin', { ...row, kind: 'youtube' });
+}
+
+/** What YouTube calls these videos now (videoTitles.ts). One left out of the answer was removed or made private. The Hub asks, and names no one. */
+export async function askTitles(videos: string[]): Promise<Titled[]> {
+  if (!fxOn) return (await call<{ videos: Titled[] }>('titles', { videos }, 'youtubeSearch')).videos;
+  await new Promise(r => setTimeout(r, fxHub.wait));
+  if (fxHub.dead) throw new Error('no answer');
+  return videos.filter(id => id !== 'removed-one').map(id => ({ id, title: `What YouTube calls ${id}` }));
 }
 
 async function keep(owner: string, id: string, sound: Blob): Promise<void> {
@@ -172,10 +186,9 @@ export async function fetchRecording(owner: string, r: Recording): Promise<Blob>
   return new Blob([sound], { type: r.type });
 }
 
-/** Change a recording's name, and nothing else. An empty name changes nothing. */
+/** Change a recording's name, and nothing else. Empty only for a video: YouTube's title shows again. */
 export async function renameRecording(owner: string, id: string, typed: string): Promise<void> {
   const name = cleanRecordingName(typed);
-  if (!name) return;
   if (fxOn) { fxRows(fxRec.rows.map(r => (r.id === id ? { ...r, name } : r))); return; }
   if (!db) throw new Error('no database');
   await updateDoc(doc(db, 'library', owner, 'recordings', id), { name });

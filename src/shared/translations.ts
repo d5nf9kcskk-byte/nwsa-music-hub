@@ -147,7 +147,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'alert.scopeEveryone':      { en: 'Everyone',             es: 'Todos' },
 
   // ── Find My Schedule (lookup) ───────────────────────────────────────────
-  'lookup.typeYourName':   { en: 'Type your name (nicknames OK)…',  es: 'Escribe tu nombre (con apodo también sirve)…' },
+  'lookup.typeYourName':   { en: 'Name or nickname…',  es: 'Nombre o apodo…' },
   'lookup.findYourName':   { en: 'Find your name to see where you should be and when.', es: 'Busca tu nombre para ver dónde te toca estar y a qué hora.' },
   'lookup.byLastName':     { en: 'By last name',                    es: 'Por apellido' },
   'lookup.byScoreOrder':   { en: 'By score order',                  es: 'Por orden de partitura' },
@@ -825,7 +825,6 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'ci.step.photo':       { en: 'Photo', es: 'Foto' },
   'ci.schoolEmail':      { en: 'Your school email', es: 'Tu correo escolar' },
   'ci.schoolEmailPh':    { en: 'you@school.edu', es: 'tu@escuela.edu' },
-  'ci.youAt':            { en: 'you@', es: 'tu@' },
   'ci.mustEnd':          { en: 'It has to end in {hint}.', es: 'Tiene que terminar en {hint}.' },
   'ci.next':             { en: 'Next — take the photo', es: 'Siguiente: toma la foto' },
   'ci.notSchool':        { en: 'That is not a school address. Use {hint}.', es: 'Ese no es un correo escolar. Usa {hint}.' },

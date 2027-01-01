@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo, useRef } from 'react';
 import { Plus, Trash2, Pencil, ChevronLeft, Armchair, GripVertical, ChevronUp, ChevronDown, ArrowDownWideNarrow, Megaphone, X, Link2, Check, Copy } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
@@ -433,7 +434,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
           <>
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Fall Concert seating" autoFocus />
+            <LineBox className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Fall Concert seating" autoFocus />
           </div>
           <div className="dir-field-row">
             <div className="dir-field dir-seat-piece">
@@ -451,7 +452,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
               ))}
               {/* Always rendered: it used to unmount the moment it was focused
                   (focus sets pieceOpen), leaving nowhere to type. */}
-              <input
+              <LineBox
                 className="dir-input"
                 value={pieceQuery}
                 onChange={e => { setPieceQuery(e.target.value); setPieceOpen(true); }}
@@ -508,7 +509,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
             return (
               <div key={si} style={{ marginTop: 16 }}>
                 <div className="dir-seat-section-head">
-                  <input
+                  <LineBox
                     className="dir-input dir-seat-section-name"
                     value={sec.section}
                     onChange={e => renameSection(si, e.target.value)}
@@ -586,7 +587,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                       />
                       <div className="dir-seat-body">
                         <div className="dir-seat-name">{nameById[seat.studentId] ?? seat.studentId}</div>
-                        <input className="dir-input dir-seat-note" value={seat.note ?? ''} onChange={e => setNote(si, seat.studentId, e.target.value)} placeholder="note (e.g. Principal)" />
+                        <LineBox className="dir-input dir-seat-note" value={seat.note ?? ''} onChange={e => setNote(si, seat.studentId, e.target.value)} placeholder="note (e.g. Principal)" />
                       </div>
                       <div className="dir-seat-moves">
                         {sections.length > 1 && (
@@ -607,7 +608,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
 
                 {addingSeatSection === si ? (
                   <div className="dir-seat-add">
-                    <input
+                    <LineBox
                       className="dir-input"
                       value={seatQuery}
                       onChange={e => setSeatQuery(e.target.value)}
@@ -640,7 +641,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
           <div className="dir-field-row" style={{ marginTop: 16, alignItems: 'flex-end' }}>
             <div className="dir-field">
               <label className="dir-label">Add a section</label>
-              <input
+              <LineBox
                 className="dir-input"
                 value={newSectionName}
                 onChange={e => setNewSectionName(e.target.value)}
@@ -658,7 +659,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
               <>
                 <div className="dir-field">
                   <label className="dir-label">Announcement to {ensembleName}</label>
-                  <input className="dir-input" value={annTitle} onChange={e => setAnnTitle(e.target.value)} placeholder="Title" />
+                  <LineBox className="dir-input" value={annTitle} onChange={e => setAnnTitle(e.target.value)} placeholder="Title" />
                 </div>
                 <div className="dir-field">
                   <GrowTextarea className="dir-input" rows={3} value={annBody} onChange={e => setAnnBody(e.target.value)} placeholder="Anything they should know (optional)" />

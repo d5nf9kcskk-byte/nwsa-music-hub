@@ -7,6 +7,7 @@
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,7 +60,7 @@ async function open(w, h) {
     await send('Page.navigate', { url: `${base}/director?role=member` });
     await until(FIND('Open all my music'), 120_000);
     await ev(`${FIND('Open all my music')}.click()`);
-    await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 60_000); await sleep(1500);
+    await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 60_000); await sleep(1500); await ev(PAST_FRONT);
     await tap('Mark'); await until(FIND('Done marking')); await sleep(300);
   };
   await start();
@@ -226,7 +227,8 @@ const own = async (w, h, shot) => {
   await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); check(same(await spaces(), both), `${name}: and Undo leaves every layer as it was (${JSON.stringify([await spaces(), both])})`);
   // Pasted on a hidden layer, a mark shows it again and stays in hand, however late the store is.
   await take(); await g.tap('Copy'); await card(); await g.tap('Hide Bowings'); await shut(); await g.ev(`localStorage.setItem('hub.fixture.late', '3000')`);
-  await g.tap('Paste'); await sleep(300); n = await g.ev(INKS); check(await held() && n.own > 20 && (await note()).includes('“Bowings” is showing again'), `${name}: pasted on a hidden layer, a mark shows it again and stays in hand (${JSON.stringify(n)})`);
+  // Paste is offered where the music is touched (#reader-paste-here).
+  await g.touch('touchStart', [g.on(0.5, 0.6)]); await g.touch('touchEnd', []); await sleep(300); await g.tap('Paste'); await sleep(300); n = await g.ev(INKS); check(await held() && n.own > 20 && (await note()).includes('“Bowings” is showing again'), `${name}: pasted on a hidden layer, a mark shows it again and stays in hand (${JSON.stringify(n)})`);
   await letGo(); await g.tap('Undo'); await sleep(3300); await g.ev(`localStorage.removeItem('hub.fixture.late')`); check(same(await spaces(), both), `${name}: and Undo takes only that away (${JSON.stringify(await spaces())})`);
   let took = await take(); await card(); await g.tap('Hide Bowings'); check(took && !await held(), `${name}: its eye lets go of what is held on it (${took})`);
   await g.tap('Show Bowings'); check(!(await note()).includes('is hidden'), `${name}: shown again, it is not said to be hidden`); took = await take(); await card(); await g.tap('My marks: write on it'); check(took && !await held(), `${name}: and so does a change of layer (${took})`);
@@ -239,7 +241,10 @@ const own = async (w, h, shot) => {
 
   // Its name, on its page.
   await g.tap('About Bowings'); await sleep(400); if (shot) await g.shot(`own-page-${w}x${h}`);
-  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page input'); i.focus(); i.value = '  Up   bows '; i.blur(); })()`); await sleep(150);
+  // A finger's height, no smaller than 16px (an iPhone zooms in on less), its words in the middle and inside the card's edges.
+  const nameBox = await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'), r = i.getBoundingClientRect(), c = i.closest('.dir-layers').getBoundingClientRect(), s = getComputedStyle(i), n = parseFloat; return { h: r.height, size: n(s.fontSize), off: Math.abs(n(s.paddingTop) - n(s.paddingBottom)), spare: i.clientHeight - n(s.paddingTop) - n(s.paddingBottom) - n(s.lineHeight), in: r.left >= c.left + 8 && r.right <= c.right - 8, bg: s.backgroundColor }; })()`);
+  check(nameBox.h >= 44 && nameBox.size >= 16 && nameBox.off < 1 && nameBox.spare < 6 && nameBox.in && nameBox.bg === 'rgba(0, 0, 0, 0)', `${name}: the name's box is one of ours (${JSON.stringify(nameBox)})`);
+  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = '  Up   bows '; i.blur(); })()`); await sleep(150);
   check((await bar()).startsWith('Up bows'), `${name}: renamed (${await bar()})`);
   await g.tap('Back to the layers'); await sleep(400);
 
@@ -268,7 +273,7 @@ const own = async (w, h, shot) => {
 
   // The longest name there can be, on the bar, on its page and among the switches outside marking.
   await g.tap('About L6'); await sleep(400);
-  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page input'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
+  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
   const wide = () => g.ev(`[...document.querySelectorAll('.dir-layers-page header, .dir-layers-list li, .dir-part-reader-layerbtn, .dir-part-reader-sheet .dir-part-reader-opts > *')].filter(e => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map(e => e.innerText).join(' | ')`);
   check(!await wide() && await g.ev(`(() => { const [b, t, d] = [...document.querySelector('.dir-layers-page header').children].map(e => e.getBoundingClientRect()); return b.right <= t.left && t.right <= d.left; })()`), `${name}: a long name stays inside its page (${await wide()})`);
   await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`); if (shot) await g.shot(`own-long-${w}x${h}`);
