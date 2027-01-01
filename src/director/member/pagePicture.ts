@@ -4,15 +4,16 @@
  * waiting, and the page is let go after.
  */
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { letGoUnlessHeld } from './heldPages';
+import { letGoUnlessHeld } from './heldPages.ts';
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Page `n` drawn `px` wide, behind any other drawing. `have`: one drawn meanwhile is taken instead. */
+/** Page `n` drawn `px` wide, behind any other drawing. `have`, asked when its turn comes: one drawn meanwhile is taken
+ *  instead, and '' says nobody wants it any more. */
 export function drawPicture(doc: PDFDocumentProxy, n: number, px: number, have?: () => string | undefined): Promise<string> {
   const job = queue.then(async () => {
     const hit = have?.();
-    if (hit) return hit;
+    if (hit !== undefined) return hit;
     const pg = await doc.getPage(n);
     const v = pg.getViewport({ scale: 1 });
     const vp = pg.getViewport({ scale: px / v.width });

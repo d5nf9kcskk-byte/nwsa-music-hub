@@ -196,17 +196,24 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
+/** What has been in hand since the page was loaded, by owner, key and field: a bookmark kept here with no signal says nothing of the crops. */
+const inHand = new Set<string>();
+/**
 /**
  * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks) or its crops
- * (`crop`, saved always with `pc`, #reader-crop): the server's copy, one in this device's own, or its own word that there is
- * no settings doc. With no signal and nothing kept, an empty list is not known to be empty, and saving over it would lose
- * every bookmark or crop on the part.
+ * (`crop`, saved always with `pc`, #reader-crop): the server's copy; a copy here that holds it, or has nothing of this
+ * device's still unsent (it came whole from the server); or this device's own word that there is no settings doc. With no
+ * signal and none of those, an empty list is not known to be empty, and saving over it would lose every bookmark or crop
+ * on the part.
  */
 export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop', ready: () => void): () => void {
+  const id = `${ownerId}/${key}/${field}`;
   if (!db) { ready(); return () => {}; }
-  const ref = doc(db, `markings/${ownerId}/parts`, key);
-  getDocFromCache(ref).then(s => { if (!s.exists()) ready(); }, () => {});
-  return onSnapshot(ref, { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined) ready(); }, () => {});
+  const ref = doc(db, `markings/${ownerId}/parts`, key), yes = () => { inHand.add(id); ready(); };
+  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => {});
+  return onSnapshot(ref, { includeMetadataChanges: true }, s => {
+    if (!s.metadata.fromCache || s.get(`prefs.${field}`) !== undefined || (s.exists() && !s.metadata.hasPendingWrites)) yes();
+  }, () => {});
 }
 
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */

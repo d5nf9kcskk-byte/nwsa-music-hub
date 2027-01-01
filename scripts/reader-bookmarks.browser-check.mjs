@@ -27,7 +27,7 @@ const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-async function run(w, h) {
+async function run(w, h, short = false) {
   const at = `${w} by ${h}`;
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -68,6 +68,24 @@ async function run(w, h) {
     check(await ev(PAST_FRONT), `${at}: past the concert's own page`); await sleep(800);
   };
   await start();
+  if (short) {
+    // ── A phone on its side, the largest text: three bookmarks, so the list scrolls ──
+    await open(); await tap('Add a bookmark'); await tap('Save bookmark');
+    await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const [k, d] of Object.entries(a)) if (/\\/parts$/.test(k)) for (const v of Object.values(d)) if (v.prefs?.bm?.length) v.prefs.bm = [1, 2, 3].map(p => ({ p, n: 'Bookmark ' + p })); localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); })()`);
+    await start(); await ev(`document.documentElement.dataset.mSize = 'largest'`); await open();
+    const SHEET = `document.querySelector('.dir-bm')`;
+    check(await ev(`${SHEET}.scrollHeight > ${SHEET}.clientHeight`), `${at}: three bookmarks make the list scroll`);
+    await tap('Change Bookmark 3'); await sleep(300);
+    check(await ev(`(() => { const s = ${SHEET}.getBoundingClientRect(); return [...document.querySelectorAll('.rd-bm-card .dir-part-reader-menu-head button, .rd-bm-name')].every(e => { const r = e.getBoundingClientRect(); return r.top >= s.top && r.bottom <= s.bottom; }); })()`), `${at}: a card opened from a scrolled list shows its X, tick and name`);
+    await shot('sideways-card');
+    await ev(`${SHEET}.scrollTop = 999`); await key('Escape');
+    check(await ev(`${SHEET}.scrollTop === 0`), `${at}: back on the list, it starts at the top`);
+    await tapOn(`document.querySelector('.rd-bm-edit')`, 'Edit');
+    check(await ev(`(() => { const b = document.querySelector('.rd-bm-edit'), r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && t.right <= ${SHEET}.getBoundingClientRect().right; })()`), `${at}: "Done" is all there`);
+    await shot('sideways-edit');
+    await raw('Target.disposeBrowserContext', { browserContextId });
+    return;
+  }
   const first = await pageNow();
 
   // ── The first bookmark: the card opens on this page ──
@@ -183,6 +201,7 @@ async function run(w, h) {
 }
 
 for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) await run(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
+if (!arg('--size')) await run(844, 390, true).catch(e => check(false, `844 by 390: ${e.stack}`));
 check(!errors.length, `no page error (${errors[0] ?? ''})`);
 if (server) process.kill(-server.pid);
 p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

@@ -16,6 +16,8 @@ html[data-keyboard="up"] .dir-part-reader-changes-at > .dir-part-reader-sheet.di
 .rd-bm[data-card] > .rd-bm-card { position: relative; opacity: 1; translate: 0 0; }
 @starting-style { .rd-bm[data-card] > .rd-bm-card { translate: 100% 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rd-bm-pane { transition: none; } }
+/* "Done" in the phone's larger text is wider than the reader's 44px column, and this panel hides what runs over. */
+.rd-bm .dir-part-reader-menu-head { grid-template-columns: minmax(44px, auto) 1fr minmax(44px, auto); }
 .rd-bm .dir-part-reader-menu-head > :is(span, button) { min-width: 44px; }
 .rd-bm-edit { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .rd-bm-findrow { display: flex; align-items: center; gap: 2px; padding-right: 6px; }

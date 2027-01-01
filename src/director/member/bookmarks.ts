@@ -19,6 +19,21 @@ export function placedBookmarks(parts: readonly PartSpan[], pages: number, prefs
   return [...prefs].flatMap(([path, p]) => p.bm.map(b => ({ ...b, path, at: at.get(`${path}|${b.p}`) ?? 0 }))).filter(b => b.at).sort((a, b) => a.at - b.at);
 }
 
+/** How long a list just saved is built on, while the store may not have answered. */
+export const SENT_MS = 5000;
+
+/**
+ * The list the next save is made from. The screen hears of a save only when the store answers, so a second change made
+ * before then would be built on the old list and undo the first. Not for good: a refused save, or a newer list from
+ * another device, takes over again.
+ */
+export function listToBuildOn(sent: { bm: readonly Bookmark[]; at: number } | undefined, stored: readonly Bookmark[], now = Date.now()): readonly Bookmark[] {
+  return sent && now - sent.at < SENT_MS ? sent.bm : stored;
+}
+
+/** A list on its way to the store, with when it went. */
+export const asSent = (bm: readonly Bookmark[]) => ({ bm, at: Date.now() });
+
 /** "Bookmark 1", "Bookmark 2": the first number no bookmark on the list has. */
 export function suggestedName(list: readonly { n: string }[]): string {
   const taken = new Set(list.map(b => b.n));
