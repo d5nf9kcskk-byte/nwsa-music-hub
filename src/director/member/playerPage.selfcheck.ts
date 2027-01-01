@@ -968,12 +968,12 @@ check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pag
   'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
-check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
+check(/const to = at && scrolls\(\) \? scroller\.press\(by, at, rs\.slow \? SLOW_MS : undefined\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
   && /if \(to === page\) \{ if \(halfOn\) turning\.current = true; return; \}[^\n]*\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
   && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| a\.scrollTop !== \(g\.put \?\? g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
-  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
+  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts, rs\.single\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page

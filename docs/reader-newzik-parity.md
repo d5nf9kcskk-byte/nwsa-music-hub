@@ -218,7 +218,7 @@ Hub tags each shared layer by colour and shape.
 | Half-page turns, with a split you can move per page | Have | Settings, Page turn, Half-page turn. Drag the dot on the line up or down for that page; "On every page" sets the whole part; at the very bottom that page turns whole. Kept with the part. | https://support.newzik.com/en/support/solutions/articles/77000152013-using-half-page-turns-for-difficult-turns |
 | Turn with face gestures | Missing | Not built, decided out (`docs/reader-longtail.md`). | https://support.newzik.com/en/support/solutions/articles/77000572319-turning-pages-with-face-gestures |
 | Turn by knocking on the stand | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000152032-page-turning-with-shock-detection |
-| Slow Scroll | Partial | Automatic page turns at a set pace, 5 to 600 seconds a page (Turns group). Missing: a smooth, continuous scroll. | https://support.newzik.com/en/support/solutions/articles/77000152014-slow-scroll |
+| Slow Scroll | Have | Settings, Page turn, Slow scroll: a page taller than the screen goes down in a little over a second in place of a third (`SLOW_MS`, #reader-scroll-first). | https://support.newzik.com/en/support/solutions/articles/77000152014-slow-scroll |
 | Scroll Mark after a turn | Have | On a page taller than the screen a turn scrolls first, and a red mark at the left edge shows where you were. Settings, Page turn, Red mark after scrolling switches the mark off. | https://support.newzik.com/en/support/solutions/articles/77000152029-scroll-mark |
 | Scroll by line (MusicXML, Lyrics & Chords) | Missing | No reflowing pieces. | https://support.newzik.com/en/support/solutions/articles/77000152030-scrolling-by-line |
 | Auto-scroll for Lyrics & Chords | Missing | No Lyrics & Chords pieces. | https://support.newzik.com/en/support/solutions/articles/77000586260-newzik-ios-7-9-0-release-notes |
@@ -240,7 +240,7 @@ Hub tags each shared layer by colour and shape.
 | Straighten a page with a rotation slider | Have | Above the page in Crop: up to 45 degrees each way, finer near straight, with a grid while it is moved and a tap on the number for straight (#reader-straighten). Marks are never rewritten: they turn with the page. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
 | Rearrange pages: reorder, rotate, duplicate, renumber, insert, delete | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153407-reorder-rotate-your-pages-and-more-with-the-rearrange-feature |
 | Extract pages into a new part or piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000537835-extract-pages-of-a-part-to-create-another-part |
-| Two pages side by side; turn one page at a time | Partial | Two pages (score view) on a screen wider than tall, turning two at a time. Missing: turning one page at a time while two show. | https://support.newzik.com/en/support/solutions/articles/77000153405-landscape-mode-double-page |
+| Two pages side by side; turn one page at a time | Have | Two pages (score view) on a screen wider than tall, turning two at a time, or one with Settings, Page turn, One page at a time (#reader-single). | https://support.newzik.com/en/support/solutions/articles/77000153405-landscape-mode-double-page |
 | Sepia page | Missing | None. The reader has More contrast instead, which Newzik's pages do not list. | https://support.newzik.com/en/support/solutions/articles/77000153580-sepia-effect |
 | Dark background (Lyrics & Chords only) | Missing | No Lyrics & Chords pieces, and no dark page in the reader. | https://support.newzik.com/en/support/solutions/articles/77000153503-using-a-dark-background-in-lyrics-chords |
 | Performance Mode | Have | Concert mode: page turns, jumps and the Pencil only, locked until Unlock (`PartReader.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000152004-activating-performance-mode |
@@ -412,7 +412,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Tap zones (Partial)
 - Turn with face gestures (Missing)
 - Turn by knocking on the stand (Missing)
-- Slow Scroll (Partial)
 - Scroll by line (Missing)
 - Auto-scroll for Lyrics & Chords (Missing)
 - Page turns synced to a recording (Missing)
@@ -423,7 +422,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Straighten a page with a rotation slider (Missing)
 - Rearrange pages (Missing)
 - Extract pages into a new part or piece (Missing)
-- Two pages side by side, turning one at a time (Partial)
 - Sepia page (Missing)
 - Dark background (Missing)
 - External screen (Missing)

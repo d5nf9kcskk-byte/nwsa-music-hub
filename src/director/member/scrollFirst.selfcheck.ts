@@ -1,6 +1,6 @@
 /** Scroll first, then turn (#reader-scroll-first): what each press does, quick ones too. Run with node --experimental-strip-types. */
 import assert from 'node:assert/strict';
-import { GLIDE_MS, markAt, scrollFirst } from './scrollFirst.ts';
+import { GLIDE_MS, SLOW_MS, markAt, scrollFirst } from './scrollFirst.ts';
 
 // A page with less than a screen more: one press goes to the end, the next turns. However quick.
 const page = { max: 500, seen: 900 };
@@ -41,6 +41,14 @@ for (const gap of [40, 150, GLIDE_MS + 50]) {
   for (let t = 0; t < GLIDE_MS; t += 16) { const y = s.at(t)!; assert.ok(y >= was && y <= 500); was = y; }
   assert.equal(s.at(GLIDE_MS + 5), 500);
   assert.equal(s.at(GLIDE_MS + 21), null);
+}
+// Slow scroll: the same way, in its own time.
+{
+  const s = scrollFirst();
+  s.press(1, { max: 500, seen: 900, top: 0 }, SLOW_MS);
+  s.at(0);
+  assert.ok(s.at(GLIDE_MS)! < 400, 'still on its way when the quick one has landed');
+  assert.equal(s.at(SLOW_MS + 5), 500);
 }
 // A hand on the page stops it there, and the next press counts from there.
 {

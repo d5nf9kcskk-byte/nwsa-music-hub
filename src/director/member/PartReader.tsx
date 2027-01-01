@@ -55,7 +55,7 @@ import { TOOL_IDS, FIRST_PENS, PENS_MAX, changedPen, cleanPens, keepSetup, openS
 import { curlPage, curls, endCurl, type Band } from './pageCurl';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
-import { markAt, scrollFirst } from './scrollFirst';
+import { SLOW_MS, markAt, scrollFirst } from './scrollFirst';
 import ScrollMark from './ScrollMark';
 import { SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -1620,7 +1620,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (halfOn) { if (by > 0) turnTo(page + 1); else { turning.current = true; setHalf(false); } }
     else if (by > 0 && halves && whole && page < pages) { turning.current = true; setHalf(true); }
     else if (by > 0 && lastOn >= pages && rs.nextPiece && nextGo.current) nextGo.current();
-    else turnTo(turnLands(page, pages, by, spread, starts), land);
+    else turnTo(turnLands(page, pages, by, spread, starts, rs.single), land);
   };
   /** A turn shows itself by moving: never in concert mode, for reduced motion or with Settings → Page turn → Animation off. */
   const moves = () => !concert && readSettings().anim && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1654,7 +1654,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const at = a && { top: a.scrollTop, max: a.scrollHeight - a.clientHeight, seen: bottom - top };
     // How far the page still has to glide from the press before: what they had in sight is what it was going to show.
     const owed = at ? at.max - scroller.left(1, at) - at.top : 0;
-    const to = at && scrolls() ? scroller.press(by, at) : null;
+    const to = at && scrolls() ? scroller.press(by, at, rs.slow ? SLOW_MS : undefined) : null;
     if (!a || to === null) { turn(by); return; }
     // The red mark: where what they had in sight ended.
     const sheet = canvasRef.current?.getBoundingClientRect();
@@ -2593,7 +2593,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The views a reader may turn to next, nearest first: the way `turn` goes, both ways.
     const ahead = (): [number, boolean][] => {
       const out: [number, boolean][] = [];
-      const by = spread ? 2 : 1;
+      const by = spread && !readSettings().single ? 2 : 1;
       // A page fitted to its width is scrolled, not turned by halves (`turn`): no halves of it take the place of the next page.
       const byHalves = (n: number) => halfTurns && !spread && !fitsWidth(box, wide) && n < pages && keptLine(n) !== 1;
       // Both pages of a half turn: the next turn, either way, and the line as it is dragged (`lineMoves`).
@@ -4656,6 +4656,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   setHalf(false);
                   savePrefs(here.path, { hs: halves ? withSplit(hs, here.page, 1) : withoutSplit(hs, here.page) }, () => setInkNote('That was not saved. Try again.'));
                 }} />}
+                <Row word="One page at a time" sw={rs.single} off={!spread} onClick={() => putSet({ single: !rs.single })} />
+                <Row word="Slow scroll" sw={rs.slow} off={!rs.anim} onClick={() => putSet({ slow: !rs.slow })} />
                 <Row word="Red mark after scrolling" sw={rs.scrollMark} onClick={() => putSet({ scrollMark: !rs.scrollMark })} />
                 <Row word="Next piece after last page" sw={rs.nextPiece} onClick={() => putSet({ nextPiece: !rs.nextPiece })} />
                 <Row word="Show next piece title after last page" sw={rs.nextTitle} onClick={() => putSet({ nextTitle: !rs.nextTitle })} />

@@ -3,7 +3,7 @@
  * Page turns in the reader itself (#reader-curl, #reader-half-split, #reader-scroll-first), in a real Chrome with touches: a concert's whole
  * book open as a player has it. By hand, about two minutes. The small page's own check is reader-turns.browser-check.mjs.
  *
- *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only curl|half|hands|tall|glides|time]
+ *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only curl|half|hands|tall|glides|pairs|time]
  *
  * `--only time` says how long a press takes to show its page, and can be asked of another build with --url.
  */
@@ -338,6 +338,31 @@ async function turnsOnly() {
   check(c === '[[0,1]]' && / page 2 of /.test(await g.says()) && /top of the next page/.test(await g.live()), `${n}: two presses in one go curl the whole page (${c})`); await g.done();
 }
 
+/** Two pages side by side, one page a turn (#reader-single), and Slow scroll (#reader-scroll-first): each by its row in Settings. */
+async function pairs(w, h) {
+  const name = `two pages, ${w} by ${h}`, g = await open(w, h);
+  const set = async (page, row) => { await g.go('More'); await g.row('Settings'); await g.row(page); const off = await g.ev(`!!${ROW(row)}?.disabled`); if (!off) await g.row(row); await shut(g); await sleep(900); return !off; };
+  check(!await set('Page turn', 'One page at a time'), `${name}: with one page showing, One page at a time cannot be tapped`);
+  await set('Display', 'Landscape double page');
+  const nos = async () => (await g.says()).match(/pages? (\d+)(?: and (\d+))? of/).slice(1).filter(Boolean).join(), walk = async (to, n) => { const out = [await nos()]; for (let i = 0; i < n; i++) { await g.turn(to, 700); out.push(await nos()); } return out.join(' '); };
+  const two = await walk('on', 1); check(two === '1,2 3,4' || two === '1,2 3', `${name}: two at a time (${two})`); await g.turn('back');
+  const right = await g.look();
+  check(await set('Page turn', 'One page at a time'), `${name}: now it can`);
+  const on = await walk('on', 1); check(on === '1,2 2,3', `${name}: one at a time (${on})`);
+  const left = await g.look(), half = (l, from) => Array.from({ length: 60 }, (_, y) => l.slice(y * 40 + from, y * 40 + from + 20)).flat(), far = (a, b) => a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0) / a.length;
+  check(far(half(right, 20), half(left, 0)) < 4 && far(half(right, 0), half(left, 0)) > 2, `${name}: the page at the right is now at the left (${far(half(right, 20), half(left, 0)).toFixed(1)}, against ${far(half(right, 0), half(left, 0)).toFixed(1)})`);
+  await g.shot('one-at-a-time');
+  const back = await walk('back', 1); check(back === '2,3 1,2', `${name}: and back the same way (${back})`);
+  await set('Display', 'Landscape double page'); await set('Display', 'Fit width');
+  const took = () => g.ev(`new Promise(done => { const a = ${AREA}, from = a.scrollTop; let t0 = 0, last = from, still = 0; const f = t => { const y = a.scrollTop; if (y !== from && !t0) t0 = t; still = t0 && y === last ? still + 1 : 0; last = y; if (still > 4) done(t - t0); else requestAnimationFrame(f); }; requestAnimationFrame(f); document.querySelector('.dir-part-reader-arrow[data-to="on"]').click(); setTimeout(() => done(0), 4000); })`);
+  const quick = await took(); await g.key('PageUp', 33); await sleep(900);
+  await set('Page turn', 'Slow scroll'); const slow = await took();
+  check(quick > 200 && quick < 500 && slow > 1000 && slow < 1600, `${name}: Slow scroll takes its time (${Math.round(quick)} ms, then ${Math.round(slow)} ms)`);
+  const a = await g.says(); for (let i = 0; i < 6 && await g.says() === a; i++) { await g.key('PageDown', 34); await sleep(60); }
+  await sleep(700); check(await g.says() !== a, `${name}: quick presses still get to the next page at once`);
+  await g.done();
+}
+
 /** How long from a press to the page on the screen, with the pages ahead ready. The processor is slowed four times. */
 async function time() {
   for (const half of [false, true]) {
@@ -350,7 +375,7 @@ async function time() {
   }
 }
 
-const jobs = { curl: () => curl(834, 1194).then(() => curl(375, 812)).then(turnsOnly), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
+const jobs = { pairs: () => pairs(1194, 834), curl: () => curl(834, 1194).then(() => curl(375, 812)).then(turnsOnly), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

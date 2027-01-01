@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Two page turn settings (#reader-single, #reader-scroll-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-turn-settings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Two new choices for page turns',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'In your music, tap the three dots, then Settings, then Page turn.',
+      'One page at a time: with two pages side by side, each turn moves one page, so the next page is always in sight.',
+      'Slow scroll: a page taller than the screen moves down slowly, so your eye can follow the line.',
+    ],
+  }] : []),
   // The bars after a turn (#reader-bars-auto). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-bars',
