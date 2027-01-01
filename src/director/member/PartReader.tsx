@@ -47,6 +47,7 @@ import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './sele
 import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { LayersCard, type SharedLayer } from './LayersCard';
 import SavedSign from './SavedSign';
+import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
 import './pageCurl.css';
@@ -585,6 +586,8 @@ const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “O
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
 export const BARS_IDLE_MS = 4000;
+/** And after a page turned on the page itself: Newzik's are gone about a second later, off the first and last staves. */
+export const BARS_TURNED_MS = 1000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap the music where you want it, on any page of this part or another, then tap Paste.';
 
@@ -4144,6 +4147,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
   };
+  useBarsLeave(panel, draw && !concert, !!barsOff);
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
@@ -4152,6 +4156,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
+  /** What the wait was last started on, and whether the last touch was on the bars: then it is the longer wait, for more may come there. */
+  const inSight = halfOn ? page + 0.5 : page;
+  const waited = useRef({ page: inSight, quiet, bar: false });
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Nor while a finger is on the page strip, whatever else lifts.
@@ -4163,14 +4170,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     let t = 0;
     const again = (e?: Event) => {
       if (e && e.type !== 'keydown') pressing.current = e.type === 'pointerdown';
+      if (e) waited.current.bar = !!(e.target as Element).closest?.('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float');
+      // Not the page a part opens on, nor one gone to from a card: the bars are there to be seen first.
+      const turned = !e && waited.current.quiet && waited.current.page !== inSight && !waited.current.bar;
+      waited.current.page = inSight; waited.current.quiet = quiet;
       window.clearTimeout(t);
-      if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);
+      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && turned ? BARS_TURNED_MS : idleMs);
     };
     const kinds = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'];
     for (const k of kinds) el.addEventListener(k, again, true);
     again();
     return () => { window.clearTimeout(t); for (const k of kinds) el.removeEventListener(k, again, true); };
-  }, [idleMs, quiet, page, panel]);
+  }, [idleMs, quiet, inSight, panel]);
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */

@@ -245,7 +245,7 @@ Hub tags each shared layer by colour and shape.
 | Dark background (Lyrics & Chords only) | Missing | No Lyrics & Chords pieces, and no dark page in the reader. | https://support.newzik.com/en/support/solutions/articles/77000153503-using-a-dark-background-in-lyrics-chords |
 | Performance Mode | Have | Concert mode: page turns, jumps and the Pencil only, locked until Unlock (`PartReader.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000152004-activating-performance-mode |
 | Show or hide the iOS status bar | Not applicable | A web page cannot switch the iPhone or iPad status bar on and off. | https://support.newzik.com/en/support/solutions/articles/77000153584-showing-or-hiding-the-ios-status-bar |
-| Bars hide by themselves | Missing | The reader's bars stay on screen: no timer, on purpose (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000542931-newzik-ios-7-2-3-release-notes |
+| Bars hide by themselves | Have | About a second after a page is turned, four seconds after anything else; a tap in the middle brings them back (#reader-bars-auto). The strip and the foot slide away as marking opens and back after. | https://support.newzik.com/en/support/solutions/articles/77000542931-newzik-ios-7-2-3-release-notes |
 | External screen: mirror, or a layout of its own | Missing | The device can mirror any page; the Hub has no layout for a second screen. | https://support.newzik.com/en/support/solutions/articles/77000467387-using-an-external-screen |
 | Smoother text in PDFs | Have | pdf.js draws the page at the screen's resolution, and again when zoomed. | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
 | Zoom kept from page to page (marketing only) | Have | Zoom stays on a turn, and the zoom a part opens at is kept per part (`prefs.zoom`). | https://newzik.com/en/resources-sheet-music-app/sheet-music-app-conductors |
@@ -426,7 +426,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Two pages side by side, turning one at a time (Partial)
 - Sepia page (Missing)
 - Dark background (Missing)
-- Bars hide by themselves (Missing)
 - External screen (Missing)
 - Web full screen (Partial)
 - Page turns led by the conductor (Partial)

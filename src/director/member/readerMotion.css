@@ -23,6 +23,9 @@
   .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-foot, .dir-part-reader-scrub) { translate: 0 calc(var(--foot-h, 56px) + 56px); }
   .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) { opacity: 0; }
 }
+/* As marking opens the strip and the foot go the same way (barsLeave.ts puts them here for it): under the tools, over the page. */
+.dir-part-reader-leaving { position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; pointer-events: none; animation: rd-leave 200ms ease-out forwards; }
+@keyframes rd-leave { to { translate: 0 100%; } }
 /* The page number a turn shows while the bars are away (#reader-pills): six tenths of a second, then it fades. Each turn is a
    new one, so this starts again by itself; it is only opacity, so nothing under it moves. */
 .dir-part-reader > .dir-part-reader-flash { transition: opacity 200ms ease-out 600ms; }

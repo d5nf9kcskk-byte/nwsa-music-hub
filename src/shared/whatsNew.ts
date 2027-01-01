@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The bars after a turn (#reader-bars-auto). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bars',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The bars get out of the way sooner',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Turn a page in your music and the bars are gone a second later, so they no longer cover the first and last lines.',
+      'Tap the middle of the page to bring them back. They then stay four seconds.',
+    ],
+  }] : []),
   // The saved sign (#reader-saved). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-saved',

@@ -3,7 +3,7 @@
  * The reader's layout (#reader-layout) in a real Chrome, on the AISO fixtures: the page never moves and is never
  * drawn again for a card or the piano, and everything stays on the screen at every size. By hand, about a minute.
  *
- *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]
+ *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568|bars]
  *
  * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
  */
@@ -128,6 +128,19 @@ const piano = async () => {
   check(await g.until(`!(${OFF})`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
   await g.done();
 };
+/** After a turn on the page the bars go in about a second; after a touch on a bar they stay their four (#reader-bars-auto). */
+const waits = async (w, h) => {
+  const g = await open(w, h), name = `${w} by ${h}`, MID = `document.querySelectorAll('[data-side]')[1].click()`;
+  await calm(g);
+  const gone = async (ms, act) => { if (await g.ev(OFF)) { await g.ev(MID); await sleep(100); } await act(); const t = Date.now(); for (;;) { const off = await g.ev(OFF), at = Date.now() - t; if (off || at > ms) return off ? at : Infinity; await sleep(50); } };
+  const side = async () => { const [x, y] = await g.ev(`(() => { const r = document.querySelectorAll('[data-side]')[2].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await g.click(x, y); };
+  const a = await gone(6000, side); check(a > 700 && a < 2000, `${name}: a tap at the side, and the bars are gone in a second (${a} ms)`);
+  const b = await gone(6000, () => g.key('ArrowRight')); check(b > 700 && b < 2000, `${name}: a pedal's turn the same (${b} ms)`);
+  const c = await gone(6000, () => g.ev(`(() => { const row = document.querySelector('.dir-part-reader-scrub-row'), at = row.querySelector('[aria-current]').previousElementSibling.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: at.left + 9, clientY: at.top + 9 })); })()`));
+  check(c > 3000 && c < 5500, `${name}: a page taken from the strip, and they stay their four seconds (${c} ms)`);
+  const d = await gone(6000, async () => {}); check(d > 3000, `${name}: brought back by a tap, four seconds too (${d} ms)`);
+  await g.done();
+};
 /** The bars slide (#reader-bars-slide): stopped half way, the page is where it was; away, nothing of them is left to press. */
 const slides = async (w, h) => {
   const g = await open(w, h, { motion: true }), name = `${w} by ${h}, sliding`, HELD = '.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub';
@@ -158,6 +171,18 @@ const slides = async (w, h) => {
   const lift = await g.ev(`(async () => { const row = document.querySelector('.dir-part-reader-scrub-row'), r = row.getBoundingClientRect(), p = t => row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + 9 }));
     p('pointerdown'); ${MIDDLE}; await new Promise(r => setTimeout(r, 400)); const gone = getComputedStyle(row.parentElement).display; p('pointerup'); await new Promise(r => setTimeout(r, 300)); return gone; })()`);
   check(lift === 'none' && await g.ev(NO) === no, `${name}: a finger that lifts from a strip already gone turns no page`);
+  // Mark: the strip and the foot go down out of sight, over a page that stays, and nothing of them can be pressed.
+  await g.ev(MIDDLE); await sleep(400);
+  const strip = await g.ev(`document.querySelector('.dir-part-reader-scrub-row').scrollLeft`);
+  const leave = await g.ev(`(async () => { const page = ${PAGE}; [...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Mark')).click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const box = document.querySelector('.dir-part-reader-leaving'); if (!box) return null; const a = box.getAnimations()[0]; a.pause(); const at = t => { a.currentTime = t; return ['foot', 'scrub'].map(n => Math.round(box.querySelector('.dir-part-reader-' + n).getBoundingClientRect().top)); };
+    const from = at(0), mid = at(100), to = at(200), y = innerHeight - 20; at(0); const under = [0.1, 0.5, 0.9].some(x => box.contains(document.elementFromPoint(innerWidth * x, y))); const row = box.querySelector('.dir-part-reader-scrub-row').scrollLeft; a.play();
+    await new Promise(r => setTimeout(r, 400)); return { from, mid, to, under, row, still: page === ${PAGE}, left: !!document.querySelector('.dir-part-reader-leaving, .dir-part-reader-foot, .dir-part-reader-scrub') }; })()`);
+  check(leave && leave.from.join() === [rest.foot, rest.scrub].join() && leave.mid[0] > leave.from[0] && leave.to.every(y => y >= h) && Math.abs(leave.row - strip) < 40, `${name}: Mark sends the strip and the foot down from where they were (${JSON.stringify(leave)}, ${strip})`);
+  check(leave && !leave.under && !leave.left, `${name}: and they cannot be pressed as they go, and are gone after`);
+  const back = await g.ev(`(async () => { [...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Done marking')).click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const all = ${MOVES}.filter(a => a.transitionProperty === 'translate').map(a => a.effect.target.className.match(/reader-(head|foot|scrub)/)[1]).sort().join(); await new Promise(r => setTimeout(r, 400)); return all; })()`);
+  check(back === 'foot,head,scrub', `${name}: Done brings them back the same way (${back})`);
+  await g.ev(MIDDLE); await sleep(400);
   // Done, stopped at once: the foot is a box of its own from the first frame, or its buttons lie loose on the music.
   await g.ev(MIDDLE); await sleep(400); await g.tap('Mark'); await g.until(HAS('Done marking'));
   const [x, y] = await g.at('Done marking');
@@ -499,9 +524,10 @@ const first = async (w, h, size) => {
 
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
-  const only = arg('--only')?.split('x').map(Number);
+  const bars = arg('--only') === 'bars', only = bars ? null : arg('--only')?.split('x').map(Number);
   await (await open(834, 1194)).done();
-  if (only) await reads(...only);
+  if (bars) await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194)]);
+  else if (only) await reads(...only);
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
     await Promise.all([notch(667, 375), notch(874, 402)]);
@@ -512,7 +538,7 @@ try {
     await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
     await Promise.all([first(402, 714, ''), first(874, 402, '')]);
     await Promise.all([first(600, 560, ''), first(640, 520, '')]);
-    await Promise.all([slides(375, 812), slides(834, 1194)]);
+    await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => late(w, h)));
