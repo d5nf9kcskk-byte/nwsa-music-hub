@@ -70,7 +70,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const [autos, setAutos] = useState<ReadonlyMap<number, PartCrop | null>>(new Map());
   const [menu, setMenu] = useState(false);
   const [note, setNote] = useState('');
-  /** The slider is in hand: the grid shows. */
+  /** The slider is in hand, or two fingers are on the music: the grid shows. */
   const [grid, setGrid] = useState(false);
   const frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
@@ -140,6 +140,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     if (e.button || !can || hands.current.size > 1 || (e.target as Element).closest('button')) return;
     hands.current.set(e.pointerId, [e.clientX, e.clientY]);
     begin(!!from.current?.on);
+    if (hands.current.size > 1) setGrid(true);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer the page no longer holds */ }
   };
   const moved = (e: ReactPointerEvent<HTMLElement>) => {
@@ -152,9 +153,9 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     // Held to the edge of the page, it starts again from here, or the way back would begin with nothing happening.
     from.current = { ...now, cut: f.cut, on: true };
   };
-  const lift = (e: ReactPointerEvent<HTMLElement>) => { if (hands.current.delete(e.pointerId)) begin(!!from.current?.on); };
+  const lift = (e: ReactPointerEvent<HTMLElement>) => { if (hands.current.delete(e.pointerId)) { begin(!!from.current?.on); setGrid(false); } };
   /** Another page, or the menu over this one: whatever finger is down lets go of it. */
-  const go = useCallback((n: number) => { hands.current.clear(); from.current = null; setNote(''); setPage(n); }, []);
+  const go = useCallback((n: number) => { hands.current.clear(); from.current = null; setGrid(false); setNote(''); setPage(n); }, []);
 
   // A mouse wheel or a trackpad: two fingers move the music, a pinch (the wheel with Ctrl) sizes it. Listened for by hand, to
   // keep the browser from making the whole screen larger.

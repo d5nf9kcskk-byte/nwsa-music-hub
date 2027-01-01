@@ -130,8 +130,10 @@ async function pages() {
   // A second finger on and off, in the middle of a move; and a page turned under a finger.
   g = await open(834, 1194); f = await g.frame();
   await g.touch('touchStart', [at(f, 0.5, 0.5)]); await g.touch('touchMove', [at(f, 0.51, 0.51)]); await g.touch('touchMove', [at(f, 0.52, 0.52)]);
+  const grid = () => g.ev(`document.querySelector('.crop-frame').hasAttribute('data-grid')`), lone = await grid();
   const held = (await g.frame()).cut; await g.touch('touchStart', [at(f, 0.52, 0.52), at(f, 0.8, 0.8)]); await sleep(40);
-  const two = (await g.frame()).cut; await g.touch('touchEnd', [at(f, 0.52, 0.52)]); await sleep(40);
+  const pair = await grid(), two = (await g.frame()).cut; await g.touch('touchEnd', [at(f, 0.52, 0.52)]); await sleep(40);
+  check(!lone && pair && !await grid(), 'the grid shows while two fingers are on the music, and only then');
   check(near(held, two) && near(two, (await g.frame()).cut), 'a finger that joins or leaves moves nothing');
   await g.touch('touchEnd', []); await g.done();
   g = await open(834, 1194, '?page=3'); f = await g.frame();
