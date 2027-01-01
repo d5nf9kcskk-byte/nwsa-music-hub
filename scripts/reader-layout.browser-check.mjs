@@ -182,6 +182,12 @@ const waits = async (w, h) => {
     await send('touchStart', at(120, [0])); await send('touchStart', at(120, [0, 1])); for (let i = 1; i <= 6; i++) { await send('touchMove', at(120 - 40 * i, [0, 1])); await sleep(16); } await send('touchEnd', at(-120, [1])); await sleep(200); await send('touchEnd', []); });
   check(two > 200 && two < 2000, `${name}: a swipe with two fingers, the second up a little later: a second (${two} ms)`);
   const d = await gone(6000, async () => {}); check(d > 3000, `${name}: brought back by a tap, four seconds too (${d} ms)`);
+  // Zoomed in, they go the same; a tap brings them back, and a second one does not send them away.
+  const mid = () => g.click(w / 2, h / 2), wide = () => g.ev(`document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect().width`), was = await wide();
+  await mid(); await mid(); await sleep(500); check(await wide() > was * 1.5, `${name}: two taps zoom in`);
+  check(await g.until(OFF, 7000), `${name}: zoomed, the bars go too`); await mid(); await sleep(600);
+  check(!await g.ev(OFF), `${name}: zoomed, a tap brings the bars back`); await mid(); await sleep(600);
+  check(!await g.ev(OFF) && await wide() > was * 1.5, `${name}: and the next tap leaves them, and the zoom`);
   await g.done();
 };
 /** The bars slide (#reader-bars-slide): stopped half way, the page is where it was; away, nothing of them is left to press. */

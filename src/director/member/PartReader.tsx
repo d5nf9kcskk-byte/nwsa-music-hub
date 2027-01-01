@@ -1939,8 +1939,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!marks) return;
     const go = () => { void sendWaiting(); };
     go();
+    // And every half minute: one failed try with the signal still there brings no other word (#reader-saved).
+    const again = setInterval(go, 30_000);
     window.addEventListener('online', go);
-    return () => window.removeEventListener('online', go);
+    return () => { clearInterval(again); window.removeEventListener('online', go); };
   }, [marks]);
   /** Word of the player's own marks: drawn (unless it says nothing new, `same`: it is on the page already), and the list of erased ones (if it is open) read again. */
   const onMarks = useEffectEvent((same = false) => { if (!same) paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
@@ -4005,8 +4007,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     } else {
       lastTap.current = { t: e.timeStamp, at: p };
       // One tap on the middle of the page shows or hides the bars (#reader-bars), once it is clear it was not the first
-      // of a double tap. Not while marking, in concert mode or zoomed (there a tap does nothing, as before).
-      if (!draw && !concert && !zoomed && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(flipBars, DOUBLE_TAP_MS); }
+      // of a double tap. Not while marking or in concert mode; zoomed, a tap only brings hidden bars back.
+      if (!draw && !concert && (!zoomed || barsOff) && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(() => flipBars(!zoomed), DOUBLE_TAP_MS); }
     }
   };
   // The side buttons, pressed by a key or a screen reader. A click that
@@ -4167,8 +4169,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSaid(now.length ? `${Words} saved` : `No ${Words.toLowerCase()} on this part`);
   };
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
-  const flipBars = () => {
-    setBarsOff(off => !off);
+  const flipBars = (hide = true) => {
+    setBarsOff(off => hide && !off);
     setHint(false);
     setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
@@ -4334,9 +4336,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const typedLook: Mark = typed?.old?.s ?? inkOf('tx');
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
-  /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
+  /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn) && (picked !== 'title' || titled)) ? picked : null;
+  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'pieces' || setlistOn) && (picked !== 'title' || titled)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put at their place when it changes, and again whenever the
@@ -4706,7 +4708,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Bookmarks, Newzik's list and card (#reader-bookmarks). A part's list is changed only once it has been read (`prefs`):
           a save before then would put one bookmark over all that are kept. */}
-      {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
+      {!concert && !draw && sheet === 'bookmarks' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
             <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} waiting={!!onPart && !(prefs.has(onPart) && bmKnown.has(onPart))} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}

@@ -49,8 +49,10 @@ export function SelectMenu({ n, at, color, alpha, onCopy, onCut, onDelete, onDup
   useEffect(() => {
     const reader = el.current?.closest('.dir-part-reader'), go = () => place.current(), sizes = new ResizeObserver(go);
     for (const c of reader?.querySelectorAll('.dir-part-reader-page > canvas, .dir-part-reader-room') ?? []) sizes.observe(c);
-    reader?.addEventListener('scroll', go, true);
-    return () => { sizes.disconnect(); reader?.removeEventListener('scroll', go, true); };
+    // A page pinched small springs back with neither a scroll nor a new size (#reader-pinch-small).
+    const moves = ['scroll', 'transitionend', 'transitioncancel'];
+    for (const k of moves) reader?.addEventListener(k, go, true);
+    return () => { sizes.disconnect(); for (const k of moves) reader?.removeEventListener(k, go, true); };
   }, []);
   const btn = (word: string, icon: ReactNode, go: () => void, on?: boolean) => (
     <button type="button" aria-label={word} title={word} aria-expanded={on} onClick={e => { giveBack(e.currentTarget); go(); }}>{icon}</button>

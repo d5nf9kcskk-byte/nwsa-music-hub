@@ -39,7 +39,7 @@ const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id
 /** The app's own firebase.ts, as served, with one line more: its store is the emulator's. It opens the store the moment it loads, so nothing later can. */
 const toEmulator = async ({ params: { requestId }, sessionId }) => {
   const { result } = await raw('Fetch.getResponseBody', { requestId }, sessionId), src = Buffer.from(result.body, result.base64Encoded ? 'base64' : 'utf8').toString();
-  const sdk = src.match(/from "([^"]*firebase_firestore[^"]*)"/)[1], at = src.indexOf('const webLocks');
+  const sdk = src.match(/from "([^"]*(?:firebase_firestore|historyStamp)[^"]*)"/)[1], at = src.indexOf('const webLocks');
   const body = `import * as EMU from "${sdk}";\n${src.slice(0, at)}EMU.connectFirestoreEmulator(db, '127.0.0.1', ${port + 2}); window.emulated = true;\n${src.slice(at)}`;
   await raw('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript' }, { name: 'cache-control', value: 'no-store' }], body: Buffer.from(body).toString('base64') }, sessionId);
 };
@@ -69,7 +69,7 @@ async function store() {
     await t.send('Page.navigate', { url: `http://localhost:${port}/bravura-OFL.txt` }); await t.until(`location.pathname === '/bravura-OFL.txt' && document.readyState === 'complete'`);
     await t.ev(`(async () => {
       await import('/@vite/client'); // the build's own constants
-      const src = await (await fetch('/src/director/firebase.ts')).text(), sdk = src.match(/from "([^"]*firebase_firestore[^"]*)"/)[1];
+      const src = await (await fetch('/src/director/firebase.ts')).text(), sdk = src.match(/from "([^"]*(?:firebase_firestore|historyStamp)[^"]*)"/)[1];
       const fs = await import(sdk), f = await import('/src/director/firebase.ts');
       Object.assign(window, { fs, f, ms: await import('/src/director/member/markStore.ts'), sv: await import('/src/director/member/saved.ts'), said: [] });
     })()`);
@@ -78,7 +78,8 @@ async function store() {
     if (watch) await sign();
     return Object.assign(t, {
       sign,
-      mark: name => t.ev(`(ms.writeMarks('me', 'p', 1, '', { '${name}': { tool: 'pen', color: 'k', w: 1, t: 1, pts: 'AAAAAAAAPAAP' } }, 'sha', 'x', 'y').catch(() => {}), 1)`),
+      // Gives back how much had been said before it.
+      mark: name => t.ev(`((n, _) => n)(said.length, ms.writeMarks('me', 'p', 1, '', { '${name}': { tool: 'pen', color: 'k', w: 1, t: 1, pts: 'AAAAAAAAPAAP' } }, 'sha', 'x', 'y').catch(() => {}))`),
       says: (what, ms) => t.until(`said[said.length - 1] === '${what}'`, ms), said: () => t.ev('said'),
     });
   };
@@ -94,7 +95,7 @@ async function store() {
 
   const b = await open(one);
   check(await b.says('saved'), 'a second tab: saved');
-  await a.signal(false); await b.signal(false); const n = (await a.said()).length; await a.mark('m2');
+  await a.signal(false); await b.signal(false); const n = await a.mark('m2');
   check(await a.says('waiting'), 'no signal: waiting'); check(await b.says('waiting', 6000), 'and the second tab waits with it');
   await sleep(3500); check(!(await a.said()).slice(n).includes('saved') && !await has('m2'), 'still, three seconds on');
   await a.signal(true); await b.signal(true);
@@ -117,7 +118,7 @@ async function store() {
 
   // The device's store holds a mark, and this tab keeps nothing of its own (firestoreCache.ts).
   await e.signal(false); await e.mark('m4'); await sleep(1300); await e.close();
-  const m = await open(one, { memory: true }); check(!await m.ev('f.persisting') && await m.says('late', 12_000) && !(await m.said()).includes('saved'), 'a tab in memory: not saved while the device\'s store still holds a mark'); await m.close();
+  const m = await open(one, { memory: true }); check(!await m.ev('f.persisting') && await m.says('shut', 12_000) && !(await m.said()).includes('saved'), 'a tab in memory: not saved while the device\'s store still holds a mark'); await m.close();
   const z = await open(one); check(await z.says('saved', 15_000) && await has('m4'), 'the next ordinary tab sends it: saved'); await z.close();
 }
 
