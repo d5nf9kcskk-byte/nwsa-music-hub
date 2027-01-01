@@ -33,7 +33,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-reader-crop.md` | Crop page by page: the still frame, the two stored fields, the one place a touch becomes a page point | `CropMode.tsx`, `pagePoints.ts`, `usePagePicture.ts`, their check |
 | `.claude/rules/aiso-reader-bookmarks.md` | Bookmarks: the list, the card, the colour, which part one is saved under | `BookmarksPanel.tsx`, `bookmarks.ts`, `layers.ts`, their checks |
 | `.claude/rules/aiso-reader-jumps.md` | Jumps and smart buttons on the music: the stored list, the placing screens | `PlaceMode.tsx`, `SmartMode.tsx`, `spots.ts`, their check |
-| `.claude/rules/aiso-reader-turning.md` | How a page turns in the reader: the half turn's line, scroll first and its red mark, and what was measured | `halfSplit.ts`, `SplitLine.tsx`, `scrollFirst.ts`, their check |
+| `.claude/rules/aiso-reader-turning.md` | How a page turns in the reader: the half turn's line, scroll first and its red mark, the page curl, and what was measured | `halfSplit.ts`, `SplitLine.tsx`, `scrollFirst.ts`, `pageCurl.ts`, their check |
 | `.claude/rules/aiso-reader-setup.md` | The reader's pens, tools and Settings follow the sign-in account: what is synced, what stays on a device, the merge | `readerSetup.ts`, `readerSettings.ts`, `PartReader.tsx` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |

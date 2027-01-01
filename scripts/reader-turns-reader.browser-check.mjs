@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Page turns in the reader itself (#reader-half-split, #reader-scroll-first), in a real Chrome with touches: a concert's whole
+ * Page turns in the reader itself (#reader-curl, #reader-half-split, #reader-scroll-first), in a real Chrome with touches: a concert's whole
  * book open as a player has it. By hand, about two minutes. The small page's own check is reader-turns.browser-check.mjs.
  *
- *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only half|hands|tall|glides|time]
+ *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only curl|half|hands|tall|glides|time]
  *
  * `--only time` says how long a press takes to show its page, and can be asked of another build with --url.
  */
@@ -235,6 +235,41 @@ async function tall(w, h) {
   await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="on"]').click()`); await sleep(40); const r1 = await at(); await sleep(500); check(r1.top > 20 && r1.top === (await at()).top && r1.mark !== null, `${name}: with reduced motion it is there at once, and marked (${r1.top})`); await g.done();
 }
 
+/** The curl (#reader-curl): over a page that is there already, over its own side of the line, gone by itself, and absent where a turn is to be instant. */
+async function curl(w, h) {
+  const name = `curl, ${w} by ${h}`; let g = await open(w, h, { half: true });
+  const CURL = `document.querySelector('.dir-part-reader-curl')`;
+  /** Turns, and holds the curl half way: where it lies as shares of the page, its pictures, and what the page under it says by then. Null: none came. */
+  const press = async (to, shot) => {
+    const got = await g.ev(`(async () => { document.querySelector('.dir-part-reader-arrow[data-to="${to}"]').click(); for (let i = 0; i < 12 && !${CURL}; i++) await new Promise(requestAnimationFrame); const e = ${CURL}; if (!e) return null;
+      const all = e.getAnimations({ subtree: true }); for (const a of all) { a.pause(); a.currentTime = 70; }
+      const c = e.getBoundingClientRect(), r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * 0.7);
+      return { from: (c.top - r.top) / r.height, to: (c.bottom - r.top) / r.height, moving: all.length, says: ${CANVAS}.getAttribute('aria-label'), takes: !!at?.closest('.dir-part-reader-curl') }; })()`);
+    if (got && shot) await g.shot(shot);
+    await sleep(800); return { ...got, came: !!got, left: await g.ev(`document.querySelectorAll('.dir-part-reader-curl').length`) };
+  };
+  const is = (c, a, b) => c.came && !c.left && !c.takes && c.moving === 1 && Math.abs(c.from - a) < 0.02 && Math.abs(c.to - b) < 0.02, R = c => `${c.from?.toFixed(2)} to ${c.to?.toFixed(2)}`;
+  const one = await g.look();
+  let c = await press('on', 'curl-half-on'); check(is(c, 0, 0.5), `${name}: the half coming curls over the line alone (${R(c)})`); const mid = await g.look();
+  c = await press('on', 'curl-half-rest'); check(is(c, 0.5, 1) && / page 2 of /.test(c.says), `${name}: the rest curls under it, over the page that is there already (${R(c)}; ${c.says})`); const two = await g.look();
+  c = await press('back', 'curl-back'); check(is(c, 0, 1) && / page 1 of /.test(c.says), `${name}: a turn back goes over the whole page (${R(c)})`);
+  c = await press('on'); c = await press('back', 'curl-half-off'); check(is(c, 0, 0.5), `${name}: and the half goes as it came (${R(c)})`);
+  check(apart(await g.look(), one, 0, 1) < 0.5, `${name}: the page is the same after`); await g.turn('on'); check(apart(await g.look(), mid, 0, 1) < 0.5, `${name}: and the half`); await g.turn('on'); check(apart(await g.look(), two, 0, 1) < 0.5, `${name}: and the next`);
+  await g.write([0.3, 0.7], [0.6, 0.72]); await g.turn('on'); c = await press('on', 'curl-marks'); check(c.came && !c.left, `${name}: a page with marks curls too (${R(c)})`);
+  // Crop opens on a still page: the row is pressed while the curl is on it.
+  await sleep(700); await g.go('More'); await g.row('Edition'); await sleep(300);
+  const still = await g.ev(`(async () => { document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })); for (let i = 0; i < 12 && !${CURL}; i++) await new Promise(requestAnimationFrame); const on = !!${CURL}; ${ROW('Crop')}.click(); return [on, !!${CURL}]; })()`);
+  check(still[0] && !still[1], `${name}: Crop takes the curl off as it opens (${still})`); await sleep(900); await g.go('Cancel'); await sleep(900);
+  // Instant, each in its own way.
+  const none = what => g.ev(`(async () => { let n = 0; const o = new MutationObserver(l => { for (const m of l) for (const a of m.addedNodes) if (a.className === 'dir-part-reader-curl') n++; }); o.observe(document.querySelector('.dir-part-reader'), { subtree: true, childList: true }); for (const d of ${JSON.stringify(what)}) { document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: d, bubbles: true })); await new Promise(r => setTimeout(r, 170)); } await new Promise(r => setTimeout(r, 500)); o.disconnect(); return n; })()`);
+  await sleep(500); let n = await none(['PageUp', 'PageUp', 'PageUp', 'PageUp']); check(n === 1, `${name}: of four quick presses the first curls (${n})`);
+  await g.go('Metronome click'); await sleep(500); n = await none(['PageDown']); check(n === 0, `${name}: none while the metronome runs (${n})`); await g.go('Metronome click'); await sleep(400);
+  n = await none(['PageUp']); check(n === 1, `${name}: and again once it stops (${n})`);
+  await settings(g); await g.row('Animation'); await shut(g); await sleep(400); n = await none(['PageDown']); check(n === 0, `${name}: none with Animation off (${n})`); await settings(g); await g.row('Animation'); await shut(g); await sleep(400);
+  await g.go('More'); await g.row('Performance mode'); await sleep(900); n = await none(['PageDown']); check(n === 0, `${name}: none in concert mode (${n})`); await g.done();
+  g = await open(w, h, { less: true }); n = await none(['PageDown']); check(n === 0 && / page 2 of /.test(await g.says()), `${name}: none with reduced motion (${n})`); await g.done();
+}
+
 /** How long from a press to the page on the screen, with the pages ahead ready. The processor is slowed four times. */
 async function time() {
   for (const half of [false, true]) {
@@ -247,7 +282,7 @@ async function time() {
   }
 }
 
-const jobs = { half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
+const jobs = { curl: () => curl(834, 1194).then(() => curl(375, 812)), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

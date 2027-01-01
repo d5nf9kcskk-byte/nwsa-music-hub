@@ -1,0 +1,8 @@
+/* The page curl (#reader-curl, pageCurl.ts): 0.16 s. One `translate` moves it, so the screen does that by itself however busy the page
+   is, and at rest it is out of sight. Over the page and under the page arrows; it takes no touch. Its right edge is the fold, where the
+   paper rolls; its left edge is the page's own. */
+.dir-part-reader-curl { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
+.dir-part-reader-curl > i { position: absolute; left: 0; will-change: translate; translate: var(--to) 0; transition: translate 160ms linear; background: linear-gradient(90deg, white 55%, #d9dce3 88%, #aab0bd); box-shadow: 0 0 26px rgb(0 0 0 / .5); }
+@starting-style { .dir-part-reader-curl > i { translate: var(--from) 0; } }
+@media (prefers-reduced-motion: reduce) { .dir-part-reader-curl { display: none; } }
+@media print { .dir-part-reader-curl { display: none; } }

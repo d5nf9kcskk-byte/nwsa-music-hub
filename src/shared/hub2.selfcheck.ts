@@ -461,14 +461,13 @@ let ambientLoops = 0;
     };
     scan(srcRoot);
     assert.deepEqual(users, ['MemberApp.tsx'], 'liquidTap.ts: only the player page (personnel orgs) may use it');
-    // And the reader's page-turn slide (#reader-instant; Grant, 2026-12-20: "a slight bit of animation
-    // to show the page has turned"): transform and opacity on its own canvas, TURN_MS, never in concert
-    // mode or for reduced motion, and only after the new page is already painted.
+    // And the reader's page turn (#reader-curl; Grant, 2026-12-20: "a slight bit of animation to show the page has
+    // turned"): a CSS transition of one box over the page that is already there (pageCurl.selfcheck.ts). Never in concert
+    // mode, for reduced motion, or with Settings, Page turn, Animation off.
     const reader = strip(read('../director/member/PartReader.tsx'));
-    assert.match(reader, /if \(isTurn && !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) \{/, 'PartReader.tsx: the turn slide must skip concert mode, reduced motion and Settings → Page turn → Animation off');
-    assert.match(reader, /canvas\.animate\(\[\{ transform: `translateX\(\$\{dx\}px\)`, opacity: 0\.55 \}, \{ transform: 'none', opacity: 1 \}\], \{ duration: TURN_MS/, 'PartReader.tsx: the turn slide is transform and opacity on the page canvas only');
-    assert.equal((reader.match(/\.animate\(/g) ?? []).length, 1, 'PartReader.tsx: the turn slide is its one animation');
-    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts', 'PartReader.tsx'].sort(), 'the dissolve, the liquid tap and the reader turn are the only Web Animations in src/');
+    assert.match(reader, /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/, 'PartReader.tsx: the turn must skip concert mode, reduced motion and Animation off');
+    assert.match(reader, /const band = isTurn && turnCurls\(\) \? /, 'PartReader.tsx: only a turn curls');
+    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts'].sort(), 'the dissolve and the liquid tap are the only Web Animations in src/');
     // And the slide of a thing thrown across the reader (#reader-throw; Grant, 2026-12-30: "if I throw it... it needs to keep
     // going in that direction... in a very Apple way"): one transition, of the transform alone, in the reader's one motion
     // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.

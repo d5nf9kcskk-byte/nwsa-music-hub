@@ -50,6 +50,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With half-page turns on, drag the dot on the line up or down. It stays there for that page. "On every page" sets the whole part.',
       'Drag it to the very bottom and that page turns whole. Settings, Page turn, brings it back.',
       'On a page taller than your screen, a tap scrolls down first. A red mark at the left shows where you were. At the bottom, the next tap turns the page.',
+      'A turned page now curls over. To turn that off: Settings, Page turn, Animation.',
     ],
   }] : []),
   // Straighten, in Crop (#reader-straighten). Personnel orgs only.

@@ -48,7 +48,9 @@ import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPa
 import { LayersCard, type SharedLayer } from './LayersCard';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
+import './pageCurl.css';
 import { TOOL_IDS, FIRST_PENS, PENS_MAX, changedPen, cleanPens, keepSetup, openSetup, samePen, type SavedPen, type Style } from './readerSetup';
+import { curlPage, curls, endCurl, type Band } from './pageCurl';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
 import { markAt, scrollFirst } from './scrollFirst';
@@ -138,9 +140,6 @@ const VIEW_CACHE_PX = PHONE ? 10_000_000 : 40_000_000;
 /** Views drawn ahead after the page in view: a phone draws its few neighbours, not a whole concert's book, which
  *  kept it busy (slow turns) and full (Safari closed the page) (#reader-phone-memory). */
 const AHEAD_VIEWS = PHONE ? 4 : Infinity;
-/** The turn's slide: short, and it never holds the page back. */
-const TURN_MS = 140;
-const TURN_SLIDE_PX = 24;
 /** A view's region before its marks' page reference is looked up at paint time. */
 type KeptRegion = Laid & { pn: number };
 /** What shows of a page, in its points: its corner, its size, and how far it is turned (#reader-straighten). */
@@ -2342,6 +2341,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     paintInk();
   };
 
+  /** Crop and the Jump screens open over a page that is still: no curl over it, and no glide under it. */
+  const stillPage = () => { endCurl(); scroller.stop(); };
+  /** Does this turn curl (#reader-curl)? Not with the metronome or automatic turns running, nor where nothing moves. */
+  const turnCurls = useEffectEvent(() => curls(performance.now(), !moves() || metroOn || auto));
   // Draw the page on screen at the current zoom (#reader-instant). Every view
   // (a page, with the half-turned next page over it or the next page beside it
   // in score view) is drawn off screen ONCE into a kept bitmap at this fit, so
@@ -2531,8 +2534,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       for (const v of views.values()) { px += v.c.width * v.c.height; far = Math.max(far, off(v.n, v.h)); }
       return px + px / (views.size || 1) <= VIEW_CACHE_PX || far > off(n, h);
     };
+    /** How much of the page a turn to `d` changes: a half turn its own side of the line only. */
+    const turnedBand = (d: DrawnView, from: number, half: boolean): Band => {
+      const old = views.get(keyOf(from, half)), at = (halfOn ? d : old)?.line?.at;
+      if (at === undefined || !old || Math.abs(old.full.width / old.full.height - d.full.width / d.full.height) >= 0.005) return [0, 1];
+      return page === from ? [0, at] : half && page === from + 1 ? [at, 1] : [0, 1];
+    };
     const paint = (d: DrawnView) => {
-      const from = shownAt.current;
+      const from = shownAt.current, turned = `${page}|${halfOn}|${spread}`, was = paintedFor.current;
+      const isTurn = was !== '' && was !== turned;
+      const band = isTurn && turnCurls() ? turnedBand(d, from, was === `${from}|true|${spread}`) : null;
       pageSize.current = d.full;
       setDrawnSize(was => (was && was.width === d.full.width && was.height === d.full.height ? was : d.full));
       canvas.width = d.c.width;
@@ -2543,16 +2554,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       setLine(d.line ?? null);
       toSpots.current?.(shown.current);
       // What was sent since: always, but in concert mode only as the page turns.
-      const turned = `${page}|${halfOn}|${spread}`;
-      const isTurn = paintedFor.current !== '' && paintedFor.current !== turned;
       if (!concert || paintedFor.current !== turned) painted.current = newest.current;
       paintedFor.current = turned;
       onInk();
-      // A turn shows itself with a short slide (none in concert mode or for reduced motion); the page is already there.
-      if (isTurn && !concert && readSettings().anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const dx = page > from || (page === from && halfOn) ? TURN_SLIDE_PX : -TURN_SLIDE_PX;
-        canvas.animate([{ transform: `translateX(${dx}px)`, opacity: 0.55 }, { transform: 'none', opacity: 1 }], { duration: TURN_MS, easing: 'ease-out' });
-      }
       if (gesture.current?.kind === 'pinch' && !isTurn) return; // the pinch lays the page out until it ends; a two-finger swipe has turned it
       live.current = zoom;
       fitNow();
@@ -2561,6 +2565,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       landAt.current = null;
       if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
       edgesNow();
+      // The turn shows itself: a page's back passes over the new one, which is there already (#reader-curl).
+      if (a && band) curlPage(a, canvas.parentElement!, band, page < from || (page === from && !halfOn));
     };
     // The views a reader may turn to next, nearest first: the way `turn` goes, both ways.
     const ahead = (): [number, boolean][] => {
@@ -4047,7 +4053,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop (#reader-crop), once this part's crops are in hand: a list saved over one not read yet would lose what it held. */
   function openCrop() {
     if (!onPart) return;
-    if (cropsKnown.has(onPart)) { setAuto(false); setCropping(true); }
+    if (cropsKnown.has(onPart)) { setAuto(false); stillPage(); setCropping(true); }
     else setInkNote('Your saved crops have not loaded yet. Open this part once with internet, then crop it.');
   }
   /** A page for the Crop screen: null where nothing can be kept, a page with no part of its own or one whose crops are not in hand. */
@@ -4107,7 +4113,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => {
     closeSheet();
     if (!spotsKnown.has(at.path)) { setInkNote(`Your saved ${kind === 'jump' ? 'jumps' : 'smart buttons'} have not loaded yet. Open this part once with internet, then add one.`); return; }
-    setAuto(false); setLanding(null); setPlacing({ kind, path: at.path, page: at.page });
+    setAuto(false); setLanding(null); stillPage(); setPlacing({ kind, path: at.path, page: at.page });
   };
   const keepSpots = (kind: 'jump' | 'smart', path: string, now: readonly Spot[]) => {
     const [Words, door] = kind === 'jump' ? ['Jumps', 'Jump'] : ['Smart buttons', 'Smart buttons'];

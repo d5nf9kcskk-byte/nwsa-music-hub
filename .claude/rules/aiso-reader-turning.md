@@ -6,10 +6,11 @@ paths:
   - "src/director/member/scrollFirst*"
   - "src/director/member/ScrollMark.tsx"
   - "src/director/member/scrollMark.css"
+  - "src/director/member/pageCurl*"
   - "scripts/reader-turns*"
 ---
 
-# How a page turns: the half turn's line, scroll first (AISO)
+# How a page turns: the half turn's line, scroll first, the curl (AISO)
 
 Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change to any of these run
 `node scripts/reader-turns-reader.browser-check.mjs` (the reader itself, about two minutes) and `node scripts/reader-turns.browser-check.mjs`
@@ -45,3 +46,11 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
   ended. Its switch hides the mark alone: a tall page always scrolls first, or its foot would never be read.
 - **Measured** (real builds, a quarter of the processor's speed, `--only time`, five runs each turn about): a whole turn 32 ms and a half turn 53 ms
   from the press to the page, 31 and 51 before; the runs differ by more among themselves.
+- **The page curl** (#reader-curl, `pageCurl.ts`) is one white box, the back of a page, that CSS moves over the new page in 160 ms: left going
+  on, right going back, and over its own side of the line for a half turn. The new page is drawn first and never waits. Instant with
+  Animation off, less motion, concert mode, the metronome or automatic turns running, and for a turn within 300 ms of the last.
+- **It has no picture of the old page, on purpose.** Measured in the reader in Safari, iPad Simulator, 32 turns a run, each turn about, the
+  longest frame of a turn: a fold that carried the old page and its marks was about 3 ms longer than the slide it was to replace. This one
+  is shorter than the slide on every kind of page, the middle of three runs: with marks 29 ms (slide 39), without 28 (37), half turns 30 (40),
+  cut pages 31 (41), turned pages 31 (39). Nothing of a page is copied, so no mark can be lost.
+- Crop and the Jump screens open over a still page (`stillPage`): no curl over it, no glide under it.
