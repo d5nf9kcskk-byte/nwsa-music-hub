@@ -147,6 +147,8 @@ assert(read('../src/director/schedule/ScheduleView.tsx').includes("useState<'mon
     'EventView: Edit is on the page, and opens that event\'s form.');
   assert(view.includes('<OfficeEvent.Provider value={id}><PublicEvent /></OfficeEvent.Provider>'),
     'EventView must draw the members\' own event page, not a copy of it.');
+  assert(read('../src/director/schedule/useEventPage.ts').includes('else if (left.current !== null)'),
+    'useEventPage: a calendar left at its very top (0) goes back to the top too.');
   const card = read('../src/public/components/PubEventCard.tsx');
   assert(card.includes("(__ORG_PERSONNEL__ || e.type === 'Concert') && e.callTime") && card.includes("e.type !== 'Concert' && e.dress &&"),
     'PubEventCard: a personnel rehearsal shows its call time and dress.');
