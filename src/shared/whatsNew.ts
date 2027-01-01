@@ -52,6 +52,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On an iPhone or iPad, open the Hub from its Home Screen icon first.',
     ],
   }] : []),
+  // Google always shows its account list (#google-choice). Every org.
+  {
+    id: '2026-12-31-google-choice',
+    personnel: __ORG_PERSONNEL__,
+    date: '2026-12-31',
+    title: 'Choose your Google account each time you sign in',
+    audience: 'staff',
+    expires: '2027-01-14',
+    bullets: [
+      'Sign in with Google now always shows your list of accounts, so you can pick which one to use.',
+      'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
+    ],
+  },
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
@@ -77,7 +90,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
-      'Only you see your jumps and buttons, and they do not show in performance mode.',
+      'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
     ],
   }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.

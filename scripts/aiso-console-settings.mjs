@@ -382,7 +382,7 @@ if (process.argv.includes('--selfcheck')) {
 
   // 4 stays out while staff sign in by making their account in the browser.
   const gate = readFileSync(new URL('../src/director/components/AuthGate.tsx', import.meta.url), 'utf8');
-  check(!SETTABLE.includes(4) || !/signInWithPopup\(auth, new GoogleAuthProvider\(\)\)/.test(gate), '4 is not settable while a first staff sign-in makes its account in the browser');
+  check(!SETTABLE.includes(4) || !/signInWithPopup\(auth, googleProvider\(\)\)/.test(gate), '4 is not settable while a first staff sign-in makes its account in the browser');
 
   // 2: the player screen leans on no code enumeration protection hides.
   const member = readFileSync(new URL('../src/director/components/MemberSignIn.tsx', import.meta.url), 'utf8');
