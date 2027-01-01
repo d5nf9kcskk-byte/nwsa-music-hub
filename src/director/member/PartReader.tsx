@@ -1396,8 +1396,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const halves = halfTurns && !spread && lineOf(page) !== 1;
   /** A half turn is showing (a turn in score view lets go of it). */
   const halfOn = half && !spread && lineOf(page) !== 1;
-  // The red mark goes once the page fits again, is cut or sized another way, or shows half of the next one.
-  const lies = `${zoomed}|${box.w}x${box.h}|${wide}|${trim}|${crops}|${concert}|${halfOn}`, [layAs, setLayAs] = useState(lies);
+  // The red mark goes once the page fits again, is cut or sized another way, or shows another beside or over it.
+  const lies = `${zoomed}|${box.w}x${box.h}|${wide}|${trim}|${crops}|${concert}|${halfOn}|${spread}`, [layAs, setLayAs] = useState(lies);
   if (layAs !== lies) { setLayAs(lies); setMarkOn(null); }
   // Escape and Back close and Tab stays inside. Close takes focus, once.
   // In concert mode neither Escape nor the browser's Back (an edge swipe on an
@@ -1583,6 +1583,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (to === page) return;
     scroller.stop(); // not before: with nowhere to turn, a page on its way goes on to its foot
     setMarkOn(null);
+    // A finger that rests on the half turn's line, not moved yet: the next page's line is not its. (One that moves it: `lineBack`.)
+    if (gesture.current?.kind === 'one' && !gesture.current.moved && gesture.current.line === false) gesture.current = null;
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
@@ -2345,6 +2347,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const stillPage = () => { endCurl(); scroller.stop(); };
   /** Does this turn curl (#reader-curl)? Not with the metronome or automatic turns running, nor where nothing moves. */
   const turnCurls = useEffectEvent(() => curls(performance.now(), !moves() || metroOn || auto));
+  /** A new page lands: a press that came before it was drawn measured the old one, so its glide and its mark go. */
+  const landed = useEffectEvent(() => { scroller.stop(); setMarkOn(null); });
   // Draw the page on screen at the current zoom (#reader-instant). Every view
   // (a page, with the half-turned next page over it or the next page beside it
   // in score view) is drawn off screen ONCE into a kept bitmap at this fit, so
@@ -2563,7 +2567,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const a = areaRef.current;
       const at = landAt.current;
       landAt.current = null;
-      if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
+      if (a && at) { landed(); a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
       edgesNow();
       // The turn shows itself: a page's back passes over the new one, which is there already (#reader-curl).
       if (a && band) curlPage(a, canvas.parentElement!, band, page < from || (page === from && !halfOn));
@@ -3630,7 +3634,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // While a pen moves the page, the hand that holds it does nothing.
     if (touch && was?.kind === 'one' && was.pen) return;
     // The half turn's line is in hand (#reader-half-split): another finger, or the palm, does nothing. The Pencil, or a new touch where the lift was lost, puts it back.
-    if (was?.kind === 'one' && was.line) { if (touch && !e.isPrimary) return; splitGrip.current?.back(); gesture.current = null; }
+    if (was?.kind === 'one' && was.line) { if (touch && !e.isPrimary) return; splitGrip.current?.back(); gesture.current = null; if (line) lineMoves(line.at, e.timeStamp); } // at once: what this pen writes on is read next
     // Concert mode: one finger at a time, and a finger only ever turns. The Pencil still writes.
     if (concert && e.pointerType === 'touch' && !e.isPrimary) return;
     // Who writes and who moves the page is pointerRole (markings.ts, Grant's rules 1 to 4): the Pencil always

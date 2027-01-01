@@ -151,6 +151,15 @@ async function hands(w, h) {
   await g.slide(d, [d[0], d[1] + 120], () => g.go('Mark')); await sleep(600); const inMark = await g.look(); await g.go('Done'); await sleep(900);
   check(Math.abs(await top() - 0.5) < 0.001 && apart(inMark, pic, 0, 1) < 2 && apart(await g.look(), pic, 0, 1) < 2, `${name}: taken away as marking begins, the page is cut where it was (${await top()}, ${apart(inMark, pic, 0, 1).toFixed(1)})`);
   await g.done();
+  // A Pencil between where the line was and where the finger has it: the page is this one again as the line goes back.
+  g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); const low = await g.spot(0.3, 0.6), kept = (await g.marks()).length; await g.touch('touchStart', [d]);
+  for (let i = 1; i <= 8; i++) { await g.touch('touchMove', [[d[0], d[1] + i * (await g.sheet())[3] * 0.025]]); await sleep(16); } const pulled = await top();
+  await pen('mousePressed', low); for (let i = 1; i < 6; i++) await pen('mouseMoved', [low[0] + i * 12, low[1] + 2]); await pen('mouseReleased', [low[0] + 60, low[1] + 2]); await g.touch('touchEnd', []); await sleep(700);
+  const wrote = (await g.marks()).slice(kept); check(pulled > 0.65 && wrote.length === 1 && wrote[0].p === 1, `${name}: a Pencil under the line it had writes on the page that shows there (line at ${pulled}, page ${wrote.map(m => m.p)})`); await g.done();
+  // A finger that rests there, and has not moved yet, while a pedal turns twice.
+  g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); for (let i = 0; i < 2; i++) { await g.key('PageDown', 34); await sleep(900); }
+  const rest = await top(); for (let i = 1; i < 6; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(600);
+  check(Math.abs(rest - 0.5) < 0.001 && Math.abs(await top() - 0.5) < 0.001, `${name}: nor does one that rested there (${rest}, ${await top()})`); await g.done();
   // A pedal turns while a finger has the line: what that finger does next is nothing to the next page's line.
   g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); for (let i = 1; i < 5; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); }
   for (let i = 0; i < 2; i++) { await g.key('PageDown', 34); await sleep(900); } const next = await top();
@@ -196,6 +205,13 @@ async function glides(w, h) {
   await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const marked = (await at()).mark; await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900); check(marked && (await at()).mark === null, `${name}: the mark goes when the margins are trimmed`); await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900);
   // Fitted again, the page has no mark.
   if (h >= 450) { await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const had = (await at()).mark; await wide(); check(had && (await at()).mark === null, `${name}: the mark goes when the page fits again`); await wide(); check((await at()).mark === null, `${name}: and does not come back`); }
+  // Two pages side by side: no mark of the one.
+  if (w > h && h >= 450) { const pair = async () => { await g.go('More'); await g.row('Settings'); await g.row('Display'); await g.row('Landscape double page'); await shut(g); await sleep(900); }; await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const had = (await at()).mark; await pair(); check(had && (await at()).mark === null, `${name}: the mark goes with two pages side by side`); await pair(); }
+  // A press between a turn and its page: measured on the page before, it moves and marks nothing of the new one.
+  await g.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await g.ev(`${AREA}.scrollTop = 0`); const wasWide = await g.ev(`${CANVAS}.width`); await g.send('Emulation.setDeviceMetricsOverride', { width: w - 12, height: h - 12, deviceScaleFactor: 2, mobile: true });
+  const early = await g.ev(`(async () => { const r = document.querySelector('.dir-part-reader'), c = ${CANVAS}, k = key => r.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); for (let i = 0; i < 900 && c.width === ${wasWide}; i++) await new Promise(f => setTimeout(f, 5)); k('End'); await new Promise(f => setTimeout(f, 0)); k('PageDown'); await new Promise(f => setTimeout(f, 0)); return !!${MARK}; })()`);
+  await sleep(2500); const late = await g.ev(`${CANVAS}.dataset.waitMs`); now = await at(); check(early && +late > 0 && now.says !== home && now.top === 0 && now.mark === null, `${name}: a press before the new page is drawn leaves it at its top, unmarked (marked by then: ${early}; drawn in ${late} ms; at ${now.top}, mark ${now.mark})`);
+  await g.send('Emulation.setCPUThrottlingRate', { rate: 1 }); await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(1500); await press('Home'); await sleep(1200);
   // Zoomed and moved to the right, the mark is at the left of what is in sight.
   await g.ev(`${AREA}.scrollTop = 0`); const c = await g.ev(`(() => { const r = ${AREA}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.5]; })()`); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
   await g.ev(`${AREA}.scrollLeft = 200`); await sleep(200); await press('PageDown'); await sleep(700); now = await at(); check(now.mark && now.mark[0] > -2 && now.mark[0] < now.mark[1] / 2, `${name}: zoomed, the mark is in sight (${now.mark})`); await g.shot('zoomed-mark'); await g.done();
@@ -256,6 +272,12 @@ async function curl(w, h) {
   c = await press('on'); c = await press('back', 'curl-half-off'); check(is(c, 0, 0.5), `${name}: and the half goes as it came (${R(c)})`);
   check(apart(await g.look(), one, 0, 1) < 0.5, `${name}: the page is the same after`); await g.turn('on'); check(apart(await g.look(), mid, 0, 1) < 0.5, `${name}: and the half`); await g.turn('on'); check(apart(await g.look(), two, 0, 1) < 0.5, `${name}: and the next`);
   await g.write([0.3, 0.7], [0.6, 0.72]); await g.turn('on'); c = await press('on', 'curl-marks'); check(c.came && !c.left, `${name}: a page with marks curls too (${R(c)})`);
+  // A Pencil that comes down during the curl writes on the page under it, from its first point.
+  const ink = async (type, [x, y]) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force: 0.5 });
+  const p0 = await g.spot(0.35, 0.4), many = (await g.marks()).length; await g.ev(`(async () => { addEventListener('pointerdown', () => { window.__under = !!${CURL}; }, { capture: true, once: true }); document.querySelector('.dir-part-reader-arrow[data-to="back"]').click(); for (let i = 0; i < 12 && !${CURL}; i++) await new Promise(requestAnimationFrame); for (const a of ${CURL}.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 70; } })()`);
+  await ink('mousePressed', p0); for (let i = 1; i < 8; i++) { await ink('mouseMoved', [p0[0] + i * 12, p0[1] + i]); await sleep(16); } await ink('mouseReleased', [p0[0] + 84, p0[1] + 7]); await sleep(900);
+  const line = (await g.marks()).slice(many), paper = await g.sheet(); check(await g.ev('window.__under') && line.length === 1 && line[0].p === +(await g.says()).match(/ page (\d+) of /)[1] && (line[0].pts.at(-2) - line[0].pts[0]) * paper[2] / 612 > 78, `${name}: a Pencil during the curl writes on the page under it, all of its line (page ${line.map(m => m.p)}, ${line.map(m => ((m.pts.at(-2) - m.pts[0]) * paper[2] / 612).toFixed(0))} of 84 px)`);
+  await g.go('Done'); await sleep(600); await g.turn('on');
   // Crop opens on a still page: the row is pressed while the curl is on it.
   await sleep(700); await g.go('More'); await g.row('Edition'); await sleep(300);
   const still = await g.ev(`(async () => { document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })); for (let i = 0; i < 12 && !${CURL}; i++) await new Promise(requestAnimationFrame); const on = !!${CURL}; ${ROW('Crop')}.click(); return [on, !!${CURL}]; })()`);
