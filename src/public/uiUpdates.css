@@ -217,7 +217,7 @@
   cursor: pointer; text-align: left;
 }
 .pub-fm-btn.active { border-color: var(--pub-accent); background: var(--pub-accent-soft); }
-.pub-fm-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-fm-btn-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .pub-fm-caret { flex: none; color: var(--pub-muted); transition: transform 0.15s; }
 .pub-fm-panel {
   position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 100%;
@@ -233,7 +233,7 @@
 .pub-fm-opt:hover { background: var(--pub-accent-soft); }
 .pub-fm-opt.checked { color: var(--pub-accent); }
 .pub-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.pub-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pub-fm-opt-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
 
 /* Selected-day detail on the public calendar (mirrors the schedule page). */
 .pub-day-detail { margin-top: 6px; }

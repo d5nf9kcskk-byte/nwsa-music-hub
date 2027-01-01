@@ -126,9 +126,7 @@ html:has(.dir-app) body {
   font-size: 12px;
   opacity: 0.75;
   margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .dir-header-right {
@@ -773,9 +771,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 .dir-roster-name {
   font-size: 15px;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .dir-roster-detail {
@@ -1339,9 +1335,7 @@ select.dir-input {
 }
 
 .dir-group-picker-names {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
   color: var(--dir-text-muted);
   font-weight: 600;
 }
@@ -1937,7 +1931,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 
 .dir-rep-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dir-rep-info { flex: 1; min-width: 0; }
-.dir-rep-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-rep-title { font-size: 14px; font-weight: 700; overflow-wrap: break-word; }
 .dir-rep-composer { font-size: 12px; color: var(--dir-text-muted); margin-top: 1px; }
 .dir-rep-meta { display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap; }
 .dir-rep-chip { font-size: 11px; background: var(--dir-bg); border-radius: 6px; padding: 1px 6px; color: var(--dir-text-muted); }
@@ -2314,8 +2308,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
    sliced letter. */
 .dir-header-sub .dir-panel-tag {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
   vertical-align: middle;
 }
 /* A phone turned sideways puts its camera cutout on the left or right edge.
@@ -2486,7 +2479,7 @@ a.dir-menu-item {
 }
 .dir-detail-contact-row:active { background: #e8d0eb; }
 .dir-detail-contact-row svg { flex-shrink: 0; color: var(--dir-blue-text); }
-.dir-detail-contact-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-detail-contact-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dir-detail-ext { opacity: 0.5; flex-shrink: 0; }
 
 /* One block per parent/guardian in the read-only detail view. */
@@ -2706,8 +2699,8 @@ a.dir-menu-item {
   background: #fff;
 }
 .dir-attach-name {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; color: var(--dir-primary); text-decoration: none;
+  flex: 1; min-width: 0; overflow-wrap: anywhere;
+color: var(--dir-primary); text-decoration: none;
 }
 .dir-attach-name:hover { text-decoration: underline; }
 .dir-attach-size { font-size: 11px; color: var(--dir-text-muted); flex-shrink: 0; }
@@ -2737,9 +2730,9 @@ a.dir-menu-item {
   padding: 4px 6px 4px 9px;
   font-size: 12px;
   color: var(--dir-text); background: var(--dir-surface-2);
-  border: 1px solid var(--dir-border); border-radius: 999px;
+  border: 1px solid var(--dir-border); border-radius: 14px;
 }
-.dir-ann-linkchip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-ann-linkchip-label {overflow-wrap: anywhere; }
 .dir-ann-linkchip button {
   display: flex; align-items: center;
   border: none; background: transparent; color: var(--dir-text-muted);

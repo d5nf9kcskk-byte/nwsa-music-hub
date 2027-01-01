@@ -37,15 +37,14 @@
 .dir-signup-detail-title { font-size: 19px; font-weight: 800; margin: 0 0 4px; }
 
 .dir-signup-share {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding: 10px 12px; margin-bottom: 6px;
   background: var(--dir-surface-2);
   border: 1px solid var(--dir-border); border-radius: var(--dir-radius);
 }
 .dir-signup-share-url {
   flex: 1; min-width: 0; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--dir-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+  color: var(--dir-text-muted); overflow-wrap: anywhere; }
 .dir-signup-hint { font-size: 12.5px; line-height: 1.5; color: var(--dir-text-muted); margin: 0 0 14px; }
 .dir-signup-disabled { opacity: 0.45; pointer-events: none; }
 

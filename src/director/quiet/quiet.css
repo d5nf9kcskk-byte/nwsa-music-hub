@@ -63,7 +63,7 @@
 .dir-back-title:focus { outline: none; }
 /* A name that is a button: its focus ring is not cut off, and a long one still ends in "…". */
 .dir-roster-name:has(> .dir-open-title) { overflow: visible; }
-.dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-roster-name > .dir-open-title { display: block; max-width: 100%; overflow-wrap: break-word; }
 .dir-gradebook > .dir-page-head { margin-bottom: 12px; }
 .dir-page-head > .dir-btn ~ .dir-fold .dir-more { padding-top: 8px; }
 .dir-signup-share + .dir-tool-btn { margin-bottom: 10px; }
