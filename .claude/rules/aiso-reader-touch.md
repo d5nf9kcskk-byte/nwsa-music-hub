@@ -48,8 +48,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   away. Icons only, so each button needs an `aria-label` and a `title`. The layer's button is the one place that says whose copy
   the pen is on (`aiso-reader-layers.md`).
 - **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, Delete pen (in those
-  settings) takes it off. A pen is on the bar AS IT IS MADE (`changedPen`): a changed one is a new pen, and nobody has to
-  know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
+  settings) takes it off. A change alters that pen where it stands, and nobody has to know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
   it. A pen in hand that is not on the bar (24 are) shows last with a broken edge. On a shared layer the pens are not drawn, since a layer
   has one colour: the plain Pen and Highlighter stand there.
 - **Up and down only**, as in Newzik. No side docks and no standing tools: do not bring them

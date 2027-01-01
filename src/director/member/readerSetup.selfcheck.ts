@@ -5,24 +5,25 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, readItems, samePen, type SavedPen } from './readerSetup.ts';
+import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, penIn, readItems, samePen, type SavedPen } from './readerSetup.ts';
 import { landsAt } from './penDrag.ts';
 import { ACCOUNT_KEY, DEFAULT_SETTINGS, SETUP_KEYS, claimSetup } from './readerSettings.ts';
 
 const pen = (c: string, a = 1, w = 1.4): SavedPen => ({ t: 'pen', c: c as SavedPen['c'], w, a });
 const RED = pen('r', 0.5), BLACK = pen('k', 0.4), BLUE = pen('b', 0.6);
 
-// ── A pen made is a pen kept: no Plus ──
+// ── A pen is changed where it stands (#reader-pen-copy) ──
 {
-  let s = changedPen(FIRST_PENS, null, pen('r', 0.8));
-  s = changedPen(s.pens, s.making, RED);
-  assert.deepEqual(s.pens, [...FIRST_PENS, RED], 'a slider drawn along makes one pen, and the pen it began as stays');
-  const next = changedPen(s.pens, null, BLACK);
-  assert.deepEqual(next.pens, [...FIRST_PENS, RED, BLACK], 'the next pen leaves the last');
-  const back = changedPen(next.pens, next.making, FIRST_PENS[0]);
-  assert.deepEqual(back, { pens: [...FIRST_PENS, RED], making: null }, 'turned back into a pen that is there, it is that pen');
+  const one = changedPen(FIRST_PENS, 1, RED);
+  assert.deepEqual(one, { pens: FIRST_PENS.map((p, i) => (i === 1 ? RED : p)), at: 1 }, 'the pen in hand is the one that changes, in its own place, and no second pen is made');
+  const alike = changedPen(one.pens, 0, RED);
+  assert.deepEqual([alike.pens.length, alike.at], [FIRST_PENS.length, 0], 'a pen changed to be like another stays beside it: no pen goes by itself');
+  assert.equal(penIn(alike.pens, 1, RED), 1, 'of two pens alike, the one that was tapped is in hand');
+  assert.equal(penIn(alike.pens, 1, FIRST_PENS[2]), 2, 'another pen in hand is found by what it is');
+  assert.equal(penIn(alike.pens, 99, pen('k', 0.3)), -1, 'and one that is not on the bar is not');
+  assert.deepEqual(changedPen(FIRST_PENS, -1, BLUE), { pens: [...FIRST_PENS, BLUE], at: FIRST_PENS.length }, 'a pen that is not on the bar goes on it as it is changed');
   const full = Array.from({ length: PENS_MAX }, (_, i) => pen('k', 1, 0.5 + i / 10));
-  assert.deepEqual(changedPen(full, null, RED), { pens: full, making: null }, 'a full bar loses nothing');
+  assert.deepEqual(changedPen(full, -1, RED), { pens: full, at: -1 }, 'a full bar loses nothing');
 }
 
 // ── Two lists ──
@@ -35,6 +36,12 @@ assert.deepEqual(mergePens([RED, BLUE], [RED, BLUE, BLACK], [BLUE, RED]), [BLUE,
 assert.deepEqual(mergePens([RED, BLUE, BLACK], [BLACK, RED, BLUE], [RED, BLACK]), [BLACK, RED], 'moved here, taken off there');
 assert.deepEqual(mergePens([RED, BLUE], [BLACK, RED, BLUE], [RED, BLUE, pen('g')]), [BLACK, RED, BLUE, pen('g')], 'a new pen put first here stays first');
 assert.deepEqual(mergePens([RED, BLUE, BLACK], [BLUE, RED, BLACK], [BLACK, RED, BLUE]), [BLACK, RED, BLUE], 'moved on both: the account\'s');
+// Two alike (#reader-pen-copy) are two: a copy made on one device is not lost, nor one of them brought back, by the other's change.
+assert.deepEqual(mergePens([RED, BLUE], [RED, RED, BLUE], [RED, BLUE, BLACK]), [RED, RED, BLUE, BLACK], 'a copy here, a new pen there');
+assert.deepEqual(mergePens([RED, BLUE], [RED, BLUE, BLACK], [RED, RED, BLUE]), [RED, RED, BLUE, BLACK], 'the same the other way');
+assert.deepEqual(mergePens([RED, RED, BLUE], [RED, BLUE], [RED, RED, BLUE, BLACK]), [RED, BLUE, BLACK], 'one of two taken off here: one is left');
+assert.deepEqual(mergePens([RED], [RED, BLACK], [RED, BLACK]), [RED, BLACK], 'the same new pen on both is one');
+assert.deepEqual(mergePens([RED, BLUE], [pen('g'), BLUE], [RED, pen('y')]), [pen('g'), pen('y')], 'each changed another pen: both changes stand');
 // A drag lands past half of a neighbour, and never off the row.
 assert.deepEqual([[4, 4, -170], [4, 4, -150], [2, 4, 21], [2, 4, 23], [1, 4, 900], [0, 4, -900]].map(([f, l, dx]) => landsAt(f, l, dx, 44)), [0, 1, 2, 3, 4, 0]);
 
@@ -178,6 +185,19 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   c.put('settings', { ...DEFAULT_SETTINGS, scrollMark: false }); h.open(c, BEN).stop();
   assert.equal(readItems(h.docs.get(BEN.uid))['settings.scrollMark'][1], false);
 }
+{ // The shapes' own look (#reader-shape-look) came later than the tools': at its start here, it does not cover the one chosen on another device.
+  const h = hub(), a = store(), b = store(), start = { c: 'k', w: 1.4, a: 1 }, chosen = { c: 'r', w: 4, a: 1 };
+  h.open(a).stop();
+  const rec = JSON.parse(a.getItem(ACCOUNT_KEY)!); delete rec.at['style.sh']; a.setItem(ACCOUNT_KEY, JSON.stringify(rec));
+  const s = h.open(b); b.put('style', { sh: chosen }); s.settle(); s.stop();
+  a.put('style', { pen: { c: 'b', w: 2, a: 1 }, sh: start });
+  h.open(a).stop();
+  assert.deepEqual([a.get('style').sh, a.get('style').pen.c], [chosen, 'b']);
+  // An older copy of the app writes the tools it knows and drops the shapes' look: it is put back, never sent as black.
+  const c = h.open(a); a.put('style', { pen: { c: 'g', w: 2, a: 1 } }); c.settle(); c.stop();
+  h.open(a).stop();
+  assert.deepEqual([a.get('style').sh, a.get('style').pen.c], [chosen, 'g'], 'a look an older app dropped is put back');
+}
 { // A Hub that refuses is asked once, not round and round; the change is still there for the next opening.
   const h = hub(), a = store(), s = h.open(a, ANA, { refuse: true });
   a.put('pens', [RED]); s.settle(); s.settle();
@@ -211,7 +231,7 @@ assert.match(R, /const \[account\] = useState\(\(\) => \{ const who = setupAccou
 assert.ok(R.indexOf('openSetup(localStorage, who)') < R.indexOf('useState<SavedPen[]>(keptPens)'), 'claimed before anything is read');
 assert.match(R, /setup\.current\?\.changed\(\); \}, \[styles, pens, recentColors, eraseMode, shape, stampSizes, favs, recent, rs\]\)/, 'every part of the setup is sent when it changes');
 assert.match(R, /addEventListener\('storage', tab\)/, 'another tab is heard');
-assert.match(R, /on = m && !m\.wrote && samePen\(m\.p, \{ t, \.\.\.styles\[t\] \}\) \? m : null/, 'a pen that wrote, or is no longer the one in hand, is never changed into another');
+assert.match(R, /changedPen\(pens, tool !== t && fresh \? -1 : tool !== t && v\.c \? pens\.findIndex\(p => samePen\(p, next\)\) : penIn\(pens, penPick, was\), next\)/, 'the pen in hand changes where it stands; a colour taken with the eraser in hand repaints no pen');
 assert.match(R, /<button key=\{i\} ref=\{on \? inRow : undefined\}/, 'the row scrolls to the pen in hand');
 assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current \|\| !!penRowRef\.current\?\.hasAttribute\('data-moving'\)\)/);
 for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);

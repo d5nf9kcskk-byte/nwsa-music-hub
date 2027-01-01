@@ -48,7 +48,6 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   them for every way out but Escape. A new way to leave the page or the tool goes through its effect (`typeEnds`). The
   tap's own mouse press comes after the box is up, and the stage stops it, or the box would shut. The
   box opens inside the tap (`flushSync`), or an iPhone shows no keyboard. Its letters are 16px or more, scaled down.
-- **No Duplicate for a pen**: a changed pen is already a second one, and `samePen` counts two alike as one.
 
 Run `node scripts/reader-select.browser-check.mjs` after a change to any of this, and look at the files it saves. Pinned in
 `selectPlace.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `library.selfcheck.ts`.

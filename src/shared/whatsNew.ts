@@ -271,6 +271,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // Pens change where they stand; Duplicate; the shapes' own look (#reader-pen-copy, #reader-shape-look). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-pen-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Pens: change one, or make a second like it',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the pen in hand again and change its color, thickness or opacity: that same pen changes. It no longer makes another one.',
+      'Duplicate, in the same place, puts a second pen beside it. Plus adds a black pen at the end.',
+      'Shapes now keep their own color and size. Your pens stay as they are.',
+    ],
+  }] : []),
   // The tool last in hand comes back with Mark (#reader-last-tool). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-last-tool',

@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
+  CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
   Music, ArrowLeft, ArrowRight,
@@ -51,7 +51,7 @@ import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
 import './pageCurl.css';
-import { TOOL_IDS, FIRST_PENS, PENS_MAX, changedPen, cleanPens, keepSetup, openSetup, samePen, type SavedPen, type Style } from './readerSetup';
+import { FIRST_PENS, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
 import { curlPage, curls, endCurl, type Band } from './pageCurl';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
@@ -432,7 +432,7 @@ const markTipDue = () => { try { return !localStorage.getItem(MARK_TIP_KEY); } c
 const HALF_KEY = 'hub.partReader.half';
 /** Each tool's own colour, width and opacity, as last picked (#reader-palette): picking a colour for the
  *  highlighter leaves the pen's alone. A colour starts as the tool's first letter, so an untouched mark is kept as before. */
-type Styles = Record<Tool, Style>;
+type Styles = Record<StyleId, Style>;
 const STYLE_KEY = 'hub.partReader.style';
 /** The stamps' own sizes, the starred ones and the last used (#reader-stamp-tray). */
 const STAMP_SIZE_KEY = 'hub.partReader.stampSize';
@@ -461,14 +461,14 @@ const keepJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON
 /** The one line size picked before each tool kept its own (#reader-width: 0.5, 1 or 2 times the width). */
 const OLD_SIZE_KEY = 'hub.partReader.size';
 const keptStyles = (): Styles => {
-  let kept: Partial<Record<Tool, Partial<Style>>> = {}, old = 1;
+  let kept: Partial<Record<StyleId, Partial<Style>>> = {}, old = 1;
   try {
     kept = JSON.parse(localStorage.getItem(STYLE_KEY) ?? '{}') ?? {};
     old = [0.5, 1, 2].includes(Number(localStorage.getItem(OLD_SIZE_KEY))) ? Number(localStorage.getItem(OLD_SIZE_KEY)) : 1;
   } catch { /* private mode, or not ours */ }
-  return Object.fromEntries(TOOL_IDS.map(t => {
-    const k = kept[t] ?? {};
-    return [t, {
+  return Object.fromEntries(STYLE_IDS.map(id => {
+    const k = kept[id] ?? {}, t = styledAs(id);
+    return [id, {
       c: isColor(k.c) ? k.c : 'k',
       w: clampWidth(t, typeof k.w === 'number' ? k.w : WIDTH[t] * (t === 'pen' || t === 'hi' || t === 'wo' ? old : 1)),
       a: typeof k.a === 'number' && k.a >= MIN_ALPHA && k.a <= 1 ? k.a : ALPHA[t],
@@ -858,27 +858,29 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [recentColors, setRecentColors] = useState<Color[]>(keptColors);
   const keepPens = (next: SavedPen[]) => { setPens(next); keepJson(PENS_KEY, next); };
   const penRowRef = useRef<HTMLSpanElement>(null);
-  /** The pen being made with the pen in hand (changedPen), and whether it has written: then any change is another pen. */
-  const making = useRef<{ p: SavedPen; wrote: boolean } | null>(null);
+  /** The place on the bar of the pen last taken up: two may be alike (#reader-pen-copy), and `penIn` says which is in hand. */
+  const [penPick, setPenPick] = useState(-1);
   /** One tool's colour, width or opacity changes, and is kept for next time. */
-  const restyle = (t: Tool, v: Partial<Style>) => setStyles(was => {
+  const restyle = (t: StyleId, v: Partial<Style>) => setStyles(was => {
     const next = { ...was, [t]: { ...was[t], ...v } };
     try { localStorage.setItem(STYLE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
     return next;
   });
-  /** The tool in hand is changed. A pen or highlighter of one's own copy is on the bar as it is made (#reader-setup): nobody
-   *  has to know about Plus, and the pen it began as stays. (A shared layer has one colour and no pens.) */
-  const tune = (t: Tool, v: Partial<Style>) => {
+  /** The tool in hand is changed. A pen or highlighter of one's own copy changes where it stands on the bar (#reader-pen-copy). (A
+   *  shared layer has one colour and no pens.) With another tool in hand, as the eraser, a colour repaints no pen: it takes
+   *  up the one like that, or makes it. `fresh`: it makes it, since a colour picker says every colour it passes. */
+  const tune = (t: Tool, v: Partial<Style>, fresh = false) => {
     restyle(t, v);
     if ((t !== 'pen' && t !== 'hi') || pen !== 'mine') return;
-    const m = making.current, on = m && !m.wrote && samePen(m.p, { t, ...styles[t] }) ? m : null, next = { t, ...styles[t], ...v }, got = changedPen(pens, on?.p ?? null, next);
-    making.current = got.making && { p: got.making, wrote: false };
-    if (!got.pens.some(p => samePen(p, next))) setInkNote(BAR_FULL);
+    const was = { t, ...styles[t] }, next = { ...was, ...v };
+    const got = changedPen(pens, tool !== t && fresh ? -1 : tool !== t && v.c ? pens.findIndex(p => samePen(p, next)) : penIn(pens, penPick, was), next);
+    if (got.at < 0) setInkNote(BAR_FULL);
+    setPenPick(got.at);
     keepPens(got.pens);
   };
   /** The colour a mark is kept in: the tool's own, or on a shared layer (which draws in its layer's colour) plain black, so
    *  a device or a batch print from before the palette still reads it (#reader-palette review). */
-  const colorOn = (on: Under, t: Tool): Color => (on.ink ? 'k' : styles[t].c);
+  const colorOn = (on: Under, t: StyleId): Color => (on.ink ? 'k' : styles[t].c);
   /** The stamp in hand, and whether the tray is open (it floats over the foot of the page). */
   const [shape, setShape] = useState<ShapeId>(keptShape);
   const holdTimer = useRef(0);
@@ -2354,7 +2356,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
   const toggleMark = (byPen = false) => { toggleDraw(byPen); panel.current?.focus({ preventScroll: true }); };
-  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') tune(t, { c }); if (t !== 'st') choose(null); setPasteAt(null); if (t !== 'sel' && !(t === 'sh' && (tool === 'sh' || (held?.list.length === 1 && held.list[0].s.tool === 'pen' && findShape(held.list[0].s))))) setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color, fresh = false) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') tune(t, { c }, fresh); if (t !== 'st') choose(null); setPasteAt(null); if (t !== 'sel' && !(t === 'sh' && (tool === 'sh' || (held?.list.length === 1 && held.list[0].s.tool === 'pen' && findShape(held.list[0].s))))) setHeld(null); };
   const enterConcert = () => {
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
@@ -2805,7 +2807,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     if (g.shape) {
-      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'pen'), g.xy, 0, styles.pen.w, styles.pen.a);
+      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'sh'), g.xy, 0, styles.sh.w, styles.sh.a);
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       // The end being placed, larger, once there is a shape: a touch that is no drag never flashes the glass.
       const centre = sh && g.at && !concert ? toScreen(g.on, ...placedAt(g.shape, decodePts(sh.pts), g.xy[2], g.xy[3])) : null;
@@ -3051,7 +3053,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pages = store.current.get(ref.path);
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return null; }
-    if (making.current?.p.t === s.tool) making.current.wrote = true;
     // On the page at once, and nothing draws it again (`drawn`, `same`): so as it would be drawn with the rest, a shared layer's sign
     // and all. A page turned under the pen has other marks there: the page is drawn again instead. With a layer above this one,
     // the line lies over it only until the hand rests.
@@ -3624,7 +3625,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.sel) { finishSel(g); return; }
     window.clearTimeout(holdTimer.current);
     if (g.shape) {
-      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'pen'), g.xy, stamp(), styles.pen.w, styles.pen.a);
+      const sh = shapeOn(g.on, g.shape, colorOn(g.on, 'sh'), g.xy, stamp(), styles.sh.w, styles.sh.a);
       const kept = sh && keepMark(g.on, sh, sh.t);
       // It stays held, so the card changes it. A tap draws nothing and lets it go, unless all it did was shut the card (a palm may
       // have shut it just before the Pencil landed, or after).
@@ -4299,21 +4300,31 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const penRow = pen === 'mine' ? [...pens, ...(['pen', 'hi'] as const).map(t => ({ t, ...styles[t] })).filter(p => !pens.some(q => samePen(p, q)))] : [];
   /** The pen or highlighter in hand, and its place among the saved ones (-1: not saved). */
   const penNow: SavedPen = { t: tool === 'hi' ? 'hi' : 'pen', ...styles[tool === 'hi' ? 'hi' : 'pen'] };
-  const penAt = pens.findIndex(p => samePen(p, penNow));
+  const penAt = penIn(pens, penPick, penNow);
   /** The pen in hand comes off the bar, and the one beside it is taken up: a pen taken off is not left in hand. */
   const removePen = () => {
-    const rest = pens.filter((_, i) => i !== penAt), next = rest.slice(0, penAt).findLast(p => p.t === penNow.t) ?? rest.find(p => p.t === penNow.t);
-    making.current = null;
+    const rest = pens.filter((_, i) => i !== penAt), kin = (p: SavedPen) => p.t === penNow.t;
+    const before = rest.slice(0, penAt).findLastIndex(kin), at = before < 0 ? rest.findIndex(kin) : before;
     keepPens(rest);
-    if (next) restyle(next.t, { c: next.c, w: next.w, a: next.a });
+    setPenPick(at);
+    if (at >= 0) restyle(rest[at].t, { c: rest[at].c, w: rest[at].w, a: rest[at].a });
     closeSheet();
+  };
+  /** A second pen like the one in hand, beside it and in hand (#reader-pen-copy). Its settings stay open: what is changed now is the copy. */
+  const copyPen = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const byKey = e.currentTarget.matches(':focus-visible');
+    const next = [...pens.slice(0, penAt + 1), ...pens.slice(penAt)];
+    flushSync(() => { keepPens(next); setPenPick(penAt + 1); setSaid(`${penWords(penNow)}: a second one, place ${penAt + 2} of ${next.length}`); });
+    toolsBtn.current = penRowRef.current?.children[penAt + 1] as HTMLButtonElement;
+    if (!byKey) panel.current?.focus({ preventScroll: true }); // or a pedal that sends Space makes another
   };
   /** A pen takes another place on the bar (#reader-pen-order), dropped there or by Move left and Move right; the pen in hand stays in
    *  hand. One shown but not saved yet is saved where it is put. The buttons are by place, so the focus goes with the pen. */
   const movePen = (from: number, to: number) => {
     const p = penRow[from], next = pens.filter((_, i) => i !== from), row = penRowRef.current;
     next.splice(to, 0, p);
-    flushSync(() => { keepPens(next); setSaid(`${penWords(p)}: place ${to + 1} of ${next.length}`); });
+    const left = penAt - (from < penAt ? 1 : 0);
+    flushSync(() => { keepPens(next); setPenPick(from === penAt ? to : left + (to <= left ? 1 : 0)); setSaid(`${penWords(p)}: place ${to + 1} of ${next.length}`); });
     const was = row?.children[from], now = row?.children[to] as HTMLButtonElement | undefined;
     if (now && toolsBtn.current === was) toolsBtn.current = now;
     if (document.activeElement === was) now?.focus({ preventScroll: true });
@@ -4342,8 +4353,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setRecentColors(next); keepJson(RECENT_COLORS_KEY, next);
   };
   /** Every tool has a size; all but white-out (always solid) an opacity. */
-  const sized = true;
-  const faded = inHand !== 'wo';
+  // With the eraser or Select in hand these would change a pen nobody sees; a shared layer has no pens to change.
+  const sized = tool === inHand || pen !== 'mine';
+  const faded = sized && inHand !== 'wo';
   /** The chosen stamp, while it is on the page in view and Stamps is in hand. */
   const sel = chosen && draw && tool === 'st' && chosen.at === page ? chosen : null;
   // The handle gone while it is held (the stamp let go or another chosen, Undo, a turn, Done, concert mode, another device
@@ -4414,10 +4426,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const typedBox = typed && draw && !concert ? placeOn(typed.on, typed.x, typed.y) : null;
   const typedLook: Mark = typed?.old?.s ?? inkOf('tx');
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
-  const style = styles[inHand];
+  const style = styles[tool === 'sh' ? 'sh' : inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'pieces' || setlistOn) && (picked !== 'title' || titled)) ? picked : null;
+  const sheet = picked === 'file' || (picked === 'style' ? draw && tool !== 'sh' && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'pieces' || setlistOn) && (picked !== 'title' || titled)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put at their place when it changes, and again whenever the
@@ -5093,11 +5105,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           {/* The shapes (#reader-shapes): the drawings, colours, Size and Opacity in one card, which stays open while they change. */}
           {tool === 'sh' && tray && (
-            <ShapesCard id={shape} look={heldOne?.tool === 'pen' ? { c: heldOne.color, w: heldOne.w, a: alphaOf(heldOne), ...lookNow?.v } : styles.pen} colors={pen === 'mine'} recent={recentColors}
+            <ShapesCard id={shape} look={heldOne?.tool === 'pen' ? { c: heldOne.color, w: heldOne.w, a: alphaOf(heldOne), ...lookNow?.v } : styles.sh} colors={pen === 'mine'} recent={recentColors}
               onShape={id => { setShape(id); keepJson(SHAPE_KEY, id); }}
               onLook={(v, done) => {
-                // A shape held is what the card changes: only with none held is it a pen being made.
-                (selNow ? restyle : tune)('pen', v);
+                // The next shape starts like this one. No pen changes with it (#reader-shape-look).
+                restyle('sh', v);
                 if (done && v.c && !recentColors.includes(v.c)) noteColor(v.c);
                 // Only the picker shows a colour before it is done: a dot is one Undo of its own.
                 if (selNow) { if (done && v.c && looking.current?.c) oneColour(selNow, () => lookHeld(selNow, v, true)); else lookHeld(selNow, v, done); }
@@ -5130,19 +5142,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {PALETTE.map(h => {
                     const c = (inHand === 'hi' ? h.hi : h.ink) as Color;
                     return <Opt key={h.name} icon={<span className="dir-part-reader-swatch" style={{ background: c }} />} word={h.name} tip={h.name}
-                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { if (tool === 'sh') tune('pen', { c }); else pick(inHand, c); closeSheet(); }} />;
+                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />;
                   })}
                   {/* Any other colour: the device's own colour picker. */}
                   <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={(tool !== 'erase' && !PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c))) || undefined}>
                     <input type="color" aria-label="Custom colour: any colour you like" value={paintOf(inHand, style.c)}
-                      onChange={e => { const c = e.target.value.toLowerCase(); if (!isColor(c)) return; if (tool === 'sh') tune('pen', { c }); else pick(inHand, c); }}
+                      onChange={e => { const c = e.target.value.toLowerCase(); if (isColor(c)) pick(inHand, c, true); }}
                       ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) noteColor(c); }; }} />
                     <span>Custom</span>
                   </label>
                   {/* The custom colours picked lately (#reader-pens), newest first: Newzik's favourite colours. */}
                   {recentColors.map(c => (
                     <Opt key={c} icon={<span className="dir-part-reader-swatch" style={{ background: c }} />} word="Recent" tip={`Recent colour ${c}: one you picked lately`}
-                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { if (tool === 'sh') tune('pen', { c }); else pick(inHand, c); closeSheet(); }} />
+                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />
                   ))}
                 </div>
               </>}
@@ -5171,10 +5183,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <Opt Icon={ArrowLeft} word="Move left" tip={`Move left: put the ${penWords(penNow)}, one place earlier on the bar. Or hold it on the bar and drag it`} off={penAt === 0} onClick={e => nudgePen(e, -1)} />
                   <Opt Icon={ArrowRight} word="Move right" tip={`Move right: put the ${penWords(penNow)}, one place later on the bar. Or hold it on the bar and drag it`} off={penAt === pens.length - 1} onClick={e => nudgePen(e, 1)} />
                 </>}
+                <Opt Icon={CopyPlus} word="Duplicate" tip={pens.length < PENS_MAX ? `Duplicate: put a second ${penWords(penNow)}, beside this one` : `The bar holds ${PENS_MAX} pens and is full`} off={pens.length >= PENS_MAX} onClick={copyPen} />
                 <Opt Icon={Trash2} word="Delete pen" tip={`Delete pen: take the ${penWords(penNow)}, off the bar. What it drew stays`} onClick={removePen} />
               </div>}
-              {/* No Duplicate button: a changed pen is a second one already (`changedPen`), and two alike are one pen. */}
-              {styled && (tool === 'pen' || tool === 'hi') && penAt >= 0 && <p>Change anything here and it is a new pen. This one stays until you delete it.</p>}
             </div>
           )}
           {/* The layers, from their name on the bar (#reader-own-layers): what the pen writes on, which layers show, and what to do
@@ -5238,32 +5249,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /></button>
             </span>
             <span className="dir-part-reader-strip">
-            {/* The pens (#reader-pens): one tap takes one up, a second opens its colour, size and opacity. Plus keeps the pen in hand,
-                or, kept already, opens the colours to make another. */}
+            {/* The pens (#reader-pens): one tap takes one up, a second opens its colour, size and opacity. Plus puts a black pen
+                at the end, in hand; a pen in hand that is not kept yet, it keeps. */}
             {penRow.length > 0 && <span ref={penRowRef} className="dir-part-reader-pens" role="group" aria-label="Pens">
               {penRow.map((p, i) => {
-                const on = tool === p.t && samePen(p, penNow);
+                const on = tool === p.t && (penAt < 0 ? samePen(p, penNow) : i === penAt);
                 return (
                   <button key={i} ref={on ? inRow : undefined} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
                     aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}. Hold it and drag to move it along the bar`}
                     onClick={e => {
                       if (on) { openSheet('style', e.currentTarget); return; }
                       setSheet(null); setTray(false);
-                      making.current = null;
+                      setPenPick(i);
                       restyle(p.t, { c: p.c, w: p.w, a: p.a }); pick(p.t);
                     }}><PenDot p={p} /></button>
                 );
               })}
-              <button type="button" className="dir-part-reader-plus" disabled={penAt < 0 && pens.length >= PENS_MAX}
-                aria-label={penAt < 0 ? `Save this pen: ${penWords(penNow)}` : 'New pen: choose its colour and size'} title={penAt < 0 ? 'Save this pen' : 'New pen: choose its colour and size'}
+              <button type="button" className="dir-part-reader-plus" disabled={pens.length >= PENS_MAX}
+                aria-label={penAt < 0 ? `Save this pen: ${penWords(penNow)}` : 'New pen: a black one, at the end of the bar'} title={penAt < 0 ? 'Save this pen' : 'New pen'}
                 onClick={e => {
-                  const plus = e.currentTarget;
-                  making.current = null;
-                  if (tool !== 'hi') pick('pen');
-                  if (penAt >= 0) { openSheet('style', plus); return; }
-                  flushSync(() => { setSheet(null); setTray(false); keepPens([...pens, penNow]); });
+                  const plus = e.currentTarget, p: SavedPen = penAt < 0 ? penNow : { ...FIRST_PENS[0] };
+                  flushSync(() => { setSheet(null); setTray(false); pick(p.t); keepPens([...pens, p]); setPenPick(pens.length); restyle(p.t, { c: p.c, w: p.w, a: p.a }); });
                   // The row stays scrolled to its end, where the new pen is.
                   plus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                  if (!plus.matches(':focus-visible')) panel.current?.focus({ preventScroll: true }); // or a pedal that sends Space adds another
                 }}><Plus size={22} aria-hidden /></button>
             </span>}
             <span className="dir-part-reader-kinds">
@@ -5281,7 +5290,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen from its name, at the start of the bar (LayersCard).
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
                 a size (and for the layer an opacity). With the eraser in hand, the pen's. */}
-            <button type="button" aria-expanded={sheet === 'style'} onClick={e => { openSheet('style', e.currentTarget); }}
+            <button type="button" aria-expanded={tool === 'sh' ? tray : sheet === 'style'} onClick={e => { if (tool === 'sh') { setSheet(null); aimAt(e, '--rd-sheet-aim'); setTray(!tray); } else openSheet('style', e.currentTarget); }}
               aria-label={styled ? `Color, size and opacity: ${swatchOf(inHand, style.c).name}` : faded ? 'Size and opacity' : 'Size'} title={styled ? 'Color, size and opacity' : faded ? 'Size and opacity' : 'Size'}>
               <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} />
             </button>

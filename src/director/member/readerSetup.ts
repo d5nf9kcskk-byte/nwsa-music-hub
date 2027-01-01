@@ -20,7 +20,12 @@ export type Style = { c: Color; w: number; a: number };
 /** A pen on the bar (#reader-pens): a pen or highlighter with its colour, width and opacity. The list's order is the bar's. */
 export type SavedPen = { t: 'pen' | 'hi' } & Style;
 export const PENS_MAX = 24;
-export const TOOL_IDS: readonly Tool[] = ['pen', 'hi', 'st', 'tx', 'wo'];
+/** What has a colour, width and opacity of its own: each tool, and the shapes, which are pen lines but keep their own (#reader-shape-look). */
+export const STYLE_IDS = ['pen', 'hi', 'st', 'tx', 'wo', 'sh'] as const;
+export type StyleId = Tool | 'sh';
+/** The tool whose widths and starting look it has. */
+export const styledAs = (id: StyleId): Tool => (id === 'sh' ? 'pen' : id);
+const startsAs = (id: StyleId): Style => ({ c: 'k', w: WIDTH[styledAs(id)], a: ALPHA[styledAs(id)] });
 /** The pens on the bar until there is a list of one's own: shown, and not written until one is added or taken off. */
 export const FIRST_PENS: SavedPen[] = [...(['k', 'r', 'b', '#16a34a'] as const).map(c => ({ t: 'pen' as const, c, w: WIDTH.pen, a: ALPHA.pen })), { t: 'hi', c: 'k', w: WIDTH.hi, a: ALPHA.hi }];
 export const cleanPens = (v: unknown): SavedPen[] => (Array.isArray(v) ? v as unknown[] : [])
@@ -29,27 +34,41 @@ export const cleanPens = (v: unknown): SavedPen[] => (Array.isArray(v) ? v as un
 /** One pen and another write alike: the same colour as it is seen (the first black is kept as a letter, the palette's as a number), thickness and opacity. */
 export const samePen = (p: SavedPen, q: SavedPen) => p.t === q.t && paintOf(p.t, p.c) === paintOf(q.t, q.c) && p.w === q.w && p.a === q.a;
 const has = (list: readonly SavedPen[], p: SavedPen) => list.some(q => samePen(p, q));
+/** `list` with one pen out for each in `gone`. Two pens may be alike (#reader-pen-copy), so pens are counted, never only looked up. */
+const less = (list: readonly SavedPen[], gone: readonly SavedPen[]): SavedPen[] => {
+  const left = [...gone];
+  return list.filter(p => { const i = left.findIndex(q => samePen(p, q)); if (i >= 0) left.splice(i, 1); return i < 0; });
+};
 
 /** The pens were put in another order since `base`: more than taken off, or added at the end. */
-const moved = (base: readonly SavedPen[], list: readonly SavedPen[]) =>
-  [...base.filter(p => has(list, p)), ...list.filter(p => !has(base, p))].some((p, i) => !list[i] || !samePen(p, list[i]));
+const moved = (base: readonly SavedPen[], list: readonly SavedPen[]) => {
+  const added = less(list, base);
+  let at = 0, past = false;
+  return list.some(p => {
+    const i = base.findIndex((q, n) => n >= at && samePen(p, q));
+    if (i < 0) { past = true; return !has(added, p); }
+    at = i + 1;
+    return past;
+  });
+};
 
 /** Two devices' lists since they last agreed (`base`): the account's order, less what was taken off here, then what was
  *  added here. The order is this device's when only this one moved a pen (#reader-pen-order). With no base (each had pens before
- *  there was an account copy) it is every pen of both. */
+ *  there was an account copy) it is every pen of both. The same pen added on both is added once. */
 export function mergePens(base: readonly SavedPen[], here: readonly SavedPen[], there: readonly SavedPen[]): SavedPen[] {
   const [lead, rest] = moved(base, here) && !moved(base, there) ? [here, there] : [there, here];
-  return [...lead.filter(p => has(rest, p) || !has(base, p)), ...rest.filter(p => !has(lead, p) && !has(base, p))].slice(0, PENS_MAX);
+  return [...less(lead, less(base, rest)), ...less(less(rest, base), less(lead, base))].slice(0, PENS_MAX);
 }
 
-/** The pen in hand is changed to `next`. `making`: the pen this same hand has been making, which changes where it stands;
- *  null, a new one goes on the end, and the pen it began as stays. So every pen made is kept, with no Plus to know about. */
-export function changedPen(pens: readonly SavedPen[], making: SavedPen | null, next: SavedPen): { pens: SavedPen[]; making: SavedPen | null } {
-  const at = making ? pens.findIndex(p => samePen(p, making)) : -1;
-  if (pens.some((p, i) => i !== at && samePen(p, next))) return { pens: pens.filter((_, i) => i !== at), making: null };
-  if (at >= 0) return { pens: pens.map((p, i) => (i === at ? next : p)), making: next };
-  return pens.length < PENS_MAX ? { pens: [...pens, next], making: next } : { pens: [...pens], making: null };
+/** The pen in hand, at `at` on the bar, is changed to `next` where it stands (#reader-pen-copy). One that is not on the bar
+ *  (-1) goes on the end, or stays off a full bar. `at`: where it is now. */
+export function changedPen(pens: readonly SavedPen[], at: number, next: SavedPen): { pens: SavedPen[]; at: number } {
+  if (at >= 0) return { pens: pens.map((p, i) => (i === at ? next : p)), at };
+  return pens.length < PENS_MAX ? { pens: [...pens, next], at: pens.length } : { pens: [...pens], at: -1 };
 }
+/** Which pen of the bar is in hand: the one last taken up (`at`) while it is still that pen, else the first like it, or -1. */
+export const penIn = (pens: readonly SavedPen[], at: number, now: SavedPen): number =>
+  (pens[at] && samePen(pens[at], now) ? at : pens.findIndex(p => samePen(p, now)));
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** An item: when it last changed (0: never, as it came; 1: before there was an account copy), and its value. */
@@ -84,11 +103,13 @@ export function readItems(v: unknown): Items {
   return Object.fromEntries(Object.entries(obj(all)).filter((e): e is [string, Item] => Array.isArray(e[1]) && e[1].length === 2 && Number.isFinite(e[1][0]) && e[1][0] > 0 && e[1][1] !== null));
 }
 
-/** This device's items with a new time on each that changed since they were last looked at. A setting this record never had, at its
- *  default, is one the app has just brought: nobody chose it, so it takes no time, and what another device chose stands. */
+/** What a newer app brings that an older one's record lacks, as it starts: each setting, and the shapes' own look. */
+const BROUGHT: Record<string, unknown> = { ...Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k, v]) => [`settings.${k}`, v])), 'style.sh': startsAs('sh') };
+/** This device's items with a new time on each that changed since they were last looked at. One of those this record never had, at its
+ *  start, is one the app has just brought: nobody chose it, so it takes no time, and what another device chose stands. */
 function noted(rec: SetupRecord, ls: Store, now: number, first: boolean): Items {
   const at = { ...rec.at } as Items;
-  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && n.startsWith('settings.') && same(v, (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[n.slice(9)]) ? 0 : first ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
+  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && same(v, BROUGHT[n]) ? 0 : first ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
   return at;
 }
 
@@ -120,8 +141,8 @@ export function openSetup(ls: Store, who: { uid: string; email?: string | null }
     claimSetup(ls, who);
     const rec = record(ls);
     if (rec?.at) {
-      // An older app keeps only the settings it knows: one it dropped is put back as it was last chosen here.
-      const now = here(ls), lost = Object.keys(rec.at).filter(n => n.startsWith('settings.') && (rec.at as Items)[n][0] > 0 && !(n in now));
+      // An older app keeps only the settings and tools it knows: one it dropped is put back as it was last chosen here.
+      const now = here(ls), lost = Object.keys(rec.at).filter(n => (n.startsWith('settings.') || n.startsWith('style.')) && (rec.at as Items)[n][0] > 0 && !(n in now));
       if (lost.length) putHere(ls, rec.at as Items, lost);
     }
     if (!rec || rec.at) return;
@@ -130,7 +151,7 @@ export function openSetup(ls: Store, who: { uid: string; email?: string | null }
     const loose = cleanPens((['pen', 'hi'] as const).filter(t => styles[t]).map(t => ({ t, ...obj(styles[t]) }))).filter(p => !has(pens, p));
     if (loose.length) ls.setItem(key('pens'), JSON.stringify([...pens, ...loose].slice(0, PENS_MAX)));
     const at: Items = {};
-    for (const t of TOOL_IDS) at[`style.${t}`] = [0, { c: 'k', w: WIDTH[t], a: ALPHA[t] }];
+    for (const t of STYLE_IDS) at[`style.${t}`] = [0, startsAs(t)];
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) at[`settings.${k}`] = [0, v];
     const next: SetupRecord = { ...rec, base: { t: 0, pens: Array.isArray(own) ? [] : FIRST_PENS } };
     ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...next, at: noted({ ...next, at }, ls, 1, true) }));

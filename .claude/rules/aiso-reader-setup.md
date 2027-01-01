@@ -37,9 +37,10 @@ the same for every single view."
   against what the two last agreed on (`base`), so both devices' new pens stay and a removed pen does not come back.
 - **This device's own save, coming back, is not news** (`own`, `agreed`): it moves `base` and nothing else. Without that, a
   pen removed while the save was on its way came back.
-- **A pen is kept as it is made, with no tap on plus** (`tune`, `making`). While it has drawn nothing, a change alters it;
-  once it has written, or when it is no longer the pen in hand, a change makes another. A shape that is held is what the
-  shapes card changes, so that makes no pen (`restyle`). A full bar says so (`BAR_FULL`), and the row scrolls to the pen in
+- **A pen changes where it stands** (#reader-pen-copy, 2027-01-01, as Newzik: `tune`, `changedPen`), written or not, and is kept as it
+  changes, with no tap on plus. Two pens may be alike (Duplicate), so never look one up by its looks alone: `penPick` is the
+  place last taken up and `penIn` says which is in hand; a new way to move, add or take off a pen sets it. With another tool in
+  hand a colour repaints no pen. Shapes have a look of their own (`style.sh`, #reader-shape-look): never `tune` a pen from the card. A full bar says so (`BAR_FULL`), and the row scrolls to the pen in
   hand (`inRow`).
 - **A new setting is nobody's choice until someone changes it** (`noted`): at its default, in a record that never had it, it takes time 0, or the
   first change of any other setting sent it as new over an Off from another device. One that an older app dropped is put back (`openSetup`).

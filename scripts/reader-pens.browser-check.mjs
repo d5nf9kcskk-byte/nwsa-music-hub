@@ -3,7 +3,7 @@
  * The pens' order on the marking bar (#reader-pen-order) in a real Chrome, by touch and by keyboard, on the AISO fixtures.
  * By hand, about a minute:
  *
- *   node scripts/reader-pens.browser-check.mjs [--url http://localhost:3000] [--shots <folder>] [--only 320|390|440|834|everywhere]
+ *   node scripts/reader-pens.browser-check.mjs [--url http://localhost:3000] [--shots <folder>] [--only 320|390|440|834|everywhere|change|phone]
  *
  * Without --url it starts its own dev server. Not an iPad: Safari tells a held finger differently, so try the drag in the Simulator too.
  */
@@ -66,7 +66,7 @@ async function open(w, h, kept = {}, library = false) {
     await touch(end); await sleep(200);
     return mid;
   };
-  const key = async k => { const code = { Tab: 9, Enter: 13, Escape: 27 }[k]; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await sleep(100); };
+  const key = async k => { const code = { Tab: 9, Enter: 13, Escape: 27, ' ': 32 }[k]; for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code, ...(type === 'keyDown' && { Enter: { text: '\r' }, ' ': { text: ' ' } }[k]) }); await sleep(100); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
   await send('Page.navigate', { url: `${base}/director${library ? '' : '?role=member'}` });
   if (library) await library({ ev, until, press, send }); else await book();
@@ -148,10 +148,60 @@ const everywhere = async () => {
   if (lib) { await sleep(800); check(same(await lib.order(), last), `a Music Library file shows the same order (${(await lib.order()).join(', ')})`); await lib.done(); }
   check(!g.errors.length, `no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
+/** A pen changes where it stands, Duplicate, Plus, the eraser's colour, and the shapes' own look (#reader-pen-copy, #reader-shape-look). */
+const change = async (w, h) => {
+  const g = await open(w, h), name = `${w} by ${h}`, all = () => g.ev(`${BTN}.map(b => b.getAttribute('aria-label'))`), hand = () => g.ev(`${BTN}.flatMap((b, i) => b.getAttribute('aria-pressed') === 'true' ? [i] : []).join()`);
+  const tap = async i => { const [x, y] = await g.at(i); await g.touch('touchStart', x, y); await sleep(40); await g.touch('touchEnd'); await sleep(300); };
+  const mouse = (type, x, y) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen' });
+  const line = async y => { await mouse('mousePressed', w * 0.35, h * y); for (let i = 1; i < 9; i++) await mouse('mouseMoved', w * 0.35 + i * 9, h * y); await mouse('mouseReleased', w * 0.35 + 72, h * y); await sleep(250); return (await marks()).at(-1); };
+  const marks = async () => Object.values(JSON.parse(await g.ev(`localStorage.getItem('${MARKS}') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.values(d?.strokes ?? {})).filter(s => s?.tool && !s.x).sort((a, b) => a.t - b.t);
+  const SHEET = `document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])')`;
+  const slide = async (label, v) => { await g.until(`${SHEET}?.querySelector('input[type=range][aria-label^="${label}"]')`); await g.ev(`(() => { const i = ${SHEET}.querySelector('input[type=range][aria-label^="${label}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${v}'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(150); };
+  const inSheet = async word => { await g.ev(`[...${SHEET}.querySelectorAll('button')].find(b => b.textContent.trim() === '${word}').click()`); await sleep(200); };
+  const shut = async () => { if (await g.ev(`!!${SHEET}`)) { await g.key('Escape'); await sleep(250); } };
+  const was = await all(); await tap(1); await tap(1); await slide('Thickness', 3.1);
+  let now = await all(); check(now.length === was.length && /^Red pen, 3\.1 pt/.test(now[1]) && same(now.filter((_, i) => i !== 1), was.filter((_, i) => i !== 1)) && await hand() === '1', `${name}: a pen changed is the same pen, in its place (${now[1]}, ${now.length} pens, ${await hand()} in hand)`);
+  await shut(); const red = await line(0.4); check(red?.w === 3.1, `${name}: and it writes as it now is (${red?.w} pt)`);
+  await tap(1); await slide('Thickness', 2.2); now = await all(); check(now.length === was.length && /^Red pen, 2\.2 pt/.test(now[1]), `${name}: changed again after it has written, it is still one pen (${now.length})`);
+  check((await marks()).find(m => m.t === red.t)?.w === 3.1, `${name}: and the line it drew before stays as it was`);
+  await g.shot(`${w}x${h}-duplicate`); await inSheet('Duplicate'); now = await all();
+  check(now.length === was.length + 1 && now[1] === now[2] && await hand() === '2', `${name}: Duplicate puts a second one beside it, and only that one is in hand (${await hand()})`);
+  await slide('Opacity', 0.5); now = await all(); check(/50%/.test(now[2]) && /100%/.test(now[1]), `${name}: what is changed then is the copy (${now[1]}; ${now[2]})`);
+  await slide('Opacity', 1); await shut(); await tap(1); check(await hand() === '1', `${name}: two alike: the one tapped is the one in hand (${await hand()})`);
+  await tap(1); await inSheet('Delete pen'); now = await all(); check(now.length === was.length, `${name}: Delete takes one of the two (${now.length})`);
+  const n = now.length; await g.press('New pen'); await sleep(200); now = await all();
+  check(now.length === n + 1 && /^Black pen, 1\.4 pt, 100%$/.test(now.at(-1)) && await hand() === `${n}`, `${name}: plus puts a black pen at the end, in hand (${now.at(-1)}, ${await hand()})`);
+  check(await g.ev(`(() => { const b = ${BTN}.at(-1).getBoundingClientRect(), row = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(); return b.left >= row.left - 1 && b.right <= row.right + 1; })()`), `${name}: and it is in sight`);
+  await g.press('Eraser'); await g.press('Color, size'); await g.until(SHEET); await inSheet('Teal'); await sleep(200); const teal = await all();
+  check(same(teal.slice(0, now.length), now) && /^Teal pen/.test(teal.at(-1)) && teal.length === now.length + 1 && await hand() === `${now.length}`, `${name}: a colour taken with the eraser in hand repaints no pen (${teal.at(-1)}, ${teal.length})`);
+  await g.press('Eraser'); await g.press('Color, size'); await g.until(SHEET); await inSheet('Teal'); await sleep(200); check(same(await all(), teal), `${name}: nor adds a second one like it`);
+  // The colour picker says every colour it passes: one that a pen has is not that pen taken up, or the next would repaint it.
+  await shut(); await g.press('Eraser'); await g.press('Color, size'); await g.until(SHEET);
+  check(!(await g.ev(`!!${SHEET}.querySelector('input[type=range]')`)), `${name}: with the eraser in hand there is no thickness to change a pen with unseen`);
+  for (const c of ['#0f766e', '#123456']) { await g.ev(`(() => { const i = ${SHEET}.querySelector('input[type=color]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${c}'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(150); }
+  const own = await all(); check(own.length === teal.length + 1 && same(own.slice(0, -1), teal), `${name}: nor does a colour of one's own, whatever it passes on the way (${own.at(-1)}, ${own.length})`);
+  await inSheet('Delete pen'); await sleep(200);
+  await shut(); await g.press('Shapes'); await g.until(SHEET); await slide('Size', 4.4); await g.ev(`${SHEET}.querySelector('button[aria-label="Purple"]').click()`); await sleep(200);
+  check(same(await all(), teal), `${name}: a shape's colour and size change no pen`);
+  await shut(); const shape = await line(0.55); check(shape?.w === 4.4 && shape.color === '#9333ea', `${name}: the shape has them (${shape?.w} pt, ${shape?.color})`);
+  await tap(0); const plain = await line(0.3); check(plain?.w === 1.4 && plain.color === 'k', `${name}: and the pen writes as before (${plain?.w} pt, ${plain?.color})`);
+  await sleep(1200); await g.send('Page.reload'); await sleep(500); await g.book(); await g.mark(); check(same(await all(), teal), `${name}: all of it is there after a reload`);
+  await g.press('Shapes'); check(await g.until(`${SHEET}?.querySelector('input[type=range]')?.value === '4.4'`, 4000), `${name}: the shapes' size too`);
+  // Plus on a bar that is full to its end, then a pedal that sends Space.
+  await shut(); for (let i = (await all()).length; i < 13; i++) { await g.press('New pen'); await sleep(80); }
+  check(await g.ev(`(() => { const b = ${BTN}.at(-1).getBoundingClientRect(), row = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(); return b.left >= row.left - 1 && b.right <= row.right + 1; })()`), `${name}: the newest of 13 pens is in sight`);
+  const pageNo = () => g.ev(`document.querySelector('.dir-part-reader-page canvas[role=img]').getAttribute('aria-label').match(/pages? (\\d+)/)[1]`);
+  // A mouse, which leaves the keyboard on what it pressed.
+  const [px, py] = await g.ev(`(() => { const b = document.querySelector('.dir-part-reader-plus'); b.scrollIntoView({ inline: 'nearest' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await g.send('Input.dispatchMouseEvent', { type, x: px, y: py, button: 'left', clickCount: 1 });
+  await sleep(300); const many = (await all()).length, at = await pageNo(); await g.key(' '); await sleep(500);
+  check((await all()).length <= many && many === 14 && await pageNo() !== at, `${name}: a pedal's Space after plus turns the page and adds no pen (${many}, page ${at} to ${await pageNo()})`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
+};
 
 try {
   for (let i = 0; i < 240 && !await fetch(base).then(r => r.ok, () => false); i++) await sleep(250);
-  const all = { 320: () => size(320, 568), 390: () => size(390, 844), 440: () => size(440, 956), 834: () => size(834, 1194), everywhere };
+  const all = { 320: () => size(320, 568), 390: () => size(390, 844), 440: () => size(440, 956), 834: () => size(834, 1194), everywhere, change: () => change(834, 1194), phone: () => change(390, 844) };
   const jobs = arg('--only') ? [all[arg('--only')]] : Object.values(all);
   await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift());) await j().catch(e => check(false, e.stack)); }));
 } finally {

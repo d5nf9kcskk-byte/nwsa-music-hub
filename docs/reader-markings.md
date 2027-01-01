@@ -272,7 +272,7 @@ stops is kept as drawn. The kept mark is an ordinary stroke of two points.
 
 **Shapes** is a tool of its own, after Text: the 13 in "The 13 shapes" below. Pick one in its card (the last one picked is remembered on
 the device), then drag it out on the page: it follows the pointer and is kept
-on the lift. A shape takes the pen's colour, width and opacity (Color), and on
+on the lift. A shape takes the shapes' own colour, width and opacity (#reader-shape-look), and on
 a shared layer's draft the layer's colour. 
 A shape is a pen stroke with two optional fields: `k: 1` joins its points
 with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
@@ -313,14 +313,13 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
 
 - **Saved pens**: on the marking bar, as in Newzik (since 30 Dec 2026; before,
   in Color). One tap takes a pen up (the tool, its colour, thickness and
-  opacity); a second tap opens its settings. Change them and a new pen
-  stands at the end of the bar at once, and the one it began as stays as it
-  was (#reader-setup, 31 Dec 2026: pens made without tapping plus were lost).
-  The new one goes on changing while it is in hand; once it has written,
-  any change is another pen. Plus opens the settings to make another.
-  Delete pen, at the end of the settings, takes the one in hand off; what it
-  drew stays. There is no Duplicate for a pen: a changed pen is a second pen
-  already, and two alike would count as one. Up to 24
+  opacity); a second tap opens its settings. What is changed there is that
+  pen, where it stands, as in Newzik (#reader-pen-copy, 1 Jan 2027; for two
+  days before, a change made another pen). What it drew stays as it was. Plus
+  puts a black pen at the end, in hand. Duplicate puts a second one beside the
+  pen in hand, and its settings stay open on the copy. Delete pen takes the one
+  in hand off. A colour tapped with the eraser in hand repaints no pen: it takes
+  up the pen like that, or makes one. Nothing needs plus to be kept. Up to 24
   (`hub.partReader.pens`), the same on every device and behind every door:
   see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
@@ -333,8 +332,10 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
-- Shapes are drawn in the colour of the pen last in hand: take up a pen, then
-  Shapes, or use the colours in the Shapes card.
+- **Shapes keep a colour, size and opacity of their own** (#reader-shape-look,
+  1 Jan 2027), set in the Shapes card: the next shape starts like the last. No
+  pen changes with them, and no shape with a pen. They start black, at the pen's
+  size, and follow the account (`style.sh`).
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
 
 ## The same reader everywhere (#reader-setup, 31 Dec 2026)
@@ -1338,8 +1339,8 @@ line, arrow, staff, box, filled box, circle, filled circle.
 - **One card** (`ShapesCard.tsx`) holds the drawings, the colours, Size and
   Opacity. It grows from its button and stays open while they change. The first
   touch on the page shuts it: a drag draws at once, a tap only shuts it. So do
-  its button and Escape. What it changes is the pen's own colour, size and
-  opacity. On a shared layer it has no colours, since the layer has its own. On
+  its button and Escape. What it changes is the shapes' own colour, size and
+  opacity (#reader-shape-look). On a shared layer it has no colours, since the layer has its own. On
   a small phone it lies over most of the page, so its button is the way out.
   It goes with marking, however marking ends. The custom colour keeps the
   keyboard, or an iPad shuts its picker after one colour.
