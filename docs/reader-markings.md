@@ -997,7 +997,7 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   - View: Zoom (Out, In); Page (Trim, Fit width, Two pages, Contrast);
     Layers (one switch a shared layer, with its shape).
   - Turns: Half page, Automatic, Together.
-  - Bookmarks: Add (or Remove) and the list, each with its page.
+  - Bookmarks: the list and its card (see "Bookmarks" below).
   - Practice: Metronome, Tuner, and Recording beside a piece of one's own.
 - **The file is at the top: More** (it was File; #reader-top-bar) opens Copy
   (Save, Print or Share, With marks), Your marks (Erased, Clear page, Clear
@@ -1261,6 +1261,21 @@ the page-wide theme switch (`data-pub-theme`), the only one it can read there,
 which is the device's own unless someone set the two apart. `playerPage.selfcheck.ts`
 measures every `background: var(--rd-a); color: var(--rd-b)` pair and every
 word on a ground, light and dark, on one's own copy and each shared layer.
+
+## Bookmarks (#reader-bookmarks, 1 Jan 2027)
+
+The button at the top right opens the list: each bookmark's colour, name, piece
+and page, and an **i** to change it. **+** makes one. The card opens on the page
+you are on, with the name Bookmark 1 (then 2, 3), the colour you used last, and
+a picture of the page with arrows to pick another. The tick saves; X does not.
+A page holds one bookmark, and the card says when the tick will replace it.
+
+Search finds a name. When two colours or more are in use, the funnel shows one
+colour's. **Edit** gives each row a red minus and lets a name be typed over.
+Tapping a bookmark goes to it and the bars get out of the way.
+
+A bookmark is kept with its part, so the same one shows in the concert book and
+in the part opened alone. Bookmarks are the player's own: nobody else sees them.
 
 ## Not in Phase 1
 

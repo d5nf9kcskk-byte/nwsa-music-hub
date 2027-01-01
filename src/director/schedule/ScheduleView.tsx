@@ -38,6 +38,8 @@ import { eventPieces, cardPieces, CARD_PIECES_SHOWN } from '../../shared/student
 import { dailyPun } from '../../shared/whimsy';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
+import { EventView } from './EventView';
+import { useEventPage } from './useEventPage';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's calendar counts no expected students and has no Who's
@@ -142,7 +144,12 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   // Opened on one event (a link to it): open its form once, as soon as it has
   // loaded. Adjusted during render, React's pattern for state that follows a prop.
   const [focusConsumed, setFocusConsumed] = useState(false);
-  if (initialEventId && !focusConsumed && events.length > 0) {
+  // A personnel build opens an event to READ first, as its players see it, with
+  // Edit on that page (#view-first; Grant, 2026-12-31). The school still opens
+  // the form.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const page = __ORG_PERSONNEL__ ? useEventPage(initialEventId) : null;
+  if (!__ORG_PERSONNEL__ && initialEventId && !focusConsumed && events.length > 0) {
     const ev = events.find(e => e.id === initialEventId);
     if (ev) { setFocusConsumed(true); setEditing(ev); }
   }
@@ -343,7 +350,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
 
     if (isSchoolWide) {
       return (
-        <div key={e.id} className="dir-school-note" onClick={() => setEditing(e)}>
+        <div key={e.id} className="dir-school-note" onClick={() => (__ORG_PERSONNEL__ ? page!.view(e.id) : setEditing(e))}>
           <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? '📌' : '🏫'}</span>
           {/* The title is the keyboard's way in: Enter or Space clicks it and
               the click bubbles to the note's own handler. */}
@@ -356,7 +363,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
       <div key={e.id} className={`dir-event-card ${e.status === 'Cancelled' ? 'cancelled' : ''}`} data-event-type={e.type}>
         <span className="dir-event-bar" style={{ background: eventColor(e) }} />
         <div className="dir-event-body">
-          <div className="dir-event-tap" onClick={() => setEditing(e)}>
+          <div className="dir-event-tap" onClick={() => (__ORG_PERSONNEL__ ? page!.view(e.id) : setEditing(e))}>
             <div className="dir-event-title">
               <span className="dir-event-type">{eventIcon(e.type, e.ensembleIds.map(id => ensembleMap[id]))}</span>
               {/* The keyboard's way into the event: Enter or Space clicks the
@@ -514,7 +521,15 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     <div>
       {/* View toggle and the page's other actions (month nav lives with the
           grid). The school's are under More (#quiet-pages). */}
-      {__ORG_PERSONNEL__ ? (
+      {__ORG_PERSONNEL__ ? (page!.id ? (
+        <EventView
+          id={page!.id}
+          from={listIncludesPast ? 'Concerts' : 'Calendar'}
+          address={`${window.location.pathname}?${calView === 'month' ? `date=${selectedDate}&` : ''}event=${page!.id}`}
+          onBack={page!.close}
+          onEdit={() => setEditing(eventsById[page!.id] ?? null)}
+        />
+      ) : (
         <div className="dir-cal-toolbar">
           <button
             className={`dir-tool-btn${calView === 'list' ? ' active' : ''}`}
@@ -539,7 +554,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             <Sparkles size={15} /> Quick Add
           </button>
         </div>
-      ) : (
+      )) : (
         <div className="dir-quiet-top">
           <DirPageHead
             title={listIncludesPast ? 'Concerts' : 'Calendar'}
@@ -606,7 +621,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
 
       {/* The filters are multi-select: several ensembles AND several types at
           once. A personnel org has no required-audience model and no college. */}
-      {__ORG_PERSONNEL__ && (
+      {__ORG_PERSONNEL__ && !page!.id && (
         <div className="dir-multi-filter">
           <span className="dir-multi-filter-label">Show:</span>
           {/* An orchestra with one ensemble has nothing to filter by ensemble. */}
@@ -615,7 +630,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
         </div>
       )}
 
-      {calView === 'month' ? (
+      {__ORG_PERSONNEL__ && page!.id ? null : calView === 'month' ? (
         <div className={`dir-sched-split${dayOpen ? ' day-open' : ''}`}>
           <div className="dir-sched-cal-col" ref={calColRef}>
           {/* Month navigation — directly above the grid it controls */}
@@ -762,9 +777,9 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
         </div>
       )}
 
-      <button className="dir-fab" onClick={() => setEditing('new')} aria-label="New event">
+      {__ORG_PERSONNEL__ && page!.id ? null : <button className="dir-fab" onClick={() => setEditing('new')} aria-label="New event">
         <CalendarPlus size={22} />
-      </button>
+      </button>}
 
       {editing !== null && (
         <EventForm
@@ -796,7 +811,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               await Promise.all(writes);
             }
           }}
-          onDelete={editing !== 'new' ? async () => deleteEvent(editing.id) : undefined}
+          onDelete={editing !== 'new' ? async () => (__ORG_PERSONNEL__ ? deleteEvent(editing.id).then(page!.close) : deleteEvent(editing.id)) : undefined}
           onClose={() => { setEditing(null); setQuickAddDraft(undefined); }}
         />
       )}

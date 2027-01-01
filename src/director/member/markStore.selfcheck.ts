@@ -10,7 +10,7 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, cb) => globalThis.__fake.watch(cb);
-    export const deleteDoc = no, getDoc = no, getDocs = no, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = no, getDocFromCache = no, getDocs = no, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {};',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',

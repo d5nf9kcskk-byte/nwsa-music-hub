@@ -313,8 +313,9 @@ These change the school site and AISO alike, on purpose.
   `keyboardViewport.selfcheck.ts`.
 - **The page fills the screen, keyboard or not** (#page-fills, Grant
   2026-12-21 on an iPhone, 2026-12-31 on an iPad: Messages ended a third of
-  the way down, Personnel above an empty band). `.dir-app` and `.pub-app` are
-  `height: var(--app-h, 100dvh)`. The same module writes `--app-h`, the larger
+  the way down, Personnel above an empty band). `.dir-app`,
+  `.pub-app`, the public menu, the wide public layout and the sign-in screen
+  take `var(--app-h, 100dvh)`, never `100dvh` alone. The same module writes `--app-h`, the larger
   of the visible height and `clientHeight`, and never asks whether a keyboard
   is up. Neither of the others will do alone: iOS can leave `100dvh`
   keyboard-sized on return to a Home Screen app, and the visible height is
@@ -330,8 +331,14 @@ These change the school site and AISO alike, on purpose.
   without the lift. The small bar is no keyboard: `coversPage` tells them apart
   in pixels (a share of the page could fail on a smaller iPad), and `reveal` in
   `autoGrow.ts` asks it too before it moves the page. On paper
-  `--app-h` is `auto` (`base.css`), or a printout stops at the window's
-  height. The sequences are replayed in `keyboardViewport.selfcheck.ts`.
+  `--app-h` is `auto` and the shells stop clipping, for both orgs (`base.css`),
+  or a printout stops at the window's height. Large text ZOOMS `.pub-app`, and
+  zoom enlarges these numbers too: inside it every `dvh`, `--app-h`, `--vv-h`
+  and `--vv-top` is divided by `--pub-zoom` (`TextSize.tsx`), or the tab bar
+  and the menu's foot are off the screen. Over the small bar a drawer stops at
+  the bar (`drawerHeight`), not at the larger height iOS says is covered. A
+  page just shown asks for a scroll of 1 that moves nothing: a Home Screen app
+  loaded again with its keyboard up leaves the header undrawn until then. The sequences are replayed in `keyboardViewport.selfcheck.ts`.
 - **Never `blur()` a text box because the app went away or came back**
   (#keyboard-return, Grant 2026-12-31: back on his iPad, no keyboard, only
   iPadOS's small bar, whose menu said "Hide Keyboard"). Tried on iPadOS 27.2

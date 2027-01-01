@@ -57,7 +57,7 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
 - **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
-- **Every page number a person reads is the piece's own**: the page number, a new bookmark's name, a bookmark's row (with
+- **Every page number a person reads is the piece's own**: the page number, a bookmark's card, a bookmark's row (with
   the piece under it in a book), the page strip and its large picture. The Setlist shows none, since every piece begins on its own page 1.
 - **What goes hands its focus to the reader** (a bar that hides, the page strip, a note's Got it), or Tab no longer brings
   the bars back and Escape shuts the part.

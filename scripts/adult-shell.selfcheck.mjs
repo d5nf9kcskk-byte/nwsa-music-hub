@@ -114,7 +114,7 @@ const ONE_ENSEMBLE = '{__ORG_PERSONNEL__ && musicEnsembles(ensembles).length < 2
   // The staff calendar's picker is one const, used twice: under this condition
   // for a personnel org, and in the page head for the school (#quiet-pages).
   const src = read('../src/director/schedule/ScheduleView.tsx');
-  assert(/\{__ORG_PERSONNEL__ && \(\s*<div className="dir-multi-filter">[\s\S]{0,300}?\{musicEnsembles\(ensembles\)\.length < 2 \? null : groupFilter\}/.test(src)
+  assert(/\{__ORG_PERSONNEL__ && !page!\.id && \(\s*<div className="dir-multi-filter">[\s\S]{0,300}?\{musicEnsembles\(ensembles\)\.length < 2 \? null : groupFilter\}/.test(src)
     && src.split('groupFilter').length === 4 && src.includes('lead={groupFilter}'),
     'ScheduleView.tsx must drop its ensemble filter when a personnel org has one ensemble.');
 }
@@ -131,6 +131,28 @@ assert(read('../src/public/PublicCalendar.tsx').includes("useState<'month' | 'li
   'PublicCalendar must open on List on a personnel build.');
 assert(read('../src/director/schedule/ScheduleView.tsx').includes("useState<'month' | 'list'>(initialCalView ?? (__ORG_PERSONNEL__ && !initialDate ? 'list' : 'month'))"),
   'ScheduleView must open on List on a personnel build unless a link names a date.');
+
+// An event on the office calendar opens to READ, as its players see it, and
+// Edit is on that page (#view-first; Grant, 2026-12-31). The school's opens
+// the form.
+{
+  const cal = read('../src/director/schedule/ScheduleView.tsx');
+  const view = read('../src/director/schedule/EventView.tsx');
+  assert(cal.split('onClick={() => (__ORG_PERSONNEL__ ? page!.view(e.id) : setEditing(e))}').length === 3
+    && cal.split('setEditing(e)').length === 3
+    && cal.includes('const page = __ORG_PERSONNEL__ ? useEventPage(initialEventId) : null;')
+    && cal.includes('if (!__ORG_PERSONNEL__ && initialEventId && !focusConsumed'),
+    'ScheduleView: a tap on an event, and a link to one, opens the players\' page on a personnel build, never the form.');
+  assert(/onEdit=\{\(\) => setEditing\(eventsById\[page!\.id\] \?\? null\)\}/.test(cal) && /onClick=\{onEdit\}>.*Edit<\/button>/.test(view),
+    'EventView: Edit is on the page, and opens that event\'s form.');
+  assert(view.includes('<OfficeEvent.Provider value={id}><PublicEvent /></OfficeEvent.Provider>'),
+    'EventView must draw the members\' own event page, not a copy of it.');
+  assert(read('../src/director/schedule/useEventPage.ts').includes('else if (left.current !== null)'),
+    'useEventPage: a calendar left at its very top (0) goes back to the top too.');
+  const card = read('../src/public/components/PubEventCard.tsx');
+  assert(card.includes("(__ORG_PERSONNEL__ || e.type === 'Concert') && e.callTime") && card.includes("e.type !== 'Concert' && e.dress &&"),
+    'PubEventCard: a personnel rehearsal shows its call time and dress.');
+}
 
 console.log(
   `adult-shell self-check OK — ${adultTabs.length} staff tabs kept, none of ${SCHOOL_TABS.length} school ones;`

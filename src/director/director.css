@@ -196,7 +196,7 @@ html:has(.dir-app) body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100dvh;
+  height: var(--app-h, 100dvh);
   gap: 24px;
   padding: 32px;
   background: var(--dir-bg);
@@ -249,7 +249,7 @@ html:has(.dir-app) body {
    a form plus the phone's keyboard does not fit in 100dvh. */
 .dir-auth-tall {
   height: auto;
-  min-height: 100dvh;
+  min-height: var(--app-h, 100dvh);
   gap: 18px;
 }
 .dir-auth-copy { max-width: 360px; line-height: 1.5; }

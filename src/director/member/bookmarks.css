@@ -1,0 +1,50 @@
+/* The Bookmarks panel (#reader-bookmarks): its list and its card, one in front
+   of the other in the reader's own panel (member.css .dir-part-reader-sheet,
+   which grows from its button, readerMotion.css). Loaded with BookmarksPanel.tsx
+   only. The one motion here is the card coming in from the right. */
+.dir-part-reader-sheet.dir-bm { width: min(360px, calc(100vw - 12px)); }
+/* The on-screen keyboard up (keyboardViewport.ts): the card scrolls in what is left above it. */
+html[data-keyboard="up"] .dir-part-reader-changes-at > .dir-part-reader-sheet.dir-bm { max-height: calc(var(--vv-h) - var(--rd-sheet-top, 60px) - 12px); }
+.rd-bm { position: relative; overflow: hidden; }
+.rd-bm { outline: none; }
+.rd-bm-pane { display: flex; flex-direction: column; min-width: 0; outline: none; transition: translate 380ms ease-out, opacity 380ms ease-out; }
+/* The one behind takes no height and is not seen; `inert` keeps hands, keys and VoiceOver off it. Never `visibility`: a
+   button just made visible again refuses the focus for a frame, and Escape then shuts the whole part. */
+.rd-bm-card, .rd-bm[data-card] > .rd-bm-list { position: absolute; inset: 0 0 auto 0; opacity: 0; }
+.rd-bm-card { translate: 100% 0; }
+.rd-bm[data-card] > .rd-bm-list { translate: -30% 0; }
+.rd-bm[data-card] > .rd-bm-card { position: relative; opacity: 1; translate: 0 0; }
+@starting-style { .rd-bm[data-card] > .rd-bm-card { translate: 100% 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rd-bm-pane { transition: none; } }
+.rd-bm .dir-part-reader-menu-head > :is(span, button) { min-width: 44px; }
+.rd-bm-edit { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.rd-bm-findrow { display: flex; align-items: center; gap: 2px; padding-right: 6px; }
+.rd-bm-findrow > .dir-part-reader-find { flex: 1; min-width: 0; margin-right: 4px; }
+.rd-bm-findrow > button[data-on] { color: var(--rd-accent); background: var(--rd-tile); }
+.rd-bm-square { flex: none; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.5); }
+.rd-bm-colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; padding: 4px 10px; }
+.rd-bm-colours > button { min-height: 44px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+.rd-bm-colours > button[aria-pressed="true"] { border-color: currentColor; }
+.rd-bm-rows { list-style: none; margin: 0; padding: 0 8px; }
+.rd-bm-rows > li { display: flex; align-items: center; gap: 6px; min-height: 52px; }
+.rd-bm-go { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
+.rd-bm-go > span { min-width: 0; overflow-wrap: break-word; }
+.rd-bm-go small { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
+.rd-bm-go[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+.rd-bm-go[aria-current] small { color: inherit; }
+.rd-bm-minus { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.rd-bm-minus > i { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #d11a2a; color: #fff; }
+/* 16px at least: an iPhone zooms the page into a smaller box. */
+.rd-bm :is(.rd-bm-rename, .rd-bm-name, .rd-bm-page > input) { box-sizing: border-box; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--dir-border); border-radius: 10px; background: var(--rd-tile); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); }
+/* The name boxes are LineBoxes (#no-cut-words): a long name wraps and the box grows. */
+.rd-bm :is(.rd-bm-rename, .rd-bm-name) { flex: 1; line-height: 1.4; }
+.rd-bm-line { display: flex; align-items: center; gap: 6px; padding: 8px 10px 0; }
+.rd-bm-page { display: flex; align-items: center; gap: 8px; padding: 8px 10px 0; font-weight: 700; }
+.rd-bm-page > input { width: 5em; text-align: center; }
+.rd-bm-page > span { min-width: 0; color: var(--dir-text-muted); font-weight: 600; overflow-wrap: break-word; }
+.rd-bm-there { margin: 6px 12px 0; font-size: var(--m-13); line-height: 1.35; }
+.rd-bm-picture { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 4px; }
+.rd-bm-picture > button { flex: none; color: var(--rd-accent); }
+/* A page's shape whether the picture has come or not, so nothing jumps. White paper in the dark too. */
+.rd-bm-picture > :is(img, .rd-bm-wait) { flex: 1; min-width: 0; max-width: 240px; aspect-ratio: 17 / 22; object-fit: contain; border: 1px solid var(--dir-border); border-radius: 8px; background: #fff; }
+.rd-bm-wait { display: grid; place-items: center; color: #4b5563; font-size: var(--m-13); }

@@ -140,7 +140,8 @@ export function PubEventCard({
                   : t(e.type === 'Concert' ? 'card.timeTba' : 'card.allDay')}
               </span>}
           {endLabel && <span className="pub-ev2-end">– {endLabel}</span>}
-          {e.type === 'Concert' && e.callTime && (
+          {/* A personnel rehearsal has a call time and a dress too (#rehearsal-call). */}
+          {(__ORG_PERSONNEL__ || e.type === 'Concert') && e.callTime && (
             <span className="pub-ev2-call">{t('card.call')} {formatTime(e.callTime)}</span>
           )}
           {e.location && <span className="pub-ev2-room"><MapPin size={12} /> <LocationText room={e.location} /></span>}
@@ -158,7 +159,9 @@ export function PubEventCard({
             because it qualifies what "this concert" even means. Same string
             the Concert Season sheet prints; it lives on the event, not in
             two places that can drift. */}
-        {e.slot && <div className="pub-event-slot">{e.slot}</div>}
+        {__ORG_PERSONNEL__
+          ? (e.slot || (e.dress && e.type !== 'Concert')) && <div className="pub-event-slot">{[e.slot, e.type !== 'Concert' && e.dress && `${t('event.dress')}: ${e.dress}`].filter(Boolean).join(' · ')}</div>
+          : e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
         {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
         {__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {changeNoteBesideStatus(e, formatLang())}</div>}

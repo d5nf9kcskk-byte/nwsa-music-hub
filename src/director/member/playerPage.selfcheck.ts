@@ -893,7 +893,7 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
     'page pictures paint only when sharp (or the phone size when a long score has no full size, #reader-phone-memory) and the page\'s shape, only for a kept part, behind the part\'s own guard');
 }
 // The page strip and a snippet draw pages too: they never clean up a page the reader holds.
-check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
+check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(doc!, n, 480\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
 // A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
 check(/wait = window\.setTimeout\(\(\) => ask\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
@@ -1554,8 +1554,9 @@ check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : per
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
+const bmPanel = readFileSync(new URL('./BookmarksPanel.tsx', import.meta.url), 'utf8');
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn/.test(reader) && /\{WRITES && onPart \? <button type="button" className="dir-part-reader-icon" aria-label=\{marked \?[^\n]*onClick=\{bookmarkHere\}>/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn/.test(reader) && /<BookmarksPanel list=\{bookmarks\} page=\{page\} write=\{WRITES\} canAdd=\{!!onPart && prefs\.has\(onPart\) && bmKnown\.has\(onPart\)\}/.test(reader) && /\{write && canAdd \? <button /.test(bmPanel) && /\{write && list\.length > 0 \? <button /.test(bmPanel) && /\{write && <button [^\n]*aria-label=\{`Change /.test(bmPanel) && /: rows\.length === 0/.test(bmPanel) && /list\.length === 0 \? write && canAdd && <button /.test(bmPanel)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -1655,7 +1656,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the foot is Newzik\'s: back and forward and the setlist at the left');
   check(!/dir-part-reader-switch[^{]*::after/.test(css) && (css.match(/\.dir-part-reader-switch i \{/g) ?? []).length === 1 && (reader.match(/className="dir-part-reader-switch"[^\n]*<i( aria-hidden)? \/>/g) ?? []).length === 2
     && !/footright \.dir-part-reader-icon:first-child \{ display: none/.test(css), 'one switch, one knob; and the tuner is there at every width');
-  check(/window\.prompt\('Name this bookmark', `Page \$\{page - pFirst \+ 1\}`\)/.test(reader) && /<small>p\. \{b\.at - \(at\?\.at \?\? 1\) \+ 1\}<\/small>/.test(reader), 'a bookmark\'s page is the piece\'s own, never the whole book\'s');
+  check(/const i = piecesOn \|\| front \? pieceAt\(pieces, at\) : -1, first = i >= 0 \? pieces\[i\]\.at : 1;/.test(reader) && /const said = \(at: number\) => at - pieceOf\(at\)\.first \+ 1;/.test(bmPanel) && !/window\.prompt/.test(bmPanel), 'a bookmark\'s page is the piece\'s own, never the whole book\'s, and no browser box asks for it');
   {
     const right = reader.slice(reader.indexOf('<span className="dir-part-reader-footright"'), reader.indexOf('  );', reader.indexOf('<span className="dir-part-reader-footright"')));
     check((reader.match(/\{tools\}/g) ?? []).length === 1 && (reader.match(/\{pill\}/g) ?? []).length === 1
@@ -1734,10 +1735,14 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
     'a book carries layers per part: the concert book by the test a single part gets (no longer only when every part qualifies), and a setlist and a score book by the library\'s own');
 }
 // ── Bookmarks (#reader-bookmarks) ──
-check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
-  && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
-  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ closeSheet\(\); turnTo\(b\.at\); \}\}/.test(reader),
-  'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list says so and drops none');
+check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
+  && /putBookmark\(marks\.parts, path => prefs\.get\(path\)\?\.bm \?\? \[\], to, name, colour, from\)/.test(reader)
+  && /if \(got === 'full'\) return `This part has /.test(reader)
+  && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
+  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
+  && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
+  && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
+  'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');
 // ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
 {
   const setlists = readFileSync(new URL('./Setlists.tsx', import.meta.url), 'utf8'), library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');

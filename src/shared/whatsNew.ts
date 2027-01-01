@@ -38,6 +38,34 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Bookmarks' list and card (#reader-bookmarks). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bookmarks',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Bookmarks: colors, and a card to make them',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the bookmark button at the top of your music, then +. Give it a name and a color, and pick the page.',
+      'Tap the i beside a bookmark to change it. Edit takes one off or renames it.',
+      'Tap a bookmark to go straight to it.',
+    ],
+  }] : []),
+  // The calendar opens an event to read first (#view-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-view-first',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The calendar shows an event as players see it',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tap a rehearsal, a concert or any event to read its whole page: times, order, notes and directions.',
+      'Edit is at the top of that page.',
+      'A rehearsal\'s call time and dress now show on its page and its card, for players too.',
+    ],
+  }] : []),
   // Select's menu, two fingers, Paste at the touch, words on the page (#reader-twist). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-reader-select',

@@ -311,8 +311,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `canSave()`, `sharesInstead()`, not `viewOnly`, not in concert mode or
   while marking), then "…". Each icon says its name in its label and
   tooltip. Marking, there is no top bar (#reader-two-rows). Bookmarks is
-  Newzik's panel: title, a + at the left, a search box, and with none one
-  "Add a bookmark". "…" is Newzik's order: Performance mode (concert mode),
+  Newzik's list and card (`aiso-reader-bookmarks.md`). "…" is Newzik's order: Performance mode (concert mode),
   Edition (Crop = trim margins), Interactivity (Jump and Smart buttons, #reader-jumps; a page is asked for at the page number), Piece
   details, Share and export (Export to PDF = Save with marks, only for a part
   the person was handed, never a view-only score), Settings (Display,
