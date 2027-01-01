@@ -26,9 +26,11 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   return in `move` or `end` calls it, or the outline stays where the finger was.
 - **A picture's turn is `r`, in degrees** (`keptTurn`), on pictures only. A new stroke field goes in four places:
   `isStroke`, `StrokePatch`, `sameStroke` and the function's `ownStrokes`, and **the function goes live before the site**,
-  or a piece sent in between loses it. With `r`, `pts` is two opposite corners AS DRAWN, since points
+  or a piece sent in between loses it, and a turned picture whole. With `r`, `pts` is two opposite corners AS DRAWN, since points
   cannot be less than 0 and the upright box of a wide picture on its side hangs off the page. So never read a picture's `pts`
-  as its box: `upright` gives the box, `reaches` its corners. It is never made smaller than `MIN_PICTURE`, or it is gone. Lines and shapes turn their points; stamps and words stay upright.
+  as its box: `upright` gives the box, `reaches` its corners. A write of a picture's `pts`
+  carries its `r`, changed or not (`pairOf`, in `change`), or two devices leave the points of one under the turn of the other.
+  It is never made smaller than `MIN_PICTURE`, or it is gone. Lines and shapes turn their points; stamps and words stay upright.
 - **What is turned, sized or pasted stays whole where it can be seen** (`heldTo` with `roomsOf`): inside trimmed margins,
   and on the half in sight in a half turn.
 - **A twist that is over stays over** (`hold.key = 'gone'`): fingers still down must not zoom the page with what is left.

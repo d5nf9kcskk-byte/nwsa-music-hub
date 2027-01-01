@@ -1243,6 +1243,7 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(k
   check(/const putDown = \(\) => \{\s*liftedMany\.current = new Set\(\);\s*if \(heldBox\.current\) heldBox\.current\.style\.translate = '';\s*setCarried\(false\);\s*setTwistNow\(null\);/.test(reader)
     && /if \(g\.hold\) \{ if \(g\.far && m && n\) twistMove\(g\.hold, m, n\); return; \}/.test(reader)
     && /if \(pointers\.current\.size <= 1 \|\| e\.type !== 'pointerup'\) twistEnd\(g, e\.type === 'pointerup'\);/.test(reader)
+    && /if \(v\.pts !== undefined\) Object\.assign\(v, pairOf\(h\.s, v\)\);/.test(reader)
     && /if \(gesture\.current\?\.kind === 'pinch' && \(pen \|\| e\.isPrimary\)\) twistEnd\(gesture\.current, false\);/.test(reader)
     && /if \(keep && held && heldKeyOf\(held\) === h\.key\) change\(held, s => twistOf\(s, t\)\); else paintInk\(\);/.test(reader),
     'two fingers on the marks held never move the page; what they did is kept once, for the marks they began on, and dropped for a palm, a cancel or the Pencil');

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
@@ -961,6 +961,16 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   for (let i = 0; i < 8; i++) small = { ...small, pts: moved(small, 0, 0, 0.2, 200, 230).pts };
   const sm = upright(decodePts(small.pts), 30);
   check(isStroke(small) && sm[3] - sm[1] > 3.5 && sm[2] - sm[0] > 12, 'made smaller again and again it is still a picture');
+  {
+    // Two devices on one picture: what one writes is a whole pair, so an undo or a late move never mixes the two.
+    const put = (on: Stroke, v: Partial<Stroke> & { r?: number | null }) => ({ ...v, ...pairOf(on, v) }), back = (on: Stroke) => ({ pts: on.pts, r: on.r ?? null });
+    const turn = moved(pic, 0, 0, 1, 200, 230, 5), slid = put(pic, { pts: moved(pic, 30, 0).pts });
+    const read = (...w: object[]) => { let m: Record<string, unknown> = { p: pic }; for (const x of w) m = applyPatch(m, { p: x } as StrokePatch); return liveStrokes(m)[0]?.[1]; };
+    const size = (q?: Stroke) => { const [a, b, c, d] = q ? upright(decodePts(q.pts), q.r) : [0, 0, 0, 0]; return [c - a, d - b]; };
+    const ab = read(slid, turn, back(pic)), t90 = { ...pic, ...moved(pic, 0, 0, 1, 200, 230, 90) } as Stroke;
+    const gone = read({ pts: t90.pts, r: 90 }, put(t90, { pts: moved(t90, 20, 0).pts }), back(pic), back(t90));
+    check(near(size(ab), [200, 60]) && near(size(gone), [200, 60]) && gone?.r === 90 && !('r' in pairOf(line, {})), `two devices that move, turn and undo leave it its own shape (${size(ab)}, ${size(gone)})`);
+  }
   check(isStroke({ ...pic, r: 90 }) && isStroke({ ...tilt, r: 20 }), 'points and turn from two devices that do not fit are still a picture');
   check(keptTurn(370) === 10 && keptTurn(190) === -170 && keptTurn(-181) === 179 && keptTurn(0.04) === undefined && keptTurn(360) === undefined && keptTurn(12.34) === 12.3, 'an angle is kept to a tenth, the short way round, and none at all when upright');
   check(isStroke(tilt) && !isStroke({ ...pic, r: '90' }) && !isStroke({ ...pic, r: NaN }) && pasted(tilt, 1, 1, 9).r === 90, 'an angle is a number; a copy keeps it');

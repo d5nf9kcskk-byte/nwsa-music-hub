@@ -90,7 +90,7 @@ export interface Stroke {
    *  is drawn in, top left then bottom right. */
   i?: string;
   /** A picture only (#reader-twist): how far it is turned, in degrees clockwise about the middle of its box (keptTurn).
-   *  Absent: upright, which is also how a build before this draws it. */
+   *  Absent: upright. With it, `pts` is two corners as drawn (`upright`), which a build before this leaves out or draws upright. */
   r?: number;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
@@ -458,8 +458,8 @@ export const turned = (x: number, y: number, cx: number, cy: number, deg: number
   return [cx + dx * c - dy * s, cy + dx * s + dy * c];
 };
 /** A picture's box as it lies upright, from its points. A turned one (`r`) is kept by two opposite corners AS DRAWN: those are on
- *  the page wherever the picture is, and its upright box need not be, where points cannot be kept (they are 0 or more). Two
- *  devices that turned and moved it at once can leave points and turn that do not fit: then the points are its box, never nothing. */
+ *  the page wherever the picture is, and its upright box need not be, where points cannot be kept (they are 0 or more). Points
+ *  and turn are always written together (`pairOf`); where they do not fit all the same, the points are its box. */
 export const upright = (xy: readonly number[], r?: number): number[] => {
   if (!r) return xy.slice(0, 4);
   const mx = (xy[0] + xy[2]) / 2, my = (xy[1] + xy[3]) / 2, b = [...turned(xy[0], xy[1], mx, my, -r), ...turned(xy[2], xy[3], mx, my, -r)];
@@ -809,6 +809,9 @@ export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, 
   }
   return { pts: encodePts(xy), w };
 }
+/** A picture's points are read by the turn they were made with, so a write of one carries the other, changed or not: two devices
+ *  then leave one whole picture or the other's, never the points of one under the turn of the other. */
+export const pairOf = (s: Stroke, v: { r?: unknown }): { r?: number | null } => (s.tool === 'im' && v.r === undefined ? { r: s.r ?? null } : {});
 /** The points a mark reaches to, [x, y, x, y, ...]: a line's own, a picture's corners, or the box of a stamp or words. */
 export function reaches(s: Stroke): number[] {
   const xy = decodePts(s.pts), b = s.tool === 'st' || s.tool === 'tx' ? markBox(s) : null;
