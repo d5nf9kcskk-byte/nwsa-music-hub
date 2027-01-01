@@ -271,6 +271,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // The tool last in hand comes back with Mark (#reader-last-tool). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-last-tool',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Mark opens with the tool you used last',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap Done with the eraser, a stamp or Select in hand, then Mark again: the same tool is ready.',
+      'An Apple Pencil that touches the page before you tap Mark always writes, as before.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',

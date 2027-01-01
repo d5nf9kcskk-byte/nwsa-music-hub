@@ -85,7 +85,9 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   to act must clear `tapTimer` too. A touch that shuts a panel is hushed until the next first finger, its other fingers and its
   click on a page arrow included (`hushed`). Help
   says both taps; no pop-up does.
-- **Marking opens with the pen or the highlighter**, whichever was last in hand (`wrote`), and never another tool: the
+- **Mark brings back the tool last in hand** (#reader-last-tool, 2027-01-01, as Newzik: `inHandLast`, for this reading only, never
+  stored). It counts for the Mark button, the two-finger tap and the keys. Two things stay the pen's or the highlighter's, whichever
+  wrote last (`wrote`): what the PENCIL opens by writing, or two fingers once it has been on the page (a resting hand) (`toggleMark(true)`), and the tool outside marking, since the
   Pencil writes with the tools shut and must not erase or take hold of marks. So outside marking the tool is ALWAYS
   `wrote.current` and `target` is 'mine': `stopDraw`, `toggleDraw` and `enterConcert` each see to it. Any new way out of
   marking goes through one of them.

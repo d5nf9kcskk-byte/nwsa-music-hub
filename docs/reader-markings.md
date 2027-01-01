@@ -1224,7 +1224,9 @@ they lift it up the first time, the marking bar should show up on the screen."
 
 - **Two fingers** tapped anywhere on the music open the marking tools, as Mark
   does and for whoever has Mark. The same tap closes them, as Done does.
-  They open with the pen or the highlighter, whichever was last in hand.
+  They open with the tool last in hand in this reading (#reader-last-tool); once a
+  Pencil has been on the page, with the pen or highlighter, since two touches can
+  then be a resting hand.
 - **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
   are Undo (once the tools have been open 800 ms, #reader-pencil). The second tap counts if it begins in that time. Any other touch, a
   key or a pedal in that time calls the closing off: the player is still at work.

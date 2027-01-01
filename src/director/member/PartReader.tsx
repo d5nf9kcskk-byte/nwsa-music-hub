@@ -1419,9 +1419,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const duoRef = useRef<HTMLDivElement>(null);
   /** Ends the moment in which the bars that just came let a finger's tap through to the page (`passThrough`). */
   const throughTimer = useRef(0);
-  /** The pen or the highlighter, whichever was last in hand: marking opens and ends with it. Never another tool: the Pencil
+  /** The pen or the highlighter, whichever was last in hand: marking ends with it. Never another tool: the Pencil
    *  writes with the tools shut (#reader-pencil), and must not erase or take hold of marks then. */
   const wrote = useRef<'pen' | 'hi'>('pen');
+  /** The tool in hand while marking, whichever it was: Mark brings it back (#reader-last-tool, as in Newzik). Not a snippet, which
+   *  is done once it is taken: that is Select. For this reading only, never kept on the device. */
+  const inHandLast = useRef<Tool | 'erase' | 'sel' | 'sh'>('pen');
+  useEffect(() => { if (draw) inHandLast.current = tool === 'snip' ? 'sel' : tool; }, [draw, tool]);
   /** Shuts the marking tools after a two-finger tap, unless a second one comes (Undo). */
   const tapTimer = useRef(0);
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
@@ -2323,7 +2327,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Always the pen or the highlighter, on one's own copy: with the tools shut the Pencil writes, and must not erase, stamp or
   // reach a shared layer then, nor lose its first line's Undo as the tools open (#reader-pencil).
   const stopDraw = () => { letSettle(); aim('mine'); setDraw(false); setTool(wrote.current); setHeld(null); };
-  const toggleDraw = () => {
+  /** `byPen`: the Pencil has just written its first line, so what opens is the pen it wrote with. */
+  const toggleDraw = (byPen = false) => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time:
     // on the layer of their own the Pencil was writing on.
@@ -2334,9 +2339,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.clearTimeout(barsTimer.current);
     setBarsOff(false);
     // The bars that say it to the eye change; this says it to VoiceOver.
-    setSaid(draw ? 'Done marking.' : 'Marking.');
+    const t = draw || byPen ? wrote.current : inHandLast.current;
+    setSaid(draw ? 'Done marking.' : t === wrote.current ? 'Marking.' : `Marking: ${TOOLS.find(([id]) => id === t)?.[1] ?? 'Select'}.`);
     setDraw(!draw);
-    setTool(wrote.current);
+    setTool(t);
     setHeld(null);
     setInkNote(n => (!draw && n !== STOP_FIRST && liesOver(n) ? n : '')); // a Pencil's first line may just have said that its layer shows again
     // Marking: no page turns by itself under the pen, and no box over the page.
@@ -2347,7 +2353,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSheet(null);
   };
   /** The tools' buttons go or come with this: the keyboard's focus is given back to the reader, so a pedal still turns. */
-  const toggleMark = () => { toggleDraw(); panel.current?.focus({ preventScroll: true }); };
+  const toggleMark = (byPen = false) => { toggleDraw(byPen); panel.current?.focus({ preventScroll: true }); };
   const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { if (t === 'pen' || t === 'hi') wrote.current = t; setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') tune(t, { c }); if (t !== 'st') choose(null); setPasteAt(null); if (t !== 'sel' && !(t === 'sh' && (tool === 'sh' || (held?.list.length === 1 && held.list[0].s.tool === 'pen' && findShape(held.list[0].s))))) setHeld(null); };
   const enterConcert = () => {
     window.clearTimeout(barsTimer.current);
@@ -3826,9 +3832,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (draw && twice) { undoLast(); return; }
     if (draw) lastTwoTap.current = t;
     if (__ORG_STANDALONE__) return;
-    if (draw) { tapTimer.current = window.setTimeout(toggleMark, TWO_TAP_MS); return; }
+    if (draw) { tapTimer.current = window.setTimeout(() => toggleMark(), TWO_TAP_MS); return; }
     openTap.current = t;
-    toggleMark();
+    // Once a Pencil has been on the page two touches can be a resting hand, and the next line must not erase: they open on what writes.
+    toggleMark(pencil);
     passThrough(TWO_TAP_MS);
   };
   /** Hold still to straighten (#reader-shapes): each time the pen comes to rest the clock starts again; HOLD_MS later, still
@@ -4001,7 +4008,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         dotOn.current = kept && small && ink.over ? { over: ink.over, step: undo.current.at(-1) } : null;
         // The Pencil's first line outside marking is kept, and marking begins (#reader-pencil): after the line, so the bar's
         // coming cannot touch it, and with its Undo. Never in concert mode.
-        if (kept && e.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__) { toggleMark(); penOpened.current = e.timeStamp; palms.current = new Set(touches.current); }
+        if (kept && e.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__) { toggleMark(true); penOpened.current = e.timeStamp; palms.current = new Set(touches.current); }
         else if (!draw) letSettle();
       }
       else if (ink.put?.grab || ink.sel?.move) { putDown(); paintInk(); }
@@ -4652,7 +4659,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             writes without Mark). */}
         {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { const last = undo.current.length <= 1; undoLast(); if (last) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
         {!concert && sendDoor}
-        {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={toggleMark} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>{draw ? <span>Done</span> : <ToolIcon size={18} aria-hidden />}</button>}
+        {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={() => toggleMark()} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>{draw ? <span>Done</span> : <ToolIcon size={18} aria-hidden />}</button>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
             top"): icons only, pencil, bookmark, Save, Print, then "…". Each says its name in its label and tooltip. */}
         {!concert && !draw && ((onPart && WRITES) || bookmarks.length > 0) && <button className="dir-part-reader-icon" aria-expanded={sheet === 'bookmarks'} onClick={e => openSheet('bookmarks', e.currentTarget)}
@@ -5222,7 +5229,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {/* An open score can be put away while marking (#one-destination); reading, Score is in the "…" menu. */}
               {scoreOn && scoreDoor && <button type="button" className="dir-part-reader-scorebtn" aria-pressed onClick={() => { setScoreOn(false); setScore(sc => (sc?.failed ? null : sc)); }} aria-label="Hide the score" title="Hide the score"><BookOpen size={20} aria-hidden /></button>}
               {sendDoor}
-              <button type="button" className="dir-part-reader-done" onClick={toggleMark} aria-label="Done marking" title="Done marking">Done</button>
+              <button type="button" className="dir-part-reader-done" onClick={() => toggleMark()} aria-label="Done marking" title="Done marking">Done</button>
             </span>
             <span className="dir-part-reader-break" aria-hidden />
             <button type="button" className="dir-part-reader-bin" onClick={() => { setSheet(null); setTray(false); clearMarks(false); }} aria-label="Clear page: erase every mark on this page" title="Clear page (Undo brings the marks back)"><Trash2 size={20} aria-hidden /></button>
@@ -5263,7 +5270,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {/* The pen and the highlighter are the pens above, but on a shared layer, which has no colours to choose. */}
             {TOOLS.filter(([id]) => pen !== 'mine' || (id !== 'pen' && id !== 'hi')).map(([id, label, Icon]) => {
               const name = id === 'sh' ? `${label}: ${SHAPE_LIST.find(d => d.id === shape)?.word}` : label;
-              return <button key={id} type="button" aria-pressed={tool === id} aria-label={name} title={tool === id && id !== 'st' && id !== 'sh' ? `${name}. Tap it again for its colour, size and opacity` : name} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
+              return <button key={id} ref={tool === id ? inRow : undefined} type="button" aria-pressed={tool === id} aria-label={name} title={tool === id && id !== 'st' && id !== 'sh' ? `${name}. Tap it again for its colour, size and opacity` : name} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
                 onClick={e => {
                   // The tool already in hand: a second tap opens its options (colour, size, opacity) right there, as in Newzik (#reader-options).
                   // Stamps and Shapes open their tray instead.
@@ -5279,7 +5286,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} />
             </button>
             {/* Select (#reader-select): last, so the tools reached for most keep their places; on a narrow phone the strip scrolls to it. */}
-            <button type="button" aria-pressed={tool === 'sel'} aria-label="Select: draw round marks, or tap one, to move, size, colour, copy or delete them" title="Select marks"
+            <button ref={tool === 'sel' ? inRow : undefined} type="button" aria-pressed={tool === 'sel'} aria-label="Select: draw round marks, or tap one, to move, size, colour, copy or delete them" title="Select marks"
               onClick={() => { setSheet(null); setTray(false); pick('sel'); }}><Lasso size={20} aria-hidden /></button>
             {/* Snippets and pictures (#reader-pictures): drag a box round printed bars to copy them, then Paste; or put a photo on
                 the page. Both on one's own copy, then moved, sized and deleted with Select. */}
