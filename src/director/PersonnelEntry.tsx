@@ -34,6 +34,7 @@ import { auth } from './firebaseAuth';
 import { useCurrentDirector, type CurrentDirector } from './currentDirector';
 import { hasDirectorRole, isStaffMember } from './directorRoles';
 import { hasMemberMark, listParts } from './member/partStore';
+import { FIRST_SIGN_IN_PAGE } from '../shared/passwordSetupLink';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 
@@ -55,6 +56,16 @@ export default function PersonnelEntry({ staffApp: StaffApp }: { staffApp: Compo
     if (staff || !auth) return;
     return onAuthStateChanged(auth, u => { if (!u) setStaff(true); });
   }, [staff]);
+  const navigate = useNavigate();
+  // An invitation opens its own address (#first-sign-in). Once signed in, the
+  // page is at /director like everyone's, so that is what they bookmark. The
+  // # is read from the window: the router still holds the one-time code after
+  // MemberSignIn has taken it out of the address.
+  const invited = useLocation().pathname === `/${FIRST_SIGN_IN_PAGE}`;
+  useEffect(() => {
+    if (!invited || !auth) return;
+    return onAuthStateChanged(auth, u => { if (u) navigate(`/director${window.location.hash}`, { replace: true }); });
+  }, [invited, navigate]);
   const signingOut = new URLSearchParams(useLocation().search).has('signout');
   if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;
   if (staff) return <StaffApp />;

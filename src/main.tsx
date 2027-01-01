@@ -197,6 +197,20 @@ const router = createBrowserRouter(
         </Suspense>
       ),
     },
+    // An invitation's address (#first-sign-in), personnel builds only: the
+    // same door as /director, which PersonnelEntry moves on to after sign-in.
+    // The same element in the same place, so React keeps the sign-in going.
+    // Written out, not imported (FIRST_SIGN_IN_PAGE): the import moves a file
+    // into the school's first download. passwordSetup.selfcheck.ts compares.
+    ...(__ORG_PERSONNEL__ && PersonnelEntry ? [{
+      path: '/first-sign-in.html',
+      errorElement: <AppError />,
+      element: (
+        <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}>
+          <PersonnelEntry staffApp={DirectorApp} />
+        </Suspense>
+      ),
+    }] : []),
     // Staff entry points — same AuthGate + DirectorApp as /director. After
     // sign-in, pickShell() chooses the panel from the account's roles
     // (director / applied teacher / classroom teacher / student assistant),
