@@ -160,6 +160,11 @@ async function hands(w, h) {
   g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); for (let i = 0; i < 2; i++) { await g.key('PageDown', 34); await sleep(900); }
   const rest = await top(); for (let i = 1; i < 6; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(600);
   check(Math.abs(rest - 0.5) < 0.001 && Math.abs(await top() - 0.5) < 0.001, `${name}: nor does one that rested there (${rest}, ${await top()})`); await g.done();
+  // Nor one that moved once the line was gone from under it.
+  g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); await g.key('PageUp', 33); await sleep(900); const none = await top();
+  for (let i = 1; i < 4; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); } for (let i = 0; i < 3; i++) { await g.key('PageDown', 34); await sleep(900); } const there = await top();
+  for (let i = 4; i < 8; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(600);
+  check(!(none >= 0) && / page 2 of /.test(await g.says()) && Math.abs(there - 0.5) < 0.001 && Math.abs(await top() - 0.5) < 0.001, `${name}: nor one that moved after the line had gone (${there}, ${await top()})`); await g.done();
   // A pedal turns while a finger has the line: what that finger does next is nothing to the next page's line.
   g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); for (let i = 1; i < 5; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); }
   for (let i = 0; i < 2; i++) { await g.key('PageDown', 34); await sleep(900); } const next = await top();
@@ -317,7 +322,8 @@ async function turnsOnly() {
   c = await watch(g, async () => { await settings(g); await g.row('Half turn on this page'); await shut(g); }); check(c === '[]', `${n}: none as this page's half turn is switched off (${c})`);
   await settings(g); await g.row('Half turn on this page'); await shut(g); await sleep(500); await g.turn('on');
   c = await watch(g, async () => { await settings(g); await g.row('Half-page turn'); await shut(g); }); check(c === '[]', `${n}: nor as all are (${c})`);
-  await settings(g); await g.row('Half-page turn'); await shut(g); await sleep(500); await g.turn('on'); c = await watch(g, () => g.turn('back')); check(c === '[[0,0.5]]', `${n}: and a half turned back does, on its own side (${c})`); await g.done();
+  await settings(g); await g.row('Half-page turn'); await shut(g); await sleep(500); await g.turn('on'); c = await watch(g, () => g.turn('back')); check(c === '[[0,0.5]]', `${n}: and a half turned back does, on its own side (${c})`);
+  await g.key('Home', 36); await sleep(900); await g.turn('on'); c = await watch(g, () => g.key('Home', 36)); check(c === '[[0,0.5]]', `${n}: so does one that Home takes off (${c})`); await g.done();
   // A half shows, zoomed: the next page comes at its top, and all that is in sight is new.
   g = await open(834, 1194, { half: true }); await g.turn('on'); const mid = await g.spot(0.5, 0.3); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [mid]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
   const was = await g.says(), big = await g.ev(`${AREA}.scrollHeight - ${AREA}.clientHeight`); c = await watch(g, async () => { for (let i = 0; i < 9 && await g.says() === was; i++) { await g.key('PageDown', 34); await sleep(600); } });

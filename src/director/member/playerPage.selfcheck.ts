@@ -971,7 +971,7 @@ check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(
 check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
-  && /if \(to === page\) return;\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
+  && /if \(to === page\) \{ if \(halfOn\) turning\.current = true; return; \}[^\n]*\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
   && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| a\.scrollTop !== \(g\.put \?\? g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
@@ -987,7 +987,7 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else \{ turning\.curr
 // The dot lies in the middle of the music: the page hears every touch there, and only a finger that goes up or down has the line.
 const splitLine = readFileSync(new URL('./SplitLine.tsx', import.meta.url), 'utf8');
 check(/onPointerDown=\{e => e\.preventDefault\(\)\} \/\/ the reader keeps/.test(splitLine) && !/setPointerCapture|onPointerMove/.test(splitLine)
-  && /g\.line = g\.line === false && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
+  && /g\.line = g\.line === false && !!splitGrip\.current && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
   'the half turn\'s dot takes no touch from the page but a drag up or down, and a page has one half view kept, wherever its line has been');
 // The half turn's line (#reader-half-split): each page its part's own, kept only over a list in hand, and drawn again when it is let go.
 check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, cut, base\.height\) \?\? 0\.5/.test(reader)

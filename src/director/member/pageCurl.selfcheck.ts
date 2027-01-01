@@ -44,5 +44,5 @@ assert.equal(reader.match(/stillPage\(\); set(?:Cropping|Placing)\(/g)?.length, 
 // Every way to another page is a turn and says so: `turnTo` holds the one `setPage`, beside the one that keeps an opening file's page in range.
 assert.equal(reader.match(/\bsetPage\(/g)?.length, 2);
 assert.match(reader, /turning\.current = true;\s*letSettle\(\);\s*setPage\(to\);/);
-assert.equal(reader.match(/turning\.current = true;/g)?.length, 3);
+assert.equal(reader.match(/turning\.current = true;/g)?.length, 4);
 console.log('pageCurl: ok');

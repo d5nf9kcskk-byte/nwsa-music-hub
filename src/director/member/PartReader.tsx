@@ -1582,7 +1582,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHalf(false);
     setLanding(null);
     stopFirstOff();
-    if (to === page) return;
+    if (to === page) { if (halfOn) turning.current = true; return; } // its half goes, as with a turn back
     scroller.stop(); // not before: with nowhere to turn, a page on its way goes on to its foot
     setMarkOn(null);
     // A finger that rests on the half turn's line, not moved yet: the next page's line is not its. (One that moves it: `lineBack`.)
@@ -3824,7 +3824,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     if (g.kind !== 'one') return;
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
-    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) { g.moved = true; g.line = g.line === false && Math.abs(dy) > Math.abs(dx); }
+    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) { g.moved = true; g.line = g.line === false && !!splitGrip.current && Math.abs(dy) > Math.abs(dx); }
     if (g.line) { splitGrip.current?.drag(dy, e.timeStamp); return; }
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
     // A drag takes a gliding page from where it is now; a tap lets it glide on, and counts from where it is going.
