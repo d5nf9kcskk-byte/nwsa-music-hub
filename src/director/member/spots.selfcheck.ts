@@ -55,6 +55,7 @@ check(same(onPage(4, -5, 900, { width: 612, height: 792 }), { p: 4, x: 0, y: 792
 const size = { width: 600, height: 800 }, ref = { path: 'a', page: 1 }, at = (g: Partial<Parameters<typeof spotAt>[0]>, x: number, y: number) => { const s = spotAt({ ref, size, y0: 0, y1: 1, ...g }, x, y); return s && [s.left, s.top].join(' '); };
 check(at({}, 300, 200) === '50% 25%' && at({ x0: 0.5, x1: 1 }, 300, 200) === '75% 25%', 'a spot lies where its page lies');
 check(at({ ox: 60, oy: 80 }, 360, 480) === '50% 50%' && at({ ox: 60, oy: 80 }, 30, 480) === null, 'a trimmed page: the spot stays on its music, and is away with what is cut off');
+check(at({ r: 45, paper: size }, 300, 200)?.replace(/(\.\d)\d+/g, '$1') === '73.5% 32.3%' && at({ r: 45, paper: size }, 2, 2) === null, 'a page that is turned takes its spots with it, and a corner turned out of sight takes its own away');
 check(at({ y1: 0.5 }, 300, 600) === null && at({ y0: 0.5 }, 300, 600) === '50% 75%', 'half a page shows only its own spots');
 
 check(SPOT_BPM[0] === BPM_MIN && SPOT_BPM[1] === BPM_MAX, 'a button takes the tempos the metronome does');

@@ -885,8 +885,8 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const fn = readFileSync(new URL('../../../functions/src/memberPart.ts', import.meta.url), 'utf8');
   check(/\(soft \|\| img\.w >= whole\.width \* k \* 0\.9\) && Math\.abs\(img\.w \/ img\.h - whole\.width \/ whole\.height\) < 0\.02/.test(reader)
-    && /ctx\.drawImage\(bm, -ox \* k, -oy \* k, whole\.width \* k, whole\.height \* k\);/.test(reader)
-    && /const t = q\.render\(\{ canvas: c, viewport: vp, \.\.\.DRAW \}\);/.test(reader)
+    && /if \(turn\) ctx\.transform\([^\n]*\n\s*ctx\.drawImage\(bm, -\(cut\?\.x \?\? 0\) \* k, -\(cut\?\.y \?\? 0\) \* k, whole\.width \* k, whole\.height \* k\);/.test(reader)
+    && /const t = q\.render\(\{ canvas: c, viewport: vp, \.\.\.\(turn && \{ transform: turn \}\), \.\.\.DRAW \}\);/.test(reader)
     && /\(uid && !reading\.viewOnly \? \{ pageImages:/.test(app)
     && /if \(!\(await getPart\(uid, path\)\.catch\(\(\) => undefined\)\)\) return null;/.test(app)
     && /export async function servePages\([\s\S]{0,600}?const a = await partAccess\(db, personnelId, path, clock\);[\s\S]{0,200}?const blocked = rightsRefusal\(a, clock\.today\);/.test(fn),
@@ -949,7 +949,7 @@ check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) &&
 // View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
 check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
   && /p\.getViewport\(\{ scale: px, offsetX: -\(cut\?\.x \?\? 0\) \* px, offsetY: -\(cut\?\.y \?\? 0\) \* px \}\)/.test(reader)
-  && /ctx\.translate\(-\(g\.ox \?\? 0\), -\(g\.oy \?\? 0\)\);/.test(reader)
+  && /ctx\.scale\(w \/ g\.size\.width, H \/ g\.size\.height\);\s*toPagePoints\(ctx, g\);/.test(reader)
   && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
   'with the margins trimmed the printed part fills the screen, a mark stays where it was written on the paper, and a page with nothing to trim is left whole');
 // Crop (#reader-crop): Edition > Crop, page by page. Each page is cut its own part's way, and a list not read yet is never saved over.
@@ -961,7 +961,7 @@ check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test
 check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
   'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
-check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*\/\/[^\n]*\s*const \{ crop, pc \} = readPrefs\(\{ prefs: p \}\);\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p, \.\.\.\(p\.pc \? \{ crop, pc \} : \{\}\) \}\)\);/.test(reader),
+check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*\/\/[^\n]*\s*const \{ crop, pc, turn \} = readPrefs\(\{ prefs: p \}\);\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p, \.\.\.\(p\.pc \? \{ crop, pc, turn \} : \{\}\) \}\)\);/.test(reader),
   'a saved setting shows at once: a second save made before the store answers is built on the first; crops show as the store says them back, so the pages are not drawn twice');
 check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pages', 'Apply to odd pages', 'Apply to even pages', 'Reset this page', 'Reset all pages'].every(w => cropMode.includes(`row('${w}'`))
   && /aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && /<PageScrubber doc=\{doc\}/.test(cropMode) && /onDone\(\[\.\.\.edits\.values\(\)\], page\)/.test(cropMode),
@@ -1003,7 +1003,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) \{ if \(was\.touch\) letGo\(was, e\.timeStamp\); else endLine\(was, e\); \}\s*if \(writes\) \{[\s\S]{0,110}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current, undefined, true, false\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen && !spot\) return;[^\n]*\n\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts, and a Pencil\'s when the next one lands before its lift is heard; a finger the system takes back, or joined by a second finger, draws nothing');
-check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
+check(/const p = pointAt\(g, fx, fy\);\s*if \(!on && offPaper\(g, \.\.\.p\)\) return null;[^\n]*\s*const \[x, y\] = heldPt\(g, \.\.\.p\);/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
 check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256, here\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
@@ -1057,7 +1057,7 @@ check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*
   && /if \(e\.type === 'pointerup' && r\.sid === c\.id && r\.w !== r\.w0\) resizeChosen\(c, r\.w\);/.test(reader)
   && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*\/\/[^\n]*\n\s*setChosenW\(null\);\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
   && /const \[x, y\] = decodePts\(h\.s\.pts\), on = inView\(was\.on, x, y\), at = shownAt\.current;\s*return !on \? null :/.test(reader)
-  && /if \(fy < u\.y0 - ey \|\| fy > u\.y1 \+ ey \|\| fx < -ex \|\| fx > 1 \+ ex\) continue;/.test(reader)
+  && /if \(!shows\(u, x, y, 0\.1\)\) continue;/.test(reader) && /&& u\.r === on\.r\b/.test(reader)
   && /shown\.current = d\.regions\.map\(\(\{ pn, \.\.\.r \}\) => \(\{ \.\.\.r, ref: refOf\(pn\) \}\)\);\s*shownAt\.current = page;/.test(reader)
   && /const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{\s*justPut\.current = false;/.test(reader),
   'a palm by the handle never sizes a stamp; the size kept is the one the drag reached; the chosen stamp follows its page or is let go');
@@ -1081,7 +1081,7 @@ check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\
 check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: keptColor\(s\.tool, s\.tool === 'hi' \? hi : ink\) \}\)\);/.test(reader)
   && /change\(p, s => \(s\.tool === 'wo' \? null : \{ a: keptAlpha\(s\.tool, a\) \?\? null \}\)\)/.test(reader),
   'a colour for marks held: the highlighter\'s own shade on a highlight, never on white-out, a picture or a shared layer; an opacity never on white-out');
-check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
+check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number; r: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
   && /if \(draw && \(tool === 'sel' \|\| tool === 'sh' \|\| tool === 'tx'\) && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
   'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand (or a shape or words just put down) and never in a box to type in');
 check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\)\);/.test(reader)
@@ -1092,21 +1092,23 @@ check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r
 check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Region, dx: number, dy: number\)/.test(reader)
   && /\[dx, dy\] = keepDelta\(held\.list\.map\(h => h\.s\), g\.on, g\.xy\[n - 2\] - g\.xy\[0\], g\.xy\[n - 1\] - g\.xy\[1\]\);/.test(reader)
   && /const from = fromClip\(g\.ref\.path, g\.ref\.page, !!to\), keep = g\.ink \? from\.filter\(s => s\.tool !== 'im'\) : from;/.test(reader)
-  && /keepMany\(g, \(t \? keep\.map\(s => twisted\(s, t\)\) : keep\)\.map\(s => \(g\.ink \? \{ \.\.\.s, color: 'k' as const \} : s\)\)\)/.test(reader)
+  && /oy: c\?\.y, paper: \{ width, height \},/.test(reader) && /own = deg \? heldTo\(parts, put, \{ l: 0, t: 0, r: width, b: height \}, undefined, false\) : put,/.test(reader) && /const seen = !to && there\.some\(/.test(reader) && /const t = b && !seen && heldOn\(g, parts, put, false\);/.test(reader)
+  && /\? y0 \+ Math\.min\(Math\.abs\(toY - y0\), roomAt\(on, /.test(reader)
+  && /keepMany\(g, \(t \? keep\.map\(s => twisted\(s, t\)\) : there\)\.map\(s => \(g\.ink \? \{ \.\.\.s, color: 'k' as const \} : s\)\)\)/.test(reader)
   && /shown\.current\.find\(x => x\.ref\?\.path === mine\?\.path && x\.ref\?\.page === mine\?\.page\)/.test(reader)
   && /const step = undo\.current\.at\(-1\) !== top \? undo\.current\.at\(-1\) : undefined;\s*if \(!step\) return;/.test(reader)
   && /const merged = was\?\.key === key && at - was\.t < COLOR_MERGE_MS && undo\.current\.at\(-2\) === was\.step \? mergeLastTwo\(\) : undefined;\s*lastRecolour\.current = \{ key, t: at, step: merged \?\? step \};/.test(reader)
   && /\{ \.\.\.w, patch: fields\(w\.patch, c\.patch\), redo: fields\(c\.redo, w\.redo\) \}/.test(reader)
   && /if \(!\(changes \|\| toolBox \|\| sheet \|\| tray\)\) \{ setHeld\(null\);/.test(reader)
-  && /return \[Math\.max\(Math\.min\(0, x0 - b\.x0\), Math\.min\(dx, Math\.max\(0, x1 - b\.x1\)\)\), Math\.max\(Math\.min\(0, y0 - b\.y0\), Math\.min\(dy, Math\.max\(0, y1 - b\.y1\)\)\)\];/.test(reader)
+  && /const t = list\.length \? heldOn\(on, list\.map\(partOf\), \{ dx, dy, k: 1, deg: 0, cx: 0, cy: 0 \}\) : \{ dx, dy \};/.test(reader)
   && /const ToolIcon = tool === 'sel' \? Lasso :/.test(reader)
   && /if \(!e\.repeat\) pastePicked\(\);/.test(reader) && /if \(!e\.repeat\) duplicatePicked\(h\);/.test(reader)
   && /if \(s\.tool !== 'wo'\) \{ drawMark/.test(reader),
   'Select keeps a move on its part of the page; paste lands on the reader page, in black on a shared layer; the custom colour writes once; Escape lets go before it closes');
-check(/const settle = \(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapDrawn\(ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
+check(/const settle = \(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapOn\(ink\.on, ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader) && /const LATE_MS = 50;/.test(reader) && /if \(gesture\.current === ink && performance\.now\(\) - due > LATE_MS \/ 5\) late\(\); else settle\(\); \}, LATE_MS\);\s*\};\s*holdTimer\.current = window\.setTimeout\(late, HOLD_MS\);/.test(reader)
-  && /const sh = newShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(holdable\(g\.on, \[\{ \.\.\.kept, s: sh \}\]\)\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
+  && /const sh = shapeOn\(g\.on, g\.shape, colorOn\(g\.on, 'pen'\), g\.xy, stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(holdable\(g\.on, \[\{ \.\.\.kept, s: sh \}\]\)\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
   && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{heldOne\?\.tool === 'pen' \? \{ c: heldOne\.color, w: heldOne\.w, a: alphaOf\(heldOne\), \.\.\.lookNow\?\.v \} : styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*\/\/[^\n]*\s*\(selNow \? restyle : tune\)\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
   && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
@@ -1135,7 +1137,7 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /const noLoupe = \(\) => \{ if \(loupeRef\.current\) loupeRef\.current\.hidden = true; \};/.test(reader)
   && /const centre = sh && g\.at && !concert \? toScreen\(g\.on, \.\.\.placedAt\(g\.shape, decodePts\(sh\.pts\), g\.xy\[2\], g\.xy\[3\]\)\) : null;\s*if \(centre\) showLoupe\(centre, g\.at\); else noLoupe\(\);\s*return;/.test(reader)
   && /const centre = e\.pointerType !== 'mouse' && 'ends' in r\.f \? toScreen\(p\.on, r\.x, r\.y\) : null;\s*if \(centre\) showLoupe\(centre, \[e\.clientX, e\.clientY\]\);/.test(reader)
-  && /return \[r\.left \+ \(x0 \+ \(\(x - \(on\.ox \?\? 0\)\) \/ on\.size\.width\) \* cw\) \* r\.width, r\.top \+ \(\(y - \(on\.oy \?\? 0\)\) \/ on\.size\.height\) \* r\.height\];/.test(reader)
+  && /const \[fx, fy\] = viewAt\(on, x, y\);\s*return \[r\.left \+ fx \* r\.width, r\.top \+ fy \* r\.height\];/.test(reader)
   && /if \('filter' in ctx\) ctx\.filter = look\.filter \|\| 'none';/.test(reader)
   && /if \(\(ink\.put \|\| ink\.shape\) && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
   && (reader.match(/if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/g) ?? []).length === 2
@@ -1157,7 +1159,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   && /\{!grips\.length && <span className="dir-part-reader-handle" onPointerDown=\{e => pickDown\(e, selNow\)\}/.test(reader)
   && /const notMine = \(e: ReactPointerEvent\) => e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS \|\| !!gesture\.current\);/.test(reader) && /const pullDown = [^\n]*\n\s*if \(notMine\(e\)\) return;/.test(reader)
   && /const hit = all\[nearest\(at, e\.clientX, e\.clientY, tool === 'sel' \? Math\.min\(22, gap \/ 3\) : 22\)\];\s*if \(!hit\) return;\s*e\.stopPropagation\(\);/.test(reader)
-  && /i = Number\(hit\.dataset\.i\)/.test(reader) && /dx: x - pt\.x, dy: y - pt\.y/.test(reader) && /const x = Math\.min\(Math\.max\(pt\.x \+ r\.dx, Math\.min\(ox, r\.x0\)\), Math\.max\(ox \+ width, r\.x0\)\)/.test(reader)
+  && /i = Number\(hit\.dataset\.i\)/.test(reader) && /dx: x - pt\.x, dy: y - pt\.y/.test(reader) && /const \[x, y\] = heldPt\(p\.on, pt\.x \+ r\.dx, pt\.y \+ r\.dy, \[r\.x0, r\.y0\]\);/.test(reader)
   && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => pulled\(s, r\.f, r\.i, r\.x, r\.y\)\);\s*else paintInk\(\);/.test(reader)
   && /if \(pulling\.current && \(pulling\.current\.key !== heldShown \|\| pulling\.current\.n !== gripsShown \|\| pulling\.current\.pts !== heldOne\?\.pts\)\) \{ pulling\.current = null; setPullPts\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, gripsShown, heldOne\?\.pts\]\);/.test(reader)
@@ -1293,7 +1295,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray, the bars or the moved marking tools it places nothing; where a Pencil is used a finger cannot');
 check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,700}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}const s = tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a, !g\.snap\) : null;\s*\/\/[^\n]*\n\s*return !!s && !!keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
-  && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
+  && /return heldPt\(g\.on, g\.xy\[n - 2\] - \(d\?\.dx \?\? 0\), g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\)\);/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
 // Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity): each tool keeps its own on this device; the live line
@@ -1598,8 +1600,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   check(/if \(g\?\.ink\) setInkNote\(PICTURE_OWN\);\s*return g && !g\.ink \? g : null;/.test(reader) && /if \(g\.on\.ink\) \{ setInkNote\(PICTURE_OWN\); return; \}/.test(reader)
     && /const from = fromClip\([^\n]*\n?[^\n]*keep = g\.ink \? from\.filter\(s => s\.tool !== 'im'\) : from;/.test(reader),
     'a snippet or a picture goes on one\'s own copy only: never made, nor pasted, on a shared layer');
-  check(/const takeSnippet = async \(g: Ink\) => \{/.test(reader) && /await p\.render\(\{ canvas: c, viewport: p\.getViewport\(\{ scale: k, offsetX: -x0 \* k, offsetY: -y0 \* k \}\) \}\)\.promise;/.test(reader)
-    && /makePicture\(await savePicture\(marks\.ownerId, await toJpeg\(c, c\.width, c\.height\)\), x0, y0, x1, y1, stamp\(\)\);\s*if \(!s\) return;\s*keepClip\(g\.on\.ref\.path, g\.on\.ref\.page, \[s\]\);/.test(reader),
+  check(/const takeSnippet = async \(g: Ink\) => \{/.test(reader) && /await p\.render\(\{ canvas: c, viewport: p\.getViewport\(\{ scale: k \}\), transform: levelTurn\(g\.on, x0, y0, k\) \}\)\.promise;/.test(reader)
+    && /makePicture\(await savePicture\(marks\.ownerId, await toJpeg\(c, c\.width, c\.height\)\), x0, y0, x1, y1, stamp\(\)\);\s*if \(!up\) return;[\s\S]{0,300}?keepClip\(g\.on, \[s\]\);/.test(reader),
     'a snippet is the printed page in its box, drawn afresh from the PDF, kept as a picture and put on the clipboard, to be pasted on any page of any part');
   check(/const id = await savePicture\(marks\.ownerId, await toJpeg\(b, b\.width, b\.height\)\);/.test(reader) && /finally \{ b\?\.close\(\); \}/.test(reader),
     'a photo is made small on the device before it is kept');

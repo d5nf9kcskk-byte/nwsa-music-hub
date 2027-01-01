@@ -1,6 +1,7 @@
 /** node src/director/member/selectPlace.selfcheck.ts */
 import assert from 'node:assert/strict';
-import { TURN_FROM, TWIST_ROOM, clearOf, heldTo, menuPlace, twist, type Twist } from './selectPlace.ts';
+import { TURN_FROM, TWIST_ROOM, clearOf, heldOn, heldTo, menuPlace, twist, type Twist } from './selectPlace.ts';
+import { inHeight, toPart, type Laid } from './pagePoints.ts';
 
 const room = { l: 0, t: 100, r: 800, b: 1000 };
 const whole = (p: { left: number; top: number }, w: number, h: number) => p.left >= 0 && p.left + w <= 800 && p.top >= 100 && p.top + h <= 1000;
@@ -53,4 +54,31 @@ assert.deepEqual(clearOf(r(0, 0, 400, 800), r(8, 700, 392, 790), r(50, 100, 90, 
 assert.deepEqual(clearOf(r(0, 0, 400, 800), r(8, 10, 392, 100), r(50, 300, 90, 340)), r(0, 100, 400, 800), 'marks under the bar: the room under it');
 assert.deepEqual(clearOf(r(0, 0, 400, 800), r(8, 100, 392, 200), r(50, 20, 90, 60)), r(0, 200, 400, 800), 'too low over the bar for a menu: under it');
 assert.deepEqual(clearOf(r(0, 0, 400, 800), r(8, 810, 392, 900), r(50, 20, 90, 60)), r(0, 0, 400, 800), 'a bar outside takes nothing');
+// A page that is turned (#reader-straighten): what two fingers do to marks leaves them on the paper and in sight, from anywhere.
+{
+  let seed = 11, off = 0, unseen = 0, bent = 0;
+  const some = (lo: number, hi: number) => { seed = (seed * 16807) % 2147483647; return lo + (seed / 2147483647) * (hi - lo); };
+  const paper = { width: 612, height: 792 };
+  for (let i = 0; i < 3000; i++) {
+    const width = some(250, 612), height = some(300, 792), g: Laid = { size: { width, height }, ox: some(0, 612 - width), oy: some(0, 792 - height), y0: i % 3 ? 0 : 0.5, y1: 1, r: some(-45, 45), paper };
+    const x = g.ox! + width / 2, y = g.oy! + height * (g.y0 + 1) / 2, xy = [x - 15, y - 8, x + 15, y - 8, x + 15, y + 8, x - 15, y + 8];
+    const t = { dx: some(-500, 500), dy: some(-500, 500), k: some(0.5, 2), deg: some(-90, 90), cx: x, cy: y }, e = heldOn(g, [{ xy }], t), now = go(xy, e);
+    const sees = ([u, v]: number[], by: number) => u >= -by && v >= g.y0 * height - by && u <= width + by && v <= height + by;
+    const began = [0, 2, 4, 6].every(n => sees(toPart(g, xy[n], xy[n + 1]), 0)); // partly out of sight already, it may stay
+    for (let n = 0; n < 8; n += 2) {
+      if (now[n] < -1e-6 || now[n + 1] < -1e-6 || now[n] > 612 + 1e-6 || now[n + 1] > 792 + 1e-6) off++;
+      if (began && !sees(toPart(g, now[n], now[n + 1]), 0.5)) unseen++;
+    }
+    if (e.deg !== t.deg || Math.abs(e.k - t.k) > 1e-9) bent++;
+  }
+  assert.deepEqual([off, unseen, bent], [0, 0, 0], 'on the paper, in sight, as large and as turned as asked');
+  const flat: Laid = { size: { width: 365, height: 265 }, ox: 15, oy: 25, y0: 0.5, y1: 1 }, t = { dx: -60, dy: -90, k: 1.1, deg: 12, cx: 70, cy: 55 };
+  assert.deepEqual(heldOn(flat, [{ xy: low }], t), heldTo([{ xy: low }], t, { l: 15, t: 25, r: 380, b: 290 }, { l: 15, t: 157.5, r: 380, b: 290 }), 'with no turn, just what it was');
+}
+// The next page's top in a half turn, cut shallower than the view it lies in: a mark is sized down to what the page shows of itself.
+for (const r of [0, 1, -12, 33, 45]) {
+  const paper = { width: 612, height: 792 }, g = inHeight({ size: { width: 550, height: 198 }, ox: 31, oy: 554, y0: 0, y1: 0.25, ...(r ? { r, paper } : {}) }, 786), xy = [300, 400, 320, 400, 320, 740, 300, 740];
+  const now = go(xy, heldOn(g, [{ xy }], { dx: 0, dy: 0, k: 1, deg: 0, cx: 310, cy: 570 }, false));
+  for (let n = 0; n < 8; n += 2) { const [u, v] = toPart(g, now[n], now[n + 1]); assert.ok(u > -0.5 && u < 550.5 && v > -0.5 && v < 198.5 && now[n + 1] <= 792 + 1e-6, `turned ${r}: a mark stays on a shallow next page (${u}, ${v})`); }
+}
 console.log('selectPlace: ok');

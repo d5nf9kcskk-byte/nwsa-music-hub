@@ -236,7 +236,7 @@ Hub tags each shared layer by colour and shape.
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
 | Crop margins by hand, per page or for all, odd or even pages | Have | "…", Edition, Crop, or a tap of three fingers: the music moves in a still frame, for one page, all pages, the odd or the even ones, with Reset for a page or for all (`CropMode.tsx`, #reader-crop). Trim margins still cuts the white margins by itself. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
-| Straighten a page with a rotation slider | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
+| Straighten a page with a rotation slider | Have | Above the page in Crop: up to 45 degrees each way, finer near straight, with a grid while it is moved and a tap on the number for straight (#reader-straighten). Marks are never rewritten: they turn with the page. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
 | Rearrange pages: reorder, rotate, duplicate, renumber, insert, delete | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153407-reorder-rotate-your-pages-and-more-with-the-rearrange-feature |
 | Extract pages into a new part or piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000537835-extract-pages-of-a-part-to-create-another-part |
 | Two pages side by side; turn one page at a time | Partial | Two pages (score view) on a screen wider than tall, turning two at a time. Missing: turning one page at a time while two show. | https://support.newzik.com/en/support/solutions/articles/77000153405-landscape-mode-double-page |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 91, Partial 41, Missing 67, Not applicable 9 (208 rows). Updated with jumps and smart buttons (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
+Have 92, Partial 41, Missing 66, Not applicable 9 (208 rows). Updated with jumps and smart buttons (#reader-jumps), the two-finger tap (#reader-taps), the pitch pipe (#reader-longtail) and the piano.
 
 ## Marking gaps
 

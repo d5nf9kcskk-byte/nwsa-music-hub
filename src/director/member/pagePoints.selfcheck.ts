@@ -3,7 +3,8 @@
  * and the page, the marks and the touch all turn the same way. Run:
  *   node --experimental-strip-types src/director/member/pagePoints.selfcheck.ts
  */
-import { boxStyle, heldMove, heldPt, offPaper, pointAt, recut, shows, toPagePoints, turnOf, viewAt, type Cut, type Laid } from './pagePoints.ts';
+import { heldOn } from './selectPlace.ts';
+import { inHeight, boxStyle, heldPt, levelled, levelTurn, onSheet, roomAt, offPaper, pointAt, recut, shows, spun as turnedBy, toPagePoints, turnOf, viewAt, viewBox, type Cut, type Laid } from './pagePoints.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -50,6 +51,8 @@ check(near(pointAt(cut, fx, fy), [12 + ((fx - 0.48) / 0.52) * 500, 40 + fy * 700
 // Which way: to the right is clockwise, so what was at the top of the page goes to the right.
 check(viewAt(turned(ways.whole, 10), 306, 0)[0] > 0.5 && viewAt(turned(ways.whole, -10), 306, 0)[0] < 0.5, 'a turn to the right is clockwise');
 
+/** Marks dragged by one finger, as the reader holds them (keepDelta). */
+const heldMove = (g: Laid, b: { x0: number; y0: number; x1: number; y1: number }, dx: number, dy: number): [number, number] => { const t = heldOn(g, [{ xy: [b.x0, b.y0, b.x1, b.y0, b.x1, b.y1, b.x0, b.y1] }], { dx, dy, k: 1, deg: 0, cx: 0, cy: 0 }); return [t.dx, t.dy]; };
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 });
 check(near(heldMove(ways.cut, box(100, 100, 120, 120), -50, 1000), [-10, 550]) && near(heldMove(ways.top, box(100, 100, 120, 120), 0, 1000), [0, 250]), 'marks dragged past an edge stop at it, and never go under the other half');
 check(near(heldMove(ways.cut, box(50, 100, 60, 120), -5, 0), [0, 0]), 'marks already past an edge are not pushed, and go no further');
@@ -75,22 +78,48 @@ for (let i = 0; i < 12000; i++) {
 }
 check(out === 0, `marks and lines stay in sight and on the paper from anywhere (${out} did not)`);
 check(near(heldPt(ways.cut, 0, 2000), [90, 670]) && near(heldPt(ways.cut, 0, 100, [40, 100]), [40, 100]), 'a point is held to what shows, or to where it began');
+// The same page in a view of another height (a half turn): every point as far from the top, in points, as it was.
+for (const r of [0, 1, -20, 45]) for (const tall of [300, 792, 1400]) {
+  const g: Laid = { size: { width: 500, height: 200 }, y0: 0, y1: 0.5, ox: 40, oy: 250, ...(r ? { r, paper: { width: 612, height: 792 } } : {}) }, other = inHeight(g, tall);
+  for (const [fx, v] of [[0, 0], [0.3, 60], [1, 180]]) { const a = pointAt(g, fx, v / 200), b = pointAt(other, fx, v / tall); check(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9, `a view ${tall} tall, turned ${r}: the page lies where it did`); }
+}
+// An upright line by the slanted edge of the view goes as far as it has room, and no box round it says otherwise.
+{ const g = turned(ways.whole, 45), [x, y] = pointAt(g, 0.86, 0.5), [ux, uy] = turnedBy(0, 45, -45), xy = [x - ux, y - uy, x + ux, y + uy], [dx, dy] = turnedBy(60, 0, -45), t = heldOn(g, [{ xy }], { dx, dy, k: 1, deg: 0, cx: 0, cy: 0 }); check(near([t.dx, t.dy], [dx, dy]), `a slanted line near the edge is free to move (${t.dx}, ${t.dy})`); }
+// Level with the view and back; and the printed page lies in a level box where its points do.
+for (const r of [0, 1, -7.25, 45]) for (const [x, y] of [[0, 0], [12.5, 700], [612, 3]]) {
+  const g = { r }, [u, v] = levelled(g, [x, y]), back = levelled(g, [u, v], true), [a, b, c, d, e, f] = levelTurn(g, 1990, 2010, 3);
+  check(near(back, [x, y]) && u > 0 && v > 0 && near([a * x * 3 + c * y * 3 + e, b * x * 3 + d * y * 3 + f], [(u - 1990) * 3, (v - 2010) * 3]), `level at ${r} and back`);
+}
+// A level box with a corner past the paper's edge: that side comes in, the other three stay.
+for (const r of [12, -12, 3, 45, -45]) for (const at of [[60, 5, 500, 90], [5, 200, 90, 640], [300, 300, 400, 400]]) {
+  const g = { r }, box = levelled(g, [at[0], at[1]]).concat(levelled(g, [at[2], at[3]])), [x0, y0, x1, y1] = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])];
+  const now = onSheet(g, [x0, y0, x1, y1]), back = levelled(g, [now[0], now[1], now[2], now[1], now[2], now[3], now[0], now[3]], true);
+  check(back.every(v => v > -1e-6) && now[2] === x1 && now[3] === y1 && (at[0] !== 300 || near(now, [x0, y0, x1, y1])), `a level box at ${r} keeps to the paper by its own side (${now.map(v => v - 2000)})`);
+}
+// A hairpin's two arms: as far as the paper goes, and no farther (#reader-straighten).
+for (const r of [3, -3, 30, -45]) {
+  const g = { r }, [x, y] = levelled(g, [300, 30]), room = roomAt(g, x, y), ends = levelled(g, [x, y - room, x, y + room], true);
+  check(near([Math.min(...ends)], [0]) && Math.abs(r) + room > 30, `a hairpin at ${r} has the same room both ways (${room})`);
+}
+check(roomAt({ r: 0 }, 2300, 2030) === 30, 'on a level page, the room above it');
 const whole = turned(ways.whole, 45);
 check(offPaper(whole, ...pointAt(whole, 0.01, 0.01)) && !offPaper(whole, 306, 396) && !offPaper(ways.cut, -5, -5), 'the corner a turn leaves empty is no paper; with no turn there is none');
 
 const flat = boxStyle(ways.right, box(112, 140, 212, 340), 4), spun = boxStyle(turned(ways.right, 45), box(112, 140, 212, 340), 4);
 check(near([flat.left, flat.top, flat.width, flat.height].map(parseFloat), [(0.48 + 0.3 * 0.52) * 100, (200 / 700) * 100, (108 / 500) * 52, (208 / 700) * 100]) && !('transform' in flat), 'a box lies on its marks');
+const upright = viewBox(ways.right, box(112, 140, 212, 340), 4), round = viewBox(turned(ways.whole, 45), box(256, 346, 356, 446));
+check(near([upright.l, upright.t, upright.r, upright.b], [0.48 + (96 / 500) * 0.52, 96 / 700, 0.48 + (204 / 500) * 0.52, 304 / 700]) && near([round.l * 612, round.r * 612, round.t * 792, round.b * 792], [306 - 50 * Math.SQRT2, 306 + 50 * Math.SQRT2, 396 - 50 * Math.SQRT2, 396 + 50 * Math.SQRT2]), 'the upright box round marks, turned or not');
 check(spun.width === flat.width && spun.transform === 'translate(-50%, -50%) rotate(45deg)', 'a box turns with the page and keeps its size');
 
 // Crop mode's two fingers: what was under them still is, unless the edge of the page says no.
-const of = (c: Cut, [fx, fy]: readonly number[]) => [c.x + fx * c.w, c.y + fy * c.h];
+const of = (c: Cut, [fx, fy]: readonly number[]) => pointAt({ size: { width: c.w * paper.width, height: c.h * paper.height }, y0: 0, y1: 1, ox: c.x * paper.width, oy: c.y * paper.height, r: c.r }, fx, fy);
 let slipped = 0, past = 0, bent = 0;
 for (let i = 0; i < 4000; i++) {
-  const w = 0.25 + some(0, 1) * 0.75, h = 0.25 + some(0, 1) * 0.75, c: Cut = { x: some(0, 1) * (1 - w), y: some(0, 1) * (1 - h), w, h };
+  const w = 0.25 + some(0, 1) * 0.75, h = 0.25 + some(0, 1) * 0.75, c: Cut = { x: some(0, 1) * (1 - w), y: some(0, 1) * (1 - h), w, h, ...(i % 2 ? { r: some(-45, 45) } : {}) };
   const a = [some(0, 1), some(0, 1)] as const, b = [some(0, 1), some(0, 1)] as const, n = recut(c, paper, a, b, 0.3 + some(0, 1) * 3);
   if (n.x < 0 || n.y < 0 || n.x + n.w > 1 + 1e-9 || n.y + n.h > 1 + 1e-9 || Math.min(n.w, n.h) < 0.2 - 1e-9) past++;
   if (Math.abs(n.w / n.h - w / h) > 1e-9) bent++;
-  if (n.x > 1e-9 && n.y > 1e-9 && n.x + n.w < 1 - 1e-9 && n.y + n.h < 1 - 1e-9 && !near(of(n, b), of(c, a), 1e-9)) slipped++;
+  if (n.x > 1e-9 && n.y > 1e-9 && n.x + n.w < 1 - 1e-9 && n.y + n.h < 1 - 1e-9 && !near(of(n, b), of(c, a), 1e-6)) slipped++;
 }
 check(!slipped && !past && !bent, `two fingers keep hold of the music, on the page, in a frame of one shape (${slipped} slipped, ${past} off the page, ${bent} bent)`);
 const small = { x: 0.4, y: 0.4, w: 0.08, h: 0.1 };
