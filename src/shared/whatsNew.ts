@@ -102,6 +102,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Buttons, tags and counts grow to fit their words. A contract both sides have signed now reads Signed by both.',
     ],
   }] : []),
+  // Phone numbers look one way (#phone-format). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-phone-format',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Phone numbers all look the same',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Type a phone number any way you like in Personnel or the Google Sheet. It is saved as (404) 555-0101. A number from another country stays as you typed it.',
+    ],
+  }] : []),
   // The concert book opens on the concert (#concert-front). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-concert-front',
@@ -126,6 +138,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'With your music open, tap the three dots, then Interactivity, then Jump.',
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
+      'Give a jump a label if you like, such as Second ending. It shows under the spot on your music.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
       'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',

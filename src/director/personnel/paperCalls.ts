@@ -1,5 +1,6 @@
 import type { CalendarEvent, Contract } from '../types.ts';
 import { playersCalled } from './personnelOrder.ts';
+import { withoutExt } from './phoneFormat.ts';
 
 /**
  * Paper for a player who would rather not use the Hub (#tech-averse). The
@@ -17,6 +18,6 @@ export function paperCalls<E extends CalendarEvent>(personnelId: string, contrac
 
 /** A phone number a phone can dial: digits and a leading plus only. Empty when there are too few digits to be a number. */
 export function telHref(phone: string): string {
-  const n = phone.replace(/[^\d+]/g, '');
+  const n = withoutExt(phone).replace(/[^\d+]/g, '');
   return n.replace(/\D/g, '').length >= 7 ? `tel:${n}` : '';
 }

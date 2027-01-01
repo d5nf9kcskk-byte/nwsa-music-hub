@@ -289,3 +289,22 @@ Grant: "If a button has to be used it should change size based on the text."
 - **A message preview** may end in "…", after two lines.
 - **Check with `node scripts/button-fit.mjs`** (six widths, every screen;
   `--dark`, `--long`, `--self-test`). By hand, not in CI.
+
+## Phone numbers look one way (Dec 31, 2026, #phone-format)
+
+Grant: "it should automatically format it once it's inputted so that all of
+the phone numbers look the same."
+
+- **`formatPhone()` in `personnel/phoneFormat.ts` is the one format**,
+  "(404) 555-0101", an extension as "ext. 12". Zero imports. What is not surely
+  one US number stays as typed: never drop or guess a digit.
+- **Every save goes through `withPhones()`**: `savePersonnelContact` (folded out
+  of the school's build), the fixtures' twin, and the importer's plan. A new way
+  to write `phone` or `emergencyPhone` does too. Never `payHandle`.
+- **The sheet**: a typed Phone is formatted on both sides in the same pass. Two
+  ways of writing one number are equal, never a clash. A number both sides hold
+  letter for letter is left alone, so nothing is rewritten in bulk by a deploy.
+- **Dial and text with `withoutExt()`**, or the extension joins the number.
+
+Pinned in `importPlan.selfcheck.ts`, `sheetPlan.selfcheck.ts` 6b and
+`sheetTable.selfcheck.ts` 3b.
