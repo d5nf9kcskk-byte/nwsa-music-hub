@@ -88,6 +88,35 @@ const rec = (id: string, vals: Record<string, string>, hubAt = 0): TableRec => (
   assert(bram.status === 'Inactive' && bram.phone === '555-0111' && s.e.counts.clashes === 1, 'Status from the sheet; the clash went to the later (sheet) edit');
   settles(M, s, 'musicians clash');
 
+  // 3b. Phone numbers look one way (#phone-format): typed in the sheet, formatted on both sides in one pass.
+  const ph = rowOf(s.grid, 'pBram', ID), hubPhone = () => s.recs.find(x => x.id === 'pBram')!.vals.phone;
+  for (const v of [4045550101, '404.555.0102', '14045550103', '+1 404 555 0104 x5', '+44 20 7946 0958', '']) {
+    const want = { '4045550101': '(404) 555-0101', '404.555.0102': '(404) 555-0102', '14045550103': '(404) 555-0103', '+1 404 555 0104 x5': '(404) 555-0104 ext. 5' }[String(v)] ?? v;
+    s.grid[ph][5] = v;
+    s = pass(M, s);
+    assert(s.grid[ph][5] === want && hubPhone() === want && s.e.counts.clashes === 0, `phone ${v}: sheet "${s.grid[ph][5]}", Hub "${hubPhone()}"`);
+    settles(M, s, `musicians phone ${v}`);
+  }
+  // A number both sides already hold is left alone; formatted in the Hub, its cell follows; retyped another way in the sheet, both are formatted.
+  const old = (sheet: Out, hub: string) => { s.grid[ph][5] = sheet; s.recs.find(x => x.id === 'pBram')!.vals.phone = hub; s.base!.rows.pBram.phone = '404-555-0105'; s = pass(M, s); };
+  old('404-555-0105', '404-555-0105');
+  assert(quiet(s.e), 'a saved number is not reformatted on its own');
+  for (const [sheet, hub] of [['404-555-0105', '(404) 555-0105'], ['404.555.0105', '404-555-0105'], ['(404) 555-0105', '404-555-0105']]) {
+    old(sheet, hub);
+    assert(s.grid[ph][5] === '(404) 555-0105' && hubPhone() === '(404) 555-0105' && s.e.counts.clashes === 0, `${sheet} and ${hub} are one number`);
+    settles(M, s, 'musicians one number two ways');
+  }
+  // The Hub only reformatted it while the sheet got a new number: the new number, and no clash.
+  old('4045550106', '(404) 555-0105');
+  assert(hubPhone() === '(404) 555-0106' && s.grid[ph][5] === '(404) 555-0106' && s.e.counts.clashes === 0, 'a new format is not an edit');
+  settles(M, s, 'musicians reformatted and retyped');
+  s.grid.push(['Gus Newphone', 'Flute', 7, '', '', 4045550107, '']);
+  s = pass(M, s);
+  const gus = s.e.hub.find(c => c.kind === 'new');
+  assert(gus?.kind === 'new' && gus.vals.phone === '(404) 555-0107' && s.grid.at(-1)![5] === '(404) 555-0107', 'a typed row: formatted on both sides');
+  settles(M, s, 'musicians typed row phone');
+  s.recs = s.recs.filter(x => x.id !== gus.id); s = pass(M, s);
+
   // 4. Refused and put back: a tax id's shape, a word in Seat, an unknown status, a blank name.
   const ar = rowOf(s.grid, 'pAda', ID);
   s.grid[ar][5] = '123-45-6789'; s.grid[ar][2] = 'first'; s.grid[ar][3] = 'Retired'; s.grid[ar][0] = '';
