@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-turns',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Page turns: half turns where you want them',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'With half-page turns on, drag the dot on the line up or down. It stays there for that page. "On every page" sets the whole part.',
+      'Drag it to the very bottom and that page turns whole. Settings, Page turn, brings it back.',
+      'On a page taller than your screen, a tap scrolls down first. A red mark at the left shows where you were. The next tap turns.',
+    ],
+  }] : []),
   // Straighten, in Crop (#reader-straighten). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-straighten',

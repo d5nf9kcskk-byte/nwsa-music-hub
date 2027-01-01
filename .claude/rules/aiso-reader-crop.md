@@ -57,7 +57,7 @@ paths:
 - **In the reader the crops of every open part are one text** (`crops`): it is what the kept pages are keyed by, so another
   setting draws nothing again. Crop answers its own keys, Escape and Back; the reader's do nothing under it.
 - **Two pages in view may be cut to different shapes.** On a half turn the next page's top is drawn at its own scale and the
-  rest of its half stays white: squeezed to fit, the music and every mark on it lost their shape. The
+  rest of the room over the line stays white: squeezed to fit, the music and every mark on it lost their shape. The
   region's `size` is then the view's and `tall` the page's: what may not pass the page's edge asks `tall`. One finger on that
   white, or on a corner a turned page leaves empty, writes nothing and turns nothing.
 - **Marks pasted by the keys keep their own places**, and are brought into sight only where none of them would be seen. Paste at

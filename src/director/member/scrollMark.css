@@ -1,0 +1,5 @@
+/* The scroll mark (#reader-scroll-first, ScrollMark.tsx): a red arrowhead on the page's left edge, and a line that reaches past
+   the page arrow, which can lie over the edge. The page is always paper, so the red is the same in the dark look. */
+.dir-part-reader-scrollmark { position: absolute; left: 0; width: 110px; height: 2px; translate: 0 -50%; pointer-events: none; background: linear-gradient(90deg, #dc2626 60%, transparent); }
+.dir-part-reader-scrollmark::before { content: ''; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 14px; height: 18px; background: #dc2626; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+@media print { .dir-part-reader-scrollmark { display: none; } }

@@ -1345,3 +1345,16 @@ line, arrow, staff, box, filled box, circle, filled circle.
 - A shape held with Select stays held when Shapes is tapped, so its size can be
   changed in the card, which shows the held shape's own size, color and opacity.
 - The button on the bar is drawn as the shape picked last, and says its name.
+
+## Half turns where you want them, and tall pages that scroll first (#reader-half-split, #reader-scroll-first, 1 Jan 2027)
+
+- **The half turn's line moves.** With Half-page turn on, a turn lays the top of the next page over this one, and the line between them
+  has a dot. Drag it up or down: both pages follow. It is kept for that page. "On every page", beside the dot, sets the whole part. At the
+  very bottom that page has no half turn; Settings, Page turn, "Half turn on this page" brings it back. The line stays between the same
+  two staves when the page is cropped. Your marks go with their own page.
+- While you mark and in concert mode there is the line and no dot, so nothing can be moved by accident.
+- **A page taller than the screen scrolls before it turns**, in 0.3 seconds. A red mark at the left edge shows where you were. The next
+  press turns. Going back lands at the bottom of the page before. Two quick presses of a pedal are never one too many scrolls.
+- "Red mark after scrolling" in Settings, Page turn, takes the mark off.
+
+Rules: `.claude/rules/aiso-reader-turning.md`. Not tried on a real iPad.

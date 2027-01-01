@@ -1,0 +1,15 @@
+/* The half-page turn's line and its dot (#reader-half-split, SplitLine.tsx). The page is always paper: the same in the dark look. */
+.dir-part-reader-split { --split: #2563eb; position: absolute; left: 0; right: 0; z-index: 1; height: 0; border-top: 2px solid var(--split); translate: 0 -1px; pointer-events: none; line-height: 1.2; }
+.dir-part-reader-split[data-off] { --split: #64748b; border-top-style: dashed; }
+/* A finger's room round a small dot. Its own touch-action, or an iPad takes the drag for a scroll. */
+.dir-part-reader-split-dot { position: absolute; left: 50%; top: -1px; width: 44px; height: 44px; translate: -50% -50%; display: grid; place-items: center; pointer-events: auto; touch-action: none; cursor: ns-resize; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.dir-part-reader-split-dot::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--split); border: 2px solid white; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
+.dir-part-reader-split[data-moving] .dir-part-reader-split-dot::before { width: 24px; height: 24px; }
+.dir-part-reader-split-dot:focus-visible { outline: 3px solid var(--split); outline-offset: -4px; }
+/* Beside the dot, and over the line, so the finger does not cover it. */
+.dir-part-reader-split-said { position: absolute; left: calc(50% + 30px); bottom: 8px; max-width: calc(50% - 38px); padding: 8px 12px; border: 0; border-radius: 12px; background: var(--split); color: white; font: 600 15px/1.2 system-ui, sans-serif; text-align: left; }
+button.dir-part-reader-split-said { min-height: 44px; pointer-events: auto; cursor: pointer; touch-action: none; }
+button.dir-part-reader-split-said:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+/* The reader's side and middle areas (for a key or a screen reader) lie over the page, and the dot would be under them: as for the spots (musicSpots.css). */
+.dir-part-reader-area:has(.dir-part-reader-split) { position: relative; z-index: 1; }
+@media print { .dir-part-reader-split { display: none; } }

@@ -175,6 +175,8 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   check([old, one, none, oddly, all, turned, every, packCrops(NO_PREFS, new Map([[1, { x: 1 / 3, y: 2 / 3, w: 2 / 3, h: 1 / 3 }]]), 1)].every(before), 'whatever is saved, an older app reads a crop that is on the page, or none');
   const odd = readPrefs({ prefs: { crop: A, pc: [{ p: 0, ...A }, { p: 2, ...B }, { p: 2, ...A }, { p: 0, ...B }, { p: 1.5, ...B }, { p: 4, x: 0.5, y: 0, w: 0.9, h: 1 }, { p: 5 }, 'junk', null, { p: 1000, ...B }, { p: 1, ...B, later: 7 }] } }).pc;
   check(J(odd) === J([{ p: 1, ...B }, { p: 2, ...A }]) && readPrefs({ prefs: { pc: { 1: B } } }).pc.length === 0, 'the list is read through the parser: whole pages, boxes on the page, the later of two, nothing it does not know');
+  check(J(readPrefs({ prefs: { hs: [{ p: 2, y: 0.4 }, { p: 3, y: 7 }, { p: -1, y: 0.5 }, 'x', { p: 0, y: 1 }] } }).hs) === J([{ p: 2, y: 0.4 }, { p: 0, y: 1 }]) && readPrefs({ prefs: { hs: { 2: 0.4 } } }).hs.length === 0 && NO_PREFS.hs.length === 0,
+    'the half turn lines (#reader-half-split) are a list, read through the parser');
   // Bookmarks (#reader-bookmarks): one a page, in page order, named by the player.
   const bm = withBookmark(withBookmark(withBookmark([], 7, '  Trio  '), 2, 'Letter B'), 7, 'Coda');
   check(JSON.stringify(bm) === JSON.stringify([{ p: 2, n: 'Letter B' }, { p: 7, n: 'Coda' }]), 'a bookmark is a page and a name; a page has one, and they read in page order');

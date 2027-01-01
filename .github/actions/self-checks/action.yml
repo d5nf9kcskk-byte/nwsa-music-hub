@@ -925,6 +925,16 @@ runs:
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
 
+    # How a page turns: the half turn's line through a crop and a stored list
+    # (#reader-half-split), and quick presses on a tall page (#reader-scroll-first).
+    - name: Check where a half turn is cut
+      run: node --experimental-strip-types src/director/member/halfSplit.selfcheck.ts
+      shell: bash
+
+    - name: Check that a tall page scrolls before it turns
+      run: node --experimental-strip-types src/director/member/scrollFirst.selfcheck.ts
+      shell: bash
+
     # Jumps and smart buttons (#reader-jumps): what is kept of a stored list,
     # and that saving one kind leaves the other alone.
     - name: Check the reader's jumps and smart buttons

@@ -387,7 +387,7 @@ async function views() {
   check(await g.ev(PAGE) === pair, `side by side, Done on the right-hand page keeps the two on screen (${pair}; ${await g.ev(PAGE)})`); await g.done();
 }
 
-/** In the reader, on a page that is cut and turned: the print, the ink and every touch agree on where the music is. `two`: two pages side by side. `half`: a half turn. */
+/** In the reader, on a page that is cut and turned: the print, the ink and every touch agree on where the music is. `two`: two pages side by side. `half`: a half turn, or where its line is dragged to. */
 async function straight(w, h, place, { two = false, half = false } = {}) {
   const g = await open(w, h, '', `for (const [k, v] of Object.entries(${JSON.stringify({ 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.partReader.settings': '{"autoHide":false}', ...(half ? { 'hub.partReader.half': '1' } : {}) })})) localStorage.setItem(k, v);`);
   const B = n => `[...document.querySelectorAll('.dir-part-reader button, .dir-app button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`;
@@ -409,11 +409,16 @@ async function straight(w, h, place, { two = false, half = false } = {}) {
   await g.press('Done'); await sleep(1000);
   if (two) { await go('More'); await go('Settings'); await go('Display'); await go('Landscape double page'); await g.key('Escape'); await sleep(1200); }
   if (half) { await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="on"]').click()`); await sleep(900); }
-  const c = (await docs('/parts')).map(([, d]) => d.prefs?.turn?.length && { ...(d.prefs.pc.find(q => q.p) ?? d.prefs.crop ?? { x: 0, y: 0, w: 1, h: 1 }), r: d.prefs.turn[0].r }).find(Boolean), name = `turned ${c?.r} degrees, ${w} by ${h}${two ? ', two pages' : half ? ', half a turn on' : ''}`;
+  const line = half === true ? 0.5 : half;
+  if (half && line !== 0.5) { // its dot, dragged
+    const [x, y, top, tall] = await g.ev(`(() => { const d = document.querySelector('.dir-part-reader-split-dot').getBoundingClientRect(), r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [d.left + d.width / 2, d.top + d.height / 2, r.top, r.height]; })()`);
+    await g.slide([[x, y]], [[x, top + tall * line]]); await sleep(900);
+  }
+  const c = (await docs('/parts')).map(([, d]) => d.prefs?.turn?.length && { ...(d.prefs.pc.find(q => q.p) ?? d.prefs.crop ?? { x: 0, y: 0, w: 1, h: 1 }), r: d.prefs.turn[0].r }).find(Boolean), name = `turned ${c?.r} degrees, ${w} by ${h}${two ? ', two pages' : half ? `, half a turn on${line === 0.5 ? '' : `, its line at ${line}`}` : ''}`;
   check(!!c, `${name}: the turn is kept`);
   const size = { width: c.w * W, height: c.h * H }, laid = { size, ox: c.x * W, oy: c.y * H, r: c.r, paper: { width: W, height: H } };
   // The parts of the view: this page, and the next beside it or over its top half.
-  const parts = two ? [{ ...laid, x0: 0, x1: 0.5, y0: 0, y1: 1 }, { ...laid, x0: 0.5, x1: 1, y0: 0, y1: 1 }] : half ? [{ ...laid, y0: 0, y1: 0.5 }, { ...laid, y0: 0.5, y1: 1 }] : [{ ...laid, y0: 0, y1: 1 }];
+  const parts = two ? [{ ...laid, x0: 0, x1: 0.5, y0: 0, y1: 1 }, { ...laid, x0: 0.5, x1: 1, y0: 0, y1: 1 }] : half ? [{ ...laid, y0: 0, y1: line }, { ...laid, y0: line, y1: 1 }] : [{ ...laid, y0: 0, y1: 1 }];
   const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
   let S = await sheet(), px = 1; const on = q => [S[0] + q[0] * S[2], S[1] + q[1] * S[3]], back = ([x, y]) => [(x - S[0]) / S[2], (y - S[1]) / S[3]], look = async () => { S = await sheet(); px = (S[2] * ((parts[0].x1 ?? 1) - (parts[0].x0 ?? 0))) / size.width; };
   /** Is there something dark within `d` pixels of a place on the screen, on the page's own picture or (`ink`) on what is written? */
@@ -422,13 +427,14 @@ async function straight(w, h, place, { two = false, half = false } = {}) {
   for (const [n, part] of parts.entries()) {
     const lines = []; for (let y = 20; y < H - 20; y += 1) for (const x of [150, 306, 460]) { const v = viewAt(part, x, y); if (v[1] > part.y0 + 0.03 && v[1] < part.y1 - 0.03 && v[0] > (part.x0 ?? 0) + 0.03 && v[0] < (part.x1 ?? 1) - 0.03) lines.push([x, y, v]); }
     const hit = new Map(); for (const [x, y, v] of lines) if (await dark(on(v), 0.6)) hit.set(x, [...(hit.get(x) ?? []), y]);
-    const [a, m, z] = [150, 306, 460].map(x => hit.get(x) ?? []), same = l => l.filter(y => m.some(q => Math.abs(q - y) <= 1.5)).length;
+    // Of the two sides, the lines whose middle is in view too: on a low strip of a turned page some are not.
+    const mids = new Set(lines.filter(l => l[0] === 306).map(l => l[1])), [a, m, z] = [150, 306, 460].map(x => (hit.get(x) ?? []).filter(y => mids.has(y))), same = l => l.filter(y => m.some(q => Math.abs(q - y) <= 1.5)).length;
     check(m.length > 4 && same(a) >= a.length * 0.9 && same(z) >= z.length * 0.9 && a.length + z.length > 8, `${name}: the print of page ${n + 1} in view lies where the sums say, level from end to end (${a.length}, ${m.length}, ${z.length} places; ${same(a)} and ${same(z)} level)`);
   }
   await g.shot(`straight-${w}x${h}-${c.r}${two ? '-two' : half ? '-half' : ''}`);
   // ── Written with a finger ──
   await fingers(2); await g.until(B('Done')); await sleep(800); await look();
-  const spots = two ? [[[0.1, 0.3], [0.3, 0.45]], [[0.62, 0.3], [0.85, 0.45]]] : half ? [[[0.3, 0.15], [0.6, 0.3]], [[0.3, 0.6], [0.6, 0.72]]] : [[[0.3, 0.3], [0.6, 0.45]]];
+  const spots = two ? [[[0.1, 0.3], [0.3, 0.45]], [[0.62, 0.3], [0.85, 0.45]]] : half ? [[[0.3, line * 0.3], [0.6, line * 0.6]], [[0.3, line + 0.1], [0.6, line + 0.22]]] : [[[0.3, 0.3], [0.6, 0.45]]];
   for (const [i, [a, b]] of spots.entries()) {
     const n = (await marks()).length; await g.slide([on(a)], [on(b)]); await sleep(300); const all = await marks(), m = all.at(-1), to = [pointAt(parts[i], ...a), pointAt(parts[i], ...b)];
     check(all.length === n + 1 && near(m.pts.slice(0, 2), to[0], 1) && near(m.pts.slice(-2), to[1], 2.5), `${name}: a line is kept where the finger was on page ${m?.p} (${R(m?.pts.slice(0, 2) ?? [])}, meant ${R(to[0])}; ${R(m?.pts.slice(-2) ?? [])}, meant ${R(to[1])})`);
@@ -493,7 +499,7 @@ async function straight(w, h, place, { two = false, half = false } = {}) {
 }
 
 const jobs = { views, sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, one, keys, turn: async () => { for (const s of [[834, 1194], [375, 812], [812, 375]]) await turn(...s); }, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); },
-  straight: async () => { for (const s of [[834, 1194, 14], [834, 1194, -32], [1194, 834, 14, { two: true }], [834, 1194, 14, { half: true }], [375, 812, 41]]) await straight(...s).catch(e => check(false, `straight ${s.slice(0, 3)}: ${e.stack}`)); } };
+  straight: async () => { for (const s of [[834, 1194, 14], [834, 1194, -32], [1194, 834, 14, { two: true }], [834, 1194, 14, { half: true }], [834, 1194, -32, { half: 0.35 }], [375, 812, 41]]) await straight(...s).catch(e => check(false, `straight ${s.slice(0, 3)}: ${e.stack}`)); } };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));
