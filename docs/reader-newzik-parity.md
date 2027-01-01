@@ -197,7 +197,7 @@ Hub tags each shared layer by colour and shape.
 | Web recorder with count-in and metronome | Partial | A count of 3, 2, 1 before each take. No click under the take (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
 | Playback speed (25 to 200%) and pitch | Partial | A card behind the player bar (`PitchCard.tsx`). The older Recording box has half, three-quarter and full speed. | https://support.newzik.com/en/support/solutions/articles/77000153373-adjusting-playback-speed-and-pitch-of-audio-files |
 | MIDI mixer | Missing | No MIDI playback. | https://support.newzik.com/en/support/solutions/articles/77000153388-midi-playback-mixer |
-| Count-in before playback | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
+| Count-in before playback | Have | "Count in" in the metronome: 1 to 4 bars of its own beat before a recording plays, dots over the music and a click, a tap stops it. Off to start with (`beat` in `practice.ts`, `ReaderTools.tsx`). Not before a YouTube video: an iPad starts one only inside the tap | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
 | Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 5 to 360 BPM, 1 to 16 beats, accent, tap tempo, seven sounds, volume, clicks inside the beat, and Audible, Visible or Both (a green frame round the screen), kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
 | Tuner | Have | Note, hertz and cents ruler; A from 300 to 600 Hz, transposition, 2, 5 or 10 cents; listens only while its tab is open (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Pitch pipe | Have | A wheel of twelve notes in octaves 2 to 6, four tones (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
@@ -401,7 +401,6 @@ Every Partial or Missing row in tables 5 to 18.
 - Web recorder with count-in and metronome (Partial)
 - Playback speed and pitch (Partial)
 - MIDI mixer (Missing)
-- Count-in before playback (Missing)
 - Metronome (Partial)
 - Piano keyboard (Partial)
 - Note Identifier (Missing)
