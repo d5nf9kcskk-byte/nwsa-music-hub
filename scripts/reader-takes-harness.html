@@ -46,7 +46,7 @@
         return h('div', null, h('div', { className: 'dir-part-reader-foot', style: { position: 'fixed', left: 0, right: 0, bottom: 0 } }, h('span', { ref: setBar, className: 'dir-part-reader-foot-sound' })),
         !concert && h(ReaderSounds, { show: card, onShow: setCard, bar, owner: 'o', piece: at, title: 'Symphony No. 9', canAdd: true,
           onRecord: () => open('takes') }),
-        h(ReaderTools, { tool, concert, takes: { piece: at, onSaved: () => setCard('list'), listed: !!card }, onClose: () => setTool(null), onRunning() {}, onBpm() {}, cue: null, erased: [], onBring() {}, auto: { pace: 30, on: false, setPace() {}, start() {}, stop() {} } }));
+        h(ReaderTools, { tool, concert, takes: { piece: at, onSaved: () => setCard('list'), listed: !!card }, onClose: () => setTool(null), onRunning() {}, onBpm() {}, onTone() {}, cue: null, erased: [], onBring() {}, auto: { pace: 30, on: false, setPace() {}, start() {}, stop() {} } }));
       }
       function Harness() {
         const [open, setOpen] = useState(q.has('open'));

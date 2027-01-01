@@ -10,6 +10,7 @@
  * away; fills the disk; signs in as somebody else; redoes a take after listening to one; and measures
  * the pitch that really comes out. It is not an iPad: see docs/reader-takes.md for what only one can say.
  */
+import { PAST_FRONT } from './reader-past-front.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -269,7 +270,7 @@ const inReader = async (w, h) => {
   const shot = async n => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${w}-${n}.png`), Buffer.from((await p.cdp('Page.captureScreenshot')).result.data, 'base64')); };
   const over = (a, b) => p.ev(`(() => { const [x, y] = [${JSON.stringify(a)}, ${JSON.stringify(b)}].map(q => document.querySelector(q)?.getBoundingClientRect()); return !x || !y ? 'missing' : x.top < 0 || x.left < 0 || x.right > innerWidth || x.bottom > innerHeight ? 'off the screen' : x.bottom > y.top && x.top < y.bottom && x.right > y.left && x.left < y.right ? 'over it' : ''; })()`);
   const CARD = '[data-tool=takes] > *', FOOT = '.dir-part-reader-foot';
-  await tap('Open all my music'); await tap('Recordings of this piece'); await p.until(btn('Add recordings')); await sleep(400);
+  await tap('Open all my music'); await p.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await p.ev(PAST_FRONT); await tap('Recordings of this piece'); await p.until(btn('Add recordings')); await sleep(400);
   check(await p.ev(`!!document.querySelector('[data-tool=sounds] [aria-label=Record]') && !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth`), `${name} Record is in the list and in the bar`);
   await shot('list');
   await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`);
