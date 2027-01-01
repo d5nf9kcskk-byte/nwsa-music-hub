@@ -284,6 +284,13 @@ These change the school site and AISO alike, on purpose.
 - **A print window that is blocked says so** (`print.blocked`) on every build,
   and never prints the screen behind it.
 
+- **A piece taken off any event loses its own link too** (#piece-unlink, Grant
+  2027-01-01: "every time I save it, it goes back"). Every reader takes the
+  union of `event.pieceIds` and `piece.eventIds`, so `pieceLinkWrites()` in
+  `formGuards.ts` clears the piece's side on a rehearsal as on a concert. Only a
+  concert or event is ever added to a piece, and `programmedFor()` keeps the
+  piece form from saving a rehearsal onto it. Pinned in
+  `scripts/schedule-day-plan.selfcheck.mjs`.
 - **#office-guards and #uncancel are both orgs' now** for Edit Event, and the
   announcement form asks "Discard changes?" too. `askToClose` lives in
   `src/shared/overlayBack.ts`. `cancelPostId(event, posts, events)` never

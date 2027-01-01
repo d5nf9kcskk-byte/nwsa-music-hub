@@ -19,7 +19,7 @@ import { GroupPicker } from '../components/GroupPicker';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { createPortal } from 'react-dom';
-import { callsUsingPiece } from '../schedule/formGuards';
+import { callsUsingPiece, programmedFor } from '../schedule/formGuards';
 import { partFileName, sha256Hex } from '../member/partStore';
 import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 import { useCurrentDirector } from '../currentDirector';
@@ -342,13 +342,9 @@ function RepertoireForm({
   const [partKeys, setPartKeys] = useState<number[]>(() => (piece?.partsLinks ?? []).map((_, i) => i + 1000));
   const rowSeq = useRef(2000);
   const [notes, setNotes] = useState(piece?.notes ?? '');
-  const [eventIds, setEventIds] = useState<string[]>(() => {
-    // Union of the piece's own eventIds and any concert that already lists this
-    // piece (linked from the concert view), so both show as checked.
-    const own = piece?.eventIds ?? [];
-    const viaEvents = piece ? events.filter(e => (e.pieceIds ?? []).includes(piece.id)).map(e => e.id) : [];
-    return [...new Set([...own, ...viaEvents])];
-  });
+  // Union of the piece's own eventIds and any concert that already lists this
+  // piece (linked from the concert view), so both show as checked.
+  const [eventIds, setEventIds] = useState<string[]>(() => (piece ? programmedFor(piece, events) : []));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
