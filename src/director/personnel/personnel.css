@@ -470,7 +470,11 @@ span.pm-fill { cursor: default; }
    column, its picker over the Chair box. The initials step aside and the chair narrows. */
 @media (max-width: 359.98px) {
   .pc-avatar { display: none; }
-  .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 56px 40px; }
+}
+@media (max-width: 429.98px) {
+  /* The section has the line to itself, so its name is whole (#no-cut-words); the chair and the × are under it. */
+  .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 40px; }
+  .pc-seats .pc-where > :first-child { grid-column: 1 / -1; }
 }
 .pc-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
 .pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
