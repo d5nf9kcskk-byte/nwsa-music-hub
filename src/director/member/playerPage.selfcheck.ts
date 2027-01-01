@@ -961,6 +961,8 @@ check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test
 check(/if \(cropsKnown\.has\(onPart\)\) setCropping\(true\);\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
   'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
+check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p \}\)\);/.test(reader),
+  'a saved setting shows at once: a second save made before the store answers is built on the first');
 check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pages', 'Apply to odd pages', 'Apply to even pages', 'Reset this page', 'Reset all pages'].every(w => cropMode.includes(`row('${w}'`))
   && /aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && /<PageScrubber doc=\{doc\}/.test(cropMode) && /onDone\(\[\.\.\.edits\.values\(\)\], page\)/.test(cropMode),
   'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');

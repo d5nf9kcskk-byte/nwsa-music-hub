@@ -25,6 +25,7 @@ paths:
 - **Who hands `CropMode` a page** (`of`) gives a real page count (`wholePart` says `Infinity`: a loop without end) and null until
   the part's crops have truly come (`whenKnown`, as for bookmarks): a list saved over one not read yet drops what it held. The
   reader opens Crop for no part before then, and says so.
+- **A save shows at once** (`savePrefs`), before the store answers, so the next list is made from it and not from the one before.
 - **Two devices at once, one offline: the last save wins whole**, as for bookmarks and jumps.
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
@@ -37,9 +38,13 @@ paths:
 - **In the reader the crops of every open part are one text** (`crops`): it is what the kept pages are keyed by, so another
   setting draws nothing again. Crop answers its own keys, Escape and Back; the reader's do nothing under it.
 - **Two pages in view may be cut to different shapes.** On a half turn the next page's top is drawn at its own scale and the
-  rest of its half stays white: squeezed to fit, the music and every mark on it lost their shape. What is pasted by the keys
-  is held to what shows, as Paste at the touch is.
-- **Apply puts on the pages what is in the frame**, trimmed margins too; only Reset takes a crop off. Back shuts the menu
+  rest of its half stays white: squeezed to fit, the music and every mark on it lost their shape. The
+  region's `size` is then the view's and `tall` the page's: what may not pass the page's edge asks `tall`. One finger on that
+  white writes nothing and turns nothing.
+- **Marks pasted by the keys keep their own places**, and are brought into sight only where none of them would be seen. Paste at
+  the touch is always held to what shows.
+- **Apply puts on the pages what is in the frame**, trimmed margins too, and waits until those are read: none yet is not none. Only
+  Reset takes a crop off. Back shuts the menu
   first: once it left Crop with all that was not saved.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about three minutes, by hand).
 

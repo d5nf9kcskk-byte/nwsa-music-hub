@@ -277,6 +277,13 @@ async function views() {
   const many = (await g.marks()).length; await keys('c', 67); await g.turn('on'); await keys('v', 86); let m = (await g.marks()).at(-1);
   check((await g.marks()).length === many + 1 && m.p === 2 && m.pts[1] >= 0.4 * 792 - 0.2 && m.pts.at(-1) <= 0.95 * 792 && m.pts[0] >= 61 && m.pts.at(-2) <= 0.65 * 612 + 0.2, `a mark pasted by the keys lands where the page shows (page ${m.p}, ${R(m.pts.slice(0, 2))} to ${R(m.pts.slice(-2))})`);
   await g.go('Done');
+  // Two marks together, one of them a little out of what shows there: each keeps its own place.
+  await g.set({ crop: null, pc: pages({ 2: [0.2, 0, 0.8, 1] }) }); const edge = await g.write([0.06, 0.16], [0.3, 0.17]);
+  await g.fingers(2); await g.go('Select'); const ring = []; for (const c of [[0.03, 0.05], [0.6, 0.05], [0.6, 0.2], [0.03, 0.2], [0.03, 0.05]]) ring.push(await g.spot(...c));
+  await g.touch('touchStart', [ring[0]]); for (let i = 1; i < ring.length; i++) for (let k = 1; k <= 8; k++) await g.touch('touchMove', [ring[i - 1].map((v, n) => v + ((ring[i][n] - v) * k) / 8)]); await g.touch('touchEnd', []); await sleep(400);
+  const had = (await g.marks()).length; await keys('c', 67); await g.turn('on'); await keys('v', 86); const put = (await g.marks()).slice(had), two = [g.first, edge];
+  check(put.length === 2 && put.every(q => q.p === 2 && two.some(o => near(q.pts, o.pts, 0.15))), `marks pasted together by the keys keep their places, one of them being in sight (${put.map(q => R(q.pts.slice(0, 2))).join(', ')}, meant ${two.map(q => R(q.pts.slice(0, 2))).join(', ')})`);
+  await g.go('Done');
 
   // Back with the menu open shuts the menu; Apply on a page whose margins are trimmed is for what the frame shows.
   await g.set({ crop: null, trim: true, pc: pages({ 1: [0.2, 0.2, 0.6, 0.6] }) });
@@ -285,6 +292,10 @@ async function views() {
   check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu')`), 'Back with the menu open shuts the menu, and Crop stays');
   await g.pick('Apply to all pages'); await g.press('Done'); await sleep(900); let now = await g.prefs();
   check(!near(auto, [0, 0, 1, 1], 0.01) && near(box(now.crop) ?? [], auto, 0.001) && box(now.crop)?.length === 4 && !now.pc.length, `Apply on a trimmed page puts what it shows on every page (${R(auto)}; ${JSON.stringify(now.crop)})`);
+  // Before those margins are read there is nothing to apply yet, and no crop is taken off.
+  await g.set({ crop: null, trim: true, pc: pages({ 1: [0.2, 0.2, 0.6, 0.6] }) }); await g.fingers(3); await g.ready();
+  const early = await g.ev(`(async () => { const b = n => [...document.querySelectorAll('.crop-mode button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === n); b('Next page').click(); await null; b('More').click(); await null; return [document.querySelector('.crop-frame').getAttribute('aria-busy'), b('Apply to all pages').disabled, b('Reset all pages').disabled]; })()`);
+  await g.ready(); check(early.join() === 'true,true,false' && !await g.ev(`[...document.querySelectorAll('.crop-menu button')].some(b => b.disabled)`), `Apply waits for the page's margins (${early})`); await g.press('Cancel'); await sleep(300);
   await g.fingers(3); await g.ready(); await g.ev('history.back()'); await sleep(500); check(!await g.ev(`!!${IN}`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), 'Back with no menu open leaves Crop, and the reader stays'); await g.done();
 
   // Half a turn on, the next page's top lies over this one's: each at its own shape, and the pen with it.
@@ -297,7 +308,13 @@ async function views() {
   }
   // Under a next page that is too shallow for its half there is nothing: no mark begins there.
   const before = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.3, 0.38)], [await g.spot(0.6, 0.42)]); await sleep(300);
-  const extra = (await g.marks()).slice(before); check(extra.every(q => q.pts.every((v, i) => (i % 2 ? v >= 0.3 * 792 - 0.2 && v <= 0.5 * 792 + 0.2 : v > 30 && v < 582))), `half a turn on: a line on the empty room is never kept out of sight (${extra.length} kept)`); await g.done();
+  const extra = (await g.marks()).slice(before); check(extra.every(q => q.pts.every((v, i) => (i % 2 ? v >= 0.3 * 792 - 0.2 && v <= 0.5 * 792 + 0.2 : v > 30 && v < 582))), `half a turn on: a line on the empty room is never kept out of sight (${extra.length} kept)`);
+  const here = await g.ev(PAGE); await g.slide([await g.spot(0.7, 0.4)], [await g.spot(0.3, 0.41)]); await sleep(600); check(await g.ev(PAGE) === here, `half a turn on: a line to the left on that empty room turns no page (${here}; ${await g.ev(PAGE)})`); await g.go('Done');
+  // A mark made larger on a next page cut to its last rows stays on the paper.
+  await g.set({ crop: null, pc: pages({ 2: [0.05, 0.7, 0.9, 0.25] }) }); await g.turn('on'); await g.write([0.4, 0.1], [0.5, 0.14]); await g.fingers(2); await g.go('Select');
+  const c = await g.spot(0.45, 0.12); await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(400); await g.slide([[c[0] - 15, c[1] - 15], [c[0] + 15, c[1] + 15]], [[c[0] - 150, c[1] - 150], [c[0] + 150, c[1] + 150]]); await sleep(500);
+  const grown = (await g.marks()).filter(q => q.p === 2).sort((a, b) => b.pts.at(-1) - a.pts.at(-1))[0]; check(grown.pts.at(-1) - grown.pts[1] > 60 && grown.pts.at(-1) <= 0.95 * 792 + 0.2, `half a turn on: two fingers make a mark larger, and never past what the page shows (${R(grown.pts.slice(0, 2))} to ${R(grown.pts.slice(-2))})`);
+  await g.done();
 
   // Side by side: Crop on the page at the right, then Done, leaves the two that were there.
   g = await read(1194, 834); await g.set({ crop: null, two: true, pc: [] }); const pair = await g.ev(PAGE);

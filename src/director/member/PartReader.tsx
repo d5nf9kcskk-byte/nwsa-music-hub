@@ -193,13 +193,14 @@ type Pt = { x: number; y: number };
  *  score view, the left columns (this page) and the right ones (the next).
  *  The page fills columns `x0`..`x1` (all, when absent) top to bottom, and
  *  rows `y0`..`y1` of it show; all are shares of the canvas. `size` is that page at scale 1.
- *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page. */
-type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number };
+ *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page.
+ *  `tall`: where `size` is taller than that part of the page (the next page's top in a half turn), how tall that part is. */
+type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number; tall?: number };
 /** The region a pointer writes on. `ref` is the marks space the pen is on there: the player's own, or the draft of the
  *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
 type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
-  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null; /** Let in for its spot alone: a tap presses it, and a drag moves and turns nothing. */ tapOnly: boolean }
+  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null; /** Let in for its spot alone: a tap presses it, and a drag moves and turns nothing. With no spot, a tap does nothing either. */ tapOnly: boolean }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
       /** When the first finger went down (-Infinity: not known), and whether the first finger up ended a still, short tap. */
@@ -283,7 +284,7 @@ function keepDelta(list: readonly Stroke[], on: Region, dx: number, dy: number):
 /** What the reader shows of a page, and the part of it in sight, in points: for `heldTo`. */
 const roomsOf = (on: Region): [Rect, Rect] => {
   const l = on.ox ?? 0, t = on.oy ?? 0, r = l + on.size.width, h = on.size.height;
-  return [{ l, t, r, b: t + h }, { l, t: t + on.y0 * h, r, b: t + on.y1 * h }];
+  return [{ l, t, r, b: t + Math.min(h, on.tall ?? h) }, { l, t: t + on.y0 * h, r, b: t + on.y1 * h }];
 };
 /** The lasso, as it is drawn: a thin dashed line, the same on any zoom. */
 /** A mark held by Select, drawn where it is going. White-out cannot show on the live (multiplied) layer: its box does. */
@@ -1983,10 +1984,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const news = paths.reduce((n, path) => { const l = layers.get(path), p = prefs.get(path); return n + (l && p ? unseenSends(l, p, seatFor(marks, path)?.by).length : 0); }, 0);
   const anySends = paths.some(path => layerSends(layers.get(path) ?? NO_DOCS).length > 0);
+  /** Shown at once, before the store answers (and put right by it, if it refuses): the next save of a list is made from this one. */
   const savePrefs = (path: string, p: Partial<PartPrefs>, failed?: () => void) => {
     const key = keys.current.get(path);
     if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p, failed);
-    else if (!WRITES) setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
+    else if (WRITES) return;
+    setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
   };
   /** Pick what the pen writes on: 'o' or 's', 'mine' (the player's own, on the layer they were last on), or one own layer by its id.
    *  A shared layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
@@ -2375,7 +2378,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               ctx.fillStyle = HALF_LINE;
               ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
             }
-            regions = [{ pn: n + 1, size: { width: next.width, height: off.height / nk }, y0: 0, y1: top.height < mid ? top.height / off.height : 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
+            regions = [{ pn: n + 1, size: { width: next.width, height: off.height / nk }, y0: 0, y1: top.height < mid ? top.height / off.height : 0.5, tall: next.height, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
             top.width = top.height = 0;
           } finally { letGo(q, n + 1); }
         }
@@ -2940,8 +2943,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const from = fromClip(g.ref.path, g.ref.page, !!to), keep = g.ink ? from.filter(s => s.tool !== 'im') : from;
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
     // Their middle where the finger was, and all of them in sight: this page may be cut another way than the one they were copied on.
-    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my };
-    const t = b && heldTo(keep.map(partOf), { dx: x - mx, dy: y - my, k: 1, deg: 0, cx: x, cy: y }, ...roomsOf(g), false);
+    // From the keyboard they keep their own places, and are brought into sight only where none of them would be seen.
+    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my }, [, see] = roomsOf(g);
+    const seen = !to && keep.some(s => { const m = markBox(s); return !!m && m.x1 > see.l && m.x0 < see.r && m.y1 > see.t && m.y0 < see.b; });
+    const t = b && !seen && heldTo(keep.map(partOf), { dx: x - mx, dy: y - my, k: 1, deg: 0, cx: x, cy: y }, ...roomsOf(g), false);
     const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : keep).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(holdable(g, list));
     setPasteAt(null);
@@ -3520,6 +3525,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // nothing there, and a finger moves, pinches and turns as it always does.
       if (pen && !spot) return; // a spot may hang over the paper's edge
     }
+    // White beside a page, where no page is (under a shallow top half, beside the last page of a pair): it looks like paper, so one
+    // finger that would write there turns nothing.
+    const c = writes && !spot && !onPage(e) ? canvasRef.current?.getBoundingClientRect() : undefined, bare = !!c && e.clientX >= c.left && e.clientX < c.right && e.clientY >= c.top && e.clientY < c.bottom;
     // Settings → Annotations → Turn pages with fingers off: once a Pencil is in use, a finger outside Mark does nothing.
     if (!rs.fingers && pencil && touch && !draw && !spot) return;
     // The hand that holds the Pencil is not a tap, a swipe or a pinch.
@@ -3534,7 +3542,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current;
     const scroll = { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 };
     if (pointers.current.size === 1) {
-      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen, spot, tapOnly: !!spot && (pen ? inks : !rs.fingers && pencil && !draw) };
+      gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false, pen, spot, tapOnly: bare || (!!spot && (pen ? inks : !rs.fingers && pencil && !draw)) };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
@@ -3785,7 +3793,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const held = e.timeStamp - g.t;
     const hand = pencil && e.pointerType === 'touch' ? handTurns(e.timeStamp - lastPen.current, held, g.moved) : undefined;
     if (hand === null) return;
-    if (g.tapOnly && g.moved) return;
+    if (g.tapOnly && (g.moved || !g.spot)) return;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
       turn(dx < 0 ? 1 : -1, 'top');

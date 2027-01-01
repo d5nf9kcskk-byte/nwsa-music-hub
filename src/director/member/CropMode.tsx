@@ -78,7 +78,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   }, [wants, page, autos, autoBox]);
   const { canvas, of: shown, ready: drawn, bad } = usePagePicture(doc, page, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, page, wo))), paper = shown?.size;
   /** The page on screen is the one meant, as the reader shows it: until then nothing moves it. */
-  const ready = drawn && !(wants && !autos.has(page)), can = ready && !!on;
+  const unread = wants && !autos.has(page), ready = drawn && !unread, can = ready && !!on;
 
   /** Pages of this page's part, by the part's own numbers. */
   const put = (to: (p: number) => PartCrop | null | undefined) => {
@@ -99,7 +99,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   // Odd and even as the page numbers on screen have them: a piece may be two parts, one after the other.
   const apply = (which: Which) => {
     if (!on) return;
-    // What is in the frame, a trimmed page's too.
+    // What is in the frame, a trimmed page's too (its rows wait for those margins: none yet is not none).
     const plus = said(page).n - on.p, c = mine ?? (wants ? autos.get(page) : null) ?? null;
     put(p => (which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0) ? c : undefined));
     setMenu(false);
@@ -163,7 +163,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   // The strip has a picture of every page: not drawn again at each move of a finger.
   const strip = useMemo(() => <PageScrubber doc={doc} pages={pages} page={page} lastOn={page} marked={NONE} starts={starts} onGo={go} />, [doc, pages, page, starts, go]);
   const num = said(page), least = cut.w <= LEAST || cut.h <= LEAST, most = cut.w >= 0.999 || cut.h >= 0.999;
-  const row = (word: string, Icon: typeof Copy, act: () => void) => <button type="button" onClick={act}><Icon size={20} aria-hidden />{word}</button>;
+  const row = (word: string, Icon: typeof Copy, act: () => void, wait = false) => <button type="button" disabled={wait} onClick={act}><Icon size={20} aria-hidden />{word}</button>;
   return (
     <div ref={box} className="crop-mode" role="dialog" aria-modal="true" aria-label="Crop" tabIndex={-1}>
       <header className="crop-top">
@@ -175,9 +175,9 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
       {menu && <>
         <div className="crop-beside" onPointerDown={e => { e.preventDefault(); setMenu(false); }} />
         <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1}>
-          {row('Apply to all pages', Copy, () => apply('all'))}
-          {row('Apply to odd pages', Copy, () => apply('odd'))}
-          {row('Apply to even pages', Copy, () => apply('even'))}
+          {row('Apply to all pages', Copy, () => apply('all'), unread)}
+          {row('Apply to odd pages', Copy, () => apply('odd'), unread)}
+          {row('Apply to even pages', Copy, () => apply('even'), unread)}
           {row('Reset this page', RotateCcw, () => reset(false))}
           {row('Reset all pages', RotateCcw, () => reset(true))}
         </div>
