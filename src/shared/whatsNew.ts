@@ -38,6 +38,16 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The piano's two cards (#reader-piano-cards). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-piano-cards',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Piano: its cards open out of their button',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['On the reader\'s piano, the sound and settings cards now open out of their button, and each family of sounds has an icon.'],
+  }] : []),
   // The grid under two fingers, in Crop. Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-crop-grid',

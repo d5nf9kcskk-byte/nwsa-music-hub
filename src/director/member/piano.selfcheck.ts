@@ -81,7 +81,11 @@ const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 for (const f of ['./piano.ts', './ReaderPiano.tsx', './readerPiano.css']) {
   assert.ok(!/fetch\(|https?:\/\/|url\(|\.(mp3|m4a|wav|ogg)\b|new Audio\(/.test(src(f)), `${f}: the piano loads nothing`);
 }
-assert.ok(!/@keyframes|transition\s*:|animation\s*:/.test(src('./readerPiano.css')), 'the piano appears at once');
+const css = src('./readerPiano.css');
+assert.ok(!/@keyframes|animation\s*:/.test(css), 'nothing on the piano runs by itself');
+const moves = css.split('\n').filter(l => /transition\s*:(?! none)/.test(l));
+assert.ok(moves.length && moves.every(l => l.includes('dir-reader-piano-card')), 'the keyboard appears at once: only its two cards move');
+assert.match(css, /prefers-reduced-motion: reduce\) \{[^}]*dir-reader-piano-card[^}]*transition: none/, 'and none of it for less motion');
 const screen = src('./ReaderPiano.tsx');
 assert.match(screen, /document\.hidden\) \{ eng\.sleep\(\)/, 'silent in the background');
 assert.match(screen, /size\.disconnect\(\); eng\.close\(\); \}/, 'closing the piano stops every note');

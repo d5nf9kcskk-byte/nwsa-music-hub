@@ -116,6 +116,33 @@ const piano = async () => {
   const play = async () => { await g.tap('More'); await g.until(HAS('Piece details')); await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); return g.until(SHOWN); };
   await g.tap('Tuner'); await g.until(HAS('Close Tuner')); await play();
   check(await g.until(`document.activeElement.className === 'dir-part-reader'`), 'over an open tuner, the piano leaves the keys with the reader');
+  /** An open card, grown to its full size, with the point under it aimed at the button that opened it: on the piano for
+   *  the sounds, on the gear itself for the settings. */
+  const CARD = `(() => { const p = document.querySelector('.dir-reader-piano'), c = p.querySelector('.dir-reader-piano-card'), door = p.querySelector('[aria-expanded="true"]'), b = door.getBoundingClientRect(), r = c.getBoundingClientRect(); const s = getComputedStyle(p, '::before'), bare = c.dataset.kind === 'list' && !c.dataset.below && p.querySelector('.dir-reader-piano-head').offsetHeight > 60; const on = c.dataset.kind === 'set' ? getComputedStyle(door, '::after').content !== 'none' : bare ? s.content === 'none' : s.content !== 'none'; const off = c.dataset.kind === 'set' || bare ? 0 : p.getBoundingClientRect().left + parseFloat(s.left) + 8 - (b.left + b.width / 2); return [Math.round(r.width - c.offsetWidth), on ? Math.round(off) : 99, r.left >= 0 && r.right <= innerWidth && b.left + b.width / 2 > r.left && b.left + b.width / 2 < r.right]; })()`;
+  for (const [door, shot] of [['Sound: ', 'sounds'], ['Piano settings', 'settings']]) {
+    await g.tap(door); await sleep(500); const [short, off, on] = await g.ev(CARD); await g.shot(`piano-${shot}`);
+    check(!short && Math.abs(off) <= 12 && on, `the piano's ${shot} card is whole, on the screen, and points at its button (${short}, ${off})`);
+    if (shot === 'sounds') {
+      check(await g.ev(`[...document.querySelectorAll('.dir-reader-piano-card li > button')].every(b => b.querySelectorAll('svg').length === 2)`), 'each family of sounds has its icon');
+      await g.ev(`document.querySelector('.dir-reader-piano-card li > button').click()`); await sleep(500);
+      check(await g.ev(`(() => { const u = document.querySelector('.dir-reader-piano-card ul'), c = u.parentElement; return u.dataset.in === 'next' && Math.round(u.getBoundingClientRect().left - c.getBoundingClientRect().left) < 20 && c.scrollWidth <= c.clientWidth; })()`), 'its instruments slide in, and come to rest inside the card');
+    }
+    await g.tap(door);
+  }
+  // Switched straight from one card to the other, it grows again; and up the page, the sounds card hangs under the name.
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await g.tap('Piano settings'); await sleep(400);
+  await g.ev(`window.grew = false; document.addEventListener('transitionrun', e => { if (e.target.matches('.dir-reader-piano-card') && e.propertyName === 'scale') window.grew = true; }, true)`);
+  await g.tap('Sound: '); await sleep(400);
+  check(await g.ev('window.grew'), 'one card switched for the other grows too');
+  await g.ev(`document.querySelector('.dir-reader-piano-card').focus()`); await g.tap('Piano settings'); await sleep(300);
+  check(await g.ev(`document.activeElement !== document.body`), 'switching from a card that has the keys keeps them in the reader');
+  await g.tap('Sound: '); await sleep(300);
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await g.tap('Sound: '); await g.tap('Move the keyboard'); await sleep(300); await g.tap('Sound: '); await sleep(500);
+  const under = await g.ev(`(() => { const p = document.querySelector('.dir-reader-piano'), c = p.querySelector('.dir-reader-piano-card').getBoundingClientRect(), n = p.querySelector('.dir-reader-piano-name').getBoundingClientRect(); return [c.top >= n.bottom, c.bottom <= innerHeight]; })()`);
+  check(under.join() === 'true,true', `at the top of the page, the sounds card is under the name and on the screen (${under})`);
+  await g.tap('Sound: '); await g.tap('Move the keyboard'); await sleep(300);
   await g.ev(`document.querySelector('.dir-reader-piano').style.setProperty('--pi-y', '160px')`); await sleep(200);
   await g.tap('Setlist: '); await g.until(`document.querySelector('.dir-part-reader-setlist button')`);
   check(await g.ev(`[...document.querySelectorAll('.dir-part-reader-setlist button')].every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) || b.disabled; })`), 'the Setlist opens over the piano, not under it');
