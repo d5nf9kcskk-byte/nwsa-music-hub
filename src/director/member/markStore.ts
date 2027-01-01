@@ -247,15 +247,15 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
   if (!db) return;
   const store = db;
   const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
-  const [part] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
-  if (!part.metadata.fromCache) wasRead(ownerId, key, true);
+  const [part, marks] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
   const path: unknown = part.get('path');
-  if (typeof path !== 'string') return;
-  await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
+  const own = typeof path === 'string' ? await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id))))) : [];
+  // Last, and only when the Hub answered for all of it: a list of marks that came from here, empty, would never be asked for again.
+  if ([part, marks, ...own].every(s => !s.metadata.fromCache)) wasRead(ownerId, key, true);
 }
 
 /**
- * For every part on the player's page, each time it is opened, so that a bookmark or a crop can be made in a hall with no
+ * For every part that opens with no signal, at each visit (`keepAhead`), so that a bookmark or a crop can be made in a hall with no
  * signal. The settings are asked of the Hub every time: a copy read here long ago is taken for the kept list there, and one
  * bookmark made on it would be saved over all that another device has added since. The marks are read once, with the first
  * copy, and again when that copy is gone (signed out, the cache cleared).
@@ -264,7 +264,26 @@ export async function readAhead(ownerId: string, key: string): Promise<void> {
   if (!db || !persisting) return;
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   if (wasRead(ownerId, key) && await getDocFromCache(ref).then(() => true, () => false)) await getDocFromServer(ref);
-  else await primeMarks(ownerId, key);
+  else {
+    await primeMarks(ownerId, key);
+    if (!wasRead(ownerId, key)) throw new Error('not read from the Hub');
+  }
+}
+/** A round of `readAhead` now, and at every visit after: the app back in front (a Home Screen app is left open for days), or the
+ *  signal back. Not twice in five minutes, unless a part was missed. Hands back how to stop. */
+export function keepAhead(ownerId: string, paths: () => Promise<string[]>): () => void {
+  let next = 0;
+  const go = async () => {
+    if (document.visibilityState === 'hidden' || Date.now() < next) return;
+    next = Date.now() + 5 * 60_000;
+    // Side by side: one that hangs holds up no other.
+    const got = await paths().then(all => Promise.allSettled([...new Set(all)].map(async p => readAhead(ownerId, await markKey(p))))).catch(() => null);
+    if (!got?.every(r => r.status === 'fulfilled')) next = 0;
+  };
+  void go();
+  document.addEventListener('visibilitychange', go);
+  window.addEventListener('online', go);
+  return () => { document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

@@ -1440,7 +1440,7 @@ check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)
   && /const kept = await listCheckedParts\(uid\);\s*setSaved\(kept\);\s*setListed\(true\);\s*const unchecked = missingOf\(todo, new Map\(kept\.map\(k => \[k\.path, k\]\)\)\)\.length;\s*if \(unchecked\) setFetchNote\(\{ id, text: downloadUnchecked\(unchecked\) \}\);/.test(app)
   && /if \(READS && marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
   && /finally \{\s*asked\.current = false;\s*setFetching\(null\);[^}]*setAheadRound\(n => n \+ 1\);/.test(app)
-  && /for \(const path of myPaths\.split\('\\n'\)\) await readAhead\(marksOwner, await markKey\(path\)\)\.catch\(\(\) => \{\}\);/.test(app)
+  && /if \(on\) stop = keepAhead\(marksOwner, async \(\) => \[\.\.\.myPaths\.split\('\\n'\)\.filter\(Boolean\), \.\.\.await stored\(\), \.\.\.await stored\(LIBRARY\)\]\);/.test(app)
   && /\}, \[uid, preview, listed, wantedKey, aheadRound\]\);/.test(app),
   'the download fetches what is missing now (the stored parts read again first), one at a time, says which part was refused or how many are left, and ends on the checked list; the marks are read without holding it up; the quiet run then takes up the rest');
 check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)

@@ -4,7 +4,7 @@
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
-type Fake = { once?: () => Promise<unknown>; server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+type Fake = { once?: () => Promise<unknown>; lists?: boolean; server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
 const kept = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const g = globalThis as unknown as { __ORG_STANDALONE__: boolean; __fake: Fake };
@@ -12,7 +12,7 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return {}; }, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
@@ -20,7 +20,7 @@ const mock: Record<string, string> = {
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { primeMarks, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
+const { keepAhead, primeMarks, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
@@ -189,6 +189,20 @@ const start = (key: string, has: Doc = {}) => {
   check(await ahead() === '1,0,1' && await known('ahead', snap(true, false)), 'a part on the player\'s page is read ahead, its settings and its marks');
   check(await ahead() === '0,1,0' && await ahead() === '0,1,0', 'its settings are asked of the Hub again at every visit, never of the copy here; its marks are not');
   here = false; check(await ahead() === '1,0,1', 'signed out and in again the note is left and the copy is not: all of it is read again');
+  // The signal goes between the settings and the marks: the marks came from here, and would never have been asked for again.
+  g.__fake = { ...g.__fake, lists: true, once: () => Promise.resolve(snap(true, false, false)) };
+  check(await readAhead('me', 'cut').then(() => false, () => true) && !await known('cut', snap(true, false)), 'a part whose marks did not come from the Hub is not read, and says so');
+  { // Visits: the app opened, back in front, the signal back.
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
+    Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;
+    const rest = () => new Promise(r => setTimeout(r, 5)), back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
+    g.__fake = { ...g.__fake, lists: false, cached: () => Promise.reject(new Error('not in cache')), once: () => (fails ? Promise.reject(new Error('no signal')) : Promise.resolve(snap(true, false, false))) };
+    const stop = keepAhead('me', async () => { rounds++; return ['a.pdf', 'b.pdf', 'a.pdf']; }); await rest();
+    check(rounds === 1 && await back(1) === 0 && await back(5) === 1, 'the app back in front asks again, and not twice in five minutes');
+    page.visibilityState = 'hidden'; check(await back(10) === 0, 'not as it goes'); page.visibilityState = 'visible';
+    fails = true; await back(0); fails = false; check(await back(0, win, 'online') === 1, 'a round that missed a part is made again when the signal is back');
+    stop(); check(await back(10) === 0, 'and no more once the page is gone'); Date.now = clock;
+  }
   const memory = (on: boolean) => (globalThis as unknown as { __persist: (on: boolean) => void }).__persist(!on), notes = () => JSON.stringify([...kept]);
   const before = notes(); memory(true); check(await known('tab', snap(true, false, false)) && !await known('read2', snap(true, false)) && !await known('ahead', snap(false, false), false) && notes() === before, 'a memory-only tab believes the Hub, and neither sets nor lifts a note');
   memory(false); check(!await known('tab', snap(true, false)), 'so what it read does not vouch for the copy the other tabs keep');
