@@ -218,7 +218,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   }] : []),
   // The reader's recorded grand piano (#reader-piano-grand). Personnel orgs only.
-  ...(__ORG_PERSONNEL__ ? [{
+  ...(__ORG_PERSONNEL__ && ORG.features.recordedPiano ? [{
     id: '2027-01-01-reader-grand',
     personnel: true,
     date: '2027-01-01',

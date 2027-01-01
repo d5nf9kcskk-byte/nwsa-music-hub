@@ -22,10 +22,12 @@ pure parts and the sounds are `member/piano.ts`, the screen is
 - **Its sounds are made in code, but for the Grand Piano** (#reader-piano-grand; Grant, 2027-01-01, said yes to these
   30 files and no others: the organ, strings, reed, electric and honky-tonk stay made in code, and another recording
   needs his yes). Salamander grand by Alexander Holm, CC BY 3.0, unchanged in `public/piano/` with `CREDIT.txt`; the
-  credit also shows under the piano list. `piano` is in AISO's `buildOnlyAssets`, so no other build ships it.
+  credit also shows under the piano list. `piano` is in AISO's `buildOnlyAssets`, so no other build ships it, and `features.recordedPiano` is what makes a
+  build ask for the files and name them.
   - **Never in the precache** (1.9 MB to every player). `loadGrand` fetches them when the piano opens and keeps them
-    in its own cache, `piano-grand-v1`, for a hall with no signal. Changed files take a new cache name.
-  - **Until all thirty are in, and whenever one fails, the made grand plays.** A file that does not decode is not kept.
+    in its own cache, `piano-grand-v1`, for a hall with no signal. Each is kept as it comes (a piano shut part way still
+    has them for the hall), only with an audio content type. Changed files take a new cache name.
+  - **Until all thirty are in, and whenever one fails, the made grand plays.** A file that does not decode is thrown out.
   - **The corrections are in `GRAND`, measured, not heard:** the cents each file is off its note (a piano's stretched
     tuning, so the reader's keys agree with the tuner) and the decibels that bring each note 2 dB under the made grand.
     `ready` also cuts the silence before a note, keeps one channel at 32 kHz and ten seconds (about 33 MB in memory),

@@ -98,8 +98,9 @@ assert.match(credit, /Creative Commons Attribution 3\.0/);
 assert.match(src('./ReaderPiano.tsx'), /Alexander Holm, CC BY 3\.0/, 'and the credit is on the screen');
 const orgs = new URL('../../../config/orgs/', import.meta.url);
 for (const f of readdirSync(orgs)) {
-  const org = JSON.parse(readFileSync(new URL(f, orgs), 'utf8')) as { assets: string[]; buildOnlyAssets?: string[] };
+  const org = JSON.parse(readFileSync(new URL(f, orgs), 'utf8')) as { assets: string[]; buildOnlyAssets?: string[]; features?: { recordedPiano?: boolean } };
   assert.equal([...org.assets, ...(org.buildOnlyAssets ?? [])].includes('piano'), f === 'aiso.json', `${f}: only AISO ships the piano files`);
+  assert.equal(!!org.features?.recordedPiano, f === 'aiso.json', `${f}: and only AISO asks for them`);
 }
 const globs = /globPatterns: \[(.*)\]/.exec(readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8'))![1];
 assert.ok(!globs.includes('mp3'), 'never in the precache: every player would download it');
@@ -117,10 +118,10 @@ assert.ok(Math.abs(ready([left, right], rate, 20)[100] - 2) < 1e-6, 'turned up b
 
 // Loading: kept on the device, made from the device with no signal, and a failure leaves the sound made here.
 const store = new Map<string, Response>();
-let online = true, fetched = 0, bad = '';
+let online = true, fetched = 0, bad = '', portal = false;
 Object.assign(globalThis, {
   caches: { open: async () => ({ match: async (u: string) => store.get(u)?.clone(), put: async (u: string, r: Response) => { store.set(u, r); }, delete: async (u: string) => store.delete(u) }) },
-  fetch: async (u: string) => { if (!online) throw new Error('offline'); fetched++; return new Response(u.endsWith(bad || '\0') ? 'not a sound' : 'sound'); },
+  fetch: async (u: string) => { if (!online) throw new Error('offline'); fetched++; const no = u.endsWith(bad || '\0'); return new Response(no && portal ? '<html>' : no ? 'not a sound' : 'sound', { headers: { 'content-type': no && portal ? 'text/html' : 'audio/mpeg' } }); },
   OfflineAudioContext: class {
     async decodeAudioData(b: ArrayBuffer) {
       if (new TextDecoder().decode(b) !== 'sound') throw new Error('not a sound');
@@ -133,12 +134,24 @@ console.warn = () => {};
 online = false;
 await loadGrand('/');
 assert.equal(RECORDED.grand, undefined, 'no signal and nothing kept: the sound made here');
-online = true; bad = 'C4.mp3';
+online = true; bad = 'C4.mp3'; portal = true;
 await loadGrand('/');
 assert.equal(RECORDED.grand, undefined);
-assert.ok(!store.has('/piano/C4.mp3'), 'a file that is not a sound is not kept');
-bad = '';
+assert.ok(!store.has('/piano/C4.mp3'), 'a sign-in page in place of a note is not kept');
+assert.equal(store.size, 29, 'and the notes that came are');
+store.clear();
+const shutEarly = loadGrand('/');
+dropGrand();
+await shutEarly;
+assert.ok(store.size === 29 && !store.has('/piano/C4.mp3'), 'nor when the piano is shut before anything is decoded');
+portal = false;
+store.set('/piano/C4.mp3', new Response('not a sound', { headers: { 'content-type': 'audio/mpeg' } }));
 await loadGrand('/');
+assert.equal(RECORDED.grand, undefined);
+assert.ok(!store.has('/piano/C4.mp3'), 'one kept that will not decode is thrown out, so the next opening asks again');
+bad = ''; fetched = 0;
+await loadGrand('/');
+assert.equal(fetched, 1, 'only what is missing is fetched');
 assert.equal(RECORDED.grand!.length, 30);
 assert.equal(RECORDED.grand![0].midi, 21 - 0.24, 'each at the pitch it really has');
 assert.equal(store.size, 30);
@@ -149,10 +162,12 @@ await loadGrand('/');
 assert.equal(RECORDED.grand!.length, 30, 'with no signal, from the device');
 assert.equal(fetched, 0);
 dropGrand();
+store.clear(); online = true;
 const late = loadGrand('/');
 dropGrand();
 await late;
-assert.equal(RECORDED.grand, undefined, 'a piano shut while it loads keeps nothing');
+assert.equal(RECORDED.grand, undefined, 'a piano shut while it loads holds no notes');
+assert.equal(store.size, 30, 'and still keeps the files for the hall');
 const css = src('./readerPiano.css');
 assert.ok(!/@keyframes|animation\s*:/.test(css), 'nothing on the piano runs by itself');
 const moves = css.split('\n').filter(l => /transition\s*:(?! none)/.test(l));
@@ -161,7 +176,7 @@ assert.match(css, /prefers-reduced-motion: reduce\) \{[^}]*dir-reader-piano-card
 const screen = src('./ReaderPiano.tsx');
 assert.match(screen, /document\.hidden\) \{ eng\.sleep\(\)/, 'silent in the background');
 assert.match(screen, /size\.disconnect\(\); eng\.close\(\); dropGrand\(\); \}/, 'closing the piano stops every note and lets the recording go');
-assert.match(screen, /void loadGrand\(import\.meta\.env\.BASE_URL\);/, 'fetched when the piano first opens');
+assert.match(screen, /if \(ORG\.features\.recordedPiano\) void loadGrand\(import\.meta\.env\.BASE_URL\);/, 'fetched when the piano first opens');
 assert.match(screen, /const A4_KEY = 'hub\.partReader\.a4';/);
 assert.match(src('./ReaderTools.tsx') + src('./practice.ts'), /const A4_KEY = 'hub\.partReader\.a4';/, 'the piano and the tuner share one A');
 

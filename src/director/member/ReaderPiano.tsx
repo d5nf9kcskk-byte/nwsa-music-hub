@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { AudioLines, KeyboardMusic, Piano, Wind, Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
 import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, dropGrand, hands, instrumentOf, keyAt, keyName, keysOf, loadGrand, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
+import { ORG } from '../../org';
 import './readerPiano.css';
 
 /**
@@ -101,7 +102,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     const size = new ResizeObserver(([e]) => { if (e.contentRect.width) setWidth(e.contentRect.width); });
     if (board.current) size.observe(board.current);
     eng.wake();
-    void loadGrand(import.meta.env.BASE_URL);
+    if (ORG.features.recordedPiano) void loadGrand(import.meta.env.BASE_URL);
     return () => { document.removeEventListener('visibilitychange', hide); size.disconnect(); eng.close(); dropGrand(); };
   }, [eng]);
 
@@ -254,7 +255,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
                 : rows.map(x => <li key={x.id}><button type="button" aria-pressed={x.id === set.sound} onClick={e => pick(x.id, e)}>{x.name}{x.id === set.sound && <Check size={18} aria-hidden />}</button></li>)}
             </ul>
             {found && !rows.length && <p role="status">No instrument by that name.</p>}
-            {rows.some(x => x.id === 'grand') && <p className="dir-reader-piano-credit">Grand Piano: Salamander, recorded by Alexander Holm, CC BY 3.0.</p>}
+            {ORG.features.recordedPiano && rows.some(x => x.id === 'grand') && <p className="dir-reader-piano-credit">Grand Piano: Salamander, recorded by Alexander Holm, CC BY 3.0.</p>}
           </>}
         </div>
       )}

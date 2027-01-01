@@ -161,7 +161,7 @@ let opening = 0;
 /**
  * Fill RECORDED.grand, from the device if it has the files and from the site if
  * not. Any file that does not come leaves the sound made here, and the next
- * opening asks again. Only a file that decodes is kept.
+ * opening asks for what is missing. One that will not decode is thrown out.
  */
 export async function loadGrand(base: string): Promise<void> {
   const mine = ++opening;
@@ -171,17 +171,18 @@ export async function loadGrand(base: string): Promise<void> {
       const url = `${base}piano/${file}.mp3`;
       const hit = await kept?.match(url);
       const res = hit ?? await fetch(url);
-      if (!res.ok) throw new Error(`${res.status} ${url}`);
-      return { url, bytes: await res.arrayBuffer(), kept: !!hit };
+      // A sign-in page in a hall's wifi answers 200 too.
+      if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) throw new Error(`${res.status} ${url}`);
+      // Kept as each one comes: a piano shut, or a signal lost, part way keeps what it has.
+      if (!hit) await kept?.put(url, res.clone()).catch(() => {});
+      return { url, bytes: await res.arrayBuffer() };
     }));
     // One at a time: thirty notes decoded at once are a great deal of memory on a phone.
     const decoder = new OfflineAudioContext(1, 1, RATE), notes: NonNullable<(typeof RECORDED)['grand']> = [];
     for (const [i, [, midi, cents, db]] of GRAND.entries()) {
       if (mine !== opening) return;
-      const { url, bytes, kept: had } = got[i];
-      const copy = had ? null : bytes.slice(0); // decoding takes the bytes away
+      const { url, bytes } = got[i];
       const sound = await decoder.decodeAudioData(bytes).catch(async e => { await kept?.delete(url); throw e; });
-      if (copy) await kept?.put(url, new Response(copy, { headers: { 'Content-Type': 'audio/mpeg' } })).catch(() => {});
       const data = ready(Array.from({ length: sound.numberOfChannels }, (_, c) => sound.getChannelData(c)), sound.sampleRate, db);
       const buffer = decoder.createBuffer(1, data.length, sound.sampleRate);
       buffer.getChannelData(0).set(data);

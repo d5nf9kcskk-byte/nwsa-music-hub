@@ -97,6 +97,7 @@
   "brandDark": {},
   "fonts": [],
   "features": {
+    "recordedPiano": true,
     "campusMap": false,
     "calendarSeed": false,
     "contactForm": true,
