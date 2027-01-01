@@ -20,8 +20,8 @@
  *      module runs here on a stand-in page, through the numbers logged in the
  *      iPad and iPhone Simulators.
  */
-import { readFileSync } from 'node:fs';
-import { coversPage, initKeyboardViewport, keyboardUp } from './keyboardViewport.ts';
+import { globSync, readFileSync } from 'node:fs';
+import { coversPage, drawerHeight, initKeyboardViewport, keyboardUp } from './keyboardViewport.ts';
 
 let failed = 0;
 const check = (ok: boolean, what: string) => {
@@ -59,17 +59,31 @@ check(/\[400, 1200\]\.map\(ms => setTimeout\(\(\) => settle\([\s\S]+const resume
 check(/setProperty\('--app-h'/.test(src), 'writes --app-h');
 check(readFileSync(new URL('../director/director.css', import.meta.url), 'utf8').includes('height: var(--app-h, 100dvh)'),
   '.dir-app height follows --app-h (#keyboard-stuck, 2026-12-21)');
-check(readFileSync(new URL('../public/public.css', import.meta.url), 'utf8').includes('height: var(--app-h, 100dvh)'),
+check(readFileSync(new URL('../public/public.css', import.meta.url), 'utf8').includes('height: calc(var(--app-h, 100dvh) / var(--pub-zoom, 1))'),
   '.pub-app height follows --app-h (#page-fills)');
+// Large text zooms .pub-app, and zoom enlarges dvh and --app-h too.
+check(/setProperty\('--pub-zoom', String\(size\)\)/.test(readFileSync(new URL('../public/components/TextSize.tsx', import.meta.url), 'utf8')), 'the text size says how much it zooms');
+for (const f of globSync(new URL('../public/**/*.css', import.meta.url).pathname)) {
+  for (const line of readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')) {
+    check(!/\ddvh|--app-h|--vv-(top|h)\b/.test(line) || line.includes('--pub-zoom'), `${f.split('/src/')[1]}: a height of the screen divides by --pub-zoom: ${line.trim()}`);
+  }
+}
+// Drawers over the small bar stop at the bar (69), over a keyboard or a picker wheel at what iOS says.
+check(drawerHeight({ height: 782 }, 1000, { tagName: 'INPUT' }) === 931, 'a drawer over the small bar reaches the bar');
+check(drawerHeight({ height: 950 }, 1000, { tagName: 'INPUT' }) === 950, 'and never ends above what iOS says is in view');
+check(drawerHeight({ height: 502 }, 1000, { tagName: 'INPUT' }) === 502, 'a drawer over a keyboard: what iOS says');
+check(drawerHeight({ height: 782 }, 1000, { tagName: 'SELECT' }) === 782, 'a picker wheel is solid: what iOS says');
 check(/Math\.abs\(dy\) > 1 && \(coversPage\(vv, html\.clientHeight\) \|\|/.test(readFileSync(new URL('./autoGrow.ts', import.meta.url), 'utf8')),
   'a text box lifts the page for a keyboard only, not for the small bar');
 // [covered, of a page this tall]: iPad 13-inch upright and sideways, iPhone upright and sideways; then the bar.
 for (const [c, h] of [[403, 1344], [498, 1000], [328, 797], [190, 390]]) check(coversPage({ height: h - c }, h), `coversPage: a keyboard over ${c} of ${h}`);
 for (const [c, h] of [[170, 1344], [218, 1000], [218, 800], [218, 720]]) check(!coversPage({ height: h - c }, h), `coversPage: the small bar over ${c} of ${h} is no keyboard`);
+check(/\.dir-app, \.pub-app, \.dir-content, \.pub-content \{\s*height: auto !important;\s*overflow: visible !important;/.test(readFileSync(new URL('../base.css', import.meta.url), 'utf8')),
+  'a screen prints whole, not one sheet of it');
 check(/@media print \{[^}]*:root \{ --app-h: auto !important; \}/.test(readFileSync(new URL('../base.css', import.meta.url), 'utf8')),
   'a printout is not cut at the window\'s height');
 check(/window\.addEventListener\('resize', schedule\)/.test(src), 'listens for window resize');
-check(/keyboardUp\(vv, document\.documentElement\.clientHeight,\s*document\.activeElement/.test(src),
+check(/active = document\.activeElement[\s\S]{0,80}keyboardUp\(vv, document\.documentElement\.clientHeight,\s*active/.test(src),
   'apply() asks keyboardUp with the focused element');
 
 // 4. The page fills the screen, in any order of events. `vv` is the visible
@@ -78,13 +92,13 @@ type Box = { tagName: string; type?: string; foot?: number };
 const page = async (run: (p: {
   set: (v: { vv?: number; ch?: number; scrollY?: number; scale?: number; active?: Box | null; long?: number; hidden?: boolean }) => void;
   fire: (on: 'vv' | 'window' | 'document', ev: string) => void; tick: () => void; wait: (between?: () => void) => void; waiting: () => number;
-  h: () => string | undefined; y: () => number; kb: () => string | undefined;
+  h: () => string | undefined; vvh: () => string | undefined; y: () => number; asked: () => number; kb: () => string | undefined;
 }) => void) => {
   const props = new Map<string, string>();
-  const frames: (() => void)[] = []; let timers: { id: number; f: () => void }[] = []; let id = 0;
+  const frames: (() => void)[] = []; let asked = 0; let timers: { id: number; f: () => void }[] = []; let id = 0;
   const vv = Object.assign(new EventTarget(), { height: 1344, scale: 1, offsetTop: 0 });
   const win = Object.assign(new EventTarget(), {
-    visualViewport: vv, scrollY: 0, scrollTo: (o: { top: number; behavior?: string }) => { if (o.behavior === 'instant') win.scrollY = o.top; },
+    visualViewport: vv, scrollY: 0, scrollTo: (o: number | { top: number; behavior?: string }) => { if (typeof o === 'number') asked++; else if (o.behavior === 'instant') win.scrollY = o.top; },
   });
   const root = {
     clientHeight: 1344, scrollHeight: 1344, dataset: {} as Record<string, string>,
@@ -115,7 +129,7 @@ const page = async (run: (p: {
       },
       fire: (on, ev) => { (on === 'vv' ? vv : on === 'window' ? win : doc).dispatchEvent(new Event(ev)); },
       tick, wait: between => { tick(); for (const t of timers.splice(0)) { t.f(); tick(); between?.(); } }, waiting: () => timers.length,
-      h: () => props.get('--app-h'), y: () => win.scrollY, kb: () => root.dataset.keyboard,
+      h: () => props.get('--app-h'), vvh: () => props.get('--vv-h'), asked: () => asked, y: () => win.scrollY, kb: () => root.dataset.keyboard,
     });
   } finally { g.setTimeout = was.st; g.clearTimeout = was.ct; }
 };
@@ -199,6 +213,18 @@ await page(p => { // the height itself, and the timers
   for (let i = 0; i < 60; i++) { p.set({ vv: 300 + i * 10 }); p.fire('vv', 'resize'); p.tick(); }
   check(p.waiting() === 2, 'a keyboard sliding away leaves two timers, not two a frame');
   p.set({ vv: 400 }); p.wait(); p.fire('vv', 'resize'); p.tick(); check(p.waiting() === 0, 'a keyboard coming up starts none');
+});
+await page(p => { // a drawer with the small bar, then the keyboard
+  p.set({ ch: 1000, vv: 782.5, active: area }); p.fire('vv', 'resize'); p.tick();
+  check(p.vvh() === '931px', 'a drawer over the small bar reaches down to it');
+  p.set({ vv: 502 }); p.fire('vv', 'resize'); p.tick();
+  check(p.vvh() === '502px', 'and over the keyboard stops above it');
+});
+await page(p => { // loaded again with the keyboard up: the header is drawn once something asks for a scroll
+  p.fire('window', 'pageshow'); p.wait(); check(p.asked() === 4, 'a page just shown asks for a scroll, both looks');
+  p.fire('document', 'visibilitychange'); p.wait(); p.fire('document', 'focusout'); p.wait(); check(p.asked() === 4, 'nothing else does');
+  p.set({ active: area }); p.fire('window', 'pageshow'); p.wait(); check(p.asked() === 4, 'not while someone is typing');
+  p.set({ active: null, long: 4000 }); p.fire('window', 'pageshow'); p.wait(); check(p.asked() === 4, 'nor on a page that really scrolls');
 });
 await page(p => { // left alone: a page that really scrolls, a pinch zoom, someone typing
   p.set({ scrollY: 500, long: 4000 }); p.fire('document', 'focusout'); p.wait();

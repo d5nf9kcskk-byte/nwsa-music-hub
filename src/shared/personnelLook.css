@@ -204,7 +204,7 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    min-height: 100dvh;
+    min-height: var(--app-h, 100dvh);
     height: auto;
   }
   /* While an iPhone keyboard is up (data-keyboard, keyboardViewport.ts) a
@@ -462,19 +462,8 @@
     break-after: auto;
     page-break-after: auto;
   }
-  /* A staff or player screen printed whole: the shell is one screen tall and
-     clips, so only the first page printed, and the page's minimum height
-     pushed a blank page after the season sheet. */
-  .dir-app, .pub-app, .dir-content, .pub-content {
-    height: auto !important;
-    overflow: visible !important;
-  }
-  body, #root { min-height: 0 !important; }
-  /* White words on a header or a sent message print on white paper. */
-  :is(.dir-header, .pub-header, .off-bubble.mine),
-  :is(.dir-header, .pub-header) * {
-    color: #111 !important;
-  }
+  /* White words on a sent message print on white paper (headers: base.css). */
+  .off-bubble.mine { color: #111 !important; }
 }
 
 /* The season sheet names the orchestra on paper only (SeasonPage.tsx). */

@@ -63,7 +63,7 @@ html[data-pub-look-side='glow']:not([data-hub2="on"]) :is(.pub-sidebar, .pub-men
 html[data-pub-look-side='glow']:not([data-hub2="on"]) :is(.pub-sidebar, .pub-menu-panel) svg { filter: drop-shadow(0 0 3px rgb(var(--look-side-ink) / 0.7)); }
 /* The rail is only as tall as its links; a colored one must reach the bottom
    of the window or it reads as a box floating in the page (pubShell.css). */
-html[data-pub-look-side] .pub-sidebar { min-height: calc(100dvh - 59px); }
+html[data-pub-look-side] .pub-sidebar { min-height: calc(var(--app-h, 100dvh) / var(--pub-zoom, 1) - 59px); }
 
 /* ── Page background: a tint replaces --pub-bg (one color per theme); a
    pattern draws over the stock one. Scoped to the public shell so the

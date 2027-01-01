@@ -4,11 +4,12 @@
 .pub-search-overlay {
   position: fixed;
   /* The visible box while an iPhone keyboard is up (#ios-keyboard,
-     src/shared/keyboardViewport.ts); inset: 0 everywhere else. */
-  top: var(--vv-top, 0px);
+     src/shared/keyboardViewport.ts); inset: 0 everywhere else. --pub-zoom:
+     the text size (TextSize.tsx), which enlarges these numbers too. */
+  top: calc(var(--vv-top, 0px) / var(--pub-zoom, 1));
   left: 0;
   right: 0;
-  height: calc(var(--vv-h, 100%) + var(--vv-pad, 0px));
+  height: calc(var(--vv-h, 100% * var(--pub-zoom, 1)) / var(--pub-zoom, 1) + var(--vv-pad, 0px));
   z-index: 400;
   background: rgba(0, 0, 0, 0.45);
   display: flex;
@@ -18,7 +19,7 @@
 
 .pub-search-panel {
   width: 100%;
-  height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
+  height: calc(var(--vv-h, 100dvh) / var(--pub-zoom, 1) + var(--vv-pad, 0px));
   padding-bottom: var(--vv-pad, 0px);
   background: var(--pub-bg);
   display: flex;
@@ -32,7 +33,7 @@
     max-width: 560px;
     height: auto;
     padding-bottom: 0;
-    max-height: 76dvh;
+    max-height: calc(76dvh / var(--pub-zoom, 1));
     border: 1px solid var(--pub-border);
     border-radius: var(--pub-radius);
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);

@@ -613,8 +613,8 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
      top half is panned off screen: that took the card's title with it.
      --vv-pad runs the dimming on under Safari's address bar. All unset
      otherwise, so this is inset: 0 as before. */
-  top: var(--vv-top, 0px); left: 0; right: 0;
-  height: calc(var(--vv-h, 100%) + var(--vv-pad, 0px));
+  top: calc(var(--vv-top, 0px) / var(--pub-zoom, 1)); left: 0; right: 0;
+  height: calc(var(--vv-h, 100% * var(--pub-zoom, 1)) / var(--pub-zoom, 1) + var(--vv-pad, 0px));
   padding-bottom: calc(24px + var(--vv-pad, 0px));
 }
 /* A card taller than what the keyboard leaves scrolls inside itself. Only
