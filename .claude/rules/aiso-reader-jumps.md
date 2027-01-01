@@ -62,7 +62,7 @@ around."
   its jump's and it never lies over another spot: inside its spot it did, and the wrong jump went. Both spots show it on
   the Jump screen, and so does the landing.
 - **The label is typed in the row of jumps, at the top**: clear of an iPad's keyboard, and there from the start, so
-  nothing moves. It is the chosen jump's. The box keeps just what is typed, and is tidied when they leave it: tidied at
+  nothing moves: the box grows (#grow-boxes) over the page. It is the chosen jump's. The box keeps just what is typed, and is tidied when they leave it: tidied at
   each letter, it moved the caret and ended a Chinese word half made. With it open, a tap on the music only ends the
   typing, and Escape leaves the label and not the screen. An app from before labels reads the list as ever, and drops
   every label on the part when it saves one.

@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, HelpCircle, Plus, X } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { GrowTextarea } from '../../shared/GrowTextarea';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { letGoUnlessHeld } from './heldPages';
 import { SpotName } from './MusicSpots';
@@ -230,12 +231,12 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
         {/* Always here: a row that came with the first spot moved the music under the finger. */}
         <button type="button" aria-pressed={!pair} disabled={full || list.some(v => !whole(v))} onClick={() => { setNote(''); setCur(list.length); }}><Plus size={18} aria-hidden /> New jump</button>
       </div>
-      {/* At the top, clear of an iPad's keyboard, and always here, so nothing moves. Return begins a new line. */}
-      <textarea ref={name} className="place-name" rows={1} disabled={!pair} placeholder="Label" aria-label={pair ? `Label of jump ${cur + 1}` : 'Label'} autoComplete="off" value={pair?.n ?? ''}
+      {/* At the top, clear of an iPad's keyboard, and always here, so nothing moves: it grows over what is under it. Return begins a new line. */}
+      <div className="place-label"><GrowTextarea ref={name} className="place-name" rows={1} disabled={!pair} placeholder="Label" aria-label={pair ? `Label of jump ${cur + 1}` : 'Label'} autoComplete="off" value={pair?.n ?? ''}
         onChange={e => { const n = e.target.value; setList(l => l.map((v, i) => (i === cur ? { ...v, n } : v))); }}
         // Tidied once the typing is over: a change under their fingers moves the caret, and ends a word half made (Chinese).
         onBlur={() => setList(l => l.map((v, i) => (i === cur ? { ...v, n: named(v) } : v)))}
-        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); box.current?.focus({ preventScroll: true }); } }} />
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); box.current?.focus({ preventScroll: true }); } }} /></div>
       </div>
       <p className="place-said" role="status">{said}</p>
       <div className="place-pages">{side('from')}{side('to')}</div>

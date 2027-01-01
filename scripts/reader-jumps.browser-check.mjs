@@ -211,6 +211,7 @@ async function labels(w, h) {
   check(await g.ev(`document.activeElement.className === 'place-name' && document.activeElement.getBoundingClientRect().bottom < innerHeight * 0.45`), `${name}: a tap opens the label, clear of a keyboard`);
   await g.type('Second   ending'); await g.key('Enter'); await g.type('now');
   check((await g.ev(LABELS)).map(x => x.text).join() === 'Second/ending/now,Second/ending/now', `${name}: it shows as it is typed, at both spots, and Return breaks the line`);
+  check(await g.ev(`(() => { const t = document.querySelector('.place-name'); return !!t && t.scrollHeight <= t.clientHeight + 1 && t.clientHeight > 50; })()`) && await g.ev(BOX) === still, `${name}: the box grows to show every line, and the music stays`);
   await g.shot(`labels-type-${w}x${h}`);
   await g.tap(await g.on(0, 0.95, 0.1));
   check(await g.ev(`document.querySelectorAll('.place-side:first-child button.place-spot').length === 1 && document.activeElement.className === 'place-mode'`), `${name}: a tap beside it ends the typing, and begins no jump`);
