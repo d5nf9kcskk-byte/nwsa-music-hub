@@ -250,7 +250,8 @@ for (const ios of [true, false]) {
     p.set({ vv: 502, ch: above(502) }); p.fire('document', 'visibilitychange'); p.wait();
     check(!ios || (p.h() === '1000px' && p.kb() === 'up'), 'iPadOS 27.3, a keyboard: the page keeps its height and the drawers know');
   }, meta, ios);
-  check(/viewport-fit=cover/.test(meta.content) && /maximum-scale=1/.test(meta.content) === ios, 'the rest of the viewport line is kept');
+  check(meta.content === (ios ? `${html.replace('resizes-content', 'resizes-visual')}, maximum-scale=1` : html),
+    'iOS gets resizes-visual (overlays-content would hide the keyboard from the drawers), Android its own line');
 }
 
 if (failed) { console.error(`${failed} keyboard viewport check(s) failed`); process.exit(1); }
