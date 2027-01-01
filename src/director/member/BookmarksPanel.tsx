@@ -107,7 +107,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
         {filtering && colours.length > 1 && <div className="rd-bm-colours" role="group" aria-label="Show one colour">
           {colours.map(c => <button key={c} type="button" aria-label={colourName(c)} title={colourName(c)} aria-pressed={only === c} onClick={() => setOnly(only === c ? null : c)}><Square c={c} /></button>)}
         </div>}
-        {write && waiting && <p className="dir-part-reader-menu-note" role="status">Your saved bookmarks have not loaded yet. Adding one needs the internet.</p>}
+        {write && waiting && <p className="dir-part-reader-menu-note" role="status">Your saved bookmarks have not loaded yet. Open this part once with internet, then add one.</p>}
         {list.length === 0 ? write && canAdd && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={fresh}>Add a bookmark</button>
           : rows.length === 0 ? <p className="dir-part-reader-menu-note">No bookmark matches.</p>
             : <ul className="rd-bm-rows">

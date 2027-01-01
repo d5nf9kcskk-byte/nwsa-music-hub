@@ -3901,7 +3901,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (got === 'full') return `This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`;
     if (got === 'other') return 'A bookmark stays with its own part. Make a new one on this page instead.';
     if (!got) return BOOKMARK_LOST;
-    if (!bmKnown.has(got.path)) return 'Your saved bookmarks have not loaded yet. Check your internet and try again.';
+    if (!bmKnown.has(got.path)) return 'Your saved bookmarks have not loaded yet. Open this part once with internet, then add one.';
     bmSent.current.set(got.path, asSent(got.bm));
     // A note on the page lies under the panel: shut it, so the words are seen.
     savePrefs(got.path, { bm: got.bm }, () => { bmSent.current.delete(got.path); setSheet(null); setInkNote(BOOKMARK_LOST); panel.current?.focus({ preventScroll: true }); });
@@ -3911,7 +3911,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   function openCrop() {
     if (!onPart) return;
     if (cropsKnown.has(onPart)) setCropping(true);
-    else setInkNote('Your saved crops have not loaded yet. Check your internet and try again.');
+    else setInkNote('Your saved crops have not loaded yet. Open this part once with internet, then crop it.');
   }
   /** A page for the Crop screen: null where nothing can be kept, a page with no part of its own or one whose crops are not in hand. */
   const cropOf = (n: number): CropPage | null => {

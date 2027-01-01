@@ -179,7 +179,7 @@ const start = (key: string, has: Doc = {}) => {
   check(await known('read', snap(true, false, false)), 'the Hub\'s own answer is believed');
   check(await known('read', snap(true, false)) && await known('read', snap(true, false), true, 'crop'), 'settings that began as the Hub\'s, no bookmark and no crop yet, no signal: both can be made');
   check(await known('read', snap(true, true)), 'and still, with a setting changed here and unsent');
-  check(!await known('read', snap(false, false), false), 'but not with no copy left here');
+  check(!await known('read', snap(false, false), false), 'but not with no copy left here (signed out, the cache cleared, a memory-only tab): the note goes with the copy');
   check(!await known('read', snap(true, true)), 'and once no copy was found, one written here since is not the kept list');
   check(await known('none', snap(false, false)) && await known('none', snap(true, true)), 'a part the Hub said has no settings yet: known, and still after the first one made here');
   g.__fake.once = () => Promise.resolve({ ...snap(true, false, false), get: () => undefined }); await primeMarks('me', 'primed');
