@@ -65,7 +65,7 @@ const DEEP = AISO ? [
   [M, MUSIC, 't:Recordings', '*'],
   [M, MUSIC, 't:Tuner', '*'],
   [M, MUSIC, 't:Metronome, ', '*'],
-  [M, MUSIC, 't:Bookmarks', '*'],
+  [M, MUSIC, 't:Next page', 't:Bookmarks', '*'],
   [M, MUSIC, `${R}-now`, '*'],
   [M, MUSIC, `${R}-markbtn`, '*'],
   // The Music Library, and a part opened from it.
