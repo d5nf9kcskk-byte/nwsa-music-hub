@@ -2338,6 +2338,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         off.height = Math.floor(size.height * px);
         await paintPage(p, n, off, vp, px, cut?.x ?? 0, cut?.y ?? 0);
         const split = size.width / full.width;
+        // The room beside a last page is empty: not the part of that page its crop hides.
+        if (spread) { const ctx = off.getContext('2d'), x = Math.floor(size.width * px); if (ctx) { ctx.fillStyle = 'white'; ctx.fillRect(x, 0, off.width - x, off.height); } }
         let regions: KeptRegion[] = [{ pn: n, size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
         if (q2 && right && beside && !dead) {
           // Drawn on its own canvas (pdf.js paints the whole canvas it is given), then put beside this page.
@@ -2361,17 +2363,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             const nk = off.width / next.width;
             const nv = q.getViewport({ scale: nk, offsetX: -(ncut?.x ?? 0) * nk, offsetY: -(ncut?.y ?? 0) * nk });
             top.width = off.width;
-            top.height = Math.floor(next.height * nk);
+            // At its own scale, as much of it as half the view holds: two pages may be cut to different shapes (#reader-crop).
+            const mid = Math.floor(off.height / 2);
+            top.height = Math.min(mid, Math.floor(next.height * nk));
             await paintPage(q, n + 1, top, nv, nk, ncut?.x ?? 0, ncut?.y ?? 0);
             const ctx = off.getContext('2d');
-            const mid = Math.floor(off.height / 2);
             if (ctx) {
-              ctx.drawImage(top, 0, 0, top.width, Math.floor(top.height / 2), 0, 0, off.width, mid);
+              ctx.fillStyle = 'white';
+              ctx.fillRect(0, 0, off.width, mid);
+              ctx.drawImage(top, 0, 0);
               ctx.fillStyle = HALF_LINE;
               ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
             }
+            regions = [{ pn: n + 1, size: { width: next.width, height: off.height / nk }, y0: 0, y1: top.height < mid ? top.height / off.height : 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
             top.width = top.height = 0;
-            regions = [{ pn: n + 1, size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { pn: n, size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
           } finally { letGo(q, n + 1); }
         }
         // A document let go (the part opened again in this reader) draws nothing and says nothing: never an empty page over the good one.
@@ -2934,8 +2939,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // and a picture is never put there: its bytes are in this person's own space, which nobody else reads (#reader-pictures).
     const from = fromClip(g.ref.path, g.ref.page, !!to), keep = g.ink ? from.filter(s => s.tool !== 'im') : from;
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
-    // Their middle where the finger was, and all of them on the page.
-    const b = to && boxOf(keep), t = to && b ? heldTo(keep.map(partOf), { dx: to.x - (b.x0 + b.x1) / 2, dy: to.y - (b.y0 + b.y1) / 2, k: 1, deg: 0, cx: to.x, cy: to.y }, ...roomsOf(g), false) : null;
+    // Their middle where the finger was, and all of them in sight: this page may be cut another way than the one they were copied on.
+    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my };
+    const t = b && heldTo(keep.map(partOf), { dx: x - mx, dy: y - my, k: 1, deg: 0, cx: x, cy: y }, ...roomsOf(g), false);
     const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : keep).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(holdable(g, list));
     setPasteAt(null);
@@ -3908,7 +3914,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const c of changes) savePrefs(c.path, packCrops(prefs.get(c.path) ?? NO_PREFS, c.pages, c.count), () => setInkNote('Your crop was not saved. Open Crop and try again.'));
     setCropping(false);
     if (changes.length) setSaid('Crop saved');
-    if (at !== page) turnTo(at);
+    if (at < page || at > lastOn) turnTo(at);
   };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));

@@ -36,6 +36,11 @@ paths:
   the old one up, and lets go of the canvas, which an iPhone needs. Jump and Smart buttons use it too.
 - **In the reader the crops of every open part are one text** (`crops`): it is what the kept pages are keyed by, so another
   setting draws nothing again. Crop answers its own keys, Escape and Back; the reader's do nothing under it.
-- After a change here run `node scripts/reader-crop.browser-check.mjs` (under a minute, by hand).
+- **Two pages in view may be cut to different shapes.** On a half turn the next page's top is drawn at its own scale and the
+  rest of its half stays white: squeezed to fit, the music and every mark on it lost their shape. What is pasted by the keys
+  is held to what shows, as Paste at the touch is.
+- **Apply puts on the pages what is in the frame**, trimmed margins too; only Reset takes a crop off. Back shuts the menu
+  first: once it left Crop with all that was not saved.
+- After a change here run `node scripts/reader-crop.browser-check.mjs` (about three minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.

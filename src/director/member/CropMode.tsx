@@ -64,7 +64,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const [note, setNote] = useState('');
   const frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
-  const card = useModalA11y<HTMLDivElement>(() => setMenu(false), menu);
+  const card = useModalA11y<HTMLDivElement>(() => setMenu(false), menu, { closeOnBack: true }); // or Back would leave Crop, and all that is not saved yet
 
   const on = of(page), edited = on && edits.get(on.path)?.pages, mine = on ? (edited?.has(on.p) ? edited.get(on.p)! : on.crop) : null;
   // A page with its margins trimmed and no crop of its own begins as the reader shows it.
@@ -99,10 +99,11 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   // Odd and even as the page numbers on screen have them: a piece may be two parts, one after the other.
   const apply = (which: Which) => {
     if (!on) return;
-    const plus = said(page).n - on.p;
-    put(p => (which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0) ? mine : undefined));
+    // What is in the frame, a trimmed page's too.
+    const plus = said(page).n - on.p, c = mine ?? (wants ? autos.get(page) : null) ?? null;
+    put(p => (which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0) ? c : undefined));
     setMenu(false);
-    setNote(mine ? `This crop is now on ${which === 'all' ? 'all' : `the ${which}`} pages of this part.` : which === 'all' ? NO_CROPS : `There is now no crop on the ${which} pages of this part.`);
+    setNote(c ? `This crop is now on ${which === 'all' ? 'all' : `the ${which}`} pages of this part.` : which === 'all' ? NO_CROPS : `There is now no crop on the ${which} pages of this part.`);
   };
   const reset = (all: boolean) => {
     put(p => (all || p === on?.p ? null : undefined));

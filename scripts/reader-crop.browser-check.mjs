@@ -2,7 +2,7 @@
 /**
  * The crop screen (#reader-crop) in a real Chrome with touches, on its harness and in the reader. By hand, about two minutes.
  *
- *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|keys|reader]
+ *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|keys|reader|views]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -245,7 +245,67 @@ async function reader(w, h) {
   await g.shot(`reader-${w}x${h}-reset`); await turn('on'); await g.done();
 }
 
-const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); } };
+/** Pages of one part cut to different shapes, in the other ways of reading: a mark pasted, a half turn, two pages side by side. And what Back and Apply do in Crop. */
+async function views() {
+  const B = n => `[...document.querySelectorAll('.dir-part-reader button, .dir-app button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`;
+  const PAGE = `document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label')`, IN = `document.querySelector('.crop-mode')`;
+  const read = async (w, h, half) => {
+    const g = await open(w, h, '', `for (const [k, v] of Object.entries(${JSON.stringify({ 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.partReader.settings': '{"autoHide":false}', ...(half ? { 'hub.partReader.half': '1' } : {}) })})) localStorage.getItem(k) ?? localStorage.setItem(k, v);`);
+    const go = async n => { await g.until(B(n)); await g.ev(`${B(n)}.click()`); await sleep(350); };
+    const BOOK = `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music'))`; // the reader that opens by itself after a reload lies over it
+    const enter = async () => { await g.until(BOOK, 40_000); await g.ev(`${BOOK}.click()`); await sleep(350); await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100 && !!document.querySelector('.dir-part-reader-arrow')`, 30_000); await sleep(700); await g.ev(PAST_FRONT); await sleep(500); };
+    const marks = async () => Object.entries(JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`))).filter(([k]) => k.startsWith('markings/') && k.endsWith('/pages')).flatMap(([k, d]) => Object.entries(d).flatMap(([n, v]) => Object.values(v.strokes ?? {}).filter(q => q && !q.x).map(q => ({ key: k.slice(0, -6), path: v.path, p: parseInt(n, 10), t: q.t, pts: decodePts(q.pts) })))).sort((a, b) => a.t - b.t);
+    const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+    const spot = async (x, y) => { const r = await sheet(); return [r[0] + r[2] * x, r[1] + r[3] * y]; };
+    const fingers = async n => { const all = [[w * 0.3, h / 2], [w * 0.3 + 100, h / 2], [w * 0.3 + 50, h / 2 - 70]].slice(0, n); for (let i = 1; i <= n; i++) await g.touch('touchStart', all.slice(0, i)); await sleep(40); await g.touch('touchEnd', []); await sleep(600); };
+    const turn = async to => { await g.ev(`document.querySelector('.dir-part-reader-arrow[data-to="${to}"]').click()`); await sleep(700); };
+    const write = async (a, b) => { await fingers(2); await g.until(B('Done')); await sleep(700); await g.slide([await spot(...a)], [await spot(...b)]); await sleep(300); const m = (await marks()).at(-1); await go('Done'); await sleep(300); return m; };
+    await enter();
+    const first = await write([0.3, 0.08], [0.5, 0.1]), [, owner, , key] = first.key.split('/');
+    /** This part's settings as another device left them, and the book opened again on its first page. */
+    const set = async prefs => { await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')), k = 'markings/${owner}/parts'; a[k] = { ...a[k], ['${key}']: ${JSON.stringify({ path: first.path, prefs })} }; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); })()`); await g.send('Page.reload'); await sleep(1500); await enter(); for (let i = 0; i < 6 && !prefs.two && !/ page 1 of /.test(await g.ev(PAGE)); i++) await turn('back'); };
+    const prefs = async () => JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks')`))[`markings/${owner}/parts`][key].prefs;
+    return { ...g, go, marks, sheet, spot, fingers, turn, write, set, prefs, first };
+  };
+  const pages = (m, base = { x: 0, y: 0, w: 1, h: 1 }) => [{ p: 0, ...base }, ...Object.entries(m).map(([p, [x, y, w, h]]) => ({ p: +p, x, y, w, h }))];
+  let g = await read(834, 1194);
+
+  // Copied on a page that shows all of it, pasted by the keys on one that does not: in sight.
+  await g.set({ crop: null, pc: pages({ 2: [0.1, 0.4, 0.55, 0.55] }) });
+  await g.fingers(2); await g.go('Select'); const [q0, q1] = await g.spot(0.4, 0.09); await g.touch('touchStart', [[q0, q1]]); await g.touch('touchEnd', []); await sleep(300);
+  const keys = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers: 4 }); await sleep(300); };
+  const many = (await g.marks()).length; await keys('c', 67); await g.turn('on'); await keys('v', 86); let m = (await g.marks()).at(-1);
+  check((await g.marks()).length === many + 1 && m.p === 2 && m.pts[1] >= 0.4 * 792 - 0.2 && m.pts.at(-1) <= 0.95 * 792 && m.pts[0] >= 61 && m.pts.at(-2) <= 0.65 * 612 + 0.2, `a mark pasted by the keys lands where the page shows (page ${m.p}, ${R(m.pts.slice(0, 2))} to ${R(m.pts.slice(-2))})`);
+  await g.go('Done');
+
+  // Back with the menu open shuts the menu; Apply on a page whose margins are trimmed is for what the frame shows.
+  await g.set({ crop: null, trim: true, pc: pages({ 1: [0.2, 0.2, 0.6, 0.6] }) });
+  await g.fingers(3); await g.ready(); await g.press('Next page'); await g.ready(); const auto = (await g.frame()).cut;
+  await g.press('More'); await g.ev('history.back()'); await sleep(400);
+  check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu')`), 'Back with the menu open shuts the menu, and Crop stays');
+  await g.pick('Apply to all pages'); await g.press('Done'); await sleep(900); let now = await g.prefs();
+  check(!near(auto, [0, 0, 1, 1], 0.01) && near(box(now.crop) ?? [], auto, 0.001) && box(now.crop)?.length === 4 && !now.pc.length, `Apply on a trimmed page puts what it shows on every page (${R(auto)}; ${JSON.stringify(now.crop)})`);
+  await g.fingers(3); await g.ready(); await g.ev('history.back()'); await sleep(500); check(!await g.ev(`!!${IN}`) && await g.ev(`!!document.querySelector('.dir-part-reader')`), 'Back with no menu open leaves Crop, and the reader stays'); await g.done();
+
+  // Half a turn on, the next page's top lies over this one's: each at its own shape, and the pen with it.
+  g = await read(834, 1194, true);
+  for (const [say, set, two] of [['this page shallow', { crop: null, pc: pages({ 1: [0.05, 0.05, 0.9, 0.3] }) }, [0, 0, 1, 1]], ['the next page shallow', { crop: null, pc: pages({ 2: [0.05, 0.3, 0.9, 0.2] }) }, [0.05, 0.3, 0.9, 0.2]]]) {
+    await g.set(set); await g.turn('on'); const r = await g.sheet(), a = [0.3, 0.05], b = [0.3 + 60 / r[2], 0.05 + 60 / r[3]]; m = await g.write(a, b); await g.shot(`half-${say.replace(/ /g, '-')}`);
+    const k = (two[2] * 612) / r[2], s = await g.sheet(), want = (x, y) => [two[0] * 612 + x * two[2] * 612, two[1] * 792 + y * s[3] * ((two[2] * 612) / s[2])];
+    check(m.p === 2 && near([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]], [60 * k, 60 * k], 3.5), `half a turn on, ${say}: a line keeps its shape (${R([m.pts.at(-2) - m.pts[0], m.pts.at(-1) - m.pts[1]])}, meant ${R([60 * k, 60 * k])}; page ${m.p})`);
+    check(near(m.pts.slice(0, 2), want(...a), 2.5), `half a turn on, ${say}: and its place (${R(m.pts.slice(0, 2))}, meant ${R(want(...a))})`);
+  }
+  // Under a next page that is too shallow for its half there is nothing: no mark begins there.
+  const before = (await g.marks()).length; await g.fingers(2); await sleep(700); await g.slide([await g.spot(0.3, 0.38)], [await g.spot(0.6, 0.42)]); await sleep(300);
+  const extra = (await g.marks()).slice(before); check(extra.every(q => q.pts.every((v, i) => (i % 2 ? v >= 0.3 * 792 - 0.2 && v <= 0.5 * 792 + 0.2 : v > 30 && v < 582))), `half a turn on: a line on the empty room is never kept out of sight (${extra.length} kept)`); await g.done();
+
+  // Side by side: Crop on the page at the right, then Done, leaves the two that were there.
+  g = await read(1194, 834); await g.set({ crop: null, two: true, pc: [] }); const pair = await g.ev(PAGE);
+  await g.fingers(3); await g.ready(); await g.press('Next page'); await g.ready(); await g.press('Done'); await sleep(900);
+  check(await g.ev(PAGE) === pair, `side by side, Done on the right-hand page keeps the two on screen (${pair}; ${await g.ev(PAGE)})`); await g.done();
+}
+
+const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); }, views };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));
