@@ -1244,3 +1244,9 @@ runs:
     - name: Reader piano self-check
       run: npx tsx src/director/member/piano.selfcheck.ts
       shell: bash
+
+    # No cut-off words (#no-cut-words): no stylesheet or component cuts words
+    # short, but for the previews named in scripts/cut-words.mjs.
+    - name: Cut words self-check
+      run: node scripts/cut-words.selfcheck.mjs
+      shell: bash

@@ -873,9 +873,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* In a book or a setlist the way out is its name, with a back arrow (#reader-top-bar); a long name goes on to another line,
    never cut (#button-fit). Two lines fit the bar as it is. */
 .dir-part-reader-close[data-book] { line-height: 1.2; text-align: left; }
-.dir-part-reader-close[data-book] > span { max-width: min(14em, max(26vw, 190px)); overflow-wrap: anywhere; text-wrap: balance; }
+.dir-part-reader-close[data-book] > span { max-width: min(20em, max(30vw, 190px)); overflow-wrap: anywhere; text-wrap: balance; }
 @media (max-width: 479px) { .dir-part-reader-close { padding: 0; } .dir-part-reader-close > span { display: none; } }
-/* The part's name first, on up to two lines, so a phone never cuts it off; in a book, the piece and part on the page
+/* The part's name first, on as many lines as it needs, so it is never cut off (#no-cut-words); in a book, the piece and part on the page
    under it, in the accent. */
 .dir-part-reader-title {
   flex: 1;
@@ -886,29 +886,24 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   line-height: 1.25;
 }
 .dir-part-reader-title > b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
+  overflow-wrap: break-word;
   font-size: var(--m-18);
   font-weight: 800;
 }
 .dir-part-reader-at { font-size: var(--m-13); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dir-part-reader-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
+.dir-part-reader-title > small { overflow-wrap: break-word; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
 /* The middle of the top bar is a grey field when a tap on it does something (#reader-title): it opens this person's other
    parts of the piece, and the program. The same two lines as the plain title, so the bar does not move. */
 .dir-part-reader-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; justify-self: center; width: 100%; max-width: 560px; min-height: 44px; padding: 2px 10px 2px 14px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; line-height: 1.25; text-align: left; cursor: pointer; }
 .dir-part-reader-now > span { display: grid; gap: 1px; min-width: 0; }
-.dir-part-reader-now b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: var(--m-18); font-weight: 800; line-height: 1.25; }
+.dir-part-reader-now b { min-width: 0; overflow-wrap: break-word; font-size: var(--m-18); font-weight: 800; line-height: 1.25; }
 .dir-part-reader-now small { font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
 /* A phone on its side has no height for more than two small lines: the name of the part is worth more than "Piece 2 of 5", which
-   the list says. At the largest text a narrow one needs three. */
+   the list says. */
 @media (max-height: 500px) {
   .dir-part-reader-now b { font-size: var(--m-15); line-height: 1.15; }
   .dir-part-reader-now small { display: none; }
 }
-@media (max-width: 374px) { .dir-part-reader-now b { -webkit-line-clamp: 3; line-clamp: 3; } }
 .dir-part-reader-now[aria-expanded="true"] { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-part-reader-now[aria-expanded="true"] small { color: inherit; }
 /* Every top button says what it is (#reader-menu), with room around its icon and word
@@ -1138,7 +1133,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-layerbtn > svg { flex: none; }
 /* The narrowest bar with Send and the score both on it: the layer keeps its place, and an arrow scrolls (the page has its own). */
 @container (max-width: 330px) { .dir-part-reader-tools .dir-part-reader-layerbtn { order: -1; } }
-.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; line-height: 1.1; max-width: 9em; overflow-wrap: break-word; text-align: left; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
 .dir-part-reader-tools .dir-part-reader-done { min-height: 40px; padding: 0 12px; background: var(--rd-mark); color: var(--rd-mark-ink); font-size: var(--m-15); font-weight: 800; }
@@ -1342,7 +1337,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-opts > button > .dir-part-reader-on { position: absolute; top: 5px; right: 5px; }
 /* Colour, size and opacity (#reader-palette): every main colour as a smaller tile, six to a row, the device's own picker
    last; a slider for size and one for opacity, each with the mark as it will look beside it. */
-.dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; width: 56px; min-width: min-content; min-height: 56px; font-size: var(--m-11); }
+.dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; width: 56px; min-width: min-content; padding-inline: 7px; min-height: 56px; font-size: var(--m-11); }
 .dir-part-reader-custom { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font-weight: 700; cursor: pointer; }
 .dir-part-reader-custom[data-on] { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-part-reader-custom > input { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
@@ -1395,7 +1390,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-study-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 2px 4px 2px 12px; min-height: 44px; border-bottom: 1px solid var(--dir-border); }
 /* The name, with "View only" under it, so the two panes' bars stay one row and the same height down to 320px. */
 .dir-study-label { min-width: 0; display: grid; line-height: 1.2; }
-.dir-study-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-study-label > * { min-width: 0; overflow-wrap: break-word; }
 .dir-study-label > b { font-size: var(--m-15); }
 /* Wraps (zoom under the page turns) rather than run off a 200%-zoom phone. */
 .dir-study-tools { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; align-items: center; }

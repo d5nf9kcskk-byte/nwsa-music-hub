@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import './personnel.css';
 import { useEffect, useMemo, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -88,9 +89,9 @@ export default function OfficeParts({ path }: { path: string | undefined }) {
       {concerts.length > 1 && (
         <label className="dir-member-principal-piece">
           <span>Concert</span>
-          <select className="dir-input" value={concert.id} onChange={e => setPicked(e.target.value)}>
+          <Pick className="dir-select" value={concert.id} onChange={e => setPicked(e.target.value)}>
             {concerts.map(c => <option key={c.id} value={c.id}>{c.title || c.type} · {formatDate(c.date)}</option>)}
-          </select>
+          </Pick>
         </label>
       )}
       <PartsView

@@ -281,13 +281,14 @@ Grant: "If a button has to be used it should change size based on the text."
   and wraps between words. A height on a button is a least height
   (`min-height`), never a fixed one. Do not add `white-space: nowrap` or an
   ellipsis to a button. A new pill or tag joins that file's list of pills.
-- **A picker cannot wrap**, so its options are short words.
+- **A plain picker cannot wrap**, so its options are short words; names go in
+  `Pick` (#no-cut-words in `ui-conventions.md`, which holds for every word).
 - **The office says "Signed by both"** (`contractPill`, `ROW_CONTRACT`). The
   stored value, the Google Sheet's words, the Countersign button and the
   printed signature lines stay "Countersigned".
 - **A message preview** may end in "…", after two lines.
-- **Check with `node scripts/button-fit.mjs`** (five widths, every staff
-  screen; `--dark`, `--long`, `--self-test`). By hand, not in CI.
+- **Check with `node scripts/button-fit.mjs`** (six widths, every screen;
+  `--dark`, `--long`, `--self-test`). By hand, not in CI.
 
 ## Phone numbers look one way (Dec 31, 2026, #phone-format)
 

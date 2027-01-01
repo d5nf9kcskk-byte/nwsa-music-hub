@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Mail, MessageSquare, Copy, Send, UserPlus, Share, Ellipsis } from 'lucide-react';
 import { mailtoBatches, smsLink, copyList, isPhonish } from '../rosterEmail';
@@ -96,7 +97,7 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
       {/* It takes the focus, so who is in it is read before anything can be pressed. A long list of names scrolls here. */}
       <div className="pers-ask-words" tabIndex={0} key={label} ref={el => { if (el && !el.dataset.read) { el.dataset.read = '1'; el.focus({ preventScroll: true }); } }}>{words}</div>
       {(ask === 'email' ? mail.length > 0 : ask === 'text' && sms) && (
-        <input className="dir-input" aria-label={ask === 'email' ? 'Subject' : 'Message'} placeholder={ask === 'email' ? 'Subject' : 'Message'} value={message}
+        <LineBox className="dir-input" aria-label={ask === 'email' ? 'Subject' : 'Message'} placeholder={ask === 'email' ? 'Subject' : 'Message'} value={message}
           // Another subject would cut the parts in other places, and someone would be in none of them.
           readOnly={ask === 'email' && mail.length > 1 && opened.length > 0} onChange={e => setMessage(e.target.value)} />
       )}

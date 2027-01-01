@@ -146,7 +146,7 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(pm, /\.pm-row-btn \{ flex-wrap: wrap;/, 'a Personnel row\'s chips drop under the name when the row is narrow');
   check(!/\.pm-name \{[^}]*text-overflow/.test(pm), 'no ellipsis on a Personnel name (it hid "· Principal")');
   const off = read('../director/office/office.css').replace(/\/\*[^]*?\*\//g, '');
-  has(off, /\.off-row-title \{ font-weight: 500; font-size: 15px; overflow-wrap: anywhere; \}/, 'a player\'s name in Messages wraps, never cut');
+  has(off, /\.off-row-title \{ font-weight: 500; font-size: 15px; overflow-wrap: break-word; \}/, 'a player\'s name in Messages wraps, never cut');
 }
 
 // Every button holds its words (#button-fit): the one rule, and its two helpers.

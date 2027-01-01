@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { db } from '../firebase';
@@ -106,18 +107,18 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           {choices.length > 0 && (
             <div className="dir-field">
               <label className="dir-label" htmlFor="pers-import-ens">Add them all to</label>
-              <select id="pers-import-ens" className="dir-select" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
+              <Pick id="pers-import-ens" className="dir-select" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
                 <option value="">Not yet</option>
                 {choices.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
+              </Pick>
             </div>
           )}
           <div className="dir-field">
             <label className="dir-label" htmlFor="pers-import-concert">Fees are for</label>
-            <select id="pers-import-concert" className="dir-select" value={concertId} onChange={e => setConcertId(e.target.value)}>
+            <Pick id="pers-import-concert" className="dir-select" value={concertId} onChange={e => setConcertId(e.target.value)}>
               <option value="">No concert: make no contracts</option>
               {concerts.map(c => <option key={c.id} value={c.id}>{c.title || 'Concert'} · {formatDate(c.date, { month: 'short', day: 'numeric' })}</option>)}
-            </select>
+            </Pick>
           </div>
           <div className="dir-field">
             <label className="dir-tool-btn" style={{ display: 'inline-flex' }}>

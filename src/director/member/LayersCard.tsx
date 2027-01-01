@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
@@ -149,7 +150,7 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
           {mine && mayAdd && <>
             <h4>Name</h4>
             {/* Kept on Enter and on leaving the box; an empty name leaves the old one. */}
-            <input key={`${mine.id} ${mine.name}`} type="text" aria-label="Layer name" defaultValue={mine.name} maxLength={40} autoComplete="off" enterKeyHint="done"
+            <LineBox key={`${mine.id} ${mine.name}`} aria-label="Layer name" defaultValue={mine.name} maxLength={40} autoComplete="off" enterKeyHint="done"
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               onBlur={e => { if (!save(renameOwn(own, mine.id, e.target.value))) e.target.value = mine.name; }} />
           </>}

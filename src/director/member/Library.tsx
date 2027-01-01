@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ScoreBooks } from './ScoreBooks';
@@ -302,7 +303,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     <div className="dir-library">
       <div className="dir-library-bar">
         {(ready.length > 0 || shelf.length > 0) && (
-          <input type="search" className="dir-input" aria-label="Search the Music Library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
+          <input type="search" className="dir-input" aria-label="Search the Music Library" placeholder="Title, composer or tag" value={query} onChange={e => setQuery(e.target.value)} />
         )}
         {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
@@ -473,11 +474,11 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
   return (
     <form className="dir-library-details" onSubmit={save}>
       <label htmlFor={`${id}-t`} style={muted}>Title</label>
-      <input id={`${id}-t`} className="dir-input" disabled={LOCKED} value={title} maxLength={MAX_TITLE} required aria-invalid={bad} onChange={e => { setTitle(e.target.value); setBad(false); }} />
+      <LineBox id={`${id}-t`} className="dir-input" disabled={LOCKED} value={title} maxLength={MAX_TITLE} required aria-invalid={bad} onChange={e => { setTitle(e.target.value); setBad(false); }} />
       <label htmlFor={`${id}-c`} style={muted}>Composer</label>
-      <input id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
+      <LineBox id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
       <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
-      <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
+      <LineBox id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
       {/* The tick only says a piece is never sent, and the standalone reader sends nothing. */}
       {__ORG_STANDALONE__ ? null : <label className="dir-library-tick"><input type="checkbox" className="tick" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>}
       {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
