@@ -176,7 +176,8 @@ async function keep(owner: string, id: string, sound: Blob): Promise<void> {
 
 /** A recording's sound, from this device or else from Storage (and then kept). An id's sound never changes. */
 export async function fetchRecording(owner: string, r: Recording): Promise<Blob> {
-  if (fxOn) { const b = fxRec.sound.get(r.id); if (!b) throw new Error('gone'); return b; }
+  // As a real one: it takes a moment, and the sound begun in the tap has found nothing to play by then.
+  if (fxOn) { await new Promise(ok => setTimeout(ok, 150)); const b = fxRec.sound.get(r.id); if (!b) throw new Error('gone'); return b; }
   const path = recordingPath(owner, r.id), me = uid();
   const kept = me ? await getPart(me, path).catch(() => undefined) : undefined;
   if (kept) return new Blob([kept.bytes as BlobPart], { type: r.type });
