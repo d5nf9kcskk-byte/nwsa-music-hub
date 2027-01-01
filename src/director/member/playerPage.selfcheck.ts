@@ -954,7 +954,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\
   'a stroke is kept when the pointer lifts, and a Pencil\'s when the next one lands before its lift is heard; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
-check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
+check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256, true\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
   'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
 // No marking mode to leave (2026-12-13): the tools put themselves away after
@@ -1018,8 +1018,10 @@ check(/aria-label="Select: draw round marks, or tap one, to move, size, colour, 
   'Select takes marks by a lasso or a tap; the marks being dragged are drawn once, in hand');
 check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\[k, f\]\) => \(was\[k\] \?\? null\) !== f\)\);/.test(reader)
   && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
-  && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+if \(!step\.length\) \{ paintInk\(\); return; \}\s*if \(!lifted\) return;/.test(reader)
-  && /const v = now\.get\(h\.id\), s = v \? \{ \.\.\.h\.s, \.\.\.v \} as Stroke : h\.s;/.test(reader)
+  && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+else paintInk\(\);\s*\};/.test(reader)
+  && /const onInk = useEffectEvent\(paintInk\), onOwn = useEffectEvent\(\(\) => \{\s*follow\(\);\s*if \(drawn\.current \|\| owing\.current\) return;\s*owing\.current = true;\s*queueMicrotask\(\(\) => \{ owing\.current = false; onInk\(\); \}\);\s*\}\);/.test(reader)
+  && (reader.match(/drawn\.current = /g) ?? []).length === 2 && /drawn\.current = onPage \|\| !!hid;\s*if \(WRITES && marks && key\) writeMarks\([^\n]*\n\s*drawn\.current = false;/.test(reader) && (reader.match(/ref\.sha256, true\);/g) ?? []).length === 1
+  && /\(\) => setInkNote\(NOT_LOADED\), store\.current\.get\(space\)\)\);/.test(reader)
   && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
   && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
   && /const place = placeStroke\(docs, strokeBytes\(id, s\), now\);/.test(reader)
@@ -1031,7 +1033,7 @@ check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: kep
 check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
   && /if \(draw && \(tool === 'sel' \|\| tool === 'sh'\) && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
   'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand (or a shape just drawn) and never in a box to type in');
-check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
+check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\)\);/.test(reader)
   && /const pickDown = \(e: ReactPointerEvent, p: Picked\) => \{\s*if \(notMine\(e\)\) return;/.test(reader)
   && /if \(!held \|\| g\.sel\.key !== heldKeyOf\(held\)\) \{ paintInk\(\); return; \}/.test(reader)
   && /on = list\.length \? inView\(was\.on, x, y\) : null, at = shownAt\.current;/.test(reader),
@@ -1107,7 +1109,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   && /const notMine = \(e: ReactPointerEvent\) => e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS \|\| !!gesture\.current\);/.test(reader) && /const pullDown = [^\n]*\n\s*if \(notMine\(e\)\) return;/.test(reader)
   && /const hit = all\[nearest\(at, e\.clientX, e\.clientY, tool === 'sel' \? Math\.min\(22, gap \/ 3\) : 22\)\];\s*if \(!hit\) return;\s*e\.stopPropagation\(\);/.test(reader)
   && /i = Number\(hit\.dataset\.i\)/.test(reader) && /dx: x - pt\.x, dy: y - pt\.y/.test(reader) && /const x = Math\.min\(Math\.max\(pt\.x \+ r\.dx, Math\.min\(ox, r\.x0\)\), Math\.max\(ox \+ width, r\.x0\)\)/.test(reader)
-  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => pulled\(s, r\.f, r\.i, r\.x, r\.y\), true\);\s*else paintInk\(\);/.test(reader)
+  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => pulled\(s, r\.f, r\.i, r\.x, r\.y\)\);\s*else paintInk\(\);/.test(reader)
   && /if \(pulling\.current && \(pulling\.current\.key !== heldShown \|\| pulling\.current\.n !== gripsShown \|\| pulling\.current\.pts !== heldOne\?\.pts\)\) \{ pulling\.current = null; setPullPts\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, gripsShown, heldOne\?\.pts\]\);/.test(reader)
   && /\.dir-part-reader-pulls > span \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-pulls > span::before \{ content: ''; position: absolute; inset: -19px; \}/.test(css)
