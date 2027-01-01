@@ -64,7 +64,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Give a jump a label if you like, such as Second ending. It shows under the spot on your music.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
-      'Only you see your jumps and buttons, and they do not show in performance mode.',
+      'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
     ],
   }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.
