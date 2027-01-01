@@ -131,6 +131,11 @@ export function marked(v: PlayerView, p: Passage | null, end: 'from' | 'to', s: 
   const b = hold(s, v.from + PASSAGE_LEAST, v.to);
   return { from: from > b - PASSAGE_LEAST ? v.from : from, to: b };
 }
+/** An end moved by `by` seconds: it stops short of the other one, which a small step must not throw away. */
+export function stepped(v: PlayerView, p: Passage | null, end: 'from' | 'to', by: number): number {
+  const { from, to } = p ?? v;
+  return end === 'from' ? Math.max(v.from, Math.min(from + by, to - PASSAGE_LEAST)) : Math.min(v.to, Math.max(to + by, from + PASSAGE_LEAST));
+}
 /** How soon the sound must go back to the passage's start, in ms: 0 is now, null not before it speaks again. A second of room before the start: a video lands a little early. */
 export function backIn(v: PlayerView, p: Passage | null): number | null {
   if (!p || !v.playing || !v.loop) return null;
