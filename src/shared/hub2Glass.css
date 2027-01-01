@@ -1202,8 +1202,8 @@
    longer reorders anything. The title block only needs to take the spare
    width and be allowed to shrink, or a long staff title runs under the
    header's buttons. */
-:root[data-hub2="on"] .dir-app .dir-header-brand { flex: 1 1 auto; }
-:root[data-hub2="on"] .dir-app .dir-header-brand > div { min-width: 0; }
+:root[data-hub2="on"] .dir-app .dir-header-brand { flex: 1 1 min-content; }
+:root[data-hub2="on"] .dir-app .dir-header-brand > div { min-width: min-content; }
 
 /* ══════════════════════════════════════════════════════════════
    5b. A season, or a person's own colours, IN the glass (#season-glass)

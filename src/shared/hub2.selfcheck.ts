@@ -1097,8 +1097,10 @@ let glassRules = 0;
 }
 
 // 8c. A staff page name never runs under the header buttons (Grant, 2026-12-19:
-// "Announcements" hit the first button on an iPhone). The name is one line that
-// ends in "…" (uiUpdates.css), its column may shrink, and it stops 8px short of
+// "Announcements" hit the first button on an iPhone). The name wraps between its
+// words and is never cut (#no-cut-words); its column is never narrower than its
+// longest word, and the buttons go under it when that leaves them no room
+// (uiUpdates.css). It stops 8px short of
 // the buttons (4px at 359px and under, as the buttons close up). AISO's phones
 // take a smaller size, since four buttons, one of them worded, leave its name
 // little room. The player page's header (.dir-member) has its own rules
@@ -1144,12 +1146,12 @@ let glassRules = 0;
   const has = (file: string, query: string, sel: string, decls: string[]) => rulesOf(here(file)).some(r =>
     r.query === width(query) && r.sels.includes(tidy(sel))
     && decls.every(d => r.decls.some(([p, v]) => `${p}:${v}` === decl(d))));
-  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header .dir-header-title', ['overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap']),
-    'uiUpdates.css: a staff page name must stay on one line and end in "…" at every width, or a long one runs under the header buttons');
-  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header .dir-header-brand', ['min-width: 0', 'overflow: hidden']),
-    'uiUpdates.css: the title column must be allowed to shrink, or the "…" never happens');
-  assert.ok(has('../director/director.css', '', '.dir-header-brand > div:last-child', ['min-width: 0']),
-    'director.css: the title and its line under it must be allowed to shrink');
+  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header', ['flex-wrap: wrap']),
+    'uiUpdates.css: the header buttons must go under a page name they leave no room for, or it runs under them');
+  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header .dir-header-brand', ['min-width: min-content', 'flex: 1 1 min-content']),
+    'uiUpdates.css: the title column must hold its longest word and take the room that is left, or the name is cut or runs under the buttons');
+  assert.ok(has('../director/director.css', '', '.dir-header-brand > div:last-child', ['min-width: min-content']),
+    'director.css: the title and its line under it must hold their longest word');
   assert.ok(has('../director/director.css', '', '.dir-header', ['gap: 8px']), 'director.css: the header keeps 8px between the page name and the first button');
   assert.ok(has('../director/director.css', '(max-width: 359px)', '.dir-header', ['gap: 4px']),
     'director.css: at 359px and under the header gap closes to 4px, as the buttons do');
@@ -1216,16 +1218,15 @@ let glassRules = 0;
     inset: v => v === 'auto', 'inset-inline': v => v === 'auto', 'inset-inline-start': v => v === 'auto', 'inset-inline-end': v => v === 'auto',
     transform: v => v === 'none', translate: v => v === 'none' };
   const nameProps: Record<string, (v: string) => boolean> = {
-    'white-space': v => /^nowrap/.test(v), 'text-wrap': v => /^nowrap/.test(v), 'text-wrap-mode': v => v === 'nowrap',
-    overflow: v => v === 'hidden', 'overflow-x': v => v === 'hidden', 'overflow-y': v => v === 'hidden',
-    'text-overflow': v => v === 'ellipsis',
-    'overflow-wrap': () => false, 'word-break': () => false, 'word-wrap': () => false, '-webkit-line-clamp': () => false,
+    'white-space': v => v === 'normal', 'text-wrap': v => !/^nowrap/.test(v), 'text-wrap-mode': v => v === 'wrap',
+    overflow: v => v === 'visible', 'overflow-x': v => v === 'visible', 'overflow-y': v => v === 'visible',
+    'text-overflow': () => false,
+    'overflow-wrap': v => v === 'break-word', 'word-break': () => false, 'word-wrap': () => false, '-webkit-line-clamp': () => false,
     all: () => false, ...pulls };
   const columnProps: Record<string, (v: string) => boolean> = {
-    'min-width': v => /^0(px|r?em|%)?$/.test(v),
-    'flex-shrink': v => v !== '0',
-    flex: v => v !== 'none' && !/^\S+ 0\b/.test(v),
-    overflow: v => v === 'hidden', 'overflow-x': v => v === 'hidden',
+    'min-width': v => v === 'min-content',
+    flex: v => v === '1 1 min-content',
+    overflow: v => v === 'visible', 'overflow-x': v => v === 'visible',
     all: () => false, ...pulls };
   const gapOk = (v: string, q: string) => v === '8px' || (v === '4px' && q === width('(max-width: 359px)'));
   const allowed: { is: (x: Subject) => boolean; what: string; props: Record<string, (v: string, q: string) => boolean> }[] = [

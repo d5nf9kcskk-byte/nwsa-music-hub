@@ -95,7 +95,7 @@ html:has(.dir-app) body {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  min-width: min-content;
 }
 
 .dir-header-mark {
@@ -111,17 +111,10 @@ html:has(.dir-app) body {
   letter-spacing: -0.3px;
 }
 
-/* One line, always. The header's brand column is the flexible one, so at
-   390px this line is narrower than its contents; left to wrap, the role chip
-   and the name after it crossed the header's bottom stroke. It truncates
-   instead: the chip comes first and never breaks (.dir-panel-tag), so the
-   role is always fully readable and only the trailing name clips. Hiding it
-   was the alternative and is wrong — on the three non-director shells the
-   trailing text is the signed-in person's name. */
-/* The column holding the title and this line must be allowed to shrink too,
-   or the ellipsis never happens and the line runs under the header buttons
-   (it did, at 375px, on every shell). */
-.dir-header-brand > div:last-child { min-width: 0; }
+/* The role chip and the name after it wrap under the page name when they do
+   not fit beside each other (#no-cut-words). Hiding the line is wrong: on the
+   three non-director shells the trailing text is the signed-in person's name. */
+.dir-header-brand > div:last-child { min-width: min-content; }
 .dir-header-sub {
   font-size: 12px;
   opacity: 0.75;
