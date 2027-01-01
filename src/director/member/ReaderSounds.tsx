@@ -49,8 +49,10 @@ const NO_ANSWER = 'That did not reach the Hub. Check the connection and try agai
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
 /** A video, of one's own or shared: it plays in its own window. */
 const filmOf = (r: Row | null) => { const f = r?.file ?? r?.shared; return f?.kind === 'youtube' ? f : null; };
+/** A video found by search, before it is a row: by its piece too, for another piece may have the same video. */
+const foundKey = (piece: string, video: string) => `y:${piece} ${video}`;
 /** Is this row what `key` says is loaded? A video just found has no row's key: the row that comes of it is known by the video. */
-const isIt = (r: Row, key: string) => r.key === key || `y:${filmOf(r)?.video}` === key;
+const isIt = (r: Row, key: string) => r.key === key || foundKey(r.piece, filmOf(r)?.video ?? '') === key;
 /** The videos in an answer, as one word: a new array with the same ones in it is not asked about again. */
 const filmsIn = (rows: readonly Pick<Recording, 'kind' | 'video'>[] | null | undefined) => [...new Set((rows ?? []).flatMap(r => (r.kind === 'youtube' && r.video ? [r.video] : [])))].sort().join();
 /** A card's way out takes this long (readerSounds.css). */
@@ -203,7 +205,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   };
 
   const playFound = useEffectEvent((v: { id: string; title: string }, open: NonNullable<Parameters<typeof pick>[1]>) => {
-    void pick({ key: `y:${v.id}`, name: v.title, piece, title, at: 0, file: { id: '', piece, title, kind: 'youtube', name: '', video: v.id, state: 'ready', size: 0, at: 0 } }, open);
+    void pick({ key: foundKey(piece, v.id), name: v.title, piece, title, at: 0, file: { id: '', piece, title, kind: 'youtube', name: '', video: v.id, state: 'ready', size: 0, at: 0 } }, open);
   });
   useEffect(() => { video?.found?.((v, open) => playFound(v, open)); }, [video]);
 
