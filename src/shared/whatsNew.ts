@@ -63,7 +63,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap the music where you jump from, then where you land. Drag a spot to move it, and tap the check mark to save.',
       'While you read, tap the spot and the music goes there.',
       'Smart buttons, in the same menu, put a button on the music that starts the metronome at the tempo you choose, or only changes its tempo.',
-      'Only you see your jumps and buttons, and they do not show in performance mode.',
+      'Only you see your jumps and buttons. Jumps work in performance mode too. The metronome buttons do not show there.',
     ],
   }] : []),
   // Marks made fast (#reader-fast-pen). Personnel orgs only.

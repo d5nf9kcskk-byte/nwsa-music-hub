@@ -260,7 +260,15 @@ async function lies() {
   await press(g, 'Mark'); await sleep(300);
   check(!await g.ev(`!!document.querySelector('${SPOT}')`), 'marking: no spot under the pen'); await press(g, 'Done'); await sleep(300);
   await menu(g, 'Performance mode'); await sleep(300);
-  check(!await g.ev(`!!document.querySelector('.spot-on')`), 'concert mode: no spot');
+  const c1 = await g.ev(PAGE), c = await g.mid(SPOT);
+  check(c && await top(g, SPOT), 'performance mode: the jump is there, and nothing lies over it'); await g.shot('performance');
+  await g.drag(c, [c[0] + 200, c[1]]); await sleep(300); // back from the first page: nowhere to go, and no jump
+  check(await g.ev(PAGE) === c1 && !await g.ev(`!!document.querySelector('${LAND}')`), 'performance mode: a swipe from it is a swipe');
+  await g.tap(SPOT); await sleep(300); const c2 = await g.ev(PAGE);
+  check(c2 !== c1 && await g.ev(`!!document.querySelector('${LAND}') && !!document.querySelector('button[title="Locked"]')`), `performance mode: a tap goes there, and it stays locked (${c1} to ${c2})`);
+  await g.key('ArrowRight'); await sleep(900); check(await g.ev(PAGE) === c2, 'performance mode: a pedal turns half a page on from there (half turns are on here)');
+  await g.key('ArrowRight'); await sleep(900); const c3 = await g.ev(PAGE);
+  check(![c1, c2].includes(c3), `performance mode: and the next press the rest (${c3})`);
   await g.done();
   // Zoomed by two fingers: the spot stays on its music, and the landing is brought to the middle.
   g = await reader(834, 1194); await make(g, [0.5, 0.5], [0.9, 0.9]);
@@ -336,7 +344,9 @@ async function clicks() {
   check(await beat() === 'true 132' && await g.ev(`document.querySelector('${one('132')}').getAttribute('aria-pressed')`) === 'true' && await g.ev(PAGE) === p1, `the metronome button starts it at its tempo, and turns nothing (${await beat()})`); await g.shot('smart-on');
   await g.tap(one('Metronome at 100')); await sleep(400); check(await beat() === 'true 100', `another tempo while it runs (${await beat()})`);
   await g.tap(one('Tempo 88')); await sleep(400); check(await beat() === 'true 88', 'the tempo button while it runs');
-  await g.tap(one('Metronome at 100')); await sleep(300); await g.tap(one('Metronome at 100')); await sleep(400); check(await beat() === 'false 100', 'pressed again at its own tempo, it stops'); await g.done();
+  await g.tap(one('Metronome at 100')); await sleep(300); await g.tap(one('Metronome at 100')); await sleep(400); check(await beat() === 'false 100', 'pressed again at its own tempo, it stops');
+  await menu(g, 'Performance mode'); await sleep(300);
+  check(await g.ev(`[...document.querySelectorAll('.spot-on')].map(s => s.dataset.k).join()`) === 'jump', 'performance mode: the jump alone, and no metronome button'); await g.done();
 }
 
 /** Two pages at once, a single part, and a jump in a later piece of the book. */
