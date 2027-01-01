@@ -29,7 +29,7 @@ const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id
 
 const HAS = name => `[...document.querySelectorAll('button')].some(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
 /** The reader, opened on a whole concert as a player. `size`: the player's own text size. */
-async function open(w, h, { size = '', hints = false, motion = false, settings } = {}) {
+async function open(w, h, { size = '', hints = false, motion = false, settings, block } = {}) {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -52,6 +52,7 @@ async function open(w, h, { size = '', hints = false, motion = false, settings }
   const tap = async name => { const a = await at(name); if (!a) { check(false, `there is a button ${name}`); return; } await click(...a); await sleep(80); };
   const key = async k => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: k }); await sleep(80); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
+  if (block) { await send('Network.enable'); await send('Network.setBlockedURLs', { urls: block }); }
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await until(HAS('Open all my music'), 40_000);
   if (size) await ev(`document.documentElement.dataset.mSize = '${size}'`);
@@ -431,7 +432,20 @@ const starts = async (w, h, size) => {
   await g.until(`document.querySelector('[data-tool=sounds]')`); await g.tap('Close Recordings'); await sleep(300);
   await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
   check(await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`), `${name}: one tap on Record opens the recorder, its microphone ready`);
-  await sleep(300); await still(g, before, name); await g.done();
+  await sleep(300); await still(g, before, name);
+  // The keys go back to the reader with the card: a pedal's Space turns the page, and does not open the microphone again.
+  await g.tap('Close Record'); await g.until(`!document.querySelector('.dir-reader-rec-go')`); const [x, y] = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-foot [aria-label="Record"]').getBoundingClientRect(); return [r.left + 22, r.top + 22]; })()`);
+  await g.click(x, y); await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await g.tap('Close Record'); await sleep(400);
+  check(await g.ev(`document.activeElement.classList.contains('dir-part-reader')`), `${name}: the recorder shut, the keys are the reader's again (${await g.ev('document.activeElement.className')})`);
+  await g.done();
+};
+/** The bar's file missed as the part opened: nothing is said, and the next tap on the button asks for it again. */
+const missed = async (w, h) => {
+  const g = await open(w, h, { block: ['*/member/ReaderSounds.tsx*'] }), name = `${w} by ${h}, the recordings did not load`; await calm(g);
+  check(await g.ev(`![...document.querySelectorAll('.dir-reader-bar, .dir-part-reader-changes')].some(e => e.offsetWidth)`), `${name}: nothing is said unasked`);
+  await g.send('Network.setBlockedURLs', { urls: [] }); await g.tap('Recordings of this piece');
+  check(await g.until(HAS('Add recordings')) && await g.ev(`!!document.querySelector('.dir-reader-bar')`), `${name}: with signal again, a tap brings the list and the bar`);
+  await g.done();
 };
 const scored = async (w, h) => {
   const g = await open(w, h, { settings: { autoHide: false } }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
@@ -616,6 +630,7 @@ try {
     ['numbers', [() => Promise.resolve(numbers()).then(piano), () => first(320, 568, 'largest')]],
     ...two('notch', notch, [[667, 375], [874, 402]]),
     ...two('starts', starts, [[320, 568, ''], [320, 568, 'largest']], [[375, 812, ''], [360, 640, '']], [[568, 320, ''], [640, 520, '']], [[744, 1133, ''], [1194, 834, '']]),
+    ['missed', [() => missed(834, 1194)]],
     ...two('scored', scored, [[375, 812], [834, 1194]]),
     ...two('plays', plays, [[320, 568], [375, 812]], [[375, 620], [480, 700]]),
     ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),

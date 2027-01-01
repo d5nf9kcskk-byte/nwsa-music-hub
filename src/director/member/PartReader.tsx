@@ -669,8 +669,10 @@ const noteFits = (note: HTMLElement | null) => {
 };
 /** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
 const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
-/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded once the part is open, since the bar is in the foot from the start (#reader-bar-start). The standalone reader ships none of it. */
-const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
+/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded once the part is open, since the bar is in the foot from the start (#reader-bar-start). The standalone reader ships none of it.
+ *  It is asked for unasked, so a bad moment may miss it: what stands in is for that time only, and the reader's next drawing (the tap on the button) asks again. */
+const loadSounds = () => lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => { ReaderSounds = loadSounds(); return { default: (({ show, onShow }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} />) as typeof import('./ReaderSounds').default }; }));
+let ReaderSounds = loadSounds();
 /** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
