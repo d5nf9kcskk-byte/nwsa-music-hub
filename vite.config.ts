@@ -6,6 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { OrgConfig } from './src/org/types';
+import { FIRST_SIGN_IN_PAGE } from './src/shared/passwordSetupLink';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -401,6 +402,8 @@ function orgStatics(): Plugin {
       if (existsSync(indexPath)) {
         mkdirSync(resolve(ROOT, 'dist', 'director'), { recursive: true });
         copyFileSync(indexPath, resolve(ROOT, 'dist', 'director', 'index.html'));
+        // An invitation's own address (#first-sign-in), the same way.
+        if (ORG.features.personnel && !STANDALONE) copyFileSync(indexPath, resolve(ROOT, 'dist', FIRST_SIGN_IN_PAGE));
       }
       // Prune OTHER orgs' assets (logos, org-specific collateral) from dist
       // so they neither ship nor enter the SW precache — runs before
@@ -570,6 +573,9 @@ export default defineConfig(({ mode }) => {
           'assets/*-latin-ext-*.woff2',
           // A copy of index.html for the /director address (org-statics).
           'director/index.html',
+          // And one for an invitation (#first-sign-in). Never precached: a
+          // phone with an older copy of the Hub must get it from the network.
+          ...(ORG.features.personnel ? [FIRST_SIGN_IN_PAGE] : []),
         ],
         // Legacy-cache migration runs inside the SW's own activate (see
         // public/sw-cleanup.js) — never from the page, where it would race
