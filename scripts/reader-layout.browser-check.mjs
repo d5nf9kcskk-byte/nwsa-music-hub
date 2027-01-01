@@ -218,7 +218,7 @@ const pills = async (w, h) => {
     await r.ev(`document.querySelector('.dir-part-reader [aria-label="Bookmarks"]').click()`); await sleep(200);
     const pane = await r.ev(`(() => { const p = document.querySelector('.dir-study-pane'), q = p.getBoundingClientRect(); for (let y = q.bottom - 6; y > q.top; y -= 10) for (let x = q.right - 6; x > q.left; x -= 20) if (p.contains(document.elementFromPoint(x, y))) return [x, y]; })()`);
     const SCORE = `document.querySelector('.dir-study-pane').innerText`, was = await r.ev(SCORE);
-    if (pane) { await r.click(...pane); check(await r.until(`!document.querySelector('.dir-part-reader-sheet')`), `${name}: a tap on the score shuts an open panel too`); await sleep(300); check(await r.ev(SCORE) === was, `${name}: and does not turn the score (${was.match(/\d+ \/ \d+/)})`); }
+    if (pane) { await r.click(...pane); check(await r.until(`!document.querySelector('.dir-part-reader-sheet:not([data-open="off"])')`), `${name}: a tap on the score shuts an open panel too`); await sleep(300); check(await r.ev(SCORE) === was, `${name}: and does not turn the score (${was.match(/\d+ \/ \d+/)})`); }
   }
   await r.done();
 };
@@ -231,7 +231,7 @@ const cards = async (w, h) => {
   for (const [button, card] of [['Bookmarks', '[aria-label="Bookmarks"]'], ['More', '[aria-label="More"]'], ['Setlist: ', '[aria-label="Setlist"]'], ['', '[data-at="title"]']]) {
     const from = button ? `[...document.querySelectorAll('.dir-part-reader button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? '').startsWith('${button}'))` : `document.querySelector('.dir-part-reader-now')`;
     const got = await g.ev(`(async () => { const b = ${from}, m = b.getBoundingClientRect(), x = m.left + m.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const c = document.querySelector('.dir-part-reader-sheet${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale');
+      const c = document.querySelector('.dir-part-reader-sheet:not([data-open="off"])${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale');
       for (const a of all) { a.pause(); a.currentTime = 0; } const small = c.getBoundingClientRect(); for (const a of all) a.finish();
       const r = c.getBoundingClientRect(), t = getComputedStyle(c.parentElement, '::before'), at = c.parentElement.getBoundingClientRect(), tip = at.right - parseFloat(t.right) - 7;
       return { ms: all.map(a => a.effect.getTiming().duration).join(), small: [small.width / r.width, small.left, small.right], x, tip, box: [r.left, r.top, r.right, r.bottom], wide: c.scrollWidth - c.clientWidth }; })()`);
@@ -257,7 +257,7 @@ const cards = async (w, h) => {
   await g.done();
   // The marking tools' panels too, from the pen in hand and from Stamps, though those stand by `transform`.
   const m = await open(w, h, { motion: true }); await m.until(`document.querySelector('.dir-part-reader-markbtn')`); await m.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await m.until(`document.querySelector('.dir-part-reader-bar')`); await sleep(400);
-  for (const [button, card] of [['.dir-part-reader-pens > button[aria-pressed="true"]', '.dir-part-reader-kit > .dir-part-reader-sheet'], ['[aria-label="Stamps"]', '.dir-part-reader-tray']]) {
+  for (const [button, card] of [['.dir-part-reader-pens > button[aria-pressed="true"]', '.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])'], ['[aria-label="Stamps"]', '.dir-part-reader-tray']]) {
     const got = await m.ev(`(async () => { const b = document.querySelector('${button}'); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); const q = b.getBoundingClientRect(), x = q.left + q.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const c = document.querySelector('${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale'); for (const a of all) { a.pause(); a.currentTime = 0; } const s = c.getBoundingClientRect(); for (const a of all) a.finish(); const r = c.getBoundingClientRect();
       return { n: all.length, x, small: [s.left, s.right], box: [r.left, r.top, r.right, r.bottom] }; })()`);

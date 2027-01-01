@@ -1217,7 +1217,7 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
-check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && onPaper\(s\) === wo\) drawMark\(ctx, s, decodePts\(s\.pts\), undefined, pic\)/.test(reader)
+check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && onPaper\(s\) === wo\) drawMark\(ctx, dull \? grayed\(s\) : s, decodePts\(s\.pts\), dull \? GRAY_INK : undefined, pic\)/.test(reader)
   && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind === 'ink' && g\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); return; \}\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);[\s\S]{0,800}?\}\s*else if \(!draw\) letSettle\(\);\s*\}\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
@@ -1488,9 +1488,13 @@ check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && pat
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
-check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m\)\);/.test(reader)
+check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m, picOf, draw && !concert && !onSheet\.current \? penOn\(ref\.path\) : undefined\)\);/.test(reader) && (reader.match(/drawMarks\(ctx, wo, m,/g) ?? []).length === 2
   && /paint: async \(ctx, wo\) => \{[\s\S]{0,300}?drawMarks\(ctx, wo, m, id => got\.get\(id\)\);/.test(reader),
-  'the marked copy is drawn by the code that draws the screen: the same marks, the same order');
+  'the marked copy is drawn by the code that draws the screen: the same marks, the same order; only the screen, only while marking and never while the browser prints, is told which layer stays bright (#reader-own-layers)');
+check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; if \(draw && !concert\) paintInk\(\); \}\);[\s\S]{0,60}?const go = \(e: Event\) => \{ onPrint\(e\.type === 'beforeprint'\); \};\s*window\.addEventListener\('beforeprint', go\);\s*window\.addEventListener\('afterprint', go\);/.test(reader),
+  'the browser\'s own Print gets full colour, and the gray is back once it is done');
+check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
+  'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
 check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length\) return plain;/.test(reader)
   && /catch \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
   'a part with no marks, or set to go without them, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
@@ -1704,9 +1708,9 @@ check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = t
 check(/tool === 'tx' \? makeText\(window\.prompt\('Text to put here'\) \?\? '', colorOn\(g\.on, 'tx'\), g\.xy\[0\], g\.xy\[1\], now, styles\.tx\.w, styles\.tx\.a\)/.test(reader),
   'text goes where the pointer went down');
 // ── Shared layers (#reader-layers, docs/reader-layers.md) ──
-check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') > 0
-  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && onPaper(s) === wo) drawMark(')
-  && /drawStroke\(ctx, s, xy, LAYER_INK\[kind\]\);/.test(reader),
+check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray ? GRAY_INK : LAYER_INK[kind]);') > 0
+  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && onPaper(s) === wo) drawMark(')
+  && /drawStroke\(ctx, gray \? grayed\(s\) : s, xy, gray \? GRAY_INK : LAYER_INK\[kind\]\);/.test(reader) && /useEffect\(\(\) => \{ onInk\(\); \}, \[draw, concert, target\]\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
 check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
   && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
@@ -1896,11 +1900,12 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /\{titled && !concert \? \(\s*<button type="button" className="dir-part-reader-now" aria-expanded=\{sheet === 'title'\}/.test(head)
       && !/concert && draw/.test(head) && !/dir-part-reader-(?:layerbtn|nav|at|done)"/.test(head) && /\{!concert && !draw && WRITES && marks && ready && canUndo && /.test(head),
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
-    // The marking bar: the layer the pen is on opens the layers; Write on, Showing and This page are in that panel; the standing line and both choices stay.
+    // The marking bar: the layer the pen is on opens the layers' card (LayersCard), which writes on, shows and has this page's marks; the standing line and both choices stay.
     check(/<button type="button" className="dir-part-reader-layerbtn" aria-expanded=\{sheet === 'layers'\} onClick=\{e => openSheet\('layers', e\.currentTarget\)\}/.test(reader)
-      && /\{sheet === 'layers' && \(\s*<div className="dir-part-reader-sheet"/.test(reader) && /<h3>Write on<\/h3>/.test(reader) && /<h3>Showing<\/h3>/.test(reader) && /<h3>This page<\/h3>/.test(reader)
+      && /<LayersCard open=\{sheet === 'layers'\} own=\{OWN\} at=\{pen === 'mine' \? FIRST : pen\} owner="You" shared=\{sharedRows\}\s*onPick=\{id => writeOn\(id === 'o' \|\| id === 's' \? id : 'mine'\)\} onShared=\{k => \{ if \(onPart\) toggleLayer\(onPart, k\); \}\}>\{WRITES && onPart && marksOpts\}<\/LayersCard>/.test(reader)
+      && /may: seat\?\.kind === k,/.test(reader)
       && /\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(\s*<div className="dir-part-reader-where"/.test(reader),
-      'the marking bar shows the layer the pen is on and a tap lists the layers (write on, showing, this page), while both choices and the standing line stay at the top of the page');
+      'the marking bar shows the layer the pen is on and a tap opens their card (a tap on a row writes on it, its eye shows or hides it, and this page is below; a shared layer takes the pen only from who may write on it), while both choices and the standing line stay at the top of the page');
     // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print
     // themselves are on the top bar (#reader-file-top; Grant, 2026-12-19), never in More.
     const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));

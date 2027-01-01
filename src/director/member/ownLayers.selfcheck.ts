@@ -74,7 +74,19 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
 {
   const pen = makeStroke('pen', 'r', [1, 1, 9, 9], 1), before = JSON.stringify(pen), g = grayed(pen), wo = makeStroke('wo', 'k', [1, 1, 9, 9], 1);
   check(JSON.stringify(pen) === before && g.pts === pen.pts && alphaOf(g) < alphaOf(pen) && alphaOf(g) > 0.3, 'gray is a copy, see-through, and the mark itself is as it was');
-  check(grayed(wo) === wo, 'white-out still covers');
+  const im = { ...wo, tool: 'im' } as typeof wo;
+  check(grayed(wo) === wo && grayed(im) === im, 'white-out and a picture still cover what is under them');
+}
+
+// ── The card in the reader (the rest is in scripts/reader-layers.browser-check.mjs, run by hand) ──
+{
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8'), css = read('./layersCard.css');
+  check(/if \(sheet === 'layers' && !at\.closest\('\.dir-layers, \.dir-part-reader-layerbtn, \.dir-part-reader-duo'\)\) \{ setSheet\(null\); panel\.current\?\.focus/.test(read('./PartReader.tsx')),
+    'a tap outside the card shuts it');
+  check(/const openPage = [^\n]*else giveBack\(el\); \};/.test(read('./LayersCard.tsx')), 'a tap on a gear leaves the keys with the reader, or Escape shuts the part');
+  check(/\[data-page\] \.dir-layers-page \{ visibility: inherit;/.test(css), 'a layer\'s page hides with its card while the tools are dragged');
+  check(/li\[data-on\] > \.dir-layers-name > svg \{ color: inherit !important; \}/.test(css), 'the shape of a shared layer is seen on the blue row');
+  check(/attributeFilter: \[[^\]]*'data-open'/.test(read('./ReaderYouTube.tsx')), 'the YouTube window hears the card open: it is always mounted');
 }
 
 // ── Everything that knows a part's marks knows these too ──
