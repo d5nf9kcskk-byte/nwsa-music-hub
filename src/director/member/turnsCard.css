@@ -1,0 +1,15 @@
+/* Page turns that follow a recording (#reader-follow): the lines on the timeline (TurnLines.tsx) and their card (TurnsCard.tsx).
+   The lines' box lies over the slider, in by half its thumb each side: a browser's slider never brings the thumb's middle to its edge. */
+.dir-reader-turn-lines { position: absolute; inset: 0 8px; pointer-events: none; }
+.dir-reader-turn-lines > i { position: absolute; top: 50%; left: calc(100% * var(--at)); width: 3px; height: 18px; translate: -50% -50%; border-radius: 2px; background: var(--rd-ink); box-shadow: 0 0 0 1px var(--rd-paper); }
+.dir-reader-turn-lines[data-edit] > i { height: 26px; translate: -50% -70%; }
+.dir-reader-turn-lines[data-edit] > i::before { content: ''; position: absolute; left: 50%; bottom: calc(100% - 2px); width: 13px; height: 13px; translate: -50% 0; border-radius: 50%; background: var(--rd-accent); box-shadow: 0 0 0 1px var(--rd-paper); }
+.dir-reader-turn-lines > i[data-on]::before { scale: 1.5; }
+/* Dragged, so it takes the finger itself (an iPad would scroll), over the top half only: the slider keeps the rest. */
+.dir-reader-turn-knobs { position: absolute; inset: -12px -16px 50%; pointer-events: auto; touch-action: none; cursor: ew-resize; }
+.dir-reader-turn-lines > span { position: absolute; bottom: calc(50% + 34px); left: clamp(40px, calc(100% * var(--at)), calc(100% - 40px)); translate: -50% 0; padding: 4px 10px; border-radius: 8px; background: var(--rd-ink); color: var(--rd-paper); font-weight: 700; white-space: nowrap; }
+.dir-reader-turns ul { list-style: none; margin: 0; padding: 0; }
+.dir-reader-turns li { display: flex; align-items: center; gap: 4px; min-height: 48px; border-bottom: 1px solid var(--dir-border); }
+.dir-reader-turns li > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.dir-reader-turns output { font-variant-numeric: tabular-nums; color: var(--dir-text-muted); }
+.dir-reader-turns li > button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }

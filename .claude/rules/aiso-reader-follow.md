@@ -1,0 +1,37 @@
+---
+paths:
+  - "src/director/member/follow.ts"
+  - "src/director/member/follow.selfcheck.ts"
+  - "src/director/member/useFollow.ts"
+  - "src/director/member/TurnsCard.tsx"
+  - "src/director/member/TurnLines.tsx"
+  - "src/director/member/turnsCard.css"
+  - "scripts/reader-follow*"
+---
+
+# Page turns that follow a recording (#reader-follow, AISO)
+
+After Newzik's synchronization. It was once on a list of things left out; Grant asked for the missing Newzik features on
+2027-01-01, and that is the newer word. The player plays a recording, turns the pages as they listen, and the reader
+remembers. Next time the pages turn by themselves.
+
+- **Kept with the part's own settings**: `prefs.fol`, a LIST of `{ r, l: [{ s, p }] }`, never a map (settings are saved by
+  merge). `r` is the recording's key in the reader's list (`soundRows.ts`), `s` the recording's own seconds, so it is right at
+  every speed, `p` the page of the posted file, as marks are. Nobody else sees it: no new rule and no new privacy words.
+  Read it through `readFollowed` always. 300 lines a recording, 30 recordings a part, the one saved longest ago going first.
+- **A turn by hand or pedal wins.** A page is turned only where a line is crossed (`pageFor`), never because the page is not
+  the one the lines say. Do not "correct" the page at each word of the player: that undoes the player's own turn.
+- **Nothing turns while the recording stands.** One that ends goes back to its start, and the page stays on the last one.
+- **Remembering again replaces only the stretch that was played** (`Run`): from where it began to where the sound has come.
+  It is saved at every turn, so a closed app loses nothing. It ends by itself when the recording ends or jumps back, and when
+  another part comes on the page.
+- **The player is heard in full** (`hear`, four times a second), not through the view the screen keeps, which changes once a
+  second. Nothing of it is state of the reader: a draw four times a second slows the pen (#reader-still).
+- **After a move of the timeline the player may still say the old place** for a moment (`SETTLE_MS`): it is not listened to.
+- **Never saved over a list that has not been read** (`known`): with no signal an unread list looks empty.
+- **The lines lie over the slider and take no touch** unless the card is open; then the top half has their knobs, and what is
+  dragged has `touch-action: none` of its own. The card has the same moves as buttons, for a keyboard and a screen reader.
+- **Two devices**: the last save of the list wins, as with bookmarks (a known gap).
+
+Run `node scripts/reader-follow.browser-check.mjs` after a change (seconds, by hand). No screenshot in the middle of a drag
+there: Chrome halves the finger's place. Pinned in `follow.selfcheck.ts`.
