@@ -21,6 +21,7 @@ import { shelfGroups, shelfPrograms, type ShelfProgram } from './shelfOrder';
 import { orgClock } from '../../shared/memberView';
 import { fmtShortDate } from '../../shared/dates';
 import { ORG } from '../../org';
+import type { RepertoirePiece } from '../types';
 import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
 import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
@@ -63,6 +64,12 @@ const NO_PROGRAMS: readonly ShelfProgram[] = [];
 /** Concert order or A to Z, remembered on this device. Private browsing may refuse it: then concert order. */
 const ORDER_KEY = 'hub.libraryOrder';
 const savedAz = () => { try { return localStorage.getItem(ORDER_KEY) === 'az'; } catch { return false; } };
+// The shelf's concert order; the same listener the score books use. Folded away in the standalone reader, which has no
+// concerts: useEvents brings the Hub's writes with it, and that build says no "Hub" (csp.selfcheck.mjs).
+const useShelfPrograms: (pieces: RepertoirePiece[]) => readonly ShelfProgram[] = __ORG_STANDALONE__ ? () => NO_PROGRAMS : function useConcertPrograms(pieces) {
+  const { events } = useEvents({ types: ['Concert'] });
+  return useMemo(() => shelfPrograms(events, pieces, orgClock(ORG.timezone).today), [events, pieces]);
+};
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 // The standalone reader's words name no Hub (docs/fair-copy/reader-standalone.md).
 const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check your internet and try again.' : 'The Hub did not answer. Check your internet and try again.';
@@ -530,9 +537,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
       parts: partsInScoreOrder(p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
-  // The shelf's concert order; the same listener the score books use.
-  const { events } = useEvents({ types: ['Concert'] });
-  const programs = useMemo(() => shelfPrograms(events, pieces, orgClock(ORG.timezone).today), [events, pieces]);
+  const programs = useShelfPrograms(pieces);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
   // The Orchestra layer, offered on every posted part as it is in Repertoire (Owner, Admin, Librarian).
