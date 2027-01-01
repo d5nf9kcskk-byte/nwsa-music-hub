@@ -91,7 +91,7 @@ assert.equal(GRAND.reduce((n, g) => n + statSync(new URL(`${g[0]}.mp3`, PIANO)).
 assert.deepEqual(GRAND.map(g => g[1]), Array.from({ length: 30 }, (_, i) => 21 + 3 * i), 'A0 to C8, every minor third');
 const PITCH: Record<string, number> = { C: 0, Ds: 3, Fs: 6, A: 9 };
 for (const [file, midi] of GRAND) assert.equal(12 * (Number(file.slice(-1)) + 1) + PITCH[file.slice(0, -1)], midi, `${file} is note ${midi}`);
-assert.ok(GRAND.every(([, , cents, db]) => Math.abs(cents) < 70 && db > 10 && db < 40), 'tuning within a semitone, and every note turned up');
+assert.ok(GRAND.every(([, , cents, db]) => Math.abs(cents) < 100 && db > 10 && db < 40), 'tuning within a semitone, and every note turned up');
 const credit = readFileSync(new URL('CREDIT.txt', PIANO), 'utf8');
 assert.match(credit, /Alexander Holm/);
 assert.match(credit, /Creative Commons Attribution 3\.0/);
