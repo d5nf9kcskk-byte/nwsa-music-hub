@@ -51,6 +51,13 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
 }
 {
   // Shared with the orchestra (#reader-share).
+  const film = (id: string, name: string, video: string) => ({ id, kind: 'youtube' as const, name, video, size: 0, at: 1 });
+  const titles = new Map([['aaaaaaaaaaa', 'What YouTube calls it'], ['bbbbbbbbbbb', '']]);
+  const names = (list: ReturnType<typeof film>[]) => [
+    rowsOf('part/1', list.map(r => ({ ...r, piece: 'part/1', title: 'Largo', state: 'ready' as const })), [], null, titles).here, sharedRows('part/1', 'Largo', list, titles),
+  ].map(rows => rows.map(r => `${r.name}|${r.gone ?? ''}`).join());
+  check(names([film('1', 'Ours', 'aaaaaaaaaaa'), film('2', '', 'aaaaaaaaaaa'), film('3', '', 'bbbbbbbbbbb'), film('4', 'Ours', 'bbbbbbbbbbb'), film('5', '', 'ccccccccccc')]).every(n => n === 'Ours|,What YouTube calls it|,YouTube video|true,Ours|true,YouTube video|'),
+    'a video shows one\'s own name, or else YouTube\'s title, or else what it is, and says when it is gone; the same for one the orchestra shared');
   const got = sharedRows('part/1', 'Largo', [{ id: 'a', kind: 'file', name: 'First', size: 9, type: 'audio/mpeg', at: 1 }, { id: 'b', kind: 'youtube', name: 'Second', video: 'aaaaaaaaaaa', size: 0, at: 2 }]);
   check(got.map(r => r.name).join() === 'Second,First' && got.every(r => r.shared && !r.file && !r.take && !r.old && r.piece === 'part/1') && !rowsOf('part/1', saved, takes, null).here.some(r => got.some(g => g.key === r.key)), 'what the orchestra shared: rows of their own kind, newest first, never taken for the player\'s own');
   const part = (label: string, role?: string) => ({ label, role });

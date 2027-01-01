@@ -15,6 +15,7 @@
  * stored or logged; what is past its day is deleted; no browser, the Owner's
  * included, reads or writes any of it. Nothing here reaches Google.
  */
+import { createHash } from 'node:crypto';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, collection, getDocs, terminate } from 'firebase/firestore';
@@ -89,6 +90,19 @@ asked = [];
 const links = await Promise.all(Array.from({ length: 5 }, () => ask('p7', { op: 'video', video: id(4) }, at)));
 say(links.every(x => x.status === 200) && asks('search') === 0 && (await db.doc(`youtubeUse/${googleDay(at)}`).get()).get('all') === 0, 'a pasted link is no search');
 
+// ── What kept videos are called ──
+asked = [];
+a = await ask('p12', { op: 'titles', videos: [id(4), id(2), id(77), id(4)] }, at);
+say(a.status === 200 && JSON.stringify(a.videos) === JSON.stringify([{ id: id(2), title: 'Take 2 & "more"' }, { id: id(4), title: 'Take 4 & "more"' }]) && asked.length === 1, 'titles for several in one question, the removed one left out', JSON.stringify(a));
+const day = async () => (await db.doc(`youtubeUse/${googleDay(at)}`).get()).data();
+say((await day()).all === 0 && asks('search') === 0 && !JSON.stringify(await day()).includes('Take'), '...which is no search, and no title is kept');
+await ask('p13', { op: 'titles', videos: [id(1)] }, at);
+const who13 = createHash('sha256').update('p13').digest('hex');
+await db.doc(`youtubeUse/${googleDay(at)}`).update({ [`titles.${who13}`]: 58 });
+const names = await Promise.all(Array.from({ length: 5 }, () => ask('p13', { op: 'titles', videos: [id(1)] }, at)));
+say(names.filter(x => x.status === 200).length === 2 && names.filter(x => x.status === 429).length === 3, 'sixty times a person a day, though more came at once', names.map(x => x.status).join());
+say((await ask('p13', { op: 'video', video: id(1) }, at)).status === 200 && (await search('p13', 'after the titles', at)).status === 200, 'and their links and searches are counted apart');
+
 // ── What Google can say ──
 const later = T0 + 20 * DAY;
 const said = (status, reason, message = '') => () => reply(status, { error: { code: status, message, errors: [{ reason }] } });
@@ -127,7 +141,11 @@ a = await search('p9', 'one too many', later);
 asked = [];
 const b = await search('p10', 'someone else', later);
 say(a.status === 429 && b.status === 429 && !asked.length, 'when Google\'s own day is used up, nobody asks it again that day', `${a.status} ${b.status} ${asked.length}`);
+// The same words from Google about a title stop no one's searches.
+google = { videos: said(403, 'quotaExceeded') };
+a = await ask('p9', { op: 'titles', videos: [id(1)] }, later - 5 * DAY);
 google = {};
+say(a.status === 429 && (await search('p9', 'still there', later - 5 * DAY)).status === 200, 'a title refused leaves the orchestra its searches', a.status);
 say((await ask('p8', { op: 'video', video: id(2) }, later)).status === 404 && (await ask('p8', { op: 'video', video: id(77) }, later)).status === 404, 'a link to a video that may not play here says so');
 say((await ask('p8', { op: 'video', video: '../../x' }, later)).status === 400 && (await ask('p8', { op: 'search', words: '  ' }, later)).status === 400 && (await ask('p8', { op: 'drop' }, later)).status === 400, 'nonsense is refused before anything is asked');
 asked = [];

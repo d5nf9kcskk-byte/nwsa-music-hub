@@ -14,6 +14,7 @@ import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, ter
 import { forgetStaffDevice, markClearPending, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { claimSetupHere } from '../member/readerSettings';
+import { dropOldTitles } from '../member/videoTitles';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
@@ -31,6 +32,7 @@ import { HomeScreenHint } from './HomeScreenHint';
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
 declare const __ORG_PERSONNEL__: boolean;
+declare const __ORG_YOUTUBE__: boolean;
 
 /**
  * A personnel org's signed-out screen (#member-sign-in): players sign in with
@@ -198,6 +200,7 @@ export function AuthGate({ children }: Props) {
       setUser(u);
       if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } void offMemberAlerts?.(); }
       if (u) claimSetupHere(u); // the last person's pens go (#reader-setup)
+      if (__ORG_YOUTUBE__ && u) dropOldTitles(); // YouTube's titles are kept a week at most (#reader-youtube)
     } : u => setUser(u));
   }, []);
 

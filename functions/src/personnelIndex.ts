@@ -689,7 +689,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
 
 /**
  * YouTube search for the reader (#reader-youtube, youtubeSearch.ts). POST
- * { op: 'search', words } or { op: 'video', video } with the Bearer token of
+ * { op: 'search', words }, { op: 'video', video } or { op: 'titles', videos } with the Bearer token of
  * an active player or staff. Answers { ok: true, videos } or { ok: false,
  * message }.
  *

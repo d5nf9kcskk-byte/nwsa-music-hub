@@ -1041,6 +1041,10 @@ runs:
       run: node --experimental-strip-types functions/src/youtubeSearch.selfcheck.ts
       shell: bash
 
+    - name: Check that YouTube's titles are kept a week at most
+      run: node --experimental-strip-types src/director/member/videoTitles.selfcheck.ts
+      shell: bash
+
     - name: Check the YouTube window
       run: node --experimental-strip-types src/director/member/youtubePlayer.selfcheck.ts
       shell: bash

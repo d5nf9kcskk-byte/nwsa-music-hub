@@ -310,11 +310,28 @@ These change the school site and AISO alike, on purpose.
   visualViewport event on return, so the box is also measured again on
   `visibilitychange`, `pageshow`, `focusin`/`focusout` and window `resize`.
   Never set those values from anywhere else. Pinned in
-  `keyboardViewport.selfcheck.ts`. The whole page too (Grant 2026-12-21,
-  Calendar ended over a blank band): iOS can leave `100dvh` keyboard-sized
-  on return, so `.dir-app` is `height: var(--app-h, 100dvh)`, with `--app-h`
-  the visible height written by the same module whenever no keyboard is up,
-  measured again 400 ms and 1200 ms after the app comes back.
+  `keyboardViewport.selfcheck.ts`.
+- **The page fills the screen, keyboard or not** (#page-fills, Grant
+  2026-12-21 on an iPhone, 2026-12-31 on an iPad: Messages ended a third of
+  the way down, Personnel above an empty band). `.dir-app` and `.pub-app` are
+  `height: var(--app-h, 100dvh)`. The same module writes `--app-h`, the larger
+  of the visible height and `clientHeight`, and never asks whether a keyboard
+  is up. Neither of the others will do alone: iOS can leave `100dvh`
+  keyboard-sized on return to a Home Screen app, and the visible height is
+  short with no field in focus while a keyboard slides away, leaves its small
+  bar, or is Safari's own. `clientHeight` stayed right in every step logged
+  (iOS 27 Simulators, iPad and iPhone). iOS also scrolls the WINDOW to lift a
+  low field over the keyboard, and leaves it lifted when the keyboard's own
+  hide key is used (the field keeps focus, a small bar stays). 400 ms and
+  1200 ms after focus leaves, the app comes back or more of the page is in
+  view, a page with nothing to scroll is put back to the top: never pinched,
+  never for a field tapped since, and with a field in focus only when no
+  keyboard covers the page, or on return to the app if the field is in view
+  without the lift. The small bar is no keyboard: `coversPage` tells them apart
+  in pixels (a share of the page could fail on a smaller iPad), and `reveal` in
+  `autoGrow.ts` asks it too before it moves the page. On paper
+  `--app-h` is `auto` (`base.css`), or a printout stops at the window's
+  height. The sequences are replayed in `keyboardViewport.selfcheck.ts`.
 - **Never `blur()` a text box because the app went away or came back**
   (#keyboard-return, Grant 2026-12-31: back on his iPad, no keyboard, only
   iPadOS's small bar, whose menu said "Hide Keyboard"). Tried on iPadOS 27.2

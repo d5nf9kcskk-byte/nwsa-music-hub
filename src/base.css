@@ -99,6 +99,9 @@ a.skip-main:focus { transform: none; }
    appended to per-page print hide-lists.
 ═══════════════════════════════════════════════════════════════ */
 @media print {
+  /* --app-h is the WINDOW's height (#page-fills) and would cut a sheet of paper
+     short there. The module sets it inline, hence !important. */
+  :root { --app-h: auto !important; }
   :root {
     --pub-bg: #ffffff !important;
     --pub-surface: #ffffff !important;

@@ -90,6 +90,17 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   arrow while marking is a line (its tap presses the arrow; with the tools shut an arrow is only a button). A new early return in `down` lets the Pencil past. Hold to straighten waits `LATE_MS` more, or
   a busy moment bends a line that never stopped. The page takes a stylus's touch for itself (Scribble): not provable off an
   iPad. Run `node scripts/reader-fast-pen.browser-check.mjs` after a change to `down`, `move`, `end`, `onBar` or `holdWatch`.
+- **Nothing is painted under the next line** (#reader-pen-lag, 2026-12-31; Grant: "still a little laggy"). The store answers each line
+  about when the next one begins, and the whole page was painted for it. `watchMarks` says when an answer holds nothing new
+  (`same`) and then nothing is painted, so **what `keepMark` draws is what stays**: it must be what a full paint would show (a
+  shared layer's sign too), only where its page still is, and with a layer above the pen's `inkDue` paints once the hand rests.
+  A new way to draw a mark goes in both. Anything else that needs the store's answer (the erased list, a draft's count) still
+  gets it. The marks are painted once when the Hub comes back in sight: a device may have let go of the canvas. `watch` reads only the docs that changed (`docChanges`).
+- **The line is drawn a little ahead of the pen, for everyone** (`aheadOf`, `ink.guess`; pen and highlighter, never in concert mode):
+  never farther than the pen has just come or `AHEAD_PX`, less as it slows or turns, nothing at a sharp turn, back at the tip after
+  `AHEAD_MS` with no word of the pen. The real line is smoothed without it. Never keep it, and never lengthen it without a real iPad.
+- **The Pencil's event can carry a palm's samples** (WebKit takes coalesced and predicted events from the first touch of the set).
+  Those that do not end where the event is (`STRAY_PX`) are not used. A new reader of `getCoalescedEvents` does the same.
 - **Nothing moves under the hand as the tools come** (#reader-pencil). `still` holds the page (and the panes beside a
   score) from the Pencil's landing; `letSettle` lets go: a turn, a half turn, a REAL change of zoom, a finger's drag,
   marking's end, the score, a new reader size, a line not kept. Never as a pen lands, and never for two fingers at rest

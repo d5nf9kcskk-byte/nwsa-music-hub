@@ -29,8 +29,9 @@ you lift the Pencil. Do it three times and write down the middle result.
 |---|---|---|
 | Pen points a second | ____ | About 240 is everything an Apple Pencil sends. About 120 or 60 is one point for each screen refresh: fast, small writing can show corners. |
 | Events a second | ____ | How often the page is told the pen moved. Normally the screen's own rate, 60 or 120. |
+| Pencil to ink | ____ ms, at most ____ ms | How long after the Pencil moved its ink was drawn. The first number is the usual wait, the second the longest, over short marks just before the line too. Under 20 is fine. If the second is over 50, something held the page up between marks: write a few fast letters, then a long line, and send both numbers. |
 | Drawing each took | ____ ms | The reader's own share of the work. Under 2 is fine. Over 4 means the reader itself is slow, which is ours to fix whatever else is decided. |
-| Look-ahead | ____ points | Look-ahead is the browser's guess at where the pen is going. The line is drawn to it so it keeps up with the tip. The guess is never kept. |
+| Look-ahead | ____ pixels | Look-ahead is the browser's guess at where the pen is going. The line is drawn up to 12 pixels (2 mm) that way so it keeps up with the tip. The guess is never kept. |
 
 Now draw one long, slow line for five seconds. Drawing each took: ____ ms.
 
@@ -69,8 +70,9 @@ Circle one for each.
   ink is good enough and the native ink layer is never built. If it is clearly
   worse, the native ink layer joins Phase 2. The numbers in Part A explain a
   bad result; they do not overrule how it feels.
-- **Look-ahead** is drawn only while the pen test is on. If it was better on,
-  it is turned on for every player in one small change.
+- **Look-ahead** is on for everyone since 2026-12-31 (#reader-pen-lag). If it was
+  better off, or the end of a line wobbled, it is shortened or turned off in one
+  small change. The switch in the pen test is only for comparing.
 - **3, 4 and 5** are settings in the reader, tuned from what you report.
 - **6 to 12** are about the wrapper and storage, not the ink. A "no" there is a
   job for Phase 2 of the plan, and says which one.
