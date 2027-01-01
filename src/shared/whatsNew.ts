@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The calendar opens an event to read first (#view-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-view-first',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The calendar shows an event as players see it',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tap a rehearsal, a concert or any event to read its whole page: times, order, notes and directions.',
+      'Edit is at the top of that page.',
+      'A rehearsal\'s call time and dress now show on its page and its card, for players too.',
+    ],
+  }] : []),
   // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-office-push',

@@ -602,7 +602,7 @@ let ambientLoops = 0;
   }
   // And the screens that swap a whole page in place.
   for (const [file, state] of [
-    ['./checkin/CheckinView.tsx', 'eventId'], ['./schedule/ScheduleView.tsx', 'dayOpen'],
+    ['./checkin/CheckinView.tsx', 'eventId'], ['./schedule/ScheduleView.tsx', 'dayOpen'], ['./schedule/useEventPage.ts', 'open'],
     ['./assignments/AssignmentsView.tsx', 'editingId'], ['./assignments/AssignmentsView.tsx', 'gradingId'],
     ['./assignments/AssignmentsView.tsx', 'addingNew'], ['./signups/SignupsView.tsx', 'openId'], ['./signups/SignupsView.tsx', 'editing'],
   ]) {
