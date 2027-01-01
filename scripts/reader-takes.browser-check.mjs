@@ -279,7 +279,12 @@ const inReader = async (w, h) => {
   // On a phone it is as wide as the screen, so it stands over the tools too (#reader-pills), too far from its button for a tip.
   if (w <= 640 && h > 500) check(await over(CARD, '.dir-part-reader-footright') === '' && await p.ev(`getComputedStyle(document.querySelector('${CARD}'), '::after').display === 'none'`), `${name} the recorder stands above the tools ${await over(CARD, '.dir-part-reader-footright')}`);
   else check(await over(CARD, FOOT) === '' && tip < 14, `${name} the recorder stands above the foot, its tip at the button ${await over(CARD, FOOT)} (${tip} px off)`);
-  await p.click('Record'); await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
+  const screen = () => p.ev(`(() => { const at = q => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [r.left, r.top, r.right, r.bottom].map(Math.round); }, see = q => { const e = document.querySelector(q); return !!e && getComputedStyle(e).visibility === 'visible'; }; return { card: at('${CARD}'), foot: at('${FOOT}'), count: at('.dir-reader-tool-big[data-count]'), head: see('.dir-part-reader-head'), float: see('.dir-part-reader-float'), strip: see('.dir-part-reader-scrub'), w: innerWidth, h: innerHeight, rec: document.querySelector('.dir-reader-rec-word')?.offsetWidth > 0 }; })()`);
+  await p.click('Record'); await p.until(`document.querySelector('.dir-reader-tool-big[data-count]')`); const counts = await screen(); await shot('counts');
+  check(counts.count && counts.count[0] === 0 && counts.count[1] === 0 && counts.count[2] === counts.w && counts.count[3] === counts.h, `${name} 3, 2, 1 stands large over the whole page (${counts.count})`);
+  await p.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`);
+  const now = await screen(); await shot('recording');
+  check(!now.head && !now.float && now.rec && now.card[0] === 0 && now.card[2] === now.w && now.card[3] === now.h && now.card[1] <= now.foot[1], `${name} recording: the bars are away and the foot is the clock, REC and Stop (${now.card} on ${now.foot})`);
   const esc = `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1`;
   await tap('Recordings of this piece'); await sleep(300); await p.ev(esc); await sleep(200); await p.ev(esc); await sleep(500);
   check(await p.ev(`!document.querySelector('[data-tool=sounds]') && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), `${name} the note button and Escape twice in the middle of a take: Stop is still there, with nothing over it`);
@@ -289,7 +294,8 @@ const inReader = async (w, h) => {
   await p.click('Stop recording'); await finished(p); await sleep(300); await shot('took-marking');
   const top = await over(CARD, '.dir-part-reader-tools'); check(top === '', `${name} the finished take fits while they mark ${top}`);
   await tap('Done'); await sleep(300); await shot('took');
-  check(await over(CARD, FOOT) === '', `${name} the finished take stands above the foot ${await over(CARD, FOOT)}`);
+  const took = await screen(), [l, t, r, b] = took.card;
+  check(Math.abs(l + r - took.w) < 4 && Math.abs(t + b - took.h) < 4 && t >= 0 && b <= took.h && took.head && await p.ev(`document.elementFromPoint(${Math.max(2, l - 6)}, 4).dataset.tool === 'takes'`), `${name} the finished take is in the middle of a dimmed page (${took.card})`);
   await p.click('Save'); await tap('Play Take'); await p.until(btn('Pause')); await sleep(500); await shot('plays');
   const bar = JSON.parse(await p.ev(`JSON.stringify({ rec: !!document.querySelector('.dir-reader-bar [aria-label=Record]').offsetWidth, room: Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width), over: document.querySelector('${FOOT}').scrollWidth - document.querySelector('${FOOT}').clientWidth, off: [...document.querySelectorAll('${FOOT} button')].some(b => b.offsetWidth && b.getBoundingClientRect().right > innerWidth) })`));
   check(bar.rec && bar.room >= (w < 375 ? 210 : w <= 520 ? 270 : 160) && !bar.over && !bar.off, `${name} it plays: a timeline ${bar.room} px wide, Record ${bar.rec ? 'there' : 'missing'}, all of the foot on the screen`);
@@ -354,9 +360,10 @@ try {
   { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
   if (process.argv.includes('--signout')) { await signOut(); throw 0; }
   if (process.argv.includes('--part')) { await onePart(); throw 0; }
-  if (process.argv.includes('--reader')) { for (const s of [[320, 568], [375, 812], [667, 375], [834, 1194], [1194, 834]]) await inReader(...s); await onePart(); throw 0; }
+  const groups = async list => { for (const some of list) for (const r of await Promise.allSettled(some.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason); };
+  if (process.argv.includes('--reader')) { await groups([[() => inReader(320, 568), () => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834), onePart]]); throw 0; }
   // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
-  for (const two of [[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart]]) for (const r of await Promise.allSettled(two.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason);
+  await groups([[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart]]);
 } catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }

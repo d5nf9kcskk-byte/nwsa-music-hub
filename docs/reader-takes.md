@@ -81,9 +81,16 @@ video took the tap and never finished loading, so the iPad has to answer.
 
 To take the page away again: delete `sound-test.html` and `src/director/member/soundTest.ts`.
 
+## The recording screen (#reader-rec-screen)
+
+After Newzik's. 3, 2, 1 stands large over the music. While a take goes on the top bar and the pills are
+away, the strip of pages stays, and the foot is a red clock, REC and Stop. Ended, the page is dimmed and
+the take is in the middle: its player, Delete, Redo and Save. It is all in `readerTakes.css`, by the
+card's `data-phase`. Two taps still begin a take, where Newzik has one: an iPad records silence unless the
+microphone was open before the tap. While they mark, the card stays the small card it was.
+
 ## Not done
 
-- The red clock in the reader's own bar. The card keeps it, and stays while they mark.
 - No level meter. A microphone that sends nothing at all is noticed and said, during the take
   and after it. Where a device cannot read the take's beginning, a take of three minutes or less is read whole; where
   it can read neither, the card says so, and to listen before keeping it.

@@ -28,3 +28,29 @@
 .dir-reader-rec-name:focus-visible { outline-offset: -2px; }
 .dir-reader-rec { outline: none; }
 .dir-reader-rec[hidden] { display: none; }
+
+/* The recording screen, as Newzik's (#reader-rec-screen). By what the card says of itself (`data-phase`), so the reader is not
+   drawn for it. Not while they mark: then the card stays a card, and the marking bar is the one at the foot.
+   Recording: the bars and pills are away, the strip of pages stays, and the card lies on the foot as a red clock, REC and Stop. */
+.dir-part-reader:not([data-draw]):has(.dir-reader-rec[data-phase="on"]:not([hidden])) > :is(.dir-part-reader-head, .dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) { visibility: hidden; }
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) { left: 0; right: 0; bottom: 0; }
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) > .dir-part-reader-changes {
+  box-sizing: border-box; width: 100%; max-height: none; min-height: var(--foot-h, 56px); justify-content: center; animation: none;
+  padding: 4px calc(12px + var(--rd-r)) calc(4px + env(safe-area-inset-bottom)) calc(12px + var(--rd-l)); border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--rd-paper); color: var(--rd-ink);
+}
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) > .dir-part-reader-changes::after,
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) .dir-reader-head { display: none; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] { padding: 0; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > .dir-reader-rec-now { justify-content: center; gap: 14px; min-height: 48px; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-tool-big:not([data-count]) { font-size: 24px; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-rec-go { width: 48px; height: 48px; }
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-rec-go > i { width: 20px; height: 20px; border-radius: 4px; }
+/* What the bar shows is said to a screen reader in words. */
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] > [role="status"] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.dir-reader-rec-word { color: var(--rd-rec); font-weight: 800; letter-spacing: 0.08em; }
+/* 3, 2, 1 over the music. A touch goes through it. */
+.dir-part-reader:not([data-draw]) .dir-reader-rec[data-phase="on"] .dir-reader-tool-big[data-count] { position: fixed; inset: 0; display: grid; place-items: center; font-size: min(50vh, 60vw, 360px); line-height: 1; pointer-events: none; }
+/* Ended: the page is dimmed, with the take in the middle. The dim takes the touches beside it, and a video stays over it. */
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="took"]) { inset: 0; display: grid; place-items: center; background: rgb(14 27 51 / 0.45); }
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="took"]) > .dir-part-reader-changes { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); transform-origin: 50% 50%; }
+.dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="took"]) > .dir-part-reader-changes::after { display: none; }

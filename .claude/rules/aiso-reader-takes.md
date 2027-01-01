@@ -32,7 +32,8 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   (`ReaderSounds.tsx`, `aiso-reader-sound.md`) and play in its one bar (`PlayerBar`). Never a second list or bar.
 - **Record is in the bar and at the top of the list** (`onRecord`). It stays in a phone's bar too:
   the timeline has a row of its own there, or shares the tools' (#reader-sound-room). The card stands on the foot (`--foot-h`), and above the marking bar
-  while they mark. `reader-takes.browser-check.mjs --reader` measures it.
+  while they mark. Recording, it IS the foot, and a finished take stands in the middle of a dimmed page (#reader-rec-screen, `readerTakes.css`, by
+  `data-phase`; never while they mark). The dim is under the YouTube window: nothing may lie over a video. `reader-takes.browser-check.mjs --reader` measures it.
 - **Nothing on the screen ends a recording but Stop and Close** (`recording` in `PartReader.tsx`). A page with no music
   goes on with the piece it was begun on. The list and Speed and pitch do not open over Stop, Escape does nothing, and
   another part (which mounts the reader afresh) and the tuner wait, with a word on why. Closing the reader or concert mode ends it, kept.

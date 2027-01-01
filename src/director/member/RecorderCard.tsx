@@ -192,7 +192,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const n = since < 0 ? countAt(0) : countAt(since);
   if (!can) return <div className="dir-reader-tool" hidden={!shown}><p role="alert">{uid ? 'There is no music on this page to record.' : 'Sign in again to record.'}</p></div>;
   return (
-    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
+    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} data-phase={running ? 'on' : phase} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
       {phase === 'took' && take ? <>
         <TakeNameBox key={take.at} take={take} onName={name => setTake({ ...take, name })} onFail={() => setSaid('This device did not keep the name. Type it again.')} />
         <PlayerBar name="the recording" player={player} view={view}
@@ -211,6 +211,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
           <span className="dir-reader-tool-big" aria-hidden data-count={(phase === 'on' && n > 0) || undefined}>
             {phase === 'on' && n > 0 ? n : clock(phase === 'on' || phase === 'keeping' ? since - COUNT_MS : 0)}
           </span>
+          {running && <span className="dir-reader-rec-word" aria-hidden>REC</span>}
           {phase === 'on' || phase === 'keeping' || phase === 'ready' || phase === 'asking'
             ? <button type="button" className="dir-reader-rec-go" data-on={phase === 'on' || undefined} disabled={phase === 'keeping' || phase === 'asking'}
                 onClick={phase === 'on' ? stop : go} aria-label={phase === 'on' || phase === 'keeping' ? 'Stop recording' : 'Record'}><i aria-hidden /></button>
