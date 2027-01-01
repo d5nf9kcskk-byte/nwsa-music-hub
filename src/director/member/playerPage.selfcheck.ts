@@ -1739,7 +1739,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   && /putBookmark\(marks\.parts, path => listToBuildOn\(bmSent\.current\.get\(path\), prefs\.get\(path\)\?\.bm \?\? \[\]\), to, name, colour, from\)/.test(reader)
   && /if \(got === 'full'\) return `This part has /.test(reader)
   && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ bmSent\.current\.delete\(got\.path\); setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
-  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /\{write && waiting && <p /.test(bmPanel) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
+  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /bmSent\.current\.set\(got\.path, asSent\(got\.bm\)\);/.test(reader) && /\{write && waiting && <p /.test(bmPanel) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
   && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');
