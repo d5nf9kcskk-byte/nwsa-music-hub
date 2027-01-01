@@ -649,7 +649,7 @@ try {
   await Promise.all([counts(), alongs(), passages()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
-  await Promise.all([tube(), took()]);
+  await tube(); await took(); // one after the other: tube hears every request of this browser
   for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h)));
 } catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
