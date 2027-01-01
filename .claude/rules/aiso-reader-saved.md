@@ -25,10 +25,18 @@ something is not.** When in doubt it says less, never more. `saved.ts` decides, 
 - **Five states**: Saved, Saving…, Waiting for a signal, Not saved yet (online, nothing heard for `SLOW_MS`), and "Some of it was
   not saved", a button that stays until it is read (`forgetLost`). A field is lost only when the Hub still lacks it a second later, the
   store being empty; in a memory tab it is never called lost. A newer write here to the same field takes an older note's place.
-- A write takes the place of older notes of the same field, of what is inside it and of what it is inside (`overlaps`): a mark made and
-  rubbed out offline leaves one thing to look for. Never from a memory tab: the older write may yet be sent over it.
-- Known limit: what was taken while our note was still here, and changed on ANOTHER device before this one looked, reads as
-  lost (a mark moved there, a list saved there). That says "look", which is the safe side.
+- A write takes the place of older notes of the same field, of what is inside it and of what it is inside (`overlap`): a mark made and
+  rubbed out offline leaves one thing to look for. A whole that was refused stays said, though a piece of it was written after (`part`).
+  What another tab took out of this tab's note stays out (`kept`), or an old list comes back as lost.
+- **A tab in memory takes no note away**, not even one that matches the Hub: what the device's store holds may yet be sent over it.
+  What it had taken over such a note is put aside (`hub.unsent.<tab>.`), for the next visit to look for once the older has landed.
+- **Only the newest round of questions reads the Hub** (`n !== round`), one at a time (`busy`), and it is asked again at its end if something
+  was written meanwhile. An older round has not waited for the last write, and two that overtake each other never end: the sign stood on
+  "Not saved yet" for good, in the real store only. One with no answer for half a minute is not waited for. Something lost and not
+  read yet is asked for every half minute, not every three seconds, once nothing else is in doubt.
+- Known limits, all but the last on the safe side: what was taken while our note was still here, and changed on ANOTHER device before this
+  one looked, reads as lost; so may a list written in a tab in memory and then again elsewhere. And two tabs in memory, or one and another
+  tab, that save the same list in the same moment are as two devices: the last one wins, and neither says so.
 - **It is there with the bars only**: in the top holder (`data-at="top"`), so not while marking, not in concert mode, and nothing listens
   for it under the pen. With the score above the part (portrait) the holder is away, and so is the sign. It takes no touch but
   for its button, moves nothing, and has no motion. The standalone reader has none and keeps no notes.

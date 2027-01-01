@@ -11,7 +11,7 @@ type Batch = { at: string; data: Data; ok: () => void; no: (e: Error) => void };
 type Tab = typeof import('./saved.ts');
 const on = { net: true, refuse: false, throws: false, memory: false };
 const hub = new Map<string, Data>(), kept = new Map<string, string>();
-let reads = 0, slow = 0;
+let reads = 0, slow = 0, hang = false, dead = '';
 let queue: Batch[] = [], waits: { last: Batch; go: () => void }[] = [];
 const isMap = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array.isArray(v);
 const merge = (a: Data, b: Data): Data => { const out = { ...a }; for (const [k, v] of Object.entries(b)) { if (v === null) delete out[k]; else out[k] = isMap(v) && Object.keys(v).length ? merge(isMap(out[k]) ? out[k] as Data : {}, v) : v; } return out; };
@@ -28,17 +28,17 @@ define('document', page);
 define('navigator', { get onLine() { return on.net; } });
 g.__ORG_STANDALONE__ = false;
 g.__hub = {
-  wait: () => (on.memory || !queue.length ? Promise.resolve() : new Promise<void>(go => waits.push({ last: queue[queue.length - 1], go }))),
-  read: async (at: string) => { reads++; if (slow) await new Promise(r => setTimeout(r, slow)); if (!on.net) throw new Error('unavailable'); return { data: () => structuredClone(hub.get(at)) }; },
+  wait: (db: { memory: boolean }) => (db.memory || !queue.length ? Promise.resolve() : new Promise<void>(go => waits.push({ last: queue[queue.length - 1], go }))),
+  read: async (at: string) => { reads++; if (at === dead) throw new Error('unavailable'); if (hang) await new Promise(() => {}); if (slow) await new Promise(r => setTimeout(r, slow)); if (!on.net) throw new Error('unavailable'); return { data: () => structuredClone(hub.get(at)) }; },
   get persisting() { return !on.memory; },
 };
 const fakes: Record<string, string> = {
-  'firebase/firestore': 'export const doc = (_, at) => at, waitForPendingWrites = () => globalThis.__hub.wait(), getDocFromServer = at => globalThis.__hub.read(at);',
+  'firebase/firestore': 'export const doc = (_, at) => at, waitForPendingWrites = db => globalThis.__hub.wait(db), getDocFromServer = at => globalThis.__hub.read(at);',
 };
 let visit = 0;
 registerHooks({
   resolve: (name, ctx, next) => {
-    if (name === '../firebase') return { url: `data:text/javascript,export const db = {}, persisting = ${!on.memory}; // ${visit}`, shortCircuit: true };
+    if (name === '../firebase') return { url: `data:text/javascript,export const db = { memory: ${on.memory} }, persisting = ${!on.memory}; // ${visit}`, shortCircuit: true };
     return name in fakes ? { url: `data:text/javascript,${encodeURIComponent(fakes[name])}`, shortCircuit: true } : next(name, ctx);
   },
 });
@@ -50,9 +50,10 @@ const check = (ok: boolean, what: string) => { checks++; if (!ok) { failed++; co
 /** Let every answer land. */
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 const pass = async (ms: number) => { for (let t = 0; t < ms; t += 500) { mock.timers.tick(500); await settle(); } };
-/** The Hub answers all that waits, if there is a signal. */
-const pump = async () => {
-  if (on.net) for (const b of queue.splice(0)) {
+/** The Hub answers all that waits, or these of it, if there is a signal. */
+const pump = async (these = queue) => {
+  if (on.net) for (const b of [...these]) {
+    queue = queue.filter(x => x !== b);
     if (on.refuse) b.no(new Error('permission-denied')); else { hub.set(b.at, merge(hub.get(b.at) ?? {}, b.data)); b.ok(); }
     for (const w of waits.filter(x => x.last === b)) w.go();
     waits = waits.filter(x => x.last !== b);
@@ -263,7 +264,123 @@ const mark = (id: string, more: Data = {}) => ({ strokes: { [id]: { tool: 'pen',
   on.memory = true; on.net = true;
   const n = await open(); void n.write({ prefs: { bm: [2] } }, prefs); await pump(); await pass(8_000);
   check(!n.said.includes('saved'), 'a newer list from a tab in memory, the older still in the device\'s store: not saved');
-  queue = old; await pump(); n.off();
+  queue = old; await pump(); await pass(8_000);
+  check(!n.said.includes('saved'), 'and when the older is sent over it: still not saved');
+  n.off(); on.memory = false;
+  const o2 = await open(); await pass(8_000);
+  check(o2.now() === 'lost' && !o2.said.includes('saved'), 'the next visit says so');
+  await end(o2);
+}
+{ // Taken out, and a piece of it written again: the first refused, the second taken.
+  await fresh();
+  const t = await open(), two = (x: unknown) => ({ strokes: { a: x } }) as Data;
+  void t.write({ strokes: { a: { w: 1, c: 'red' } } }); await pump();
+  void t.write(two(null)); void t.write(two({ w: 2 }));
+  on.refuse = true; const [, later] = queue; queue.length = 1; await pump();
+  on.refuse = false; queue = [later]; await pump(); await pass(8_000);
+  check(t.now() === 'lost', 'the taking out refused, a piece written after it taken: says so');
+  void t.write(two({ w: 3 })); await pump(); await pass(4_000);
+  check(t.now() === 'lost', 'and a piece written once more does not unsay it');
+  await end(t);
+}
+{ // What another tab took out of this one's note stays out.
+  await fresh();
+  const prefs = 'markings/me/parts/p', a = await open(), b = await open();
+  on.net = false;
+  void a.write({ prefs: { bm: [1] } }, prefs); await pass(1_500);
+  void b.write({ prefs: { bm: [1, 2] } }, prefs); await pass(1_500);
+  void a.write(mark('z')); await pass(1_500);
+  await end(a); await end(b); on.net = true; await pump();
+  const c = await open(); await pass(8_000);
+  check(c.now() === 'saved' && !c.said.includes('lost'), 'one list written in two tabs with no signal, then a mark in the first: saved, not lost');
+  await end(c);
+}
+const PART = 'markings/me/parts/p';
+const news = async () => { for (const key of [...kept.keys()]) window.dispatchEvent(Object.assign(new Event('storage'), { key })); await settle(); };
+{ // An answer for an earlier write only is no time to read: the later one may yet come over what is there.
+  await fresh();
+  const a = await open(); on.net = false;
+  void a.write({ prefs: { crop: [1] } }, PART); await pass(1_500); void a.write({ prefs: { bm: [1] } }, PART); await pass(1_500);
+  on.memory = true; const m = await open(); on.memory = false;
+  void m.write({ prefs: { bm: [1, 2] } }, PART); await pass(1_500);
+  const [crop, old, newer] = queue; on.net = true;
+  await pump([newer]); await pump([crop]); await pass(4_000);
+  await pump([old]); await news(); await pass(8_000);
+  check(a.now() === 'lost' && !a.said.slice(3).includes('saved'), `an older list sent over a newer one, in two halves: says so (${a.now()})`);
+  await end(m); await end(a);
+}
+{ // Added and taken away again with no signal: what waits matches the Hub, and it is still to be sent.
+  await fresh();
+  const a = await open(); void a.write({ prefs: { bm: [1] } }, PART); await pump(); await pass(2_000);
+  on.net = false; void a.write({ prefs: { bm: [1, 2] } }, PART); void a.write({ prefs: { bm: [1] } }, PART); await end(a);
+  const old = queue.splice(0); on.net = true;
+  on.memory = true; const m = await open(); on.memory = false; await pass(4_000);
+  void m.write({ prefs: { bm: [1, 3] } }, PART); await pump(); await pass(4_000); await end(m);
+  queue = old; await pump();
+  const b = await open(); await pass(8_000);
+  check(b.now() === 'lost' && !b.said.includes('saved'), `a note that matches the Hub is not for a tab in memory to take away (${b.now()})`);
+  await end(b);
+}
+{ // Taken out here, a piece of it written in another tab: the first refused, the second taken.
+  await fresh();
+  const a = await open(), b = await open(); void a.write({ strokes: { a: { w: 1, c: 'red' } } }); await pump(); await pass(2_000);
+  on.net = false; void a.write({ strokes: { a: null } }); await pass(1_500); void b.write({ strokes: { a: { w: 2 } } }); await pass(1_500); void a.write(mark('z')); await pass(1_500);
+  const [out, ...rest] = queue; on.net = true; on.refuse = true; await pump([out]); on.refuse = false; await pump(rest); await pass(8_000);
+  check(a.now() === 'lost', `refused, though another tab has written a piece of it since: says so (${a.now()})`);
+  await end(a); await end(b);
+}
+{ // A mark changed twice: the first taken, and the app shut before the second is refused.
+  await fresh();
+  const a = await open(); on.net = false; void a.write(mark('a')); void a.write(mark('a', { w: 2 })); const [one] = queue; on.net = true; await pump([one]); await pass(1_500);
+  await end(a); queue = []; const b = await open(); await pass(8_000);
+  check(b.now() === 'lost', `the first answer does not settle the second change (${b.now()})`);
+  await end(b);
+}
+{ // The Hub slow, and with no answer at all.
+  await fresh();
+  const a = await open(); on.net = false; void a.write(mark('a')); await end(a); on.net = true; await pump();
+  on.memory = true; slow = 4_000; const m = await open(); on.memory = false; await pass(12_000);
+  check(m.now() === 'saved', `an answer that takes longer than the time between two askings is still heard (${m.now()})`);
+  slow = 0; await end(m);
+  hang = true; const b = await open(); await pass(10_000); hang = false;
+  check(b.now() === 'late', 'no answer at all: not saved'); await pass(35_000);
+  check(b.now() === 'saved', 'and asked again after half a minute');
+  await end(b);
+}
+{ // One thing lost, and another in doubt: both are known before it is read, so it is said once.
+  await fresh();
+  const a = await open(); on.net = false; void a.write(mark('a')); await end(a); queue = []; on.net = true;
+  const b = await open(); await pass(8_000);
+  kept.set('hub.unsent.zz', JSON.stringify({ [PART]: { 'strokes/q/w': 'abc' } })); await news(); await pass(5_000);
+  b.tab.forgetLost('me'); await settle(); const n = b.said.length; await pass(40_000);
+  check(b.now() === 'saved' && !b.said.slice(n).includes('lost'), 'read once, and not said again');
+  await end(b);
+}
+{ // Taken out with no signal and put back in the next visit; and one page of two the Hub gives no answer for.
+  await fresh();
+  let t = await open(); on.net = false;
+  void t.write({ strokes: { a: null } }); await end(t);
+  t = await open(); void t.write(mark('a')); void t.write(mark('b'), 'markings/me/parts/q/pages/1'); await pass(2_000); await end(t);
+  on.net = true; await pump();
+  dead = 'markings/me/parts/q/pages/1'; t = await open(); await pass(10_000);
+  check(!t.said.includes('saved') && !t.said.includes('lost'), 'one page with no answer from the Hub: not saved, and not called lost');
+  dead = ''; await pass(4_000);
+  check(t.now() === 'saved' && !t.said.includes('lost'), 'answered, and a mark put back is not lost');
+  await end(t);
+}
+{ // Many pieces left, and a slow Hub: each is asked for once or twice, not once for every time of asking.
+  await fresh();
+  const t = await open(); on.net = false;
+  for (let i = 0; i < 30; i++) void t.write(mark('a'), `markings/me/parts/p${i}/pages/1`);
+  await end(t); on.net = true; await pump();
+  reads = 0; slow = 7_000; const u = await open(); await pass(20_000); slow = 0;
+  check(u.now() === 'saved' && reads <= 60, `thirty pages left, seven seconds an answer: saved, and ${reads} questions`);
+  await end(u);
+  // Lost, and not read yet: asked for again now and then only.
+  on.net = false; const v = await open(); void v.write(mark('q')); await end(v); queue = []; on.net = true;
+  const w = await open(); await pass(8_000); reads = 0; await pass(60_000);
+  check(w.now() === 'lost' && reads <= 3, `lost and not read: ${reads} questions in a minute`);
+  await end(w);
 }
 { // Pictures go their own way, to Storage.
   await fresh();
