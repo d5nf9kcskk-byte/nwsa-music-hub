@@ -267,6 +267,8 @@ not just an open blank ... where something can be spelled incorrectly."
   a near one is asked about, a tax id, a number or two names at once are
   refused. Save is refused while a typed new one is not added yet.
 - A section ("Violin I") is not an instrument: Section stays its own box.
+- **On a phone the keyboard covers what is under the box**: Add is beside it,
+  and "Did you mean" takes the focus, which puts the keyboard away.
 
 Pinned in `concertRoster.selfcheck.ts` 4f.
 

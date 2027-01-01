@@ -56,7 +56,8 @@ export function InstrumentFields({ instrument, doubles, stored, roster, onInstru
   );
 
   return (
-    <div className="dir-field-row">
+    // One above the other at every width: side by side "Baritone Saxophone" is cut.
+    <>
       <div className="dir-field">
         <label className="dir-label" htmlFor="pers-form-instrument">Instrument <span className="dir-label-hint">blank for staff</span></label>
         <div className="pf-pick">
@@ -91,9 +92,11 @@ export function InstrumentFields({ instrument, doubles, stored, roster, onInstru
         </div>
         {below('doubles')}
       </div>
-    </div>
+    </>
   );
 }
+
+const inView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
 function NewInstrumentBox({ text, list, onText, onTake, onCancel }: {
   text: string;
@@ -114,21 +117,26 @@ function NewInstrumentBox({ text, list, onText, onTake, onCancel }: {
     // Escape shuts this box, not the whole form: the form listens on document.
     <div className="pc-block pf-new" role="group" aria-label="New instrument"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); onCancel(); } }}>
-      <input className="dir-input" aria-label="Name of the new instrument" placeholder="Name of the instrument" autoComplete="off" autoCapitalize="words" maxLength={60} autoFocus
-        value={text} onChange={e => { setWhy(''); setAsk(null); onText(e.target.value); }}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-      {why && <span className="pc-field-err" role="alert">{why}</span>}
+      {/* Add is beside the box: under it, a phone's keyboard hid it. */}
+      <div className="pf-pick">
+        <input className="dir-input" aria-label="Name of the new instrument" placeholder="Instrument name" autoComplete="off" autoCapitalize="words" maxLength={60} autoFocus
+          value={text} onChange={e => { setWhy(''); setAsk(null); onText(e.target.value); }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        {!ask && <button type="button" className="dir-tool-btn" onClick={add}>Add</button>}
+      </div>
+      {why && <span ref={inView} className="pc-field-err" role="alert">{why}</span>}
       {ask ? (
         <div role="alertdialog" aria-label="Did you mean one in the list?" className="pf-new">
           <p className="pc-confirm-ask">Did you mean {ask.near.join(' or ')}?</p>
           <div className="pc-row">
-            {ask.near.map(n => <button key={n} type="button" className="dir-tool-btn" onClick={() => onTake(n, true)}>Use {n}</button>)}
+            {/* Focus on the first answer puts the phone's keyboard away, so the question shows. */}
+            {ask.near.map((n, i) => <button key={n} type="button" autoFocus={i === 0} className="dir-tool-btn" onClick={() => onTake(n, true)}>Use {n}</button>)}
             <button type="button" className="dir-tool-btn" onClick={() => onTake(ask.name, false)}>No, add {ask.name}</button>
+            <button type="button" className="dir-tool-btn" onClick={onCancel}>Cancel</button>
           </div>
         </div>
       ) : (
         <div className="pc-row">
-          <button type="button" className="dir-tool-btn" onClick={add}>Add</button>
           <button type="button" className="dir-tool-btn" onClick={onCancel}>Cancel</button>
         </div>
       )}

@@ -494,7 +494,7 @@ span.pm-fill { cursor: default; }
 .pf-pick { display: flex; gap: 8px; align-items: flex-start; }
 .pf-pick > :first-child { flex: 1; min-width: 0; }
 .pf-pick > .dir-tool-btn { flex: none; min-height: 44px; }
-.pf-new { display: grid; gap: 8px; margin-top: 8px; }
+.pf-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .pc-fee { width: 120px; }
 .pc-paid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pc-yes { color: var(--pm-ok); }
