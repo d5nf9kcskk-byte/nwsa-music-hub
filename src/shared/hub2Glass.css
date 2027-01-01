@@ -996,7 +996,7 @@
 :root[data-hub2="on"] .pub-tabbar-btn:not(.active) { color: var(--hub2-ink); }
 :root[data-hub2="on"] .pub-tabbar-btn.active {
   background: color-mix(in srgb, white 72%, transparent);
-  border-radius: 16px; /* not a pill: the name may take two lines (#no-cut-words) */
+  border-radius: 12px; /* not a pill: the name may take two lines (#no-cut-words) */
 }
 :root[data-hub2="on"][data-pub-theme='dark'] .pub-tabbar-btn.active {
   background: color-mix(in srgb, black 45%, transparent);

@@ -359,6 +359,7 @@ html:has(.dir-app) body {
    squeezing the buttons to nothing — a header with a primary action in it is
    wider than one with only a Print button. */
 .dir-section-header-actions {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2076,13 +2077,13 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 /* A tick-list row (#tick-lists): the box and the line between rows are
    tick.css's, so this sets only what a piece row adds. */
 .dir-piece-row {
-  width: 100%; padding: 9px 10px; background: none; border: none;
+  flex-wrap: wrap; width: 100%; padding: 9px 10px; background: none; border: none;
   color: var(--dir-text); text-align: left;
   -webkit-tap-highlight-color: transparent; transition: background 0.1s;
 }
 .dir-piece-row:active, .dir-piece-row.selected { background: var(--dir-piece-tint); }
 
-.dir-piece-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-piece-info { flex: 1; display: flex; flex-direction: column; min-width: min-content; }
 /* Titles wrap instead of truncating (#program-order): on a narrow drawer an
    ellipsized title left only the composer readable, which made two pieces by
    the same composer impossible to tell apart while editing an event. */
@@ -2155,7 +2156,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 }
 
 .dir-piece-sel-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 7px 10px; border-top: 1px solid var(--dir-piece-line);
 }
 
@@ -2165,7 +2166,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
   display: flex; align-items: center; justify-content: center;
 }
 
-.dir-piece-sel-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-piece-sel-info { flex: 1; display: flex; flex-direction: column; min-width: min-content; }
 
 /* Drag-to-reorder grip (#program-order) — replaced the tiny up/down arrows. */
 .dir-piece-selected-hint {
@@ -2858,7 +2859,7 @@ color: var(--dir-primary); text-decoration: none;
 /* Today's "Coming up" lists: one stacked panel per group, not hairlines on
    the background. */
 .dir-up-row {
-  padding: 11px 12px;
+  padding: 13px 14px;
   background: var(--dir-surface);
   border: 1px solid var(--dir-border);
   border-radius: 0;

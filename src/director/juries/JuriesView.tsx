@@ -230,7 +230,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
               </Pick>
               <button
                 type="button"
-                className="dir-btn dir-btn-ghost"
+                className="dir-btn dir-btn-ghost" style={{ flex: '1 0 auto' }}
                 disabled={order.length < 2}
                 onClick={() => setOrder(o => sortIntoScoreOrder(o, byId))}
                 title="Sort into score order — winds, brass, percussion, strings"

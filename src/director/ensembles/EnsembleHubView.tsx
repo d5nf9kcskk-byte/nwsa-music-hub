@@ -113,7 +113,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
           </div>
         </div>
         {!__ORG_PERSONNEL__ && (
-        <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {/* Contacting people lives on the roster, where the addresses are —
               this arrives there with the whole group already ticked, which is
               the only difference between "two taps" and "go find them". */}

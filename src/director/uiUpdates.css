@@ -375,10 +375,10 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-swatch.active { border-color: var(--dir-text); }
 
 /* Misc */
-.dir-field-row { display: flex; gap: 10px; }
+.dir-field-row { display: flex; flex-wrap: wrap; gap: 10px; }
 /* min-width: 0, or a flex item never shrinks below its input's built-in
    width (~183px) and a two-up row runs off a phone screen (Add Person). */
-.dir-field-row > .dir-field { flex: 1; min-width: 0; }
+.dir-field-row > .dir-field { flex: 1 1 130px; min-width: min-content; }
 .dir-loading { padding: 40px 16px; text-align: center; color: var(--dir-text-muted); font-size: 14px; }
 
 /* Formal toggle (announcement Pin, etc.) — inline, obvious on/off */
@@ -413,6 +413,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-sc-ov.lesson { border-left-color: var(--dir-late); }
 
 .dir-field-hint { font-size: 12px; color: var(--dir-text-muted); margin-top: 5px; line-height: 1.4; }
+.dir-field-hint code { overflow-wrap: break-word; }
 
 /* "Send later" scheduling block (announcement form) — a checkbox-style
  * toggle that reveals the date/time fields below it when switched on. */
@@ -933,27 +934,30 @@ html:has(.dir-app[data-dir-theme="dark"]),
   color: #991b1b;
   vertical-align: 1px;
 }
-.dir-today-quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.dir-today-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.dir-today-quick > * { box-sizing: border-box; flex: 1 1 calc((100% - 16px) / 3); min-width: min-content; }
 .dir-quick-btn {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 14px 6px; border: 1.5px solid var(--dir-border); border-radius: 12px;
+  padding: 14px 10px; border: 1.5px solid var(--dir-border); border-radius: 12px;
   background: var(--dir-surface); color: var(--dir-blue-text);
   font-size: 12px; font-weight: 700; cursor: pointer; text-align: center;
 }
 .dir-quick-btn svg { color: var(--dir-blue-text); }
 .dir-quick-btn:active { background: var(--dir-surface-2); }
 .dir-up-row {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  padding: 11px 12px; border: none; border-bottom: 1px solid var(--dir-border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; text-align: left;
+  padding: 13px 14px; border: none; border-bottom: 1px solid var(--dir-border);
   background: none; cursor: pointer;
 }
 .dir-up-date { font-size: 13px; font-weight: 700; color: var(--dir-text-muted); width: 92px; flex-shrink: 0; }
 .dir-up-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.dir-up-label { font-size: 14.5px; font-weight: 600; color: var(--dir-text); flex: 1; min-width: 0; }
+.dir-up-label { font-size: 14.5px; font-weight: 600; color: var(--dir-text); flex: 1; min-width: min-content; }
 /* On a line of its own, whole: "7:00 PM - 9:00 PM" broke in the middle at 320px. */
 .dir-up-time { display: block; white-space: nowrap; color: var(--dir-text-muted); font-weight: 500; font-size: 13px; }
 .dir-up-chev { margin-left: auto; color: var(--dir-text-muted); flex-shrink: 0; }
-.dir-ens-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Two to a row; a name too long for half the row takes one of its own (#no-cut-words). */
+.dir-ens-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.dir-ens-grid > * { box-sizing: border-box; flex: 0 1 calc(50% - 5px); min-width: min-content; }
 .dir-ens-grid-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 13px; background: var(--dir-surface);

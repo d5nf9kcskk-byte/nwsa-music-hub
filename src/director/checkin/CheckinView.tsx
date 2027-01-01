@@ -592,7 +592,7 @@ function SettingsPanel({ settings, save, domains }: {
       <label className="dir-label" style={{ marginTop: 14 }}>Google Drive folder</label>
       <div className="dir-field-hint">
         Paste the folder id from the Concert Attendance folder’s URL
-        (<code>drive.google.com/drive/folders/<strong>THIS-PART</strong></code>).
+        (<code>drive.google.com/<wbr />drive/<wbr />folders/<wbr /><strong style={{ whiteSpace: 'nowrap' }}>THIS-PART</strong></code>).
         Every photo is filed into a subfolder per concert, and
         <code>concert-attendance.csv</code> is kept up to date beside them.
         Share the folder with the service account as Editor first, or the sync

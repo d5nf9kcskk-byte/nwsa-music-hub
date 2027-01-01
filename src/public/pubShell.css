@@ -176,7 +176,6 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--pub-accent);
-    white-space: nowrap;
   }
   .pub-side-director { color: var(--pub-muted); font-weight: 600; font-size: 13.5px; }
 

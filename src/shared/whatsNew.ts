@@ -50,6 +50,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Concert names, piece names and player names go on to a second line instead of ending in dots, on your page, in the music reader and in the office.',
     ],
   }] : []),
+  // The same for the school (#no-cut-words).
+  {
+    id: '2026-12-31-no-cut-words-school',
+    date: '2026-12-31',
+    title: 'Long names and titles now show in full',
+    audience: 'both',
+    expires: '2027-01-21',
+    bullets: [
+      'Concert names, piece names, student names and links go on to a second line instead of ending in dots.',
+      'A box you type in grows when the words do not fit on one line.',
+    ],
+  },
   // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-office-push',

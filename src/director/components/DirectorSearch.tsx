@@ -396,7 +396,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
           <input
             className="dir-search-input"
             type="search"
-            placeholder={__ORG_PERSONNEL__ ? 'People, events, music…' : 'Students, events, music…'}
+            placeholder={'Search the Hub…'}
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}

@@ -123,3 +123,18 @@ a.skip-main:focus { transform: none; }
   body { background: #fff !important; color: #18212f !important; }
   .no-print { display: none !important; }
 }
+
+/* Every button holds its words (#button-fit, Grant 2026-12-30: "If a button
+   has to be used it should change size based on the text"). Every screen but
+   the player's page, which keeps its own rules: as wide as its words, never
+   wider than its row, and it wraps between words when it must. Checked by hand
+   with scripts/button-fit.mjs. */
+@media screen {
+  :is(.dir-app:not(.dir-member), .dir-auth, .pub-app) :is(button, summary, a.dir-tool-btn, a.dir-btn) {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+  /* As tall as its words too. */
+  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 6px; }
+}

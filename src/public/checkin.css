@@ -215,7 +215,7 @@
   font-size: .85rem; color: var(--pub-muted);
 }
 .pub-checkin-row-cta {
-  display: inline-flex; align-items: center; gap: .3rem; flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: .3rem; flex: 0 1 auto;
   margin-left: auto; font-weight: 700; font-size: .9rem;
   color: var(--pub-accent, #0d7e8e);
 }

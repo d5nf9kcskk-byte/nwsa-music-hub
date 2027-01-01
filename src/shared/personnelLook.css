@@ -503,8 +503,6 @@
 /* Home's quick tiles: columns may shrink, and a word too long for its tile
    ("Announcements" at 390px, Largest) breaks with a hyphen instead of pushing
    the third tile off the screen. Normal text keeps the same three columns. */
-.pub-app .pub-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.pub-app .pub-quick-btn { min-width: 0; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
 /* Coming up: the label wraps by words and the date may take two lines, so the
    row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
 .pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
@@ -578,22 +576,12 @@
 .dir-when-alert .tick-list { max-height: none; }
 .dir-when-alert .dir-field-hint { margin: 0 0 8px; padding-left: 34px; }
 
-/* Every button holds its words (#button-fit, Grant 2026-12-30: "If a button
-   has to be used it should change size based on the text"). The staff side and
-   the sign-in screen: as wide as its words, never wider than its row, and it
-   wraps between words when it must. The player page keeps its own rules.
-   Checked by hand with scripts/button-fit.mjs. */
+/* Every button wraps (#button-fit): the rule itself is in src/base.css, for both sites. */
 @media screen {
-  :is(.dir-app:not(.dir-member), .dir-auth) :is(button, summary, a.dir-tool-btn, a.dir-btn) {
-    white-space: normal;
-    max-width: 100%;
-    overflow-wrap: break-word;
-  }
   /* A picker button's words, cut with "…" in uiUpdates.css. */
   /* A fixed height is a least height: a second line has room. */
   .dir-app:not(.dir-member) .dir-fm-btn-label { white-space: normal; overflow: visible; }
   .dir-app:not(.dir-member) .dir-att-btn { height: auto; min-height: 48px; padding-block: 4px; }
-  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 6px; }
   .dir-app:not(.dir-member) .dir-rail-item { height: auto; min-height: 44px; }
   /* A picker cannot wrap, so its arrow takes less of the row. */
   .dir-app:not(.dir-member) select.dir-select { padding-right: 28px; }

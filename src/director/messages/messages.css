@@ -1,7 +1,7 @@
 /* Parent-messages inbox (#parent-messages). */
 
 .dir-messages { max-width: 720px; }
-.dir-messages-toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
+.dir-messages-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .dir-messages-empty {
   padding: 28px 16px; text-align: center; font-size: 14px;
   color: var(--dir-text-muted, #64748b);
