@@ -13,7 +13,7 @@ import PlayerBar from './PlayerBar';
 import { beat } from './practice';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
-import { NO_TITLE, backIn, marked, rowsOf, sharedRows, sharedWith, viewKept, type Passage, type Row, type Titles } from './soundRows';
+import { NO_TITLE, backIn, marked, rowsOf, sharedRows, sharedWith, stepped, viewKept, type Passage, type Row, type Titles } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, soundsNow, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import { agreed, keptTitles, titlesOf } from './videoTitles';
@@ -137,6 +137,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       play() {
         if (film) beat.now?.warm(); // it says later that it plays
         if (film || !beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
+        p.ready?.();
         due = true;
         setCounting(true);
         soundsNow(me); // what sounded stops now, and whatever sounds next stops the count
@@ -160,7 +161,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (mine !== turn.current) return;
       // Back to the passage's start, on time: a player speaks only four times a second. `sent`: a video goes on telling its old place for a moment.
       window.clearTimeout(goBack.current);
-      const wait = performance.now() - sent < 700 ? null : backIn(v, part.current);
+      const wait = performance.now() - sent < (filmOf(r) ? 700 : 0) ? null : backIn(v, part.current);
       const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); };
       if (wait === 0) { back(); return; }
       if (wait !== null) goBack.current = window.setTimeout(back, wait);
@@ -271,19 +272,19 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
 /** Start and end of the part to repeat (#reader-passage): each is put where the music is now, or moved a second at a time. */
 function PassageRows({ view, passage, ready, onMark, onClear }: { view: PlayerView; passage: Passage | null; ready: boolean; /** No `s`: where the music is now. */ onMark: (end: 'from' | 'to', s?: number) => void; onClear: () => void }) {
   const row = (end: 'from' | 'to', name: string) => {
-    const s = (passage ?? view)[end], at = clock((s - view.from) * 1000);
+    const s = (passage ?? view)[end], at = clock((s - view.from) * 1000), less = stepped(view, passage, end, -1), more = stepped(view, passage, end, 1);
     return (
       <div className="dir-reader-passage" role="group" aria-label={name}>
         <button type="button" aria-disabled={!ready} onClick={() => { if (ready) onMark(end); }}>{name} here</button>
         <output aria-live="polite">{at}</output>
-        <button type="button" aria-disabled={!ready || s <= view.from} onClick={() => { if (ready) onMark(end, s - 1); }} aria-label={`${name}: a second earlier`}><Minus size={20} aria-hidden /></button>
-        <button type="button" aria-disabled={!ready || s >= view.to} onClick={() => { if (ready) onMark(end, s + 1); }} aria-label={`${name}: a second later`}><Plus size={20} aria-hidden /></button>
+        <button type="button" aria-disabled={!ready || less === s} onClick={() => { if (ready && less !== s) onMark(end, less); }} aria-label={`${name}: a second earlier`}><Minus size={20} aria-hidden /></button>
+        <button type="button" aria-disabled={!ready || more === s} onClick={() => { if (ready && more !== s) onMark(end, more); }} aria-label={`${name}: a second later`}><Plus size={20} aria-hidden /></button>
       </div>
     );
   };
   return (
     <>
-      <div className="dir-reader-pitch-head"><b>Repeat a passage</b><button type="button" aria-label="Clear the passage" aria-disabled={!passage} onClick={onClear}>Clear</button></div>
+      <div className="dir-reader-pitch-head"><b>Repeat a passage</b><button type="button" aria-label="Clear the passage" aria-disabled={!passage} onClick={() => { if (passage) onClear(); }}>Clear</button></div>
       {row('from', 'Start')}
       {row('to', 'End')}
       <p>Play to where it begins and press Start here, then End here where it ends. It repeats while Repeat is on.</p>

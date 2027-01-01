@@ -122,7 +122,7 @@ const stages = async () => {
 };
 /** Every click put on the audio clock, and every start of a recording, by the page's own clock. */
 const SPY = `(() => { t.clicks = []; t.starts = []; t.firsts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { const due = performance.now() + (at - this.context.currentTime) * 1000; t.clicks.push(due); if (this.frequency.value > 1500) t.firsts.push(due); return go.call(this, at); };
-    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (this.currentSrc || this.src) t.starts.push(performance.now()); return play.call(this); }; })()`;
+    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const at = performance.now(); t.sound = this; queueMicrotask(() => { if (!this.paused && (this.currentSrc || this.src)) t.starts.push(at); }); return play.call(this); }; })()`;
 /** Turns the metronome card's switches, and shuts it again. */
 const setter = g => async o => { await g.ev(`t.setTool('metro')`); await g.until(HAS('Count in')); for (const [name, on] of Object.entries(o)) if (await g.ev(`document.querySelector('[role=switch][aria-label="${name}"]').getAttribute('aria-checked') === 'true'`) !== on) await g.tap(name); await g.ev('t.setTool(null)'); await sleep(250); };
 /** The count before a recording (#reader-count-in): one bar of four at 240, so a second. */
@@ -159,11 +159,24 @@ const counts = async () => {
   await g.ev(`document.querySelector('[aria-label^="Play Largo"]').focus()`); await g.key('Enter');
   check(await g.until(DOTS, 1500), 'a recording that must be fetched first counts too'); await g.key('Enter'); await sleep(1300);
   check(await g.ev('!t.starts.length'), 'and the same key calls it off');
+  // What is heard, not what was asked: a sound begun in the tap can go on by itself once it has its file.
+  const HEARD = `new Promise(r => { const a = t.sound, was = a.currentTime; setTimeout(() => r(!a.paused || a.currentTime > was + 0.05), 500); })`;
+  await g.ev(`t.setCue({ n: 2, what: 'metro', bpm: 120 })`); await sleep(100);
+  for (const row of ['Play Take', 'Play A recording with']) {
+    await g.tap(row); await g.until(DOTS, 2000);
+    check(!await g.ev(HEARD) && await g.ev(DOTS) === 4, `${row.slice(5)}: silent while it counts, though it had to be fetched`);
+    await g.mouse('mousePressed', 400, 900); await g.mouse('mouseReleased', 400, 900);
+    check(!await g.ev(HEARD) && !await g.ev(DOTS), 'called off with a tap, it stays silent');
+    await g.tap('Play'); await g.until(DOTS, 1000); await g.until(`!${DOTS}`, 4000);
+    check(await g.ev(HEARD), 'and after a whole count it is heard');
+    await g.tap('Pause');
+  }
+  await g.ev(`t.setCue({ n: 3, what: 'metro', bpm: 240 })`); await sleep(100);
   await g.tap('Play Watch the bowings');
   check(await g.until(HAS('Pause Watch')) && await g.ev(`!document.querySelector('.dir-reader-count')`), 'a video starts at once');
   await g.ev('t.setRecording(true)'); await sleep(50); await fresh(); await g.tap('Play Largo');
   check(await g.until('t.starts.length', 800) && await g.ev('!t.clicks.length'), 'and so does anything during a take, or the count would be in it');
-  await g.tap('Pause Largo'); await g.ev(`t.setRecording(false)`); await g.ev(`t.setCue({ n: 2, what: 'metro', go: true })`); await sleep(300); await fresh();
+  await g.tap('Pause Largo'); await g.ev(`t.setRecording(false)`); await g.ev(`t.setCue({ n: 4, what: 'metro', go: true })`); await sleep(300); await fresh();
   await g.tap('Play Largo'); await g.until('t.starts.length', 3000); await sleep(700);
   check(await g.ev('t.clicks.length') >= 6 && await g.ev('t.running === true'), 'a metronome that was going already counts from its first beat and goes on');
   check(!g.errors.length, `no errors ${g.errors}`);
@@ -208,7 +221,7 @@ const passages = async () => {
   const g = await open('video'), OUT = `[...document.querySelectorAll('.dir-reader-passage output')].map(o => o.textContent).join()`, MARK = `[...document.querySelectorAll('.dir-reader-passage > button:not([aria-label])')]`;
   const here = async n => { const r = await g.ev(`(() => { const r = ${MARK}[${n}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await g.mouse('mousePressed', ...r); await g.mouse('mouseReleased', ...r); };
   const to = async s => { const [, y, left, wide] = await g.at('Place in'), x = left + 8 + (wide - 16) * s / 75; await g.mouse('mousePressed', x, y); await g.mouse('mouseMoved', x, y); await g.mouse('mouseReleased', x, y); await sleep(150); };
-  await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await g.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '01:15'`);
+  await g.ev(SPY); await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await g.until(`document.querySelector('.dir-reader-time > span:last-child').textContent === '01:15'`);
   await g.tap('Speed, pitch'); await g.until(`${MARK}.length === 2`);
   check(await g.ev(OUT) === '00:00,01:15', 'no passage: the whole recording');
   await to(30); await here(0); await to(33); await here(1);
@@ -220,9 +233,20 @@ const passages = async () => {
   await g.shot('passage');
   const [first] = (await g.ev(OUT)).split(','); await g.tap('Start: a second later');
   check((await g.ev(OUT)).split(',')[0] === `00:${Number(first.slice(3)) + 1}`, 'a second at a time');
+  const AT = `t.sound.currentTime`, speed = n => g.ev(`(() => { const i = document.querySelector('[aria-label="Rate, slider"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${n}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  for (let i = 0; i < 4; i++) await g.tap('End: a second earlier');
+  const short = (await g.ev(OUT)).split(',').map(s => Number(s.slice(3)));
+  check(short[0] === Number(first.slice(3)) + 1 && short[1] - short[0] === 1 && await g.ev(`document.querySelector('[aria-label="End: a second earlier"]').getAttribute('aria-disabled') === 'true'`), `a step stops a second from the other end, and leaves it (${short})`);
+  await speed(2); await sleep(1500);
+  const far = await g.ev(`new Promise(r => { const was = [], id = setInterval(() => was.push(${AT}), 10); setTimeout(() => { clearInterval(id); r(Math.max(...was) - Math.min(...was)); }, 3000); })`);
+  check(far > 0.8 && far < 1.2, `a second of it at double speed goes round on time (${far.toFixed(2)} s played)`);
+  await g.tap('Reset the speed');
   await to(60); check(await g.until(`${SECONDS} < 35`, 1500), 'put outside it while it repeats, the music goes to its start');
   await g.tap('Repeat the passage'); await to(60); await sleep(500); check(await g.ev(SECONDS) >= 59, 'with Repeat off it plays anywhere');
   await g.tap('Clear the passage'); check(await g.ev(`${OUT} === '00:00,01:15' && ${HAS('Repeat')} && !${HAS('Repeat the')}`), 'Clear: the whole recording again');
+  const on = `document.querySelector('[aria-label="Repeat"]').getAttribute('aria-pressed') === 'true'`;
+  if (!await g.ev(on)) await g.tap('Repeat');
+  await g.tap('Clear the passage'); check(await g.ev(on), 'with none marked the pale Clear leaves Repeat alone'); await g.tap('Repeat');
   await g.ev(`t.setShow('list')`); await g.until(HAS('Play Watch')); await g.tap('Play Watch'); await g.until(HAS('Pause Watch')); await g.tap('Repeat a passage'); await g.until(`${MARK}.length === 2`);
   check(await g.ev(`!document.body.innerText.includes('Transposition')`), 'a video has the passage and no pitch');
   await g.ev('t.tellVideo({ at: 50 })'); await here(0); await g.ev('t.tellVideo({ at: 60 })'); await here(1); await sleep(800); await g.ev('t.tellVideo({ at: 60.2 })');
