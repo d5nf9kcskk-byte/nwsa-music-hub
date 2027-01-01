@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { formPath } from '../../shared/formLink';
 import { FORM_KINDS, FORM_KIND_HINT, FORM_KIND_LABEL, FORM_KIND_PLURAL, chaperoneSees, formKindOf, type FormKind } from '../../shared/formKind';
@@ -1310,10 +1312,10 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       <div className="dir-page-body">
           <div className="dir-field">
             <label className="dir-label" htmlFor="form-kind">Kind of form</label>
-            <select id="form-kind" className="dir-select" value={formKindOf(draft)}
+            <Pick id="form-kind" className="dir-select" value={formKindOf(draft)}
               onChange={e => set('formKind', e.target.value as FormKind)}>
               {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
-            </select>
+            </Pick>
             {__ORG_PERSONNEL__
               ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. It changes nothing else.</div>
               : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>}
@@ -1321,14 +1323,14 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
 
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input className="dir-input" value={draft.title} autoFocus
+            <LineBox className="dir-input" value={draft.title} autoFocus
               onChange={e => set('title', e.target.value)}
               placeholder={__ORG_PERSONNEL__ ? "e.g. Concert availability — who's in?" : "e.g. All-State auditions — who's in?"} />
           </div>
 
           <div className="dir-field">
             <label className="dir-label" htmlFor="signup-owner">Whose form is this?</label>
-            <select
+            <Pick
               id="signup-owner"
               className="dir-input"
               value={draft.ownerEmail ?? ''}
@@ -1340,7 +1342,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   {d.name?.trim() || d.email} — {directorRoleLabels(d)}
                 </option>
               ))}
-            </select>
+            </Pick>
             <div className="dir-signup-help">
               {hasTimeslots ? (
                 <>
@@ -1430,7 +1432,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                     })}
                   </div>
                 )}
-                <input className="dir-input" value={studentQuery}
+                <LineBox className="dir-input" value={studentQuery}
                   onChange={e => setStudentQuery(e.target.value)}
                   placeholder={__ORG_PERSONNEL__ ? "Search a player to add…" : "Search a student to add…"} />
                 {studentMatches.length > 0 && (
@@ -1548,7 +1550,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           {draft.questions.map((q, i) => (
             <div key={q.id} className="dir-signup-qedit">
               <div className="dir-signup-qedit-row">
-                <input className="dir-input" value={q.label} placeholder="Question"
+                <LineBox className="dir-input" value={q.label} placeholder="Question"
                   onChange={e => setQuestion(i, { label: e.target.value })} />
                 <button className="dir-tool-btn" onClick={() => moveQuestion(i, -1)} aria-label="Move up" disabled={i === 0}>↑</button>
                 <button className="dir-tool-btn" onClick={() => moveQuestion(i, 1)} aria-label="Move down" disabled={i === draft.questions.length - 1}>↓</button>
@@ -1558,20 +1560,20 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                 </button>
               </div>
               <div className="dir-signup-qedit-row">
-                <select className="dir-select" value={q.type}
+                <Pick className="dir-select" value={q.type}
                   onChange={e => setQuestion(i, { type: e.target.value as SignupQuestion['type'] })}>
                   <option value="short">Short answer</option>
                   <option value="long">Long answer</option>
                   <option value="choice">Pick one</option>
                   <option value="timeslot">Time slot</option>
                   <option value="yesno">Yes / No</option>
-                </select>
+                </Pick>
                 <label className={`dir-checkbox-tag ${q.required ? 'required' : 'optional'}`}>
                   <input type="checkbox" className="tick" checked={!!q.required} onChange={e => setQuestion(i, { required: e.target.checked || undefined })} />
                   {q.required ? 'Required' : 'Optional'}
                 </label>
               </div>
-              <input className="dir-input" value={q.help ?? ''}
+              <LineBox className="dir-input" value={q.help ?? ''}
                 placeholder="Hint under the question (optional)"
                 onChange={e => setQuestion(i, { help: e.target.value || undefined })} />
               <FileUpload
@@ -1583,7 +1585,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                 label="Attach picture or PDF"
               />
               {q.type === 'choice' && (
-                <input className="dir-input" value={(q.options ?? []).join(', ')}
+                <LineBox className="dir-input" value={(q.options ?? []).join(', ')}
                   placeholder="Choices, separated by commas"
                   onChange={e => setQuestion(i, { options: e.target.value.split(',').map(o => o.trim()).filter(Boolean) })} />
               )}
@@ -1647,7 +1649,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           <div className="dir-signup-section">Extras</div>
           <div className="dir-field">
             <label className="dir-label">Link to the official form (optional)</label>
-            <input className="dir-input" value={draft.formUrl ?? ''}
+            <LineBox className="dir-input" value={draft.formUrl ?? ''}
               onChange={e => set('formUrl', e.target.value)}
               placeholder="https://… (Drive, district site, FMEA)" />
             <div className="dir-signup-help">

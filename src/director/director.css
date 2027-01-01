@@ -2016,7 +2016,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 }
 .dir-movement-grip { color: var(--dir-border); flex-shrink: 0; }
 .dir-movement-title { flex: 1; }
-.dir-movement-dur { width: 68px; flex-shrink: 0; }
+.dir-movement-dur { width: calc(4ch + 48px); flex-shrink: 0; }
 
 /* Per-instrument parts */
 .dir-parts-list { display: flex; flex-direction: column; gap: 6px; }

@@ -318,10 +318,10 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
       </Pick>
       {audience === 'all' && <p className="off-hint">Not the sub list.</p>}
       {audience === 'section' && (
-        <select aria-label="Section" className="dir-select off-field" style={{ marginTop: 8 }} value={section} onChange={e => setSection(e.target.value)}>
+        <Pick aria-label="Section" className="dir-select off-field" style={{ marginTop: 8 }} value={section} onChange={e => setSection(e.target.value)}>
           <option value="">Choose a section…</option>
           {sections.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
+        </Pick>
       )}
       {audience === 'call' && (
         <Pick aria-label="Call" className="dir-select off-field" style={{ marginTop: 8 }} value={eventId} onChange={e => setEventId(e.target.value)}>

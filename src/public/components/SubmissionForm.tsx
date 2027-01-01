@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useEffect, useRef, useState } from 'react';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { storage } from '../../director/firebaseAuth';
@@ -449,7 +450,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
     <div className="sf-root">
       <div className="sf-field">
         <label className="sf-label" htmlFor="sf-student">{t('vid.yourName')}</label>
-        <select
+        <Pick
           id="sf-student"
           className="sf-select"
           value={selectedStudentId}
@@ -461,7 +462,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
               {s.preferredName || s.name} — {s.instrument}
             </option>
           ))}
-        </select>
+        </Pick>
       </div>
 
       <div className="sf-limits">

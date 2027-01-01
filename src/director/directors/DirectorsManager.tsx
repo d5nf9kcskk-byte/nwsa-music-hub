@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye, Users, Music } from 'lucide-react';
 import { useDirectors, directorEmailId, directorRoles, directorRoleLabels, hasDirectorRole, primaryDirectorRole, BINDING_KEYS, isConfirmed, useSignInSwitch, useSignInAudit } from '../hooks/useDirectors';
@@ -679,7 +680,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         )}
         <div className="dir-field">
           <label className="dir-label">Name</label>
-          <input className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? 'Filled in the first time they sign in' : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
+          <LineBox className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? 'Filled in the first time they sign in' : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
@@ -869,11 +870,11 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <>
             <div className="dir-field">
               <label className="dir-label">Instrument(s) taught</label>
-              <input className="dir-input" value={instruments} placeholder="e.g. Violin, Viola" onChange={e => setInstruments(e.target.value)} />
+              <LineBox className="dir-input" value={instruments} placeholder="e.g. Violin, Viola" onChange={e => setInstruments(e.target.value)} />
             </div>
             <div className="dir-field">
               <label className="dir-label">Assigned students ({assignedIds.length})</label>
-              <input
+              <LineBox
                 className="dir-input"
                 style={{ marginBottom: 6 }}
                 placeholder="Search students…"

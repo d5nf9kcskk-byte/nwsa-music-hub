@@ -1,3 +1,4 @@
+import { LineBox } from '../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Search, Check, CalendarX, DoorOpen, CalendarOff, UserCheck } from 'lucide-react';
@@ -280,7 +281,7 @@ export function PublicAbsence() {
           </div>
           <div className="pub-card">
             <label className="pub-absence-label" htmlFor="ab-email">{t('abs.email')}</label>
-            <input id="ab-email" className="pub-absence-input" type="email" inputMode="email"
+            <LineBox id="ab-email" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
               autoComplete="email" maxLength={254} value={email}
               onChange={e => setEmail(e.target.value)} placeholder={t('abs.emailPh')} />
 
@@ -372,10 +373,10 @@ export function PublicAbsence() {
                 <GrowTextarea id="ab-reason-c" className="pub-absence-input pub-signup-textarea" rows={3}
                   maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
                 <label className="pub-absence-label" htmlFor="ab-pname">{t('abs.parentName')}</label>
-                <input id="ab-pname" className="pub-absence-input" maxLength={120}
+                <LineBox id="ab-pname" className="pub-absence-input" maxLength={120}
                   autoComplete="name" value={parentName} onChange={e => setParentName(e.target.value)} />
                 <label className="pub-absence-label" htmlFor="ab-pcontact">{t('abs.parentContact')}</label>
-                <input id="ab-pcontact" className="pub-absence-input" maxLength={120}
+                <LineBox id="ab-pcontact" className="pub-absence-input" maxLength={120}
                   value={parentContact} onChange={e => setParentContact(e.target.value)} placeholder={t('abs.phoneOrEmail')} />
                 <label className="pub-absence-label" htmlFor="ab-signout">{t('abs.signoutTime')}</label>
                 <input id="ab-signout" className="pub-absence-input" type="time"

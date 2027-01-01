@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import './personnelLists.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Copy, FileText, Printer, Share2, Sheet } from 'lucide-react';
@@ -118,22 +119,22 @@ export function PersonnelReports({ onClose, ...given }: Props) {
         <div className="pl-picks">
           <label>
             <span>List</span>
-            <select className="dir-select" value={def.id} onChange={e => pick(() => setId(e.target.value))}>
+            <Pick className="dir-select" value={def.id} onChange={e => pick(() => setId(e.target.value))}>
               {groups.map(g => <optgroup key={g} label={g}>{lists.filter(l => l.group === g).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}
-            </select>
+            </Pick>
           </label>
           <label>
             <span>Order</span>
-            <select className="dir-select" value={order} onChange={e => pick(() => setWanted(e.target.value as Order))}>
+            <Pick className="dir-select" value={order} onChange={e => pick(() => setWanted(e.target.value as Order))}>
               {def.orders.map(o => <option key={o} value={o}>{ORDER_LABEL[o]}</option>)}
-            </select>
+            </Pick>
           </label>
           {def.id === '1099' && years.length > 0 && (
             <label>
               <span>Year</span>
-              <select className="dir-select" value={year} onChange={e => pick(() => setYear(e.target.value))}>
+              <Pick className="dir-select" value={year} onChange={e => pick(() => setYear(e.target.value))}>
                 {years.map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
+              </Pick>
             </label>
           )}
         </div>

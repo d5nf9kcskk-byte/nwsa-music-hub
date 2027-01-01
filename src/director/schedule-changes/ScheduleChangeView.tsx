@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Search, UserPlus, UserMinus, UserCheck, Trash2, CalendarClock, GraduationCap, Clock, FileText, Repeat, CornerUpRight } from 'lucide-react';
 import { useConcertExcusals } from '../hooks/useConcertExcusals';
@@ -530,7 +531,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
           {verb === 'subIn' && <> also plays with {destSelect} as a sub {dateBit}.</>}
         </div>
         {verb === 'lesson' && (
-          <input
+          <LineBox
             className="dir-input" style={{ marginBottom: 4 }}
             value={reason} onChange={e => setReason(e.target.value)}
             placeholder="Note (optional) — e.g. Trumpet lesson, Dr. Rivera"

@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { Plus, ChevronUp, ChevronDown, X, ArrowDownWideNarrow } from 'lucide-react';
@@ -157,12 +159,12 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Name *</label>
-            <input className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. String Juries" />
+            <LineBox className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. String Juries" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Term</label>
-            <input className="dir-input" value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. Fall 2026" />
+            <LineBox className="dir-input" value={term} onChange={e => setTerm(e.target.value)} placeholder="e.g. Fall 2026" />
           </div>
 
           <div className="dir-field">
@@ -185,7 +187,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Room</label>
-            <input className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Room 4210" />
+            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Room 4210" />
           </div>
 
           <div className="dir-field">
@@ -212,7 +214,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
                 roster appends in score order and leaves whatever the director
                 already sequenced exactly where it was. */}
             <div className="dir-field-row" style={{ marginTop: 8 }}>
-              <select
+              <Pick
                 className="dir-input"
                 value=""
                 aria-label="Add a whole group to the running order"
@@ -225,7 +227,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
               >
                 <option value="">Add a whole group…</option>
                 {groupChoices.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
+              </Pick>
               <button
                 type="button"
                 className="dir-btn dir-btn-ghost"
@@ -236,7 +238,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
                 <ArrowDownWideNarrow size={15} style={{ verticalAlign: '-3px' }} /> Score order
               </button>
             </div>
-            <input
+            <LineBox
               className="dir-input"
               style={{ marginTop: 6 }}
               value={query}

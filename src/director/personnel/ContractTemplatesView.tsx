@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
@@ -187,11 +188,11 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
                 </div>
                 <div className="dir-field">
                   <label className="dir-label">Written for</label>
-                  <select className="dir-select" value={draft.category} onChange={e => setDraft(d => ({ ...d, category: e.target.value as PositionCategory }))}>
+                  <Pick className="dir-select" value={draft.category} onChange={e => setDraft(d => ({ ...d, category: e.target.value as PositionCategory }))}>
                     {(Object.keys(CATEGORY_LABEL) as PositionCategory[]).map(c => (
                       <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
                     ))}
-                  </select>
+                  </Pick>
                 </div>
               </div>
 

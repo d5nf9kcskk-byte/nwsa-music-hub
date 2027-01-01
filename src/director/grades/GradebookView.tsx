@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useCallback, useMemo, useState } from 'react';
 import { CircleMinus, Columns3, Copy, ListChecks } from 'lucide-react';
 import { ORG } from '../../org';
@@ -318,16 +319,16 @@ export function GradebookView() {
       <div className="gb-top">
         <label className="gb-field">
           <span>Quarter</span>
-          <select className="dir-input" value={period.id} onChange={e => { setPeriodId(e.target.value); setCutoffEdit(null); }}>
+          <Pick className="dir-input" value={period.id} onChange={e => { setPeriodId(e.target.value); setCutoffEdit(null); }}>
             {periods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </Pick>
         </label>
         <label className="gb-field">
           <span>Report</span>
-          <select className="dir-input" value={kind} onChange={e => { setKind(e.target.value as ReportKind); setCutoffEdit(null); }}>
+          <Pick className="dir-input" value={kind} onChange={e => { setKind(e.target.value as ReportKind); setCutoffEdit(null); }}>
             <option value="interim">Interim grades</option>
             <option value="quarter">End-of-quarter grades</option>
-          </select>
+          </Pick>
         </label>
         <label className="gb-field">
           <span>Grades as of this date</span>

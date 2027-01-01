@@ -88,22 +88,22 @@
 /* Platform tabs */
 .pub-subw-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 14px;
 }
 
 .pub-subw-tab {
-  flex: 1;
-  padding: 7px 4px;
+  flex: 1 1 auto;
+  padding: 7px 10px;
   border: 1px solid var(--pub-border);
-  border-radius: 999px;
+  border-radius: 17px;
   background: var(--pub-surface);
   color: var(--pub-muted);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
 .pub-subw-tab.on {
@@ -274,7 +274,6 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
 .pub-subw-copy:active { background: var(--pub-accent-soft); }

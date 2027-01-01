@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Download, Mail, Plus, Clock, Video, Music } from 'lucide-react';
 import { useAssignments, useAssignmentResults, setAssignmentClosed } from '../hooks/useAssignments';
@@ -239,7 +241,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
       <div className="dir-page-body">
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input
+            <LineBox
               className="dir-input"
               value={title}
               onChange={e => setTitle(e.target.value)}
@@ -250,9 +252,9 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Type</label>
-            <select className="dir-select" value={type} onChange={e => setType(e.target.value as AssignmentType)}>
+            <Pick className="dir-select" value={type} onChange={e => setType(e.target.value as AssignmentType)}>
               {ASSIGNMENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">
@@ -281,7 +283,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
                 })}
               </div>
             )}
-            <input className="dir-input" value={studentQuery} onChange={e => setStudentQuery(e.target.value)} placeholder="Search a student to add…" />
+            <LineBox className="dir-input" value={studentQuery} onChange={e => setStudentQuery(e.target.value)} placeholder="Search a student to add…" />
             {studentMatches.length > 0 && (
               <div className="dir-add-sub-list" style={{ marginTop: 6 }}>
                 {studentMatches.map(s => (
@@ -304,7 +306,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Google Form link <span className="dir-label-hint">exams are taken through this form</span></label>
-            <input className="dir-input" type="url" value={formUrl} onChange={e => setFormUrl(e.target.value)} placeholder="https://forms.gle/…" />
+            <LineBox className="dir-input" inputMode="url" value={formUrl} onChange={e => setFormUrl(e.target.value)} placeholder="https://forms.gle/…" />
           </div>
 
           <div className="dir-field">
@@ -1224,7 +1226,7 @@ export function AssignmentsView({ initialAssignmentId, initialEnsembleId, allowe
       {scopedAssignments.length > 0 && terms.length > 0 && (
         <div className="dir-assign-term-row">
           <label className="dir-assign-term-label" htmlFor="dir-assign-term">Semester</label>
-          <select
+          <Pick
             id="dir-assign-term"
             className="dir-select dir-assign-term-select"
             value={termId === 'all' ? 'all' : activeTermId}
@@ -1236,7 +1238,7 @@ export function AssignmentsView({ initialAssignmentId, initialEnsembleId, allowe
               </option>
             ))}
             <option value="all">All semesters</option>
-          </select>
+          </Pick>
           {hiddenByTerm > 0 && (
             <span className="dir-assign-term-hidden">
               {hiddenByTerm} from other semesters hidden

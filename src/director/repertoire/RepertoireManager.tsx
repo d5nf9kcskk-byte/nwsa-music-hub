@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { partsInScoreOrder } from '../scoreOrder';
 import { RichTextArea } from '../components/RichTextArea';
@@ -603,23 +604,23 @@ function RepertoireForm({
 
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Working title e.g. Symphony No. 5" />
+            <LineBox className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Working title e.g. Symphony No. 5" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Composer</label>
-              <input className="dir-input" value={composer} onChange={e => setComposer(e.target.value)} placeholder="e.g. Beethoven" />
+              <LineBox className="dir-input" value={composer} onChange={e => setComposer(e.target.value)} placeholder="e.g. Beethoven" />
             </div>
             <div className="dir-field" style={{ flex: '0 0 128px' }}>
               <label className="dir-label">Dates</label>
-              <input className="dir-input" value={composerDates} onChange={e => setComposerDates(e.target.value)} placeholder="1770–1827" />
+              <LineBox className="dir-input" value={composerDates} onChange={e => setComposerDates(e.target.value)} placeholder="1770–1827" />
             </div>
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Arranger</label>
-            <input className="dir-input" value={arranger} onChange={e => setArranger(e.target.value)} placeholder="optional" />
+            <LineBox className="dir-input" value={arranger} onChange={e => setArranger(e.target.value)} placeholder="optional" />
           </div>
 
           <button
@@ -634,16 +635,16 @@ function RepertoireForm({
             <>
               <div className="dir-field">
                 <label className="dir-label">Full formal title</label>
-                <input className="dir-input" value={fullTitle} onChange={e => setFullTitle(e.target.value)} placeholder="e.g. Symphony No. 5 in C minor, Op. 67" />
+                <LineBox className="dir-input" value={fullTitle} onChange={e => setFullTitle(e.target.value)} placeholder="e.g. Symphony No. 5 in C minor, Op. 67" />
               </div>
               <div className="dir-field-row">
                 <div className="dir-field">
                   <label className="dir-label">Catalog / opus</label>
-                  <input className="dir-input" value={catalogNumber} onChange={e => setCatalogNumber(e.target.value)} placeholder="Op. 67 / BWV 1068 / K. 550" />
+                  <LineBox className="dir-input" value={catalogNumber} onChange={e => setCatalogNumber(e.target.value)} placeholder="Op. 67 / BWV 1068 / K. 550" />
                 </div>
                 <div className="dir-field" style={{ flex: '0 0 96px' }}>
                   <label className="dir-label">Year</label>
-                  <input className="dir-input" value={year} onChange={e => setYear(e.target.value)} placeholder="1807–08" />
+                  <LineBox className="dir-input" value={year} onChange={e => setYear(e.target.value)} placeholder="1807–08" />
                 </div>
               </div>
             </>
@@ -653,12 +654,12 @@ function RepertoireForm({
 
           <div className="dir-field">
             <label className="dir-label">Instrumentation <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'winds, brass, percussion, strings' : 'Daniels format'}</span></label>
-            <input className="dir-input" value={instrumentation} onChange={e => setInstrumentation(e.target.value)} placeholder="3[1.2.pic] 2 2 2 — 4 2 3 1 — tmp+3 — hp — str" />
+            <LineBox className="dir-input" value={instrumentation} onChange={e => setInstrumentation(e.target.value)} placeholder="3[1.2.pic] 2 2 2 — 4 2 3 1 — tmp+3 — hp — str" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Percussion <span className="dir-label-hint">specific instruments</span></label>
-            <input className="dir-input" value={percussion} onChange={e => setPercussion(e.target.value)} placeholder="Snare Drum, Bass Drum, Cymbals, Triangle, Glockenspiel" />
+            <LineBox className="dir-input" value={percussion} onChange={e => setPercussion(e.target.value)} placeholder="Snare Drum, Bass Drum, Cymbals, Triangle, Glockenspiel" />
           </div>
 
           <div className="dir-field" style={{ flex: '0 0 120px' }}>
@@ -710,7 +711,7 @@ function RepertoireForm({
                     >
                       <GripVertical size={16} />
                     </button>
-                    <input
+                    <LineBox
                       className="dir-input dir-movement-title"
                       placeholder={`Movement ${i + 1} title`}
                       value={m.title}
@@ -745,14 +746,14 @@ function RepertoireForm({
               <div className="dir-parts-list">
                 {soloists.map((l, i) => (
                   <div key={soloistKeys[i] ?? i} className="dir-part-row">
-                    <input
+                    <LineBox
                       className="dir-input dir-part-url"
                       placeholder="Name as printed on the program"
                       aria-label={`Soloist ${i + 1} name`}
                       value={l.name}
                       onChange={e => updateSoloist(i, 'name', e.target.value)}
                     />
-                    <input
+                    <LineBox
                       className="dir-input dir-part-instr"
                       placeholder="e.g. violin, piano"
                       aria-label={`Soloist ${i + 1} instrument`}
@@ -775,22 +776,22 @@ function RepertoireForm({
 
           <div className="dir-field">
             <label className="dir-label">IMSLP</label>
-            <input className="dir-input" value={imslpUrl} onChange={e => setImslpUrl(e.target.value)} placeholder="https://imslp.org/wiki/…" inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={imslpUrl} onChange={e => setImslpUrl(e.target.value)} placeholder="https://imslp.org/wiki/…" inputMode="url" spellCheck={false} />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Video (YouTube / recording)</label>
-            <input className="dir-input" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=…" inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=…" inputMode="url" spellCheck={false} />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Audio</label>
-            <input className="dir-input" value={audioUrl} onChange={e => setAudioUrl(e.target.value)} placeholder="Spotify / other audio link" inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={audioUrl} onChange={e => setAudioUrl(e.target.value)} placeholder="Spotify / other audio link" inputMode="url" spellCheck={false} />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Program notes (link)</label>
-            <input className="dir-input" value={programNotesUrl} onChange={e => setProgramNotesUrl(e.target.value)} placeholder="Link to external program notes" inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={programNotesUrl} onChange={e => setProgramNotesUrl(e.target.value)} placeholder="Link to external program notes" inputMode="url" spellCheck={false} />
           </div>
 
           <div className="dir-form-section-label">Program notes</div>
@@ -821,12 +822,12 @@ function RepertoireForm({
           </> : null}
           {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Shared folder / all-parts link</label>
-            <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
           </div>}
 
           {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Legacy single parts link</label>
-            <input className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional — use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional — use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
           </div>}
 
           {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
@@ -840,13 +841,13 @@ function RepertoireForm({
               <div className="dir-parts-list">
                 {partsLinks.map((l, i) => (
                   <div key={partKeys[i] ?? i} className="dir-part-row">
-                    <input
+                    <LineBox
                       className="dir-input dir-part-instr"
                       placeholder="Instrument e.g. Violin I"
                       value={l.instrument}
                       onChange={e => updatePartLink(i, 'instrument', e.target.value)}
                     />
-                    <input
+                    <LineBox
                       className="dir-input dir-part-url"
                       placeholder="URL"
                       value={l.url}

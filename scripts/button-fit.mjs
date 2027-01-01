@@ -131,7 +131,7 @@ const DEEP = AISO ? [
 ] : [
   ['/director/schedule', '.dir-fab'],
   ['/director/concerts', '.dir-open-title'],
-  ['/director/roll', 't:Tracker'],
+  ['/director/roll', 't:More', 't:Tracker'],
   ['/director/roster', '.dir-open-title'],
   ['/director/documents', 't:New'],
   ['/director/announcements', 't:New'],

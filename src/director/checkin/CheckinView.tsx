@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download, RefreshCw, Camera, Trash2, Settings, CheckCircle2, LogIn, ExternalLink, Radio, Clock, Search, Plus, Pencil,
@@ -200,7 +201,7 @@ export function CheckinView({ onNavigate }: { onNavigate?: DirNavigate }) {
         <p className="dir-field-hint">Tap a concert to see who checked in.</p>
         <div className="dir-checkin-search">
           <Search size={14} />
-          <input
+          <LineBox
             className="dir-input"
             value={q}
             onChange={ev => setQ(ev.target.value)}
@@ -304,7 +305,7 @@ function ScanBoard({ rows, loading, showConcert, tallies, stationOn, onPhoto, on
           {rows.length > 8 && (
             <div className="dir-checkin-search">
               <Search size={14} />
-              <input className="dir-input" value={name} onChange={ev => setName(ev.target.value)} placeholder="Find a student…" />
+              <LineBox className="dir-input" value={name} onChange={ev => setName(ev.target.value)} placeholder="Find a student…" />
             </div>
           )}
         </div>
@@ -586,7 +587,7 @@ function SettingsPanel({ settings, save, domains }: {
         Comma-separated, without the @. Students currently have to use {domainsLabel(domains) || 'any address'}.
         College students check in at the same door, so their domains belong here too.
       </div>
-      <input className="dir-input" value={draft} onChange={e => setDraft(e.target.value)} />
+      <LineBox className="dir-input" value={draft} onChange={e => setDraft(e.target.value)} />
 
       <label className="dir-label" style={{ marginTop: 14 }}>Google Drive folder</label>
       <div className="dir-field-hint">
@@ -598,7 +599,7 @@ function SettingsPanel({ settings, save, domains }: {
         has nowhere to write.
       </div>
       <div className="dir-checkin-drive">
-        <input
+        <LineBox
           className="dir-input"
           value={folderValue}
           placeholder="1AbC…"

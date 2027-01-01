@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
@@ -302,11 +303,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Status</label>
-            <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
+            <Pick className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
               <option value="Contracted">Contracted</option>
               <option value="SubList">Sub list</option>
               <option value="Inactive">Archived</option>
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">
@@ -352,21 +353,21 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
               {/* A status only, on purpose — the W-9 itself (and the TIN on
                   it) stays with the org's accountant, never in this app. */}
               <label className="dir-label">W-9</label>
-              <select className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
+              <Pick className="dir-select" value={contactForm.w9Status} onChange={e => setContact('w9Status', e.target.value as PersonnelContactDraft['w9Status'])}>
                 <option value="not-requested">Not requested</option>
                 <option value="requested">Requested</option>
                 <option value="on-file">On file</option>
-              </select>
+              </Pick>
             </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Pay method</label>
-              <select className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
+              <Pick className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
                 <option value="">Not set</option>
                 {payMethodChoices(PAY_METHODS, ORG.payMethods, contactForm.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-              </select>
+              </Pick>
             </div>
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}

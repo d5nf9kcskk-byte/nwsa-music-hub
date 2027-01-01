@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import type { CSSProperties } from 'react';
 
 /**
@@ -14,7 +15,7 @@ export function PubSelect({ value, onChange, options, ariaLabel, className = '',
   style?: CSSProperties;
 }) {
   return (
-    <select
+    <Pick
       className={`pub-ens-select pub-type-select ${className}`.trim()}
       value={value}
       onChange={e => onChange(e.target.value)}
@@ -22,6 +23,6 @@ export function PubSelect({ value, onChange, options, ariaLabel, className = '',
       style={style}
     >
       {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    </Pick>
   );
 }

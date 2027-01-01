@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
@@ -113,9 +114,9 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
             <input className="dir-input" type="date" aria-label="Date paid" value={paidOn} onChange={e => setPaidOn(e.target.value)} />
           </div>
           <div className="dir-signup-qedit-row">
-            <select className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
+            <Pick className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
               {payMethodChoices(PAY_METHODS, ORG.payMethods, method).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-            </select>
+            </Pick>
             <LineBox className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
           </div>
           <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>

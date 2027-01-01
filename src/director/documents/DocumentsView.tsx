@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { FileText, Plus, ExternalLink, Paperclip, Clock } from 'lucide-react';
 import './documents.css';
@@ -98,7 +100,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
           {document && <EditedByLine updatedAt={document.updatedAt} updatedBy={document.updatedBy} />}
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input
+            <LineBox
               className="dir-input"
               value={title}
               onChange={e => setTitle(e.target.value)}
@@ -110,17 +112,17 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Type</label>
-              <select className="dir-select" value={category} onChange={e => setCategory(e.target.value as DocumentCategory)}>
+              <Pick className="dir-select" value={category} onChange={e => setCategory(e.target.value as DocumentCategory)}>
                 {DOC_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
+              </Pick>
             </div>
             {/* High school / college is the school's split; an orchestra has neither. */}
             {__ORG_PERSONNEL__ ? null : (
             <div className="dir-field">
               <label className="dir-label">Audience</label>
-              <select className="dir-select" value={audience} onChange={e => setAudience(e.target.value as DocumentAudience)}>
+              <Pick className="dir-select" value={audience} onChange={e => setAudience(e.target.value as DocumentAudience)}>
                 {DOC_AUDIENCES.map(a => <option key={a} value={a}>{a}</option>)}
-              </select>
+              </Pick>
             </div>
             )}
           </div>
@@ -145,9 +147,9 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
             <label className="dir-label">
               Link <span className="dir-label-hint">Google Drive, district site, etc. — recommended</span>
             </label>
-            <input
+            <LineBox
               className="dir-input"
-              type="url"
+              inputMode="url"
               value={url}
               onChange={e => setUrl(e.target.value)}
               placeholder="https://…"
@@ -277,10 +279,10 @@ export function DocumentsView({
           />
           <div className="dir-ens-filter">
             <label className="dir-ens-filter-label">Type</label>
-            <select className="dir-select dir-ens-filter-select" value={filterCat} onChange={e => setFilterCat(e.target.value as DocumentCategory | '')} aria-label="Filter by type">
+            <Pick className="dir-select dir-ens-filter-select" value={filterCat} onChange={e => setFilterCat(e.target.value as DocumentCategory | '')} aria-label="Filter by type">
               <option value="">All types</option>
               {DOC_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Pick>
           </div>
         </div>
       )}

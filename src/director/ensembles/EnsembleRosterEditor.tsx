@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { Search, UserPlus } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
@@ -63,7 +64,7 @@ export function EnsembleRosterEditor({ ensembleId, ensembleName, onNavigate, onC
           </div>
           <div className="dir-sc-search">
             <Search size={16} />
-            <input
+            <LineBox
               className="dir-input"
               style={{ border: 'none', background: 'transparent', flex: 1 }}
               value={filter}

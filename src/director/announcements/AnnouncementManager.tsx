@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Pencil, Pin, ChevronLeft, Clock, Printer, Archive, Inbox, Link2, X, Image as ImageIcon, Paperclip } from 'lucide-react';
 import { useAnnouncements, useMinuteTick, isArchived } from '../hooks/useAnnouncements';
@@ -673,7 +675,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
           )}
           <div className="dir-field">
             <label className="dir-label">Title *</label>
-            <input className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Bring your folder Friday" />
+            <LineBox className="dir-input" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Bring your folder Friday" />
           </div>
 
           <div className="dir-field">
@@ -751,10 +753,10 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
 
           <div className="dir-field">
             <label className="dir-label">Show to</label>
-            <select className="dir-input" value={ensembleId ?? ''} onChange={e => setEnsembleId(e.target.value || null)}>
+            <Pick className="dir-input" value={ensembleId ?? ''} onChange={e => setEnsembleId(e.target.value || null)}>
               <option value="">{__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles (school-wide)'}</option>
               {ensembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+            </Pick>
           </div>
 
           <div className="dir-field">

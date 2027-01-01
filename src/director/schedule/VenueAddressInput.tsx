@@ -24,6 +24,7 @@
  * and to the Hub's own origins. It is not a secret in the bundle; the
  * restrictions are what protect it.
  */
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ORG } from '../../org';
 
@@ -121,7 +122,7 @@ export default function VenueAddressInput({ value, onChange, placeholder }: {
 
   return (
     <div className="dir-addr">
-      <input
+      <LineBox
         className="dir-input"
         value={value}
         onChange={e => {

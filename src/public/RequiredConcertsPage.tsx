@@ -1,3 +1,5 @@
+import { Pick } from '../shared/Pick';
+import { LineBox } from '../shared/LineBox';
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { Link } from 'react-router';
 import { Check, AlertTriangle, Music4 } from 'lucide-react';
@@ -132,7 +134,7 @@ export function RequiredConcertsPage() {
     <div className="pub-page">
       <PageHeader title={t('required.title')} intro={t('required.intro')} />
 
-      <select
+      <Pick
         className="pub-ens-select"
         value={activeFilter}
         onChange={e => setFilter(e.target.value)}
@@ -141,7 +143,7 @@ export function RequiredConcertsPage() {
         {saved.length > 0 && <option value={MINE}>{t('required.mine', { name: mineName })}</option>}
         <option value="">{t('nav.allEnsembles')}</option>
         {groups.map(g => <option key={g.id} value={g.id}>{ensembleDisplayName(g)}</option>)}
-      </select>
+      </Pick>
 
       {loading ? (
         <SkeletonCards n={3} slim />
@@ -170,19 +172,18 @@ export function RequiredConcertsPage() {
                       {t('required.credit.intro', { name: firstName(checkStudent.name) || checkStudent.name })}
                     </p>
                     {saved.length > 1 && (
-                      <select
+                      <Pick
                         className="pub-ens-select"
                         value={checkStudent.id}
                         onChange={e => { setCreditFor(e.target.value); setAnswer(null); setCreditError(''); }}
                         aria-label={t('required.credit.who')}
                       >
                         {saved.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
+                      </Pick>
                     )}
                     <div className="pub-tally-ask">
-                      <input
+                      <LineBox
                         className="pub-input"
-                        type="email"
                         inputMode="email"
                         autoComplete="email"
                         autoCapitalize="off"

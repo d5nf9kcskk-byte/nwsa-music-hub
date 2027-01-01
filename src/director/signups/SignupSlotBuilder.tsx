@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { fmtMonthYear, weekdayInitials } from '../../shared/dates';
@@ -374,12 +375,12 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
 
       <div className="dir-signup-slot-split">
         <label className="dir-signup-slot-split-label" htmlFor="slot-split">Split each day into</label>
-        <select id="slot-split" className="dir-select dir-signup-slot-split-select"
+        <Pick id="slot-split" className="dir-select dir-signup-slot-split-select"
           value={splitMin} onChange={e => setSplitMin(Number(e.target.value))}>
           {SPLIT_OPTIONS.map(n => (
             <option key={n} value={n}>{n === 0 ? 'One slot per day (whole block)' : `${n}-minute slots`}</option>
           ))}
-        </select>
+        </Pick>
       </div>
 
       <button type="button" className="dir-btn dir-btn-ghost dir-signup-slot-add"
