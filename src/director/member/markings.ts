@@ -994,12 +994,15 @@ export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
 export const spreadPages = (n: number, pages: number, two: boolean, starts: readonly number[] = []): number[] => (two && n < pages && !starts.includes(n + 1) ? [n, n + 1] : [n]);
 /** Where a turn `by` lands from page `n`: a page, or with two showing two pages. Never before page 1; forward from the last spread stays.
  *  `starts` are the pages pieces begin on: a spread never crosses one (the last page of a piece shows alone), and a turn back lands on the
- *  piece's own spread start (pairs count from the piece's first page). */
-export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean, starts: readonly number[] = []): number => {
-  if (by > 0) { const to = (spreadPages(n, pages, two, starts).at(-1) ?? n) + 1; return to <= pages ? to : n; }
+ *  piece's own spread start (pairs count from the piece's first page). `single`: one page a turn, back by the same steps as forward. */
+export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean, starts: readonly number[] = [], single = false): number => {
+  const last = spreadPages(n, pages, two, starts).at(-1) ?? n;
+  // One of the two at a time: the right page becomes the left one, until the piece's last page shows at the right.
+  if (by > 0) return last >= pages ? n : single && !starts.includes(last + 1) ? n + 1 : last + 1;
   if (n <= 1) return 1;
-  if (!two) return n - 1;
+  if (!two || (single && !starts.includes(n))) return n - 1;
   const p = n - 1, s = starts.reduce((c, x) => (x <= p && x > c ? x : c), 1);
+  if (single) return Math.max(s, p - 1);
   return s + Math.floor((p - s) / 2) * 2;
 };
 /** A share of the page canvas: columns `x0`..`x1` (all of it when absent) and rows `y0`..`y1`, as 0..1 of its width and height. */

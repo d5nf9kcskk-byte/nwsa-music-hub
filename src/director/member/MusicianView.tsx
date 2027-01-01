@@ -10,8 +10,9 @@ import { usePayments } from '../hooks/usePayments';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { memberView } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { byLastName, lastFirst } from '../../shared/personName';
+import { byLastName, displayName, lastFirst } from '../../shared/personName';
 import { useCurrentDirector } from '../currentDirector';
+import { recordActivity } from '../hooks/useActivityLog';
 import { writesOrchestraLayer } from '../scopedRoles';
 import { staffOwnerId } from './markings';
 import { scoreOrderRank } from '../scoreOrder';
@@ -83,6 +84,8 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
     || byLastName(a.name, b.name)), [people, order]);
   const id = picked || sample?.id || '';
 
+  const seen = people.find(p => p.id === id)?.name;
+  useEffect(() => { if (id && seen) recordActivity('playerview.open', displayName(seen), `personnel/${id}`); }, [id, seen]);
   const view = useMemo(() => id ? memberView(id,
     people.find(p => p.id === id) as unknown as Row | undefined,
     contacts[id] as unknown as Row | undefined,

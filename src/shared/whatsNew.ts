@@ -38,6 +38,103 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The piano's two cards (#reader-piano-cards). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-piano-cards',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Piano: its cards open out of their button',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['On the reader\'s piano, the sound and settings cards now open out of their button, and each family of sounds has an icon.'],
+  }] : []),
+  // The grid under two fingers, in Crop. Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-crop-grid',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Crop: a grid under two fingers',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['In Crop, the grid now shows while two fingers size or move the page, so staves can be lined up.'],
+  }] : []),
+  // Swipe to delete with Undo, and no browser boxes, in Bookmarks and Layers (#reader-swipe). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-swipe',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Bookmarks and layers: swipe to delete',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Swipe a bookmark or one of your own layers to the left, then tap Delete. Undo brings it back.',
+      'Naming or deleting a layer no longer opens a browser box. The card does it itself.',
+    ],
+  }] : []),
+  // The tuner's instruments by key and name (#reader-practice). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-tuner-keys',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Tuner: pick your instrument by name',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
+    ],
+  }] : []),
+  // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-roll-ahead',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Take Roll asks before it marks a coming rehearsal',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Late, Absent or Excused on a rehearsal or concert that has not started now asks you first. One tap used to save it.',
+      'Once the call has started, one tap marks it, as before.',
+    ],
+  }] : []),
+  // A piece taken off a rehearsal stays off (#piece-unlink). Both builds.
+  {
+    id: '2027-01-01-piece-unlink',
+    date: '2027-01-01',
+    title: 'A piece you take off a rehearsal stays off',
+    audience: 'staff',
+    expires: '2027-01-15',
+    personnel: __ORG_PERSONNEL__ ? true : undefined,
+    bullets: ['In Edit Event, pressing the X on a piece in a rehearsal now takes it off when you save. Some pieces used to come back.'],
+  },
+  // Recordings, closer to Newzik's (#reader-takes, #reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-recordings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: a clearer way to record, and a simpler list',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'A large 3, 2, 1 shows over the music before a take. While you record, the foot shows a red clock and Stop.',
+      'After Stop you can hear the take, do it again or save it.',
+      'The list has Edit at the top, to rename and delete, and a tick at the recording that is loaded.',
+      'A YouTube video you just found has the timeline, play and repeat at once.',
+    ],
+  }] : []),
+  // Count in, click along, repeat a passage (#reader-count-in, #reader-passage). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-practice-sound',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Practice with a recording: count-in, clicks and a passage that repeats',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
+      'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
+      'The button beside the time has Start here and End here. That passage then repeats.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',
@@ -93,6 +190,60 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap the bookmark button at the top of your music, then +. Give it a name and a color, and pick the page.',
       'Tap the i beside a bookmark to change it. Edit takes one off or renames it.',
       'Tap a bookmark to go straight to it.',
+    ],
+  }] : []),
+  // Zoom (#reader-zoom-far, #reader-pinch-small). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-zoom',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Zoom in closer on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Two fingers now go in to four and a half times, up from three.',
+      'Pinch a page smaller than the screen and it springs back to full size.',
+    ],
+  }] : []),
+  // Two page turn settings (#reader-single, #reader-scroll-first). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-turn-settings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Two new choices for page turns',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'In your music, tap the three dots, then Settings, then Page turn.',
+      'One page at a time: with two pages side by side, each turn moves one page, so the next page is always in sight.',
+      'Slow scroll: a page taller than the screen moves down slowly, so your eye can follow the line.',
+    ],
+  }] : []),
+  // The bars after a turn (#reader-bars-auto). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bars',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The bars get out of the way sooner',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Turn a page in your music and the bars are gone a second later, so they no longer cover the first and last lines.',
+      'Tap the middle of the page to bring them back. They then stay four seconds.',
+    ],
+  }] : []),
+  // The saved sign (#reader-saved). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-saved',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'See that your marks are saved',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'At the top left of your music, "Saved" means every mark, bookmark and crop is on the Hub.',
+      'With no internet it says "Waiting for a signal". Your marks are sent when the signal is back.',
+      'If something could not be saved, it says so. Tap it to see what to do.',
     ],
   }] : []),
   // The calendar opens an event to read first (#view-first). Personnel orgs only.

@@ -1,5 +1,7 @@
 import { detectPlatform } from '../../public/platform';
 
+declare const __ORG_STANDALONE__: boolean;
+
 /**
  * Save and Print work from the bytes already on the device (offline too):
  * never a download URL or token, the part stays members-only.
@@ -31,6 +33,7 @@ export function downloadPart(file: File) {
 }
 
 export function printPart(file: File) {
+  if (!__ORG_STANDALONE__) window.dispatchEvent(new CustomEvent('hub:print', { detail: file.name })); // #history
   const url = URL.createObjectURL(file);
   const frame = Object.assign(document.createElement('iframe'), { src: url, title: file.name });
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';

@@ -24,9 +24,11 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
 import type { Director } from '../hooks/useDirectors';
 import { recordLogin } from '../hooks/useLoginEvents';
+import { recordActivity } from '../hooks/useActivityLog';
+import { watchOut } from '../historyOut';
 import { setCurrentDirector, clearCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
-import { scopedLoginRole } from '../scopedRoles';
+import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
@@ -39,6 +41,7 @@ declare const __ORG_YOUTUBE__: boolean;
  * their own password, staff with Google. Loaded lazily and only in a
  * personnel build, so the school's bundle does not change.
  */
+if (__ORG_PERSONNEL__) watchOut();
 const MemberSignIn = __ORG_PERSONNEL__ ? lazy(() => import('./MemberSignIn')) : null;
 
 /** Turn a player's alerts off on this device (#player-push). Loaded only in a
@@ -235,8 +238,8 @@ export function AuthGate({ children }: Props) {
         setCurrentDirector({ email: 'fixtures@local', roles: ['member'] } as unknown as Director, 'Dominik Kowalczyk');
         return;
       }
-      // ?role=personnel|librarian: the two scoped staff roles (#aiso-roles).
-      if (__ORG_PERSONNEL__ && (asked === 'personnel' || asked === 'librarian')) {
+      // ?role=personnel|librarian|executive: the scoped staff roles (#aiso-roles).
+      if (__ORG_PERSONNEL__ && (asked === 'personnel' || asked === 'librarian' || asked === 'executive')) {
         setCurrentDirector({ email: 'fixtures@local', roles: [asked] } as unknown as Director, 'Fixture Staff');
         return;
       }
@@ -326,7 +329,7 @@ export function AuthGate({ children }: Props) {
         recordLogin({
           email,
           name: directorDoc.name?.trim() || user.displayName?.trim() || undefined,
-          // A Personnel or Librarian entry claims its own role (#aiso-roles):
+          // A Personnel, Librarian or Executive Director entry claims its own role (#aiso-roles):
           // the rules check the claim against the entry.
           role: __ORG_PERSONNEL__
             ? (scopedLoginRole(directorDoc) ?? directorRole(directorDoc)) as ReturnType<typeof directorRole>
@@ -335,7 +338,7 @@ export function AuthGate({ children }: Props) {
         // Auto-capture the director's display name on first sign-in — a
         // self-service write (firestore.rules lets a director change ONLY
         // `name` on their own doc), so nobody has to hand-type names in.
-        if (!directorDoc.name?.trim() && user.displayName?.trim() && db) {
+        if (!directorDoc.name?.trim() && user.displayName?.trim() && db && !(__ORG_PERSONNEL__ && looksOnly(directorDoc))) {
           updateDoc(doc(db, 'directors', email), { name: user.displayName.trim() }).catch(() => {});
         }
         setAccess('granted');
@@ -678,6 +681,8 @@ export function AuthGate({ children }: Props) {
     if (__ORG_PERSONNEL__) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
+    // Written while there is still somebody to write it as; two seconds at most (#history).
+    if (__ORG_PERSONNEL__) await Promise.race([recordActivity('sign-out'), new Promise(r => { setTimeout(r, 2000); })]);
     clearCurrentDirector();
     let problem: string | null = null;
     let signedOut = false;

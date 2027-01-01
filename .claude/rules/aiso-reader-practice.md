@@ -3,6 +3,7 @@ paths:
   - "src/director/member/ReaderTools.tsx"
   - "src/director/member/practice*.ts"
   - "src/director/member/readerTools.css"
+  - "src/director/member/tunerKeys*.ts"
 ---
 
 # The reader's metronome and tuner (#reader-practice)
@@ -76,6 +77,10 @@ must not regress.
   too, which draws lists and number boxes its own way.
 - **A phone on its side has about 280px of page** (Safari with its tabs showing). There the tuner and pitch pipe stand in
   two columns by grid areas (`readerTools.css`, `max-height` with `landscape`): a new child of either tool needs a place.
+- **Transposing instruments are `tunerKeys.ts`** (#reader-tuner-keys): the key is worked out from the shift, only the
+  names are typed, and every shift `clampTranspose` allows stays in the list, so a kept one always shows. A tenor
+  saxophone or bass clarinet takes B♭: the note's name is right and the octave reads one low, since the range stops at
+  12. The list is a `Pick` (#no-cut-words).
 - **Colour never alone**: in tune and out of tune are always said in words too.
 - **A closing card stays 180 ms** (`CLOSE_MS`, `rd-tool-shrink`), takes no tap
   and is gone at once with reduced motion.

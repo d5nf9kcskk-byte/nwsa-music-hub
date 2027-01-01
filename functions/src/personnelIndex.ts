@@ -81,7 +81,8 @@ import { getAppCheck } from 'firebase-admin/app-check';
 import { getStorage } from 'firebase-admin/storage';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
-import { staffFromToken } from './staffToken.ts';
+import { staffFromToken as checkStaff } from './staffToken.ts';
+import { actingAs, as } from './history.ts';
 import { isMemberEntry, memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
@@ -101,7 +102,7 @@ import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
-import { linkFor, serveMemberFeed } from './memberFeed.ts';
+import { linkFor, serveMemberFeed, viewOnlyEntry } from './memberFeed.ts';
 import { FEED_CACHE_CONTROL } from './feedCache.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
@@ -111,6 +112,8 @@ import type { CalendarEvent } from '../../src/director/types.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
+// Who changed what (#history): a row for every change to any record.
+export { historyTop, historySub } from './historyTriggers.ts';
 // "Send a test alert" on an admin's own device (#office-push).
 export { pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
@@ -196,10 +199,10 @@ export const pushOnEventChange = firestore
 // registry write runs its own tab, unless all it did was stamp the status line
 // (ours). The sheet's side rings `sheetEdited` below.
 const rosterWrite = (path: string) => firestore.document(path).onWrite(change =>
-  pushAll(getFirestore(), {
+  as('sheet', () => pushAll(getFirestore(), {
     path: (change.after.exists ? change.after : change.before).ref.path,
     stamp: change.after.exists && change.after.updateTime ? stamp(change.after.updateTime) : 'deleted',
-  }));
+  })));
 export const sheetPushPersonnel = rosterWrite('personnel/{id}');
 export const sheetPushContacts = rosterWrite('personnelContacts/{id}');
 export const sheetPushContracts = rosterWrite('contracts/{id}');
@@ -217,14 +220,16 @@ export const contractNameFollows = firestore.document('personnel/{id}').onUpdate
 export const equipmentTallyEvents = firestore.document('events/{id}').onWrite((change, ctx) =>
   change.after.exists ? tallyConcerts(getFirestore(), ctx.params.id) : null);
 export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((change, ctx) =>
-  linkChanged(getFirestore(), ctx.params.id, change.before.data(), change.after.data()));
+  as('sheet', () => linkChanged(getFirestore(), ctx.params.id, change.before.data(), change.after.data())));
 
 /** Every HTTPS function this file defines runs on at most this many instances
  *  at once: an orchestra's players and one workbook never need more, and a
  *  flood of requests then waits instead of running up the bill.
  *  (bindGoogle and pushTestAlert are the school's own, re-exported as they are.) */
 const MAX_INSTANCES = 20;
-const capped = runWith({ maxInstances: MAX_INSTANCES }).https;
+const limited = runWith({ maxInstances: MAX_INSTANCES }).https;
+/** What a request saves is the caller's once they are checked (actingAs below), and the Hub's own until then (#history). */
+const capped = { onRequest: (run: (req: Req, res: Res) => void | Promise<void>) => limited.onRequest((req, res) => as('hub', () => run(req, res))) };
 /** The doorbell rings on every edit in the workbook, so it gets more room. A
  *  ring refused under a flood loses nothing: the workbook's five-minute
  *  heartbeat starts a pass that re-reads every linked tab. */
@@ -257,7 +262,7 @@ export const sheetEdited = runWith({ maxInstances: DOORBELL_INSTANCES }).https.o
 export const sheetRingPass = runWith({ timeoutSeconds: PASS_TIMEOUT_S }).firestore.document('sheetRingQueue/{key}').onWrite((change, ctx) => {
   if (!change.after.exists) return null;
   const db = getFirestore();
-  return runKick(db, ctx.params.key, change.after.data(), (id, tab) => ring(db, id, tab));
+  return as('sheet', () => runKick(db, ctx.params.key, change.after.data(), (id, tab) => ring(db, id, tab)));
 });
 
 type Req = Parameters<Parameters<typeof https.onRequest>[0]>[0];
@@ -279,6 +284,12 @@ const bearer = (req: Req) => {
   const header = req.get('Authorization') ?? '';
   return header.startsWith('Bearer ') ? header.slice(7) : '';
 };
+/** staffToken.ts's own check, and from here on the request's saves are theirs in the history. */
+const staffFromToken: typeof checkStaff = async (...a) => {
+  const staff = await checkStaff(...a);
+  actingAs(staff?.email);
+  return staff;
+};
 const loadDirector = async (email: string) => (await getFirestore().doc(`directors/${email}`).get()).data();
 /**
  * The player behind a Bearer token, or null: memberFromToken, the rules' own
@@ -296,6 +307,7 @@ const marked = new Set<string>();
 async function signedInMember(idToken: string) {
   const claims = await getAuth().verifyIdToken(idToken).catch(() => null);
   const member = claims ? await memberFromToken(claims, loadDirector).catch(() => null) : null;
+  actingAs(member?.email);
   const receipt = member && memberLoginReceipt(claims!, member);
   if (receipt && !receipted.has(receipt.id)) {
     await getFirestore().doc(`loginEvents/${receipt.id}`).create(receipt.data).catch(() => { /* already there, or best effort */ });
@@ -496,6 +508,8 @@ export const memberCalendar = capped.onRequest(async (req, res) => {
       if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     } else {
       const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
+      // Making or resetting a link writes: the Executive Director changes nothing (#executive-view).
+      if (staff?.director && viewOnlyEntry(staff.director)) { refuse(403, 'Your sign-in is view only, so it has no private calendar link. The calendar is in the Hub.'); return; }
       if (staff?.director && !isMemberEntry(staff.director)) email = staff.email;
     }
     if (!email) { refuse(401, SIGNED_OUT); return; }
@@ -767,6 +781,8 @@ export const replacePart = capped.onRequest(async (req, res) => {
     res.status(200).json({ ok: true, sha256: answer.sha256 });
   } catch (err) {
     if ((err as { code?: unknown } | null)?.code === 'hub/busy') { refuse(409, 'Someone else is replacing this part right now. Try again in a moment.'); return; }
+    // The file may be changed and its card not: the one way a part could change with no line in the history.
+    await getFirestore().collection('activityLog').add({ email: staff.email, role: 'director', action: 'part.replace', detail: String(req.get('X-Part-Path')).split('/').slice(-1)[0], at: Date.now() }).catch(() => { /* the answer matters more */ });
     console.error('replacePart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }

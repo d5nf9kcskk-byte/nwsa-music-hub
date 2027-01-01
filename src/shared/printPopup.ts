@@ -22,6 +22,8 @@
 import { tIn } from './i18n';
 import { formatLang } from './dates';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /** A title is text (it often carries a person's name), never markup. */
 export const titleText = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -31,6 +33,7 @@ export function printViaPopup(title: string, bodyHtml: string) {
   const w = window.open('', '_blank');
   if (!w) { window.alert(tIn(formatLang(), 'print.blocked')); return; }
   w.opener = null;
+  if (__ORG_PERSONNEL__) window.dispatchEvent(new CustomEvent('hub:print', { detail: title })); // #history
   const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
     .map(l => `<link rel="stylesheet" href="${(l as HTMLLinkElement).href}">`)
     .join('');

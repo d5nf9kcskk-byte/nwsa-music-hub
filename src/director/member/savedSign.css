@@ -1,0 +1,10 @@
+/* The saved sign (#reader-saved): over the page at the top left, across from the page number, and as tall as it.
+   Only its button takes a touch: the rest lies on the page turn's side. It does not move: no motion here. */
+.dir-part-reader-float > .dir-part-reader-saved { right: auto; left: calc(8px + var(--rd-l)); max-width: calc(100% - 170px); pointer-events: none; }
+.dir-part-reader-saved > :is(p, button) { margin: 0; min-height: 34px; display: inline-flex; align-items: center; gap: 7px; padding: 4px 14px 4px 7px; border: 0; border-radius: 17px; background: var(--rd-pill); color: var(--rd-ink); font: inherit; font-size: var(--m-15); font-weight: 700; line-height: 1.2; text-align: left; }
+.dir-part-reader-saved > button { position: relative; pointer-events: auto; cursor: pointer; box-shadow: inset 0 0 0 2px var(--rd-muted); }
+.dir-part-reader-saved > button::after { content: ''; position: absolute; inset: -5px; }
+.dir-part-reader-saved-dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--rd-accent); color: var(--rd-paper); }
+.dir-part-reader-saved:is([data-saved="waiting"], [data-saved="late"], [data-saved="lost"]) .dir-part-reader-saved-dot { background: var(--rd-ink); }
+/* Where the page number stands beside the page arrow, so does this. */
+@media (max-height: 360px) { .dir-part-reader-float > .dir-part-reader-saved { left: calc(40px + var(--rd-l)); max-width: calc(100% - 230px); } }

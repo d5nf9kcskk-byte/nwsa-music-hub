@@ -55,8 +55,8 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
   reset: boolean;
   /** Said above Save. */
   warn?: string;
-  /** Resolves once saved; a refusal's own words show here and the editor stays open. Null: back to the usual. */
-  onSave: (ids: string[] | null) => Promise<void>;
+  /** Absent: who plays it, and no Change (#executive-view). Resolves once saved; a refusal's own words show here and the editor stays open. Null: back to the usual. */
+  onSave?: (ids: string[] | null) => Promise<void>;
 }) {
   const [ticked, setTicked] = useState<string[] | null>(null);
   const [q, setQ] = useState('');
@@ -65,6 +65,7 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
   const change = useRef<HTMLButtonElement>(null);
   const close = () => { flushSync(() => setTicked(null)); change.current?.focus({ preventScroll: true }); };
   async function save(ids: string[] | null) {
+    if (!onSave) return;
     setBusy(true); setMsg('');
     try {
       await onSave(ids);
@@ -86,7 +87,7 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
           <span className="chair-name">{chair}{book && <small>{book}</small>}</span>
           <span className="chair-who">{who}{changed && ' · Changed for this concert'}{more}</span>
         </span>
-        {!ticked && <button ref={change} type="button" className="dir-btn dir-btn-ghost" aria-label={`Change who plays ${chair}`} onClick={() => { setTicked(picked); setQ(''); setMsg(''); }}>Change</button>}
+        {!ticked && onSave && <button ref={change} type="button" className="dir-btn dir-btn-ghost" aria-label={`Change who plays ${chair}`} onClick={() => { setTicked(picked); setQ(''); setMsg(''); }}>Change</button>}
       </div>
       {ticked && (
         <fieldset ref={opened} tabIndex={-1} className="chair-edit" disabled={busy}

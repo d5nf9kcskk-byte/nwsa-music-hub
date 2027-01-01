@@ -7,11 +7,15 @@ export type ReaderSettings = {
   sepia: boolean; minis: boolean; autoHide: boolean;
   closeAfter: 0 | 3 | 6 | 10; direct: boolean; fingers: boolean;
   anim: boolean; scrollMark: boolean; nextPiece: boolean; nextTitle: boolean; pedal: Pedal;
+  /** Two pages showing: a turn moves one of them. */
+  single: boolean;
+  /** A page taller than the screen goes down slowly. */
+  slow: boolean;
 };
 export const SETTINGS_KEY = 'hub.partReader.settings';
 export const DEFAULT_SETTINGS: ReaderSettings = {
   sepia: false, minis: true, autoHide: true, closeAfter: 0, direct: true, fingers: true,
-  anim: true, scrollMark: true, nextPiece: false, nextTitle: true, pedal: 'both',
+  anim: true, scrollMark: true, nextPiece: false, nextTitle: true, pedal: 'both', single: false, slow: false,
 };
 export function readSettings(): ReaderSettings {
   try {

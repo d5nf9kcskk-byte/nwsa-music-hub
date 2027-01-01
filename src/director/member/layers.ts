@@ -290,7 +290,7 @@ export interface PartPrefs {
   hide: LayerKind[];
   /** The newest send this player has looked at (ms). */
   seen: number;
-  /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to 3), darker ink for a faint scan. */
+  /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to MAX_ZOOM), darker ink for a faint scan. */
   trim: boolean;
   wide: boolean;
   zoom: number;
@@ -310,6 +310,9 @@ export interface PartPrefs {
 export interface Bookmark { p: number; n: string; c?: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
+/** As far as two fingers zoom in. Newzik goes to about 4.3. It costs no more memory than 2 does: the page's canvas is at
+ *  MAX_CANVAS_EDGE by then, and the ink never holds more than a screenful (#reader-ink-sharp). */
+export const MAX_ZOOM = 4.5;
 export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
@@ -329,7 +332,7 @@ export function readPrefs(v: unknown): PartPrefs {
     turn: readTurns(p.turn),
     trim: p.trim === true,
     wide: p.wide === true,
-    zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
+    zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= MAX_ZOOM ? p.zoom : 1,
     boost: p.boost === true,
     bare: p.bare === true,
     two: p.two === true,

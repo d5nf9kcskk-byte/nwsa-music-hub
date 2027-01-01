@@ -631,7 +631,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/navigate\(`\/director\/personnel\?event=\$\{encodeURIComponent\(partsConcert\(r\)!\.id\)\}&parts=1`\)/.test(view)
     && /const partsAsked = Boolean\(initialEventId\) && params\.get\('parts'\) === '1';/.test(mgr)
     && /useState<string \| null>\(partsAsked \? initialEventId \?\? null : null\)/.test(mgr) && /useState\(partsAsked\);/.test(mgr)
-    && /useState\(Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
+    && /useState\(edits && Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
   'a part request lands on that concert with Parts open, and not on the roll');
   assert(/label="Take Roll" onPick=\{\(\) => setAttendanceOpen\(true\)\}/.test(mgr) && !/label="Attendance"/.test(mgr), 'the roll\'s line in More says Take Roll');
   const at = (ms: number) => new Date(ms).toISOString();

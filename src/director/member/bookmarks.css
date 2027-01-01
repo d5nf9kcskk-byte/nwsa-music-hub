@@ -5,7 +5,8 @@
 .dir-part-reader-sheet.dir-bm { width: min(360px, calc(100vw - 12px)); }
 /* The on-screen keyboard up (keyboardViewport.ts): the card scrolls in what is left above it. */
 html[data-keyboard="up"] .dir-part-reader-changes-at > .dir-part-reader-sheet.dir-bm { max-height: calc(var(--vv-h) - var(--rd-sheet-top, 60px) - 12px); }
-.rd-bm { position: relative; overflow: hidden; }
+/* `clip`, never `hidden`: a box that can scroll holds the Undo line down with its list, off the screen. */
+.rd-bm { position: relative; overflow: clip; }
 .rd-bm { outline: none; }
 .rd-bm-pane { display: flex; flex-direction: column; min-width: 0; outline: none; transition: translate 380ms ease-out, opacity 380ms ease-out; }
 /* The one behind takes no height and is not seen; `inert` keeps hands, keys and VoiceOver off it. Never `visibility`: a
@@ -30,6 +31,8 @@ html[data-keyboard="up"] .dir-part-reader-changes-at > .dir-part-reader-sheet.di
 .rd-bm-rows { list-style: none; margin: 0; padding: 0 8px; }
 .rd-bm-rows > li { display: flex; align-items: center; gap: 6px; min-height: 52px; }
 .rd-bm-go { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
+/* A row that can be swiped: the bookmark and its i fill it, and Delete waits past them. */
+.rd-swipe > .rd-bm-go { flex: 0 0 calc(100% - 50px); }
 .rd-bm-go > span { min-width: 0; overflow-wrap: break-word; }
 .rd-bm-go small { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .rd-bm-go[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }

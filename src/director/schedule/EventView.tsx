@@ -4,6 +4,8 @@ import { PublicEvent } from '../../public/PublicEvent';
 import { OfficeEvent } from '../../public/officeEvent';
 import { resolvedPubTheme } from '../../public/theme';
 import { leaveOverlays } from '../../shared/overlayBack';
+import { useOpened } from '../historyOut';
+import { RecordHistory } from '../history/RecordHistory';
 
 /**
  * An event on the office calendar, as a player sees it (#view-first): the
@@ -13,6 +15,7 @@ import { leaveOverlays } from '../../shared/overlayBack';
 export function EventView({ id, from, address, onBack, onEdit }: {
   id: string; from: string; address: string; onBack: () => void; onEdit: () => void;
 }) {
+  useOpened('call.open', `events/${id}`, ''); // the history looks its name up
   // The members' pages are drawn light or dark by <html>, the office by its
   // own switch: while one shows inside the other, <html> follows the office.
   useLayoutEffect(() => {
@@ -40,6 +43,7 @@ export function EventView({ id, from, address, onBack, onEdit }: {
         <button type="button" className="dir-btn dir-btn-primary dir-btn-compact" onClick={onEdit}><Pencil size={16} aria-hidden /> Edit</button>
       </div>
       <OfficeEvent.Provider value={id}><PublicEvent /></OfficeEvent.Provider>
+      <RecordHistory doc={`events/${id}`} />
     </div>
   );
 }

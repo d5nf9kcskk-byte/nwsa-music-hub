@@ -405,7 +405,8 @@ the panel with Write on, Showing and This page.
 - **A row is a layer**: the player's own marks, then the Orchestra and Section layers of this part, for whoever
   has them. The row the pen is on is blue. A tap on a row puts the pen on it; a shared layer takes the pen only from
   someone who may write on it. The gear says who writes there and who sees it, and renames or deletes one of the player's own. The eye shows or hides a layer.
-- **The plus** asks for a name and puts the pen on the new layer. **Edit** renames, moves, deletes and puts back.
+- **The plus** opens a page for the name; Add puts the pen on the new layer. **Edit** renames in the row, moves, deletes and puts back.
+- **Swiped**, a row of one of the player's own layers shows Delete. A delete asks nothing first and shows Undo, which brings the layer, its marks and the pen back.
 - **This page** (Erased, Clear page, Clear part) is under the rows. The two choices and the line at the top of
   the page stay as they were.
 - **It grows out of the name** in a quarter of a second and goes back in 0.15 s. A finger on the page shuts it and
