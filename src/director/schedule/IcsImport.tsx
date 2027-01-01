@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -178,7 +180,7 @@ export function IcsImport({ onClose }: Props) {
               {mode === 'url' ? (
                 <div className="dir-field">
                   <label className="dir-label">ICS calendar URL</label>
-                  <input
+                  <LineBox
                     className="dir-input"
                     value={url}
                     onChange={e => { setUrl(e.target.value); setParsed(null); }}
@@ -200,19 +202,19 @@ export function IcsImport({ onClose }: Props) {
               <div className="dir-field-row">
                 <div className="dir-field">
                   <label className="dir-label">Import as</label>
-                  <select className="dir-input" value={eventType} onChange={e => setEventType(e.target.value as CalendarEvent['type'])}>
+                  <Pick className="dir-input" value={eventType} onChange={e => setEventType(e.target.value as CalendarEvent['type'])}>
                     <option value="Event">{__ORG_PERSONNEL__ ? 'Event or holiday' : 'Event (e.g. school holiday)'}</option>
                     <option value="Concert">Concert</option>
                     <option value="Rehearsal">Rehearsal</option>
                     <option value="Sectional">Sectional</option>
-                  </select>
+                  </Pick>
                 </div>
                 <div className="dir-field">
                   <label className="dir-label">Assign to ensemble</label>
-                  <select className="dir-input" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
+                  <Pick className="dir-input" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
                     <option value="">{__ORG_PERSONNEL__ ? 'None (everyone)' : 'None (school-wide)'}</option>
                     {ensembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-                  </select>
+                  </Pick>
                 </div>
               </div>
 

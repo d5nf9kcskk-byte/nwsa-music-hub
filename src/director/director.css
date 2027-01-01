@@ -95,7 +95,7 @@ html:has(.dir-app) body {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  min-width: min-content;
 }
 
 .dir-header-mark {
@@ -111,24 +111,15 @@ html:has(.dir-app) body {
   letter-spacing: -0.3px;
 }
 
-/* One line, always. The header's brand column is the flexible one, so at
-   390px this line is narrower than its contents; left to wrap, the role chip
-   and the name after it crossed the header's bottom stroke. It truncates
-   instead: the chip comes first and never breaks (.dir-panel-tag), so the
-   role is always fully readable and only the trailing name clips. Hiding it
-   was the alternative and is wrong — on the three non-director shells the
-   trailing text is the signed-in person's name. */
-/* The column holding the title and this line must be allowed to shrink too,
-   or the ellipsis never happens and the line runs under the header buttons
-   (it did, at 375px, on every shell). */
-.dir-header-brand > div:last-child { min-width: 0; }
+/* The role chip and the name after it wrap under the page name when they do
+   not fit beside each other (#no-cut-words). Hiding the line is wrong: on the
+   three non-director shells the trailing text is the signed-in person's name. */
+.dir-header-brand > div:last-child { min-width: min-content; }
 .dir-header-sub {
   font-size: 12px;
   opacity: 0.75;
   margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .dir-header-right {
@@ -368,6 +359,7 @@ html:has(.dir-app) body {
    squeezing the buttons to nothing — a header with a primary action in it is
    wider than one with only a Print button. */
 .dir-section-header-actions {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -773,9 +765,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 .dir-roster-name {
   font-size: 15px;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .dir-roster-detail {
@@ -1155,7 +1145,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 }
 
 .dir-drawer-header {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1165,7 +1155,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 
 .dir-drawer-title {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
   font-size: 17px;
   font-weight: 700;
 }
@@ -1339,9 +1329,7 @@ select.dir-input {
 }
 
 .dir-group-picker-names {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
   color: var(--dir-text-muted);
   font-weight: 600;
 }
@@ -1937,7 +1925,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 
 .dir-rep-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dir-rep-info { flex: 1; min-width: 0; }
-.dir-rep-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-rep-title { font-size: 14px; font-weight: 700; overflow-wrap: break-word; }
 .dir-rep-composer { font-size: 12px; color: var(--dir-text-muted); margin-top: 1px; }
 .dir-rep-meta { display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap; }
 .dir-rep-chip { font-size: 11px; background: var(--dir-bg); border-radius: 6px; padding: 1px 6px; color: var(--dir-text-muted); }
@@ -2029,7 +2017,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 }
 .dir-movement-grip { color: var(--dir-border); flex-shrink: 0; }
 .dir-movement-title { flex: 1; }
-.dir-movement-dur { width: 68px; flex-shrink: 0; }
+.dir-movement-dur { width: calc(4ch + 48px); flex-shrink: 0; }
 
 /* Per-instrument parts */
 .dir-parts-list { display: flex; flex-direction: column; gap: 6px; }
@@ -2089,13 +2077,13 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 /* A tick-list row (#tick-lists): the box and the line between rows are
    tick.css's, so this sets only what a piece row adds. */
 .dir-piece-row {
-  width: 100%; padding: 9px 10px; background: none; border: none;
+  flex-wrap: wrap; width: 100%; padding: 9px 10px; background: none; border: none;
   color: var(--dir-text); text-align: left;
   -webkit-tap-highlight-color: transparent; transition: background 0.1s;
 }
 .dir-piece-row:active, .dir-piece-row.selected { background: var(--dir-piece-tint); }
 
-.dir-piece-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-piece-info { flex: 1; display: flex; flex-direction: column; min-width: min-content; }
 /* Titles wrap instead of truncating (#program-order): on a narrow drawer an
    ellipsized title left only the composer readable, which made two pieces by
    the same composer impossible to tell apart while editing an event. */
@@ -2168,7 +2156,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
 }
 
 .dir-piece-sel-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 7px 10px; border-top: 1px solid var(--dir-piece-line);
 }
 
@@ -2178,7 +2166,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
   display: flex; align-items: center; justify-content: center;
 }
 
-.dir-piece-sel-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dir-piece-sel-info { flex: 1; display: flex; flex-direction: column; min-width: min-content; }
 
 /* Drag-to-reorder grip (#program-order) — replaced the tiny up/down arrows. */
 .dir-piece-selected-hint {
@@ -2314,8 +2302,7 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
    sliced letter. */
 .dir-header-sub .dir-panel-tag {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
   vertical-align: middle;
 }
 /* A phone turned sideways puts its camera cutout on the left or right edge.
@@ -2486,7 +2473,7 @@ a.dir-menu-item {
 }
 .dir-detail-contact-row:active { background: #e8d0eb; }
 .dir-detail-contact-row svg { flex-shrink: 0; color: var(--dir-blue-text); }
-.dir-detail-contact-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-detail-contact-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dir-detail-ext { opacity: 0.5; flex-shrink: 0; }
 
 /* One block per parent/guardian in the read-only detail view. */
@@ -2706,8 +2693,8 @@ a.dir-menu-item {
   background: #fff;
 }
 .dir-attach-name {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; color: var(--dir-primary); text-decoration: none;
+  flex: 1; min-width: 0; overflow-wrap: anywhere;
+color: var(--dir-primary); text-decoration: none;
 }
 .dir-attach-name:hover { text-decoration: underline; }
 .dir-attach-size { font-size: 11px; color: var(--dir-text-muted); flex-shrink: 0; }
@@ -2737,9 +2724,9 @@ a.dir-menu-item {
   padding: 4px 6px 4px 9px;
   font-size: 12px;
   color: var(--dir-text); background: var(--dir-surface-2);
-  border: 1px solid var(--dir-border); border-radius: 999px;
+  border: 1px solid var(--dir-border); border-radius: 14px;
 }
-.dir-ann-linkchip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-ann-linkchip-label {overflow-wrap: anywhere; }
 .dir-ann-linkchip button {
   display: flex; align-items: center;
   border: none; background: transparent; color: var(--dir-text-muted);
@@ -2872,7 +2859,7 @@ a.dir-menu-item {
 /* Today's "Coming up" lists: one stacked panel per group, not hairlines on
    the background. */
 .dir-up-row {
-  padding: 11px 12px;
+  padding: 13px 14px;
   background: var(--dir-surface);
   border: 1px solid var(--dir-border);
   border-radius: 0;

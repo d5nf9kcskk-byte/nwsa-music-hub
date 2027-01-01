@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import type { CSSProperties } from 'react';
 import type { Ensemble } from '../../director/types';
 import { musicEnsembles, ensembleDisplayName } from '../../director/utils';
@@ -19,7 +20,7 @@ export function PubEnsembleSelect({ ensembles, value, onChange, allLabel, extraO
   const music = musicEnsembles([...ensembles].sort((a, b) => a.order - b.order));
   if (music.length === 0 && !(extraOptions && extraOptions.length)) return null;
   return (
-    <select
+    <Pick
       className="pub-ens-select"
       value={value}
       onChange={e => onChange(e.target.value)}
@@ -29,6 +30,6 @@ export function PubEnsembleSelect({ ensembles, value, onChange, allLabel, extraO
       <option value="">{allLabel ?? t('nav.allEnsembles')}</option>
       {music.map(e => <option key={e.id} value={e.id}>{ensembleDisplayName(e)}</option>)}
       {extraOptions?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    </Pick>
   );
 }

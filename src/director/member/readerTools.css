@@ -32,7 +32,7 @@
 .dir-reader-beats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .dir-reader-audio { width: 100%; min-height: 44px; }
 /* ── The metronome and tuner cards (Newzik's): a head, rounded groups, big read-outs. ── */
-.dir-reader-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; flex: none; font-size: var(--m-16); container-type: inline-size; }
+.dir-reader-head { display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 8px; flex: none; font-size: var(--m-16); container-type: inline-size; }
 /* Large text on a small phone: Close and Settings were on top of the title. It takes the line under them. */
 @container (max-width: 16em) {
   .dir-reader-head:not(:has(> .dir-reader-head-two)) > b { grid-column: 1 / -1; grid-row: 2; text-align: center; }

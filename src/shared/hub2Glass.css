@@ -396,7 +396,7 @@
    A native checkbox or radio draws no border from these tokens, and a
    custom tick box draws its own edge from its own token (.tick,
    src/shared/tick.css). */
-:root[data-hub2="on"] :is(input, select, textarea) {
+:root[data-hub2="on"] :is(input, select, textarea, .pick) {
   --pub-border: var(--glass-edge);
   --dir-border: var(--glass-edge);
 }
@@ -996,7 +996,7 @@
 :root[data-hub2="on"] .pub-tabbar-btn:not(.active) { color: var(--hub2-ink); }
 :root[data-hub2="on"] .pub-tabbar-btn.active {
   background: color-mix(in srgb, white 72%, transparent);
-  border-radius: 999px;
+  border-radius: 12px; /* not a pill: the name may take two lines (#no-cut-words) */
 }
 :root[data-hub2="on"][data-pub-theme='dark'] .pub-tabbar-btn.active {
   background: color-mix(in srgb, black 45%, transparent);
@@ -1202,8 +1202,8 @@
    longer reorders anything. The title block only needs to take the spare
    width and be allowed to shrink, or a long staff title runs under the
    header's buttons. */
-:root[data-hub2="on"] .dir-app .dir-header-brand { flex: 1 1 auto; }
-:root[data-hub2="on"] .dir-app .dir-header-brand > div { min-width: 0; }
+:root[data-hub2="on"] .dir-app .dir-header-brand { flex: 1 1 min-content; }
+:root[data-hub2="on"] .dir-app .dir-header-brand > div { min-width: min-content; }
 
 /* ══════════════════════════════════════════════════════════════
    5b. A season, or a person's own colours, IN the glass (#season-glass)

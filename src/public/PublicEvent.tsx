@@ -286,7 +286,8 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
                 {(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime) &&
                   ` · ${formatTime(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime!)}`}
               </div>
-              {event.location && <div className="pub-event-actionbar-venue">{event.location}</div>}
+              {/* The room or hall; the page has the whole place. */}
+              {event.location && <div className="pub-event-actionbar-venue">{event.location.split(',')[0]}</div>}
             </div>
             <AddToCalendarButton event={event} ensembleName={primaryEnsembleName} variant="primary" />
           </div>

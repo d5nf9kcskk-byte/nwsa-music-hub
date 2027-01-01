@@ -98,7 +98,8 @@ export function fit(t: HTMLTextAreaElement): boolean {
   let b = boxes.get(t);
   if (!b) boxes.set(t, (b = { base: t.offsetHeight, set: t.style.height, hand: null }));
   const cs = getComputedStyle(t);
-  const text = measure(t, cs, t.value);
+  // An empty box is as tall as its hint (#no-cut-words).
+  const text = measure(t, cs, t.value || t.placeholder);
   // The drag corner writes the box's height itself: one we did not write.
   if (t.style.height !== b.set) b.hand = { h: t.offsetHeight, text };
   // In a drawer the box also stays inside the drawer's own scrolling body,

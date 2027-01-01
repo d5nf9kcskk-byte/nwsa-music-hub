@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Users, GraduationCap, Clock, CalendarDays, ClipboardList, CheckCheck, Phone, Mail, Copy, LayoutList, BarChart3, UserCog } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
@@ -181,7 +183,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
   // the day is empty and it is the only thing to do.
   const anyGroup = (
     <div className="dir-ens-filter">
-      <select
+      <Pick
         className="dir-select dir-ens-filter-select"
         value=""
         aria-label="Take roll for an ensemble"
@@ -189,7 +191,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
       >
         <option value="">Choose an ensemble…</option>
         {musicEnsembles(ensembles).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-      </select>
+      </Pick>
     </div>
   );
 
@@ -821,7 +823,7 @@ function LessonSheet({ student, defaultStart, onClose, onSave }: {
                 </button>
               ))}
             </div>
-            <input className="dir-input" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Applied lesson — Dr. Rivera" />
+            <LineBox className="dir-input" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Applied lesson — Dr. Rivera" />
             <div className="dir-field-hint">Every pull-out is documented — this shows on the roll card and Who's Out.</div>
           </div>
         </div>

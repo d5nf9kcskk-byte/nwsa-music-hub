@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   DEFAULT_EXAM_RUBRIC, MAX_CRITERION_LABEL, MAX_CRITERION_POINTS, MAX_RUBRIC_CRITERIA,
@@ -65,7 +66,7 @@ export function RubricEditor({
       <div className="dir-rubric-edit">
         {value.map((c, i) => (
           <div key={c.id} className="dir-rubric-edit-row">
-            <input
+            <LineBox
               className="dir-input dir-rubric-edit-label"
               value={c.label}
               maxLength={MAX_CRITERION_LABEL}

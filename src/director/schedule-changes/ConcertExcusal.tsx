@@ -1,3 +1,5 @@
+import { Pick } from '../../shared/Pick';
+import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
 import { CalendarClock, FileText, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
 import { useRosterOverrides } from '../hooks/useRosterOverrides';
@@ -96,18 +98,18 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       ))}
 
       <label className="dir-label" htmlFor="excusal-category">Reason</label>
-      <select id="excusal-category" className="dir-input" value={category} onChange={e => setCategory(e.target.value as ExcusalCategory)}>
+      <Pick id="excusal-category" className="dir-input" value={category} onChange={e => setCategory(e.target.value as ExcusalCategory)}>
         <option value="">Choose…</option>
         {EXCUSAL_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-      </select>
+      </Pick>
 
       <div className="dir-form-section-label">The record</div>
       <label className="dir-label" htmlFor="excusal-on">Requested on</label>
       <input id="excusal-on" className="dir-input" type="date" value={requestedOn} onChange={e => setRequestedOn(e.target.value)} />
       <label className="dir-label" htmlFor="excusal-by">Requested by</label>
-      <input id="excusal-by" className="dir-input" value={requestedBy} onChange={e => setRequestedBy(e.target.value)} placeholder="e.g. the student, by email · a parent, in person" />
+      <LineBox id="excusal-by" className="dir-input" value={requestedBy} onChange={e => setRequestedBy(e.target.value)} placeholder="e.g. the student, by email · a parent, in person" />
       <label className="dir-label" htmlFor="excusal-approved">Approved by</label>
-      <input id="excusal-approved" className="dir-input" value={approvedBy} onChange={e => setApprovedBy(e.target.value)} />
+      <LineBox id="excusal-approved" className="dir-input" value={approvedBy} onChange={e => setApprovedBy(e.target.value)} />
       <label className="dir-label" htmlFor="excusal-record">The request, word for word — and anything else on file</label>
       <GrowTextarea
         id="excusal-record"

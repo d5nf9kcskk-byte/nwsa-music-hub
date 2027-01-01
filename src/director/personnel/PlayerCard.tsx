@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
@@ -205,11 +206,11 @@ export function PlayerCard(props: PlayerCardProps) {
             <div className="pc-where">
               <label className="pc-field">
                 <span className="pc-field-label">{here ? 'Section on this concert' : 'Section'}</span>
-                <select className="dir-select" value={here ? here.section : person.section ?? ''}
+                <Pick className="dir-select" value={here ? here.section : person.section ?? ''}
                   onChange={e => (here ? props.onConcertChair({ section: e.target.value }) : props.onSection(e.target.value))}>
                   {!here && !person.section && <option value="">No section</option>}
                   {[...new Set([...(here ? [here.section] : []), ...sectionOptions])].map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </Pick>
               </label>
               <AutoField key={here ? 'concert' : 'roster'} label={here ? 'Chair on this concert' : 'Chair'} type="number" className="pc-seat"
                 value={(here ? here.seat : person.seat) != null ? String(here ? here.seat : person.seat) : ''}
@@ -286,9 +287,9 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
         <div key={d.n} className="pc-where">
           <label className="pc-field">
             <span className="pc-field-label">Also plays in</span>
-            <select className="dir-select" value={d.section} onChange={e => props.onChangeSeat(d, { section: e.target.value })}>
+            <Pick className="dir-select" value={d.section} onChange={e => props.onChangeSeat(d, { section: e.target.value })}>
               {[d.section, ...free].map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </Pick>
           </label>
           <AutoField label="Chair" type="number" className="pc-seat" value={d.seat != null ? String(d.seat) : ''}
             check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
@@ -299,10 +300,10 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
       {free.length > 0 && (
         <label className="pc-field">
           <span className="pc-field-label">{extraSeats.length ? 'And also plays in' : 'Also plays in (doubling)'}</span>
-          <select className="dir-select" value="" onChange={e => { if (e.target.value) props.onAddSeat(e.target.value); }}>
+          <Pick className="dir-select" value="" onChange={e => { if (e.target.value) props.onAddSeat(e.target.value); }}>
             <option value="">Add a section…</option>
             {free.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Pick>
         </label>
       )}
     </div>
@@ -348,10 +349,10 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
       {contact?.phone && telHref(contact.phone) ? <a className="pc-call" href={telHref(contact.phone)}><Phone size={14} aria-hidden /> Call {firstName(person.name)}</a> : null}
       <label className="pc-field">
         <span className="pc-field-label">How we pay them</span>
-        <select className="dir-select" value={contact?.payMethod ?? ''} onChange={e => props.onContact({ payMethod: e.target.value as PayMethod | '' })}>
+        <Pick className="dir-select" value={contact?.payMethod ?? ''} onChange={e => props.onContact({ payMethod: e.target.value as PayMethod | '' })}>
           <option value="">Not set</option>
           {payMethodChoices(PAY_METHODS, ORG.payMethods, contact?.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
-        </select>
+        </Pick>
       </label>
       <AutoField label="Pay to (a handle, never a bank number)" value={contact?.payHandle ?? ''}
         check={v => (v.length > 120 ? 'Keep it under 120 characters.' : looksLikeAccount(v) ? 'That looks like an account number. Use a Zelle email or phone, or a Venmo or PayPal name.' : noTaxId(v))}
@@ -377,7 +378,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
       )}
       <label className="pc-field">
         <span className="pc-field-label">On the roster as</span>
-        <select className="dir-select" value={person.status} onChange={e => {
+        <Pick className="dir-select" value={person.status} onChange={e => {
           const status = e.target.value as Personnel['status'];
           if (status === 'Inactive' && props.office && signIns.length) setArchiveAsk(true);
           else props.onPerson({ status });
@@ -385,7 +386,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           <option value="Contracted">Contracted</option>
           <option value="SubList">Sub list</option>
           <option value="Inactive">Archived</option>
-        </select>
+        </Pick>
       </label>
       {archiveAsk && (
         <div className="pc-block pc-confirm" role="alertdialog" aria-label="Archive and their sign-in">

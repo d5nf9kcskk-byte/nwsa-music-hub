@@ -301,12 +301,9 @@ html:has(.pub-app) body {
 }
 
 /* Quick links */
-.pub-quick {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-top: 18px;
-}
+/* Three to a row; a word too long for a third of the row gets more of it (#no-cut-words). */
+.pub-quick { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.pub-quick > * { box-sizing: border-box; flex: 1 1 calc((100% - 20px) / 3); min-width: min-content; }
 
 .pub-quick-btn {
   display: flex;
@@ -487,7 +484,7 @@ html:has(.pub-app) body {
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .pub-cal-cell.empty { cursor: default; }
-.pub-cal-day { font-size: 13px; font-weight: 600; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.pub-cal-day { font-size: 13px; font-weight: 600; min-width: 26px; min-height: 26px; padding-inline: 4px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 13px; }
 .pub-cal-cell.today .pub-cal-day { color: var(--pub-accent); font-weight: 800; }
 .pub-cal-cell.selected .pub-cal-day { background: var(--pub-accent); color: #fff; }
 .pub-cal-dots { display: flex; gap: 2px; height: 6px; }
@@ -927,7 +924,7 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
   border: 1px solid var(--pub-border);
   border-radius: 8px;
 }
-.pub-announce-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-announce-file-name {overflow-wrap: anywhere; }
 .pub-announce-file-size { margin-left: auto; font-weight: 500; opacity: 0.7; font-size: 12px; }
 
 @media print {

@@ -6,7 +6,7 @@
  * Run: node scripts/cut-words.selfcheck.mjs
  */
 import { globSync, readFileSync } from 'node:fs';
-import { LEFT, PREVIEWS } from './cut-words.mjs';
+import { PREVIEWS } from './cut-words.mjs';
 
 const plain = s => s.replace(/\/\*[\s\S]*?\*\//g, c => c.replace(/[^\n]/g, ' '));
 const one = s => s.trim().replace(/\s+/g, ' ');
@@ -44,11 +44,11 @@ for (const file of globSync('src/**/*.{css,ts,tsx}').sort()) {
   if (/\.selfcheck\./.test(file)) continue;
   const text = readFileSync(file, 'utf8'), css = file.endsWith('.css');
   for (const [line, what] of css ? cssCuts(text) : codeCuts(text)) {
-    const named = PREVIEWS.find(p => p.file === file && (css ? p.css === what : p.code && what.includes(p.code))) ?? LEFT.find(([f, w]) => f === file && (css ? w === what : what.includes(w)));
+    const named = PREVIEWS.find(p => p.file === file && (css ? p.css === what : p.code && what.includes(p.code)));
     if (named) seen.add(named);
     check(named, `${file}:${line} cuts words short: ${what.slice(0, 120)}\n     Let the words wrap or their box grow. Only a preview that opens in full with one tap may be cut: name it in scripts/cut-words.mjs.`);
   }
 }
-for (const p of [...PREVIEWS, ...LEFT]) check(seen.has(p), `scripts/cut-words.mjs names a cut that is gone; take it off the list: ${JSON.stringify(p)}`);
+for (const p of PREVIEWS) check(seen.has(p), `scripts/cut-words.mjs names a cut that is gone; take it off the list: ${JSON.stringify(p)}`);
 if (bad) process.exit(1);
-console.log(`cut-words.selfcheck: ok (${PREVIEWS.length} previews, ${LEFT.length} left to the school's pull request)`);
+console.log(`cut-words.selfcheck: ok (${PREVIEWS.length} previews)`);

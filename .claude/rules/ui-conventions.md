@@ -540,8 +540,7 @@ everything needs to be fixed... this should never be a problem."
   with one tap. Each is named, with its reason, in `scripts/cut-words.mjs`. A
   title or a person's name is never one.
 - **`scripts/cut-words.selfcheck.mjs` (CI)** fails on an ellipsis, a line clamp
-  or one-line text with hidden overflow that is not on that list. `LEFT` there
-  is what the school's own pull request takes out; never add to it.
+  or one-line text with hidden overflow that is not on that list.
 - **Use the two parts**: `Pick` (`src/shared/Pick.tsx`) for a picker whose
   choices are names, since a browser cuts a plain `<select>`; `LineBox`
   (`src/shared/LineBox.tsx`) for a one-line box that can hold a long name,
