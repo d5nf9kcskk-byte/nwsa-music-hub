@@ -65,6 +65,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'If something could not be saved, it says so. Tap it to see what to do.',
     ],
   }] : []),
+  // A piece taken off a rehearsal stays off (#piece-unlink). Both builds.
+  {
+    id: '2027-01-01-piece-unlink',
+    date: '2027-01-01',
+    title: 'A piece you take off a rehearsal stays off',
+    audience: 'staff',
+    expires: '2027-01-15',
+    personnel: __ORG_PERSONNEL__ ? true : undefined,
+    bullets: ['In Edit Event, pressing the X on a piece in a rehearsal now takes it off when you save. Some pieces used to come back.'],
+  },
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',

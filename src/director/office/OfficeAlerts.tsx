@@ -7,6 +7,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import type * as PushClient from '../../shared/pushClient';
 import { loadPushClient, memberAlertsId, refreshMemberAlerts, turnOffMemberAlerts, turnOnMemberAlerts } from '../member/memberPush';
+import { ScreenTestRow } from './ScreenTest';
 
 /**
  * Alerts on this device for an admin (#office-push, personnel orgs): a
@@ -52,6 +53,7 @@ export function OfficeAlertsButton({ user, me, rail, onOpen }: { user: User; me:
       <button className={rail ? 'dir-rail-item' : 'dir-menu-item'} onClick={() => { openAlerts(); onOpen?.(); }}>
         <Bell size={rail ? 18 : 19} /> Alerts on this device{on ? ': on' : ''}
       </button>
+      <ScreenTestRow rail={rail} onOpen={onOpen} />
       {open && createPortal(<OfficeAlertsPanel user={user} onClose={() => setOpen(false)} />, document.querySelector('.dir-app') ?? document.body)}
     </>
   );
