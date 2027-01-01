@@ -1609,6 +1609,9 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
     'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
 }
+const bookName = css.match(/\.dir-part-reader-close\[data-book\] > span \{[^}]*\}/)?.[0] ?? '';
+check(/overflow-wrap: anywhere;/.test(bookName) && !/nowrap|ellipsis|overflow: hidden|line-clamp/.test(bookName),
+  'the way out of a book holds its whole name, on as many lines as it takes (#button-fit)');
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
   && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),
