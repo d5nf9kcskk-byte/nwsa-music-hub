@@ -15,6 +15,9 @@ export const SEARCHES_A_DAY = 10;
 export const SEARCHES_ALL_DAY = 100;
 /** Pasted links a person may look up a day. They cost next to nothing; this only stops a runaway. */
 export const LINKS_A_DAY = 60;
+/** Times a day a person's reader may ask what its kept videos are called, and how many at once (Google's own most). A runaway's stop, as above. */
+export const TITLES_A_DAY = 60;
+export const TITLES_AT_ONCE = 50;
 export const MAX_SEARCH_WORDS = 120;
 
 /** What was typed, as one search: the same words in other capitals or spacing are the same search. */

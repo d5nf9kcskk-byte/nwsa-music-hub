@@ -357,7 +357,7 @@ export const CLEAR_LIMIT_MS = 5000;
 export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   forgetOpen();
-  try { local()?.removeItem(OWNER_KEY); local()?.removeItem(OPENED_KEY); if (typeof __ORG_YOUTUBE__ !== 'undefined' && __ORG_YOUTUBE__) local()?.removeItem('hub.youtubeAgreed'); } catch { /* private mode */ }
+  try { local()?.removeItem(OWNER_KEY); local()?.removeItem(OPENED_KEY); if (typeof __ORG_YOUTUBE__ !== 'undefined' && __ORG_YOUTUBE__) { local()?.removeItem('hub.youtubeAgreed'); local()?.removeItem('hub.youtubeTitles'); } } catch { /* private mode */ }
   return new Promise(resolve => {
     const timer = setTimeout(resolve, limitMs);
     const done = () => { clearTimeout(timer); resolve(); };

@@ -266,9 +266,10 @@ check(!rememberedMember('uidA'), 'sign-out forgets the player with the parts');
 // Their yes to YouTube holds their id, so it goes too, under the very name the window keeps it by (#reader-youtube).
 (globalThis as { __ORG_YOUTUBE__?: boolean }).__ORG_YOUTUBE__ = true;
 const YES = /const AGREED = '([^']+)'/.exec(readFileSync(new URL('./ReaderYouTube.tsx', import.meta.url), 'utf8'))?.[1] ?? '';
-ls.set(YES, 'p1');
+ls.set(YES, 'p1'); ls.set('hub.youtubeTitles', '[]');
 await clearParts();
 check(!!YES && !ls.has(YES), 'sign-out forgets that they said yes to YouTube');
+check(!ls.has('hub.youtubeTitles'), 'and what their videos are called');
 // ── Where the player was reading (#reader-resume) ──
 {
   const T = 1_800_000_000_000;

@@ -262,11 +262,12 @@ members/recordings/{owner}/{id}      a file's sound; a YouTube row has none
 - `kind` is `file` or `youtube`. A take a person records with the microphone
   is not here: it stays on their device and never reaches the Hub, and the
   server refuses that kind. `name` is what the person typed or
-  confirmed. A title YouTube gives is never stored; the row holds the video's
-  id. `title` is the piece's own, for the list of recordings on other pieces.
+  confirmed; a video's may be empty. A title YouTube gives is never stored; the
+  row holds the video's id. `title` is the piece's own, for the list of recordings on other pieces.
 - `memberLibrary` has three ops. `recBegin` counts the quota in one
   transaction over pieces, their audio and recordings, and writes a pending
-  row, which is the upload's ticket (a YouTube row is ready at once).
+  row, which is the upload's ticket (a YouTube row is ready at once, and a video
+  the piece already has is answered with its own row, `had`).
   `recCommit` looks at the uploaded bytes as `audioCommit` does. `recDelete`
   takes the row and the sound at once. An id is never used twice, so the id
   is the ticket's name.
@@ -390,6 +391,22 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
 - **The search** (`functions/src/youtubeSearch.ts`): `search` with words or
   `video` with one id, for active players and the office. Up to 25 rows, with
   videos made for children and those that may not be shown elsewhere left out.
+- **A tap on a result plays it and adds it to the piece** (Grant, 2026-12-31).
+  No name is asked for. The strip says "Added to this piece" with Undo for eight
+  seconds; if adding failed it plays all the same and offers Try again. The plus
+  adds without playing, and is a tick for a video the piece has. With no piece (a
+  TACET page) a tap only plays.
+- **The list shows YouTube's title** unless the person gave a name of their own
+  (three dots, Rename; emptied, the title is back). A shared video shows the
+  sharer's name or else the title. YouTube lets a title be kept 30 days at most,
+  so it is not in the recording: `youtubeSearch` `{ op: 'titles', videos }` gives
+  up to 50 for one unit of the day's 10,000 (60 questions a person a day), and
+  the device keeps them a week at most (`member/videoTitles.ts`). With no title
+  known the row says "YouTube video" and the day it was added. A removed or
+  private one says so and keeps its row.
+- **Order for landing a change to both halves**: the AISO functions first (they
+  take an empty name and answer `titles`), then the rules, then the site. An app
+  still open from before sends a name, which still works.
 - **What goes wrong is said in words** above the video: the owner does not
   allow it, removed or private, offline, did not load. YouTube gives a removed
   video the same number as a refused one, so those words cover both. Every one

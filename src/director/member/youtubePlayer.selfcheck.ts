@@ -176,6 +176,12 @@ assert.match(windowSrc, /querySelector\(':scope > \.dir-part-reader-foot'\) \?\?
 assert.match(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8'), /onNarrow=\{\(\) => \{ if \(!soundCard\) return; setSoundCard\(''\);/, 'the reader closes its list when the window asks');
 assert.equal(windowSrc.match(/const large = big && [^;,]*&& !away[;,]/g)?.length, 2, 'put away it is never large: drawn and measured alike');
 
+assert.match(windowSrc, /start\(v\.id, null\); play\(\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
+assert.ok(!/<form className|MAX_RECORDING_NAME/.test(windowSrc), 'no name is asked for');
+assert.doesNotMatch(windowSrc.slice(windowSrc.indexOf('function useAdding'), windowSrc.indexOf('function Result')), /addVideo\(\{[^}]*(name|v\.title)/, 'and YouTube\'s title is never sent to be kept with a recording');
+assert.doesNotMatch(readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8'), /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
+
+assert.match(windowSrc, /\}, \[adding\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');
 // ── The words Grant approved on 2026-12-31, word for word: a change goes to him first ──
 const words = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\{\/\*.*?\*\/\}/gs, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
 const has = (file: string, all: string[]) => { const page = words(file); for (const w of all) assert.ok(page.includes(w), `${file} no longer says: ${w}`); };

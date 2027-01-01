@@ -244,6 +244,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2026-12-31-reader-youtube-tap',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'One tap keeps a YouTube video with your piece',
+    audience: 'both' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'Tap a video in the YouTube results and it plays and goes on the piece’s list of recordings. You do not have to name it. Tap Undo if you did not want it there.',
+      'The list shows the title YouTube gives it. For a name of your own, tap the three dots beside it, then Rename.',
+      'The plus adds a video without playing it. A tick means the piece has it already.',
+    ],
+  }, {
     id: '2026-12-31-reader-youtube',
     personnel: true,
     date: '2026-12-31',
@@ -253,7 +265,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Open your music, tap the note sign at the bottom, then Find on YouTube. It looks for the piece you have open.',
       'The video plays in a small window you can move to any corner or make larger. Push it off the side and it pauses until you pull it back.',
-      'Tap the plus beside a video to keep it with the piece. It waits in your list of recordings, under the name you give it.',
+      'A video you tap stays with the piece, in your list of recordings.',
     ],
   }] : []),
   // Every line was cut short on an iPad (#reader-ink-ipad). Personnel orgs only.
