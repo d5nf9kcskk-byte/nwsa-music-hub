@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, reaches, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
@@ -948,6 +948,18 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(same(decodePts(big.pts), [120, 240, 520, 360]) && big.w === 1, 'a moved and resized picture keeps its shape, and its width stays 1');
   check(same(decodePts(moved(pic, -150, -230).pts), [0, 0, 200, 60]) && same(decodePts(moved(pic, 0, 0, 3, 300, 260).pts), [0, 80, 600, 260]),
     'a picture moved or sized past the top or left edge comes back whole, never squashed');
+  // Turned (#reader-twist): the box stays as it was made, and `r` says how it lies.
+  const tilt = { ...pic, r: 90 }, near = (x: readonly number[], y: readonly number[]) => x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 0.11), bx = markBox(tilt);
+  check(near([bx.x0, bx.y0, bx.x1, bx.y1], [170, 130, 230, 330]) && near(reaches(tilt), [230, 130, 230, 330, 170, 330, 170, 130]), 'a picture on its side covers what it covers on its side');
+  check(hitsStroke(tilt, 200, 320, 0) && !hitsStroke(tilt, 120, 230, 2) && rubsOut(tilt, 200, 331, 4) && !rubsOut(tilt, 200, 300, 4), 'a turned picture is found, and rubbed out by its edge, where it lies');
+  const spun = moved(pic, 0, 0, 1, 200, 230, 90), back = moved({ ...pic, r: 90 }, 0, 0, 1, 200, 230, -90);
+  check(spun.r === 90 && near(decodePts(spun.pts), decodePts(pic.pts)) && back.r === null && moved(tilt, 5, 5).r === undefined && moved(tilt, 0, 0, 2, 0, 0).r === undefined, 'turned about its own middle only the angle changes; turned back the field goes; a move or a size leaves it');
+  check(near(decodePts(moved(pic, 0, 0, 1, 200, 430, 180).pts), [100, 600, 300, 660]), 'turned about another point its middle goes round, its box keeps its shape');
+  check(keptTurn(370) === 10 && keptTurn(190) === -170 && keptTurn(-181) === 179 && keptTurn(0.04) === undefined && keptTurn(360) === undefined && keptTurn(12.34) === 12.3, 'an angle is kept to a tenth, the short way round, and none at all when upright');
+  check(isStroke(tilt) && !isStroke({ ...pic, r: '90' }) && !isStroke({ ...pic, r: NaN }) && pasted(tilt, 1, 1, 9).r === 90, 'an angle is a number; a copy keeps it');
+  const word = makeText('Solo', 'k', 100, 100, 1, 10) as Stroke, dot = makeStamp('f', 'k', 200, 100, 1, 20), ln = makeStroke('pen', 'k', [100, 100, 200, 100], 1);
+  check(near(decodePts(moved(ln, 0, 0, 1, 100, 100, 90).pts), [100, 100, 100, 200]) && near(decodePts(moved(dot, 0, 0, 1, 100, 100, 90).pts), [100, 200]) && near(decodePts(moved(word, 0, 0, 1, 111, 100, 180).pts), [100, 100]) && !('r' in moved(dot, 0, 0, 1, 100, 100, 90)),
+    'a line turns by its points; a stamp and words go round and stay upright, with nothing new kept');
   const copy = pasted({ ...pic, x: 9 }, 5, 5, 7);
   check(copy.i === id && copy.x === undefined && isStroke(copy), 'a pasted picture shows the same image, and is never a tombstone');
   const calls: string[] = [];

@@ -202,7 +202,7 @@ await expect('nobody lists every member\'s pictures', 'deny', () => listAll(at(o
   const pic = makePicture(id('A'), 72, 72, 272, 172, 1), gone = makePicture(id('Q'), 10, 10, 60, 60, 2);
   say(!!pic && isStroke(pic) && !!gone, 'a picture is a mark the reader keeps');
   await setDoc(doc(ana.db, pagesPath('p1', await markKey(b.path)), '1'),
-    pageWrite({ s1: makeStroke('pen', 'k', [72, 72, 144, 100], 3), p1: pic, p2: { ...pic, t: 4 }, q1: gone }, null, c1.sha256), { merge: true });
+    pageWrite({ s1: makeStroke('pen', 'k', [72, 72, 144, 100], 3), p1: pic, p2: { ...pic, r: -37.5, t: 4 }, q1: gone }, null, c1.sha256), { merge: true });
   say((await send(adminDb, ana.me, { fileId: b.fileId, email: 'ben@orchestra.test', marks: true })).status === 200, 'the member sends it with the marks');
   const [offer] = (await adminDb.collection('library/p2/offers').get()).docs;
   // Every setMetadata the server asks for, to see the copy's download link taken off: the emulator keeps tokens
@@ -216,6 +216,7 @@ await expect('nobody lists every member\'s pictures', 'deny', () => listAll(at(o
   const ids = [...new Set(pics.map(s => s.i))];
   say(pics.length === 2 && ids.length === 1 && ids[0] !== id('A') && /^[A-Za-z0-9]{20}$/.test(ids[0]) && pics.every(s => s.pts === pic.pts && isStroke(s)),
     'the picture comes once, as a new picture of the colleague\'s own; both marks that showed it name that copy', JSON.stringify(pics));
+  say(pics.map(s => s.r ?? 0).sort((a, b) => a - b).join() === '-37.5,0', 'a picture that was turned comes as it was turned, and an upright one has no angle', JSON.stringify(pics));
   say(Object.values(page?.strokes ?? {}).length === 3, 'a picture whose bytes were never there is left behind, and the rest come');
   const B = markImagePath('p2', ids[0] ?? '');
   await expect('the colleague reads their copy', 'allow', () => getBytes(at(ben, B)));

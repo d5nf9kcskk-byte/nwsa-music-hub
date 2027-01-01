@@ -38,6 +38,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Select's menu, two fingers, Paste at the touch, words on the page (#reader-twist). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-select',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Marking parts: move, turn and paste with your fingers',
+    audience: 'staff' as const,
+    expires: '2027-01-30',
+    bullets: [
+      'With Select, a small menu stands beside what you picked: copy, cut, color, delete and more.',
+      'Put two fingers on it to move it, size it and turn it. This works for photos too.',
+      'After you copy, tap the music where you want it, then Paste.',
+      'With Text, tap the page and type right there.',
+    ],
+  }] : []),
   // The office's own alerts (#office-push). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-office-push',
@@ -193,7 +208,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-30',
     bullets: [
       'The pens you make in the reader are now there in every score, part and Music Library file, and on every iPad, phone or computer you sign in on. So are your stamps and reader settings.',
-      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Remove pen.',
+      'A new pen stays on the bar as soon as you make it. To take one off, tap it twice, then Delete pen.',
     ],
   }] : []),
   // Instruments picked from a list (#instrument-list). Personnel orgs only.
