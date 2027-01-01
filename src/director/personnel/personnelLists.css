@@ -43,13 +43,23 @@
   .pl-table tfoot { font-size: 12px; }
   /* "est." stands over its amount, so three amounts fit beside a name. An amount itself never breaks. */
   .pl-table .pl-r { white-space: normal; }
-  .pl-table tbody th { overflow-wrap: anywhere; min-width: 72px; }
+  .pl-table tbody th { overflow-wrap: break-word; min-width: 72px; }
   .pl-under { display: grid; gap: 1px; font-weight: 400; color: var(--dir-text-muted); overflow-wrap: anywhere; }
 }
 @media (max-width: 359.98px) {
   .pl-table, .pl-table tfoot { font-size: 11px; }
-  .pl-table :is(th, td) { padding-inline: 3px; }
+  .pl-card { padding-inline: 8px; }
+  .pl-table :is(th, td) { padding-inline: 2px; }
   .pl-table tbody th { min-width: 60px; }
+}
+/* A small phone: the name has the line to itself and the amounts stand under it, so a long surname and the last amount
+   are both whole (#no-cut-words). The cells of every row share the line evenly, so the columns still line up. */
+@media (max-width: 399.98px) {
+  .pl-table, .pl-table :is(thead, tbody, tfoot) { display: block; }
+  .pl-table tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--dir-border); }
+  .pl-table tr > :is(th, td) { flex: 1 1 0; min-width: 0; border-bottom: 0; }
+  .pl-table tr > :first-child { flex: 1 0 100%; }
+  .pl-table tr > :first-child:not(:last-child) { padding-bottom: 0; }
 }
 /* Paper. */
 .pl-print .pl-r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

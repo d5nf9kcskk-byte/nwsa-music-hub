@@ -38,10 +38,12 @@
   .dir-reader-head:not(:has(> .dir-reader-head-two)) > b { grid-column: 1 / -1; grid-row: 2; text-align: center; }
 }
 .dir-reader-head > b { grid-column: 2; grid-row: 1; }
+/* Close, Record and Add leave a small phone no room for the title: it takes the line under them, whole (#no-cut-words). */
+@container (max-width: 21em) { .dir-reader-head:has(> .dir-reader-head-two) > b { grid-column: 1 / -1; grid-row: 2; } }
 .dir-reader-head > .dir-reader-pill:first-child { grid-column: 1; grid-row: 1; justify-self: start; }
 .dir-reader-head > .dir-reader-pill ~ .dir-reader-pill { grid-column: 3; grid-row: 1; justify-self: end; }
 .dir-reader-head:has(> .dir-reader-head-two) { grid-template-columns: auto minmax(0, 1fr) auto; }
-.dir-reader-head:has(> .dir-reader-head-two) > b { overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.dir-reader-head:has(> .dir-reader-head-two) > b { min-width: 0; overflow-wrap: break-word; text-align: center; }
 .dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 6px; }
 .dir-reader-pill { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: var(--rd-tile); color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--rd-tile); }
@@ -51,7 +53,7 @@
    edges and arrows line up. iOS draws its own list with the words against the edges: appearance off, one box, words in
    the middle with the same room both sides, and the arrow drawn here (gradients, so it takes the text's colour). */
 .dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 13); min-width: 0; max-width: 100%; margin-left: auto; }
-.dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; text-overflow: ellipsis; }
+.dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; }
 .dir-reader-line > select { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
 @media (forced-colors: active) { .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: auto; appearance: auto; } }
 .dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }

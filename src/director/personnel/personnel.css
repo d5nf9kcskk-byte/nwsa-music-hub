@@ -262,6 +262,8 @@
 .dir-pay-summary strong { color: var(--dir-text); }
 .dir-pay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; }
 .dir-pay-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+/* Wide enough for "$ 260.00 (balance)" and "Check # (optional)", whole (#no-cut-words). */
+.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 190px); }
 
 /* Importer preview. */
 .pers-import-refused { color: var(--dir-danger); font-size: 13px; }
@@ -382,8 +384,8 @@
   background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: var(--dir-radius);
   box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
 }
-.pm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pm-sec-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow-wrap: break-word; }
+.pm-sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pm-sec-head h3 { flex: 1 1 auto; min-width: min-content; margin: 0; font-size: 15px; overflow-wrap: break-word; }
 /* Select all (#select-all), in line with the ticks in the cards under it. */
 .pm-all { justify-self: start; display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
 /* Arranged another way than by section, a card takes the whole line, its names A to Z down as many columns as fit:

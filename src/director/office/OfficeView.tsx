@@ -1,3 +1,5 @@
+import { LineBox } from '../../shared/LineBox';
+import { Pick } from '../../shared/Pick';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link2, MessageSquarePlus, Send as SendIcon } from 'lucide-react';
 import { usePersonnel } from '../hooks/usePersonnel';
@@ -101,11 +103,11 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
       {picking && (
         <div style={{ marginTop: 8 }}>
           <label className="off-label" htmlFor="off-new">Message one player</label>
-          <select id="off-new" className="dir-select off-field" defaultValue="" onChange={e => { if (e.target.value) { setOpen(e.target.value); setPicking(false); } }}>
+          <Pick id="off-new" className="dir-select off-field" defaultValue="" onChange={e => { if (e.target.value) { setOpen(e.target.value); setPicking(false); } }}>
             <option value="">Choose a player…</option>
             {personnel.filter(p => p.status !== 'Inactive' && !known.has(p.id)).sort((a, b) => lastFirst(a.name).localeCompare(lastFirst(b.name)))
               .map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}</option>)}
-          </select>
+          </Pick>
           <p className="off-hint">To reach many at once, <button className="dir-link-btn" onClick={onWrite}>write to players</button> instead.</p>
         </div>
       )}
@@ -320,16 +322,16 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         </select>
       )}
       {audience === 'call' && (
-        <select aria-label="Call" className="dir-select off-field" style={{ marginTop: 8 }} value={eventId} onChange={e => setEventId(e.target.value)}>
+        <Pick aria-label="Call" className="dir-select off-field" style={{ marginTop: 8 }} value={eventId} onChange={e => setEventId(e.target.value)}>
           <option value="">Choose a concert or rehearsal…</option>
           {calls.map(e => <option key={e.id} value={e.id}>{callName(e)}{e.status === 'Cancelled' ? ' (cancelled)' : ''}</option>)}
-        </select>
+        </Pick>
       )}
       {audience === 'person' && (
-        <select aria-label="Player" className="dir-select off-field" style={{ marginTop: 8 }} value={personnelId} onChange={e => setPersonnelId(e.target.value)}>
+        <Pick aria-label="Player" className="dir-select off-field" style={{ marginTop: 8 }} value={personnelId} onChange={e => setPersonnelId(e.target.value)}>
           <option value="">Choose a player…</option>
           {personnel.filter(p => p.status !== 'Inactive').sort((a, b) => lastFirst(a.name).localeCompare(lastFirst(b.name))).map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}</option>)}
-        </select>
+        </Pick>
       )}
       <label className="off-label" htmlFor="off-subject">Subject</label>
       <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
@@ -466,7 +468,7 @@ function LinkRow({ section, url, gone, onSave, onClear }: { section: string; url
     <div className="off-link-row">
       <strong>{section}{gone && <span className="off-hint" style={{ display: 'block', fontWeight: 400 }}>No player is in this section now.</span>}</strong>
       <div>
-        <input className="dir-input off-field" aria-label={`${section} chat link`} placeholder="https://chat.whatsapp.com/…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
+        <LineBox className="dir-input off-field" aria-label={`${section} chat link`} placeholder="https://…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
         {bad && <span className="off-hint off-warn">A link starts with https:// and has no spaces.</span>}
       </div>
       <div style={{ display: 'flex', gap: 6 }}>

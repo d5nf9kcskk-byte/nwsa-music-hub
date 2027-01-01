@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import type { SetlistRow } from './PartReader';
 import { useState, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, FileMusic, ListMusic, Pencil, Plus, X } from 'lucide-react';
@@ -202,7 +203,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
                   <>
                     <label htmlFor={`sl-${l.id}-a`} style={muted}>Add a piece</label>
                     {/* Picking adds it: one tap, no second button. */}
-                    <select id={`sl-${l.id}-a`} className="dir-input" value="" onChange={e => {
+                    <Pick id={`sl-${l.id}-a`} className="dir-select" value="" onChange={e => {
                       const v = e.target.value;
                       const item: SetlistItem | undefined = v.startsWith('lib:') ? { k: 'lib', id: v.slice(4) }
                         : hubParts.filter(p => `part:${p.path}` === v).map(p => ({ k: 'part' as const, path: p.path, label: p.label, piece: p.piece }))[0];
@@ -219,7 +220,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
                           {hubParts.filter(p => !(today && rightsBlock(p.rights, today)) && !l.items.some(i => i.k === 'part' && i.path === p.path)).map(p => <option key={p.path} value={`part:${p.path}`}>{p.piece}: {p.label}</option>)}
                         </optgroup>
                       )}
-                    </select>
+                    </Pick>
                   </>
                 )}
                 <div className="dir-library-actions">

@@ -1,0 +1,14 @@
+import type { ComponentProps } from 'react';
+import { GrowTextarea } from './GrowTextarea';
+
+/**
+ * A box for one line of words that can be long: a name, a title, an address, a link (#no-cut-words). An <input> hides
+ * what does not fit; this wraps and grows. It holds no line breaks: Return sends the form, as in an <input>.
+ */
+export function LineBox({ onChange, onKeyDown, style, ...props }: ComponentProps<'textarea'>) {
+  return (
+    <GrowTextarea rows={1} {...props} style={{ overflowWrap: 'anywhere', ...style }}
+      onKeyDown={e => { onKeyDown?.(e); if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.defaultPrevented) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+      onChange={e => { const t = e.target; if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/\s*[\r\n]+\s*/g, ' '); onChange?.(e); }} />
+  );
+}

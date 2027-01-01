@@ -369,7 +369,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Base rate ($) *</label>
-              <input className="dir-input" inputMode="decimal" value={form.baseRate} onChange={e => set('baseRate', e.target.value)} placeholder="e.g. 150 or 82.50" />
+              <input className="dir-input" inputMode="decimal" value={form.baseRate} onChange={e => set('baseRate', e.target.value)} placeholder="e.g. 82.50" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Basis</label>

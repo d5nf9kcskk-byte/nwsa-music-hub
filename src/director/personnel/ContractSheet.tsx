@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
@@ -435,7 +436,7 @@ export function ContractSheet({
                   and after that the terms cannot be edited.
                 </p>
                 <div className="dir-signup-qedit-row" style={{ marginTop: 6 }}>
-                  <input
+                  <LineBox
                     className="dir-input"
                     aria-label="Name as signed"
                     value={signature}

@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import './personnel.css';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -510,12 +511,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   return (
     <div className="pm">
       <div className="pm-top">
-        <select className="dir-select pm-concert" aria-label="Concert" value={concertId} onChange={e => { setPicked(e.target.value); setBox(null); }}>
+        <Pick className="dir-select pm-concert" aria-label="Concert" value={concertId} onChange={e => { setPicked(e.target.value); setBox(null); }}>
           {concerts.map(c => (
             <option key={c.id} value={c.id}>{c.title || 'Concert'} · {formatDate(c.date, { weekday: 'short', month: 'short', day: 'numeric', ...(pickerYear(c.date, today) ? { year: 'numeric' as const } : {}) })}</option>
           ))}
           <option value={ROSTER}>Whole roster</option>
-        </select>
+        </Pick>
         {!onParts && personnel.length > 0 && (
           <input className="dir-input pm-search" type="search" placeholder="Search players" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search players" />
         )}

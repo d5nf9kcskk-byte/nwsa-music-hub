@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type { Personnel, PersonnelContact, Ensemble, PayMethod } from '../types';
@@ -234,28 +235,28 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Name *</label>
-            <input className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
+            <LineBox className="dir-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Goes by <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
+              <LineBox className="dir-input" value={form.preferredName} onChange={e => set('preferredName', e.target.value)} placeholder="e.g. Sam" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Pronounced <span className="dir-label-hint">optional</span></label>
-              <input className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="see-oh-MAH-rah" />
+              <LineBox className="dir-input" value={form.pronunciation} onChange={e => set('pronunciation', e.target.value)} placeholder="MAH-rah" />
             </div>
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Instrument <span className="dir-label-hint">blank for staff</span></label>
-              <input className="dir-input" value={form.instrument} onChange={e => set('instrument', e.target.value)} placeholder="e.g. Violin" />
+              <LineBox className="dir-input" value={form.instrument} onChange={e => set('instrument', e.target.value)} placeholder="e.g. Violin" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Doubles <span className="dir-label-hint">comma-separated</span></label>
-              <input className="dir-input" value={form.doubles} onChange={e => set('doubles', e.target.value)} placeholder="e.g. Piccolo, Alto Flute" />
+              <LineBox className="dir-input" value={form.doubles} onChange={e => set('doubles', e.target.value)} placeholder="e.g. Piccolo" />
             </div>
           </div>
 
@@ -310,7 +311,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Email</label>
-              <input className="dir-input" type="email" inputMode="email" autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
+              <LineBox className="dir-input" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={contactForm.email} onChange={e => setContact('email', e.target.value)} placeholder="optional" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Phone</label>
@@ -362,7 +363,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}
               <label className="dir-label">Pay to <span className="dir-label-hint">email, phone or @name</span></label>
-              <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="never a bank or card number" />
+              <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="not a bank number" />
             </div>
           </div>
 

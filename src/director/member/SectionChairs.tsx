@@ -1,3 +1,4 @@
+import { Pick } from '../../shared/Pick';
 import { useState } from 'react';
 import { ChevronDown, Users } from 'lucide-react';
 import { chairHolders, sectionChairs, usualIds, type MemberSection } from '../../shared/sectionLead';
@@ -80,9 +81,9 @@ export function PrincipalPanel({ options, start, when, onSave }: {
       {options.length > 1 && (
         <label className="dir-member-principal-piece">
           <span>Piece</span>
-          <select className="dir-input" value={on.piece.id} onChange={e => setId(e.target.value)}>
+          <Pick className="dir-select" value={on.piece.id} onChange={e => setId(e.target.value)}>
             {options.map(o => <option key={o.piece.id} value={o.piece.id}>{o.piece.title}</option>)}
-          </select>
+          </Pick>
         </label>
       )}
       <SectionChairs key={on.piece.id} piece={on.piece} desks={on.desks} when={when} onSave={onSave} open />

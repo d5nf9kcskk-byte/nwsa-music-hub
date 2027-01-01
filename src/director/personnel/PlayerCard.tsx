@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { LineBox } from '../../shared/LineBox';
+import { useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
@@ -49,18 +50,21 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
     setErr(why ?? '');
     if (!why) onSave(v);
   }
+  const box = {
+    value: draft ?? value, 'aria-label': label, onBlur: commit,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { setDraft(e.target.value); setErr(''); },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === 'Enter') e.currentTarget.blur();
+      if (e.key === 'Escape' && draft != null) { e.stopPropagation(); setDraft(null); setErr(''); }
+    },
+  };
   return (
     <label className={`pc-field ${className ?? ''}`}>
       <span className="pc-field-label">{label}</span>
-      <input
-        className="dir-input" type={type} value={draft ?? value} aria-label={label}
-        onChange={e => { setDraft(e.target.value); setErr(''); }}
-        onBlur={commit}
-        onKeyDown={e => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape' && draft != null) { e.stopPropagation(); setDraft(null); setErr(''); }
-        }}
-      />
+      {type === 'text' || type === 'email'
+        // A name or an address can be longer than the card is wide: this one wraps (#no-cut-words).
+        ? <LineBox className="dir-input" inputMode={type} {...(type === 'email' ? { autoCapitalize: 'none', spellCheck: false } : {})} {...box} />
+        : <input className="dir-input" type={type} {...box} />}
       {err ? <span className="pc-field-err" role="alert">{err}</span> : hint}
     </label>
   );

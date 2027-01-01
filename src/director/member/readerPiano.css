@@ -23,7 +23,14 @@
 .dir-reader-piano-head > .dir-reader-piano-lock { border-radius: 50%; width: 40px; height: 40px; margin: 0 2px; background: rgb(96 165 250 / 0.22); color: #bfdbfe; }
 .dir-reader-piano-head > .dir-reader-piano-lock[aria-pressed="true"] { background: #2563eb; color: #fff; }
 .dir-reader-piano-middle { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 0 2px; }
-.dir-reader-piano-name { min-height: 36px; max-width: 100%; width: 260px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(244 239 228 / 0.16); color: inherit; font-weight: 700 !important; font-size: var(--m-13, 13px) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir-reader-piano-name { min-height: 36px; max-width: 100%; width: 260px; padding: 2px 8px; line-height: 1.15; border: 0; border-radius: 999px; background: rgb(244 239 228 / 0.16); color: inherit; font-weight: 700 !important; font-size: var(--m-13, 13px) !important; }
+
+/* A small phone, or large text: the sound's name has a row of its own, so it is whole (#no-cut-words). */
+@media (max-width: 23.5em) {
+  .dir-reader-piano { --pi-h: calc(88px + var(--pi-keys) + env(safe-area-inset-bottom)); }
+  .dir-reader-piano-head { flex-wrap: wrap; justify-content: space-between; height: 88px; }
+  .dir-reader-piano-middle { order: 1; flex: 1 0 100%; }
+}
 
 .dir-reader-piano-keys { position: relative; height: var(--pi-keys); background: #222; overflow: hidden; }
 .dir-reader-piano-keys > button {
