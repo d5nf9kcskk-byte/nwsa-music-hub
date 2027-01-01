@@ -40,7 +40,7 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
   is and the second of two quick pedal presses scrolls again in place of turning. A tap's landing does not stop a glide, for the same
   reason; a pen, a second finger, a finger that drags, a turn, and anything else that moves the page do. With nowhere to turn (the last page)
   the glide goes on: stopped by the press, the foot never came. What would leave under 40 px goes along in the same press.
-- **The red mark goes when the page fits again**, is cut another way, or has half of the next page over it: the line that draws it says so.
+- **The red mark goes when the page fits again**, is cut another way, or has half of the next page over it: `lies` says when.
 - The glide is 300 ms, and instant in concert mode, with less motion and with Animation off. The red mark is where what they had in sight
   ended. Its switch hides the mark alone: a tall page always scrolls first, or its foot would never be read.
 - **Measured** (real builds, a quarter of the processor's speed, `--only time`, five runs each turn about): a whole turn 32 ms and a half turn 53 ms

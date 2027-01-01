@@ -218,7 +218,7 @@ type Region = Laid & { ref: PageRef | null };
  *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
 type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
-  | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null; /** Let in for its spot alone: a tap presses it, and a drag moves and turns nothing. With no spot, a tap does nothing either. */ tapOnly: boolean;
+  | { kind: 'one'; at: Pt; t: number; left: number; top: number; /** Where this finger last left the page. */ put?: number; moved: boolean; pen: boolean; /** Began on a spot on the music (#reader-jumps): a tap presses it. */ spot: HTMLElement | null; /** Let in for its spot alone: a tap presses it, and a drag moves and turns nothing. With no spot, a tap does nothing either. */ tapOnly: boolean;
       /** Began on the half turn's dot (#reader-half-split). True: it went up or down, and has the line. */ line?: boolean }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
@@ -1304,7 +1304,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A tall page scrolls before it turns (#reader-scroll-first): the glide, its frame, and the red mark it leaves. */
   const [scroller] = useState(scrollFirst);
   const glideFrame = useRef(0);
-  const [markOn, setMarkOn] = useState<{ at: number | null; left: number; crops: string; n: number } | null>(null);
+  const [markOn, setMarkOn] = useState<{ at: number | null; left: number; n: number } | null>(null);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
@@ -1397,6 +1397,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const halves = halfTurns && !spread && lineOf(page) !== 1;
   /** A half turn is showing (a turn in score view lets go of it). */
   const halfOn = half && !spread && lineOf(page) !== 1;
+  // The red mark goes once the page fits again, is cut or sized another way, or shows half of the next one.
+  const lies = `${zoomed}|${box.w}x${box.h}|${wide}|${trim}|${crops}|${concert}|${halfOn}`, [layAs, setLayAs] = useState(lies);
+  if (layAs !== lies) { setLayAs(lies); setMarkOn(null); }
   // Escape and Back close and Tab stays inside. Close takes focus, once.
   // In concert mode neither Escape nor the browser's Back (an edge swipe on an
   // iPad) closes the part. Back has by then used up the history entry that
@@ -1646,7 +1649,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const sheet = canvasRef.current?.getBoundingClientRect();
     setMarkOn(m => ({ at: sheet ? markAt(by, { top, bottom }, { top: sheet.top - owed, bottom: sheet.bottom - owed }) : null,
       // On a zoomed page, at the left of what is in sight.
-      left: sheet ? Math.max(0, a.getBoundingClientRect().left - sheet.left) / sheet.width : 0, crops, n: (m?.n ?? 0) + 1 }));
+      left: sheet ? Math.max(0, a.getBoundingClientRect().left - sheet.left) / sheet.width : 0, n: (m?.n ?? 0) + 1 }));
     if (moves()) glideOn();
     else { scroller.stop(); a.scrollTop = to; }
   };
@@ -3800,14 +3803,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     if (g.kind !== 'one') return;
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
-    const began = !g.moved && Math.hypot(dx, dy) > MOVED_PX;
-    if (began) { g.moved = true; g.line = g.line === false && Math.abs(dy) > Math.abs(dx); }
+    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) { g.moved = true; g.line = g.line === false && Math.abs(dy) > Math.abs(dx); }
     if (g.line) { splitGrip.current?.drag(dy, e.timeStamp); return; }
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
     // A drag takes a gliding page from where it is now; a tap lets it glide on, and counts from where it is going.
-    // Landed since the finger came down, it is no longer where that was.
-    if (g.moved && !g.tapOnly && (scroller.stop() || (began && a.scrollTop !== g.top))) g.top = a.scrollTop + dy;
-    if (g.moved && !g.tapOnly) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
+    // So too one that a pedal moved since this finger last did, or landed before it first moved.
+    if (g.moved && !g.tapOnly && (scroller.stop() || a.scrollTop !== (g.put ?? g.top))) g.top = a.scrollTop + dy;
+    if (g.moved && !g.tapOnly) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; g.put = a.scrollTop; }
   };
   /** The shapes card shuts at a touch on the page. A drag of the hand that writes draws at once; a tap draws no shape, so it only
    *  shuts the card. The hand that holds the Pencil does nothing else with that touch, nor does any touch on a page arrow (as
@@ -4062,6 +4064,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (changes.length) setSaid('Crop saved');
     if (at < page || at > lastOn) turnTo(at);
   };
+  /** Not kept: the page is drawn as it was, and the finger that had the line has nothing now (the next page's line is not its). */
+  const lineBack = () => { setLineDrops(n => n + 1); if (gesture.current?.kind === 'one' && gesture.current.line) gesture.current = null; };
   /** Let go: kept for this page, or for every page of the part. */
   const lineSet = (at: number, all = false) => {
     setLineDrops(n => n + 1);
@@ -4837,11 +4841,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     </div>
                   )}
                 </>}
-                {/* Gone once the page fits again, is cut another way, or shows half of the next one. */}
-                {markOn && rs.scrollMark && !halfOn && (zoomed || fitsWidth(box, wide)) && markOn.crops === crops && <ScrollMark key={markOn.n} at={markOn.at} left={markOn.left} />}
+                {markOn && rs.scrollMark && <ScrollMark key={markOn.n} at={markOn.at} left={markOn.left} />}
                 {/* The half turn's line moves by its dot (#reader-half-split). While marking and in concert mode it is the line alone, drawn with the page. */}
                 {halfOn && line && mayLine && !draw && !concert && !placing && (
-                  <SplitLine key={page} ref={splitGrip} at={line.at} onMove={lineMoves} onSet={lineSet} onDrop={() => setLineDrops(n => n + 1)} onEvery={at => { lineSet(at, true); panel.current?.focus({ preventScroll: true }); }} />
+                  <SplitLine key={page} ref={splitGrip} at={line.at} onMove={lineMoves} onSet={lineSet} onDrop={lineBack} onEvery={at => { lineSet(at, true); panel.current?.focus({ preventScroll: true }); }} />
                 )}
                 {/* In concert mode the jumps show and press as ever (Grant: "part of the whole reason to have them"). The smart buttons do not: the metronome is off there. */}
                 {marks && !draw && !placing && !__ORG_STANDALONE__ && (

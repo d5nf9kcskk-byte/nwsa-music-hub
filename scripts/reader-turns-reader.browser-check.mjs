@@ -151,6 +151,11 @@ async function hands(w, h) {
   await g.slide(d, [d[0], d[1] + 120], () => g.go('Mark')); await sleep(600); const inMark = await g.look(); await g.go('Done'); await sleep(900);
   check(Math.abs(await top() - 0.5) < 0.001 && apart(inMark, pic, 0, 1) < 2 && apart(await g.look(), pic, 0, 1) < 2, `${name}: taken away as marking begins, the page is cut where it was (${await top()}, ${apart(inMark, pic, 0, 1).toFixed(1)})`);
   await g.done();
+  // A pedal turns while a finger has the line: what that finger does next is nothing to the next page's line.
+  g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); await g.touch('touchStart', [d]); for (let i = 1; i < 5; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); }
+  for (let i = 0; i < 2; i++) { await g.key('PageDown', 34); await sleep(900); } const next = await top();
+  for (let i = 5; i < 9; i++) { await g.touch('touchMove', [[d[0], d[1] + i * 20]]); await sleep(16); } await g.touch('touchEnd', []); await sleep(600);
+  check(Math.abs(next - 0.5) < 0.001 && Math.abs(await top() - 0.5) < 0.001, `${name}: a finger that had the line as the page turned does not move the next one (${next}, ${await top()})`); await g.done();
   // The palm of the hand that writes.
   g = await open(w, h, { half: true }); await g.turn('on'); d = await dotAt(); const from = await g.spot(0.25, 0.2), n = (await g.marks()).length;
   await pen('mousePressed', from); await pen('mouseMoved', [from[0] + 20, from[1] + 10]); await g.touch('touchStart', [d]); for (let i = 1; i < 6; i++) await g.touch('touchMove', [[d[0], d[1] + i * 20]]);
@@ -184,8 +189,13 @@ async function glides(w, h) {
   // A finger that lands on the way and moves only once it has landed.
   await press('PageDown'); await sleep(90); const a = await g.spot(0.5, 0.25); a[1] = h * 0.5; await g.touch('touchStart', [a]); await sleep(500); const put = (await at()).top; for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] + i * 6]]); await sleep(16); } const held = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
   check(put > 60 && put - held >= 0 && put - held <= 32, `${name}: a finger that waits takes the page from where it landed (${put}, then ${held})`);
+  // A pedal under a finger that has dragged already: the finger goes on from there.
+  await g.ev(`${AREA}.scrollTop = 0`); await sleep(200); await g.touch('touchStart', [a]); for (let i = 1; i <= 5; i++) { await g.touch('touchMove', [[a[0], a[1] - i * 6]]); await sleep(16); } await press('PageDown'); await sleep(600); const on = (await at()).top; await g.touch('touchMove', [[a[0], a[1] - 32]]); await sleep(50); const then = (await at()).top; await g.touch('touchEnd', []); await sleep(400);
+  check(on > 60 && Math.abs(then - on) < 10, `${name}: a finger that dragged before a pedal press goes on from where the pedal left it (${on}, then ${then})`);
+  // Cut another way, or back to a size it had, the page has no mark of before.
+  await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const marked = (await at()).mark; await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900); check(marked && (await at()).mark === null, `${name}: the mark goes when the margins are trimmed`); await g.go('More'); await g.row('Edition'); await g.row('Trim margins'); await shut(g); await sleep(900);
   // Fitted again, the page has no mark.
-  if (h >= 450) { await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const had = (await at()).mark; await wide(); check(had && (await at()).mark === null, `${name}: the mark goes when the page fits again`); await wide(); }
+  if (h >= 450) { await g.ev(`${AREA}.scrollTop = 0`); await press('PageDown'); await sleep(600); const had = (await at()).mark; await wide(); check(had && (await at()).mark === null, `${name}: the mark goes when the page fits again`); await wide(); check((await at()).mark === null, `${name}: and does not come back`); }
   // Zoomed and moved to the right, the mark is at the left of what is in sight.
   await g.ev(`${AREA}.scrollTop = 0`); const c = await g.ev(`(() => { const r = ${AREA}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.5]; })()`); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
   await g.ev(`${AREA}.scrollLeft = 200`); await sleep(200); await press('PageDown'); await sleep(700); now = await at(); check(now.mark && now.mark[0] > -2 && now.mark[0] < now.mark[1] / 2, `${name}: zoomed, the mark is in sight (${now.mark})`); await g.shot('zoomed-mark'); await g.done();

@@ -972,10 +972,10 @@ check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
   && /if \(to === page\) return;\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
-  && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| \(began && a\.scrollTop !== g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
+  && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| a\.scrollTop !== \(g\.put \?\? g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
-check(/\{markOn && rs\.scrollMark && !halfOn && \(zoomed \|\| fitsWidth\(box, wide\)\) && markOn\.crops === crops && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
+check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
 check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halves && whole && page < pages\) setHalf\(true\);/.test(reader)
@@ -992,7 +992,7 @@ check(/onPointerDown=\{e => e\.preventDefault\(\)\} \/\/ the reader keeps/.test(
 // The half turn's line (#reader-half-split): each page its part's own, kept only over a list in hand, and drawn again when it is let go.
 check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, cut, base\.height\) \?\? 0\.5/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'hs', /.test(reader) && /const mayLine = !!here && !__ORG_STANDALONE__ && linesKnown\.has\(here\.path\);/.test(reader)
-  && /\{halfOn && line && mayLine && !draw && !concert && !placing && \(\s*<SplitLine key=\{page\}/.test(reader) && /const lineSet = [^\n]*\n\s*setLineDrops\(n => n \+ 1\);/.test(reader) && /onDrop=\{\(\) => setLineDrops\(n => n \+ 1\)\}/.test(reader)
+  && /\{halfOn && line && mayLine && !draw && !concert && !placing && \(\s*<SplitLine key=\{page\}/.test(reader) && /const lineSet = [^\n]*\n\s*setLineDrops\(n => n \+ 1\);/.test(reader) && /onDrop=\{lineBack\}/.test(reader)
   && /\{mayLine && halfTurns && here && page < pages && <Row word="Half turn on this page" sw=\{halves\}/.test(reader),
   'the half turn\'s line is the page\'s own or the part\'s, moved only when those kept are in hand, never while marking or in concert mode; a page without one can have it again in Settings');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
