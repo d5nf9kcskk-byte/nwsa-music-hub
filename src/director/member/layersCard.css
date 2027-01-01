@@ -19,7 +19,7 @@
 /* The list and a layer's own page lie side by side in one box, which shows one of them. */
 .dir-layers-in { display: grid; max-height: inherit; overflow: hidden; border-radius: inherit; }
 .dir-layers-in > section { grid-area: 1 / 1; min-width: 0; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; background: var(--dir-bg, #fff); }
-.dir-layers header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--dir-border); background: inherit; }
+.dir-layers header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--dir-border); background: inherit; }
 .dir-layers header > :last-child { justify-self: end; }
 .dir-layers h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-18); font-weight: 700; text-align: center; }
 .dir-layers h4 { margin: 14px 18px 4px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }

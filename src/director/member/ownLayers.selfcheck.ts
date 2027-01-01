@@ -83,6 +83,24 @@ check(readOwn({ constructor: {}, toString: {}, 'a/b': {}, [A]: { n: 7, o: 'x', h
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8'), css = read('./layersCard.css');
   check(/if \(sheet === 'layers' && !at\.closest\('\.dir-layers, \.dir-part-reader-layerbtn, \.dir-part-reader-duo'\)\) \{ setSheet\(null\); panel\.current\?\.focus/.test(read('./PartReader.tsx')),
     'a tap outside the card shuts it');
+  const reader = read('./PartReader.tsx');
+  check(/if \(hidden\.has\(ref\.path\)\) return \[\];/.test(reader) && /if \(Object\.values\(patch\)\.some\(l => l\?\.h\)\) setHeld\(null\);/.test(reader), 'nothing on a hidden layer is drawn, rubbed out, held or cleared');
+  check(/if \(home && hid\) \{ saveOwn\(home\.path, hideOwn\(hid\.id, false\)\);/.test(reader.slice(reader.indexOf('  const send = ('), reader.indexOf('  const remember = ('))), 'a write on a hidden layer shows it again: every write goes through send');
+  check(/keys\.current\.set\(space, await markKey\(space\)\);[^\n]*\n[^\n]*if \(ownRaw\.current\.get\(path\) !== raw\) return;[^\n]*\n[\s\S]{0,60}?setOwns\(/.test(reader), 'a layer takes the pen only once it has somewhere to keep a mark');
+  check(/r\?\.path === homeOf\(g\.on\.ref\.path\)\?\.path/.test(reader) && !/pageRef\([^\n]*=== (g\.on|on|u)\.ref\.path/.test(reader), 'a snippet finds its page from any own layer');
+  check(/if \(!ownOffs\.current\.has\(space\)\) ownOffs\.current\.set\(space,\s*watchMarks\(/.test(reader) && !/ownOffs\.current\.delete/.test(reader), 'every own layer is listened to, and a change to the list stops no listener: with no signal a new one is empty');
+  check(/setOwnAt\(m => new Map\(m\)\.set\(onPart, ownIdOn\(onPart\)\)\);\s*setHeld\(null\);[^\n]*\n\s*if \(draw && target === 'mine'\) setInkNote\(`“\$\{lost\.name\}” was deleted/.test(reader), 'deleted under a pen that is on a shared layer: no word of it, and Undo stays for what is elsewhere');
+  check(/if \(patch\[FIRST\]\?\.h\) early\.current\.delete\(path\);/.test(reader) && /setInkNote\(n => \(!draw && n !== STOP_FIRST && liesOver\(n\) \? n : ''\)\);/.test(reader), 'the first layer hidden on purpose stays hidden, and a first line that shows a layer again says so');
+  check(/if \(home && !listed\.current\.has\(home\.path\)\) early\.current\.add\(home\.path\);/.test(reader) && /if \(early\.current\.delete\(path\) && first\?\.hidden\) \{ saveOwn\(path, hideOwn\(FIRST, false\)\);/.test(reader), 'a line written before the list came is never left unseen');
+  check(/const next = \(\) => from\.pop\(\)\?\.filter\(w => !goneOn\(w\.path\)\);\s*let back = next\(\);\s*while \(back && !back\.length\) back = next\(\);/.test(reader), 'Undo changes nothing on a deleted layer, and still undoes the rest of that step');
+  check(/if \(!draw\) setOwnAt\(new Map\(paths\.filter\(p => listed\.current\.has\(p\)\)\.map\(p => \[p, ownIdOn\(p\)\]\)\)\);/.test(reader) && /if \(pen === 'mine'\) setOwnAt\(m => new Map\(m\)\.set\(onPart, ownId\)\);\s*else if \(patch\[ownAt\.get\(onPart\) \?\? ''\]\?\.h\)/.test(reader), 'as marking opens every part of a book has its layer settled, so no eye moves the pen');
+  check(/store\.current\.set\(space, pages\); if \(own\) onOwn\(\); else onMarks\(\); \}/.test(reader), 'what is held on an added layer follows a write made here, as on the first');
+  check(/const dead = goneOn\(ref\.path\);\s*if \(dead\) setInkNote\(/.test(reader), 'a line that landed on a layer deleted meanwhile says where it is');
+  check(/&& known\) void takeOwn\(/.test(reader) && /snap\.exists\(\) \|\| !snap\.metadata\.fromCache/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')), 'no settings on this device and no signal is not an empty list');
+  check((reader.match(/writeOwn\(/g) ?? []).length === 1 && !/savePrefs\([^\n]*own/.test(reader), 'the list is saved in one place, as a patch');
+  check(/list: ownRefs\(ref\)\.reverse\(\)\.flatMap\(on => strokesOn\(on\)/.test(reader), 'the screen, Save and Print draw every layer that shows, the lowest first');
+  check(/if \(!__ORG_STANDALONE__ && known\) void takeOwn\(/.test(reader) && /mayAdd=\{WRITES && onPart && !__ORG_STANDALONE__ \?/.test(reader), 'the standalone reader has no layers: its export reads the first alone');
+  check(/Hidden layers and your layers’ names are not sent\./.test(read('./LibrarySend.tsx')), 'Send my marks too says what stays behind');
   check(/const openPage = [^\n]*else giveBack\(el\); \};/.test(read('./LayersCard.tsx')), 'a tap on a gear leaves the keys with the reader, or Escape shuts the part');
   check(/\[data-page\] \.dir-layers-page \{ visibility: inherit;/.test(css), 'a layer\'s page hides with its card while the tools are dragged');
   check(/li\[data-on\] > \.dir-layers-name > svg \{ color: inherit !important; \}/.test(css), 'the shape of a shared layer is seen on the blue row');
