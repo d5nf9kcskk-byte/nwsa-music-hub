@@ -19,6 +19,12 @@ paths:
   a map: a save merges, and a map keeps its old keys. An app from before the list reads `crop` alone, so `crop` is always a
   box it can draw, or null, and never has another key. Read both through `cropFor`, write both through `packCrops`, and
   never one without the other.
+- **`pc` begins with entry 0, the crop for every page it was made beside.** An older app writes `crop` alone and means every
+  page; the two then differ and `pc` is ignored. Without it that player's last choice did nothing on the pages with their own.
+  Left as it is: a Reset there when `crop` was already null changes nothing we can see.
+- **Who hands `CropMode` a page** (`of`) gives a real page count (`wholePart` says `Infinity`: a loop without end) and null until
+  the part's settings have truly come: a list saved over one not read yet drops what it held.
+- **Two devices at once, one offline: the last save wins whole**, as for bookmarks and jumps.
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
   Odd and even go by the numbers the reader shows.

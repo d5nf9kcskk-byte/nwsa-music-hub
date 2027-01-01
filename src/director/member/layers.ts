@@ -223,8 +223,13 @@ export function readCrop(v: unknown): PartCrop | null {
   const k = readBox(v);
   return k && !isWhole(k) ? k : null;
 }
-/** The pages cut their own way: one a page, in page order, the later of two; what cannot be read is left out. */
-function readPageCrops(v: unknown): PageCrop[] {
+const same = (a: PartCrop | null, b: PartCrop | null) => JSON.stringify(a) === JSON.stringify(b);
+/** The pages cut their own way: one a page, in page order, the later of two; what cannot be read is left out. Entry 0 is the
+ *  crop for every page that the list was made beside. An app from before the list changes that one alone, and means every page:
+ *  then the two differ, and the list has had its day. */
+function readPageCrops(v: unknown, crop: PartCrop | null): PageCrop[] {
+  const beside = (Array.isArray(v) ? v : []).find(e => obj(e)?.p === 0);
+  if (!beside || !same(readCrop(beside), crop)) return [];
   const got = new Map<number, PageCrop>();
   for (const e of Array.isArray(v) ? v : []) {
     const k = readBox(e), p = obj(e)?.p;
@@ -247,10 +252,10 @@ const tidyCrop = (c: PartCrop | null): PartCrop | null => {
  *  entry past them goes. All alike is one crop and no list, which an app from before the list draws too. Otherwise the crop for
  *  every page stays as it was, and that app goes on showing it. */
 export function packCrops(had: PartCrops, changed: ReadonlyMap<number, PartCrop | null>, count: number): PartCrops {
-  const same = (a: PartCrop | null, b: PartCrop | null) => JSON.stringify(a) === JSON.stringify(b);
   const base = tidyCrop(had.crop), now = Array.from({ length: Math.min(count, MAX_PAGE) }, (_, i) => tidyCrop(changed.has(i + 1) ? changed.get(i + 1)! : cropFor(had, i + 1)));
+  if (!now.length) return had; // no pages is a page count gone wrong, never a part with no crops
   if (now.every(c => same(c, now[0]))) return { crop: now[0] ?? null, pc: [] };
-  return { crop: base, pc: now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }])) };
+  return { crop: base, pc: [{ p: 0, ...(base ?? WHOLE) }, ...now.flatMap((c, i) => (same(c, base) ? [] : [{ p: i + 1, ...(c ?? WHOLE) }]))] };
 }
 /** A crop box as points of one page: the corner and size `cutOf` hands the page drawing. */
 export const cropPoints = (c: PartCrop, full: { width: number; height: number }) => ({
@@ -299,7 +304,7 @@ export function readPrefs(v: unknown): PartPrefs {
     hide: Array.isArray(p.hide) ? p.hide.filter(isKind) : [],
     seen: typeof p.seen === 'number' ? p.seen : 0,
     crop: readCrop(p.crop),
-    pc: readPageCrops(p.pc),
+    pc: readPageCrops(p.pc, readCrop(p.crop)),
     trim: p.trim === true,
     wide: p.wide === true,
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
