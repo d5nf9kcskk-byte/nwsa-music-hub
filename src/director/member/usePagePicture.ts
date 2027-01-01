@@ -10,7 +10,7 @@ export type Size = { width: number; height: number };
 export function usePagePicture(doc: PDFDocumentProxy, n: number, px: number, ink?: (ctx: CanvasRenderingContext2D, wo: boolean) => void) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [of, setOf] = useState<{ n: number; size: Size } | null>(null);
-  const [bad, setBad] = useState(0);
+  const [bad, setBad] = useState(0), [tries, setTries] = useState(0);
   useEffect(() => {
     let dead = false, task: { cancel: () => void } | null = null;
     void (async () => {
@@ -40,6 +40,6 @@ export function usePagePicture(doc: PDFDocumentProxy, n: number, px: number, ink
     return () => { dead = true; task?.cancel(); };
     // The marks as they stand when the page is drawn: none can be made while such a screen is up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, n]);
-  return { canvas, of, ready: of?.n === n, bad: bad === n };
+  }, [doc, n, tries]);
+  return { canvas, of, ready: of?.n === n, bad: bad === n, again: () => { setBad(0); setTries(k => k + 1); } };
 }

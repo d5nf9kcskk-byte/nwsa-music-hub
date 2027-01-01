@@ -26,6 +26,7 @@ paths:
   the part's crops have truly come (`whenKnown`, as for bookmarks): a list saved over one not read yet drops what it held. The
   reader opens Crop for no part before then, and says so.
 - **A save shows at once** (`savePrefs`), before the store answers, so the next list is made from it and not from the one before.
+  It is shown as the store will say it back (`readPrefs`: no entry 0), or every page is drawn twice.
 - **Two devices at once, one offline: the last save wins whole**, as for bookmarks and jumps.
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
@@ -44,8 +45,10 @@ paths:
 - **Marks pasted by the keys keep their own places**, and are brought into sight only where none of them would be seen. Paste at
   the touch is always held to what shows.
 - **Apply puts on the pages what is in the frame**, trimmed margins too, and waits until those are read: none yet is not none. Only
-  Reset takes a crop off. Back shuts the menu
+  Reset takes a crop off. No row for odd or even pages the part has not got. Back shuts the menu
   first: once it left Crop with all that was not saved.
+- **A touch beside the menu shuts it on the click, never on `pointerdown`.** An iPad sends the click after the lift, to what is
+  there by then: with the menu gone that was Cancel, and every crop was lost. Look in the iPad Simulator.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about three minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.

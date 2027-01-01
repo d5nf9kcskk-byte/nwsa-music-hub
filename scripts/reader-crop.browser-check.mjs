@@ -2,7 +2,7 @@
 /**
  * The crop screen (#reader-crop) in a real Chrome with touches, on its harness and in the reader. By hand, about two minutes.
  *
- *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|keys|reader|views]
+ *   node scripts/reader-crop.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only sizes|pages|menu|one|keys|reader|views]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -154,6 +154,10 @@ async function menu() {
   check(await g.ev(`!document.querySelector('.crop-menu') && !!document.querySelector('.crop-mode') && document.activeElement.className === 'crop-more'`), 'Escape shuts the menu alone, and goes back to its button');
   await g.press('More'); await sleep(200); const beside = at(f, 0.2, 0.9); await g.touch('touchStart', [beside]); await g.touch('touchEnd', []); await sleep(80);
   check(await g.ev(`!document.querySelector('.crop-menu')`), 'so does a touch beside it');
+  // The click of a touch comes after its lift (an iPad; Chrome's touches send none): what shut the menu must still be there to take it.
+  const cancel = await g.mid('.crop-text');
+  for (const type of ['mousePressed', 'mouseReleased']) { if (type === 'mousePressed') { await g.press('More'); await sleep(200); } await g.send('Input.dispatchMouseEvent', { type, x: cancel[0], y: cancel[1], button: 'left', clickCount: 1 }); await sleep(60); if (type === 'mousePressed') check(await g.ev(`!!document.querySelector('.crop-menu')`), 'a touch beside the menu does not shut it before its click'); }
+  check(await g.ev(`!document.querySelector('.crop-menu') && window.t.closed === 0`), 'over Cancel it shuts the menu and no more');
   await g.press('Done');
   let [c] = await g.ev('window.t.saved');
   check(c.path === 'B' && c.pages.map(x => x[0]).join() === '1,3,5' && near(box(c.pages[0][1]), mine) && c.pages[1][1] === null && near(box(c.pages[2][1]), mine), 'only the even pages are handed over, and the one that was reset');
@@ -163,6 +167,18 @@ async function menu() {
   await g.ev(`document.querySelector('button').click()`); await g.ready();
   await g.pick('Reset all pages'); check(near((await g.frame()).cut, [0, 0, 1, 1]), 'Reset all pages shows all of this one'); await g.press('Done'); [c] = await g.ev('window.t.saved');
   check(c.pages.length === 6 && c.pages.every(([, b]) => b === null), '...and takes the crop off every page of the part');
+  await g.done();
+}
+
+/** A part of one page: no row for pages it has not got; and a page that did not draw can be tried again where it is. */
+async function one() {
+  const g = await open(834, 1194, '?one'); await g.press('More'); const rows = await g.ev(`[...document.querySelectorAll('.crop-menu button')].map(b => b.textContent).join()`);
+  check(rows === 'Apply to all pages,Apply to even pages,Reset this page,Reset all pages', `a part of one page, numbered 6, has no odd pages to crop (${rows})`); await g.key('Escape');
+  await g.ev(`window.was = CanvasRenderingContext2D.prototype.stroke; CanvasRenderingContext2D.prototype.stroke = () => { throw new Error('made to fail'); }; 0`);
+  await g.tap('.crop-next'); await g.until(`document.querySelector('.crop-bad')`); await g.shot('bad');
+  await g.press('Try again'); await sleep(900); check(await g.ev(`!!document.querySelector('.crop-bad')`), 'a page that did not draw says so, and again when it fails again');
+  await g.ev(`CanvasRenderingContext2D.prototype.stroke = window.was; 0`); await g.tap('.crop-bad button'); await g.ready();
+  check(await g.ev(`!document.querySelector('.crop-bad')`) && (await says(g)).startsWith('Page 7'), 'Try again draws it, on the page they are on');
   await g.done();
 }
 
@@ -322,7 +338,7 @@ async function views() {
   check(await g.ev(PAGE) === pair, `side by side, Done on the right-hand page keeps the two on screen (${pair}; ${await g.ev(PAGE)})`); await g.done();
 }
 
-const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); }, views };
+const jobs = { sizes: () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [320, 568], [812, 375]].map(([w, h]) => sizes(w, h))), pages, menu, one, keys, reader: async () => { for (const s of [[834, 1194], [375, 812]]) await reader(...s); }, views };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

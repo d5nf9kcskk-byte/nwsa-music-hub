@@ -1991,7 +1991,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const key = keys.current.get(path);
     if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p, failed);
     else if (WRITES) return;
-    setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
+    // Crops as the store will say them back, or the pages are drawn a second time when it does (`crops`).
+    const { crop, pc } = readPrefs({ prefs: p });
+    setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p, ...(p.pc ? { crop, pc } : {}) }));
   };
   /** Pick what the pen writes on: 'o' or 's', 'mine' (the player's own, on the layer they were last on), or one own layer by its id.
    *  A shared layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
@@ -3910,7 +3912,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop (#reader-crop), once this part's crops are in hand: a list saved over one not read yet would lose what it held. */
   function openCrop() {
     if (!onPart) return;
-    if (cropsKnown.has(onPart)) setCropping(true);
+    if (cropsKnown.has(onPart)) { setAuto(false); setCropping(true); }
     else setInkNote('Your saved crops have not loaded yet. Open this part once with internet, then crop it.');
   }
   /** A page for the Crop screen: null where nothing can be kept, a page with no part of its own or one whose crops are not in hand. */

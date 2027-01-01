@@ -76,7 +76,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     void autoBox(page).then(got, () => got(null));
     return () => { dead = true; };
   }, [wants, page, autos, autoBox]);
-  const { canvas, of: shown, ready: drawn, bad } = usePagePicture(doc, page, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, page, wo))), paper = shown?.size;
+  const { canvas, of: shown, ready: drawn, bad, again } = usePagePicture(doc, page, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, page, wo))), paper = shown?.size;
   /** The page on screen is the one meant, as the reader shows it: until then nothing moves it. */
   const unread = wants && !autos.has(page), ready = drawn && !unread, can = ready && !!on;
 
@@ -97,11 +97,14 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     return now;
   };
   // Odd and even as the page numbers on screen have them: a piece may be two parts, one after the other.
+  const plus = on ? said(page).n - on.p : 0, takes = (which: Which, p: number) => which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0);
+  /** A part of one page has no even one, or no odd one: no row says it was done. */
+  const some = (which: Which) => !!on && (takes(which, 1) || (on.count > 1 && takes(which, 2)));
   const apply = (which: Which) => {
     if (!on) return;
     // What is in the frame, a trimmed page's too (its rows wait for those margins: none yet is not none).
-    const plus = said(page).n - on.p, c = mine ?? (wants ? autos.get(page) : null) ?? null;
-    put(p => (which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0) ? c : undefined));
+    const c = mine ?? (wants ? autos.get(page) : null) ?? null;
+    put(p => (takes(which, p) ? c : undefined));
     setMenu(false);
     setNote(c ? `This crop is now on ${which === 'all' ? 'all' : `the ${which}`} pages of this part.` : which === 'all' ? NO_CROPS : `There is now no crop on the ${which} pages of this part.`);
   };
@@ -173,11 +176,13 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
         <button type="button" className="crop-text crop-done" onClick={() => onDone([...edits.values()], page)}>Done</button>
       </header>
       {menu && <>
-        <div className="crop-beside" onPointerDown={e => { e.preventDefault(); setMenu(false); }} />
+        {/* Shut on the click, never before: gone by then, an iPad gives that click to what is under it, and Cancel lost every crop. */}
+        <div className="crop-beside" onPointerDown={e => e.preventDefault()} onClick={() => setMenu(false)} />
         <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1}>
           {row('Apply to all pages', Copy, () => apply('all'), unread)}
-          {row('Apply to odd pages', Copy, () => apply('odd'), unread)}
-          {row('Apply to even pages', Copy, () => apply('even'), unread)}
+          {some('odd') && row('Apply to odd pages', Copy, () => apply('odd'), unread)}
+          {some('even') && row('Apply to even pages', Copy, () => apply('even'), unread)}
+          <hr />
           {row('Reset this page', RotateCcw, () => reset(false))}
           {row('Reset all pages', RotateCcw, () => reset(true))}
         </div>
@@ -187,7 +192,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
           <div ref={frame} className="crop-frame" role="group" tabIndex={0} aria-busy={!ready} aria-label={`Page ${num.n} in its frame. Arrow keys move it, plus and minus size it`} onKeyDown={keys}
             style={{ '--ratio': paper ? (paper.width * cut.w) / (paper.height * cut.h) : 0.77 } as React.CSSProperties}>
             <canvas ref={canvas} aria-hidden style={{ width: `${100 / cut.w}%`, height: `${100 / cut.h}%`, left: `${(-cut.x / cut.w) * 100}%`, top: `${(-cut.y / cut.h) * 100}%` }} />
-            {bad && <p>This page did not draw. Go to another page and come back.</p>}
+            {bad && <div className="crop-bad"><p>This page did not draw.</p><button type="button" className="crop-text" onClick={again}>Try again</button></div>}
           </div>
         </div>
         <button type="button" className="crop-arrow" disabled={page <= 1} aria-label="Previous page" title="Previous page" onClick={() => go(page - 1)}><ChevronLeft size={26} aria-hidden /></button>

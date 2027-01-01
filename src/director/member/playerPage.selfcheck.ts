@@ -958,11 +958,11 @@ check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test
   && /had = ref && cropsOf\.get\(ref\.path\), crop = had && cropFor\(had, ref\.page\);\s*if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /\|\$\{trim\}\|\$\{crops\}\|/.test(reader)
   && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, wide, spread\]\);/.test(reader),
   'Edition > Crop opens Crop; each page is cut by its own part and its own number, and a changed crop draws the pages again; Trim margins stays a switch of its own');
-check(/if \(cropsKnown\.has\(onPart\)\) setCropping\(true\);\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
+check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
   'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
-check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p \}\)\);/.test(reader),
-  'a saved setting shows at once: a second save made before the store answers is built on the first');
+check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*\/\/[^\n]*\s*const \{ crop, pc \} = readPrefs\(\{ prefs: p \}\);\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p, \.\.\.\(p\.pc \? \{ crop, pc \} : \{\}\) \}\)\);/.test(reader),
+  'a saved setting shows at once: a second save made before the store answers is built on the first; crops show as the store says them back, so the pages are not drawn twice');
 check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pages', 'Apply to odd pages', 'Apply to even pages', 'Reset this page', 'Reset all pages'].every(w => cropMode.includes(`row('${w}'`))
   && /aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && /<PageScrubber doc=\{doc\}/.test(cropMode) && /onDone\(\[\.\.\.edits\.values\(\)\], page\)/.test(cropMode),
   'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');
@@ -1440,7 +1440,7 @@ check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)
   && /const kept = await listCheckedParts\(uid\);\s*setSaved\(kept\);\s*setListed\(true\);\s*const unchecked = missingOf\(todo, new Map\(kept\.map\(k => \[k\.path, k\]\)\)\)\.length;\s*if \(unchecked\) setFetchNote\(\{ id, text: downloadUnchecked\(unchecked\) \}\);/.test(app)
   && /if \(READS && marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
   && /finally \{\s*asked\.current = false;\s*setFetching\(null\);[^}]*setAheadRound\(n => n \+ 1\);/.test(app)
-  && /for \(const path of myPaths\.split\('\\n'\)\) await primeOnce\(marksOwner, await markKey\(path\)\);/.test(app)
+  && /for \(const path of myPaths\.split\('\\n'\)\) await readAhead\(marksOwner, await markKey\(path\)\)\.catch\(\(\) => \{\}\);/.test(app)
   && /\}, \[uid, preview, listed, wantedKey, aheadRound\]\);/.test(app),
   'the download fetches what is missing now (the stored parts read again first), one at a time, says which part was refused or how many are left, and ends on the checked list; the marks are read without holding it up; the quiet run then takes up the rest');
 check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)

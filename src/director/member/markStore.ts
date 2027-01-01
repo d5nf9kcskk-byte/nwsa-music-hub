@@ -1,4 +1,4 @@
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
 import { db, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -254,9 +254,17 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
   await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id)))));
 }
 
-/** The same, once a device: for every part on the player's page, so that a first bookmark or crop can be made in a hall with no signal. */
-export async function primeOnce(ownerId: string, key: string): Promise<void> {
-  if (persisting && !wasRead(ownerId, key)) await primeMarks(ownerId, key);
+/**
+ * For every part on the player's page, each time it is opened, so that a bookmark or a crop can be made in a hall with no
+ * signal. The settings are asked of the Hub every time: a copy read here long ago is taken for the kept list there, and one
+ * bookmark made on it would be saved over all that another device has added since. The marks are read once, with the first
+ * copy, and again when that copy is gone (signed out, the cache cleared).
+ */
+export async function readAhead(ownerId: string, key: string): Promise<void> {
+  if (!db || !persisting) return;
+  const ref = doc(db, `markings/${ownerId}/parts`, key);
+  if (wasRead(ownerId, key) && await getDocFromCache(ref).then(() => true, () => false)) await getDocFromServer(ref);
+  else await primeMarks(ownerId, key);
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */
