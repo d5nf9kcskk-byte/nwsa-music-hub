@@ -51,6 +51,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
     ],
   },
+  // The office's Music Library in concert order (#library-shelf). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-library-concert-order',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Music Library: the parts are in concert order',
+    audience: 'staff' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Under "The orchestra’s parts", pieces now follow the next concert’s program.',
+      'Tap "A to Z" for alphabetical order. The Hub remembers your choice on that device.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
