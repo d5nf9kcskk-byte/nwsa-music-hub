@@ -54,7 +54,7 @@ html:has(.pub-app) body {
 .pub-app {
   display: flex;
   flex-direction: column;
-  height: var(--app-h, 100dvh); /* --app-h: keyboardViewport.ts, #page-fills */
+  height: calc(var(--app-h, 100dvh) / var(--pub-zoom, 1)); /* --app-h: keyboardViewport.ts, --pub-zoom: TextSize.tsx, #page-fills */
   overflow: hidden; /* mobile: .pub-content is the only page scroller */
   background: var(--pub-bg);
   color: var(--pub-ink);
@@ -154,8 +154,8 @@ html:has(.pub-app) body {
 }
 
 .pub-menu-panel {
-  width: min(280px, 85vw);
-  height: 100dvh;
+  width: min(280px, 85vw / var(--pub-zoom, 1));
+  height: calc(var(--app-h, 100dvh) / var(--pub-zoom, 1));
   background: #fff;
   display: flex; flex-direction: column;
   overflow-y: auto;

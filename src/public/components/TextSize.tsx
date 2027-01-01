@@ -20,7 +20,12 @@ export function useTextSize(): [number, (n: number) => void] {
   });
   useEffect(() => {
     const el = document.querySelector('.pub-app') as HTMLElement | null;
-    if (el) el.style.setProperty('zoom', String(size));
+    if (el) {
+      el.style.setProperty('zoom', String(size));
+      // Zoom enlarges dvh and --app-h too: a box as tall as the screen divides
+      // by this, or it runs past the bottom (#page-fills).
+      el.style.setProperty('--pub-zoom', String(size));
+    }
     try { localStorage.setItem(KEY, String(size)); } catch { /* ignore */ }
   }, [size]);
   return [size, setSize];
