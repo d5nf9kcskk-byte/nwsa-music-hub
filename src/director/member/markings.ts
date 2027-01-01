@@ -72,8 +72,6 @@ export const MAX_TYPED = 500;
 export const MAX_TEXT = 1000;
 /** From one line of typed text to the next, as a share of its size. */
 const LINE = 1.2;
-/** What a mark may be, here and in the function that sends a copy (#reader-wider-marks): fainter than can be made yet. */
-export const LEAST_ALPHA = 0.05;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -111,7 +109,7 @@ export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, w
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30], im: [1, 1] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 10], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30], im: [1, 1] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
@@ -157,7 +155,7 @@ export const swatchOf = (tool: Tool | 'erase', c: Color) => {
 };
 /** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
 export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1, im: 1 };
-export const MIN_ALPHA = 0.1;
+export const MIN_ALPHA = 0.05;
 /** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
 export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
   if (a === undefined || tool === 'wo' || !Number.isFinite(a)) return undefined;
@@ -441,7 +439,7 @@ export function isStroke(v: unknown): v is Stroke {
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && (s.r === undefined || (typeof s.r === 'number' && Number.isFinite(s.r)))
-    && (s.a === undefined || (typeof s.a === 'number' && s.a >= LEAST_ALPHA && s.a <= 1))
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))

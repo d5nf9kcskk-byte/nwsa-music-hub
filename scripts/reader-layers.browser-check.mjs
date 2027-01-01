@@ -305,7 +305,7 @@ const own = async (w, h, shot) => {
   const letGo = () => g.ev(`document.querySelector('.dir-part-reader-pens button').click()`); // or, on a phone held sideways, the bar of what is held lies over the tools
   await letGo(); await g.tap('Undo');
   // A shape there keeps its own handles too: its end pulled twice goes on from where it was left, and the other end stays.
-  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line'); await g.ev(`${g.FIND('Shapes')}.click()`); await g.until(`!document.querySelector('.dir-part-reader-shapecard')`);
+  await g.tap('Shapes'); await g.until(g.FIND('Line')); await sleep(300); await g.tap('Line'); await g.ev(`${g.FIND('Shapes')}.click()`); await g.until(`!document.querySelector('.dir-part-reader-shapecard:not([data-open="off"])')`);
   const ENDS = `[...document.querySelectorAll('.dir-part-reader-pulls > span')].map(b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })`;
   await g.finger(g.on(0.25, 0.3), g.on(0.6, 0.35)); await sleep(150); const e0 = await g.ev(ENDS);
   for (let i = 0; i < 2 && e0.length === 2; i++) { const [, q] = await g.ev(ENDS); await g.finger(q, [q[0] - 25, q[1] + 20]); await sleep(150); }

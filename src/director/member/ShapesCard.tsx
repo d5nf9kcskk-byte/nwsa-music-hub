@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { shrinkBack } from './shrinkBack';
 import { MIN_ALPHA, PALETTE, WIDTH_RANGE, clampWidth, isColor, paintOf, type Color } from './markings';
 import { SHAPE_LIST, shapeLine, type ShapeId } from './shapes';
 import './shapesCard.css';
@@ -42,7 +43,7 @@ export function ShapesCard({ id, look, colors, recent, onShape, onLook }: {
     </label>
   );
   return (
-    <div className="dir-part-reader-sheet dir-part-reader-shapecard" role="group" aria-label="Shapes: pick one, then drag it out on the page">
+    <div ref={shrinkBack} className="dir-part-reader-sheet dir-part-reader-shapecard" role="group" aria-label="Shapes: pick one, then drag it out on the page">
       <div className="dir-part-reader-shape-grid">
         {SHAPE_LIST.map(d => (
           <button key={d.id} type="button" aria-pressed={id === d.id} aria-label={d.word} title={d.word} onClick={e => { onShape(d.id); giveBack(e.currentTarget); }}><ShapeIcon id={d.id} /></button>

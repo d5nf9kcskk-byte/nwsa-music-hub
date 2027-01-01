@@ -1069,7 +1069,7 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
 // Stamps (#reader-stamps, #reader-stamp-tray): one button on the strip opens a tray of pages (the last used, the starred, and
 // the musician's groups), a tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
 check(/\['st', 'Stamps', StampIcon\]/.test(reader)
-  && /\{tool === 'st' && tray && \(\s*<div className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
+  && /\{tool === 'st' && tray && \(\s*<div ref=\{shrinkBack\} className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
   && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
   && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); if \(!justPut\.current\) choose\(null\); justPut\.current = false; \}\}/.test(reader)
   && /justPut\.current = !!p;\s*if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader)

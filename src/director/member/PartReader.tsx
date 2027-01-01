@@ -38,6 +38,7 @@ import { CropMode, type CropChange, type CropPage } from './CropMode';
 import MusicSpots, { type Landing } from './MusicSpots';
 import { MAX_SPOTS, isJump, swapSpots, type Smart, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
+import { shrinkBack } from './shrinkBack';
 import { dragPens, scrollerOf } from './penDrag';
 import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, placedAt, pullEnd, pullSide, resized, scaled, type Found, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
@@ -196,8 +197,8 @@ const ERASER_PX = 10;
 const UNDO_STEPS = 1000;
 /** The magnifier while putting a stamp or a shape's end down (#reader-loupe): its size on the screen, how much it enlarges, and how far
  *  above the fingertip it sits. */
-const LOUPE_PX = 132;
-const LOUPE_ZOOM = 2.5;
+const LOUPE_PX = 200;
+const LOUPE_ZOOM = 2;
 const LOUPE_GAP = 44;
 /** The eraser takes whole marks, or only the part of a line it rubs (#reader-eraser). It follows the account (#reader-setup). */
 type EraseMode = 'whole' | 'part';
@@ -2910,14 +2911,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); noLoupe(); if (woLive.current) paintInk(); };
-  /** The magnifier (#reader-loupe, Newzik's magnifying glass while placing): a circle above the fingertip showing the page
+  /** The magnifier (#reader-loupe, Newzik's magnifying glass while placing): a rounded square above the fingertip, smaller on a phone on its side, showing the page
    *  under it at LOUPE_ZOOM, the stamp or shape in hand included, with a ring where it will land. Drawn from the reader's own
    *  canvases (the page, white-out, the marks, the stamp in hand), each as the screen shows it (the marks multiplied). The finger
    *  (`fx`, `fy`) can be off what is shown: a hairpin's tip stays level while the finger opens it. */
   const showLoupe = ([x, y]: readonly [number, number], [fx, fy]: readonly [number, number] = [x, y]) => {
     const l = loupeRef.current, ctx = l?.getContext('2d');
     if (!l || !ctx || !panel.current) return;
-    const dpr = window.devicePixelRatio || 1, size = Math.round(LOUPE_PX * dpr), span = LOUPE_PX / LOUPE_ZOOM;
+    const dpr = window.devicePixelRatio || 1, wide = Math.min(LOUPE_PX, Math.round(window.innerHeight * 0.4)), size = Math.round(wide * dpr), span = wide / LOUPE_ZOOM;
     if (l.width !== size) { l.width = size; l.height = size; }
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = paperNow();
@@ -2942,10 +2943,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, 5 * dpr, 0, Math.PI * 2);
     ctx.stroke();
-    // Above the fingertip, clear of it; below it near the top of the screen; never off the side.
-    const top = fy - LOUPE_PX - LOUPE_GAP;
-    l.style.left = `${Math.min(Math.max(fx - LOUPE_PX / 2, 8), window.innerWidth - LOUPE_PX - 8)}px`;
-    l.style.top = `${top >= 8 ? top : fy + LOUPE_GAP}px`;
+    // Above the fingertip, clear of it; below it near the top of the screen; never off the screen.
+    const top = fy - wide - LOUPE_GAP;
+    l.style.width = l.style.height = `${wide}px`;
+    l.style.left = `${Math.min(Math.max(fx - wide / 2, 8), window.innerWidth - wide - 8)}px`;
+    l.style.top = `${top >= 8 ? top : Math.min(fy + LOUPE_GAP, window.innerHeight - wide - 8)}px`;
     l.hidden = false;
   };
   /** The marks held are in hand no more: their box is where they are, and the kept ink draws them. */
@@ -5161,7 +5163,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               the foot of the page so opening it moves nothing. Tap one (a pick shuts the tray, so the next touch puts it down) or
               drag it on. Its foot sizes the stamp in hand (each keeps its own size), or the stamp chosen on the page. */}
           {tool === 'st' && tray && (
-            <div className="dir-part-reader-tray" role="group" aria-label="Stamps">
+            <div ref={shrinkBack} className="dir-part-reader-tray" role="group" aria-label="Stamps">
               <div className="dir-part-reader-tray-cats" role="tablist" aria-label="Kinds of stamp">
                 {[{ id: 'recent', word: 'Recent' }, { id: 'fav', word: 'Starred' }, ...STAMP_CATS].map(k => (
                   <button key={k.id} type="button" role="tab" aria-selected={cat === k.id} onClick={() => setCat(k.id)}>{k.word}</button>
@@ -5224,7 +5226,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {/* Colour, size and opacity, one tap below the tool (#reader-groups, #reader-palette): each tool keeps its own. Picking a
               colour shuts the panel, so the next touch writes; the sliders leave it open, to be tried and tried again. */}
           {sheet === 'style' && (
-            <div className="dir-part-reader-sheet" role="group" aria-label={`${TOOL_LABEL[inHand]}: ${styled ? 'color, ' : ''}size${faded ? ' and opacity' : ''}`}>
+            <div ref={shrinkBack} className="dir-part-reader-sheet" role="group" aria-label={`${TOOL_LABEL[inHand]}: ${styled ? 'color, ' : ''}size${faded ? ' and opacity' : ''}`}>
               {/* The eraser (#reader-eraser): whole marks, or only the part of a line it rubs. */}
               {tool === 'erase' && <>
                 <h3>Eraser</h3>

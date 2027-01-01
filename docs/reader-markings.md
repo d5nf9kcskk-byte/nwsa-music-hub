@@ -39,7 +39,7 @@ and blue, the highlighter's yellow, pink and blue) or the paint itself,
 ink and a lighter highlighter shade; no white, which multiplies to nothing) and
 Custom, the device's own colour picker. `w` is any width inside the tool's
 `WIDTH_RANGE` (a slider; a stamp's and text's size too). `a` is the opacity,
-0.1 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
+0.05 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
 0.45, everything else 1), so an ordinary mark is as small as before. White-out
 is always solid. Each tool keeps its own colour, size and opacity on the
 device (`hub.partReader.style`). Black, red and blue (a highlighter's yellow,
@@ -348,7 +348,10 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   1 Jan 2027), set in the Shapes card: the next shape starts like the last. No
   pen changes with them, and no shape with a pen. They start black, at the pen's
   size, and follow the account (`style.sh`).
-- A pen line can now be 8 points thick (it was 6), as in Newzik.
+- A pen line or a shape's can be 10 points thick, and as faint as 5%, as in Newzik
+  (#reader-pen-range, 1 Jan 2027). An older copy of the Hub does not draw a mark
+  fainter than 10%, and a send drops it: the functions go live before the site. A
+  device not refreshed yet also drops such a pen from the bar when it changes one.
 
 ## The same reader everywhere (#reader-setup, 31 Dec 2026)
 
@@ -463,9 +466,10 @@ back into sight); one Undo each.
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
 - A finger or a Pencil putting a stamp down, moving one, drawing a shape (at
-  the end being placed) or dragging the end of a held shape gets a round
-  glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
-  showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
+  the end being placed) or dragging the end of a held shape gets a rounded
+  square of glass (`LOUPE_PX`, 200px, less on a phone on its side) above the
+  fingertip, `LOUPE_GAP` clear of it, showing the page under it `LOUPE_ZOOM`
+  (2) times larger, so about 100 points of the music, with the stamp
   or shape in hand and a ring where it lands (`placedAt`: a circle's corner,
   a hairpin's own tip or open end). Below the finger near the top of the
   screen; never off the side. Never for a mouse (the pointer hides
@@ -1071,7 +1075,8 @@ does about it. Colours are #reader-colors (the same file).
   a Pencil writes in concert mode too). Bookmarks, Save, Print and More are plain
   line icons with no box; the one whose panel is open is filled. A panel grows out
   of its own button in a fifth of a second and points at it (#reader-cards), here
-  and on the marking bar; with reduced motion it is just there. Concert mode shows the title and the lock
+  and on the marking bar, where it stands by its button and goes back into it when
+  it shuts (#reader-bar-points); with reduced motion it is just there. Concert mode shows the title and the lock
   and nothing else, as before.
 - **The marking bar** (#reader-two-rows, 30 Dec 2026). While marking there is no
   top bar. One floating bar, the whole width, holds everything, in Newzik's two

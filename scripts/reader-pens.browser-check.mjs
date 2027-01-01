@@ -3,7 +3,7 @@
  * The pens' order on the marking bar (#reader-pen-order) in a real Chrome, by touch and by keyboard, on the AISO fixtures.
  * By hand, about a minute:
  *
- *   node scripts/reader-pens.browser-check.mjs [--url http://localhost:3000] [--shots <folder>] [--only 320|390|440|834|everywhere|change|phone]
+ *   node scripts/reader-pens.browser-check.mjs [--url http://localhost:3000] [--shots <folder>] [--only 320|390|440|834|everywhere|change|phone|bar|barphone|barside]
  *
  * Without --url it starts its own dev server. Not an iPad: Safari tells a held finger differently, so try the drag in the Simulator too.
  */
@@ -32,6 +32,8 @@ const FIRST = [['pen', 'k'], ['pen', 'r'], ['pen', 'b'], ['pen', '#16a34a'], ['h
 const MANY = [...FIRST, ...['#111827', '#7c3aed', '#ea580c', '#0891b2', '#be185d', '#4d7c0f', '#92400e'].map(c => ({ t: 'pen', c, w: 3, a: 1 }))];
 const ROW = '.dir-part-reader-pens', BTN = `[...document.querySelectorAll('${ROW} > button:not(.dir-part-reader-plus)')]`;
 
+const NAMED = name => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+
 /** The marking bar, open, in a browser of its own: `kept` is what this device has already. */
 async function open(w, h, kept = {}, library = false) {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
@@ -48,7 +50,6 @@ async function open(w, h, kept = {}, library = false) {
     window.saves = 0; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === ${KEY} && this.getItem(k) !== v) window.saves++; return set.call(this, k, v); };` });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `${w} by ${h}: waited in vain for ${what}`); return false; };
-  const NAMED = name => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
   const press = async name => { await until(NAMED(name), 40_000); await ev(`${NAMED(name)}?.click()`); await sleep(100); };
   const book = async () => { await press('Open all my music'); await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await ev(PAST_FRONT); };
   const mark = async () => { await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await press('Mark'); await until(`${BTN}.length`); await sleep(500); };
@@ -199,9 +200,49 @@ const change = async (w, h) => {
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
 
+/** The bar's panels point at their button and go back into it (#reader-bar-points). */
+const bar = async (w, h, motion) => {
+  const g = await open(w, h), name = `${w} by ${h}${motion ? '' : ', less motion'}`, short = h <= 500;
+  const moving = on => g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'no-preference' : 'reduce' }] });
+  await moving(motion);
+  const put = async word => { await g.press('Move the marking tools'); await g.ev(`[...document.querySelectorAll('[aria-label="Move the marking tools"] button')].find(b => b.textContent.trim().startsWith('${word}')).click()`); await sleep(300); };
+  await moving(true);
+  const PANEL = `document.querySelector('.dir-part-reader-kit > :is(.dir-part-reader-tray, .dir-part-reader-sheet):not([data-open="off"])')`, GONE = `document.querySelector('.dir-part-reader-kit > [data-open="off"]:not(.dir-layers)')`;
+  for (const place of ['Bottom', 'Top']) {
+    await put(place);
+    for (const word of ['Stamps', 'Shapes', 'Color, size']) {
+      if (word !== 'Color, size') await g.press('Select');
+      else await g.press('Eraser');
+      await g.ev(`${NAMED(word)}.scrollIntoView({ block: 'nearest', inline: 'nearest' })`); await sleep(120);
+      const got = await g.ev(`(async () => { const b = ${NAMED(word)}, m = b.getBoundingClientRect(), x = m.left + m.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const c = ${PANEL}, all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale'); for (const a of all) { a.pause(); a.currentTime = 0; } const s = c.getBoundingClientRect(); for (const a of document.getAnimations()) if (a.transitionProperty) a.finish();
+        const r = c.getBoundingClientRect(), t = getComputedStyle(c.parentElement, '::before'), bar = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(); return { x, grows: [s.left, s.right], tip: t.content === 'none' ? null : [parseFloat(t.left) + 7, parseFloat(t.top) + 7], box: [r.left, r.top, r.right, r.bottom], bar: [bar.top, bar.bottom] }; })()`);
+      const what = `${name}, bar at the ${place.toLowerCase()}: ${word}`, up = got.box[3] <= got.bar[0];
+      check(got.box[0] >= 0 && got.box[2] <= w && got.box[1] >= 0 && got.box[3] <= h, `${what}: the panel is on the screen (${got.box.map(Math.round)})`);
+      const slack = short ? 20 : 2; // there the panel stands in the middle, and the button may be beside it
+      check(got.grows[0] - slack <= got.x && got.x <= got.grows[1] + slack, `${what}: it grows out of its button (${got.grows.map(Math.round)}, ${Math.round(got.x)})`);
+      if (short) check(!got.tip, `${what}: no point on a short screen, where the panel stands at the foot`);
+      else check(got.tip && Math.abs(got.tip[0] - got.x) < 12 && Math.abs(got.tip[1] - got.box[up ? 3 : 1]) < 1.5 && got.box[0] <= got.x && got.x <= got.box[2], `${what}: its point is on its edge, at the button (${got.tip?.map(Math.round)}, ${Math.round(got.x)})`);
+      await g.shot(`${w}x${h}-${place}-${word.slice(0, 5)}`);
+      const shut = await g.ev(`(async () => { ${NAMED(word)}.click(); for (let i = 0; i < 50 && !${GONE}; i++) await null; const c = ${GONE}; if (!c) return null; // caught at once: a busy computer's next frame can be after it has gone
+        const a = document.getAnimations().find(a => a.effect.target === c && a.transitionProperty === 'scale'); if (!a) return 'still'; a.pause(); a.currentTime = 0; const big = c.getBoundingClientRect().width / c.offsetWidth; a.currentTime = 179; const small = c.getBoundingClientRect().width / c.offsetWidth; a.play(); return { ms: a.effect.getTiming().duration, big, small, inert: c.inert, press: getComputedStyle(c).pointerEvents }; })()`);
+      check(shut?.ms === 180 && shut.big > 0.95 && shut.small < 0.2 && shut.inert && shut.press === 'none', `${what}: shut, it goes back into the button in 180 ms and cannot be pressed (${JSON.stringify(shut)})`);
+      await sleep(400); check(await g.ev(`!${GONE} && !${PANEL}`), `${what}: and is gone`);
+    }
+  }
+  // Scrolled, it goes back into its button as it was seen.
+  await g.press('Stamps'); await sleep(400);
+  const rolled = await g.ev(`(async () => { const e = [...${PANEL}.querySelectorAll('*'), ${PANEL}].find(e => { e.scrollLeft = 30; e.scrollTop = 30; return e.scrollLeft || e.scrollTop; }); if (!e) return 'nothing scrolls'; const was = e.scrollLeft + e.scrollTop; ${NAMED('Stamps')}.click(); for (let i = 0; i < 50 && !${GONE}; i++) await null; return [was, e.isConnected && e.scrollLeft + e.scrollTop]; })()`);
+  if (motion) check(rolled === 'nothing scrolls' || rolled[0] === rolled[1], `${name}: shut, it stays scrolled where it was (${rolled})`);
+  await sleep(400);
+  await moving(false);
+  await g.press('Stamps'); check(await g.ev(`(async () => { ${NAMED('Stamps')}.click(); await new Promise(r => requestAnimationFrame(r)); return !${GONE} && !${PANEL}; })()`) || await g.ev(`!${GONE}`), `${name}: with reduced motion it is gone at once`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
+};
+
 try {
   for (let i = 0; i < 240 && !await fetch(base).then(r => r.ok, () => false); i++) await sleep(250);
-  const all = { 320: () => size(320, 568), 390: () => size(390, 844), 440: () => size(440, 956), 834: () => size(834, 1194), everywhere, change: () => change(834, 1194), phone: () => change(390, 844) };
+  const all = { 320: () => size(320, 568), 390: () => size(390, 844), 440: () => size(440, 956), 834: () => size(834, 1194), everywhere, change: () => change(834, 1194), phone: () => change(390, 844), bar: () => bar(834, 1194, true), barphone: () => bar(390, 844, false), barside: () => bar(844, 390, true) };
   const jobs = arg('--only') ? [all[arg('--only')]] : Object.values(all);
   await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift());) await j().catch(e => check(false, e.stack)); }));
 } finally {

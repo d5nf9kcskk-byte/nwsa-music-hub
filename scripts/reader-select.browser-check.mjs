@@ -3,7 +3,7 @@
  * Select, two fingers, Paste at the touch and words typed on the page (#reader-select-menu, #reader-twist, #reader-paste-here,
  * #reader-page-text) in a real Chrome, on the AISO fixtures, with a finger, a Pencil and a palm. By hand, a minute or two.
  *
- *   node scripts/reader-select.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--size 834x1194] [--only turns|run|picture]
+ *   node scripts/reader-select.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--size 834x1194] [--only turns|far|run|picture]
  *
  * Without --url it starts its own dev server. Not an iPad: whether a real touch is cancelled is the Simulator's to say.
  */
@@ -350,6 +350,25 @@ async function picture() {
   return { g, kept: async out => { const s = await g.ev(`(async () => { if (!window.kept) return null; const a = new Uint8Array(await window.kept.arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); })()`); if (s) writeFileSync(out, Buffer.from(s, 'base64')); return !!s; }, give, pics };
 }
 
+/** At four and a half times (#reader-zoom-far) a line and typed words are kept where they were put, at the size they had on the screen. */
+async function far(w, h) {
+  const at = `${w}x${h}, zoomed right in`, g = await open(w, h), sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const fit = await sheet(), mid = g.on(0.5, 0.5), two = d => [[mid[0], mid[1] - d / 2], [mid[0], mid[1] + d / 2]];
+  for (const to of [320, 320]) { await g.touch('touchStart', [two(60)[0]]); await g.touch('touchStart', two(60)); for (let i = 1; i <= 10; i++) { await g.touch('touchMove', two(60 + ((to - 60) * i) / 10)); await sleep(16); } await g.touch('touchEnd', []); await sleep(900); }
+  let now = await sheet(); const z = now[2] / fit[2], pt = ([x, y]) => [((x - now[0]) / now[2]) * 612, ((y - now[1]) / now[3]) * 792], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), short = p => p.map(x => x.toFixed(1)).join();
+  check(Math.abs(z - 4.5) < 0.05 && (await g.marks()).length === 0, `${at}: ${z.toFixed(2)} times, and the two fingers drew nothing`);
+  await g.tap('Text'); const spot = g.on(0.25, 0.62); await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await sleep(200);
+  const BOX = `document.querySelector('.dir-part-reader-typing textarea')`; await g.send('Input.insertText', { text: 'dolce' }); await sleep(100); await g.shot(`${at}-typing`);
+  const typed = await g.ev(`(() => { const b = ${BOX}, r = b.getBoundingClientRect(); return [r.left, r.top, r.height]; })()`), still = (await sheet()).every((x, i) => Math.abs(x - now[i]) < 1);
+  await g.ev(`document.querySelector('.dir-part-reader-textbar button[title="Done"]').click()`); await sleep(300); let m = (await g.marks()).at(-1), q = decodePts(m?.pts ?? '');
+  const scale = now[2] / 612; await g.shot(`${at}-kept`);
+  check(m?.s === 'dolce' && near(q, pt(spot)) < 1 && Math.abs(typed[0] - spot[0]) < 3 && still, `${at}: words are kept where the page was tapped, and it has not moved (${short(q.slice(0, 2))} for ${short(pt(spot))})`);
+  check(m && Math.abs(typed[2] - m.w * 1.2 * scale) < 2, `${at}: as big as they were while they were typed (${typed[2].toFixed(0)}, kept ${(m.w * 1.2 * scale).toFixed(0)} pixels tall)`);
+  const a = g.on(0.25, 0.35), b = g.on(0.7, 0.45); await g.tap('Done marking'); await sleep(900); now = await sheet(); await g.pen(a, b); await g.shot(`${at}-line`); m = (await g.marks()).at(-1); q = decodePts(m?.pts ?? '');
+  check(q.length > 3 && near(q.slice(0, 2), pt(a)) < 0.5 && near(q.slice(-2), pt(b)) < 0.5, `${at}: a Pencil's line is kept where it was drawn (${short(q.slice(0, 2))} for ${short(pt(a))}, ${short(q.slice(-2))} for ${short(pt(b))})`);
+  await g.done();
+}
+
 /** Back while words are being typed, and while a photo is made small: both are on the page, as they would be after Done. And the lasso round a small mark. */
 async function back() {
   let g = await open(834, 1194); const spot = g.on(0.5, 0.3), words = 'slower here and watch for the cutoff then straight on with no breath before the second ending';
@@ -394,7 +413,7 @@ if (arg('--only') ? arg('--only') === 'picture' : !arg('--size') || arg('--size'
   }
 }
 if (arg('--only') ? arg('--only') === 'back' : !arg('--size') || arg('--size') === '834x1194') await back().catch(e => check(false, `back: ${e.stack}`));
-for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) for (const scene of arg('--only') ? [{ turns, run }[arg('--only')]].filter(Boolean) : [turns, run]) await scene(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
+for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) for (const scene of arg('--only') ? [{ turns, far, run }[arg('--only')]].filter(Boolean) : [turns, far, run]) await scene(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
 if (server) process.kill(-server.pid);
 p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 console.log(failed ? `${failed} failed` : 'reader-select: all passed');

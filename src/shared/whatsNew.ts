@@ -271,6 +271,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // The magnifier, thicker and fainter pens (#reader-loupe, #reader-pen-range). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-larger-glass',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'A larger glass, and thicker or fainter pens',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The glass over your finger shows more of the music while you place a stamp or a shape.',
+      'Pens and shapes can be thicker, up to 10 points, and fainter, down to 5%.',
+    ],
+  }] : []),
   // The lasso, the tools over a turn, a photo where you tap, more colours (#reader-lasso). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-select-page',
