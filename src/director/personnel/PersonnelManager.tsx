@@ -1028,6 +1028,7 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
     if ([first, last, e, fee].some(refusedCell)) { setNote({ text: 'That looks like a Social Security or employer id number. The Hub never stores those.', ok: false }); return; }
     const why = nameRefusal(first, last);
     if (why) { setNote({ text: why, ok: false }); return; }
+    if (e && !usableEmail(e)) { setNote({ text: 'That is not an email address. Fix it, or leave it empty.', ok: false }); return; }
     const cents = concert ? parseCentsInput(fee) : null;
     if (concert && (cents == null || cents < 0)) { setNote({ text: 'Type the fee as a dollar amount, like 250.', ok: false }); return; }
     setBusy(true);
