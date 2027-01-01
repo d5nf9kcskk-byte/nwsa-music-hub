@@ -22,6 +22,7 @@
  * the part a person can see. A pinch zoom shrinks it too, and the box then
  * fits what is seen.
  */
+import { coversPage } from './keyboardViewport.ts';
 
 /** The share of the visible screen a box may grow to before it scrolls. */
 export const GROW_CAP = 0.75;
@@ -139,7 +140,10 @@ export function reveal(t: HTMLTextAreaElement): void {
     p.scrollTop += dy;
     dy -= p.scrollTop - was;
   }
-  if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+  // A page that fills the screen moves only for a keyboard: lifted for the
+  // small bar, it stayed up with an empty band at the foot (#page-fills).
+  const html = document.documentElement;
+  if (Math.abs(dy) > 1 && (coversPage(vv, html.clientHeight) || html.scrollHeight > html.clientHeight + 1)) window.scrollBy(0, dy);
 }
 
 /** After a box gets shorter, scroll its text so the caret stays in it. */
