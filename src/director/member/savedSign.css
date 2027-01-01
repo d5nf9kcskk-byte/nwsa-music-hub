@@ -5,6 +5,6 @@
 .dir-part-reader-saved > button { position: relative; pointer-events: auto; cursor: pointer; box-shadow: inset 0 0 0 2px var(--rd-muted); }
 .dir-part-reader-saved > button::after { content: ''; position: absolute; inset: -5px; }
 .dir-part-reader-saved-dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--rd-accent); color: var(--rd-paper); }
-.dir-part-reader-saved:is([data-saved="waiting"], [data-saved="late"], [data-saved="lost"]) .dir-part-reader-saved-dot { background: var(--rd-ink); }
+.dir-part-reader-saved:is([data-saved="waiting"], [data-saved="late"], [data-saved="shut"], [data-saved="lost"]) .dir-part-reader-saved-dot { background: var(--rd-ink); }
 /* Where the page number stands beside the page arrow, so does this. */
 @media (max-height: 360px) { .dir-part-reader-float > .dir-part-reader-saved { left: calc(40px + var(--rd-l)); max-width: calc(100% - 230px); } }
