@@ -197,6 +197,22 @@ async function run(w, h, short = false) {
   await key('Escape');
   check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after the red minus shuts the panel, never the part`);
 
+  // ── A row swiped shows Delete, and Undo brings it back (#reader-swipe) ──
+  await open();
+  const ROW = `document.querySelector('.rd-bm-rows li.rd-swipe')`, coda = JSON.stringify((await kept())[partOne]);
+  const [l, r, y] = await ev(`(() => { const b = ${ROW}.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  await touch('touchStart', [[r - 60, y]]); for (let x = r - 60; x > l + 8; x -= 20) { await touch('touchMove', [[x, y]]); await sleep(8); } await touch('touchEnd', []); await sleep(700);
+  const slid = await ev(`${ROW}.scrollLeft`);
+  await shot('swiped');
+  check(slid > 60 && JSON.stringify((await kept())[partOne]) === coda && await ev(`!!document.querySelector('.dir-bm')`), `${at}: a row swiped shows Delete, and nothing is done yet (${slid})`);
+  await tap('Swiped: delete Coda');
+  check(!(await kept())[partOne] && await ev(`document.querySelector('.dir-bm .rd-undo > span')?.innerText === 'Deleted Coda.'`), `${at}: Delete takes it off and says so, with no box`);
+  await shot('deleted');
+  await tapOn(`document.querySelector('.dir-bm .rd-undo button')`, 'Undo');
+  check(JSON.stringify((await kept())[partOne]) === coda && await ev(`!document.querySelector('.dir-bm .rd-undo button')`), `${at}: Undo puts it back, page, name and colour (${JSON.stringify((await kept())[partOne])})`);
+  await key('Escape');
+  check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after Undo shuts the panel, never the part`);
+
   await raw('Target.disposeBrowserContext', { browserContextId });
 }
 

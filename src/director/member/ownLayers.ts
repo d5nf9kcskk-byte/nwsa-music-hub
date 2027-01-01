@@ -29,7 +29,7 @@ export const NEW_NAME = 'Layer';
 export const MAX_OWN = 8;
 /** The most a part ever holds, deleted ones too. The functions clear no more than this, so no more are made. */
 export const MAX_EVER = 200;
-const MAX_NAME = 40;
+export const MAX_NAME = 40;
 const OWN_ID = /^[a-z0-9]{8}$/;
 
 export interface OwnLayer {

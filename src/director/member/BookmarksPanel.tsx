@@ -8,6 +8,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Filter, Info, Minus, Plus, Search, X } from 'lucide-react';
 import { LineBox } from '../../shared/LineBox';
+import { SwipeDelete, UndoLine } from './SwipeDelete';
 import { PALETTE } from './markings.ts';
 import type { Placed } from './bookmarks.ts';
 import './bookmarks.css';
@@ -53,6 +54,8 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   const [draft, setDraft] = useState<{ key: string; name: string; was: string } | null>(null);
   /** Why the tick did not keep the card. Said in the card: a note on the page would lie under the panel. */
   const [bad, setBad] = useState('');
+  /** The one just taken off, for Undo. */
+  const [gone, setGone] = useState<Placed | null>(null);
   const colours = PALETTE.map(h => h.ink).filter(c => list.some(b => (b.c ?? FIRST_COLOUR) === c));
   const rows = list.filter(b => (!only || !colours.includes(only) || (b.c ?? FIRST_COLOUR) === only) && b.n.toLowerCase().includes(find.trim().toLowerCase()));
   const said = (at: number) => at - pieceOf(at).first + 1;
@@ -75,7 +78,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   });
 
   // Each opening is a card of its own: nothing typed or opened in the last one is left on it.
-  const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); };
+  const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); setGone(null); };
   const fresh = () => open({ to: page, name: suggested, colour: lastColour() });
   const done = (c: Card) => {
     const why = onSave(c.to, c.name.trim() || suggested, c.colour, c.from);
@@ -89,6 +92,13 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
     const old = draft?.key === key ? draft.was : b.n;
     setDraft({ key, name: typed, was: old });
     onSave(b.at, typed.trim() || old, b.c, b.at);
+  };
+  const remove = (b: Placed) => { onRemove(b.at); setGone(b); setBad(''); };
+  /** Back where it was, under its name and colour. */
+  const back = () => {
+    if (!gone) return;
+    const why = onSave(gone.at, gone.n, gone.c);
+    if (why) setBad(why); else { setGone(null); root.current?.focus({ preventScroll: true }); }
   };
 
   return (
@@ -107,6 +117,8 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
         {filtering && colours.length > 1 && <div className="rd-bm-colours" role="group" aria-label="Show one colour">
           {colours.map(c => <button key={c} type="button" aria-label={colourName(c)} title={colourName(c)} aria-pressed={only === c} onClick={() => setOnly(only === c ? null : c)}><Square c={c} /></button>)}
         </div>}
+        <UndoLine said={gone && `Deleted ${gone.n}.`} onUndo={back} />
+        {bad && !shown && <p className="rd-bm-there" role="alert">{bad}</p>}
         {write && waiting && <p className="dir-part-reader-menu-note" role="status">Your saved bookmarks have not loaded yet. Open this part once with internet, then add one.</p>}
         {list.length === 0 ? write && canAdd && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={fresh}>Add a bookmark</button>
           : rows.length === 0 ? <p className="dir-part-reader-menu-note">No bookmark matches.</p>
@@ -114,9 +126,9 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
               {rows.map(b => {
                 const title = pieceOf(b.at).title, c = b.c ?? FIRST_COLOUR;
                 const key = `${b.path}|${b.p}`;
-                return <li key={key}>
+                return <li key={key} className={write && !editing ? 'rd-swipe' : undefined}>
                   {editing ? <>
-                    <button type="button" className="rd-bm-minus" aria-label={`Delete ${b.n}`} title="Delete" onClick={() => onRemove(b.at)}><i><Minus size={16} aria-hidden /></i></button>
+                    <button type="button" className="rd-bm-minus" aria-label={`Delete ${b.n}`} title="Delete" onClick={() => remove(b)}><i><Minus size={16} aria-hidden /></i></button>
                     <Square c={c} />
                     <LineBox className="rd-bm-rename" aria-label={`Name of the bookmark on page ${said(b.at)}`} value={draft?.key === key ? draft.name : b.n} maxLength={40} enterKeyHint="done"
                       onChange={e => rename(b, key, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); root.current?.focus({ preventScroll: true }); } }} />
@@ -125,6 +137,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
                       <Square c={c} /><span>{b.n}<small>{title && `${title} · `}Page {said(b.at)}</small></span>
                     </button>
                     {write && <button type="button" className="dir-part-reader-icon" aria-label={`Change ${b.n}`} title="Change" onClick={() => open({ from: b.at, to: b.at, name: b.n, colour: c })}><Info size={20} aria-hidden /></button>}
+                    {write && <SwipeDelete name={b.n} onDelete={() => remove(b)} />}
                   </>}
                 </li>;
               })}
