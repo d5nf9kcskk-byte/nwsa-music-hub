@@ -215,6 +215,7 @@ async function labels(w, h) {
   await g.shot(`labels-type-${w}x${h}`);
   await g.tap(await g.on(0, 0.95, 0.1));
   check(await g.ev(`document.querySelectorAll('.place-side:first-child button.place-spot').length === 1 && document.activeElement.className === 'place-mode'`), `${name}: a tap beside it ends the typing, and begins no jump`);
+  check(await g.ev(`document.querySelector('.place-name')?.offsetHeight`) === 44, `${name}: and the box is one line again`); await g.shot(`labels-rest-${w}x${h}`);
   const n = await g.ev(`(() => { const r = document.querySelector('.spot-name')?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.bottom - 3]; })()`) ?? [0, 0], to = await g.on(0, 0.3, 0.2), from = await g.mid('.place-side:first-child .place-spot');
   await g.drag(n, [n[0] + to[0] - from[0], n[1] + to[1] - from[1]]);
   const now = await g.mid('.place-side:first-child .place-spot');
