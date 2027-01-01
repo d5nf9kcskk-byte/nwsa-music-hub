@@ -321,7 +321,12 @@ These change the school site and AISO alike, on purpose.
   keyboard-sized on return to a Home Screen app, and the visible height is
   short with no field in focus while a keyboard slides away, leaves its small
   bar, or is Safari's own. `clientHeight` stayed right in every step logged
-  (iOS 27 Simulators, iPad and iPhone). iOS also scrolls the WINDOW to lift a
+  (iOS 27.2 Simulators, iPad and iPhone). **iOS 27.3 obeys
+  `interactive-widget=resizes-content`**, which 27.2 ignored: the page then
+  ends above the keyboard or an iPad's small bar, at the last place iPadOS
+  reported (his iPad, 2027-01-01: 932 of 1000 with the bar). So
+  `initKeyboardViewport` turns it into `resizes-visual` on iOS only; no page
+  may set it there again. iOS also scrolls the WINDOW to lift a
   low field over the keyboard, and leaves it lifted when the keyboard's own
   hide key is used (the field keeps focus, a small bar stays). 400 ms and
   1200 ms after focus leaves, the app comes back or more of the page is in
@@ -537,7 +542,8 @@ scrolls, and while an on-screen keyboard is up fits the part above it.
   `resize: none`, `both` or `horizontal`, or `field-sizing` (it would make a
   restored draft's length the box's starting size).
 - `growBox.selfcheck.ts` pins all of it; `index.html` keeps
-  `interactive-widget=resizes-content` for Android.
+  `interactive-widget=resizes-content` for Android, and only there
+  (#page-fills).
 
 ## No cut-off words, anywhere (Dec 31, 2026, #no-cut-words)
 
