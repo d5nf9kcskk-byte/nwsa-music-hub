@@ -79,17 +79,22 @@ export default function MusicSpots({ ref, of, landing, playing, say, onPress, on
     const { path, page } = g.ref, to = landing?.path === path && landing.at.p === page ? spotAt(g, landing.at.x, landing.at.y) : null;
     const from = to && of(path).find(s => isJump(s) && s.to === landing!.at);
     return <span key={r} className="spot-page">
-      {/* The lower one on top: where two are close, a label never covers the button under it. */}
-      {of(path).map((s, i) => ({ s, i })).sort((a, b) => a.s.y - b.s.y).map(({ s, i }) => {
+      {/* Every label before every button, so where two are close a label never lies over a button. Each is a button for a
+          touch alone: a screen reader hears it from the jump's own. */}
+      {of(path).map((s, i) => {
+        const at = isJump(s) && s.n && s.p === page ? spotAt(g, s.x, s.y) : null;
+        return at && <button key={`n${i}`} type="button" className="spot-on" data-tag data-n tabIndex={-1} aria-hidden style={at} onClick={e => onPress(s, path, e)}><SpotName n={s.n!} up={parseFloat(at.top) > LOW} /></button>;
+      })}
+      {of(path).map((s, i) => {
         const at = s.p === page ? spotAt(g, s.x, s.y) : null;
         if (!at) return null;
         const on = s.k === 'metro' && playing === s.bpm;
-        return <button key={i} type="button" className="spot-on" data-k={s.k} style={at} aria-pressed={s.k === 'metro' ? on : undefined}
+        return <button key={i} type="button" className="spot-on" data-k={s.k} data-n={(isJump(s) && !!s.n) || undefined} style={at} aria-pressed={s.k === 'metro' ? on : undefined}
           aria-label={isJump(s) ? `${s.n ? `${s.n.replace(/\n/g, ' ')}, jump` : 'Jump'} to page ${say(path, s.to.p)}` : s.k === 'metro' ? `${s.n ? `${s.n}. ` : ''}Metronome at ${s.bpm}` : `${s.n ? `${s.n}. ` : ''}Tempo ${s.bpm}`} onClick={e => onPress(s, path, e)}>
-          {isJump(s) ? <><ArrowUp aria-hidden />{s.n && <SpotName n={s.n} up={parseFloat(at.top) > LOW} />}</> : <>{s.k === 'metro' ? <Timer aria-hidden /> : <Gauge aria-hidden />}<b>{spotSays(s)}</b></>}
+          {isJump(s) ? <ArrowUp aria-hidden /> : <>{s.k === 'metro' ? <Timer aria-hidden /> : <Gauge aria-hidden />}<b>{spotSays(s)}</b></>}
         </button>;
       })}
-      {to && <span key={`to ${landing!.n}`} ref={landed} className="spot-on spot-landed" data-k="jump" style={to} aria-hidden onAnimationEnd={e => { if (e.target === e.currentTarget) onLanded(); }}><ArrowDown />{from && from.n && <SpotName n={from.n} up={parseFloat(to.top) > LOW} />}</span>}
+      {to && <span key={`to ${landing!.n}`} ref={landed} className="spot-on spot-landed" data-k="jump" data-n={!!from?.n || undefined} style={to} aria-hidden onAnimationEnd={e => { if (e.target === e.currentTarget) onLanded(); }}><ArrowDown />{from?.n && <SpotName n={from.n} up={parseFloat(to.top) > LOW} />}</span>}
     </span>;
   })}</>;
 }

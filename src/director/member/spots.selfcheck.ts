@@ -30,7 +30,7 @@ check(spotSays(metro as Smart) === 'Allegro' && spotSays(tempo as Smart) === '18
 const named = { ...jump, n: 'Second ending' };
 check(same(readSpots([named, jump]), [named, jump]) && !('n' in readSpots([jump])[0]), 'a jump keeps its label, and one with none is as it always was');
 check(same(readSpots([{ ...jump, n: 5 }, { ...jump, n: ' \n ' }]), [jump, jump]), 'a label that is no words is none, and the jump stays');
-check(jumpLabel('  To \t the \n\n coda\nnow\nplease') === 'To the \ncoda\nnow please'.slice(0, MAX_JUMP_LABEL) && jumpLabel('x'.repeat(40)).length === MAX_JUMP_LABEL, `a label is three lines at most, and short (${JSON.stringify(jumpLabel('  To \t the \n\n coda\nnow\nplease'))})`);
+check(jumpLabel('  To \t the \n\n coda\nnow\nplease') === 'To the\ncoda\nnow please' && jumpLabel('x'.repeat(40)).length === MAX_JUMP_LABEL, `a label is three lines at most, and short (${JSON.stringify(jumpLabel('  To \t the \n\n coda\nnow\nplease'))})`);
 const em = (t: string) => t.length * 0.6, fit = (s: string) => fitLabel(s, em);
 check(same(fit('Second ending').lines, ['Second', 'ending']) && same(fit('To the coda').lines, ['To the', 'coda']) && same(fit('Coda').lines, ['Coda']) && same(fit('a\nb').lines, ['a', 'b']), 'a label breaks between words, and where it was broken by hand');
 for (const s of ['Second ending', 'Da capo al fine', 'To the coda', 'Dal segno al fine', 'Back to the beginning', 'Rindfleischetikettierung', 'W'.repeat(24), 'a b c d e f g h i j k l']) {
@@ -39,6 +39,12 @@ for (const s of ['Second ending', 'Da capo al fine', 'To the coda', 'Dal segno a
 }
 check(fit('Fingerboard').lines.length === 1 && fit('Fingerboard').size < 26, 'a long word is made smaller first');
 check(fit('Rindfleischetikettierung').lines.slice(0, -1).every(l => l.endsWith('-')), 'and then broken with a hyphen');
+const big = (t: string) => [...t].length * 0.95, most = (s: string) => fitLabel(s, big);
+check(['W'.repeat(24), 'MMMM MMMM\nMMMM MMMM MMMM', 'a\nb\n' + 'M'.repeat(20)].every(s => most(s).lines.length <= 3 && most(s).lines.every(l => big(l) * most(s).size <= 96.01)), 'never a fourth line, however wide the letters');
+check(!most('第二个结尾从头反复到结束再来一次').lines.join('').includes('-') && most('第二个结尾').lines.length === 2, 'a script with no spaces breaks anywhere, with no hyphen');
+const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+check(jumpLabel(family.repeat(30)) === family.repeat(MAX_JUMP_LABEL), 'an emoji of several parts is never cut in two');
+check(jumpLabel('      Back   to   the   beginning') === 'Back to the beginning', 'the spaces are tidied before it is cut');
 
 const other: Spot = { ...jump, p: 3 };
 check(same(swapSpots([metro, jump], 'jump', [other]), [metro, other]), 'saving the jumps leaves the smart buttons');

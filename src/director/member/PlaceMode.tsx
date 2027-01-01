@@ -10,11 +10,13 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { letGoUnlessHeld } from './heldPages';
 import { SpotName } from './MusicSpots';
-import { MAX_JUMP_LABEL, SPOT_W, jumpLabel, onPage, type Jump, type Place } from './spots';
+import { SPOT_W, jumpLabel, onPage, type Jump, type Place } from './spots';
 import './placeMode.css';
 
 type Side = 'from' | 'to';
+/** `n`: the label just as it is typed (`named` is the label itself). */
 type Pair = Partial<Record<Side, Place>> & { n?: string };
+const named = (v: Pair) => jumpLabel(v.n ?? '');
 export type Size = { width: number; height: number };
 /** Draws the player's marks on one page of the part, in its points: `wo`, what lies under the ink. */
 export type InkOf = (ctx: CanvasRenderingContext2D, p: number, wo: boolean) => void;
@@ -125,7 +127,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   // On a phone the row shows two jumps: the one in hand is brought into it, since the label beside it is its own.
   useEffect(() => { box.current?.querySelector('.place-list > [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [cur, list.length, box]);
 
-  const called = (v: Pair) => (v.n ? `, ${v.n.trimEnd().replace(/\n/g, ' ')}` : '');
+  const called = (v: Pair) => (named(v) && `, ${named(v).replace(/\n/g, ' ')}`);
   const pair = list[cur], whole = (v?: Pair) => !!v?.from && !!v.to;
   /** A finished jump moves by a drag alone: a tap beside it begins another, so a stray touch never moves one.
    *  One half made is finished first. */
@@ -141,7 +143,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   const full = list.length >= room;
   const done = () => {
     const kept = list.map((v, i) => ({ v, i })).filter(({ v }) => v.from || v.to), open = kept.find(({ v }) => !whole(v));
-    if (!open) { onDone(kept.map(({ v }) => { const n = v.n?.trimEnd(); return { k: 'jump', ...v.from!, to: v.to!, ...(n ? { n } : {}) }; })); return; }
+    if (!open) { onDone(kept.map(({ v }) => { const n = named(v); return { k: 'jump', ...v.from!, to: v.to!, ...(n ? { n } : {}) }; })); return; }
     choose(open.i);
     setNote(`Jump ${open.i + 1} has no ${open.v.from ? 'To' : 'From'} spot. Tap the ${open.v.from ? 'To' : 'From'} page, or the red x.`);
   };
@@ -179,17 +181,21 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   };
 
   const said = note || (!pair?.from ? 'Tap the From page, where you jump from.' : !pair.to ? 'Now tap the To page, where you land.' : full ? 'Drag a spot to move it. The red x takes the jump off.' : 'Drag a spot to move it. Tap the music to add another jump.');
+  const place = (w: Place, size: Size) => ({ left: `${(w.x / size.width) * 100}%`, top: `${(w.y / size.height) * 100}%`, width: `${SPOT_W * 100}%` });
   const side = (s: Side) => (
     <section className="place-side" data-side={s} key={s}>
       <h3>{WORD[s]} page <b>{say(at[s])}</b></h3>
       <Picture doc={doc} n={first + at[s] - 1} p={at[s]} ink={ink} word={`${WORD[s]} page ${say(at[s])}`} onDown={down(s)} onMove={move(s)} onUp={up}>
         {size => <>
+          {/* Every label under every spot, as in the reader, so a finger on a spot has that spot. */}
+          {list.map((v, i) => { const w = v[s]; return w?.p === at[s] && named(v) && (
+            <span key={`n${i}`} className="place-at" data-tag aria-hidden style={place(w, size)}><span className="place-spot" data-i={i}><SpotName n={named(v)} up={w.y > size.height * 0.9} /></span></span>
+          ); })}
           {list.map((v, i) => { const w = v[s]; return w?.p === at[s] && (
-            <span key={i} className="place-at" data-on={i === cur || undefined} style={{ left: `${(w.x / size.width) * 100}%`, top: `${(w.y / size.height) * 100}%`, width: `${SPOT_W * 100}%` }}>
+            <span key={i} className="place-at" data-on={i === cur || undefined} style={place(w, size)}>
               <button type="button" className="place-spot" data-i={i} aria-pressed={i === cur} onKeyDown={keys(s, i, size)} onClick={() => { if (i !== cur) choose(i, s); }}
                 aria-label={`Jump ${i + 1}${called(v)}, ${WORD[s]} spot. Arrow keys move it`}>
                 {i !== cur ? <b>{i + 1}</b> : s === 'from' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-                {v.n?.trim() && <SpotName n={v.n.trimEnd()} up={w.y > size.height * 0.9} />}
               </button>
               {i === cur && <button type="button" className="place-x" data-flip={w.x < size.width * 0.12 || undefined} data-low={w.y < size.height * 0.24 || undefined} aria-label={`Take jump ${i + 1} off`} title="Take this jump off" onClick={() => remove(i)}><X size={14} strokeWidth={3} aria-hidden /></button>}
             </span>
@@ -225,8 +231,10 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
         <button type="button" aria-pressed={!pair} disabled={full || list.some(v => !whole(v))} onClick={() => { setNote(''); setCur(list.length); }}><Plus size={18} aria-hidden /> New jump</button>
       </div>
       {/* At the top, clear of an iPad's keyboard, and always here, so nothing moves. Return begins a new line. */}
-      <textarea ref={name} className="place-name" rows={1} disabled={!pair} maxLength={MAX_JUMP_LABEL} placeholder="Label" aria-label={pair ? `Label of jump ${cur + 1}` : 'Label'} autoComplete="off" value={pair?.n ?? ''}
-        onChange={e => { const n = jumpLabel(e.target.value); setList(l => l.map((v, i) => (i === cur ? { ...v, n } : v))); }}
+      <textarea ref={name} className="place-name" rows={1} disabled={!pair} placeholder="Label" aria-label={pair ? `Label of jump ${cur + 1}` : 'Label'} autoComplete="off" value={pair?.n ?? ''}
+        onChange={e => { const n = e.target.value; setList(l => l.map((v, i) => (i === cur ? { ...v, n } : v))); }}
+        // Tidied once the typing is over: a change under their fingers moves the caret, and ends a word half made (Chinese).
+        onBlur={() => setList(l => l.map((v, i) => (i === cur ? { ...v, n: named(v) } : v)))}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); box.current?.focus({ preventScroll: true }); } }} />
       </div>
       <p className="place-said" role="status">{said}</p>

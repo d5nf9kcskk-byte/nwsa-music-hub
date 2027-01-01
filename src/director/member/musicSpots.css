@@ -10,7 +10,12 @@
 /* A jump's label (SpotName; PlaceMode.tsx has it too): each line on paper white of its own, no wider than the disc. Its letters
    are a share of the disc (cqw), so it grows with the page. On a phone a disc with a label is a little larger, to be read. */
 :is(.spot-on, .place-spot):has(> .spot-name) { container-type: inline-size; }
-.spot-on:has(> .spot-name) { min-width: 36px; }
+.spot-on[data-n] { min-width: 36px; }
+/* A label's own button, under all the others: the label alone is seen and touched. */
+.spot-on[data-tag], .place-at[data-tag] > .place-spot { background: none; }
+.spot-on[data-tag]::after, .place-at[data-tag] > .place-spot::after { content: none; }
+.spot-on[data-tag], .place-at[data-tag] { pointer-events: none; }
+:is(.spot-on, .place-at)[data-tag] .spot-name { pointer-events: auto; }
 .spot-name { position: absolute; top: calc(100% + 1px); left: 0; width: 100%; display: grid; justify-items: center; color: #0a3f94; font-family: Arial, sans-serif; font-weight: 700; line-height: 1.12; letter-spacing: 0; white-space: pre; }
 .spot-name[data-up] { top: auto; bottom: calc(100% + 1px); }
 .spot-name > span { max-width: 100%; padding-inline: 2cqw; box-sizing: border-box; display: grid; justify-content: center; border-radius: 3px; background: rgba(255, 255, 255, 0.9); }
