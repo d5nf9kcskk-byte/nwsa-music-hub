@@ -131,7 +131,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   the whole page first (`beforeprint`), or only the marks in sight are printed; never clear a canvas there that already
   covers the page, or Chrome prints a hole in the music.
 - **Two fingers go to 4.5 times** (`MAX_ZOOM` in `layers.ts`, #reader-zoom-far; Newzik's is about 4.3). The page's canvas stops at
-  `MAX_CANVAS_EDGE` (4,096 pixels), at about 1.7 on an iPad, and ink holds a screenful, so all the canvases hold 64 million pixels at 2 and
+  `MAX_CANVAS_EDGE` (4,096 pixels), at about 1.9 on an iPad, and ink holds a screenful, so all the canvases hold 64 million pixels at 2 and
   at 4.5 alike there (834 by 1194), 10 and 20 on a phone. The price: at 4.5 one pixel of the page covers about 2.4 of the screen's (1.6 at the
   old 3); the marks stay sharp. Counted in Chrome: what Safari keeps besides, and More contrast on a page that large, were not. A new canvas
   the size of the zoomed page breaks this: run the turns check, `--only pinch`.

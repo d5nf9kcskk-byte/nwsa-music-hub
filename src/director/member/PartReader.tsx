@@ -3267,7 +3267,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     lastPen.current = e.timeStamp;
     if (!pencil) setPencil(true);
     const g = gesture.current;
-    if (g?.kind === 'pinch') twistEnd(g, false); // the hand's, as in `down`
+    // The hand's, as in `down`: or its next move would zoom the page under the drag.
+    if (g?.kind === 'pinch') { twistEnd(g, false); zoomAt(live.current); pointers.current.clear(); gesture.current = null; }
     if (g?.kind === 'ink' && g.touch) letGo(g, e.timeStamp);
     else if (g?.kind === 'ink') { endLine(g, e); return false; }
     return !endDrag(e);
