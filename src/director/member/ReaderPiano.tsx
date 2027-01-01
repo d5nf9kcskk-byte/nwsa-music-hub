@@ -180,6 +180,8 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
 
   /* ── The two cards ── */
   const open = (kind: Card['kind']) => {
+    // The card in hand goes with its focus: to the reader first, or the next Escape shuts the part.
+    if (cardBox.current?.contains(document.activeElement)) root.current?.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true });
     if (card?.kind === kind) { setCard(null); return; }
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
     const r = room(), head = root.current!.querySelector<HTMLElement>('.dir-reader-piano-head')!.offsetHeight, above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - head - 12;
