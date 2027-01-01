@@ -18,6 +18,7 @@ import { ORG } from '../../org';
 import type { CalendarEvent } from '../types';
 import { ThreadPanel } from './ThreadPanel';
 import { EmailTick } from './EmailTick';
+import { OfficeAlertsHint } from './OfficeAlerts';
 import { DraftsList } from '../components/DraftsList';
 import { listDrafts, putDraft, dropDraft, newDraftId, draftPreview, type Draft } from '../drafts';
 import { draftAge } from '../assignments/assignmentDraft';
@@ -111,6 +112,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
           <p className="off-hint">To reach many at once, <button className="dir-link-btn" onClick={onWrite}>write to players</button> instead.</p>
         </div>
       )}
+      <OfficeAlertsHint />
       {threads.length === 0 && !picking && <p className="off-hint" style={{ marginTop: 12 }}>No conversations yet.</p>}
       {threads.map(t => (
         <button key={t.personnelId} className={`off-row ${staffUnread(t) ? 'unread' : ''}`} onClick={() => setOpen(t.personnelId)}>

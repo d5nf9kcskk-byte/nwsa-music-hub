@@ -247,7 +247,9 @@ export function buildPushPayload(
 
 export function buildTestPayload(lang: PushLang, publicUrl: string): PushPayload {
   const base = publicUrl.endsWith('/') ? publicUrl : `${publicUrl}/`;
-  return { title: pushWord(lang, 'testTitle'), body: pushWord(lang, 'testBody'), url: base, tag: 'test' };
+  // On a personnel org only the office sends itself a test (#office-push).
+  const body = PERSONNEL ? 'Alerts are on for this device. New messages and requests from players will arrive like this.' : pushWord(lang, 'testBody');
+  return { title: pushWord(lang, 'testTitle'), body, url: base, tag: 'test' };
 }
 
 /** FCM error codes that mean the token is dead and its doc should go. */
