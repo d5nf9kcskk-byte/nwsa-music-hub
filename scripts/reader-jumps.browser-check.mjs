@@ -266,8 +266,9 @@ async function lies() {
   check(await g.ev(PAGE) === c1 && !await g.ev(`!!document.querySelector('${LAND}')`), 'performance mode: a swipe from it is a swipe');
   await g.tap(SPOT); await sleep(300); const c2 = await g.ev(PAGE);
   check(c2 !== c1 && await g.ev(`!!document.querySelector('${LAND}') && !!document.querySelector('button[title="Locked"]')`), `performance mode: a tap goes there, and it stays locked (${c1} to ${c2})`);
-  await g.key('ArrowRight'); await sleep(300);
-  check(![c1, c2].includes(await g.ev(PAGE)), 'performance mode: a pedal turns on from there');
+  await g.key('ArrowRight'); await sleep(900); check(await g.ev(PAGE) === c2, 'performance mode: a pedal turns half a page on from there (half turns are on here)');
+  await g.key('ArrowRight'); await sleep(900); const c3 = await g.ev(PAGE);
+  check(![c1, c2].includes(c3), `performance mode: and the next press the rest (${c3})`);
   await g.done();
   // Zoomed by two fingers: the spot stays on its music, and the landing is brought to the middle.
   g = await reader(834, 1194); await make(g, [0.5, 0.5], [0.9, 0.9]);
