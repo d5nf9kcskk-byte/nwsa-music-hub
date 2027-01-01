@@ -279,6 +279,18 @@ const own = async (w, h, shot) => {
   await g.dab('.dir-layers .rd-undo button'); await sleep(300);
   check(gone.includes('Deleted Up bows and its 2 marks') && off2.startsWith('My marks') && (await bar()).startsWith('Up bows') && (await rows()).includes('Up bows*') && !await undoLine() && same(await spaces(), both) && !await g.ev('window.asked'), `${name}: swiped and deleted, then Undo: the layer, its marks and the pen are back (${gone}; ${off2}; ${await bar()})`);
 
+  // Cmd+Z in a name box is the box's own: no mark comes off the page.
+  await shut(); await g.finger(g.on(0.2, 0.7), g.on(0.6, 0.7)); await card(); // a line of this sitting, which Undo could take
+  const marked = (await g.marks()).length; await g.tap('New layer'); await sleep(350);
+  await g.ev(`document.querySelector('[aria-label="Name of the new layer"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }))`); await sleep(300);
+  check(marked > 0 && (await g.marks()).length === marked, `${name}: Cmd+Z in a name box takes no mark off (${marked})`);
+  await g.tap('Back to the layers'); await sleep(400); await shut(); await g.tap('Undo'); await card();
+  // A hidden layer comes back hidden.
+  const hidden = () => g.ev(`${LI}.hasAttribute('data-hidden')`);
+  await g.tap('Hide Up bows'); await g.tap('Swiped: delete Up bows'); await sleep(200); await g.dab('.dir-layers .rd-undo button'); await sleep(300);
+  check(await hidden(), `${name}: Undo brings a hidden layer back hidden`);
+  await g.tap('Show Up bows'); await g.tap('Up bows: write on it');
+
   // Deleted on another device. With the pen on the Section's: not a word, and its Undo stays. With the pen on it: said.
   const elsewhere = async x => { await g.ev(`(() => { const K = 'hub.fixture.marks', all = JSON.parse(localStorage.getItem(K)); for (const [p, docs] of Object.entries(all)) if (p.endsWith('/parts')) for (const d of Object.values(docs)) if (d.prefs?.own?.['${id}']) d.prefs.own['${id}'].x = ${x}; localStorage.setItem(K, JSON.stringify(all)); window.dispatchEvent(new StorageEvent('storage', { key: K })); })()`); await sleep(200); };
   await g.tap('Section layer: write on it'); await shut(); await g.finger(g.on(0.2, 0.75), g.on(0.6, 0.75)); await elsewhere(Date.now()); const off = await note(), kept = (await g.marks()).length;
@@ -292,6 +304,10 @@ const own = async (w, h, shot) => {
   await card(); for (let i = 0; i < 8; i++) await make(`L${i}`);
   check(await g.ev(`document.querySelectorAll('.dir-layers-list li').length`) === 9 /* and the Section's */ && (await g.ev(`document.querySelector('.dir-layers-note').innerText`)).includes('8 layers'), `${name}: eight of their own at most, and the card says so (${await rows()})`);
   if (shot) await g.shot(`own-full-${w}x${h}`);
+  // Deleted high up in a long list: the Undo is at the foot of what shows.
+  await g.tap('Edit'); await g.tap('Delete L0'); await sleep(200); await g.ev(`document.querySelector('.dir-layers-list').scrollTop = 0`); await sleep(200);
+  check(await g.ev(`(() => { const b = document.querySelector('.dir-layers .rd-undo button'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), `${name}: the Undo is in sight however long the list`);
+  await g.dab('.dir-layers .rd-undo button'); await sleep(300); await g.tap('Done');
   const box = await g.ev(`(() => { const r = document.querySelector('.dir-layers').getBoundingClientRect(), l = document.querySelector('.dir-layers-list'); return [r.left, r.top, r.right, r.bottom, l.scrollHeight > l.clientHeight ? getComputedStyle(l).overflowY : 'fits'].join(); })()`), b = box.split(',');
   check(+b[0] >= 0 && +b[1] >= 0 && +b[2] <= w && +b[3] <= h && b[4] !== 'visible', `${name}: with eight, the card is still on the screen (${box})`);
 

@@ -1,5 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { SwipeDelete, UndoLine } from './SwipeDelete';
+import { typingUndo } from './typingUndo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
@@ -61,7 +62,7 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
   // `page` stays the last one opened, so it has its words while it slides away.
   const [page, setPage] = useState(''), [inPage, setInPage] = useState(false), [edit, setEdit] = useState(false), [note, setNote] = useState('');
   /** The name for the layer being made, the name being typed in the list (Edit), and the layer just deleted. */
-  const [fresh, setFresh] = useState(NEW_NAME), [draft, setDraft] = useState<{ id: string; name: string; was: string } | null>(null), [undo, setUndo] = useState<{ id: string; said: string; pen: boolean } | null>(null);
+  const [fresh, setFresh] = useState(NEW_NAME), [draft, setDraft] = useState<{ id: string; name: string; was: string } | null>(null), [undo, setUndo] = useState<{ id: string; said: string; pen: boolean; hidden: boolean } | null>(null);
   const [was, setWas] = useState(open);
   if (was !== open) { setWas(open); if (open) { setInPage(false); setEdit(false); setNote(''); setDraft(null); setUndo(null); } }
   const root = useRef<HTMLDivElement>(null), back = useRef<HTMLButtonElement>(null), gear = useRef<HTMLButtonElement | null>(null);
@@ -89,15 +90,15 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
   const drop = (l: OwnLayer, el: HTMLElement) => {
     const n = mayAdd?.marks(l.id) ?? null;
     if (!save(dropOwn(l.id))) return;
-    setUndo({ id: l.id, said: `Deleted ${l.name}${n ? ` and its ${count(n)}` : ''}.`, pen: at === l.id });
+    setUndo({ id: l.id, said: `Deleted ${l.name}${n ? ` and its ${count(n)}` : ''}.`, pen: at === l.id && !l.hidden, hidden: l.hidden });
     if (at === l.id) onPick(live.find(x => x.id !== l.id && !x.hidden)?.id ?? FIRST);
     setInPage(false);
     giveBack(el, true);
   };
-  /** The layer set aside comes back with its marks, and the pen with it. */
-  const putBack = (id: string, el: HTMLElement, pen: boolean) => {
+  /** The layer set aside comes back as it was: its marks, hidden if it was, and the pen with it. */
+  const putBack = (id: string, el: HTMLElement, pen: boolean, hidden: boolean) => {
     if (gone.some(l => l.id === id)) {
-      if (!save(putBackOwn(own, id))) { setNote(TOO_MANY); return; }
+      if (!save(putBackOwn(own, id, hidden))) { setNote(TOO_MANY); return; }
       if (pen) penTo.current = id;
     }
     setNote('');
@@ -133,7 +134,7 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
   );
 
   return (
-    <div ref={root} className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers">
+    <div ref={root} className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers" onKeyDown={typingUndo}>
       <div className="dir-layers-in">
         <section className="dir-layers-list">
           <header>
@@ -143,15 +144,13 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
           </header>
           {/* Always there, so that a screen reader says what comes into it. */}
           <p role="status" className="dir-layers-note">{note}</p>
-          {/* Gone once the layer is back, however it came back: Put back, or another device. */}
-          <UndoLine said={undo && gone.some(l => l.id === undo.id) ? undo.said : null} onUndo={() => { if (undo) putBack(undo.id, root.current!, undo.pen); }} />
           {edit ? <>
             <ul>
               {live.map((l, i) => (
                 <li key={l.id}>
                   {l.id === FIRST ? <i aria-hidden /> : <button type="button" className="dir-layers-red" aria-label={`Delete ${l.name}`} title="Delete" onClick={e => drop(l, e.currentTarget)}><MinusCircle size={22} aria-hidden /></button>}
                   <LineBox className="dir-layers-rename" aria-label={`Rename ${draft?.id === l.id ? draft.was : l.name}`} value={draft?.id === l.id ? draft.name : l.name} maxLength={MAX_NAME} autoComplete="off" enterKeyHint="done"
-                    onChange={e => rename(l, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); giveBack(e.currentTarget, true); } }} />
+                    onChange={e => rename(l, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); giveBack(e.currentTarget, true); } }} />
                   <button type="button" aria-label={`Move ${l.name} up`} title="Up" aria-disabled={i === 0 || undefined} onClick={() => save(moveOwn(own, l.id, -1))}><ChevronUp size={22} aria-hidden /></button>
                   <button type="button" aria-label={`Move ${l.name} down`} title="Down" aria-disabled={i === live.length - 1 || undefined} onClick={() => save(moveOwn(own, l.id, 1))}><ChevronDown size={22} aria-hidden /></button>
                 </li>
@@ -175,6 +174,8 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
             </ul>
             {children && <><h4>This page</h4><div className="dir-part-reader-opts">{children}</div></>}
           </>}
+          {/* Gone once the layer is back, however it came back: Put back, or another device. */}
+          <UndoLine said={undo && gone.some(l => l.id === undo.id) ? undo.said : null} onUndo={() => { if (undo) putBack(undo.id, root.current!, undo.pen, undo.hidden); }} />
         </section>
         <section className="dir-layers-page">
           <header>
@@ -186,13 +187,13 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
           {making && <>
             <h4>Name</h4>
             <LineBox aria-label="Name of the new layer" value={fresh} maxLength={MAX_NAME} autoComplete="off" enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => setFresh(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); create(e.currentTarget); } }} />
+              onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); create(e.currentTarget); } }} />
           </>}
           {mine && mayAdd && <>
             <h4>Name</h4>
             {/* Kept on Enter and on leaving the box; an empty name leaves the old one. */}
             <LineBox key={`${mine.id} ${mine.name}`} aria-label="Layer name" defaultValue={mine.name} maxLength={40} autoComplete="off" enterKeyHint="done"
-              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
               onBlur={e => { if (!save(renameOwn(own, mine.id, e.target.value))) e.target.value = mine.name; }} />
           </>}
           {!making && <>

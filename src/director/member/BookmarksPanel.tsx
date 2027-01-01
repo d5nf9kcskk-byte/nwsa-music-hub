@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Filter, Info, Minus, Plus, Search, X } from 'lucide-react';
 import { LineBox } from '../../shared/LineBox';
 import { SwipeDelete, UndoLine } from './SwipeDelete';
+import { typingUndo } from './typingUndo';
 import { PALETTE } from './markings.ts';
 import type { Placed } from './bookmarks.ts';
 import './bookmarks.css';
@@ -55,7 +56,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   /** Why the tick did not keep the card. Said in the card: a note on the page would lie under the panel. */
   const [bad, setBad] = useState('');
   /** The one just taken off, for Undo. */
-  const [gone, setGone] = useState<Placed | null>(null);
+  const [gone, setGone] = useState<readonly Placed[]>([]);
   const colours = PALETTE.map(h => h.ink).filter(c => list.some(b => (b.c ?? FIRST_COLOUR) === c));
   const rows = list.filter(b => (!only || !colours.includes(only) || (b.c ?? FIRST_COLOUR) === only) && b.n.toLowerCase().includes(find.trim().toLowerCase()));
   const said = (at: number) => at - pieceOf(at).first + 1;
@@ -78,7 +79,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   });
 
   // Each opening is a card of its own: nothing typed or opened in the last one is left on it.
-  const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); setGone(null); };
+  const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); };
   const fresh = () => open({ to: page, name: suggested, colour: lastColour() });
   const done = (c: Card) => {
     const why = onSave(c.to, c.name.trim() || suggested, c.colour, c.from);
@@ -93,16 +94,18 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
     setDraft({ key, name: typed, was: old });
     onSave(b.at, typed.trim() || old, b.c, b.at);
   };
-  const remove = (b: Placed) => { onRemove(b.at); setGone(b); setBad(''); };
+  const remove = (b: Placed) => { onRemove(b.at); setGone(had => [...had, b]); setBad(''); };
+  // The last one deleted comes back first. Not onto a page that has a bookmark again: it would lie over that one.
+  const last = gone.findLast(g => !list.some(b => b.at === g.at));
   /** Back where it was, under its name and colour. */
   const back = () => {
-    if (!gone) return;
-    const why = onSave(gone.at, gone.n, gone.c);
-    if (why) setBad(why); else { setGone(null); root.current?.focus({ preventScroll: true }); }
+    if (!last) return;
+    const why = onSave(last.at, last.n, last.c);
+    if (why) setBad(why); else { setGone(had => had.filter(g => g !== last)); root.current?.focus({ preventScroll: true }); }
   };
 
   return (
-    <div ref={root} tabIndex={-1} className="rd-bm" data-card={shown || undefined}>
+    <div ref={root} tabIndex={-1} className="rd-bm" data-card={shown || undefined} onKeyDown={typingUndo}>
       <div className="rd-bm-pane rd-bm-list" inert={shown}>
         <div className="dir-part-reader-menu-head">
           {write && canAdd ? <button ref={addRef} type="button" className="dir-part-reader-icon" aria-label="New bookmark" title="New bookmark" onClick={fresh}><Plus size={22} aria-hidden /></button> : <span />}
@@ -117,7 +120,6 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
         {filtering && colours.length > 1 && <div className="rd-bm-colours" role="group" aria-label="Show one colour">
           {colours.map(c => <button key={c} type="button" aria-label={colourName(c)} title={colourName(c)} aria-pressed={only === c} onClick={() => setOnly(only === c ? null : c)}><Square c={c} /></button>)}
         </div>}
-        <UndoLine said={gone && `Deleted ${gone.n}.`} onUndo={back} />
         {bad && !shown && <p className="rd-bm-there" role="alert">{bad}</p>}
         {write && waiting && <p className="dir-part-reader-menu-note" role="status">Your saved bookmarks have not loaded yet. Open this part once with internet, then add one.</p>}
         {list.length === 0 ? write && canAdd && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={fresh}>Add a bookmark</button>
@@ -142,6 +144,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
                 </li>;
               })}
             </ul>}
+        <UndoLine said={last ? `Deleted ${last.n}.` : null} onUndo={back} />
       </div>
       {card && <CardForm key={card.nth} ref={cardRef} card={card} shown={shown} set={c => { setCard(c); setBad(''); }} bad={bad} piece={pieceOf(card.to)} picture={picture}
         there={list.find(b => b.at === card.to && b.at !== card.from)} back={() => setShown(false)} done={done} />}
