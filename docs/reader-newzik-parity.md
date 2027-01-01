@@ -192,18 +192,18 @@ Hub tags each shared layer by colour and shape.
 |---|---|---|---|
 | Media formats (MP3, AAC, MIDI, WAV, M4A, AIFF, FLAC, MOV, MP4, M4V) | Partial | MP3, M4A and WAV (`ReaderAudio.tsx`). Missing: MIDI, AIFF, FLAC and every video format. | https://support.newzik.com/en/support/solutions/articles/77000153302-accepted-media-file-formats |
 | Audio and video attached to a piece; rename, delete, share | Partial | The music note at the foot of the reader opens a list for every piece, the orchestra's parts included, to add several files, play, rename and delete (`ReaderSounds.tsx`). Missing: video files, sharing a file (on purpose). | https://support.newzik.com/en/support/solutions/folders/77000104826 |
-| YouTube videos with a piece | Have | "Find on YouTube" in the piece's recordings: a search, a small window beside the music, and videos kept with the piece. `ReaderYouTube.tsx`, `functions/src/youtubeSearch.ts` (#reader-youtube). | https://support.newzik.com/en/support/solutions/articles/77000153327-adding-a-youtube-video-to-a-piece |
+| YouTube videos with a piece | Have | "Find on YouTube" in the piece's recordings: a search, a small window beside the music, and videos kept with the piece. One just found has the timeline, play and repeat at once. `ReaderYouTube.tsx`, `functions/src/youtubeSearch.ts` (#reader-youtube) | https://support.newzik.com/en/support/solutions/articles/77000153327-adding-a-youtube-video-to-a-piece |
 | Record audio inside a piece | Partial | The microphone in the player bar, and at the top of the list of recordings (`RecorderCard.tsx`). A take is in that list, to play, name, share and delete. It stays on the device that made it (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000153342-recording-audio |
-| Web recorder with count-in and metronome | Partial | A count of 3, 2, 1 before each take. No click under the take (`docs/reader-takes.md`). | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
+| Web recorder with count-in and metronome | Partial | A count of 3, 2, 1 before each take. "Metronome during playback" clicks along with a recording that plays (`ReaderTools.tsx`). No click under a take: the microphone would record it (`docs/reader-takes.md`) | https://support.newzik.com/en/support/solutions/articles/77000275101-the-score-view-on-newzik-web |
 | Playback speed (25 to 200%) and pitch | Partial | A card behind the player bar (`PitchCard.tsx`). The older Recording box has half, three-quarter and full speed. | https://support.newzik.com/en/support/solutions/articles/77000153373-adjusting-playback-speed-and-pitch-of-audio-files |
 | MIDI mixer | Missing | No MIDI playback. | https://support.newzik.com/en/support/solutions/articles/77000153388-midi-playback-mixer |
-| Count-in before playback | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
+| Count-in before playback | Have | "Count in" in the metronome: 1 to 4 bars of its own beat before a recording plays, dots over the music and a click, a tap stops it. Off to start with (`beat` in `practice.ts`, `ReaderTools.tsx`). Not before a YouTube video: an iPad starts one only inside the tap | https://support.newzik.com/en/support/solutions/articles/77000600607-start-midi-and-media-playback-with-a-count-in |
 | Metronome (5 to 360 BPM, tap tempo, five sounds, 1 to 16 beats, volume, sound or light, synced across devices) | Partial | 5 to 360 BPM, 1 to 16 beats, accent, tap tempo, seven sounds, volume, clicks inside the beat, and Audible, Visible or Both (a green frame round the screen), kept on the device (`practice.ts`, `ReaderTools.tsx`). Missing: sync across devices. | https://support.newzik.com/en/support/solutions/articles/77000152009-using-the-metronome |
 | Tuner | Have | Note, hertz and cents ruler; A from 300 to 600 Hz, transposition, 2, 5 or 10 cents; listens only while its tab is open (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Pitch pipe | Have | A wheel of twelve notes in octaves 2 to 6, four tones (`ReaderTools.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000151789-the-home-screen |
 | Piano keyboard | Partial | In the "…" menu (`ReaderPiano.tsx`): a keyboard over the music with several fingers, sliding, sustain, octaves, key size, touch, the tuner's A and six sounds made in code. Missing: recorded instrument sounds. | https://support.newzik.com/en/support/solutions/articles/77000569068-using-the-piano-keyboard |
 | Note Identifier | Missing | Needs music recognition (LiveScore). | https://support.newzik.com/en/support/solutions/articles/77000595614-identify-notes-and-chords-on-your-score-with-the-note-identifier |
-| Loop chosen bars | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
+| Loop chosen bars | Partial | A passage of a recording, a take or a video is marked by its start and end and goes round (`ReaderSounds.tsx`). By time, not by bars | https://support.newzik.com/en/support/solutions/articles/77000574498-newzik-ios-7-6-4-release-notes |
 | Start and stop playback with Space or Return | Missing | Space turns pages in the reader; the recording has its own buttons. | https://support.newzik.com/en/support/solutions/articles/77000571108-newzik-ios-7-6-0-release-notes |
 | Make a MIDI file from MusicXML | Missing | No MusicXML. | https://support.newzik.com/en/support/solutions/articles/77000153442-generating-a-midi-file-from-a-musicxml-file |
 
@@ -401,11 +401,10 @@ Every Partial or Missing row in tables 5 to 18.
 - Web recorder with count-in and metronome (Partial)
 - Playback speed and pitch (Partial)
 - MIDI mixer (Missing)
-- Count-in before playback (Missing)
 - Metronome (Partial)
 - Piano keyboard (Partial)
 - Note Identifier (Missing)
-- Loop chosen bars (Missing)
+- Loop chosen bars (Partial)
 - Start and stop playback with Space or Return (Missing)
 - Make a MIDI file from MusicXML (Missing)
 - Tap zones (Partial)
