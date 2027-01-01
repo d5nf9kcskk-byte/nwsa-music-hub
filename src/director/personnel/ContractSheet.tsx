@@ -334,14 +334,15 @@ export function ContractSheet({
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract, ${name}`}>
         <div className="dir-drawer-handle" />
-        <div className="dir-drawer-header" style={{ flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 9em', minWidth: 'min-content' }}>
+        <div className="dir-drawer-header">
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
             </div>
+            {/* Under the name, so a long name keeps the whole line and the × keeps its corner. */}
+            <span className={`dir-contract-pill ${c.status}`} style={{ display: 'inline-block', marginTop: 6 }}>{contractPill(c.status)}</span>
           </div>
-          <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
           <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
 

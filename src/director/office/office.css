@@ -6,14 +6,14 @@
 .off-card > .dir-when { margin: 12px 0; }
 .off-hint { font-size: 13px; color: var(--dir-text-muted); margin: 6px 0 0; line-height: 1.4; }
 .off-warn { color: var(--dir-danger); }
-.off-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--dir-border); background: none; color: var(--dir-text); font: inherit; text-align: left; cursor: pointer; }
+.off-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--dir-border); background: none; color: var(--dir-text); font: inherit; text-align: left; cursor: pointer; }
 .off-row-main { min-width: min-content; flex: 1; }
 /* The player's name wraps, never cut ("Okwuosa, Amara" at 320px); the preview under it stays one line. */
 .off-row-title { font-weight: 500; font-size: 15px; overflow-wrap: break-word; }
 .off-row-sub { font-size: 13px; color: var(--dir-text-muted); overflow-wrap: break-word; }
 .off-row.unread .off-row-title { font-weight: 800; }
 .off-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dir-blue); flex-shrink: 0; }
-.off-when { font-size: 13px; color: var(--dir-text-muted); text-align: right; }
+.off-when { font-size: 13px; color: var(--dir-text-muted); white-space: nowrap; margin-left: auto; }
 .off-pill { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--dir-surface-2); color: var(--dir-text-muted); white-space: nowrap; }
 /* A long count (Sent 7 · Failed 1 · Waiting 2) wraps rather than squeezing the subject. */
 .off-row > .off-pill { max-width: 45%; white-space: normal; text-align: right; }

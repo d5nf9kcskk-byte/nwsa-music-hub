@@ -867,7 +867,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* In a book or a setlist the way out is its name, with a back arrow (#reader-top-bar); a long name goes on to another line,
    never cut (#button-fit). Two lines fit the bar as it is. */
 .dir-part-reader-close[data-book] { line-height: 1.2; text-align: left; }
-.dir-part-reader-close[data-book] > span { max-width: min(14em, max(26vw, 190px)); overflow-wrap: anywhere; text-wrap: balance; }
+.dir-part-reader-close[data-book] > span { max-width: min(20em, max(30vw, 190px)); overflow-wrap: anywhere; text-wrap: balance; }
 @media (max-width: 479px) { .dir-part-reader-close { padding: 0; } .dir-part-reader-close > span { display: none; } }
 /* The part's name first, on as many lines as it needs, so it is never cut off (#no-cut-words); in a book, the piece and part on the page
    under it, in the accent. */
