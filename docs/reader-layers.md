@@ -380,6 +380,12 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
   long as the music is open. A page's reference is turned into the layer's own (`penRef`) as the pen goes down, and Undo, Redo,
   Erased, Clear, Select, stamps and text all follow it. Undo starts afresh when the pen changes layer. Each layer in use
   is listened to, hidden ones too, until the music closes: a change to the list stops no listener, for with no signal a new one is empty. One more layer is one more listener, never a canvas. The list counts only once every layer in it has its key.
+- **Duplicate and copy** (2027-01-01, #reader-layer-copy, `member/layerCopy.ts`). On a layer's page, Duplicate makes a new
+  layer "<name> copy" with the same marks, page for page, and puts the pen on it. Copy for another piece keeps the layer
+  in memory until the app closes; Paste then stands under the layers of any part, and makes a layer there with the same
+  marks on the same page numbers. A snapshot: marks made on the first one later are not in it. Erased marks are not copied.
+  A shorter part leaves out the pages past its end and says how many. Deleting the new layer is the way to undo either. Newzik also takes a choice of pages; Select's
+  Copy does that here, a page at a time. Only the player's own layers: a shared one is its writers' to send.
 - **Hidden.** Nothing on a hidden layer is drawn, rubbed out, picked or cleared. A line written on it shows it again, all
   of it, and the reader says so. The pen goes to a layer that shows, if there is one, unless the player hid the one it is on with the tools open.
   A line written before the list has come goes on the first layer, which then shows if the list says hidden. Undo skips a deleted layer.

@@ -970,6 +970,12 @@ runs:
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
       shell: bash
 
+    # A layer copied (#reader-layer-copy): every mark that shows, page for
+    # page, none that was erased, and for the person who copied it alone.
+    - name: Check copying a layer
+      run: node --experimental-strip-types src/director/member/layerCopy.selfcheck.ts
+      shell: bash
+
     # Where a touch lands on a page and where a mark shows (#reader-crop):
     # there and back is the same point, with the page cut, halved or turned,
     # and Crop's two fingers keep hold of the music.

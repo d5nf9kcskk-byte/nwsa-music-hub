@@ -2,7 +2,7 @@ import { LineBox } from '../../shared/LineBox';
 import { SwipeDelete, UndoLine } from './SwipeDelete';
 import { typingUndo } from './typingUndo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyPlus, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
 import { FIRST, MAX_EVER, MAX_NAME, MAX_OWN, NEW_NAME, addOwn, dropOwn, goneOwn, hideOwn, liveOwn, moveOwn, newLayerId, ownFull, putBackOwn, renameOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './layersCard.css';
@@ -44,6 +44,7 @@ const giveBack = (el: HTMLElement, gone = false) => { if (gone || !el.matches(':
  *
  * It changes nothing itself. `onOwn(patch)` saves one change to the list;
  * `onPick(id)` puts the pen on a layer ('o' and 's' are the shared ones).
+ * `onFill(to, from)` puts the marks of a layer on the new one just added (#reader-layer-copy); `from` null, those copied.
  * Without `mayAdd` the player's own list cannot change: no "+", no Edit, no name box and no eye on it.
  */
 export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd, onShared, children }: {
@@ -59,7 +60,12 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
   owner: string;
   onPick: (id: string) => void;
   /** `marks`: how many marks an own layer has on this part, or null while they load. */
-  mayAdd?: { onOwn: (patch: OwnPatch) => void; marks: (id: string) => number | null };
+  mayAdd?: {
+    onOwn: (patch: OwnPatch) => void; marks: (id: string) => number | null;
+    onFill: (to: string, from: string | null) => void; onCopy: (id: string) => void;
+    /** The name of the layer that was copied and waits to be pasted. */
+    copied: string | null;
+  };
   onShared: (kind: LayerKind, hidden: boolean) => void;
   /** This page's marks: Erased, Clear page, Clear part. */
   children?: ReactNode;
@@ -92,6 +98,24 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
   }, [own, onPick]);
   const TOO_MANY = full ? `${MAX_OWN} layers of your own is the most a part can have. Delete one first.` : `This part has had ${MAX_EVER} layers, the most it can. Put a deleted one back instead.`;
 
+  /** A new layer on top, with the pen on it. `from`: the layer its marks come from, null for the copied one; none, it is empty. */
+  const make = (name: string, from?: string | null) => {
+    const id = newLayerId();
+    if (!save(addOwn(own, id, name))) { setNote(TOO_MANY); return; }
+    setNote('');
+    setUndo(null);
+    if (from !== undefined) mayAdd?.onFill(id, from);
+    onPick(id);
+  };
+  /** Duplicate, and Copy for another piece. Never half a layer: its marks must have loaded. */
+  const copy = (l: OwnLayer, el: HTMLElement, here: boolean) => {
+    const n = mayAdd?.marks(l.id) ?? null;
+    giveBack(el);
+    if (n === null) setNote('Its marks are still loading. Try again in a moment.');
+    else if (here) { make(`${[...l.name].slice(0, 35).join('')} copy`, l.id); setInPage(false); }
+    else if (!n) setNote('There is nothing on this layer to copy.');
+    else { mayAdd?.onCopy(l.id); setNote(`Copied, with ${count(n)}. Open the other piece, then tap Mark and the layer’s name: Paste is under the layers.`); }
+  };
   const drop = (l: OwnLayer, el: HTMLElement) => {
     const n = mayAdd?.marks(l.id) ?? null;
     if (!save(dropOwn(l.id))) return;
@@ -117,13 +141,9 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
     save(renameOwn(own, l.id, typed.trim() ? typed : old));
   };
   const openPage = (id: string, el: HTMLButtonElement) => { gear.current = el; setPage(id); setInPage(true); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => back.current?.focus({ preventScroll: true })); else giveBack(el); };
-  const leave = (el: HTMLElement) => { setInPage(false); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus({ preventScroll: true })); else giveBack(el); };
+  const leave = (el: HTMLElement) => { setInPage(false); setNote(''); if (el.matches(':focus-visible')) requestAnimationFrame(() => gear.current?.focus({ preventScroll: true })); else giveBack(el); };
   const add = (el: HTMLButtonElement) => { if (full) { setNote(TOO_MANY); return; } setFresh(NEW_NAME); openPage(NEW, el); };
-  const create = (el: HTMLElement) => {
-    const id = newLayerId();
-    if (save(addOwn(own, id, fresh))) { setNote(''); setUndo(null); onPick(id); } else setNote(TOO_MANY);
-    leave(el);
-  };
+  const create = (el: HTMLElement) => { leave(el); make(fresh); };
 
   const row = (id: string, name: string, hidden: boolean, may: boolean, sees: string, onEye?: () => void, icon?: ReactNode, mineToDrop?: OwnLayer) => (
     <li key={id} className={mineToDrop ? 'rd-swipe' : undefined} data-on={at === id || undefined} data-hidden={hidden || undefined}>
@@ -148,7 +168,7 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
             {mayAdd ? <button type="button" className="dir-layers-pill" aria-pressed={edit} onClick={e => { setEdit(!edit); setNote(''); setDraft(null); giveBack(e.currentTarget); }}>{edit ? 'Done' : 'Edit'}</button> : <i aria-hidden />}
           </header>
           {/* Always there, so that a screen reader says what comes into it. */}
-          <p role="status" className="dir-layers-note">{note}</p>
+          <p role="status" className="dir-layers-note">{inPage ? '' : note}</p>
           {edit ? <>
             <ul>
               {live.map((l, i) => (
@@ -176,6 +196,7 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
             <ul>
               {live.map(l => row(l.id, l.name, l.hidden, true, ONLY_YOU, mayAdd && (() => save(hideOwn(l.id, !l.hidden))), undefined, mayAdd && l.id !== FIRST ? l : undefined))}
               {shared.map(s => row(s.kind, s.name, s.hidden, s.may, s.sees, () => onShared(s.kind, !s.hidden), s.icon))}
+              {mayAdd?.copied && <li><button type="button" className="dir-layers-name" onClick={e => { giveBack(e.currentTarget); make(mayAdd.copied ?? NEW_NAME, null); }}><ClipboardPaste size={22} aria-hidden /><span>Paste “{mayAdd.copied}”</span></button></li>}
             </ul>
             {none && <p>{none}</p>}
             {children && <><h4>This page</h4><div className="dir-part-reader-opts">{children}</div></>}
@@ -190,6 +211,7 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
             {making ? <button type="button" className="dir-layers-pill" aria-label="Add this layer" onClick={e => create(e.currentTarget)}>Add</button>
               : mine && mine.id !== FIRST ? <button type="button" className="dir-layers-pill dir-layers-red" onClick={e => drop(mine, e.currentTarget)}>Delete</button> : <i aria-hidden />}
           </header>
+          <p role="status" className="dir-layers-note">{inPage ? note : ''}</p>
           {making && <>
             <h4>Name</h4>
             <LineBox aria-label="Name of the new layer" value={fresh} maxLength={MAX_NAME} autoComplete="off" enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => setFresh(e.target.value)}
@@ -210,6 +232,10 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
               {mine && <UserRound size={20} aria-hidden />}
             </p>
           </>}
+          {mine && mayAdd && <div className="dir-part-reader-opts">
+            <button type="button" onClick={e => copy(mine, e.currentTarget, true)}><CopyPlus size={22} aria-hidden />Duplicate</button>
+            <button type="button" onClick={e => copy(mine, e.currentTarget, false)}><Copy size={22} aria-hidden />Copy for another piece</button>
+          </div>}
           {mine && <p>Only you see this layer. {mayAdd && mine.id === FIRST ? 'It is your first layer, so it stays. Clear part, in the list of layers, takes its marks off.' : ''}</p>}
         </section>
       </div>

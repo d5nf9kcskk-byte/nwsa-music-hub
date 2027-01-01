@@ -952,7 +952,8 @@ check(reader.includes('const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min
 check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
-  && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
+  // The sixth asks a page's size only, for a layer copied from it or pasted onto it.
+  && (reader.match(/getPage\(/g) ?? []).length === 6 && /const v = \(await doc!\.getPage\(n\)\)\.getViewport\(\{ scale: 1 \}\); return \{ width: v\.width, height: v\.height \}; \} catch \{ return undefined; \}/.test(reader) && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
@@ -2043,6 +2044,11 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   check(/\{book && <small>\{nowLine\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : onFront \? 'Concert information' : 'Tacet: nothing to play here';/.test(reader)
     && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && !onFront && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
+  // A layer copied (#reader-layer-copy): its key first, since `send` keeps nothing without one; and never half a layer.
+  check(/keys\.current\.set\(space, await markKey\(space\)\);[\s\S]{0,300}const papers = await Promise\.all\([^\n]*\n\s*copied\.forEach\(\(p, i\) => send\(\{ path: space, page: p\.page \}, p\.spill, anew\(p\.strokes, papers\[i\], p\.paper\), from !== null \? p\.sha256 : part\?\.sha256\)\);/.test(reader)
+    // A part opened by itself has no count (`wholePart`): what is past the file's last page would be written and never seen.
+    && /fitting\(clip, Math\.min\(part\.count, pages - part\.start \+ 1\)\)/.test(reader) && /pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\)/.test(reader)
+    && /if \(n === null\) setNote\('Its marks are still loading\./.test(readFileSync(new URL('./LayersCard.tsx', import.meta.url), 'utf8')), 'a copied layer is written whole, under a key it has, and only once its marks have loaded');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 
   // ── The top bar, the writing bar, hidden bars and the page strip (#reader-top-bar, docs/reader-newzik-workflow.md) ──
@@ -2060,7 +2066,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
     // The marking bar: the layer the pen is on opens the layers' card (LayersCard), which writes on, shows and has this page's marks.
     check(/<button type="button" className="dir-part-reader-layerbtn" aria-expanded=\{sheet === 'layers'\} onClick=\{e => openSheet\('layers', e\.currentTarget\)\}/.test(reader)
-      && /<LayersCard open=\{sheet === 'layers'\} own=\{ownHere\} at=\{pen === 'mine' \? ownId : pen\} owner="You" shared=\{sharedRows\} none=\{[^}\n]*\}\s*mayAdd=\{WRITES && onPart && !__ORG_STANDALONE__ \? \{[\s\S]{0,1100}?\} : undefined\}\s*onPick=\{writeOn\} onShared=\{k => \{ if \(onPart\) toggleLayer\(onPart, k\); \}\}>\{WRITES && onPart && marksOpts\}<\/LayersCard>/.test(reader)
+      && /<LayersCard open=\{sheet === 'layers'\} own=\{ownHere\} at=\{pen === 'mine' \? ownId : pen\} owner="You" shared=\{sharedRows\} none=\{[^}\n]*\}\s*mayAdd=\{WRITES && onPart && !__ORG_STANDALONE__ \? \{[\s\S]{0,1700}?\} : undefined\}\s*onPick=\{writeOn\} onShared=\{k => \{ if \(onPart\) toggleLayer\(onPart, k\); \}\}>\{WRITES && onPart && marksOpts\}<\/LayersCard>/.test(reader)
       && /may: seat\?\.kind === k,/.test(reader),
       'the marking bar shows the layer the pen is on and a tap opens their card (a tap on a row writes on it, its eye shows or hides it, and this page is below; a shared layer takes the pen only from who may write on it)');
     // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print

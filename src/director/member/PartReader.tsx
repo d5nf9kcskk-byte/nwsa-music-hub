@@ -50,6 +50,7 @@ import { LayersCard, type SharedLayer } from './LayersCard';
 import SavedSign from './SavedSign';
 import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
+import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
 import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
@@ -1052,6 +1053,31 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (Object.values(patch).some(l => l?.h)) setHeld(null); // no box round marks nobody sees
     void takeOwn(path, mergeOwn(was, patch));
     if (WRITES) writeOwn(marks.ownerId, key, path, patch); // else for this sitting, as savePrefs
+  };
+  const [, layerCopied] = useState({});
+  /** The size of a page of this file, or nothing where the file is gone. */
+  const paperOf = async (n: number) => { try { const v = (await doc!.getPage(n)).getViewport({ scale: 1 }); return { width: v.width, height: v.height }; } catch { return undefined; } };
+  /** A layer of this part, kept for another piece: its marks as they are at the tap, and the paper of each page. */
+  const copyOwn = async (path: string, l: { id: string; name: string }) => {
+    const owner = marks?.ownerId, start = marks?.parts.find(p => p.path === path)?.start, list = copyOf(store.current.get(ownPath(path, l.id)) ?? new Map());
+    if (!owner || start === undefined) return;
+    const papers = await Promise.all(list.map(p => paperOf(start + p.page - 1)));
+    keepLayer({ owner, name: l.name, pages: list.map((p, i) => ({ ...p, paper: papers[i] })) });
+    layerCopied({});
+  };
+  /** The marks of another layer of this part, or of the one copied, onto the layer `to` just added (#reader-layer-copy). */
+  const fillOwn = async (path: string, to: string, from: string | null) => {
+    const part = marks?.parts.find(p => p.path === path), space = ownPath(path, to), clip = marks && keptLayer(marks.ownerId);
+    // A part opened by itself has no count of its own: the file's pages say where it ends.
+    const copied = from !== null ? copyOf(store.current.get(ownPath(path, from)) ?? new Map()) : clip && part ? fitting(clip, Math.min(part.count, pages - part.start + 1)) : [];
+    // Its key first: `send` keeps nothing without one.
+    keys.current.set(space, await markKey(space));
+    // A duplicate goes on saying which copy of the part it was made on. In another piece it is this copy.
+    // Another piece may be on smaller paper. Every page is asked first and then all are sent at once: never half a layer.
+    const papers = await Promise.all(copied.map(p => (from === null && part ? paperOf(part.start + p.page - 1) : undefined)));
+    copied.forEach((p, i) => send({ path: space, page: p.page }, p.spill, anew(p.strokes, papers[i], p.paper), from !== null ? p.sha256 : part?.sha256));
+    const left = from === null && clip ? new Set(clip.pages.map(p => p.page)).size - new Set(copied.map(p => p.page)).size : 0;
+    if (left > 0) setInkNote(`This part is shorter than the one the layer came from. The marks of ${left} ${left === 1 ? 'page' : 'pages'} past its end were left out.`);
   };
   /** Where the marks space `on` is on screen now, as long as its point (x, y) is in view: `on` itself when nothing moved.
    *  One stored step (0.1pt) of give at each edge: a stamp moved to the edge is kept rounded, a hair past it. */
@@ -5230,6 +5256,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 if (pen === 'mine' && patch[ownId]) setInkNote(patch[ownId].h ? `“${penName}” is hidden. Write on it and it shows again.` : '');
               },
               marks: id => { const pages = store.current.get(ownPath(onPart, id)); return pages ? [...pages.values()].reduce((n, d) => n + liveStrokes(d.strokes).length, 0) : null; },
+              onFill: (to, from) => { void fillOwn(onPart, to, from); },
+              onCopy: id => { const l = ownHere.find(x => x.id === id); if (l) void copyOwn(onPart, l); },
+              copied: (marks && keptLayer(marks.ownerId)?.name) ?? null,
             } : undefined}
             onPick={writeOn} onShared={k => { if (onPart) toggleLayer(onPart, k); }}>{WRITES && onPart && marksOpts}</LayersCard>
           {/* The grip's menu (#reader-toolbar): the way to move the tools without dragging. */}

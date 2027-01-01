@@ -117,10 +117,10 @@ marks. The Hub has it (File, Erased, 30 days, `ReaderErased.tsx`).
 
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
-| Several layers per part, made with "+", one active | Partial | Three fixed layers: the player's own, Orchestra and Section, chosen from the layer's name on the marking bar (`docs/reader-layers.md`). Missing: a person making more layers. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
+| Several layers per part, made with "+", one active | Have | Up to eight of a player's own on a part, beside the Orchestra and Section layers, chosen from the layer's name on the marking bar (#reader-own-layers, `docs/reader-layers.md`). | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
 | Hide or show a layer | Have | View group, a switch per shared layer, kept per part (`prefs.hide`). | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
-| Rename, delete or duplicate a layer | Missing | Layers are fixed. A writer clears their shared page by sending it empty; whole pages are deleted only in the Firebase console. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
-| Copy layers into another piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
+| Rename, delete or duplicate a layer | Have | On the layer's own page in the Layers card; a deleted one can be put back. The shared layers are fixed. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
+| Copy layers into another piece | Have | Copy for another piece on the layer's page, then Paste under the layers of the other part (#reader-layer-copy). Whole layers only. | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
 | A personal layer made for each user | Have | Every person's own marks (`markings/{ownerId}`), with no setup. | https://support.newzik.com/en/support/solutions/articles/77000187258-using-layers-in-projects |
 | Private, Public and Shared layers; the organisation picks the default | Partial | The player's own layer is private; Orchestra and Section are seen by everyone handed the part and written only by the office or the section's principal or concertmaster (like Public). Missing: a layer every member may write (Shared), and a default chosen by an admin. | https://support.newzik.com/en/support/solutions/articles/77000500446-rights-and-restrictions-in-organization-projects |
 | Tools act on the active layer only | Have | The pen, eraser and Undo work on the copy chosen: the player's own, or the layer's draft. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
@@ -359,9 +359,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Annotation settings (Missing)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
-- Several layers per part (Partial)
-- Rename, delete or duplicate a layer (Missing)
-- Copy layers into another piece (Missing)
 - Private, Public and Shared layers (Partial)
 
 ## Other gaps

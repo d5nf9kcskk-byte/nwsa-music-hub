@@ -271,6 +271,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // A layer duplicated, or copied into another piece (#reader-layer-copy). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Copy a layer of your marks',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'While marking, tap the layer’s name, then the gear beside a layer. Duplicate makes a second one with the same marks.',
+      'Copy for another piece takes the whole layer with you. Open the other piece, tap the layer’s name there, and tap Paste.',
+    ],
+  }] : []),
   // Typed words of more than one line, their size and colour while typing (#reader-page-text). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-words-lines',
