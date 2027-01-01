@@ -24,7 +24,7 @@ export interface Piece { first: number; count: number; title?: string }
 /** The card: the bookmark being changed (its page; none for a new one), the page it is to be on, its name and colour. */
 interface Card { from?: number; to: number; name: string; colour: string; nth?: number }
 
-export default function BookmarksPanel({ list, page, write, canAdd, suggested, pieceOf, picture, onSave, onRemove, onGo }: {
+export default function BookmarksPanel({ list, page, write, canAdd, waiting, suggested, pieceOf, picture, onSave, onRemove, onGo }: {
   list: readonly Placed[];
   /** The page on screen. */
   page: number;
@@ -32,9 +32,11 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   write: boolean;
   /** The page on screen can take one. */
   canAdd: boolean;
+  /** It would, but the part's saved list is not in hand yet. */
+  waiting: boolean;
   suggested: string;
   pieceOf: (at: number) => Piece;
-  picture: (at: number) => Promise<string>;
+  picture: (at: number, gone: () => boolean) => Promise<string>;
   /** Make or change one. Words back: it was not kept, and they say why. */
   onSave: (to: number, name: string, colour?: string, from?: number) => string | undefined;
   onRemove: (at: number) => void;
@@ -60,6 +62,9 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   useEffect(() => {
     if (shown === was.current) return;
     was.current = shown;
+    // The panel keeps its scroll from one pane to the other: on a short screen the card's X and tick would be out of sight.
+    const sheet = root.current?.closest('.dir-part-reader-sheet');
+    if (sheet) sheet.scrollTop = 0;
     (shown ? cardRef.current : addRef.current ?? root.current)?.focus({ preventScroll: true });
   }, [shown]);
   // What had the focus can go away (a row taken off, a colour picked, an arrow at the last page). Keep it in the panel:
@@ -102,6 +107,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
         {filtering && colours.length > 1 && <div className="rd-bm-colours" role="group" aria-label="Show one colour">
           {colours.map(c => <button key={c} type="button" aria-label={colourName(c)} title={colourName(c)} aria-pressed={only === c} onClick={() => setOnly(only === c ? null : c)}><Square c={c} /></button>)}
         </div>}
+        {write && waiting && <p className="dir-part-reader-menu-note" role="status">Your saved bookmarks have not loaded yet. Adding one needs the internet.</p>}
         {list.length === 0 ? write && canAdd && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={fresh}>Add a bookmark</button>
           : rows.length === 0 ? <p className="dir-part-reader-menu-note">No bookmark matches.</p>
             : <ul className="rd-bm-rows">
@@ -137,7 +143,7 @@ function CardForm({ ref, card, shown, set, bad, piece, picture, there, back, don
   set: (c: Card) => void;
   bad: string;
   piece: Piece;
-  picture: (at: number) => Promise<string>;
+  picture: (at: number, gone: () => boolean) => Promise<string>;
   /** Another bookmark already on the card's page: the tick replaces it. */
   there?: Placed;
   back: () => void;
@@ -151,7 +157,7 @@ function CardForm({ ref, card, shown, set, bad, piece, picture, there, back, don
   const load = useEffectEvent(picture);
   useEffect(() => {
     let live = true;
-    void load(card.to).then(url => { if (live) setPic({ at: card.to, url }); }, () => { if (live) setPic({ at: card.to, url: '' }); });
+    void load(card.to, () => !live).then(url => { if (live) setPic({ at: card.to, url }); }, () => { if (live) setPic({ at: card.to, url: '' }); });
     return () => { live = false; };
   }, [card.to]);
   const toPage = (k: number) => { setTyped(null); set({ ...card, to: piece.first + Math.min(Math.max(k, 1), piece.count) - 1 }); };

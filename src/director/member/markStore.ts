@@ -196,16 +196,22 @@ export function watchPrefs(ownerId: string, key: string, onChange: (data: unknow
   return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key], true)) : () => {};
 }
 
+/** Parts whose kept bookmarks have been in hand since the page was loaded, by owner and key. */
+const inHand = new Set<string>();
 /**
- * Calls `ready` once a part's kept bookmarks are really in hand (#reader-bookmarks): the server's copy, a list in this
- * device's own, or its own word that there is no settings doc. With no signal and nothing kept, an empty list is not
- * known to be empty, and saving over it would lose every bookmark on the part.
+ * Calls `ready` once a part's kept bookmarks are really in hand (#reader-bookmarks): the server's copy; a copy here that
+ * holds a list, or has nothing of this device's still unsent (it came whole from the server); or this device's own word
+ * that there is no settings doc. With no signal and none of those, an empty list is not known to be empty, and saving
+ * over it would lose every bookmark on the part.
  */
 export function whenBookmarksKnown(ownerId: string, key: string, ready: () => void): () => void {
+  const id = `${ownerId}/${key}`;
   if (!db) { ready(); return () => {}; }
-  const ref = doc(db, `markings/${ownerId}/parts`, key);
-  getDocFromCache(ref).then(s => { if (!s.exists()) ready(); }, () => {});
-  return onSnapshot(ref, { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache || s.get('prefs.bm') !== undefined) ready(); }, () => {});
+  const ref = doc(db, `markings/${ownerId}/parts`, key), yes = () => { inHand.add(id); ready(); };
+  getDocFromCache(ref).then(s => { if (!s.exists() || inHand.has(id)) yes(); }, () => {});
+  return onSnapshot(ref, { includeMetadataChanges: true }, s => {
+    if (!s.metadata.fromCache || s.get('prefs.bm') !== undefined || (s.exists() && !s.metadata.hasPendingWrites)) yes();
+  }, () => {});
 }
 
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */

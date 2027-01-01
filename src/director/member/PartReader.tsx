@@ -30,7 +30,7 @@ import type { YouTubeDoor } from './ReaderYouTube';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
 import BookmarksPanel from './BookmarksPanel';
-import { placedBookmarks, putBookmark, suggestedName } from './bookmarks';
+import { asSent, listToBuildOn, placedBookmarks, putBookmark, suggestedName } from './bookmarks';
 import { drawPicture } from './pagePicture';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
@@ -1033,6 +1033,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [prefs, setPrefs] = useState<ReadonlyMap<string, PartPrefs>>(new Map());
   /** The parts whose kept bookmarks are in hand: only their lists are saved (#reader-bookmarks). */
   const [bmKnown, setBmKnown] = useState<ReadonlySet<string>>(new Set());
+  /** The list each part was last saved with, and when: the next save is made from it (`listToBuildOn`). */
+  const bmSent = useRef(new Map<string, ReturnType<typeof asSent>>());
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
   const [changes, setChanges] = useState<ReadonlyMap<string, number> | null>(null);
   const [sending, setSending] = useState(false);
@@ -3873,13 +3875,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** A bookmark made, changed, moved or (no name) taken off: saved with the part its page is in, and said when it was not. */
   const saveBookmark = (to: number, name: string, colour?: string, from?: number) => {
-    const got = marks ? putBookmark(marks.parts, path => prefs.get(path)?.bm ?? [], to, name, colour, from) : null;
+    const got = marks ? putBookmark(marks.parts, path => listToBuildOn(bmSent.current.get(path), prefs.get(path)?.bm ?? []), to, name, colour, from) : null;
     if (got === 'full') return `This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`;
     if (got === 'other') return 'A bookmark stays with its own part. Make a new one on this page instead.';
     if (!got) return BOOKMARK_LOST;
     if (!bmKnown.has(got.path)) return 'Your saved bookmarks have not loaded yet. Check your internet and try again.';
+    bmSent.current.set(got.path, asSent(got.bm));
     // A note on the page lies under the panel: shut it, so the words are seen.
-    savePrefs(got.path, { bm: got.bm }, () => { setSheet(null); setInkNote(BOOKMARK_LOST); panel.current?.focus({ preventScroll: true }); });
+    savePrefs(got.path, { bm: got.bm }, () => { bmSent.current.delete(got.path); setSheet(null); setInkNote(BOOKMARK_LOST); panel.current?.focus({ preventScroll: true }); });
     return undefined;
   };
   const goTo = () => {
@@ -4446,8 +4449,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
-            <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
-              picture={n => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
+            <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} waiting={!!onPart && !(prefs.has(onPart) && bmKnown.has(onPart))} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
+              picture={(n, gone) => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480, () => (gone() ? '' : undefined)))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
               onGo={at => { setSheet(null); if (rs.autoHide) setBarsOff(true); turnTo(at); panel.current?.focus({ preventScroll: true }); }} />
           </div>
         </div>

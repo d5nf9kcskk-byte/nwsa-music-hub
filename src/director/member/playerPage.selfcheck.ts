@@ -893,7 +893,7 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
     'page pictures paint only when sharp (or the phone size when a long score has no full size, #reader-phone-memory) and the page\'s shape, only for a kept part, behind the part\'s own guard');
 }
 // The page strip and a snippet draw pages too: they never clean up a page the reader holds.
-check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(doc!, n, 480\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
+check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(doc!, n, 480, \(\) => \(gone\(\) \? '' : undefined\)\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
 // A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
 check(/wait = window\.setTimeout\(\(\) => ask\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
@@ -1736,10 +1736,10 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
 }
 // ── Bookmarks (#reader-bookmarks) ──
 check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
-  && /putBookmark\(marks\.parts, path => prefs\.get\(path\)\?\.bm \?\? \[\], to, name, colour, from\)/.test(reader)
+  && /putBookmark\(marks\.parts, path => listToBuildOn\(bmSent\.current\.get\(path\), prefs\.get\(path\)\?\.bm \?\? \[\]\), to, name, colour, from\)/.test(reader)
   && /if \(got === 'full'\) return `This part has /.test(reader)
-  && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
-  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
+  && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ bmSent\.current\.delete\(got\.path\); setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
+  && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /\{write && waiting && <p /.test(bmPanel) && /!s\.metadata\.fromCache \|\| s\.get\('prefs\.bm'\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
   && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');

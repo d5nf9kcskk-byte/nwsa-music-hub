@@ -4,7 +4,8 @@
  * Run: node --experimental-strip-types src/director/member/bookmarks.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { placedBookmarks, putBookmark, suggestedName } from './bookmarks.ts';
+import { listToBuildOn, placedBookmarks, putBookmark, SENT_MS, suggestedName } from './bookmarks.ts';
+import { drawPicture } from './pagePicture.ts';
 import { MAX_BOOKMARKS, readPrefs, withBookmark, type Bookmark } from './layers.ts';
 
 let failures = 0;
@@ -53,6 +54,25 @@ const css = readFileSync(new URL('./bookmarks.css', import.meta.url), 'utf8');
 check(!/window\.(prompt|confirm|alert)/.test(panel), 'no browser pop-up box');
 check(panel.includes('const said = (at: number) => at - pieceOf(at).first + 1;'), 'a page is said by its piece\'s own number');
 check(/@media \(prefers-reduced-motion: reduce\) \{ \.rd-bm-pane \{ transition: none; \} \}/.test(css), 'the card does not travel for reduced motion');
+
+{ // Two changes before the store has answered the first: the second is made from what was sent, not from the screen's list.
+  const old: Bookmark[] = [{ p: 1, n: 'A' }, { p: 2, n: 'B' }, { p: 3, n: 'C' }];
+  let sent: { bm: readonly Bookmark[]; at: number } | undefined;
+  const take = (to: number, now: number) => {
+    const got = putBookmark(parts, () => listToBuildOn(sent, old, now), to, '');
+    if (got && typeof got !== 'string') sent = { bm: got.bm, at: now };
+    return sent?.bm.map(b => b.n).join('');
+  };
+  take(1, 0);
+  check(take(2, 200) === 'C', 'minus on A, then on B: both are gone');
+  check(listToBuildOn(sent, old, 200 + SENT_MS) === old && listToBuildOn(undefined, old, 0) === old, 'and after a little the stored list is the one again');
+}
+{ // A page stepped past in the card is not drawn when its turn comes.
+  let asked = 0;
+  const pdf = { getPage: () => { asked++; return Promise.reject(new Error('drawn')); } } as unknown as Parameters<typeof drawPicture>[0];
+  const got = await drawPicture(pdf, 1, 480, () => '').catch(() => 'drawn');
+  check(got === '' && asked === 0, 'a picture nobody wants any more is not drawn');
+}
 
 if (failures) { console.error(`bookmarks.selfcheck: ${failures} failed`); process.exit(1); }
 console.log('bookmarks.selfcheck: all pass');
