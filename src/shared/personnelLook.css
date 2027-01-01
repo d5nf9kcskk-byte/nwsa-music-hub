@@ -606,7 +606,8 @@
   .dir-app:not(.dir-member) .dir-signup-qedit-row > .dir-field-hint { flex: 1 1 100%; }
   /* A tall round button's corners would reach into its words. */
   :root[data-hub2="on"] body .dir-app :is(.dir-header-player, .dir-member-signout) { border-radius: 12px !important; padding-inline: 10px; height: auto; min-height: 44px; }
-  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: clamp(4px, calc(3vw - 4px), 12px); min-width: 0; }
+  .dir-app:not(.dir-member) .dir-today-quick { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 6px; }
 
   /* Pills and tags: the words clear the round ends. */
   .dir-app :is(.dir-alert-scope, .dir-event-status, .dir-group-picker-count, .dir-msg-replied, .dir-msg-topic,
