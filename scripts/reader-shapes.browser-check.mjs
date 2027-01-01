@@ -52,7 +52,7 @@ async function open(w, h, hide = false) {
   const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
   const finger = async (a, b, mid) => { const l = line(a, b); await touch('touchStart', [l[0]]); for (const q of l.slice(1)) { await touch('touchMove', [q]); await sleep(8); } await mid?.(); await touch('touchEnd', []); await sleep(120); };
   const pen = async (a, b, seen = 'null') => { await ev(`(async () => { const c = document.querySelector('.dir-part-reader-page canvas'), l = ${JSON.stringify(line(a, b))}, f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: 1, clientX: x, clientY: y }));
-    f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
+    f('pointerdown', l[0]); for (const q of l.slice(1)) { f('pointermove', q); await new Promise(r => setTimeout(r, 8)); } for (let i = 0; i < 16; i++) { await new Promise(r => setTimeout(r, 60)); window.seen = ${seen}; if (!(window.seen?.side >= 3)) break; } f('pointerup', l.at(-1)); })()`); await sleep(120); return ev('window.seen'); };
   /** A shape picked in its card, and the card shut again: on a phone it lies over most of the page. */
   const pick = async word => { await tap('Shapes'); await until(FIND(word)); await sleep(300); await tap(word); await tap('Shapes'); await until(`!document.querySelector('.dir-part-reader-shapecard')`); }; // once it has grown, or the button moves from under the finger
   /** Every mark kept and not erased, oldest first. */
@@ -429,7 +429,7 @@ const lineEnds = async () => {
   await g.tap('Select'); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []);
   await g.until(`document.querySelectorAll('.dir-part-reader-pulls > span').length === 2`);
   let seen = null;
-  await g.finger(b, to, async () => { await sleep(60); seen = await g.ev(GLASS(to)); await g.shot('line-end'); });
+  await g.finger(b, to, async () => { for (let i = 0; i < 16 && !(seen?.side < 3); i++) { await sleep(60); seen = await g.ev(GLASS(to)); } await g.shot('line-end'); });
   check(shows(seen) && await g.ev(GLASS(to)) === null && (await g.marks()).length === 1, `a held line's end is dragged under the magnifier, which goes on the lift (${JSON.stringify(seen)})`);
   await g.pick('Line');
   const m = (type, [x, y]) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 1, clickCount: 1 });

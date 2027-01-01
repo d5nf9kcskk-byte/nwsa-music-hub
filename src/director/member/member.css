@@ -450,9 +450,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
-.dir-member-main :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
+.dir-member-main :is(input, select, textarea, .pick) { font-size: max(16px, var(--m-16)); }
 /* The office's library sheet is outside the player page: the same floor, so an iPhone does not zoom there either. */
-.dir-library-sheet :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
+.dir-library-sheet :is(input, select, textarea, .pick) { font-size: max(16px, var(--m-16)); }
 /* A hint in the page's own muted ink. A box's edge is the app's field edge
    (--glass-edge, hub2Glass.css section 2). */
 .dir-member-main .dir-input::placeholder { color: var(--dir-text-muted); opacity: 1; }
@@ -1327,7 +1327,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-principal { width: min(392px, calc(100vw - 12px)); }
 /* minmax(0, 1fr): the picker is as wide as the panel, not as its longest title (320px, Largest text). */
 .dir-member-principal-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
-.dir-member-principal-piece > select { min-height: 44px; font-size: var(--m-16); }
+.dir-member-principal-piece > :is(select, .pick) { min-height: 44px; font-size: var(--m-16); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
 /* A tile carries its width as well as its flex-basis (the colour tiles below too): iPhone's WebKit sizes a sheet (width: max-content) from the tiles' own width, so with flex-basis alone the sheet came out narrow and clipped the Add tile. min-width: min-content keeps a tile growing to fit its words when the text scale is large (a fixed width would cap it). */
 .dir-part-reader-opts > button { position: relative; flex: 0 0 88px; width: 88px; min-width: min-content; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }

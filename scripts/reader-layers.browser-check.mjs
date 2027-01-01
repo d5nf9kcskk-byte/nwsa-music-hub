@@ -240,7 +240,10 @@ const own = async (w, h, shot) => {
 
   // Its name, on its page.
   await g.tap('About Bowings'); await sleep(400); if (shot) await g.shot(`own-page-${w}x${h}`);
-  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page input'); i.focus(); i.value = '  Up   bows '; i.blur(); })()`); await sleep(150);
+  // A finger's height, no smaller than 16px (an iPhone zooms in on less), its words in the middle and inside the card's edges.
+  const nameBox = await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'), r = i.getBoundingClientRect(), c = i.closest('.dir-layers').getBoundingClientRect(), s = getComputedStyle(i), n = parseFloat; return { h: r.height, size: n(s.fontSize), off: Math.abs(n(s.paddingTop) - n(s.paddingBottom)), spare: i.clientHeight - n(s.paddingTop) - n(s.paddingBottom) - n(s.lineHeight), in: r.left >= c.left + 8 && r.right <= c.right - 8, bg: s.backgroundColor }; })()`);
+  check(nameBox.h >= 44 && nameBox.size >= 16 && nameBox.off < 1 && nameBox.spare < 6 && nameBox.in && nameBox.bg === 'rgba(0, 0, 0, 0)', `${name}: the name's box is one of ours (${JSON.stringify(nameBox)})`);
+  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = '  Up   bows '; i.blur(); })()`); await sleep(150);
   check((await bar()).startsWith('Up bows'), `${name}: renamed (${await bar()})`);
   await g.tap('Back to the layers'); await sleep(400);
 
@@ -269,7 +272,7 @@ const own = async (w, h, shot) => {
 
   // The longest name there can be, on the bar, on its page and among the switches outside marking.
   await g.tap('About L6'); await sleep(400);
-  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page input'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
+  await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
   const wide = () => g.ev(`[...document.querySelectorAll('.dir-layers-page header, .dir-layers-list li, .dir-part-reader-layerbtn, .dir-part-reader-sheet .dir-part-reader-opts > *')].filter(e => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map(e => e.innerText).join(' | ')`);
   check(!await wide() && await g.ev(`(() => { const [b, t, d] = [...document.querySelector('.dir-layers-page header').children].map(e => e.getBoundingClientRect()); return b.right <= t.left && t.right <= d.left; })()`), `${name}: a long name stays inside its page (${await wide()})`);
   await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`); if (shot) await g.shot(`own-long-${w}x${h}`);
