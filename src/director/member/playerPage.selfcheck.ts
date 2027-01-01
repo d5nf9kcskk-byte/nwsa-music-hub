@@ -1244,7 +1244,7 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(k
     && /if \(g\.hold\) \{ if \(g\.far && m && n\) twistMove\(g\.hold, m, n\); return; \}/.test(reader)
     && /if \(pointers\.current\.size <= 1 \|\| e\.type !== 'pointerup'\) twistEnd\(g, e\.type === 'pointerup'\);/.test(reader)
     && /onMouseDown=\{e => \{ if \(typing\.current && !\(e\.target as Element\)\.closest\('\.dir-part-reader-typing'\)\) e\.preventDefault\(\); \}\}/.test(reader)
-    && /if \(draw && touch && !e\.isPrimary && !was && !pointers\.current\.size\) \{ hushed\.current = true; return; \}/.test(reader)
+    && /if \(e\.isPrimary && e\.pointerType === 'touch' && at\.closest\('\.dir-part-reader-selmenu'\)\) hushed\.current = true;/.test(reader)
     && /if \(v\.pts !== undefined\) Object\.assign\(v, pairOf\(h\.s, v\)\);/.test(reader)
     && /if \(gesture\.current\?\.kind === 'pinch' && \(pen \|\| e\.isPrimary\)\) twistEnd\(gesture\.current, false\);/.test(reader)
     && /if \(keep && held && heldKeyOf\(held\) === h\.key\) change\(held, s => twistOf\(s, t\)\); else paintInk\(\);/.test(reader),

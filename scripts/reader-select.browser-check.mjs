@@ -207,6 +207,11 @@ async function run(w, h) {
     b = await box();
     if (b) { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; await two([x - 25, y], [x + 25, y], [x - 45, y], [x + 45, y]); check((await g.marks()).map(m => m.pts).join() !== pen, `${at}: two fingers still size it where a Pencil is used`); } else check(false, `${at}: it is still held after the Pencil`);
   }
+  // A hand laid down right after a Pencil line, and kept there: the other hand's finger still turns the page.
+  { const no = () => g.ev(`document.querySelector('.dir-part-reader-at').textContent`), was = await no(), rest = g.on(0.8, 0.75), l = g.line(g.on(0.75, 0.5), g.on(0.25, 0.5));
+    await g.pen(g.on(0.3, 0.2), g.on(0.5, 0.2)); await g.touch('touchStart', [rest]); await sleep(700);
+    await g.touch('touchStart', [rest, l[0]]); for (const q of l) { await g.touch('touchMove', [rest, q]); await sleep(8); } await g.touch('touchEnd', [rest]); await g.touch('touchEnd', []); await sleep(600);
+    check(await no() !== was, `${at}: a finger turns the page while the hand of a Pencil rests on it (${was}, ${await no()})`); }
   await g.shot(`${at}-end`);
   check(start >= 0 && !errors.length, `${at}: no error on the page ${errors.join(' ').slice(0, 300)}`);
   await g.done();

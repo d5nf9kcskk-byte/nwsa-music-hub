@@ -3467,8 +3467,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const touch = e.pointerType === 'touch', spot = (e.target as Element).closest<HTMLElement>('.spot-on');
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */
     const inks = pen && !!(WRITES && marks && ready) && (draw || rs.direct);
-    // A second finger whose first is on the menu, not the page: alone it would drag the page, or turn it.
-    if (draw && touch && !e.isPrimary && !was && !pointers.current.size) { hushed.current = true; return; }
     // Only a pen that writes makes a finger a palm: one that turns pages changes nothing of what fingers do.
     if (pen) { lastPen.current = e.timeStamp; if (inks && !pencil) setPencil(true); }
     // While a pen moves the page, the hand that holds it does nothing.
@@ -4239,6 +4237,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           panel.current?.focus({ preventScroll: true });
           if (at.closest('.dir-part-reader-duo, .dir-part-reader-scrub')) { hushed.current = true; paneHushed.current = !at.closest('.dir-part-reader-stage'); e.stopPropagation(); }
         }
+        // A first finger on Select's menu: a second one, on the page alone, would drag it or turn it.
+        if (e.isPrimary && e.pointerType === 'touch' && at.closest('.dir-part-reader-selmenu')) hushed.current = true;
         // The layers' card the same way (#reader-own-layers). A tap on the page is the stage's below, where the Pencil writes on.
         if (sheet === 'layers' && !at.closest('.dir-layers, .dir-part-reader-layerbtn, .dir-part-reader-duo')) { setSheet(null); panel.current?.focus({ preventScroll: true }); }
       }}
