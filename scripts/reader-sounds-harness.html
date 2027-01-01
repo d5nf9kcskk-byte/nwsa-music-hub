@@ -59,7 +59,7 @@
         { piece: 'part/1', id: 'S1', kind: 'file', name: 'The tempo we will take', size: 160044, type: 'audio/wav', at: 1 },
         { piece: 'part/1', id: 'S2', kind: 'youtube', name: 'A performance to hear', video: 'bbbbbbbbbbb', size: 0, at: 2 },
       ], [tone(1), tone(20, 180)]);
-      const video = q.has('video') ? { search: () => alert('search'), open: async (id, tell) => {
+      const video = q.has('video') ? { missed: () => {}, search: () => alert('search'), open: async (id, tell) => {
         if (q.has('notnow')) return null;
         let v = { playing: false, at: 0, from: 0, to: 200, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: 'sound' };
         const set = window.t.tellVideo = x => tell(v = { ...v, ...x });

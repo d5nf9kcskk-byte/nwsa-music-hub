@@ -306,9 +306,10 @@ const looks = async () => {
 const tube = async () => {
   const asks = []; subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
   const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
-  const reads = async g => {
+  const reads = async (g, book = false) => {
     if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
     while (await g.ev(HAS('Got it'))) await g.tap('Got it');
+    if (book) await pastFront(g);
     await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
   };
   const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); await block(g);
@@ -356,7 +357,7 @@ const tube = async () => {
   await g.done(); asks.length = 0;
   const m = await open('role=member', 834, 1194, false, 'director', HAS('Open all my music')); await block(m);
   await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: '', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
-  await m.tap('Open all my music'); await reads(m);
+  await m.tap('Open all my music'); await reads(m, true);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
   check(await m.until(HAS('Play YouTube video')) && !await m.ev(`localStorage.getItem('hub.youtubeTitles')`) && !asks.length, 'as a YouTube video with its date: nobody asks YouTube for its title before they agree');
   await m.tap('Play YouTube video');
@@ -372,7 +373,7 @@ const tube = async () => {
   const sized = async (w, h) => {
     const s = await open('role=member', w, h, w < 800, 'director', HAS('Open all my music')), name = `${w} by ${h}`; await block(s);
     await s.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
-    await s.tap('Open all my music'); await reads(s); await s.until(HAS('Find on YouTube')); await s.tap('Find on YouTube');
+    await s.tap('Open all my music'); await reads(s, true); await s.until(HAS('Find on YouTube')); await s.tap('Find on YouTube');
     await s.until(`document.querySelector('.dir-reader-tube-sheet input')`); await s.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await s.key('Enter'); await s.until(HAS('Add One that'));
     await s.tap('Add One that'); await s.until(HAS('Undo: take One that')); await s.shot(`tube-sheet-${w}x${h}`);
     await s.tap('Play A sample video that plays and add');
@@ -399,11 +400,17 @@ const tube = async () => {
   for (const two of [[[320, 568], [375, 812]], [[812, 375], [744, 1133]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => sized(w, h)));
 };
 
+/** The first page of All my music is the concert, with no piece on it (#concert-front): one page on. */
+const pastFront = async g => {
+  for (let n = 0; n < 20 && !await g.ev(`!!document.querySelector('[aria-label^="Page 2"][aria-current]')`); n++) { await g.key('ArrowRight'); await sleep(500); }
+};
+
 /** The reader itself (PartReader.tsx): its button, its foot, and what marking and concert mode do. */
 const inReader = async (w, h) => {
   const g = await open('role=member', w, h, false, 'director', HAS('Open all my music')), name = `reader ${w} by ${h}`;
   await g.tap('Open all my music');
   if (!await g.until(HAS('Recordings of this piece'), 30_000)) { check(false, `${name}: the button is there`); return; }
+  await pastFront(g);
   const wide = `(() => { const f = document.querySelector('.dir-part-reader-foot'), ys = [...f.querySelectorAll('button')].filter(b => b.offsetWidth && !b.closest('[data-tool]')).map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }).sort((a, b) => a - b); return { rows: ys.filter((y, i) => !i || y - ys[i - 1] > 12).length, over: f.scrollWidth - f.clientWidth, off: [...f.querySelectorAll('button')].filter(b => b.offsetWidth && (b.getBoundingClientRect().right > innerWidth || b.getBoundingClientRect().left < 0)).length }; })()`;
   const before = await g.ev(wide);
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
