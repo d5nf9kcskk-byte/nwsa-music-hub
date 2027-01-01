@@ -4,7 +4,7 @@ paths:
   - "src/director/member/CropMode.css"
   - "src/director/member/pagePoints.ts"
   - "src/director/member/pagePoints.selfcheck.ts"
-  - "src/director/member/pagePicture.ts"
+  - "src/director/member/usePagePicture.ts"
   - "scripts/reader-crop*"
 ---
 

@@ -13,7 +13,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
 import type { PartCrop } from './layers';
 import { PageScrubber } from './PageScrubber';
-import { usePagePicture } from './pagePicture';
+import { usePagePicture } from './usePagePicture';
 import { recut } from './pagePoints';
 import './CropMode.css';
 

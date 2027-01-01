@@ -10,7 +10,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { SpotName } from './MusicSpots';
-import { usePagePicture, type Size } from './pagePicture';
+import { usePagePicture, type Size } from './usePagePicture';
 import { SPOT_W, jumpLabel, onPage, type Jump, type Place } from './spots';
 import './placeMode.css';
 
