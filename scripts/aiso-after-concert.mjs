@@ -67,6 +67,11 @@
  *     - the sign-in history (loginEvents, activityLog) of every player whose
  *       sign-in is gone: a player record (role member) whose email is on no
  *       player entry the run keeps
+ *     - from the Owner's history (#history): what those same players did,
+ *       every change to the roster entry and contact details of a player this
+ *       run removes, and anything over KEEP_DAYS (400) old. The rest stays
+ *       until then. Each batch here carries a note, so the history says "The
+ *       after-concert cleanup" in one row, and not once for every record
  *     - one-at-a-time sign-in claims (signInLocks) older than a day: a
  *       request lets go of its own claim, so only a stopped one leaves one
  *     - leads of synced page turns (turns/<part>/leads/<leader> and
@@ -121,12 +126,14 @@
  */
 
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { fail, projectMismatch, isDate } from './lib/hubTool.mjs';
 import { contractCovers } from '../src/director/personnel/personnelOrder.ts';
 import { claimIsLive } from '../functions/src/entryLock.ts';
 import { contractTotalCents } from '../src/director/personnel/contractMoney.ts';
+import { HISTORY, KEEP_DAYS, WHO, tagged } from '../src/shared/history.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
 const TZ = 'America/New_York';
@@ -162,6 +169,7 @@ export const DELETE_LABELS = {
   calendarLinks: 'Private calendar links of people with no sign-in left',
   loginEvents: 'Sign-in history of removed players',
   activityLog: 'Activity history of removed players',
+  history: 'History rows over 400 days old, or about removed players',
   pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
   readerSetup: 'Reader pens and settings of sign-ins that are gone',
@@ -342,6 +350,9 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       readerSetup: (d.readerSetup ?? []).filter(s => !d.directors.some(e => e.boundUid === s.id) || memberEntries.some(e => e.boundUid === s.id)),
       loginEvents: d.loginEvents.filter(pastSignIn),
       activityLog: d.activityLog.filter(pastSignIn),
+      history: (d.history ?? []).filter(h => pastSignIn(h) || now - ms(h.at) > KEEP_DAYS * 24 * 60 * 60 * 1000
+        || (h.kind === 'roster' && h.players?.some(x => gone.has(x.id)))
+        || (h.kind === 'access' && (h.players?.some(x => offIds.has(x.id)) || (h.col === 'passwordSetup' && goneEmails.has(h.about))))),
       // A phone's alerts go with the player's sign-in (#player-push).
       pushSubscriptions: d.pushSubscriptions.filter(s => offIds.has(s.personnelId)),
       markings,
@@ -413,7 +424,10 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
   const rows = async (list, op) => {
     for (let i = 0; i < list.length; i += 400) {
       const b = db.batch();
-      for (const r of list.slice(i, i + 400)) op(b, r);
+      const some = list.slice(i, i + 400);
+      for (const r of some) op(b, r);
+      const paths = some.map(r => r._ref?.path ?? `sheetState/${r}`);
+      b.set(db.doc(`${WHO}/${randomUUID()}`), { by: 'cleanup', paths, gone: paths, at: new Date(), expireAt: new Date(Date.now() + 86_400_000) });
       await b.commit();
       done += Math.min(400, list.length - i);
     }
@@ -430,7 +444,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     await rows(plan.tabs, (b, id) => b.delete(db.doc(`sheetState/${id}`)));
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
-      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'calendarLinks', 'loginEvents', 'activityLog',
+      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'calendarLinks', 'loginEvents', 'activityLog', 'history',
       'pushSubscriptions', 'directors', 'readerSetup', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
@@ -539,6 +553,9 @@ export async function readAll(db, bucket) {
     const own = await db.doc(`library/${pid}`).get();
     if (own.exists) d.library.push({ id: pid, pid, kind: 'owner', _ref: own.ref, _t: own.updateTime });
   }
+  // The Owner's history (#history): who and when, never what changed.
+  // ponytail: every row is read, some 50,000 by the end of a year (a few cents a run). By tag, if it ever costs more.
+  d.history = (await db.collection(HISTORY).select('email', 'role', 'kind', 'players', 'at').get()).docs.map(s => ({ id: s.id, ...s.data(), _ref: s.ref, _t: s.updateTime }));
   // How each person set the reader up (#reader-setup): names only.
   d.readerSetup = (await db.collection('readerSetup').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
   // Which parts a player's device fetched (#reader-layers): one doc a player, names only.
@@ -550,6 +567,7 @@ export async function readAll(db, bucket) {
   return d;
 }
 
+const noted = [];
 async function selfcheck() {
   const T = '2027-01-03', TODAY = '2027-01-04';
   const cut = cutFor(T);
@@ -627,6 +645,9 @@ async function selfcheck() {
     loginEvents: [{ id: 'l1', email: 'c@x', role: 'member' }, { id: 'l2', email: 'b@x', role: 'member' },
       { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
+    history: [{ id: 'h1', email: 'f@x', role: 'member', kind: 'contracts', at: NOW }, { id: 'h2', email: 'boss@x', role: 'owner', kind: 'roster', players: [{ id: 'p3' }], at: NOW },
+      { id: 'h3', email: 'boss@x', role: 'owner', kind: 'roll', players: [{ id: 'p3' }], at: NOW }, { id: 'h4', kind: 'roster', players: [{ id: 'p1' }], at: NOW },
+      { id: 'h5', kind: 'roll', at: NOW - 399 * DAY }, { id: 'h6', kind: 'roll', at: NOW - 401 * DAY }, { id: 'h7', email: 'b@x', role: 'member', kind: 'requests', at: NOW }],
     pushSubscriptions: [{ id: 'h3', personnelId: 'p3' }, { id: 'h6', personnelId: 'p6' }, { id: 'h2', personnelId: 'p2' }, { id: 'h1', personnelId: 'p1' }],
     // _t: when the doc was last written. `old` is past KEEP_MARKS_DAYS on any clock this check runs by.
     markings: [{ id: 'k3', pid: 'p3', _t: NOW - 800 * DAY }, { id: 'k3s', pid: 'p3', _t: NOW - 900 * DAY }, { id: 'k6', pid: 'p6', _t: NOW - 800 * DAY },
@@ -746,6 +767,7 @@ async function selfcheck() {
         return {
           delete: r => ops.push(`delete ${r.path}`),
           update: r => ops.push(`update ${r.path}`),
+          set: (r, note) => { noted.push([note, ops.map(o => o.split(' ')[1])]); },
           commit: async () => { log.push(...ops); if (live === 'ends') at = 0; },
         };
       },
@@ -753,12 +775,15 @@ async function selfcheck() {
   };
   const FV = { delete: () => null };
   const db = fake('ends');
+  noted.length = 0;
   // deleteUsers' answer: one error per uid it could not delete, with the Auth error code.
   const accounts = (log, codes = []) => async uids => {
     log.push(`accounts ${uids.join(',')}`);
     return { successCount: uids.length - codes.length, failureCount: codes.length, errors: codes.map((code, index) => ({ index, error: { code } })) };
   };
   await applyPlan(db, p, FV, { pollMs: 1, deleteAccounts: accounts(db.log), deleteFiles: async paths => { db.log.push(`files ${paths.join(',')}`); } });
+  // The history (#history) says the cleanup did it: every batch carries its note, naming all it touched.
+  assert.ok(noted.length > 5 && noted.every(([n, touched]) => n.by === 'cleanup' && n.gone === n.paths && String(n.paths) === String(touched)), 'every batch says whose it is');
   const first = db.log.findIndex(x => /^delete (contracts|payments|concertPersonnel|personnel)/.test(x));
   assert.equal(db.log[0], 'delete sheetLinks/concertRoster__fall');
   assert.ok(db.log.indexOf('delete sheetState/concertRoster__fall') > 0 && db.log.indexOf('delete sheetState/concertRoster__fall') < first);
@@ -797,6 +822,9 @@ async function selfcheck() {
   // already gone (old@x); a held-back player's (b@x) and staff records stay.
   assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');
   assert.equal(ids(p.del.activityLog), 'a1');
+  // The Owner's history: what a removed player did (h1), a removed player's own details (h2, never their roll, h3), and what is too old (h6).
+  assert.equal(ids(p.del.history), 'h1,h2,h6');
+  assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`Each line of that history is deleted after ${KEEP_DAYS} days`), 'the privacy page and KEEP_DAYS agree');
   // A phone's alert records go with its player's sign-in: removed whole (p3) or
   // kept for a 1099 (p6). A held-back (p2) or playing (p1) player's stay.
   assert.equal(ids(p.del.pushSubscriptions), 'h3,h6');
@@ -992,10 +1020,20 @@ async function main() {
     // Each piece is two paths: its file, and the audio that may be attached to it.
     console.log(`Library files deleted from storage: ${(paths.length - recordings) / 2} (each with any audio attached to it), and recordings: ${recordings}`);
   };
+  // The one line the Owner's history keeps of this run (#history): what went, in numbers.
+  const say = (n, whole) => {
+    const at = new Date(), row = { by: 'cleanup', kind: 'other', act: 'did', did: 'cleanup', col: 'activityLog', doc: 'cleanup',
+      detail: `for everything up to ${through}. ${n} records deleted or cleared${whole ? '' : ', and it stopped before the end'}`,
+      changes: Object.entries(plan.del).filter(([, rows]) => rows.length).map(([c, rows]) => ({ f: DELETE_LABELS[c], was: '', now: String(rows.length) })) };
+    return db.doc(`${HISTORY}/cleanup_${at.getTime()}`).create({ ...row, t: tagged(row, at), at, expireAt: new Date(at.getTime() + KEEP_DAYS * 86_400_000) })
+      .catch(() => console.log('The history could not be told of this run.'));
+  };
   let done;
   try {
     done = await applyPlan(db, plan, FieldValue, { deleteAccounts, deleteFiles });
+    await say(done, true);
   } catch (e) {
+    await say(e.done ?? done ?? 0, false);
     fail(`Stopped after ${e.done ?? done ?? 0} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
   }
   // Last, and never a reason to stop: a picture whose folder went above is gone already.

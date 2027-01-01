@@ -466,6 +466,11 @@ export default defineConfig(({ mode }) => {
   // Every other build gets no option at all, so its bytes cannot move.
   ...(STANDALONE ? { build: { rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /\/src\/public\/[^?]*\.tsx?$/, sideEffects: false }] } } } } : {}),
   ...(SOUND_TEST ? { build: { rolldownOptions: { input: { index: resolve(ROOT, 'index.html'), soundTest: resolve(ROOT, 'sound-test.html') } } } } : {}),
+  // Every save in an orchestra's Hub says whose it is (#history): each
+  // `firebase/firestore` import there is historyStamp.ts, which is that
+  // package with a signed note added to every write. No key at all for the
+  // school or the standalone reader, so their bundles cannot move.
+  ...(ORG.features.personnel && !STANDALONE ? { resolve: { alias: [{ find: /^firebase\/firestore$/, replacement: resolve(ROOT, 'src/director/historyStamp.ts') }] } } : {}),
   define: {
     // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
     // left out here and adding a file to it changes no bundle.

@@ -2278,10 +2278,11 @@ service cloud.firestore {
       // other label must be one of isKnownRole()'s five and is asked
       // hasRole() of that one label (the app writes the caller's highest
       // role, primaryDirectorRole), so a refusal is one lookup, not five.
-      allow create: if ((request.resource.data.role == 'member' && isMember())
-          || (request.resource.data.role in ['owner', 'director', 'teacher', 'classroom', 'assistant']
-              && hasRole(request.resource.data.role)))
-        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
+      // AISO (#history; changed by scripts/gate-rules.mjs): any level the entry holds, and the record it is about.
+      // A view-only level says only what it can do: opened, printed, saved a file, copied, shared, wrote a mail, signed out.
+      allow create: if signedIn() && (myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet() || request.resource.data.action.matches('[a-z]+[.]open|print|export|copy|share|mail|sign-out'))
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at', 'ref'])
+        && (!('ref' in request.resource.data) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 300))
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
         && request.resource.data.action is string
@@ -2291,6 +2292,28 @@ service cloud.firestore {
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 300))
         && (!('detail' in request.resource.data) || (request.resource.data.detail is string && request.resource.data.detail.size() <= 500));
       allow update, delete: if false;
+    }
+
+    // AISO only (#history; added by scripts/gate-rules.mjs): who did what, when, and what it said before. Written by
+    // functions/src/history.ts alone. The Owner reads it, and nobody, the Owner included, changes or removes a row.
+    match /history/{id} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+    // The note saved in the same commit as a change. An account signs as itself and as nobody else, at the
+    // server's own time, and once. A view-only level saves nothing, so it has nothing to sign.
+    match /historyWho/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn() && myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')]).toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet()
+        && request.resource.data.keys().hasAll(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.keys().hasOnly(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.tapped is int
+        && request.resource.data.paths is list && request.resource.data.paths.size() > 0
+        && request.resource.data.paths.size() <= 1000
+        && request.resource.data.gone is list && request.resource.data.gone.size() <= 1000;
     }
 
     // ── Concert check-in / check-out (#concert-checkin) ─

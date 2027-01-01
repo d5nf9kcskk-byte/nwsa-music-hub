@@ -24,6 +24,8 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
 import type { Director } from '../hooks/useDirectors';
 import { recordLogin } from '../hooks/useLoginEvents';
+import { recordActivity } from '../hooks/useActivityLog';
+import { watchOut } from '../historyOut';
 import { setCurrentDirector, clearCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { looksOnly, scopedLoginRole } from '../scopedRoles';
@@ -39,6 +41,7 @@ declare const __ORG_YOUTUBE__: boolean;
  * their own password, staff with Google. Loaded lazily and only in a
  * personnel build, so the school's bundle does not change.
  */
+if (__ORG_PERSONNEL__) watchOut();
 const MemberSignIn = __ORG_PERSONNEL__ ? lazy(() => import('./MemberSignIn')) : null;
 
 /** Turn a player's alerts off on this device (#player-push). Loaded only in a
@@ -678,6 +681,8 @@ export function AuthGate({ children }: Props) {
     if (__ORG_PERSONNEL__) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
+    // Written while there is still somebody to write it as; two seconds at most (#history).
+    if (__ORG_PERSONNEL__) await Promise.race([recordActivity('sign-out'), new Promise(r => { setTimeout(r, 2000); })]);
     clearCurrentDirector();
     let problem: string | null = null;
     let signedOut = false;

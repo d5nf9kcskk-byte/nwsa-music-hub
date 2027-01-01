@@ -93,7 +93,7 @@ import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '../src/shared/password
 
 export const PROJECT = 'aisymphony-hub';
 export const SETTABLE = [1, 2, 3, 5, 10, 11];
-export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to', 'memberMailCaps', 'officeAlerts', 'contractMail', 'youtubeSearches', 'youtubeUse'];
+export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to', 'memberMailCaps', 'officeAlerts', 'contractMail', 'youtubeSearches', 'youtubeUse', 'history'];
 export const EXPORTS_AGE_DAYS = 1461; // 4 years, one leap day included
 export const APP_CHECK_DAYS = 7;
 const CLOUD = 'https://www.googleapis.com/auth/cloud-platform';

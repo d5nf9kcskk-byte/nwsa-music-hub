@@ -1286,3 +1286,10 @@ runs:
     - name: Cut words self-check
       run: node scripts/cut-words.selfcheck.mjs
       shell: bash
+
+    # AISO's history (#history): every collection is recorded or named with the
+    # reason it is not, no save goes around the name that rides with it, every
+    # print says so, and no row keeps a secret or the words of a message.
+    - name: History self-check
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts
+      shell: bash

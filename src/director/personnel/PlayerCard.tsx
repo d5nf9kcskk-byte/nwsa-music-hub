@@ -152,6 +152,8 @@ export interface PlayerCardProps {
   onMoreDetails: () => void;
   onInvite: () => Promise<string>;
   onRemoveSignIn: () => Promise<string>;
+  /** Who changed what (#history), handed in so this card draws with no Firebase. */
+  history?: ReactNode;
   onClose: () => void;
 }
 
@@ -283,7 +285,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 </>}
               </>
           )}
-          {tab === 'history' && <HistoryTab {...props} />}
+          {tab === 'history' && <>{props.history}<HistoryTab {...props} /></>}
         </div>
         {edits && <p className="pc-saved">Saves as you type: press Enter, or move to the next field.</p>}
       </div>

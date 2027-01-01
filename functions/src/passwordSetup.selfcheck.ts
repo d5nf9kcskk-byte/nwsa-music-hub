@@ -808,7 +808,7 @@ for (const [label, existing] of [
       'servePages answers only behind the part\'s guard and hire rights, and checks the size before it downloads');
   }
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
-  check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
+  check(/const limited = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && /const capped = \{ onRequest: \([^=]*=> void \| Promise<void>\) => limited\.onRequest\(/.test(index) && !/= https\.onRequest\(/.test(index)
     && (index.match(/= capped\.onRequest\(/g) ?? []).length === 7
     && /\? runWith\(\{ maxInstances: MAX_INSTANCES, secrets: \['YOUTUBE_API_KEY'\] \}\)\.https\.onRequest\(/.test(index)
     && (index.match(/\.https\.onRequest\(/g) ?? []).length === 2

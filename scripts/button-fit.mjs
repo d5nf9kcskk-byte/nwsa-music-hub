@@ -41,7 +41,7 @@ const STAFF = ['', '/roll', '/requests', '/schedule', '/whosOut', '/ensembles', 
 const PUBLIC = ['/', '/calendar', '/concerts', '/ensembles', '/repertoire', '/announcements', '/documents', '/forms', '/contact', '/no-such-page'];
 const ROUTES = AISO ? [
   ...[...STAFF, '/personnel', '/ensembleHub?ensemble=orchestra', '/schedule?event=fx-new-years-concert', '/schedule?event=fx-dress'].map(p => `/director${p}`),
-  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director?role=executive', '/director/directors?role=owner', '/director?role=member',
+  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director?role=executive', '/director/directors?role=owner', '/director/history?role=owner', '/director?role=member',
   ...PUBLIC, '/ensemble/orchestra', '/piece/fx-blue-danube', '/event/fx-new-years-concert', '/event/fx-dress', '/event/fx-sectional-cancelled',
   '/program/fx-new-years-concert', '/form/fx-signup-players',
 ] : [
@@ -91,6 +91,10 @@ const DEEP = AISO ? [
   [P, '.pm-row-btn', 't:Parts'],
   [P, '.pm-row-btn', 't:Pay'],
   [P, '.pm-row-btn', 't:History'],
+  // Who changed what, the Owner's alone: on a card, a contract and a call.
+  [`${P}?role=owner`, '.pm-row-btn', 't:History', 't:Who changed what'],
+  [`${P}?role=owner`, '.pm-row-btn', 't:Pay', '.dir-pers-contract-open', 't:Who changed what'],
+  ['/director/schedule?event=fx-dress&role=owner', 't:Who changed what'],
   [P, SENT],
   [P, PART],
   [P, PART, 't:Open the contract'],
