@@ -10,39 +10,21 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Bookmark } from 'lucide-react';
-import { letGoUnlessHeld } from './heldPages';
+import { drawPicture } from './pagePicture';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 /** How wide a picture in the row is drawn, in pixels (the row shows it at 32 CSS pixels). */
 const THUMB_PX = 160;
 /** Pictures drawn, per document: a document is only ever the one part or book open, so this is small. */
 const drawn = new WeakMap<PDFDocumentProxy, Map<number, string>>();
-let queue: Promise<unknown> = Promise.resolve();
-
-/** A picture of one page, drawn once per document, one at a time behind any other. */
+/** A picture of one page, drawn once per document. */
 function thumb(doc: PDFDocumentProxy, n: number): Promise<string> {
   let got = drawn.get(doc);
   if (!got) drawn.set(doc, (got = new Map()));
   const have = got.get(n);
   if (have) return Promise.resolve(have);
-  const job = queue.then(async () => {
-    const hit = got!.get(n);
-    if (hit) return hit;
-    const pg = await doc.getPage(n);
-    const v = pg.getViewport({ scale: 1 });
-    const vp = pg.getViewport({ scale: THUMB_PX / v.width });
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-    await pg.render({ canvas: c, viewport: vp }).promise;
-    letGoUnlessHeld(pg);
-    const url = c.toDataURL('image/jpeg', 0.7);
-    got!.set(n, url);
-    return url;
-  });
-  queue = job.catch(() => '');
-  return job;
+  return drawPicture(doc, n, THUMB_PX, () => got.get(n)).then(url => { got.set(n, url); return url; });
 }
-
 export function PageScrubber({ doc, pages, page, hidden, lastOn, marked, starts, onGo, thumbOf }: {
   doc: PDFDocumentProxy;
   pages: number;

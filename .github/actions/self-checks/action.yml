@@ -934,6 +934,11 @@ runs:
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
       shell: bash
 
+    # A bookmark in a concert book is saved under its own part, at that part's page.
+    - name: Check the reader's bookmarks
+      run: node --experimental-strip-types src/director/member/bookmarks.selfcheck.ts
+      shell: bash
+
     # Shared layers on parts (#reader-layers): a Send sends only the pages
     # that differ and never a tombstone, a reader draws every writer's marks
     # and trusts no doc whose id does not match it, and the log keeps thirty.
