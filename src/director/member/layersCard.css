@@ -11,9 +11,8 @@
 @media (min-height: 501px) {
   .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet.dir-layers {
     --x: calc(100vw - var(--rd-sheet-aim, 50vw)); --mid: clamp(8px + var(--w) / 2, var(--x), 100vw - 8px - var(--w) / 2);
-    left: var(--mid); transform-origin: calc(var(--x) - var(--mid) + var(--w) / 2) 0;
+    left: var(--mid); transform-origin: calc(var(--x) - var(--mid)) 0; /* measured before `transform` moves it, as member.css has it for every panel */
   }
-  .dir-part-reader-kit[data-bar-open="up"] > .dir-part-reader-sheet.dir-layers { transform-origin: calc(var(--x) - var(--mid) + var(--w) / 2) 100%; }
   .dir-layers::before { content: ''; position: absolute; top: -7px; left: clamp(20px, calc(var(--x) - var(--mid) + var(--w) / 2 - 7px), calc(var(--w) - 34px)); width: 14px; height: 14px; background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); transform: rotate(45deg); }
   .dir-part-reader-kit[data-bar-open="up"] > .dir-layers::before { top: auto; bottom: -7px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 }
@@ -40,6 +39,8 @@
 .dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
 .dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
 .dir-layers li[data-on] > :is(button, .dir-layers-name) { color: inherit; }
+/* A shared layer's shape has its colour inline, which the blue would swallow. */
+.dir-layers li[data-on] > .dir-layers-name > svg { color: inherit !important; }
 .dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }
 .dir-layers input { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px; padding: 0 12px; border: 1px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: max(16px, var(--m-16)); }
 .dir-layers-owner { display: flex; align-items: center; gap: 10px; }
@@ -50,13 +51,13 @@
 /* Its motion, measured from Newzik: it grows out of the name in a quarter of a second and goes back in 0.15 s; a layer's page
    slides in over the list in 0.3 s, and the list gives way a little. Shut, or slid away, a thing is not there to be
    pressed or reached. */
-.dir-part-reader .dir-part-reader-sheet.dir-layers { transition: scale 250ms ease-out, opacity 250ms ease-out, display 250ms allow-discrete; }
+.dir-part-reader .dir-part-reader-sheet.dir-layers[data-open] { transition: scale 250ms ease-out, opacity 250ms ease-out, display 250ms allow-discrete; }
 .dir-part-reader .dir-part-reader-sheet.dir-layers[data-open="off"] { display: none; scale: .15; opacity: 0; pointer-events: none; transition-duration: 150ms; }
 .dir-layers-in > section { transition: translate 300ms ease-out, filter 300ms ease-out, visibility 300ms; }
 /* What comes in can be reached from its first moment. */
 .dir-layers:not([data-page]) .dir-layers-list, .dir-layers[data-page] .dir-layers-page { transition: translate 300ms ease-out, filter 300ms ease-out; }
 .dir-layers-page { visibility: hidden; translate: 100% 0; }
-.dir-layers[data-page] .dir-layers-page { visibility: visible; translate: 0 0; }
+.dir-layers[data-page] .dir-layers-page { visibility: inherit; translate: 0 0; }
 .dir-layers[data-page] .dir-layers-list { visibility: hidden; translate: -30% 0; filter: brightness(.85); }
 @starting-style { .dir-part-reader .dir-part-reader-sheet.dir-layers[data-open="on"] { scale: .15; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dir-part-reader .dir-part-reader-sheet.dir-layers, .dir-layers-in > section { transition: none !important; } }

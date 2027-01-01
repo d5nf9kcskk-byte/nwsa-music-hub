@@ -916,7 +916,7 @@ does about it. Colours are #reader-colors (the same file).
 - **The marking bar** (#reader-two-rows, 30 Dec 2026). While marking there is no
   top bar. One floating bar, the whole width, holds everything, in Newzik's two
   rows. The top row: the page arrows, the layer the pen is on (a button: it
-  lists Write on, Showing and This page), the page number, the grip in the
+  opens the layers' card, `docs/reader-layers.md`), the page number, the grip in the
   middle, then Hide the score, Send when there is something to send, and Done.
   The bottom row: Clear page (it asks first, and one Undo brings the marks
   back), Undo, Redo, the pens and plus, then the tools.

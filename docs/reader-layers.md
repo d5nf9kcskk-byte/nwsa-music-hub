@@ -385,6 +385,27 @@ A player adds, names, orders, hides and deletes layers of their own on a part, a
   every layer: today it reads the first only.
 - **After a player leaves**, the clean-up lists every marks space under their name, so these are in it.
 
+## The layers' card, and the gray while marking
+
+The layer's name on the marking bar opens a card (`LayersCard.tsx`, #reader-own-layers). It took the place of
+the panel with Write on, Showing and This page.
+
+- **A row is a layer**: the player's own marks, then the Orchestra and Section layers of this part, for whoever
+  has them. The row the pen is on is blue. A tap on a row puts the pen on it; a shared layer takes the pen only from
+  someone who may write on it. The gear says who writes there and who sees it. The eye shows or hides a shared layer.
+- **This page** (Erased, Clear page, Clear part) is under the rows. The two choices and the line at the top of
+  the page stay as they were.
+- **It grows out of the name** in a quarter of a second and goes back in 0.15 s. A finger on the page shuts it and
+  leaves no mark; the Pencil shuts it and writes.
+- **While marking, every layer but the pen's is gray and see-through**, at once, and in its own colours again when marking
+  ends. `drawMarks` is told which layer stays bright by the screen alone (`paintInk`), only while marking. Save, Print,
+  reading and concert mode never are, and the browser's own Print lifts the gray for as long as it prints.
+  White-out and pictures stay as they are, or what they cover would show.
+- Turning the gray on or off draws the marks again, never the page. After a Pencil's first line it comes once that line is kept, and
+  a new mark counts as kept from the lift, before the Hub answers.
+
+Checked in Chrome by `scripts/reader-layers.browser-check.mjs`.
+
 ## Settings per player per part
 
 `prefs` in the settings doc, the same on every device: which shared layers

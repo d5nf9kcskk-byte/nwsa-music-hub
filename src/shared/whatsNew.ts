@@ -216,6 +216,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Drag the small squares on a selected shape to move one end, or to make it wider or taller. It works on most shapes you drew before, too: tap one with Select. (A slanted hairpin keeps its one round handle.)',
     ],
   }] : []),
+  // The layers' card, and the gray while marking (#reader-own-layers). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-layers-card',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'Layers while you mark your music',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'While you mark, everything that is not on the layer you are writing on turns gray. It is back in its own color when you tap Done.',
+      'Tap the layer’s name on the marking tools for a card with every layer on your part. The eye shows or hides one.',
+    ],
+  }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
     id: '2026-12-31-reader-youtube',

@@ -40,6 +40,11 @@ const fxWatch = (path: string, emit: () => void): (() => void) => {
   emit();
   return () => { subs.delete(emit); };
 };
+/** Those listening hear of a write. The Hub's own answer comes after the write, never within it: a check asks for that here, in ms. */
+const fxTell = (path: string) => {
+  const tell = () => fxSubs.get(path)?.forEach(f => f()), late = Number(localStorage.getItem('hub.fixture.late'));
+  if (late) setTimeout(tell, late); else tell();
+};
 /** Settings merged as the Hub merges them: key by key, and the player's own layers (`own`) one by one. */
 const fxPrefs = (was: unknown, p: Record<string, unknown>) => {
   const old = (was ?? {}) as Record<string, unknown>;
@@ -53,7 +58,7 @@ const fxPut = (path: string, docs: readonly (readonly [string, Record<string, un
     all[path] = { ...all[path], [id]: merge && was ? { ...was, ...d, ...(d.prefs ? { prefs: fxPrefs(was.prefs, d.prefs as Record<string, unknown>) } : {}) } : d };
   }
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
-  fxSubs.get(path)?.forEach(f => f());
+  fxTell(path);
   return Promise.resolve();
 };
 
@@ -68,7 +73,7 @@ export function putDoc(path: string, id: string, data: Record<string, unknown> |
   const all = fxRead();
   delete all[path]?.[id];
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
-  fxSubs.get(path)?.forEach(f => f());
+  fxTell(path);
   return Promise.resolve();
 }
 
