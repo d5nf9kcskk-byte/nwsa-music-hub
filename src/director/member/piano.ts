@@ -134,7 +134,7 @@ export const GRAND: readonly (readonly [file: string, midi: number, cents: numbe
   ['Ds3', 51, -2, 16], ['Fs3', 54, -5, 21.5], ['A3', 57, 1, 24.4], ['C4', 60, 0, 16.5], ['Ds4', 63, 2, 19.5],
   ['Fs4', 66, -3, 17.9], ['A4', 69, 0, 21.1], ['C5', 72, 5, 25.1], ['Ds5', 75, 3, 22.1], ['Fs5', 78, 5, 20.1],
   ['A5', 81, 8, 22.5], ['C6', 84, 9, 27.6], ['Ds6', 87, 9, 21.7], ['Fs6', 90, 14, 25], ['A6', 93, 15, 29.9],
-  ['C7', 96, 24, 29.7], ['Ds7', 99, 19, 36.4], ['Fs7', 102, 24, 34.8], ['A7', 105, 41, 36.4], ['C8', 108, 63, 33.2],
+  ['C7', 96, 24, 29.7], ['Ds7', 99, 19, 36.4], ['Fs7', 102, 24, 34.8], ['A7', 105, 41, 36.4], ['C8', 108, 89, 33.2],
 ];
 /** What is kept of each note in memory: one channel, this many samples a second, and no more than ten seconds. */
 const RATE = 32000, KEPT_SECONDS = 10, FADE_SECONDS = 0.5;
