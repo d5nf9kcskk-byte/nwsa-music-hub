@@ -16,6 +16,12 @@ import type { ScoreDoor } from './StudyView';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
+import { useEvents } from '../hooks/useEvents';
+import { shelfGroups, shelfPrograms, type ShelfProgram } from './shelfOrder';
+import { orgClock } from '../../shared/memberView';
+import { fmtShortDate } from '../../shared/dates';
+import { ORG } from '../../org';
+import type { RepertoirePiece } from '../types';
 import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
 import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
@@ -54,13 +60,23 @@ const NO_PARTS: readonly HubPart[] = [];
 /** One piece and the parts the Hub hands out for it, as the office's library lists them. */
 interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[]; /** Any part of it is hire material: no batch is printed (sectionPrint.ts refuses it too). */ hire?: boolean }
 const NO_SHELF: readonly ShelfPiece[] = [];
+const NO_PROGRAMS: readonly ShelfProgram[] = [];
+/** Concert order or A to Z, remembered on this device. Private browsing may refuse it: then concert order. */
+const ORDER_KEY = 'hub.libraryOrder';
+const savedAz = () => { try { return localStorage.getItem(ORDER_KEY) === 'az'; } catch { return false; } };
+// The shelf's concert order; the same listener the score books use. Folded away in the standalone reader, which has no
+// concerts: useEvents brings the Hub's writes with it, and that build says no "Hub" (csp.selfcheck.mjs).
+const useShelfPrograms: (pieces: RepertoirePiece[]) => readonly ShelfProgram[] = __ORG_STANDALONE__ ? () => NO_PROGRAMS : function useConcertPrograms(pieces) {
+  const { events } = useEvents({ types: ['Concert'] });
+  return useMemo(() => shelfPrograms(events, pieces, orgClock(ORG.timezone).today), [events, pieces]);
+};
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 // The standalone reader's words name no Hub (docs/fair-copy/reader-standalone.md).
 const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check your internet and try again.' : 'The Hub did not answer. Check your internet and try again.';
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
-export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed, assign, scoreFor }: {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, programs = NO_PROGRAMS, layerFor, handed, assign, scoreFor }: {
   owner: string; uid: string; mutedStyle?: CSSProperties;
   /** The shared layer this person may write on one of the Hub's parts, if any (#reader-layers): the office's
    *  Orchestra layer, a principal's or the concertmaster's Section layer. So the reader offers it here as it
@@ -71,6 +87,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   handed?: (path: string) => Promise<boolean>;
   /** The office's library only: every part the Hub hands out, by piece, to open and mark as their own. */
   shelf?: readonly ShelfPiece[];
+  /** The concerts the shelf is ordered by (shelfOrder.ts), from LibrarySheet with `shelf`. */
+  programs?: readonly ShelfProgram[];
   /** The office's Assign panel in the reader (#office-assign), from LibrarySheet only: never on the player page. */
   assign?: (path: string | undefined) => React.ReactNode;
   /** The score beside the part on the page (#one-destination), from LibrarySheet: the office reads every score. */
@@ -233,6 +251,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     return undefined;
   }
   const shelved = useMemo(() => searchShelf(shelf, query), [shelf, query]);
+  const [az, setAz] = useState(savedAz);
+  const pickOrder = (next: boolean) => { setAz(next); try { localStorage.setItem(ORDER_KEY, next ? 'az' : 'concert'); } catch { /* not remembered */ } };
 
   // Every piece this device does not hold, fetched one at a time, for a hall with no signal.
   const missing = ready.filter(f => !kept.has(pathOf(f)));
@@ -349,14 +369,28 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {__ORG_STANDALONE__ ? null : shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
       {__ORG_STANDALONE__ ? null : shelf.length > 0 && (
         <div className="dir-library-lists">
-          <div className="dir-member-sub">The orchestra’s parts</div>
+          <div className="dir-library-shelf-head">
+            <div className="dir-member-sub">The orchestra’s parts</div>
+            <div className="dir-segment" role="group" aria-label="Order of the orchestra’s parts">
+              {([[false, 'Concert order'], [true, 'A to Z']] as const).map(([v, label]) => (
+                <button key={label} type="button" className={az === v ? 'dir-segment-btn active' : 'dir-segment-btn'} aria-pressed={az === v} onClick={() => pickOrder(v)}>{label}</button>
+              ))}
+            </div>
+          </div>
           <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
-          {shelved.map(p => (
+          {(az ? shelfGroups(shelved, NO_PROGRAMS) : shelfGroups(shelved, programs)).map(g => (
+            <div key={g.program?.id ?? ''}>
+              {!az && programs.length > 0 && (
+                <div className="dir-library-concert" role="heading" aria-level={3}>
+                  <span>{g.program?.title ?? 'Other music'}</span>{g.program && <span>{fmtShortDate(g.program.date)}</span>}
+                </div>
+              )}
+          {g.rows.map(({ piece: p, n }) => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
               <summary>
                 <span className="dir-line-text">
-                  <span className="dir-line-title">{p.title}</span>
+                  <span className="dir-line-title">{n ? `${n}. ` : ''}{p.title}</span>
                   <span className="dir-line-meta">{[p.composer, `${p.parts.length} ${p.parts.length === 1 ? 'part' : 'parts'}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <ChevronRight className="dir-line-go" aria-hidden />
@@ -398,6 +432,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
                   </fieldset>
                 )}
             </details>
+          ))}
+            </div>
           ))}
         </div>
       )}
@@ -501,6 +537,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
       parts: partsInScoreOrder(p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
+  const programs = useShelfPrograms(pieces);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
   // The Orchestra layer, offered on every posted part as it is in Repertoire (Owner, Admin, Librarian).
@@ -528,7 +565,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} layerFor={layerFor} scoreFor={scoreFor} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} programs={programs} layerFor={layerFor} scoreFor={scoreFor} />
       </div>
     </div>
   );
