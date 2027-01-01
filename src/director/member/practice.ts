@@ -60,7 +60,7 @@ export const soundOf = (id: unknown) => SOUNDS.find(x => x.id === id) ?? SOUNDS[
 export const seeOf = (id: unknown): See => SEES.find(x => x.id === id)?.id ?? 'audible';
 export const clampAccuracy = (n: unknown) => ACCURACIES.find(x => x.id === n)?.id ?? 5;
 export const toneOf = (id: unknown) => TONES.find(x => x.id === id)?.id ?? 'sine';
-export const clampCountIn = (n: unknown) => held(n, 0, COUNT_IN_MAX, 0);
+export const clampCountBars = (n: unknown) => held(n, 1, COUNT_IN_MAX, 1);
 /** The A kept on this device. Call it when it is needed: nothing is read at import. */
 export const keptA4 = (): number => { try { return clampA4(JSON.parse(localStorage.getItem(A4_KEY) ?? 'null')); } catch { return 440; } };
 /**
@@ -85,14 +85,18 @@ export function takeClick(c: Count, bpm: number, sub: number, now: number): { at
 /** How long the green frame shows on a beat, ms: 140, or half a beat where that is shorter. */
 export const flashMs = (bpm: number) => Math.min(140, 30000 / bpm);
 /**
- * The clicks of a count-in: `bars` whole bars (0, off, to 4) of `beats` beats
- * at `bpm`. `at` is seconds from the first click, `first` marks a bar's first
- * beat, and `seconds` is how long after the first click the music starts.
+ * What a recording's Play asks of the metronome (#reader-count-in), which puts itself here while it is mounted. `warm` and a
+ * `begin` that has not waited are called in the tap, or an iPhone keeps the clicks silent.
  */
-export function countIn(bars: unknown, beats: unknown, bpm: unknown): { clicks: { at: number; first: boolean }[]; seconds: number } {
-  const n = clampCountIn(bars) * clampBeats(beats), beat = 60 / clampBpm(bpm), per = clampBeats(beats);
-  return { clicks: Array.from({ length: n }, (_, k) => ({ at: k * beat, first: k % per === 0 })), seconds: n * beat };
+export interface Beat {
+  /** The sound must be fetched first: the clicks are made ready now. */
+  warm(): void;
+  /** true: it counts, and calls `then` on the beat the music starts, or `off` if that was called off. false: no count is wanted, so play now. */
+  begin(then: () => void, off: () => void): boolean;
+  /** The count, or what was made ready for one, is no longer wanted. */
+  end(): void;
 }
+export const beat: { now: Beat | null } = { now: null };
 /**
  * A number being typed: `value` is it, once inside the limits (else null),
  * and `done` says no further digit could keep it inside them, so it can be

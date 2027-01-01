@@ -50,9 +50,15 @@ click when the reader closes or the Hub goes to the background.
 The tempo, beats, sound, volume and the choice above are remembered on the
 device (`localStorage`); the Hub's servers are told nothing.
 
-**Count-in** (1 to 4 bars, off by default) is the clock part only:
-`countIn()` in `member/practice.ts`, for playback and recording to call.
-Nothing calls it yet, so there is no control.
+**Count-in** (#reader-count-in; 1 to 4 bars, off by default, on the same
+card, remembered with the rest). With it on, each Play of a recording or a
+take starts the metronome first: a dot a beat and a row a bar stand over the
+music and fill as it clicks, and the recording starts on the next beat. It is
+the metronome's own click, so its tempo, beats, sound, accent, volume and
+Visible count too. A tap anywhere stops it, and so do Pause, another sound,
+the microphone, concert mode and the background. Repeat going round does not count
+again. No count before a YouTube video (an iPad lets one start only in the
+tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
 
 **What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
 (`bpm`), or both. A tempo with no `go` leaves the click as it is.

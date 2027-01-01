@@ -12,7 +12,7 @@ must not regress.
 
 - **One lazy chunk.** All of it stays in `ReaderTools.tsx`, with `practice.ts`
   as its pure code (imports nothing, runs nothing at import, so another lazy
-  file may use `keptA4` or `countIn`).
+  file may use `keptA4` or `beat`).
 - **One saved A** (`A4_KEY`, read with `keptA4()`). Anything new in the reader
   that sounds or names a note reads it; do not add a second.
 - **The beat frame** is one element BESIDE the tools' hidden box, so it shows
@@ -24,6 +24,12 @@ must not regress.
 - **A cue is acted on once** (`spent`). The reader keeps its last one and the
   metronome mounts afresh after concert mode, which once started the click
   again by itself.
+- **The count before a recording is the metronome's** (#reader-count-in), never a second clock. `beat.now` in `practice.ts`
+  is the one door between the two lazy files: `ReaderSounds` asks, `Metronome` answers, and with no metronome mounted the
+  recording plays at once. `warm()` goes in the tap, before the sound is fetched, or an iPhone keeps the clicks silent.
+  Every way a count ends calls `then` or `off` once, and a stopped audio clock plays the recording after a second.
+  Its sheet lies over the reader and under a video's window, and takes no focus: a pedal still turns. The reader is not
+  told of a count (`quiet`). None during a take, and none before a video.
 - **Pedals keep turning after a finger used the card.** A pointer press gives
   focus back to the card, never leaves it on a button, slider or radio (Space
   and arrows would press it). A select keeps it until chosen, and a pedal's

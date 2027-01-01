@@ -10,10 +10,11 @@ import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
+import { beat } from './practice';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
 import { NO_TITLE, rowsOf, sharedRows, sharedWith, viewKept, type Row, type Titles } from './soundRows';
-import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_VIEW, inTap, makePlayer, soundsNow, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import { agreed, keptTitles, titlesOf } from './videoTitles';
 import './readerTools.css';
@@ -72,6 +73,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
+  /** The metronome counts before it plays (#reader-count-in). The buttons say Pause meanwhile, and pressing one calls it off. */
+  const [counting, setCounting] = useState(false);
+  const on = view.playing || counting;
   const [note, setNote] = useState('');
   /** What was added while concert mode was on, said once it is over, until the list is shut. */
   const [added, setAdded] = useState('');
@@ -87,6 +91,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
 
   const stop = () => {
     turn.current++;
+    beat.now?.end();
     live.current?.close();
     live.current = null;
     loaded.current = '';
@@ -110,9 +115,25 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
   const titled = (name: string) => { called.current = name; try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
+  /** A recording whose Play has the metronome's count before it, where that is on. A video has none: an iPad lets one start only in the tap itself. */
+  const withCount = (p: Player): Player => {
+    let due = false;
+    const off = () => { due = false; setCounting(false); };
+    const me: Player = {
+      ...p,
+      play() {
+        if (!beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
+        due = true;
+        setCounting(true);
+        soundsNow(me); // what sounded stops now, and whatever sounds next stops the count
+      },
+      pause() { if (due) beat.now?.end(); else p.pause(); },
+    };
+    return me;
+  };
   const begin = (p: Player) => { titled(called.current); p.play(); };
   const pick = async (r: Row) => {
-    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player); return; }
+    if (sound?.key === r.key) { if (player && on) player.pause(); else if (player) begin(player); return; }
     stop();
     setNote('');
     setSound(r);
@@ -132,10 +153,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
         if (!made) { if (mine === turn.current) stop(); return; }
       } else {
         const begun = inTap();
+        beat.now?.warm();
         const blob = r.take ? await takeBlob(r.take) : r.shared ? await fetchShared(r.piece, r.shared) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
-        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun);
+        made = withCount(makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun));
       }
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;
@@ -180,13 +202,13 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(
     <>
-      <PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={recordBtn()} />
+      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} lead={tuneBtn} tail={recordBtn()} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
           {card === 'tune'
             ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
-            : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
+            : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
