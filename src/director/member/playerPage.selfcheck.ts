@@ -2037,7 +2037,9 @@ check(/function crashDark\(\): boolean \{\s*if \(!onStaffShell\(\)\) return docu
   'on a staff page the crash screen takes the staff theme (data-dir-theme, else the stored dir.theme), never only the public one');
 
 // An iPhone zooms the page when a text box under 16px is tapped.
-check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: max\(16px, var\(--m-16\)\); \}/.test(css), 'player page text boxes are never under 16px (no iPhone zoom)');
+check(/\.dir-member-main :is\(input, select, textarea, \.pick\) \{ font-size: max\(16px, var\(--m-16\)\); \}/.test(css), 'player page text boxes are never under 16px (no iPhone zoom), and a picker follows the text size');
+// A name's box is a LineBox, a <textarea>: a rule for `input` leaves it as the browser draws it (#no-cut-words, Dec 31: 19px tall, 13px letters).
+check(/\.dir-layers textarea \{[^}]*min-height: 44px;[^}]*font-size: max\(16px/.test(readFileSync(new URL('./layersCard.css', import.meta.url), 'utf8')), "a layer's name has a box of ours");
 const signIn = readFileSync(new URL('../components/MemberSignIn.tsx', import.meta.url), 'utf8');
 check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\)' \}/.test(signIn)
   && (signIn.match(/<input className="dir-input"/g) ?? []).length === (signIn.match(/<input className="dir-input" style=\{box\}/g) ?? []).length,

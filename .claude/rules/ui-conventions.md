@@ -546,6 +546,8 @@ everything needs to be fixed... this should never be a problem."
   choices are names, since a browser cuts a plain `<select>`; `LineBox`
   (`src/shared/LineBox.tsx`) for a one-line box that can hold a long name,
   title, address or link. A hint in a box is short enough to fit it.
+  They are a `<span class="pick">` and a `<textarea>`: a style that names `input`
+  or `select` stops reaching the box, so change that rule in the same commit.
 - **Wrap with `overflow-wrap: break-word`**, and `min-width: min-content` where a
   row could squeeze a name. `anywhere` splits names: it is for links and emails.
 - **Measure with `node scripts/button-fit.mjs`** (`--org nwsa` for the school,

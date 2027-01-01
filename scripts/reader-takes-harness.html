@@ -36,7 +36,7 @@
       window.t = { ...store, ...recorder, ...takePlayer, ...leaving, uid, piece };
       // The card's own controls, by the names a screen reader says.
       const named = n => document.querySelector(`[aria-label="${n}"]`);
-      window.t.set = (n, v) => { const i = named(n); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
+      window.t.set = (n, v) => { const i = named(n); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
       window.t.tune = (rate, semis, cents) => { window.t.set('Rate, slider', rate); window.t.set('Semitones, slider', semis); window.t.set('Fine tuning (cents), slider', cents); };
       window.t.press = n => named(n)?.click();
       function Tools() {
