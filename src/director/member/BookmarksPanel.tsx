@@ -7,6 +7,7 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Filter, Info, Minus, Plus, Search, X } from 'lucide-react';
+import { LineBox } from '../../shared/LineBox';
 import { PALETTE } from './markings.ts';
 import type { Placed } from './bookmarks.ts';
 import './bookmarks.css';
@@ -21,7 +22,7 @@ const Square = ({ c }: { c: string }) => <i className="rd-bm-square" style={{ ba
 /** The piece a page is in: its first page, how many it has, and its title where what is open has more than one. */
 export interface Piece { first: number; count: number; title?: string }
 /** The card: the bookmark being changed (its page; none for a new one), the page it is to be on, its name and colour. */
-interface Card { from?: number; to: number; name: string; colour: string }
+interface Card { from?: number; to: number; name: string; colour: string; nth?: number }
 
 export default function BookmarksPanel({ list, page, write, canAdd, suggested, pieceOf, picture, onSave, onRemove, onGo }: {
   list: readonly Placed[];
@@ -34,8 +35,8 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   suggested: string;
   pieceOf: (at: number) => Piece;
   picture: (at: number) => Promise<string>;
-  /** Make or change one. false: not kept, and why has been said. */
-  onSave: (to: number, name: string, colour: string, from?: number) => boolean;
+  /** Make or change one. Words back: it was not kept, and they say why. */
+  onSave: (to: number, name: string, colour?: string, from?: number) => string | undefined;
   onRemove: (at: number) => void;
   onGo: (at: number) => void;
 }) {
@@ -46,6 +47,10 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
   const [find, setFind] = useState('');
   const [filtering, setFiltering] = useState(false);
   const [only, setOnly] = useState<string | null>(null);
+  /** The name being typed in the list (Edit), by its row. */
+  const [draft, setDraft] = useState<{ key: string; name: string } | null>(null);
+  /** Why the tick did not keep the card. Said in the card: a note on the page would lie under the panel. */
+  const [bad, setBad] = useState('');
   const colours = PALETTE.map(h => h.ink).filter(c => list.some(b => (b.c ?? FIRST_COLOUR) === c));
   const rows = list.filter(b => (!only || !colours.includes(only) || (b.c ?? FIRST_COLOUR) === only) && b.n.toLowerCase().includes(find.trim().toLowerCase()));
   const said = (at: number) => at - pieceOf(at).first + 1;
@@ -58,18 +63,21 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
     (shown ? cardRef.current : addRef.current)?.focus({ preventScroll: true });
   }, [shown]);
 
-  const open = (c: Card) => { setCard(c); setShown(true); setEditing(false); };
+  // Each opening is a card of its own: nothing typed or opened in the last one is left on it.
+  const open = (c: Card) => { setCard(had => ({ ...c, nth: (had?.nth ?? 0) + 1 })); setShown(true); setEditing(false); setBad(''); };
   const fresh = () => open({ to: page, name: suggested, colour: lastColour() });
   const done = (c: Card) => {
-    if (!onSave(c.to, c.name.trim() || suggested, c.colour, c.from)) return;
+    const why = onSave(c.to, c.name.trim() || suggested, c.colour, c.from);
+    if (why) { setBad(why); return; }
     try { localStorage.setItem(COLOUR_KEY, c.colour); } catch { /* private mode */ }
     setShown(false);
   };
-  /** A new name typed over one in the list (Edit). Empty keeps the old one. */
-  const rename = (b: Placed, box: HTMLInputElement) => {
-    const name = box.value.trim();
-    if (!name) box.value = b.n;
-    else if (name !== b.n) onSave(b.at, name, b.c ?? FIRST_COLOUR, b.at);
+  /** A new name typed over one in the list (Edit), kept as it is typed: the panel can shut under the box with no blur.
+   *  Empty keeps the old one. */
+  const rename = (b: Placed, key: string, typed: string) => {
+    setDraft({ key, name: typed });
+    const name = typed.trim();
+    if (name && name !== b.n) onSave(b.at, name, b.c, b.at);
   };
 
   return (
@@ -93,12 +101,13 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
             : <ul className="rd-bm-rows">
               {rows.map(b => {
                 const title = pieceOf(b.at).title, c = b.c ?? FIRST_COLOUR;
-                return <li key={`${b.path}|${b.p}`}>
+                const key = `${b.path}|${b.p}`;
+                return <li key={key}>
                   {editing ? <>
                     <button type="button" className="rd-bm-minus" aria-label={`Delete ${b.n}`} title="Delete" onClick={() => onRemove(b.at)}><i><Minus size={16} aria-hidden /></i></button>
                     <Square c={c} />
-                    <input className="rd-bm-rename" aria-label={`Name of the bookmark on page ${said(b.at)}`} defaultValue={b.n} maxLength={40} enterKeyHint="done"
-                      onBlur={e => rename(b, e.currentTarget)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+                    <LineBox className="rd-bm-rename" aria-label={`Name of the bookmark on page ${said(b.at)}`} value={draft?.key === key ? draft.name : b.n} maxLength={40} enterKeyHint="done"
+                      onChange={e => rename(b, key, e.target.value)} onBlur={() => setDraft(null)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
                   </> : <>
                     <button type="button" className="rd-bm-go" aria-current={b.at === page || undefined} onClick={() => onGo(b.at)}>
                       <Square c={c} /><span>{b.n}<small>{title && `${title} · `}Page {said(b.at)}</small></span>
@@ -109,17 +118,18 @@ export default function BookmarksPanel({ list, page, write, canAdd, suggested, p
               })}
             </ul>}
       </div>
-      {card && <CardForm key={card.from ?? 'new'} ref={cardRef} card={card} shown={shown} set={setCard} piece={pieceOf(card.to)} picture={picture}
+      {card && <CardForm key={card.nth} ref={cardRef} card={card} shown={shown} set={c => { setCard(c); setBad(''); }} bad={bad} piece={pieceOf(card.to)} picture={picture}
         there={list.find(b => b.at === card.to && b.at !== card.from)} back={() => setShown(false)} done={done} />}
     </div>
   );
 }
 
-function CardForm({ ref, card, shown, set, piece, picture, there, back, done }: {
+function CardForm({ ref, card, shown, set, bad, piece, picture, there, back, done }: {
   ref: React.Ref<HTMLFormElement>;
   card: Card;
   shown: boolean;
   set: (c: Card) => void;
+  bad: string;
   piece: Piece;
   picture: (at: number) => Promise<string>;
   /** Another bookmark already on the card's page: the tick replaces it. */
@@ -150,8 +160,9 @@ function CardForm({ ref, card, shown, set, piece, picture, there, back, done }: 
         <h3>{title}</h3>
         <button type="submit" className="dir-part-reader-icon rd-bm-tick" aria-label="Save bookmark" title="Save"><Check size={22} aria-hidden /></button>
       </div>
+      {bad && <p className="rd-bm-there" role="alert">{bad}</p>}
       <div className="rd-bm-line">
-        <input className="rd-bm-name" aria-label="Name" value={card.name} maxLength={40} enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => set({ ...card, name: e.target.value })} />
+        <LineBox className="rd-bm-name" aria-label="Name" value={card.name} maxLength={40} enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => set({ ...card, name: e.target.value })} />
         <button type="button" className="dir-part-reader-icon rd-bm-swatch" aria-expanded={palette} aria-label={`Colour: ${colourName(card.colour)}`} title="Colour" onClick={() => setPalette(!palette)}><Square c={card.colour} /></button>
       </div>
       {palette && <div className="rd-bm-colours" role="group" aria-label="Colour">

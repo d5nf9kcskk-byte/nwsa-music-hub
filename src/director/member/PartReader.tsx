@@ -2,8 +2,8 @@ import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayout
 import { flushSync } from 'react-dom';
 import {
   X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  BookOpen, Bookmark, BookmarkMinus, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
-  ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Search, Settings as SettingsIcon, Info, Piano,
+  BookOpen, Bookmark, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
+  ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
   Music, ArrowLeft, ArrowRight,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -16,7 +16,7 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
+import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, cropPoints } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
@@ -29,6 +29,9 @@ import type { SoundCard } from './ReaderSounds';
 import type { YouTubeDoor } from './ReaderYouTube';
 import { isLibraryPath } from '../../shared/library';
 import { PageScrubber } from './PageScrubber';
+import BookmarksPanel from './BookmarksPanel';
+import { placedBookmarks, putBookmark, suggestedName } from './bookmarks';
+import { drawPicture } from './pagePicture';
 import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode } from './CropMode';
@@ -608,6 +611,8 @@ function TuningFork() {
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
 /** What a tap that would end a recording says instead (#reader-takes). */
 const STOP_FIRST = 'You are recording. Tap Stop first.';
+/** A bookmark the store would not take (#reader-bookmarks). */
+const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
 /** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST, and
  *  what is said of one of the player's own layers. */
 const liesOver = (n: string) => n === STOP_FIRST || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
@@ -1063,8 +1068,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where the "…" menu is: its list, or one of Settings' pages, or Piece details (#reader-newzik). */
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
-  const [bmFind, setBmFind] = useState('');
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } if (s === 'bookmarks') setBmFind(''); aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
@@ -3811,13 +3815,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const here = marks ? pageRef(marks.parts, page) : null;
   /** The piece of the player's own library on this page, by its id: it may carry a recording (#reader-longtail). */
   const ownPiece = here && isLibraryPath(here.path) ? here.path.slice(here.path.lastIndexOf('/') + 1) : '';
-  const bookmarks = useMemo(() => {
-    if (!marks) return [];
-    const at = new Map<string, number>();
-    for (let n = 1; n <= pages; n++) { const r = pageRef(marks.parts, n); if (r) at.set(`${r.path}|${r.page}`, n); }
-    return [...prefs].flatMap(([path, p]) => p.bm.map(b => ({ n: b.n, at: at.get(`${path}|${b.p}`) ?? 0 }))).filter(b => b.at).sort((a, b) => a.at - b.at);
-  }, [marks, pages, prefs]);
-  const marked = bookmarks.some(b => b.at === page);
+  const bookmarks = useMemo(() => (marks ? placedBookmarks(marks.parts, pages, prefs) : []), [marks, pages, prefs]);
   // Pieces (#book-pieces): a book of two pieces or more lists where each begins, whatever page it is on, and says which one this page is in.
   const piecesOn = pieces.length > 1;
   /** A concert book's information page, before its first piece (#concert-front): no piece, no part, so it is page 1 of 1. */
@@ -3865,14 +3863,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
   const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : front || pages;
-  const bookmarkHere = () => {
-    if (!here) return;
-    const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page - pFirst + 1}`) ?? '';
-    if (name !== undefined && !name.trim()) return;
-    const had = prefs.get(here.path)?.bm ?? [];
-    // Full: said, not dropped. (withBookmark keeps the first MAX_BOOKMARKS by page, which would lose one without a word.)
-    if (name !== undefined && had.length >= MAX_BOOKMARKS) { setInkNote(`This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`); return; }
-    savePrefs(here.path, { bm: withBookmark(had, here.page, name) });
+  /** The piece a page is in, for the bookmarks' numbers and the card's arrows (#reader-bookmarks). */
+  const pieceOf = (at: number) => {
+    const i = piecesOn || front ? pieceAt(pieces, at) : -1, first = i >= 0 ? pieces[i].at : 1;
+    return { first, count: i >= 0 ? (pieces[i + 1]?.at ?? pages + 1) - first : pages, title: piecesOn ? pieces[i]?.title : undefined };
+  };
+  /** A bookmark made, changed, moved or (no name) taken off: saved with the part its page is in, and said when it was not. */
+  const saveBookmark = (to: number, name: string, colour?: string, from?: number) => {
+    const got = marks ? putBookmark(marks.parts, path => prefs.get(path)?.bm ?? [], to, name, colour, from) : null;
+    if (got === 'full') return `This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`;
+    if (!got) return BOOKMARK_LOST;
+    savePrefs(got.path, { bm: got.bm }, () => setInkNote(BOOKMARK_LOST));
+    return undefined;
   };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
@@ -4433,26 +4435,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {/* Bookmarks, Newzik's panel: its title, a + at the left, a search box, and when there are none one Add a bookmark. */}
+      {/* Bookmarks, Newzik's list and card (#reader-bookmarks). A part's list is changed only once it has been read (`prefs`):
+          a save before then would put one bookmark over all that are kept. */}
       {!concert && !draw && sheet === 'bookmarks' && (onPart || bookmarks.length > 0) && (
         <div className="dir-part-reader-changes-at">
-          <div className="dir-part-reader-sheet dir-part-reader-menu" role="group" aria-label="Bookmarks">
-            <div className="dir-part-reader-menu-head">
-              {WRITES && onPart ? <button type="button" className="dir-part-reader-icon" aria-label={marked ? 'Remove the bookmark on this page' : 'Add a bookmark on this page'} title={marked ? 'Remove this bookmark' : 'Add a bookmark'} onClick={bookmarkHere}>
-                {marked ? <BookmarkMinus size={20} aria-hidden /> : <Plus size={22} aria-hidden />}</button> : <span className="dir-part-reader-row-pad" aria-hidden />}
-              <h3>Bookmarks</h3>
-            </div>
-            <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search bookmarks" value={bmFind} onChange={e => setBmFind(e.target.value)} /></label>
-            {bookmarks.length > 0 ? <>
-              <div className="dir-part-reader-list">
-                {bookmarks.filter(b => b.n.toLowerCase().includes(bmFind.trim().toLowerCase())).map(b => {
-                  const at = piecesOn ? pieces[pieceAt(pieces, b.at)] : undefined;
-                  return <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
-                    <Bookmark size={18} aria-hidden /><span>{b.n}{at && <small>{at.title}</small>}</span><small>p. {b.at - (at?.at ?? 1) + 1}</small>
-                  </button>;
-                })}
-              </div>
-            </> : WRITES && onPart && <button type="button" className="dir-tool-btn dir-part-reader-addbm" onClick={bookmarkHere}>Add a bookmark</button>}
+          <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
+            <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart)} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
+              picture={n => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
+              onGo={at => { setSheet(null); if (rs.autoHide) setBarsOff(true); turnTo(at); panel.current?.focus({ preventScroll: true }); }} />
           </div>
         </div>
       )}
