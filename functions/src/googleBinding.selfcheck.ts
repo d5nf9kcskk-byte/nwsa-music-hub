@@ -571,6 +571,11 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   const flag = (org: string) => (JSON.parse(readFileSync(resolve(repo, `config/orgs/${org}.json`), 'utf8')) as { features: Record<string, unknown> }).features.googleConfirm;
   check(flag('nwsa') === true && flag('asyo') === false && flag('as') === false, 'the Hub offers to confirm only where the server step exists: NWSA, and neither demo site');
   check(!/googleSub:|boundUid:|boundAt:/.test(gate), 'the app never writes the record');
+  // (#google-choice) Signing out of the Hub leaves Google signed in, so every sign-in asks Google for its account list.
+  const readerGate = readFileSync(resolve(repo, 'src/reader/ReaderSignIn.tsx'), 'utf8');
+  check(/setCustomParameters\(\{ prompt: 'select_account' \}\)/.test(readFileSync(resolve(repo, 'src/shared/googleProvider.ts'), 'utf8'))
+    && [gate, readerGate].every(src => !/new GoogleAuthProvider\(/.test(src) && /signInWithPopup\(auth, googleProvider\(\)\)/.test(src)),
+    'a Google sign-in always shows the account list, on the Hub and on the reader');
 }
 
 if (failures) {
