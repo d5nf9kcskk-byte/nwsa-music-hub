@@ -137,7 +137,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `member/playerPage.ts` says what is on it and `member/frontPage.ts` draws it: always ONE Letter
   page, whatever fails (no logo, a script Helvetica lacks), because every page after it is counted
   from it. It lists the whole program, the book only the player's own pieces; the parts at the
-  right are the book's own answer (`mineOf`). TACET is the word on this sheet for a piece they have
+  right are the book's own answer (`mineOf`). A piece has ONE number, its
+  place in My parts, on the sheet, there and in the Setlist (`numbered()`); a TACET placeholder,
+  which My parts leaves out, has none. An intermission ("~Intermission~" too, even with a filler
+  page posted to every chair) keeps its number and its title as typed, with nothing at the right. TACET is the word on this sheet for a piece they have
   no part on, and only here and on a TACET page. In the book it is `{ pages: 1 }` with no path and
   no piece, so it takes no marks and starts no piece. The reopening note carries the sheet
   (`front`): a note from before it has none, and that book is built without one so its page still

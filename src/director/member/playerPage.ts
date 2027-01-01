@@ -316,7 +316,8 @@ export function bookWords(o: { scores?: boolean }): { name: string; open: string
 /** The first page of a concert's book (#concert-front), as words: plain data, so the note that reopens a book carries it. */
 export interface ConcertSheet {
   org: string; title: string; facts: [label: string, value: string][]; who: string; chair: string;
-  /** In program order. `n` absent: an intermission. `plays`: their part or parts; else `mark` says why there is none. */
+  /** In program order. `n`: its number in My parts (none for a TACET placeholder, which My parts does not list).
+   *  `plays`: their part or parts; else `mark` says why there is none; neither: an intermission. */
   rows: { n?: number; title: string; by?: string; plays?: string; mark?: string }[];
 }
 
@@ -346,14 +347,29 @@ export function concertSheet<P extends { title: string; composer?: string; tacet
     who: displayName(me?.name ?? ''),
     chair: o.conducts ? 'Conductor' : [me?.concertmaster ? 'Concertmaster' : '', ...new Set(seats)].filter(Boolean).join(' · '),
     rows: o.program.map(p => {
-      if (/^\s*intermission\s*([^a-z\s].*)?$/i.test(p.title)) return { title: p.title.trim() };
+      const no = p.tacet ? {} : { n: ++n };
+      // "~Intermission~" too: a filler page posted to every chair is no part. "Intermission Riff" is a piece.
+      if (/^[^\p{L}\p{N}]*intermission\s*([^a-z\s].*)?$/iu.test(p.title)) return { ...no, title: p.title };
       const mine = o.mineOf(p);
-      const row = { n: ++n, title: p.title, ...(p.composer ? { by: p.composer } : {}) };
+      const row = { ...no, title: p.title, ...(p.composer ? { by: p.composer } : {}) };
       // A part's name never breaks in the middle of a line: "Flute 3" keeps its 3.
       if (mine.length) return { ...row, plays: [...new Set(mine.map(x => (x.chair || x.label).replace(/ /g, '\u00a0')))].join(', ') };
       return { ...row, mark: p.tacet ? 'TACET' : o.conducts ? 'Score not posted yet' : pieceState(p, 0) === 'unposted' ? PIECE_MARK.unposted : 'TACET' };
     }),
   };
+}
+
+/** A concert book's pieces with their numbers from its first page, so a number means one piece there, in My parts and in
+ *  the Setlist (#concert-front). Both run in program order. A book with no sheet counts its own. */
+export function numbered<P extends { title: string }>(pieces: readonly P[], rows?: ConcertSheet['rows']): (P & { no?: number })[] {
+  if (!rows) return [...pieces];
+  let from = 0;
+  return pieces.map(p => {
+    const i = rows.findIndex((r, k) => k >= from && r.title === p.title);
+    if (i < 0) return { ...p, no: 0 };
+    from = i + 1;
+    return { ...p, no: rows[i].n ?? 0 };
+  });
 }
 
 /** One line of a book's contents, in its order: a part (and whether this device holds it), or a TACET page. */

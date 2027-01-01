@@ -702,7 +702,7 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  of theirs, TACET, not posted) says why in `mark`. `here`: the piece of the part that is open.
  *  A part may have to be fetched first (#reader-title): `open` asks `still` just before it puts the part up, and drops it on a
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
-export type SetlistRow = { title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
+export type SetlistRow = { /** Its number in My parts; 0 for none. */ no?: number; title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 const toSight = (li: HTMLLIElement | null) => {
@@ -3679,9 +3679,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
-  const setRows: { title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
-    ? pieces.map((p, i) => ({ title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
+  const setRows: { no?: number; title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ no: p.no, title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+    : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
@@ -3976,7 +3976,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {rows.map((r, i) => (
           <li key={i} ref={r.here ? toSight : undefined}>
             <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
-              <b className="dir-part-reader-setno" aria-hidden>{count && i + 1}</b>
+              <b className="dir-part-reader-setno" aria-hidden>{count && ((r.no ?? i + 1) || '')}</b>
               <span>{r.title}{r.by && <small>{r.by}</small>}</span>
               <small>{r.mark}</small>
             </button>

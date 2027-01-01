@@ -47,7 +47,7 @@ import { partRights, rightsBlock, type PartRights } from '../../shared/partRight
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, concertSheet, type ConcertSheet, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, concertSheet, numbered, type ConcertSheet, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   rehearsalPieces, setCoachDismissed, signOutQuestion, zoneName,
   feeBreakdown, partDates, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
@@ -143,7 +143,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
-type SetPiece = { title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
+type SetPiece = { no?: number; title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
 /** Where a part was opened from: My parts, or a part request. Parts open only from those (Grant, 2026-12-19). */
 type Where = 'list' | 'requests';
@@ -617,7 +617,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
-      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: pieceStarts(inBook),
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: numbered(pieceStarts(inBook), c.front?.rows),
         place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
@@ -1107,12 +1107,13 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     const c = concertId ? events.find(e => e.id === concertId) : undefined;
     const list = c ? concertPieces(pieces, c) : [];
     if (!list.length || !c) return undefined;
+    let n = 0;
     return {
       at,
       rows: list.map(p => {
         const mine = playing(partsOn(p, [c]));
         const state = pieceState(p, mine.length);
-        return { title: p.title, by: p.composer, composer: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], mine };
+        return { no: p.tacet ? 0 : ++n, title: p.title, by: p.composer, composer: p.composer, mark: p.tacet ? 'Tacet' : state === 'parts' ? undefined : PIECE_MARK[state], mine };
       }),
     };
   };

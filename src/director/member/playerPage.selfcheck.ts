@@ -28,7 +28,7 @@ import { pieceRowId, requestOpens, requestRowId, partDates } from './playerPage'
 import { SIDE_ZONE, bookSpans, pageRef, pieceStarts } from './markings';
 import { PDFDocument } from 'pdf-lib';
 import { addFrontPage } from './frontPage';
-import { concertSheet } from './playerPage';
+import { concertSheet, numbered } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
@@ -334,10 +334,10 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
 {
   const part = [{ role: 'part' }];
   const program = [
-    { title: 'Candide', composer: 'Bernstein', memberParts: part }, { title: 'Jasmine Flower 茉莉花', memberParts: part }, { title: 'Intermission' },
+    { title: 'Candide', composer: 'Bernstein', memberParts: part }, { title: 'Jasmine Flower 茉莉花', memberParts: part }, { title: '~Intermission~', memberParts: part },
     { title: 'New piece', memberParts: [{ role: 'score' }] }, { title: 'Adagio', tacet: true }, { title: 'Intermission Riff', memberParts: part },
   ];
-  const mine: Record<string, { label: string; chair: string }[]> = { Candide: [{ label: 'Flute 1-2', chair: 'Flute 2' }, { label: 'Piccolo', chair: '' }], 'Intermission Riff': [{ label: 'Flute 2', chair: '' }] };
+  const mine: Record<string, { label: string; chair: string }[]> = { Candide: [{ label: 'Flute 1-2', chair: 'Flute 2' }, { label: 'Piccolo', chair: '' }], 'Intermission Riff': [{ label: 'Flute 2', chair: '' }], '~Intermission~': [{ label: 'Flute', chair: '' }] };
   const ask = (conducts = false, extra = {}) => concertSheet({
     org: { orgFullName: 'The Orchestra', dayOfPhone: { name: 'Ann', phone: '555-0100' } }, conducts, program, mineOf: p => mine[p.title] ?? [],
     concert: { id: 'c', title: 'Gala', date: '2027-01-03', callTime: '14:00', startTime: '16:00', location: 'The Hall', ...extra },
@@ -345,8 +345,13 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   });
   const s = ask();
   check(s.rows.map(r => `${r.n ?? '-'} ${r.title}: ${(r.plays ?? r.mark ?? '').replace(/\u00a0/g, ' ')}`).join(' | ')
-    === '1 Candide: Flute 2, Piccolo | 2 Jasmine Flower 茉莉花: TACET | - Intermission:  | 3 New piece: Parts not posted yet | 4 Adagio: TACET | 5 Intermission Riff: Flute 2',
-    `every piece in order with their part, TACET, or "not posted yet"; an intermission has no number and no part (${JSON.stringify(s.rows)})`);
+    === '1 Candide: Flute 2, Piccolo | 2 Jasmine Flower 茉莉花: TACET | 3 ~Intermission~:  | 4 New piece: Parts not posted yet | - Adagio: TACET | 5 Intermission Riff: Flute 2',
+    `every piece in order with their part, TACET, or "not posted yet"; an intermission with a filler page posted to every chair keeps its number and its title as typed, and has no part; a placeholder My parts does not list has no number (${JSON.stringify(s.rows)})`);
+  const breaks = (title: string) => { const r = concertSheet({ org: { orgFullName: 'O' }, concert: { id: 'c', title: 'G', date: '2027-01-03' } as Parameters<typeof concertSheet>[0]['concert'], view: null, conducts: false, program: [{ title }], mineOf: () => [{ label: 'Flute', chair: '' }] }).rows[0]; return r.title === title && !r.plays && !r.mark; };
+  check(['Intermission', '~Intermission~', '~ Intermission ~', '- INTERMISSION -', '*Intermission*', '\u2014 Intermission \u2014', 'Intermission (20 minutes)'].every(breaks) && !['Intermission Riff', 'The Intermission', 'Intermissions'].some(breaks),
+    'an intermission is known with marks round the word, and a piece named after one is not');
+  check(numbered([{ title: 'Candide' }, { title: 'New piece' }, { title: 'Adagio' }, { title: 'Intermission Riff' }], s.rows).map(p => p.no).join() === '1,4,0,5' && numbered([{ title: 'Candide' }])[0].no === undefined,
+    'a book that leaves pieces out numbers the rest as the sheet and My parts do');
   check(s.facts.map(f => f.join(' ')).join(' | ') === 'Date Sunday, January 3, 2027 | Call time 2:00 PM | Concert 4:00 PM | Venue The Hall | On the day Call Ann, 555-0100',
     `a fact the event does not hold is left off (${JSON.stringify(s.facts)})`);
   check(s.who === 'Marisol Vega' && s.chair === 'Flute 2 · Piccolo', `the chair is this concert's, with any double (${s.chair})`);
@@ -1721,8 +1726,8 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
     && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
-    && /pieces\.map\(\(p, i\) => \(\{ title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
-    && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{count && i \+ 1\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
+    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
+    && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{count && \(\(r\.no \?\? i \+ 1\) \|\| ''\)\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
     && !/savePrefs|withBookmark|writePrefs/.test(list),
@@ -1740,7 +1745,7 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
     'a part opened from a concert carries the concert\'s program, and a tap in its Setlist opens that piece\'s part in the same reader, the way My parts opens it, with the program again');
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
-    && /piece: pieceTitle \}\);/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
+    && /piece: pieceTitle \}\);/.test(app) && /pieces: numbered\(pieceStarts\(inBook\), c\.front\?\.rows\),\n/.test(app) && /no: p\.tacet \? 0 : \+\+n,/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
     && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }

@@ -112,9 +112,9 @@ export async function addFrontPage(book: PDFDocument, s: ConcertSheet, logo?: Ui
     for (const r of s.rows) {
       y -= row;
       const mid = y + row / 2;
-      if (r.n === undefined) await put(r.title, plain, big, M + 30, mid - big * 0.35, { grey: SOFT });
+      if (r.n) await put(String(r.n), plain, big, M + 20, r.by ? mid + 0.5 : mid - big * 0.35, { grey: SOFT, right: true });
+      if (!r.plays && !r.mark) await put(r.title, plain, big, M + 30, mid - big * 0.35, { grey: SOFT }); // an intermission
       else {
-        await put(String(r.n), plain, big, M + 20, r.by ? mid + 0.5 : mid - big * 0.35, { grey: SOFT, right: true });
         const t = fit(r.title, bold, big, 340);
         await put(t.lines[0], bold, t.size, M + 30, r.by ? mid + 0.5 : mid - big * 0.35);
         if (r.by) { const b = fit(r.by, plain, small, 330); await put(b.lines[0], plain, b.size, M + 30, mid - small, { grey: SOFT }); }
