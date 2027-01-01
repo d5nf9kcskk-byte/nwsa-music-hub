@@ -45,8 +45,8 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
   /** The player's name, for "Owner". */
   owner: string;
   onPick: (id: string) => void;
-  /** `marks`: how many marks an own layer has on this part. */
-  mayAdd?: { onOwn: (patch: OwnPatch) => void; marks: (id: string) => number };
+  /** `marks`: how many marks an own layer has on this part, or null while they load. */
+  mayAdd?: { onOwn: (patch: OwnPatch) => void; marks: (id: string) => number | null };
   onShared: (kind: LayerKind, hidden: boolean) => void;
   /** This page's marks: Erased, Clear page, Clear part. */
   children?: ReactNode;
@@ -77,8 +77,8 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
     if (save(addOwn(own, id, name))) { setNote(''); onPick(id); } else setNote(TOO_MANY);
   };
   const drop = (l: OwnLayer, el: HTMLElement) => {
-    const n = mayAdd?.marks(l.id) ?? 0;
-    if (!window.confirm(`Delete “${l.name}”? ${n ? `${count(n)} on this part ${n === 1 ? 'goes' : 'go'} with it.` : 'It has no marks.'} Edit can put it back.`)) return;
+    const n = mayAdd?.marks(l.id) ?? null;
+    if (!window.confirm(`Delete “${l.name}”? ${n ? `${count(n)} on this part ${n === 1 ? 'goes' : 'go'} with it.` : n === 0 ? 'It has no marks.' : 'Its marks go with it.'} Edit can put it back.`)) return;
     if (!save(dropOwn(l.id))) return;
     if (at === l.id) onPick(live.find(x => x.id !== l.id && !x.hidden)?.id ?? FIRST);
     setInPage(false);
