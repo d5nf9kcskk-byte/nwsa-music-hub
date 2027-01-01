@@ -123,6 +123,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       ...p,
       play() {
         if (!beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
+        p.ready?.();
         due = true;
         setCounting(true);
         soundsNow(me); // what sounded stops now, and whatever sounds next stops the count

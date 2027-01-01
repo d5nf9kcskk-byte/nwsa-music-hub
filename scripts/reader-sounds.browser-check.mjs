@@ -125,7 +125,7 @@ const counts = async () => {
   const g = await open('tools&video');
   // Every click put on the audio clock, and every start of a recording, by the page's own clock.
   await g.ev(`(() => { t.clicks = []; t.starts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { t.clicks.push(performance.now() + (at - this.context.currentTime) * 1000); return go.call(this, at); };
-    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (this.currentSrc || this.src) t.starts.push(performance.now()); return play.call(this); }; })()`);
+    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const at = performance.now(); t.sound = this; queueMicrotask(() => { if (!this.paused && (this.currentSrc || this.src)) t.starts.push(at); }); return play.call(this); }; })()`);
   const fresh = () => g.ev('(t.clicks = [], t.starts = [], 0)'), DOTS = `document.querySelectorAll('.dir-reader-count i').length`, LIT = `document.querySelectorAll('.dir-reader-count i[data-on]').length`;
   const set = async o => { await g.ev(`t.setTool('metro')`); await g.until(HAS('Count in')); for (const [name, on] of Object.entries(o)) if (await g.ev(`document.querySelector('[role=switch][aria-label="${name}"]').getAttribute('aria-checked') === 'true'`) !== on) await g.tap(name); await g.ev('t.setTool(null)'); await sleep(250); };
   await g.until(HAS('Play Largo'));
@@ -156,11 +156,24 @@ const counts = async () => {
   await g.ev(`document.querySelector('[aria-label^="Play Largo"]').focus()`); await g.key('Enter');
   check(await g.until(DOTS, 1500), 'a recording that must be fetched first counts too'); await g.key('Enter'); await sleep(1300);
   check(await g.ev('!t.starts.length'), 'and the same key calls it off');
+  // What is heard, not what was asked: a sound begun in the tap can go on by itself once it has its file.
+  const HEARD = `new Promise(r => { const a = t.sound, was = a.currentTime; setTimeout(() => r(!a.paused || a.currentTime > was + 0.05), 500); })`;
+  await g.ev(`t.setCue({ n: 2, what: 'metro', bpm: 120 })`); await sleep(100);
+  for (const row of ['Play Take', 'Play A recording with']) {
+    await g.tap(row); await g.until(DOTS, 2000);
+    check(!await g.ev(HEARD) && await g.ev(DOTS) === 4, `${row.slice(5)}: silent while it counts, though it had to be fetched`);
+    await g.mouse('mousePressed', 400, 900); await g.mouse('mouseReleased', 400, 900);
+    check(!await g.ev(HEARD) && !await g.ev(DOTS), 'called off with a tap, it stays silent');
+    await g.tap('Play'); await g.until(DOTS, 1000); await g.until(`!${DOTS}`, 4000);
+    check(await g.ev(HEARD), 'and after a whole count it is heard');
+    await g.tap('Pause');
+  }
+  await g.ev(`t.setCue({ n: 3, what: 'metro', bpm: 240 })`); await sleep(100);
   await g.tap('Play Watch the bowings');
   check(await g.until(HAS('Pause Watch')) && await g.ev(`!document.querySelector('.dir-reader-count')`), 'a video starts at once');
   await g.ev('t.setRecording(true)'); await sleep(50); await fresh(); await g.tap('Play Largo');
   check(await g.until('t.starts.length', 800) && await g.ev('!t.clicks.length'), 'and so does anything during a take, or the count would be in it');
-  await g.tap('Pause Largo'); await g.ev(`t.setRecording(false)`); await g.ev(`t.setCue({ n: 2, what: 'metro', go: true })`); await sleep(300); await fresh();
+  await g.tap('Pause Largo'); await g.ev(`t.setRecording(false)`); await g.ev(`t.setCue({ n: 4, what: 'metro', go: true })`); await sleep(300); await fresh();
   await g.tap('Play Largo'); await g.until('t.starts.length', 3000); await sleep(700);
   check(await g.ev('t.clicks.length') >= 6 && await g.ev('t.running === true'), 'a metronome that was going already counts from its first beat and goes on');
   check(!g.errors.length, `no errors ${g.errors}`);
