@@ -42,8 +42,10 @@ row in the piece's recordings (#reader-recordings).
   or something plays unseen. After concert mode it waits for a tap.
 - **One thing sounds at a time** (`soundsNow` in `takePlayer.ts`): the window
   takes its turn there, also when YouTube's own button starts it, and stops
-  when the microphone opens. A video found by search has no player bar, so
-  nothing else would stop it.
+  when the microphone opens.
+- **A video found by search has the player bar too** (#reader-found-video): `found` hands it to `ReaderSounds`, which
+  opens it with nothing awaited before `play()`, since this is still the tap. Adding it comes after, as before. It is known
+  there by the video (`isIt`), so the row it becomes is shown as the one that is loaded. Its title is only shown, never stored.
 - **It stands clear of what the reader has at the foot** (the foot, the page
   strip, the piano, and the floating pills where the reader is 900 points
   tall), read by class name from the reader's own children. Rename one and it

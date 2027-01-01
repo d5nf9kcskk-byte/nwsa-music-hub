@@ -443,6 +443,7 @@ const tube = async () => {
   await g.tap('Undo: take A sample'); check(await g.until(HAS('Add A sample video')), 'and its Undo takes it off again');
   await g.tap('Play A sample video that plays and add');
   check(await g.until(`(${strip}).includes('Added to this piece')`) && await g.ev(`!document.querySelector('.dir-reader-tube-sheet') && !!document.querySelector('iframe').src`), 'a tap on a video plays it and adds it, in one tap');
+  check(await g.until(`document.querySelector('.dir-reader-time input')?.getAttribute('aria-label') === 'Place in A sample video that plays' && ${HAS('Repeat a passage')}`), 'and the bar in the foot is its own: the timeline, play, repeat (#reader-found-video)');
   await g.shot('tube-added-1194x834');
   await finds(); check(await g.ev(HAS('A sample video that plays is with this piece')), 'a video the piece has shows its tick');
   await g.tap('Play A sample video that plays, already'); await sleep(400);
@@ -454,6 +455,8 @@ const tube = async () => {
   await g.tap('Undo: take it off'); check(await g.until(`(${strip}).includes('Taken off this piece')`) && await g.ev(`!!document.querySelector('iframe')`) && /dir-part-reader/.test(await g.ev(FOCUS)), 'Undo takes it off, the video stays, and the reader has the keys');
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
   check(await g.until(HAS('More for A sample video that plays')) && !await g.ev(HAS('More for A video YouTube')), 'the list has the one that was kept, under the title YouTube gives it');
+  await finds(); await g.tap('Play A sample video that plays, already'); await sleep(400); if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
+  check(await g.until(`document.querySelector('[data-tool=sounds] li[data-now]')?.innerText.includes('A sample video that plays')`), 'its row in the list is the one that is loaded');
   // Closed while it is still being added, and the Hub does not answer: the list says so.
   await finds(); await hub('a.fxHub.wait = 1500; a.fxHub.dead = true;'); await g.tap('Play One that hides its views and'); await sleep(600); await g.tap('Close the video'); check(await g.ev(`!document.querySelector('.dir-reader-tube-box')`), 'Close shuts the window');
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');

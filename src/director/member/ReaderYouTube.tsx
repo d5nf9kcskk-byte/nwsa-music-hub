@@ -36,6 +36,8 @@ export interface YouTubeDoor {
   search(): void;
   /** Who is told of a video that was not added, or not taken off, once nothing here is left to say it: the list of recordings. */
   missed(say: (what: string) => void): void;
+  /** Who plays a video just found by the search: the recordings, so their bar drives it. `open` puts it in the window at once, in the same tap. */
+  found(play: (v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void): void;
 }
 
 export interface YouTubeProps {
@@ -240,6 +242,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** Until the list is there to hear it: nothing. */
   const list = useRef<(what: string) => void>(() => {});
   const missed = (what: string) => list.current(what);
+  /** The recordings take a video just found, so their bar drives it; until they ask for it, it plays by itself. */
+  const bar = useRef<(v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void>((_, open) => open(() => {}).play());
   const { now, on, add, again, undo, clear } = useAdding(owner, missed);
   const adding = on(piece.key);
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
@@ -357,29 +361,31 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     answer.current = null;
   };
 
+  const drive = (id: string, to: (v: VideoView) => void): VideoPlayer => {
+    start(id, to);
+    /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
+    const mine = () => teller.current === to;
+    return {
+      play: () => { if (mine()) play(); },
+      pause: () => { if (mine()) me.pause(); },
+      seek: s => { if (mine()) tube.current?.seek(s); },
+      tune: t => { if (mine()) tube.current?.speed(t.rate); },
+      repeat: on => { if (mine()) tube.current?.repeat(on); },
+      close: () => { if (mine()) shut(false); },
+    };
+  };
+
   const door: YouTubeDoor = {
-    async open(id, to) {
-      if (!await mayI()) return null;
-      start(id, to);
-      /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
-      const mine = () => teller.current === to;
-      return {
-        play: () => { if (mine()) play(); },
-        pause: () => { if (mine()) me.pause(); },
-        seek: s => { if (mine()) tube.current?.seek(s); },
-        tune: t => { if (mine()) tube.current?.speed(t.rate); },
-        repeat: on => { if (mine()) tube.current?.repeat(on); },
-        close: () => { if (mine()) shut(false); },
-      };
-    },
+    open: async (id, to) => (await mayI() ? drive(id, to) : null),
     // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
     async search() { if (await mayI()) flushSync(() => setSheet('search')); },
     missed(say) { list.current = say; },
+    found(play) { bar.current = play; },
   };
   // One handle for as long as it is on screen, always with today's answers: the reader may keep it in its state.
   const doorNow = useRef(door);
   useEffect(() => { doorNow.current = door; });
-  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say) }), []);
+  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say), found: play => doorNow.current.found(play) }), []);
 
   // ── What it keeps clear of ──
   /** The reader as it stands: its bars, the marking tools, the piano, the open cards. By class name, from the reader itself. */
@@ -651,7 +657,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
         }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
-      {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { start(v.id, null); play(); if (piece.key && !kept) add(v, piece); }} />}
+      {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { bar.current({ id: v.id, title: v.title }, to => drive(v.id, to)); if (piece.key && !kept) add(v, piece); }} />}
     </div>
   );
 }

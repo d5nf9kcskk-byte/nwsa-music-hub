@@ -99,7 +99,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/setView\(was => viewKept\(was, v\)\)/.test(list), 'the clock is drawn once a second at most');
   // The player says it itself: a second way to start a sound would forget to.
   check(/play\(\) \{[^}]*sayPlaying\(\);/.test(read('./takePlayer.ts')) && /sayPlaying\(\)/.test(read('./ReaderAudio.tsx')) && ![list, bar, read('./ReaderAudio.tsx')].some(t => /audioSession|new Audio\(/.test(t)), 'every Play asks through sayPlaying, so a listening tuner keeps its microphone');
-  check(/onGone=\{r => \{ if \(loaded\.current === r\.key\) stop\(\); \}\}/.test(list), 'a delete answered late stops what is loaded by then only if it is the one deleted');
+  check(/onGone=\{r => \{ if \(isIt\(r, loaded\.current\)\) stop\(\); \}\}/.test(list), 'a delete answered late stops what is loaded by then only if it is the one deleted');
   check(/if \(s\.empty && s\.metadata\.fromCache\) \{ on\(null\); return; \}/.test(read('./audioStore.ts')) && /\{saved === null && late && <p role="alert">/.test(list), 'offline with nothing kept: "could not be read", never "you have none"');
   check(/__ORG_STANDALONE__ \|\| away \? undefined : watchRecordings\(/.test(library) && /!known \? 'any recordings'/.test(library), 'the library listens to no recordings while the reader is open, and its question never leaves out ones it does not know of');
   const pick = list.slice(list.indexOf('const pick = async')), begun = pick.indexOf('const begun = inTap();');

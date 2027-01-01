@@ -41,12 +41,16 @@ export interface VideoWith {
   search: () => void;
   /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
   missed: (say: (what: string) => void) => void;
+  /** Who plays a video just found by the search. `open` opens it at once: this is still the tap. */
+  found?: (play: (v: { id: string; title: string }, open: (tell: (v: PlayerView & { closed?: true }) => void) => Player) => void) => void;
 }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
 /** A video, of one's own or shared: it plays in its own window. */
 const filmOf = (r: Row | null) => { const f = r?.file ?? r?.shared; return f?.kind === 'youtube' ? f : null; };
+/** Is this row what `key` says is loaded? A video just found has no row's key: the row that comes of it is known by the video. */
+const isIt = (r: Row, key: string) => r.key === key || `y:${filmOf(r)?.video}` === key;
 /** The videos in an answer, as one word: a new array with the same ones in it is not asked about again. */
 const filmsIn = (rows: readonly Pick<Recording, 'kind' | 'video'>[] | null | undefined) => [...new Set((rows ?? []).flatMap(r => (r.kind === 'youtube' && r.video ? [r.video] : [])))].sort().join();
 /** A card's way out takes this long (readerSounds.css). */
@@ -143,8 +147,8 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   };
   const repeatOnly = (p: Passage | null) => { window.clearTimeout(goBack.current); part.current = p; setPassage(p); live.current?.repeat(!!p); };
   const begin = (p: Player) => { titled(called.current); p.play(); };
-  const pick = async (r: Row) => {
-    if (sound?.key === r.key) { if (player && on) player.pause(); else if (player) begin(player); return; }
+  const pick = async (r: Row, opens?: (tell: (v: PlayerView & { closed?: true }) => void) => Player) => {
+    if (sound && !opens && isIt(r, sound.key)) { if (player && on) player.pause(); else if (player) begin(player); return; }
     stop();
     setNote('');
     setSound(r);
@@ -171,10 +175,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (film) {
         if (!video || !film.video) throw new Error('no window');
         beat.now?.warm();
-        made = await video.open(film.video, v => {
+        const hear = (v: PlayerView & { closed?: true }) => {
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
-        });
+        };
+        made = opens ? opens(hear) : await video.open(film.video, hear);
         if (!made) { if (mine === turn.current) stop(); return; }
         made = withBeat(made, true);
       } else {
@@ -195,6 +200,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       setNote(e instanceof LibraryRefused ? `“${r.name}”: ${e.message}` : `“${r.name}” ${r.take ? 'could not be read on this device.' : 'could not be fetched. It needs the internet the first time on each device.'}`);
     }
   };
+
+  const playFound = useEffectEvent((v: { id: string; title: string }, open: NonNullable<Parameters<typeof pick>[1]>) => {
+    void pick({ key: `y:${v.id}`, name: v.title, piece, title, at: 0, file: { id: '', piece, title, kind: 'youtube', name: '', video: v.id, state: 'ready', size: 0, at: 0 } }, open);
+  });
+  useEffect(() => { video?.found?.((v, open) => playFound(v, open)); }, [video]);
 
   // Here and not in the list, so shutting the list does not lose sight of an upload.
   const add = async (files: File[]) => {
@@ -239,7 +249,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
                 <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
               </PitchCard>
             : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
-              onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
+              onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
               {added && <p role="status">{added}</p>}
@@ -364,7 +374,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   const settled = sharedOf?.piece === piece && !untitled(sharedOf.rows), looking = settled && sharedOf.look !== look, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows, titles) : [];
   const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
   // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
-  const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => r.key === playing)?.name : undefined;
+  const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => isIt(r, playing))?.name : undefined;
   const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
   useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
@@ -408,7 +418,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   };
 
   const row = (r: Row, far = false) => {
-    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = r.key === playing, share = r.file?.share;
+    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = isIt(r, playing), share = r.file?.share;
     const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? (r.gone ? 'Removed or private on YouTube' : 'YouTube') + (r.name === NO_TITLE ? `. Added ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '') : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
     const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
