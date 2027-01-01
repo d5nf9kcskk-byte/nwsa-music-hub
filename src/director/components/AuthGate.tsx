@@ -12,12 +12,12 @@ import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClie
 import { noteEntryForDrive } from '../driveSignIn';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markClearPending, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
-import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
+import { clearParts, forgetMember, forgetUnsent, hasUnsent, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { claimSetupHere } from '../member/readerSettings';
 import { dropOldTitles } from '../member/videoTitles';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
-import { db, isFirebaseConfigured } from '../firebase';
+import { db, isFirebaseConfigured, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { googleProvider } from '../../shared/googleProvider';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -661,6 +661,7 @@ export function AuthGate({ children }: Props) {
         takesLeft = 'You are signed out. If you made recordings on this device, they may still be on it. Sign in and sign out again to delete them.';
       }
     }
+    let agreed = false;
     if (db) {
       let flushed = false;
       try {
@@ -669,12 +670,15 @@ export function AuthGate({ children }: Props) {
           new Promise<boolean>(resolve => { setTimeout(() => resolve(false), 4000); }),
         ]);
       } catch { /* treat as not flushed */ }
+      // A tab in memory cannot see what the device's own store still has to send, and the clear below empties that too (#reader-saved).
+      if (__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent()) flushed = false;
       if (!flushed && !window.confirm(__ORG_PERSONNEL__
         ? 'Something you sent has not gone through yet. If you sign out now it will be lost. Sign out anyway?'
         : 'Some changes (like roll marks) haven’t synced yet — signing out now will discard them. Sign out anyway?',
       )) {
         return; // keep the session; queued writes sync when back online
       }
+      if (__ORG_PERSONNEL__) agreed = !flushed;
     }
     // A borrowed device keeps no trace of who signed in here: the once-per-tab
     // sign-in receipt key (recordLogin in useLoginEvents.ts) names the address.
@@ -707,6 +711,9 @@ export function AuthGate({ children }: Props) {
       signedOut = !problems.includes('signOut');
       if (__ORG_PERSONNEL__) unwatch?.();
       problem = signOutMessage(problems);
+      // What they agreed to lose is gone, and the saved sign's notes of it go too (#reader-saved). Never without that question: a note of
+      // something the Hub refused is the only word of it, and without it the sign would say Saved.
+      if (__ORG_PERSONNEL__ && agreed && !problems.length) forgetUnsent();
       if (__ORG_PERSONNEL__ && signedOut && forgetTakes && !(await forget())) problem = [problem, takesLeft].filter(Boolean).join('\n\n');
     } finally {
       // A signed-out device is a public device again. A refused sign-out
