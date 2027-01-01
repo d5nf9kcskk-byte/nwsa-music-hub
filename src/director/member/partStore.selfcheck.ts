@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, forgetUnsent, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, forgetUnsent, hasUnsent, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -312,11 +312,11 @@ check(!ls.has('hub.youtubeTitles'), 'and what their videos are called');
 
 // The saved sign's notes go at a sign-out that emptied the store, and at no other time (#reader-saved).
 ls.set('hub.unsent.aa', '{}'); ls.set('hub.unsent.aa.', '{}'); ls.set('hub.partReader.hinted', '1');
-await clearParts(); check(ls.has('hub.unsent.aa'), 'clearing the parts leaves the notes of what was not sent: the store may still hold it');
-forgetUnsent(); check(!ls.has('hub.unsent.aa') && !ls.has('hub.unsent.aa.') && ls.has('hub.partReader.hinted'), 'an emptied store takes those notes with it, and nothing else');
+await clearParts(); check(ls.has('hub.unsent.aa') && hasUnsent(), 'clearing the parts leaves the notes of what was not sent: the store may still hold it');
+forgetUnsent(); check(!hasUnsent() && !ls.has('hub.unsent.aa') && !ls.has('hub.unsent.aa.') && ls.has('hub.partReader.hinted'), 'an emptied store takes those notes with it, and nothing else');
 ls.delete('hub.partReader.hinted');
 check(/const PRE = 'hub\.unsent\.';/.test(readFileSync(new URL('./saved.ts', import.meta.url), 'utf8')), 'the notes go by the name saved.ts gives them');
-check(/if \(__ORG_PERSONNEL__ && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the sign-out had no problem');
+check(/if \(__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent\(\)\) flushed = false;\s*if \(!flushed && !window\.confirm\([\s\S]{0,420}?return;[^\n]*\n\s*\}\s*if \(__ORG_PERSONNEL__\) agreed = !flushed;[\s\S]*if \(__ORG_PERSONNEL__ && agreed && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the person agreed to lose what waits and the store was cleared, and a tab in memory asks when there is a note');
 
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub

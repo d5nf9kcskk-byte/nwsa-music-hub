@@ -6,7 +6,7 @@ import { forgetLost, watchSaved, type Saved } from './saved';
 import './savedSign.css';
 
 const LOST = 'Something you wrote or changed did not reach the Hub and was taken off. Look over your marks and bookmarks, and do it again.';
-const WORDS: Record<Saved, string> = { saved: 'Saved', saving: 'Saving…', waiting: 'Waiting for a signal', late: 'Not saved yet', shut: 'Not saved yet. Close the Hub and open it again.', lost: 'Some of it was not saved' };
+const WORDS: Record<Saved, string> = { saved: 'Saved', saving: 'Saving…', waiting: 'Waiting for a signal', late: 'Not saved yet', shut: 'Not saved yet. Close and reopen the Hub.', lost: 'Some of it was not saved' };
 const ICON = { saved: Check, saving: CloudUpload, waiting: CloudOff, late: CloudOff, shut: CloudOff, lost: AlertTriangle };
 /** A device that keeps nothing of its own (firestoreCache.ts) loses what waits when the page is closed. */
 const wordsFor = (s: Saved) => WORDS[s] + ((s === 'waiting' || s === 'late') && !persisting ? '. Keep this open.' : '');

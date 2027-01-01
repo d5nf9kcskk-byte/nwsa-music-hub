@@ -14,7 +14,7 @@ declare const __ORG_STANDALONE__: boolean;
  *    app was shut tells nobody, and a tab that lives in memory (firestoreCache.ts) cannot see the device's store at all.
  */
 export type Saved = 'saved' | 'saving' | 'waiting' | 'late' | 'shut' | 'lost';
-/** `late`, in a tab in memory with nothing of its own to send: what is left is in the device's store, and only a Hub opened afresh sends that. */
+/** `shut`: a tab in memory that has sent all of its own. What is left is in the device's store, and only a Hub opened afresh sends that. */
 
 /** Online this long with something not taken yet, and "Saving" is no longer the word. */
 export const SLOW_MS = 6_000;
@@ -184,11 +184,11 @@ export function forgetLost(owner: string): void {
 
 /** Told how `owner`'s things stand, now and at each change; null until it is known. `pictures`: how many are not in Storage yet. */
 export function watchSaved(owner: string, pictures: () => Promise<number>, on: (s: Saved | null) => void): () => void {
-  let clear = false, round = 0, reading = 0, asked = 0, from = Date.now(), told: Saved | null = null, off = false;
+  let clear = false, round = 0, reading = 0, asked = 0, from = Date.now(), told: Saved | null = null, off = false, theirs = false;
   const tell = () => {
     if (off) return;
     const at = flying.size ? Math.min(since, from) : from;
-    told = anyLost(owner) ? 'lost' : clear && !flying.size ? 'saved' : navigator.onLine === false ? 'waiting' : Date.now() - at > SLOW_MS ? (persisting || flying.size ? 'late' : 'shut') : flying.size || told ? 'saving' : null;
+    told = anyLost(owner) ? 'lost' : clear && !flying.size ? 'saved' : navigator.onLine === false ? 'waiting' : Date.now() - at > SLOW_MS ? (theirs && !flying.size ? 'shut' : 'late') : flying.size || told ? 'saving' : null;
     on(told);
   };
   /** A round is reading the Hub. One that has had no answer for half a minute is not waited for. */
@@ -196,6 +196,7 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
   const ask = async () => {
     const n = ++round;
     asked = Date.now();
+    theirs = false; // an ask that hangs, on a write not tracked here or a picture, leaves "late": keep it open
     let ok = false, me = 0;
     try {
       if (db) await waitForPendingWrites(db); else await Promise.allSettled([...flying]);
@@ -203,7 +204,7 @@ export function watchSaved(owner: string, pictures: () => Promise<number>, on: (
       // it read could be written over. A newer one that comes while this reads is asked at its end. A sign taken down asks nothing more.
       if (off || n !== round || busy()) return;
       reading = me = Date.now();
-      ok = !(await pictures()) && await settleLeft(owner);
+      if (!await pictures()) { ok = await settleLeft(owner); theirs = !ok && !persisting; }
     } catch { /* no answer: not known to be saved */ }
     if (me && me === reading) reading = 0;
     if (n !== round) { if (me) void ask(); return; }

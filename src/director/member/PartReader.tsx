@@ -4003,7 +4003,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastTap.current = { t: e.timeStamp, at: p };
       // One tap on the middle of the page shows or hides the bars (#reader-bars), once it is clear it was not the first
       // of a double tap. Not while marking or in concert mode; zoomed, a tap only brings hidden bars back.
-      if (!draw && !concert && (!zoomed || barsOff) && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(flipBars, DOUBLE_TAP_MS); }
+      if (!draw && !concert && (!zoomed || barsOff) && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(() => flipBars(!zoomed), DOUBLE_TAP_MS); }
     }
   };
   // The side buttons, pressed by a key or a screen reader. A click that
@@ -4161,8 +4161,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSaid(now.length ? `${Words} saved` : `No ${Words.toLowerCase()} on this part`);
   };
   /** Show or hide the top bar and the foot (#reader-bars). Hiding shuts what is open over the page and keeps the focus on the reader. */
-  const flipBars = () => {
-    setBarsOff(off => !off);
+  const flipBars = (hide = true) => {
+    setBarsOff(off => hide && !off);
     setHint(false);
     setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
