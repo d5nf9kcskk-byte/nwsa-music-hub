@@ -42,7 +42,7 @@
         const [open, setOpen] = useState(true);
         return open ? h(CropMode, { doc, pages: 12, page: Number(q.get('page') ?? 7), of, said, starts, ink, autoBox: async () => ({ x: 0.08, y: 0.03, w: 0.84, h: 0.9 }),
           onDone: (l, page) => { window.t.saved = l.map(c => ({ ...c, pages: [...c.pages] })); window.t.page = page; setOpen(false); }, onCancel: () => { window.t.closed++; setOpen(false); } })
-          : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap' } }, JSON.stringify(window.t)));
+          : h('div', null, h('button', { style: { fontSize: 24, margin: 60 }, onClick: () => setOpen(true) }, 'Open'), h('pre', { style: { margin: 20, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, JSON.stringify(window.t)));
       }
       createRoot(document.getElementById('root')).render(h('div', { className: 'dir-app dir-member dir-part-reader', 'data-dir-theme': 'light' }, h(App)));
     </script>

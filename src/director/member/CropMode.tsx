@@ -131,7 +131,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
     if (!f || !hands.current.has(e.pointerId)) return;
     hands.current.set(e.pointerId, [e.clientX, e.clientY]);
     const now = spread();
-    if (!f.on) { if (Math.hypot(now.at[0] - f.at[0], now.at[1] - f.at[1]) > MOVED || Math.abs(now.far - f.far) > MOVED) begin(true); return; }
+    if (!f.on && Math.hypot(now.at[0] - f.at[0], now.at[1] - f.at[1]) <= MOVED && Math.abs(now.far - f.far) <= MOVED) return;
     const c = move(share(f.at), share(now.at), f.far && now.far ? now.far / f.far : 1, f.cut);
     // Held to the edge of the page, it starts again from here, or the way back would begin with nothing happening.
     from.current = { ...now, cut: c, on: true };

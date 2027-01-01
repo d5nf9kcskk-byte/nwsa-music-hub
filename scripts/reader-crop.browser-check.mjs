@@ -72,12 +72,11 @@ async function sizes(w, h) {
   const m = k => [(k[0][0] + k[1][0]) / 2, (k[0][1] + k[1][1]) / 2], far = k => Math.hypot(k[1][0] - k[0][0], k[1][1] - k[0][1]);
   await g.slide(a, b);
   const now = await g.frame();
-  // The first few pixels only say that it is a move, so a little is lost.
-  check(near([now.l, now.t, now.w, now.h], [f.l, f.t, f.w, f.h], 0.5) && near(under(now, m(b)), under(f, m(a)), 0.025) && Math.abs(f.cut[2] / now.cut[2] / (far(b) / far(a)) - 1) < 0.12,
+  check(near([now.l, now.t, now.w, now.h], [f.l, f.t, f.w, f.h], 0.5) && near(under(now, m(b)), under(f, m(a)), 0.004) && Math.abs(f.cut[2] / now.cut[2] / (far(b) / far(a)) - 1) < 0.02,
     `${name}: two fingers size the music and move it, what was between them is still between them, and the frame stays still (${R(now.cut)})`);
   await g.slide([at(f, 0.5, 0.5)], [at(f, 0.55, 0.62)]);
   const one = await g.frame();
-  check(near([one.cut[2], one.cut[3]], [now.cut[2], now.cut[3]]) && near(under(one, at(f, 0.55, 0.62)), under(now, at(f, 0.5, 0.5)), 0.02), `${name}: one finger moves it`);
+  check(near([one.cut[2], one.cut[3]], [now.cut[2], now.cut[3]]) && near(under(one, at(f, 0.55, 0.62)), under(now, at(f, 0.5, 0.5)), 0.004), `${name}: one finger moves it`);
   await g.slide([at(f, 0.5, 0.5)], [[w - 2, h - 2]]); await g.slide([at(f, 0.5, 0.5)], [[w - 2, h - 2]]);
   check(near((await g.frame()).cut.slice(0, 2), [0, 0]), `${name}: never past the edge of the page`);
   await g.slide([at(f, 0.1, 0.1), at(f, 0.9, 0.9)], [at(f, 0.48, 0.48), at(f, 0.52, 0.52)]);
