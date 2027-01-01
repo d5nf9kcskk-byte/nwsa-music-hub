@@ -99,11 +99,14 @@ const numbers = async () => {
   const g = await open(834, 1194);
   await g.tap('Next piece'); await sleep(300);
   check(/^1( |–)/.test(await g.ev(`document.querySelector('.dir-part-reader-pageno').textContent`)), 'the second piece begins on its own page 1');
-  await g.tap('Bookmarks'); await g.tap('Add a bookmark');
-  check(g.asked.at(-1)?.defaultPrompt === 'Page 1', `a bookmark there is called Page 1 (${g.asked.at(-1)?.defaultPrompt})`);
-  const row = await g.ev(`document.querySelector('.dir-part-reader-list button')?.innerText.replace(/\\s+/g, ' ')`);
-  check(/^Page 1 .+ p\. 1$/.test(row ?? ''), `and its row says the piece, and p. 1 (${row})`);
+  await g.tap('Bookmarks'); await g.tap('Add a bookmark'); await sleep(500);
+  const card = await g.ev(`[document.querySelector('.rd-bm-name').value, document.querySelector('.rd-bm-page > input').value]`);
+  check(card.join() === 'Bookmark 1,1', `the card there is on the piece's own page 1 (${card})`);
+  await g.tap('Save bookmark'); await sleep(500);
+  const row = await g.ev(`document.querySelector('.rd-bm-go')?.innerText.replace(/\\s+/g, ' ')`);
+  check(/^Bookmark 1 .+ · Page 1$/.test(row ?? ''), `and its row says the piece, and Page 1 (${row})`);
   await g.shot('bookmarks'); await g.key('Escape');
+  check(await g.ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), 'Escape after the tick shuts the panel, never the part');
   await g.tap('Setlist: '); check(!await g.ev(`/p\\. \\d/.test(document.querySelector('.dir-part-reader-setlist').innerText)`), 'the Setlist names no page of the whole book');
   await g.done();
 };

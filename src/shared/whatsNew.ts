@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Bookmarks' list and card (#reader-bookmarks). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bookmarks',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Bookmarks: colors, and a card to make them',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the bookmark button at the top of your music, then +. Give it a name and a color, and pick the page.',
+      'Tap the i beside a bookmark to change it. Edit takes one off or renames it.',
+      'Tap a bookmark to go straight to it.',
+    ],
+  }] : []),
   // The calendar opens an event to read first (#view-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-view-first',

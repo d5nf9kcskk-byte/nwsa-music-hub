@@ -30,6 +30,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-reader-practice.md` | The reader's metronome, its green beat frame, the tuner and pitch pipe, their cards | `ReaderTools.tsx`, `practice.ts`, `readerTools.css` |
 | `.claude/rules/aiso-reader-layers.md` | A player's own layers on a part: where they are kept, deleting, what is never sent, the gray while marking | `ownLayers.ts`, the layers' card, `layers.ts`, `markStore.ts` |
 | `.claude/rules/aiso-reader-select.md` | Select's menu and its two fingers, Paste at the touch, turned pictures, words typed on the page | `SelectMenu.tsx`, `PageText.tsx`, `selectPlace.ts`, `markings.ts`, their checks |
+| `.claude/rules/aiso-reader-bookmarks.md` | Bookmarks: the list, the card, the colour, which part one is saved under | `BookmarksPanel.tsx`, `bookmarks.ts`, `layers.ts`, their checks |
 | `.claude/rules/aiso-reader-jumps.md` | Jumps and smart buttons on the music: the stored list, the placing screens | `PlaceMode.tsx`, `SmartMode.tsx`, `spots.ts`, their check |
 | `.claude/rules/aiso-reader-setup.md` | The reader's pens, tools and Settings follow the sign-in account: what is synced, what stays on a device, the merge | `readerSetup.ts`, `readerSettings.ts`, `PartReader.tsx` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |

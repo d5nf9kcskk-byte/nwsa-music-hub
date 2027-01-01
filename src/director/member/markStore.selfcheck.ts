@@ -4,13 +4,13 @@
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
-type Fake = { write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+type Fake = { cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
 const g = globalThis as unknown as { __ORG_STANDALONE__: boolean; __fake: Fake };
 g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
-    export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, cb) => globalThis.__fake.watch(cb);
-    export const deleteDoc = no, getDoc = no, getDocs = no, writeBatch = no, runTransaction = no;`,
+    export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
+    export const deleteDoc = no, getDoc = no, getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocs = no, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {};',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
@@ -18,7 +18,7 @@ const mock: Record<string, string> = {
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { watchMarks, writeMarks } = await import('./markStore.ts');
+const { watchMarks, whenBookmarksKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
@@ -159,6 +159,23 @@ const start = (key: string, has: Doc = {}) => {
   void writeMarks('me', 'unread', 1, '', { a: pen(1) }, 'sha'); check(!told.length, 'marks not read yet are not guessed at');
   void writeMarks('me', 'made', 1, '', { a: pen(1) }, 'sha'); check(same(told, [['a']]), 'a mark on a layer just made is known the moment it is written');
   for (const o of off) o();
+}
+{ // Bookmarks with no signal (#reader-bookmarks): known from a copy that came whole from the server, never from one this device only wrote to.
+  const snap = (there: boolean, pending: boolean, fromCache = true) => ({ exists: () => there, get: () => undefined, metadata: { fromCache, hasPendingWrites: pending } });
+  const known = async (key: string, s: ReturnType<typeof snap>, here = true) => {
+    let yes = false;
+    g.__fake = { write: () => Promise.resolve(), watch: cb => { cb(s); return () => {}; }, cached: () => (here ? Promise.resolve(s) : Promise.reject(new Error('not in cache'))) };
+    whenBookmarksKnown('me', key, () => { yes = true; });
+    await new Promise(r => setTimeout(r));
+    return yes;
+  };
+  check(await known('zoomed', snap(true, false)), 'settings kept here with no bookmark yet, no signal: one can be added');
+  check(!await known('unread', snap(true, true)), 'a doc this device only wrote to is not the kept list');
+  check(!await known('never', snap(false, false), false), 'nothing here and no signal is not known to be empty');
+  check(await known('zoomed', snap(true, true)), 'once known it stays known, whatever is written with no signal');
+  check(!await known('zoomed', snap(false, false), false), 'but not with no copy left here');
+  check(!await known('zoomed', snap(true, true)), 'and once no copy was found, an unsent one written since is not the kept list');
+  check(await known('online', snap(false, false, false), false), 'the server\'s own answer is believed');
 }
 if (failed) { console.error(`markStore: ${failed} failed`); process.exit(1); }
 console.log('markStore selfcheck: ok');
