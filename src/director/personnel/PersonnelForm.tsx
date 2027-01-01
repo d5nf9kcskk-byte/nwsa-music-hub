@@ -328,13 +328,13 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="dir-label">Mailing address <span className="dir-label-hint">for checks and 1099s</span></label>
-            <input className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
+            <LineBox className="dir-input" autoComplete="off" value={contactForm.address} onChange={e => setContact('address', e.target.value)} placeholder="optional" />
           </div>
 
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Emergency contact</label>
-              <input className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name (optional)" />
+              <LineBox className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Emergency phone</label>
@@ -345,7 +345,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Union local</label>
-              <input className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. AFM Local 148-462" />
+              <LineBox className="dir-input" value={contactForm.unionLocal} onChange={e => setContact('unionLocal', e.target.value)} placeholder="e.g. Local 148" />
             </div>
             <div className="dir-field">
               {/* A status only, on purpose — the W-9 itself (and the TIN on
@@ -370,7 +370,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}
               <label className="dir-label">Pay to <span className="dir-label-hint">email, phone or @name</span></label>
-              <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="not a bank number" />
+              <LineBox className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="not a bank number" />
             </div>
           </div>
 

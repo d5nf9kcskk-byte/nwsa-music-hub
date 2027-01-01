@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { Pick } from '../../shared/Pick';
 import type { SetlistRow } from './PartReader';
 import { useState, type CSSProperties } from 'react';
@@ -180,7 +181,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
               <div className="dir-library-details">
                 <label htmlFor={`sl-${l.id}-n`} style={muted}>Name</label>
                 {/* Kept when the box is left: a list is not written again on every letter. */}
-                <input key={l.name} id={`sl-${l.id}-n`} className="dir-input" defaultValue={l.name} maxLength={MAX_SETLIST_NAME}
+                <LineBox key={l.name} id={`sl-${l.id}-n`} className="dir-input" defaultValue={l.name} maxLength={MAX_SETLIST_NAME}
                   onBlur={e => { if (e.target.value.trim() && e.target.value.trim() !== l.name) save(l, { name: e.target.value }); }}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
                 <ol className="dir-library-items">

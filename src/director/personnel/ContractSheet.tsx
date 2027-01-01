@@ -116,7 +116,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
             <select className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
               {payMethodChoices(PAY_METHODS, ORG.payMethods, method).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
             </select>
-            <input className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
+            <LineBox className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
           </div>
           <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>
           {typed != null && !payableCents(typed) && <p className="dir-field-hint">A payment is more than $0. To take one back, remove it above.</p>}
@@ -334,8 +334,8 @@ export function ContractSheet({
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract, ${name}`}>
         <div className="dir-drawer-handle" />
-        <div className="dir-drawer-header">
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="dir-drawer-header" style={{ flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 9em', minWidth: 'min-content' }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}

@@ -120,8 +120,8 @@
   cursor: pointer;
 }
 .dir-tmpl-row:hover { background: var(--dir-surface-2); }
-.dir-tmpl-name { font-weight: 600; flex: 1; min-width: 0; }
-.dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); flex-shrink: 0; }
+.dir-tmpl-name { font-weight: 600; flex: 1; min-width: min-content; }
+.dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); }
 .dir-tmpl-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .dir-tmpl-body { font-size: 13px; line-height: 1.5; }
 .dir-tmpl-tokens { margin: 4px 0 12px; font-size: 13px; }
@@ -230,7 +230,8 @@
 }
 @media (max-width: 480px) {
   .dir-svc-att-row { flex-wrap: wrap; padding: 6px 0; gap: 6px; }
-  .dir-svc-att-btns { width: 100%; }
+  .dir-svc-att-btns { width: 100%; flex-wrap: wrap; }
+  .dir-svc-att-btns .dir-att-btn { min-width: min-content; flex: 1 1 auto; }
 }
 /* Dark ink: white on the amber is about 2:1. */
 .dir-att-btn.svc-late.active {
@@ -443,7 +444,7 @@ span.pm-fill { cursor: default; }
 .pm-addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .pm-addrow .dir-input { min-width: 0; grid-column: 1 / -1; }
 .pm-addrow .pm-addfee { grid-column: 1; }
-.pm-addname { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pm-addname { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px; }
 .pm-addrow .pm-addname .dir-input { grid-column: auto; padding-inline: 12px 6px; }
 .pm-addrow .dir-btn { flex: 0 0 auto; }
 .pm-addnote { grid-column: 1 / -1; margin: 0; }

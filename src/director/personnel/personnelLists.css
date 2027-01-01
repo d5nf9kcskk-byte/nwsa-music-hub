@@ -6,6 +6,8 @@
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px;
   background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: 24px;
 }
+/* The table goes by the room it has, with some to spare for larger text (#no-cut-words). */
+.pl-scroll { container-type: inline-size; }
 .pl h2 { margin: 0; font-size: 22px; line-height: 1.2; }
 .pl h2:focus { outline: none; }
 .pl-picks { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -32,9 +34,9 @@
 .pl-table .pl-r { text-align: right; white-space: nowrap; }
 .pl-table .pl-r + :not(.pl-r) { padding-left: 24px; }
 .pl-under { display: none; }
-@media (min-width: 700px) { .pl-table td:not(.pl-r) { min-width: 88px; } }
-@media (max-width: 699.98px) {
-  .pl-card { padding: 14px 12px; }
+@container (min-width: 46.01em) { .pl-table td:not(.pl-r) { min-width: 88px; } }
+@media (max-width: 699.98px) { .pl-card { padding: 14px 12px; } }
+@container (max-width: 46em) {
   .pl-table { font-size: 13px; }
   .pl-table .pl-wide { display: none; }
   .pl-table :is(th, td) { padding-inline: 4px; }
@@ -46,15 +48,9 @@
   .pl-table tbody th { overflow-wrap: break-word; min-width: 72px; }
   .pl-under { display: grid; gap: 1px; font-weight: 400; color: var(--dir-text-muted); overflow-wrap: anywhere; }
 }
-@media (max-width: 359.98px) {
-  .pl-table, .pl-table tfoot { font-size: 11px; }
-  .pl-card { padding-inline: 8px; }
-  .pl-table :is(th, td) { padding-inline: 2px; }
-  .pl-table tbody th { min-width: 60px; }
-}
 /* A small phone: the name has the line to itself and the amounts stand under it, so a long surname and the last amount
    are both whole (#no-cut-words). The cells of every row share the line evenly, so the columns still line up. */
-@media (max-width: 399.98px) {
+@container (max-width: 23em) {
   .pl-table, .pl-table :is(thead, tbody, tfoot) { display: block; }
   .pl-table tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--dir-border); }
   .pl-table tr > :is(th, td) { flex: 1 1 0; min-width: 0; border-bottom: 0; }

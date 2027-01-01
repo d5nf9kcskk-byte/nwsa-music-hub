@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, GripHorizontal, Maximize2, Minimize2, Play, Plus, X } from 'lucide-react';
@@ -146,7 +147,7 @@ function Result({ v, piece, today, onPlay }: { v: Video; piece: YouTubeProps['pi
       {piece.key && step === '' && <button type="button" className="dir-reader-tube-add" onClick={() => setStep('name')} aria-label={`Keep ${v.title} with this piece`} title="Keep with this piece"><Plus size={22} aria-hidden="true" /></button>}
       {(step === 'name' || step === 'busy') && (
         <form className="dir-reader-tube-name" onSubmit={keep}>
-          <label>Your name for it<input autoFocus value={name} maxLength={MAX_RECORDING_NAME} placeholder="The recording we follow" onChange={e => setName(e.target.value)} /></label>
+          <label>Your name for it<LineBox autoFocus value={name} maxLength={MAX_RECORDING_NAME} placeholder="The recording we follow" onChange={e => setName(e.target.value)} /></label>
           <button type="button" onClick={() => setStep('')}>Cancel</button>
           <button type="submit" data-main="" disabled={!cleanRecordingName(name) || step === 'busy'}>{step === 'busy' ? 'Keeping…' : 'Keep'}</button>
           {wrong && <p role="alert">{wrong}</p>}

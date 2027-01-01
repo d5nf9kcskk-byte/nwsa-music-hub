@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { Pick } from '../../shared/Pick';
 import './personnel.css';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -1049,7 +1050,7 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
         <input className="dir-input" placeholder="Last name" aria-label={`New player's last name in ${section}`} autoComplete="off" list={listId} value={last} onChange={e => typed(e.target.value, setLast)} />
       </div>
       <datalist id={listId}>{names.map(x => <option key={x} value={x} />)}</datalist>
-      <input className="dir-input" type="email" placeholder="Email" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} />
+      <LineBox className="dir-input" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="Email" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} />
       {concert && <input className="dir-input pm-addfee" inputMode="decimal" placeholder="Fee $" aria-label="Fee in dollars" value={fee} onChange={e => setFee(e.target.value)} />}
       <button className="dir-btn dir-btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button>
       {note && <p className={`pc-note pm-addnote${note.ok ? '' : ' pc-field-err'}`} role={note.ok ? 'status' : 'alert'}>{note.text}{note.ok ? ' Enter adds the next one; Escape closes.' : ''}</p>}
@@ -1141,7 +1142,7 @@ function SheetLink({ link, onLink, shown, onShow, onClose }: {
   );
   return (
     <PageBox title="Link the personnel sheet" onClose={close}><form className="pm-sheet pm-sheet-form" onSubmit={e => { e.preventDefault(); if (spreadsheetId && gid) { void onLink({ spreadsheetId, sheetId: Number(gid) }); setUrl(''); close(); } }}>
-      <input className="dir-input" placeholder="Paste the tab's address" aria-label="The tab's address" value={url} onChange={e => setUrl(e.target.value)} autoFocus />
+      <LineBox className="dir-input" placeholder="The tab's address" aria-label="The tab's address" value={url} onChange={e => setUrl(e.target.value)} autoFocus />
       <button className="dir-btn dir-btn-primary" disabled={!spreadsheetId || !gid}>Link</button>
       {url && (!spreadsheetId || !gid) && (
         <p className="pc-field-err pm-sheet-err" role="alert">

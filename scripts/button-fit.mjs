@@ -165,7 +165,8 @@ function measure(previews, wide) {
   const out = [];
   const px = n => Math.round(n * 10) / 10;
   const all = [...document.querySelectorAll('body *')];
-  const clippedBox = el => { for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; } return null; };
+  // (A box pinned to the screen is not held by what it sits in.)
+  const clippedBox = el => { if (getComputedStyle(el).position === 'fixed') return null; for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; if (s.position === 'fixed') return null; } return null; };
   const canvas = document.createElement('canvas').getContext('2d');
   const SKIP = '[inert], .dir-sr, .sr-only, .off-sr, .pub-sr, .visually-hidden, svg, script, style, noscript, option';
   const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers });

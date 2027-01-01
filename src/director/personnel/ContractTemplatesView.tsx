@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { NotesText } from '../../public/components/NotesText';
@@ -182,7 +183,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               <div className="dir-field-row">
                 <div className="dir-field">
                   <label className="dir-label">Name *</label>
-                  <input className="dir-input" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="e.g. Player agreement" />
+                  <LineBox className="dir-input" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="e.g. Player agreement" />
                 </div>
                 <div className="dir-field">
                   <label className="dir-label">Written for</label>

@@ -308,12 +308,12 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         </button>
       )}
       <label className="off-label" htmlFor="off-aud">Send to</label>
-      <select id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
+      <Pick id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
         <option value="all">All contracted players</option>
         <option value="section">One section</option>
         <option value="call">Players on one call (subs included)</option>
         <option value="person">One player</option>
-      </select>
+      </Pick>
       {audience === 'all' && <p className="off-hint">Not the sub list.</p>}
       {audience === 'section' && (
         <select aria-label="Section" className="dir-select off-field" style={{ marginTop: 8 }} value={section} onChange={e => setSection(e.target.value)}>
@@ -334,7 +334,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         </Pick>
       )}
       <label className="off-label" htmlFor="off-subject">Subject</label>
-      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
+      <LineBox id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); setTouched(true); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
       <GrowTextarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); setTouched(true); }} placeholder="Hi {name}, …" />
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. It goes on each player’s page in the Hub, under Messages, and they answer there.{touched && (subject.trim() || body.trim()) ? ' Draft saved on this device.' : ''}</p>

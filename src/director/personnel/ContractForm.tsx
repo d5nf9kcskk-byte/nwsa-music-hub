@@ -1,3 +1,4 @@
+import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type {
@@ -393,7 +394,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                   <select className="dir-select" aria-label="Kind of amount" value={li.type} onChange={e => setLine(i, { type: e.target.value })}>
                     {LINE_ITEM_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
-                  <input className="dir-input" aria-label="What for, for example Harp cartage" value={li.label} onChange={e => setLine(i, { label: e.target.value })} placeholder="What for" />
+                  <LineBox className="dir-input" aria-label="What for, for example Harp cartage" value={li.label} onChange={e => setLine(i, { label: e.target.value })} placeholder="What for" />
                 </div>
                 <div className="dir-signup-qedit-row">
                   <input className="dir-input" inputMode="decimal" aria-label="Dollar amount, negative for a deduction" value={li.amount} onChange={e => setLine(i, { amount: e.target.value })} placeholder="$ amount" />

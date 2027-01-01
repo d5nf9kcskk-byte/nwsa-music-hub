@@ -13,7 +13,7 @@
 .off-row-sub { font-size: 13px; color: var(--dir-text-muted); overflow-wrap: break-word; }
 .off-row.unread .off-row-title { font-weight: 800; }
 .off-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dir-blue); flex-shrink: 0; }
-.off-when { font-size: 13px; color: var(--dir-text-muted); white-space: nowrap; }
+.off-when { font-size: 13px; color: var(--dir-text-muted); text-align: right; }
 .off-pill { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--dir-surface-2); color: var(--dir-text-muted); white-space: nowrap; }
 /* A long count (Sent 7 · Failed 1 · Waiting 2) wraps rather than squeezing the subject. */
 .off-row > .off-pill { max-width: 45%; white-space: normal; text-align: right; }

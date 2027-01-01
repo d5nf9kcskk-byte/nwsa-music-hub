@@ -300,7 +300,7 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
         <label className="pc-field">
           <span className="pc-field-label">{extraSeats.length ? 'And also plays in' : 'Also plays in (doubling)'}</span>
           <select className="dir-select" value="" onChange={e => { if (e.target.value) props.onAddSeat(e.target.value); }}>
-            <option value="">Add another section…</option>
+            <option value="">Add a section…</option>
             {free.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
