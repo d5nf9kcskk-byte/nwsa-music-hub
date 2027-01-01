@@ -599,6 +599,83 @@ known cure is for the page to take the touch for itself, so the reader does
 (`touchstart` and `touchmove`, a stylus on the page only, never on a button).
 Neither the Simulator nor Chrome has a Pencil: this one is not proven.
 
+## The ink keeps up with the pen (#reader-pen-lag, 31 Dec 2026)
+
+Grant, after the change above: "Writing fast is much better and a little
+smoother, but it's still a little laggy."
+
+**Where the time went.** Drawing the line in hand was never it: under 1 ms a
+frame. After each stroke the device's own store answers that the mark is kept,
+about 30 ms later, as the next letter begins, and the reader painted every mark
+on the page again for that answer, though it held nothing new. With
+300 marks the commands take about 2 ms and the drawing of them about 12 ms more,
+on a fast Mac. A frame is 16.7 ms, so the first frames of the next line came late,
+and an iPad is slower.
+
+**What changed.**
+
+- `watchMarks` compares each answer with what it has already said. The same:
+  nothing is painted (`same`). A change from another device, a refused mark, an
+  Undo or an erase is painted as before. The list of erased marks and the count
+  of what is not sent still follow every answer.
+- So the line `keepMark` draws on the lift is the line that stays, and it is
+  drawn as a full paint would draw it, a shared layer's sign included. If the
+  page was turned under the pen, the page is painted instead. If a layer lies
+  above the one being written on, the line is over it until the hand has rested
+  for a moment (`inkDue`), then the page is painted once. It is also painted
+  once when the Hub comes back in sight, since a device may let go of what a
+  canvas held, and the next line no longer brings it back.
+- Only the page docs that changed are read from the store (`docChanges`), not
+  the whole part each time.
+- **The line is drawn a little ahead of the tip** (`aheadOf`), to where the
+  browser says the Pencil goes next. What is on a screen is always a moment old,
+  so without this the ink trails. It was in the staff pen test only. Now it is
+  everyone's, for the plain pen and the highlighter, and held short: no farther
+  than the pen has just come, nor than 12 pixels (2 mm), less as it slows or
+  turns, nothing at a sharp turn. It is gone at the lift, or after 34 ms with no
+  word of the pen. It is never kept, and never drawn in concert mode. On made-up
+  lines (small round letters, a zigzag, a stroke that slows to its end) its end
+  is never 2 pixels off the way the pen then goes. Checked in Chrome too: a
+  zigzag that slows into its corners, as a hand does, shows nothing past them; a
+  scripted pen that turns at full speed shows up to 7 pixels for one frame.
+- **A palm's points are kept out of the Pencil's line.** WebKit's own code says
+  that the samples it hands with an event are those of the first touch of
+  several (FIXME 284852 in `WKTouchEventsGestureRecognizer.mm`). With a hand on
+  the page that can be the hand. Samples that do not end where the event is are
+  not used. Shown with scripted events; not seen on a real iPad.
+
+**Measured** in WebKit, the engine Safari is made of, on the Mac in a window the
+size of an iPad (834 by 1194, two pixels a point), 36 letters with 75 ms between
+strokes, `main` and this change turn about. The iPad Simulator could not open a
+page that evening. The Mac was very busy (load 450 to 740), so late
+frames could not be compared: of 432 they swung from 18 to 101 before and from 5
+to 60 now, and zoomed in there was no difference to see.
+
+| part of the way, page with 300 marks | before | now |
+|---|---|---|
+| whole page painted again, for each stroke | once | never |
+| marks drawn for each stroke | 321 | 1 |
+| one such painting: commands, then the drawing (median) | 2 ms, 12 ms | none |
+| the same, zoomed in twice | 2 ms, 8 ms | none |
+| the same, a page with 20 marks | 0.4 ms, 2 ms | none |
+| the line in hand, drawn each frame | 0.8 ms | 0.7 ms |
+| pen down; the moves of a frame; the lift | 1.0; 0.3; 1.0 ms | 1.0; 0.3; 1.0 ms |
+| a line of 1,400 points: each frame; the lift | 1.1; 9 ms | 1.1; 11 ms |
+
+**Looked at and left alone.**
+
+- `desynchronized` canvases: Safari accepts the word and does nothing with it.
+- 120 frames a second: Safari holds web pages near 60 by its own setting.
+- Drawing only the new end of the line in hand: the whole line costs about 1 ms at
+  1,400 points, and a highlighter drawn in pieces shows dark joins.
+- A smaller canvas for the line in hand: its drawing is a small part of a frame, and it has to
+  cover the page.
+
+**The pen test** (File, Pen test, office only) now says how long after the Pencil
+moved its ink was drawn, the usual and the longest (`docs/fair-copy/pencil-test.md`).
+No real Pencil has been measured: those two numbers from a real iPad are what would
+tell.
+
 ## Size
 
 A page doc takes at most 600,000 bytes of strokes and 1,000 strokes (Firestore

@@ -444,12 +444,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 - **The pen test** (#pen-test, Dec 2026; `docs/fair-copy/pencil-test.md`):
   File, Pen test, office accounts only (a `staff:` owner). After each line it
   says what the page was sent (`penRate()` in `markings.ts`): pen points and
-  events a second, and what drawing cost. It sets state once a line, on the
-  lift, never while the pen moves. While it is on, a plain pen or highlighter
-  line is also drawn to the browser's predicted points (`ink.guess`), which
-  are never kept and never drawn in concert mode. Do not draw them for every
-  player until the test on a real iPad says to. Nothing of it shows in
-  concert mode. Pinned in `markings.selfcheck.ts`.
+  events a second, ms from the Pencil to its ink (usual and longest), and what
+  drawing cost. It sets state once a line, on the lift, never while the pen
+  moves. It can switch off the line drawn ahead of the tip, to compare
+  (everyone has that line now, #reader-pen-lag in `aiso-reader-touch.md`).
+  Nothing of it shows in concert mode. Pinned in `markings.selfcheck.ts`.
 - **The reader is a Fair Copy add-on** (#reader-addon, spec
   `docs/reader-addon.md`). `features.reader` in the org config: `"on"`,
   `"read-only"` or `"off"` (missing = off; needs `personnel`). The bundle

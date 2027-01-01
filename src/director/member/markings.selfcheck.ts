@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
-  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
+  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
   smooth, SMOOTH_MOST, IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
@@ -748,20 +748,56 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
 
 // ── Pen test (#pen-test): a number for the ink, for the Pencil test on a real iPad (docs/fair-copy/pencil-test.md) ──
 {
-  check(same(penRate({ n: 241, events: 120, t0: 1000, t1: 2000, paint: 30, draws: 60, ahead: 2 }), { points: 240, events: 120, paintMs: 0.5, ahead: 2 }),
-    'a one-second line of 241 points in 60 events is 240 points and 60 events a second, 0.5 ms of drawing each');
-  check(penRate({ n: 1, events: 0, t0: 5, t1: 5, paint: 0, draws: 0, ahead: 0 }) === null && penRate({ n: 40, events: 10, t0: 0, t1: 249, paint: 1, draws: 1, ahead: 0 }) === null,
+  check(same(penRate({ n: 241, events: 120, t0: 1000, t1: 2000, paint: 30, draws: 60, ahead: 2.4, wait: 540, late: 41.2 }), { points: 240, events: 120, paintMs: 0.5, ahead: 2, waitMs: 9, lateMs: 41 }),
+    'a one-second line of 241 points in 120 events is 240 points and 120 events a second, 0.5 ms of drawing each, and the ink 9 ms after the pen, 41 at most');
+  const few = { n: 1, events: 0, t0: 5, t1: 5, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 };
+  check(penRate(few) === null && penRate({ ...few, n: 40, events: 10, t0: 0, t1: 249, paint: 1, draws: 1 }) === null,
     'a dot or a flick is too short to say: no number, and the readout keeps the line before');
   const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
-  check(/ink\.guess = penTest && lookAhead && !concert && plain && /.test(reader),
-    'points ahead of the tip are drawn only while the pen test is on, never in concert mode, and only on a plain line: everyday ink is as it was');
+  check(/ink\.guess = \(lookAhead \|\| !penTest\) && !concert && plain && ours && ink\.step && /.test(reader),
+    'the line is drawn ahead of the tip for everyone (#reader-pen-lag), never in concert mode, only on a plain line, and never by another touch\'s points');
+  check(/const ours = !last \|\| Math\.hypot\(last\.clientX - e\.clientX, last\.clientY - e\.clientY\) < STRAY_PX, samples = ours \? all : \[\];/.test(reader), 'a palm\'s samples on the Pencil\'s event are left out: the event itself is the line');
+  check(/if \(began - \(g\.came \?\? 0\) > AHEAD_MS\) g\.guess = undefined;/.test(reader) && /if \(g\.guess\?\.length\) liveSoon\(\);/.test(reader), 'a pen that says no more takes the line ahead of it back, and then nothing is drawn');
   check(/const plain = !ink\.rub && !ink\.put && !ink\.sel && !ink\.shape && !ink\.straight && !ink\.snap && \(tool === 'pen' \|\| tool === 'hi'\);/.test(reader),
     'a plain line is the pen or the highlighter: not the eraser, a stamp, a selection, a shape, or a line made straight or clean');
   const uses = reader.split('\n').filter(l => /\.guess\b/.test(l));
-  check(uses.length === 3 && uses.every(l => /ink\.guess = |g\.xy\.concat\(g\.guess\)|\(ink\.guess\?\.length \?\? 0\) \/ 2/.test(l)),
-    'points ahead of the tip are drawn and never kept: move sets and counts them, paintLive draws them, and nothing else reads them');
+  check(uses.length === 5 && uses.every(l => /ink\.guess = |smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\)|t\.ahead = Math\.max|g\.guess = undefined;|if \(g\.guess\?\.length\) liveSoon\(\);/.test(l)),
+    'points ahead of the tip are drawn and never kept, and the real line is cleaned without them, so they never move it');
   check(/\{!concert && penTest && <p /.test(reader), 'the pen test says nothing in concert mode');
   check(/marks\?\.ownerId\.startsWith\('staff:'\) && <Opt Icon=\{Gauge\} word="Pen test"/.test(reader), 'the pen test is offered to the office only, not on every player\'s File panel');
+}
+
+// ── The line drawn a little ahead of the pen (#reader-pen-lag): never far off the way the pen then goes ──
+{
+  const near = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  const far = (a: readonly number[], x: number, y: number) => Math.hypot((a[a.length - 2] ?? x) - x, (a[a.length - 1] ?? y) - y);
+  check(near(aheadOf([0, 0, 5, 0], [5, 0], [5, 0], [9, 0], 12), [9, 0]) && near(aheadOf([0, 0, 5, 0], [5, 0], [5, 0], [30, 0], 12), [10, 0]), 'straight on: to the guess, and no farther than the pen has just come');
+  check(near(aheadOf([0, 0, 50, 0], [50, 0], [50, 0], [90, 0], 12), [62, 0]), 'a fast pen: never farther than the most');
+  check(near(aheadOf([0, 0, 2, 0], [2, 0], [4, 0], [9, 0], 12), [3, 0]), 'a slowing pen: less than it has just come');
+  check(!aheadOf([0, 0, 0, 5], [0, 5], [5, 0], [0, 9], 12).length && !aheadOf([0, 0, 5, 0], [5, 0], [-5, 0], [9, 0], 12).length, 'a sharp turn, or back on itself: nothing');
+  check(!aheadOf([0, 0, 5, 0], [5, 0], [5, 0], [5, 9], 12).length && !aheadOf([0, 0, 5, 0], [5, 0], [5, 0], [-200, 300], 12).length, 'a guess that leaves the way of the pen (a palm\'s) is not drawn');
+  check(!aheadOf([0, 0, 0, 0], [0, 0], [5, 0], [9, 0], 12).length && !aheadOf([0, 0, 5, 0], [5, 0], [0, 0], [9, 0], 12).length && !aheadOf([0, 0, 5, 0], [5, 0], [5, 0], [], 12).length, 'a pen at rest, one just begun, or no guess: nothing');
+  // A hand's lines as an iPad sends them, 4 points an event, 60 events a second, guessed on as straight as the pen was going, 20 ms:
+  // how far the end of what is drawn ever lies from the way the pen really goes on, and how much is taken back as it lifts.
+  const worst = (at: (t: number) => readonly [number, number], secs: number) => {
+    let off = 0, back = 0, was: [number, number] = [0, 0];
+    const xy = [...at(0)];
+    for (let t = 1 / 60; t <= secs + 1e-9; t += 1 / 60) {
+      const [fx, fy] = xy.slice(-2);
+      for (const k of [3, 2, 1, 0]) xy.push(...at(t - k / 240));
+      const [x, y] = xy.slice(-2), now: [number, number] = [x - fx, y - fy], [bx, by] = at(t - 1 / 240), v = [(x - bx) * 240, (y - by) * 240];
+      const g = aheadOf(xy, now, was, [x + v[0] * 0.01, y + v[1] * 0.01, x + v[0] * 0.02, y + v[1] * 0.02], AHEAD_PX), ex = g[g.length - 2] ?? x, ey = g[g.length - 1] ?? y;
+      let d = Infinity;
+      for (let u = t - 1 / 60; u <= t + 0.04; u += 1 / 2000) { const [px, py] = at(u); d = Math.min(d, Math.hypot(px - ex, py - ey)); }
+      off = Math.max(off, d); back = far(g, x, y); was = now;
+    }
+    return { off, back };
+  };
+  const ease = (u: number) => u * u * (3 - 2 * u);
+  // A letter: round, 20 px high, five a second. A zigzag of sharp corners. A stroke that slows to its end.
+  const o = worst(t => [40 * t + 10 * Math.cos(t * 31), 10 * Math.sin(t * 31)], 1), z = worst(t => { const u = (t * 6) % 2; return [200 * t, 30 * (u < 1 ? ease(u) : ease(2 - u))]; }, 1), e = worst(t => [150 * ease(Math.min(1, t / 0.25)), 0], 0.25);
+  check(o.off < 1.5 && z.off < 1.5, `small round letters and sharp corners show no hook: off the line by ${o.off.toFixed(2)} and ${z.off.toFixed(2)} px at most`);
+  check(e.off < 2 && e.back < 1, `a stroke that slows as it ends is hardly overshot: ${e.off.toFixed(2)} px, ${e.back.toFixed(2)} taken back at the lift`);
 }
 
 // ── Where the marking tools sit (#reader-toolbar) and how they are thrown (#reader-throw): floating, up and down only, always wholly on screen ──

@@ -38,6 +38,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The ink keeps up with the pen (#reader-pen-lag). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-31-reader-pen-lag',
+    personnel: true,
+    date: '2026-12-31',
+    title: 'The ink keeps up with your Apple Pencil',
+    audience: 'both' as const,
+    expires: '2027-01-14',
+    bullets: [
+      'Fast writing no longer waits between strokes on a page with many marks, and the line stays closer to the tip.',
+    ],
+  }] : []),
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
