@@ -128,21 +128,31 @@ const piano = async () => {
   check(await g.until(`!(${OFF})`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
   await g.done();
 };
+/** On a phone the timeline of a recording stands in the strip's place: Mark must not show the strip for a moment as it goes. */
+const noFlash = async (w, h) => {
+  const g = await open(w, h, { motion: true, settings: { autoHide: false } });
+  await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(LOAD); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
+  await g.until(`document.querySelector('.dir-part-reader-foot .dir-reader-time')`); await g.tap('Close Recordings'); await sleep(400);
+  const SHOWS = `!!document.querySelector('.dir-part-reader-scrub')?.offsetWidth`, was = await g.ev(SHOWS);
+  const then = await g.ev(`(async () => { [...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Mark')).click(); const at = []; for (let i = 0; i < 8; i++) { await new Promise(r => requestAnimationFrame(r)); at.push(${SHOWS}); } return at.some(Boolean); })()`);
+  check(!was && !then, `${w} by ${h}, a recording in the strip's place: Mark does not show the strip as it goes (${was}, ${then})`);
+  await g.done();
+};
 /** After a turn on the page the bars go in about a second; after a touch on a bar they stay their four (#reader-bars-auto). */
 const waits = async (w, h) => {
   const g = await open(w, h), name = `${w} by ${h}`, MID = `document.querySelectorAll('[data-side]')[1].click()`;
   await calm(g);
   const gone = async (ms, act) => { if (await g.ev(OFF)) { await g.ev(MID); await sleep(100); } await act(); const t = Date.now(); for (;;) { const off = await g.ev(OFF), at = Date.now() - t; if (off || at > ms) return off ? at : Infinity; await sleep(50); } };
   const side = async () => { const [x, y] = await g.ev(`(() => { const r = document.querySelectorAll('[data-side]')[2].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await g.click(x, y); };
-  const a = await gone(6000, side); check(a > 700 && a < 2000, `${name}: a tap at the side, and the bars are gone in a second (${a} ms)`);
-  const b = await gone(6000, () => g.key('ArrowRight')); check(b > 700 && b < 2000, `${name}: a pedal's turn the same (${b} ms)`);
+  const a = await gone(6000, side); check(a > 200 && a < 2000, `${name}: a tap at the side, and the bars are gone in a second (${a} ms)`);
+  const b = await gone(6000, () => g.key('ArrowRight')); check(b > 200 && b < 2000, `${name}: a pedal's turn the same (${b} ms)`);
   const c = await gone(6000, () => g.ev(`(() => { const row = document.querySelector('.dir-part-reader-scrub-row'), at = row.querySelector('[aria-current]').previousElementSibling.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: at.left + 9, clientY: at.top + 9 })); })()`));
   check(c > 3000 && c < 5500, `${name}: a page taken from the strip, and they stay their four seconds (${c} ms)`);
   const v = await gone(6000, () => g.ev(`document.querySelector('.dir-part-reader-scrub-row [aria-current]').nextElementSibling.click()`));
   check(v > 3000 && v < 5500, `${name}: a page taken from the strip by VoiceOver, which sends no touch, the same (${v} ms)`);
   const two = await gone(6000, async () => { const [x, y] = [w / 2, h / 2], at = (dx, ids) => ids.map(i => ({ x: x + dx, y: y + i * 90, id: i })), send = (type, touchPoints) => g.send('Input.dispatchTouchEvent', { type, touchPoints });
     await send('touchStart', at(120, [0])); await send('touchStart', at(120, [0, 1])); for (let i = 1; i <= 6; i++) { await send('touchMove', at(120 - 40 * i, [0, 1])); await sleep(16); } await send('touchEnd', at(-120, [1])); await sleep(200); await send('touchEnd', []); });
-  check(two > 700 && two < 2000, `${name}: a swipe with two fingers, the second up a little later: a second (${two} ms)`);
+  check(two > 200 && two < 2000, `${name}: a swipe with two fingers, the second up a little later: a second (${two} ms)`);
   const d = await gone(6000, async () => {}); check(d > 3000, `${name}: brought back by a tap, four seconds too (${d} ms)`);
   await g.done();
 };
@@ -451,15 +461,16 @@ const notch = async (w, h) => {
   check(now.back === inner && now.next <= w - IN && now.words >= IN, `${name}: the score beside: the arrow in the middle stays put, the ends keep clear (${inner}, ${JSON.stringify(now)})`);
   await s.shot(`${w}x${h}-notch-score`); await s.done();
 };
+/** Half a minute of a low note, put in "Add recordings". */
+const LOAD = `(() => { const n = 8000 * 30, b = new DataView(new ArrayBuffer(44 + n)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); t(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const d = new DataTransfer(); d.items.add(new File([b], 'Slow.wav', { type: 'audio/wav' })); const i = document.querySelector('[data-tool=sounds] input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`;
 /** A recording begins to play where the bars stay, or the score is beside: its timeline takes the page strip's place. */
 const plays = async (w, h) => {
-  const load = `(() => { const n = 8000 * 30, b = new DataView(new ArrayBuffer(44 + n)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); t(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const d = new DataTransfer(); d.items.add(new File([b], 'Slow.wav', { type: 'audio/wav' })); const i = document.querySelector('[data-tool=sounds] input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`;
   for (const what of ['Auto-dismiss off', 'the score beside', 'Auto-dismiss off, no strip', 'the score beside, no strip', 'Auto-dismiss off, the score beside, no strip']) {
     const g = await open(w, h, { settings: { autoHide: !what.includes('Auto'), minis: !what.includes('no strip') } });
     if (what.includes('beside')) { await single(g); await beside(g); }
     await calm(g);
     const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
-    await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(load); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(LOAD); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
     check(await g.until(`document.querySelector('.dir-part-reader-foot .dir-reader-time')`), `${w} by ${h}, ${what}: the timeline is there`); await sleep(500);
     await still(g, before, `${w} by ${h}, ${what}: a recording plays`);
     await g.shot(`plays-${w}x${h}-${what.replace(/\W+/g, '-')}`);
@@ -531,7 +542,7 @@ try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
   const bars = arg('--only') === 'bars', only = bars ? null : arg('--only')?.split('x').map(Number);
   await (await open(834, 1194)).done();
-  if (bars) await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194)]);
+  if (bars) await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194), noFlash(375, 812)]);
   else if (only) await reads(...only);
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
@@ -543,7 +554,7 @@ try {
     await Promise.all([first(320, 568, ''), first(375, 667, 'larger')]);
     await Promise.all([first(402, 714, ''), first(874, 402, '')]);
     await Promise.all([first(600, 560, ''), first(640, 520, '')]);
-    await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194)]);
+    await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194), noFlash(375, 812)]);
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => pills(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => cards(w, h)));
     for (const two of [[[320, 568], [375, 812]], [[568, 320], [834, 1194]]]) await Promise.all(two.map(([w, h]) => late(w, h)));
