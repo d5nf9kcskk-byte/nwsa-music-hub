@@ -265,25 +265,33 @@ export async function readAhead(ownerId: string, key: string): Promise<void> {
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   if (wasRead(ownerId, key) && await getDocFromCache(ref).then(() => true, () => false)) await getDocFromServer(ref);
   else {
+    wasRead(ownerId, key, false); // a note left from before signing out says nothing of what is read now
     await primeMarks(ownerId, key);
     if (!wasRead(ownerId, key)) throw new Error('not read from the Hub');
   }
 }
 /** A round of `readAhead` now, and at every visit after: the app back in front (a Home Screen app is left open for days), or the
- *  signal back. Not twice in five minutes, unless a part was missed. Hands back how to stop. */
+ *  signal back. Not twice in half a minute. A round that missed a part is made again by itself, for no event need tell that a
+ *  weak signal is good now: after half a minute, then twice as long each time, to ten minutes. Hands back how to stop. */
 export function keepAhead(ownerId: string, paths: () => Promise<string[]>): () => void {
-  let next = 0;
+  const REST = 30_000;
+  let on = true, next = 0, wait = REST, timer: ReturnType<typeof setTimeout> | undefined;
   const go = async () => {
-    if (document.visibilityState === 'hidden' || Date.now() < next) return;
-    next = Date.now() + 5 * 60_000;
-    // Side by side: one that hangs holds up no other.
+    if (!on || document.visibilityState === 'hidden' || Date.now() < next) return;
+    clearTimeout(timer);
+    next = Date.now() + REST;
+    // ponytail: side by side, so one that hangs holds up no other; a few at a time if a large library slows an old iPad.
     const got = await paths().then(all => Promise.allSettled([...new Set(all)].map(async p => readAhead(ownerId, await markKey(p))))).catch(() => null);
-    if (!got?.every(r => r.status === 'fulfilled')) next = 0;
+    if (got?.every(r => r.status === 'fulfilled')) { wait = REST; return; }
+    next = 0;
+    clearTimeout(timer);
+    if (on) timer = setTimeout(go, wait);
+    wait = Math.min(wait * 2, 600_000);
   };
   void go();
   document.addEventListener('visibilitychange', go);
   window.addEventListener('online', go);
-  return () => { document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
+  return () => { on = false; clearTimeout(timer); document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

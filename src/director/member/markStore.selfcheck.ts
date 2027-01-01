@@ -192,16 +192,23 @@ const start = (key: string, has: Doc = {}) => {
   // The signal goes between the settings and the marks: the marks came from here, and would never have been asked for again.
   g.__fake = { ...g.__fake, lists: true, once: () => Promise.resolve(snap(true, false, false)) };
   check(await readAhead('me', 'cut').then(() => false, () => true) && !await known('cut', snap(true, false)), 'a part whose marks did not come from the Hub is not read, and says so');
+  kept.set('hub.settingsRead.me/cut', '1'); g.__fake = { ...g.__fake, cached: () => Promise.reject(new Error('not in cache')) };
+  check(await readAhead('me', 'cut').then(() => false, () => true), 'nor by a note left from before they signed out');
   { // Visits: the app opened, back in front, the signal back.
     const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
     Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;
     const rest = () => new Promise(r => setTimeout(r, 5)), back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
     g.__fake = { ...g.__fake, lists: false, cached: () => Promise.reject(new Error('not in cache')), once: () => (fails ? Promise.reject(new Error('no signal')) : Promise.resolve(snap(true, false, false))) };
     const stop = keepAhead('me', async () => { rounds++; return ['a.pdf', 'b.pdf', 'a.pdf']; }); await rest();
-    check(rounds === 1 && await back(1) === 0 && await back(5) === 1, 'the app back in front asks again, and not twice in five minutes');
+    check(rounds === 1 && await back(0.3) === 0 && await back(0.3) === 1, 'the app back in front asks again, and not twice in half a minute');
     page.visibilityState = 'hidden'; check(await back(10) === 0, 'not as it goes'); page.visibilityState = 'visible';
-    fails = true; await back(0); fails = false; check(await back(0, win, 'online') === 1, 'a round that missed a part is made again when the signal is back');
-    stop(); check(await back(10) === 0, 'and no more once the page is gone'); Date.now = clock;
+    fails = true; await back(1); fails = false; check(await back(0, win, 'online') === 1, 'a round that missed a part is made again when the signal is back');
+    const real = globalThis.setTimeout, waits: number[] = []; let due = () => {};
+    globalThis.setTimeout = ((f: () => void, ms = 0) => (ms < 1000 ? real(f, ms) : (waits.push(ms / 1000), due = f, 0))) as typeof setTimeout;
+    fails = true; await back(1); due(); await rest(); due(); await rest(); fails = false; const was = rounds; due(); await rest();
+    check(waits.join() === '30,60,120' && rounds === was + 1, `...and by itself with no word of a signal, later each time (${waits})`);
+    fails = true; await back(1); check(waits.at(-1) === 30, 'a good round begins the waits again'); fails = false;
+    stop(); due(); check(await back(10) === 0, 'and no more once the page is gone'); Date.now = clock; globalThis.setTimeout = real;
   }
   const memory = (on: boolean) => (globalThis as unknown as { __persist: (on: boolean) => void }).__persist(!on), notes = () => JSON.stringify([...kept]);
   const before = notes(); memory(true); check(await known('tab', snap(true, false, false)) && !await known('read2', snap(true, false)) && !await known('ahead', snap(false, false), false) && notes() === before, 'a memory-only tab believes the Hub, and neither sets nor lifts a note');
