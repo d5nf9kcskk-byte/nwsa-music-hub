@@ -112,6 +112,14 @@ async function run(w, h) {
   check(await g.ev(LOOK) === page, `${at}: and the page stays as it was`);
   check(await g.ev(`!!${HELD}`), `${at}: it is still held`);
   await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: one Undo takes back the whole of it`);
+  // One finger above the other, clear of the menu; and with the upper one on the menu, the lower one does nothing to the page.
+  await dab(g.on(0.475, 0.425)); b = await box();
+  { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, at0 = `document.querySelector('.dir-part-reader-at').textContent`;
+    await two([x, y - 44], [x, y + 44], [x - 40, y - 44], [x + 40, y + 44]); check((await last()).pts !== was.pts, `${at}: one finger above the other turns it`); await g.tap('Undo'); check((await last()).pts === was.pts, `${at}: and one Undo turns it back`);
+    if (!await g.ev(`!!${HELD}`)) await dab(g.on(0.475, 0.425));
+    const m = (await g.ev(CLEAR)).m, top = [m[0] + 6, (m[1] + m[3]) / 2], no = await g.ev(at0), low = g.line([x + 60, y + 150], [x - 190, y + 150]);
+    await g.touch('touchStart', [top]); await g.touch('touchStart', [top, low[0]]); for (const q of low) { await g.touch('touchMove', [top, q]); await sleep(8); } await g.touch('touchEnd', [top]); await g.touch('touchEnd', []); await sleep(500);
+    check(await g.ev(at0) === no && await g.ev(LOOK) === page && (await last()).pts === was.pts, `${at}: a finger on the menu and one on the page: the page stays (${no}, ${await g.ev(at0)})`); }
   // One finger moves it, a second joins: the move goes on as part of the same.
   await dab(g.on(0.475, 0.425)); b = await box();
   { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, d = g.line([x - 20, y], [x - 20, y + 90]), m0 = mid(await last());
@@ -125,7 +133,7 @@ async function run(w, h) {
   await two([p0[0] + 30, p0[1]], [p1[0] - 30, p1[1]], [p0[0] - 40, p0[1]], [p1[0] + 40, p1[1]]);
   check(await g.ev(LOOK) !== page && (await last()).pts === pts, `${at}: two fingers anywhere else zoom the page and change no mark`);
   await sleep(500); await g.shot(`${at}-zoomed`);
-  c = await g.ev(`${HELD} && ${MENU} ? ${CLEAR} : null`); check(!c || (c.on && c.tools), `${at}: zoomed, the menu is still on the screen`);
+  c = await g.ev(`${HELD} && ${MENU} ? ${CLEAR} : null`); check(!!c && c.on && c.tools, `${at}: zoomed, the menu is still on the screen`);
   await two([p0[0] - 40, p0[1]], [p1[0] + 40, p1[1]], [p0[0] + 45, p0[1]], [p1[0] - 45, p1[1]]); await sleep(400);
   await g.ev(`document.querySelector('.dir-part-reader-area')?.scrollTo(0, 0)`);
 
@@ -144,7 +152,7 @@ async function run(w, h) {
   await dab(g.on(0.2, 0.75)); await g.tap('Close');
   check(await n() === count + 1 && await g.ev(`!document.querySelector('.dir-part-reader-pastehere')`), `${at}: its X shuts it and pastes nothing`);
   // At the page's corner: whole, not squashed.
-  await dab(g.on(0.02, 0.3)); if (await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`)) { await g.tap('Paste'); check(Math.abs(wide(await last()) - wide(was)) < 0.5 && Math.min(...decodePts((await last()).pts)) >= 0, `${at}: at the edge it is pasted whole, on the page`); await g.shot(`${at}-edge`); await menu('Delete'); }
+  await dab(g.on(0.02, 0.3)); if (await g.ev(`!!document.querySelector('.dir-part-reader-pastehere')`)) { await g.tap('Paste'); check(Math.abs(wide(await last()) - wide(was)) < 0.5 && Math.min(...decodePts((await last()).pts)) >= 0, `${at}: at the edge it is pasted whole, on the page`); await g.shot(`${at}-edge`); await menu('Delete'); } else check(false, `${at}: Paste is offered at the edge`);
   // The menu's other acts.
   await dab(to); await g.shot(`${at}-again`); if (await g.ev(`!!${MENU}`)) {
     await menu('More'); await g.shot(`${at}-more`); await menu('Duplicate'); check(await n() === count + 2, `${at}: Duplicate adds one`);
@@ -167,6 +175,10 @@ async function run(w, h) {
   await g.finger([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(b[0] + b[2]) / 2 + 30, (b[1] + b[3]) / 2 + 30]);
   check((await last()).pts !== words.pts && await n() === count + 1, `${at}: held words are moved with the Text tool still in hand`);
   words = await last(); b = await box();
+  // A whole tap, with the mouse press a browser sends after it, just above them: it opens them, and that press does not shut them.
+  await g.send('Input.synthesizeTapGesture', { x: Math.round((b[0] + b[2]) / 2), y: Math.round(b[1] - 3), gestureSourceType: 'touch' }); await sleep(500);
+  check(await g.ev(`${BOX}?.value === 'watch me p' && document.activeElement === ${BOX}`), `${at}: a tap just above them opens them, and its own mouse press leaves the keyboard up`);
+  await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(250);
   await dab([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
   check(await g.ev(`${BOX}?.value`) === 'watch me p', `${at}: a tap on them opens them to be changed`);
   await g.ev(`${BOX}.setSelectionRange(99, 99)`); await g.send('Input.insertText', { text: '!' }); // the caret is where the tap was
@@ -193,7 +205,7 @@ async function run(w, h) {
     check((await g.marks()).map(m => m.pts).join() === pen, `${at}: a hand that rests on it just after changes nothing`);
     await sleep(1500);
     b = await box();
-    if (b) { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; await two([x - 25, y], [x + 25, y], [x - 45, y], [x + 45, y]); check((await g.marks()).map(m => m.pts).join() !== pen, `${at}: two fingers still size it where a Pencil is used`); }
+    if (b) { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; await two([x - 25, y], [x + 25, y], [x - 45, y], [x + 45, y]); check((await g.marks()).map(m => m.pts).join() !== pen, `${at}: two fingers still size it where a Pencil is used`); } else check(false, `${at}: it is still held after the Pencil`);
   }
   await g.shot(`${at}-end`);
   check(start >= 0 && !errors.length, `${at}: no error on the page ${errors.join(' ').slice(0, 300)}`);

@@ -1,10 +1,14 @@
 /** node src/director/member/selectPlace.selfcheck.ts */
 import assert from 'node:assert/strict';
-import { TURN_FROM, clearOf, heldTo, menuPlace, twist, type Twist } from './selectPlace.ts';
+import { TURN_FROM, TWIST_ROOM, clearOf, heldTo, menuPlace, twist, type Twist } from './selectPlace.ts';
 
 const room = { l: 0, t: 100, r: 800, b: 1000 };
 const whole = (p: { left: number; top: number }, w: number, h: number) => p.left >= 0 && p.left + w <= 800 && p.top >= 100 && p.top + h <= 1000;
-assert.deepEqual(menuPlace({ l: 300, t: 500, r: 400, b: 560 }, 200, 50, room), { left: 300, top: 436 }, 'over the top right');
+assert.deepEqual(menuPlace({ l: 300, t: 500, r: 400, b: 560 }, 200, 50, room), { left: 300, top: 418 }, 'over the top right');
+for (const y of [300, 130]) {
+  const at = menuPlace({ l: 300, t: y, r: 320, b: y + 10 }, 200, 50, room);
+  assert.ok(at.top + 50 <= y + 5 - TWIST_ROOM / 2 || at.top >= y + 5 + TWIST_ROOM / 2, `a small mark at ${y}: two fingers, one above the other, have room (${at.top})`);
+}
 assert.deepEqual(menuPlace({ l: 300, t: 120, r: 400, b: 200 }, 200, 50, room), { left: 300, top: 254 }, 'no room above: under the handle');
 for (const box of [{ l: 0, t: 100, r: 800, b: 1000 }, { l: 780, t: 300, r: 800, b: 320 }, { l: 0, t: 950, r: 10, b: 1000 }, { l: -50, t: 0, r: 5, b: 90 }])
   assert.ok(whole(menuPlace(box, 250, 50, room), 250, 50), `whole on screen for ${JSON.stringify(box)}`);
@@ -23,20 +27,26 @@ const go = (xy: number[], t: Twist) => { const a = (t.deg * Math.PI) / 180; retu
 const pageBox = { l: 0, t: 0, r: 400, b: 300 };
 const box = [20, 30, 120, 30, 120, 80, 20, 80];
 for (const t of [{ dx: -90, dy: -90, k: 1, deg: 0, cx: 0, cy: 0 }, { dx: -40, dy: 10, k: 2, deg: 37, cx: 60, cy: 60 }, { dx: 900, dy: 1200, k: 1.5, deg: -120, cx: 500, cy: 700 }, { dx: 0, dy: 0, k: 5, deg: 90, cx: 70, cy: 55 }]) {
-  const held = heldTo(box, t, pageBox), xy = go(box, held), xs = xy.filter((_, i) => !(i % 2)), ys = xy.filter((_, i) => i % 2);
+  const held = heldTo([{ xy: box }], t, pageBox), xy = go(box, held), xs = xy.filter((_, i) => !(i % 2)), ys = xy.filter((_, i) => i % 2);
   assert.ok(Math.min(...xs, ...ys) >= -1e-6 && Math.max(...xs) <= 400 + 1e-6 && Math.max(...ys) <= 300 + 1e-6, `inside the page: ${xy.map(Math.round)}`);
   assert.equal(held.deg, t.deg);
 }
 const free = { dx: 5, dy: 5, k: 1.2, deg: 10, cx: 70, cy: 55 };
-assert.deepEqual(heldTo(box, free, pageBox), free, 'well inside, nothing changes');
-assert.equal(heldTo([450, 50, 460, 60], { dx: 0, dy: 3, k: 1, deg: 0, cx: 0, cy: 0 }, pageBox).dx, 0, 'past the right already, it may stay');
+assert.deepEqual(heldTo([{ xy: box }], free, pageBox), free, 'well inside, nothing changes');
+assert.equal(heldTo([{ xy: [450, 50, 460, 60] }], { dx: 0, dy: 3, k: 1, deg: 0, cx: 0, cy: 0 }, pageBox).dx, 0, 'past the right already, it may stay');
 // Trimmed margins, and the half of the page in sight (a half turn): all of it lands where it can be seen, unless it is too tall for that.
 const trimmed = { l: 15, t: 25, r: 380, b: 290 }, half = { ...trimmed, t: 150 }, low = [20, 160, 120, 160, 120, 210, 20, 210], up = { dx: -60, dy: -90, k: 1, deg: 0, cx: 0, cy: 0 };
-assert.deepEqual(go(low, heldTo(low, up, trimmed, half)).slice(0, 2), [15, 150], 'kept to what shows');
-assert.deepEqual(go(box, heldTo(box, { ...up, dx: 0, dy: 0 }, trimmed, half)).slice(0, 2), [20, 30], 'past the half already, it may stay');
-assert.deepEqual(go(box, heldTo(box, { ...up, dx: 0, dy: 0 }, trimmed, half, false)).slice(0, 2), [20, 150], 'a paste may not');
+assert.deepEqual(go(low, heldTo([{ xy: low }], up, trimmed, half)).slice(0, 2), [15, 150], 'kept to what shows');
+assert.deepEqual(go(box, heldTo([{ xy: box }], { ...up, dx: 0, dy: 0 }, trimmed, half)).slice(0, 2), [20, 30], 'past the half already, it may stay');
+assert.deepEqual(go(box, heldTo([{ xy: box }], { ...up, dx: 0, dy: 0 }, trimmed, half, false)).slice(0, 2), [20, 150], 'a paste may not');
 const tall = [20, 30, 60, 30, 60, 230, 20, 230];
-assert.deepEqual(go(tall, heldTo(tall, { ...up, dx: 0, dy: -20 }, trimmed, half, false)).slice(0, 2), [20, 25], 'taller than the half: on the page');
+assert.deepEqual(go(tall, heldTo([{ xy: tall }], { ...up, dx: 0, dy: -20 }, trimmed, half, false)).slice(0, 2), [20, 25], 'taller than the half: on the page');
+// Words and stamps go round by their middle and stay upright: what is held to the page is the box they really have.
+const words = [{ xy: [100, 30], w: 90, h: 7 }], sixty = { dx: 0, dy: 0, k: 1, deg: 60, cx: 100, cy: 30 };
+assert.deepEqual(heldTo(words, sixty, pageBox), sixty, 'turned about their middle, words near the top stay where they are');
+{ const e = heldTo(words, { ...sixty, dx: 250, cx: 350 }, pageBox), x = go([100, 30], e)[0]; assert.ok(Math.abs(x - 310) < 1e-6, `and by the right edge they end on the paper (${x})`); }
+// A stamp that hangs over the left edge may stay there; a line held with it is not cut flat at 0.
+{ const line = [10, 50, 60, 50], e = heldTo([{ xy: line }, { xy: [4, 100], w: 20, h: 20 }], { dx: 0, dy: 0, k: 1, deg: 180, cx: 22, cy: 60 }, pageBox); assert.ok(Math.min(...go(line, e)) >= -1e-9, `the line stays whole (${go(line, e)})`); }
 // The tools' bar takes its side of the room; the marks say which side is kept, unless a menu would not fit there.
 const r = (l: number, t2: number, rr: number, b: number) => ({ l, t: t2, r: rr, b });
 assert.deepEqual(clearOf(r(0, 0, 400, 800), r(8, 700, 392, 790), r(50, 100, 90, 140)), r(0, 0, 400, 700), 'marks over the bar: the room over it');

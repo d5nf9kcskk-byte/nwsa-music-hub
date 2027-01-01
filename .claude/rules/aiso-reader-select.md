@@ -14,7 +14,8 @@ paths:
 How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on the page" and "Snippets and pictures".
 
 - **The menu stands beside the marks** (#reader-select-menu, 2026-12-31, after Newzik). `SelectMenu.tsx` places itself
-  on the element; `menuPlace` and `clearOf` say where: on the screen, clear of the marks and of the marking bar. It is
+  on the element; `menuPlace` and `clearOf` say where: on the screen, clear of the marks, of the room two fingers need
+  (`TWIST_ROOM`) and of the marking bar. It is
   away while the marks move (`carried`, `twistNow`), so no finger is ever over it. Nothing it opens may move the page.
   Everything over the page stops its own `pointerdown`, or the touch also draws under it.
   And what comes up under a finger must not take that same tap's click (`useOwn`): an iPad sends it after the lift, and
@@ -32,7 +33,7 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   carries its `r`, changed or not (`pairOf`, in `change`), or two devices leave the points of one under the turn of the other.
   It is never made smaller than `MIN_PICTURE`, or it is gone. Lines and shapes turn their points; stamps and words stay upright.
 - **What is turned, sized or pasted stays whole where it can be seen** (`heldTo` with `roomsOf`): inside trimmed margins,
-  and on the half in sight in a half turn.
+  and on the half in sight in a half turn. It takes stamps and words by their middle (`partOf`): they stay upright.
 - **A twist that is over stays over** (`hold.key = 'gone'`): fingers still down must not zoom the page with what is left.
   A second finger that joins a one-finger move carries the move on (`hold.from`).
 - **Paste is offered where a tap lands on bare music** (#reader-paste-here), with Select in hand and something copied.
@@ -43,6 +44,7 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   have been hidden in between, and then it is shown again with a note.
 - **Words are typed on the page** (#reader-page-text), never in `window.prompt`. `typeEnd` is the one end, and it KEEPS
   them for every way out but Escape. A new way to leave the page or the tool goes through its effect (`typeEnds`). The
+  tap's own mouse press comes after the box is up, and the stage stops it, or the box would shut. The
   box opens inside the tap (`flushSync`), or an iPhone shows no keyboard. Its letters are 16px or more, scaled down.
 - **No Duplicate for a pen**: a changed pen is already a second one, and `samePen` counts two alike as one.
 

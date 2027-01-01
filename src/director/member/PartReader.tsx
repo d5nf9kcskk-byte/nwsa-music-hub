@@ -12,7 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pairOf, reaches, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
@@ -40,7 +40,7 @@ import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, pl
 import { ShapeIcon, ShapesCard } from './ShapesCard';
 import { PasteHere, SelectMenu } from './SelectMenu';
 import { PageText } from './PageText';
-import { heldTo, twist, type Rect, type Twist } from './selectPlace';
+import { TWIST_ROOM, heldTo, twist, type Part, type Rect, type Twist } from './selectPlace';
 import { LayersCard, type SharedLayer } from './LayersCard';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
@@ -205,7 +205,7 @@ type Gesture =
       n: number; from: Map<number, Pt>; far: boolean;
       /** Both landed on the marks held (#reader-twist): they move, size and turn those, not the page. Where they landed, in PDF
        *  points, every point held, and what they have come to. */
-      hold?: { key: string; on: Under; a: readonly [number, number]; b: readonly [number, number]; from: readonly [number, number]; xy: number[]; t?: Twist } }
+      hold?: { key: string; on: Under; a: readonly [number, number]; b: readonly [number, number]; from: readonly [number, number]; parts: Part[]; t?: Twist } }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** Begun on a bar (`onBar`): the button there, or null; and whether it is the next dot whatever its size. */ over?: HTMLElement | null; quick?: boolean;
@@ -266,8 +266,6 @@ type Fields = Partial<Record<'pts' | 'w' | 'color' | 'a' | 's' | 'r', string | n
 /** A mark as two fingers have it (#reader-twist). */
 const twistOf = (s: Stroke, t: Twist): Fields => scaled(s, t.k, t.cx, t.cy, t.dx, t.dy, t.deg);
 const twisted = (s: Stroke, t: Twist): Stroke => { const f = twistOf(s, t); return { ...s, ...f, r: f.r === undefined ? s.r : f.r ?? undefined } as Stroke; };
-/** Two fingers need this much room to be put on what is held, in screen pixels: a smaller box counts as this large. */
-const TWIST_ROOM = 96;
 /** Words being typed on the page (#reader-page-text): where, and, for words that were there, which. */
 type Typing = { on: Under; x: number; y: number; value: string; old?: { id: string; spill: Spill; s: Stroke } };
 /** A drag of marks held to their part of the page: the move (dx, dy) cut short where their box would leave `on`'s region
@@ -2922,7 +2920,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const from = fromClip(g.ref.path, g.ref.page, !!to), keep = g.ink ? from.filter(s => s.tool !== 'im') : from;
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
     // Their middle where the finger was, and all of them on the page.
-    const b = to && boxOf(keep), t = to && b ? heldTo(keep.flatMap(reaches), { dx: to.x - (b.x0 + b.x1) / 2, dy: to.y - (b.y0 + b.y1) / 2, k: 1, deg: 0, cx: to.x, cy: to.y }, ...roomsOf(g), false) : null;
+    const b = to && boxOf(keep), t = to && b ? heldTo(keep.map(partOf), { dx: to.x - (b.x0 + b.x1) / 2, dy: to.y - (b.y0 + b.y1) / 2, k: 1, deg: 0, cx: to.x, cy: to.y }, ...roomsOf(g), false) : null;
     const list = keepMany(g, (t ? keep.map(s => twisted(s, t)) : keep).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(holdable(g, list));
     setPasteAt(null);
@@ -2931,7 +2929,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const twistMove = (h: NonNullable<Extract<Gesture, { kind: 'pinch' }>['hold']>, m: Pt, n: Pt) => {
     const c = ptOn(h.on, m), d = ptOn(h.on, n);
     if (!held || heldKeyOf(held) !== h.key || !c || !d) return;
-    const w = twist(h.a, h.b, c, d), t = heldTo(h.xy, { ...w, dx: w.dx + h.from[0], dy: w.dy + h.from[1] }, ...roomsOf(h.on));
+    const w = twist(h.a, h.b, c, d), t = heldTo(h.parts, { ...w, dx: w.dx + h.from[0], dy: w.dy + h.from[1] }, ...roomsOf(h.on));
     if (!h.t) { liftedMany.current = new Set(held.list.map(x => x.id)); paintInk(); }
     h.t = t;
     setTwistNow(t);
@@ -3088,6 +3086,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     lastPen.current = e.timeStamp;
     if (!pencil) setPencil(true);
     const g = gesture.current;
+    if (g?.kind === 'pinch') twistEnd(g, false); // the hand's, as in `down`
     if (g?.kind === 'ink' && g.touch) letGo(g, e.timeStamp);
     else if (g?.kind === 'ink') { endLine(g, e); return false; }
     return !endDrag(e);
@@ -3468,6 +3467,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const touch = e.pointerType === 'touch', spot = (e.target as Element).closest<HTMLElement>('.spot-on');
     /** This pen writes here. Outside marking that is the player's setting (#reader-pencil); switched off, the pen is a finger. */
     const inks = pen && !!(WRITES && marks && ready) && (draw || rs.direct);
+    // A second finger whose first is on the menu, not the page: alone it would drag the page, or turn it.
+    if (draw && touch && !e.isPrimary && !was && !pointers.current.size) { hushed.current = true; return; }
     // Only a pen that writes makes a finger a palm: one that turns pages changes nothing of what fingers do.
     if (pen) { lastPen.current = e.timeStamp; if (inks && !pencil) setPencil(true); }
     // While a pen moves the page, the hand that holds it does nothing.
@@ -3526,7 +3527,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The first finger may have moved them already: the second joins it there, and the move goes on as part of this.
       const from: [number, number] = held && was?.kind === 'ink' && was.sel?.move && was.sel.key === heldKeyOf(held) ? keepDelta(held.list.map(h => h.s), was.on, was.xy[was.xy.length - 2] - was.xy[0], was.xy[was.xy.length - 1] - was.xy[1]) : [0, 0];
       if (held && px && at[0] && at[1] && at.every(q => q && inHeld(held.on.ref, { x: q[0] - from[0], y: q[1] - from[1] }, ERASER_PX / px, TWIST_ROOM / px))) {
-        gesture.current.hold = { key: heldKeyOf(held), on: held.on, a: at[0], b: at[1], from, xy: held.list.flatMap(h => reaches(h.s)) };
+        gesture.current.hold = { key: heldKeyOf(held), on: held.on, a: at[0], b: at[1], from, parts: held.list.map(h => partOf(h.s)) };
         if (gesture.current.far) twistMove(gesture.current.hold, m, n);
       }
       lastTap.current = null;
@@ -4582,7 +4583,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+        // The mouse press a browser sends after the tap that opened the typing box: beside the box, it would take the keyboard away.
+        onMouseDown={e => { if (typing.current && !(e.target as Element).closest('.dir-part-reader-typing')) e.preventDefault(); }}>
         <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
           {failed ? (
             <div className="dir-part-reader-failed">

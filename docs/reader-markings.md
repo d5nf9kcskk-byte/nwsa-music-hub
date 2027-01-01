@@ -465,8 +465,11 @@ in `docs/reader-newzik-parity.md`.
   it is turned, in degrees, about its middle (#reader-twist). With `r`, `pts`
   is its top left and bottom right corners as drawn, turned: points are 0 or
   more, and the upright box of a wide picture on its side near the edge would
-  hang off the page (`upright` gives the box back). A build from before `r`
-  leaves a turned picture out until it is refreshed, and loses nothing.
+  hang off the page (`upright` gives the box back). A device on a
+  build from before `r` leaves such a picture out, or, turned only a little,
+  draws it upright, until it is refreshed. An Undo there after a turn on a new
+  device leaves the old points under the new turn, and the picture looks
+  squashed, until both are refreshed.
   So Select moves,
   sizes (keeping its shape), changes its opacity, copies, cuts, duplicates
   and deletes it; Undo, Redo, Erased and Bring back work as for any mark.

@@ -812,10 +812,16 @@ export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, 
 /** A picture's points are read by the turn they were made with, so a write of one carries the other, changed or not: two devices
  *  then leave one whole picture or the other's, never the points of one under the turn of the other. */
 export const pairOf = (s: Stroke, v: { r?: unknown }): { r?: number | null } => (s.tool === 'im' && v.r === undefined ? { r: s.r ?? null } : {});
-/** The points a mark reaches to, [x, y, x, y, ...]: a line's own, a picture's corners, or the box of a stamp or words. */
+/** The points a mark reaches to, [x, y, x, y, ...]: a line's own, or a picture's corners. */
 export function reaches(s: Stroke): number[] {
-  const xy = decodePts(s.pts), b = s.tool === 'st' || s.tool === 'tx' ? markBox(s) : null;
-  return b ? corners([b.x0, b.y0, b.x1, b.y1]) : s.tool === 'im' ? corners(upright(xy, s.r), s.r) : xy;
+  const xy = decodePts(s.pts);
+  return s.tool === 'im' ? corners(upright(xy, s.r), s.r) : xy;
+}
+/** A mark for `heldTo`: a stamp and words by their middle and half their size, as they stay upright when the rest turns. */
+export function partOf(s: Stroke): { xy: number[]; w?: number; h?: number } {
+  if (s.tool !== 'st' && s.tool !== 'tx') return { xy: reaches(s) };
+  const b = markBox(s);
+  return { xy: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], w: (b.x1 - b.x0) / 2, h: (b.y1 - b.y0) / 2 };
 }
 /** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
 export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
