@@ -16,7 +16,7 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
+import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
@@ -46,6 +46,8 @@ import { PageText } from './PageText';
 import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
 import { inHeight, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { LayersCard, type SharedLayer } from './LayersCard';
+import SavedSign from './SavedSign';
+import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import './readerMotion.css';
 import './pageCurl.css';
@@ -53,7 +55,7 @@ import { TOOL_IDS, FIRST_PENS, PENS_MAX, changedPen, cleanPens, keepSetup, openS
 import { curlPage, curls, endCurl, type Band } from './pageCurl';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
-import { markAt, scrollFirst } from './scrollFirst';
+import { SLOW_MS, markAt, scrollFirst } from './scrollFirst';
 import ScrollMark from './ScrollMark';
 import { SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
@@ -165,7 +167,6 @@ const STRAY_PX = 40;
 const AHEAD_MS = 34;
 /** How long a held line, arrow, bracket or slur is on screen before its ends get handles (#reader-shapes). */
 const END_GAP_PX = 24;
-const MAX_ZOOM = 3;
 const DOUBLE_TAP_MS = 300;
 /** Two fingers tapped twice, this quickly, while marking: Undo (#reader-trash). Each tap is shorter than TAP_MS and still. */
 const TWO_TAP_MS = 400;
@@ -413,6 +414,8 @@ async function contentBox(p: PDFPageProxy, full: Size, tasks: RenderTask[]): Pro
     return width * height > full.width * full.height * 0.96 ? null : { x, y, width, height };
   } finally { c.width = c.height = 0; }
 }
+/** How much smaller a page is shown while two fingers pinch it under its full size: half as much as they ask, and never under three quarters. */
+const pinchedTo = (z: number) => Math.max(0.75, 1 - (1 - z) / 2);
 const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -584,6 +587,8 @@ const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “O
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
 export const BARS_IDLE_MS = 4000;
+/** And after a page turned on the page itself: Newzik's are gone about a second later, off the first and last staves. */
+export const BARS_TURNED_MS = 1000;
 const SNIP_SMALL = 'Drag a box round the bars to copy.';
 const SNIPPED = 'Snippet copied. Tap the music where you want it, on any page of this part or another, then tap Paste.';
 
@@ -1602,8 +1607,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** One turn. With half-page turns on and the whole page on screen, a turn
    *  forward first lays the top of the next page over this one, to its line; the next
    *  turn shows that page whole, and a turn back takes the half away. */
+  /** A page turned by hand on the page itself, until the next touch or key: the bars go sooner after it (#reader-bars-auto). */
+  const byHand = useRef(false), wasQuiet = useRef(false);
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     window.clearTimeout(barsTimer.current);
+    byHand.current = !autoTurn.current;
     if (!pages) return;
     stopFirstOff();
     const a = areaRef.current;
@@ -1613,7 +1621,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (halfOn) { if (by > 0) turnTo(page + 1); else { turning.current = true; setHalf(false); } }
     else if (by > 0 && halves && whole && page < pages) { turning.current = true; setHalf(true); }
     else if (by > 0 && lastOn >= pages && rs.nextPiece && nextGo.current) nextGo.current();
-    else turnTo(turnLands(page, pages, by, spread, starts), land);
+    else turnTo(turnLands(page, pages, by, spread, starts, rs.single), land);
   };
   /** A turn shows itself by moving: never in concert mode, for reduced motion or with Settings → Page turn → Animation off. */
   const moves = () => !concert && readSettings().anim && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1647,7 +1655,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const at = a && { top: a.scrollTop, max: a.scrollHeight - a.clientHeight, seen: bottom - top };
     // How far the page still has to glide from the press before: what they had in sight is what it was going to show.
     const owed = at ? at.max - scroller.left(1, at) - at.top : 0;
-    const to = at && scrolls() ? scroller.press(by, at) : null;
+    const to = at && scrolls() ? scroller.press(by, at, rs.slow ? SLOW_MS : undefined) : null;
     if (!a || to === null) { turn(by); return; }
     // The red mark: where what they had in sight ended.
     const sheet = canvasRef.current?.getBoundingClientRect();
@@ -2586,7 +2594,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The views a reader may turn to next, nearest first: the way `turn` goes, both ways.
     const ahead = (): [number, boolean][] => {
       const out: [number, boolean][] = [];
-      const by = spread ? 2 : 1;
+      const by = spread && !readSettings().single ? 2 : 1;
       // A page fitted to its width is scrolled, not turned by halves (`turn`): no halves of it take the place of the next page.
       const byHalves = (n: number) => halfTurns && !spread && !fitsWidth(box, wide) && n < pages && keptLine(n) !== 1;
       // Both pages of a half turn: the next turn, either way, and the line as it is dragged (`lineMoves`).
@@ -2652,7 +2660,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     a.scrollLeft = (scroll.left + from.x - gap(a.clientWidth, o.w)) * k + gap(a.clientWidth, n.w) - to.x;
     a.scrollTop = (scroll.top + from.y - topOf(o.h, r)) * k + topOf(n.h, r) - to.y;
   };
-  /** Zoom to `z` (1 to 3) around a point of the area, its middle by default. */
+  /** Zoom to `z` (1 to MAX_ZOOM) around a point of the area, its middle by default. */
   /** `keep`: remember it for this part (#reader-view). Concert mode's own return to the whole page is not the player's choice. */
   const zoomAt = (z: number, at?: Pt, keep = true, settle = true) => {
     // A page held under the bars (`still`) could not be read to its top once zoomed.
@@ -3259,7 +3267,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     lastPen.current = e.timeStamp;
     if (!pencil) setPencil(true);
     const g = gesture.current;
-    if (g?.kind === 'pinch') twistEnd(g, false); // the hand's, as in `down`
+    // The hand's, as in `down`: or its next move would zoom the page under the drag.
+    if (g?.kind === 'pinch') { twistEnd(g, false); zoomAt(live.current); pointers.current.clear(); gesture.current = null; }
     if (g?.kind === 'ink' && g.touch) letGo(g, e.timeStamp);
     else if (g?.kind === 'ink') { endLine(g, e); return false; }
     return !endDrag(e);
@@ -3610,8 +3619,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (p) putStamp(p.on, g, p.x, p.y, now);
   };
 
+  /** Pinched smaller than it fits, the page gives a little round the fingers and springs back as they let go (#reader-pinch-small),
+   *  as in Newzik. Only a look: the page is laid out at 1, and any new touch finds it there. None for reduced motion. */
+  const shrink = (z: number, at: Pt) => {
+    const el = canvasRef.current?.parentElement, a = areaRef.current;
+    if (!el || !a) return;
+    if (z >= 1 || !moves()) { if (el.style.transform) stopGlide(el); return; }
+    if (!el.style.transform) { const r = el.getBoundingClientRect(), o = a.getBoundingClientRect(); el.style.transformOrigin = `${at.x + o.left - r.left}px ${at.y + o.top - r.top}px`; }
+    el.style.transform = `scale(${pinchedTo(z)})`;
+  };
+  const springBack = () => { const el = canvasRef.current?.parentElement; if (el?.style.transform) { el.setAttribute('data-glide', ''); el.style.transform = ''; } };
+
   const down = (e: ReactPointerEvent, stage: Element = e.currentTarget) => {
     const pen = e.pointerType === 'pen';
+    stopGlide(canvasRef.current?.parentElement ?? null); // a page on its way back is where it rests, or a line would go beside the pen
     // Button 5 is a pen's eraser end.
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
     // Automatic turns: a touch on the page stops them, and does nothing else; nor do the other fingers of that touch.
@@ -3819,7 +3840,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The two that began it, whichever others come and go: a third finger's lift must not make the page jump.
       const [m, n] = [...g.from.keys()].slice(0, 2).map(id => pointers.current.get(id));
       if (g.hold) { if (g.far && m && n) twistMove(g.hold, m, n); return; }
-      if (m && n) { g.m1 = mid(m, n); lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); }
+      if (m && n) { const z = g.z0 * dist(m, n) / g.d0; g.m1 = mid(m, n); lay(Math.min(Math.max(z, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); shrink(g.far ? z : 1, g.m1); }
       return;
     }
     if (g.kind !== 'one') return;
@@ -3928,8 +3949,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         g.still = !g.far && g.t - g.t0 < TAP_MS && e.timeStamp - g.t < TAP_MS
           && Math.abs(live.current / g.z0 - 1) < 0.05 && e.timeStamp - lastPen.current >= PALM_MS;
         if (g.still) lay(g.z0, g.z0, g, g.m0, g.m0); else zoomAt(live.current);
+        springBack();
         // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
-        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
+        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) { stopGlide(canvasRef.current?.parentElement ?? null); turn(dx < 0 ? 1 : -1, 'top'); }
       }
       if (!pointers.current.size) {
         gesture.current = null;
@@ -4143,6 +4165,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSheet(null); setChanges(null); setSoundCard('');
     panel.current?.focus({ preventScroll: true });
   };
+  useBarsLeave(panel, draw && !concert, !!barsOff);
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
@@ -4151,6 +4174,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
+  const inSight = halfOn && !auto ? page + 0.5 : page; // by themselves the halves come faster than the wait, and the bars would never go
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Nor while a finger is on the page strip, whatever else lifts.
@@ -4162,14 +4186,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     let t = 0;
     const again = (e?: Event) => {
       if (e && e.type !== 'keydown') pressing.current = e.type === 'pointerdown';
+      // A lift is not a new touch: the second finger of a swipe, or a palm, comes up after the page has turned. Nor do bars that come back go at once.
+      if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;
+      wasQuiet.current = quiet;
       window.clearTimeout(t);
-      if (idleMs && !pressing.current) t = window.setTimeout(idle, idleMs);
+      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
     };
     const kinds = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'];
     for (const k of kinds) el.addEventListener(k, again, true);
     again();
     return () => { window.clearTimeout(t); for (const k of kinds) el.removeEventListener(k, again, true); };
-  }, [idleMs, quiet, page, panel]);
+  }, [idleMs, quiet, inSight, panel]);
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
@@ -4644,6 +4671,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   setHalf(false);
                   savePrefs(here.path, { hs: halves ? withSplit(hs, here.page, 1) : withoutSplit(hs, here.page) }, () => setInkNote('That was not saved. Try again.'));
                 }} />}
+                <Row word="One page at a time" sw={rs.single} off={!spread} onClick={() => putSet({ single: !rs.single })} />
+                <Row word="Slow scroll" sw={rs.slow} off={!rs.anim} onClick={() => putSet({ slow: !rs.slow })} />
                 <Row word="Red mark after scrolling" sw={rs.scrollMark} onClick={() => putSet({ scrollMark: !rs.scrollMark })} />
                 <Row word="Next piece after last page" sw={rs.nextPiece} onClick={() => putSet({ nextPiece: !rs.nextPiece })} />
                 <Row word="Show next piece title after last page" sw={rs.nextTitle} onClick={() => putSet({ nextTitle: !rs.nextTitle })} />
@@ -4795,7 +4824,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{onFront ? FRONT_NOTE : TACET_NOTE}</p>}
       {/* The page number and the tools float over the page, as Newzik's (#reader-pills): each from a holder with no height of its
           own, one under the top bar and one over the strip, so they take no room from the page and nothing is measured. */}
-      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}</div>}
+      {pages > 0 && !concert && !draw && <div className="dir-part-reader-float" data-at="top">{pill}{WRITES && marks && ready && !__ORG_STANDALONE__ && <SavedSign owner={marks.ownerId} onLost={note => { setInkNote(note); panel.current?.focus({ preventScroll: true }); }} />}</div>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
@@ -4805,7 +4834,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {scorePath && !concert && (score?.path === scorePath && score.bytes
         ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
         : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { stopGlide(canvasRef.current?.parentElement ?? null); if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) { e.stopPropagation(); hushed.current = true; } } else shutCard(e); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         // The mouse press a browser sends after the tap that opened the typing box: beside the box, it would take the keyboard away.
         onMouseDown={e => { if (typing.current && !(e.target as Element).closest('.dir-part-reader-typing')) e.preventDefault(); }}>
         <div ref={areaRef} className="dir-part-reader-area" onScroll={edges}>
@@ -4824,7 +4853,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
-              <div className="dir-part-reader-page" data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
+              <div className="dir-part-reader-page" onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }} data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
                 <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `page ${page - pFirst + 1}`} of ${pCount}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
