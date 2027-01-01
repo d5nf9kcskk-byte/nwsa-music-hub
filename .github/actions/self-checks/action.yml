@@ -917,6 +917,10 @@ runs:
 
     # The shapes (#reader-shapes): how the 13 are drawn, that a shape drawn
     # before is known for what it is, and that nothing else is taken for one.
+    - name: Check where Select's menu stands and what two fingers do
+      run: node --experimental-strip-types src/director/member/selectPlace.selfcheck.ts
+      shell: bash
+
     - name: Check the reader's shapes
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash

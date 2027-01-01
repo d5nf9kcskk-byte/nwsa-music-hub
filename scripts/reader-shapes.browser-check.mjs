@@ -383,11 +383,13 @@ const hands = async () => {
   await s.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }))`); await sleep(200);
   check((await s.marks())[1].w === thin && Number(await said()) === thin, `an Undo takes the card's size back too (says ${await said()})`);
   await size(4);
-  await s.tap('Select'); await s.touch('touchStart', [[p[0] + 20, p[1] + 80]]); await s.touch('touchEnd', []); await sleep(200);
+  // Let go first: the menu of what is held stands over it, just where the other line is (#reader-select-menu).
+  const letGo = async () => { await s.touch('touchStart', [s.on(0.8, 0.2)]); await s.touch('touchEnd', []); await sleep(200); };
+  await s.tap('Select'); await letGo(); await s.touch('touchStart', [[p[0] + 20, p[1] + 80]]); await s.touch('touchEnd', []); await sleep(200);
   await s.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }))`); await sleep(200);
   if (!(await s.ev(`!!${card}`))) await s.tap('Shapes'); await s.until(card); await sleep(300);
   check(thin !== 4 && Number(await said()) === thin, `the card shows the held shape's own size (${thin}, says ${await said()})`);
-  await s.tap('Select');
+  await s.tap('Select'); await letGo();
   const [l, r, o, u] = [p[0] - 40, q[0] + 40, p[1] + 40, y2 + 40], loop = [[l, o], [r, o], [r, u], [l, u], [l, o + 4]];
   await s.touch('touchStart', [loop[0]]); for (const at of loop.slice(1)) for (let i = 1; i < 6; i++) await s.touch('touchMove', [at.map((v, k) => { const b = loop[loop.indexOf(at) - 1][k]; return b + ((v - b) * i) / 5; })]); await s.touch('touchEnd', []); await sleep(300);
   const round = await s.ev(`(() => { const e = document.querySelector('.dir-part-reader-handle'); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`), nth = () => s.ev(`document.querySelector('.dir-part-reader-at').textContent`), was2 = await nth();

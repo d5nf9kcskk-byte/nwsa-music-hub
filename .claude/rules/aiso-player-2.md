@@ -161,7 +161,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   first 17 stamps within 15% of their old drawn size (pinned): do not
   change them without the same pin. SELECT (#reader-select) takes marks by
   a lasso or a tap and changes only the fields it changes (`pts`, `w`,
-  `color`, `a`), one Undo per action; Delete is a tombstone; what is copied
+  `color`, `a`, `r`), one Undo per action; Delete is a tombstone; what is copied
   is in memory only (`clip`), never on the device. SHAPES (#reader-shapes)
   are pen strokes with `k: 1` (straight joins) and, when filled, `f: 1`; a
   pen or highlighter line held still `HOLD_MS` snaps straight. A new stroke

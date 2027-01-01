@@ -114,8 +114,8 @@ const size = async (w, h) => {
   await tap(1); check(await g.ev(`${BTN}[1].getAttribute('aria-pressed') === 'true'`), `${name}: a tap takes a pen up`);
   await tap(1); check(await g.until(`document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])')`), `${name}: a second opens its options`);
   const B = word => `[...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === '${word}')`;
-  const box = await g.ev(`['Move left', 'Move right', 'Remove pen'].map(t => [...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === t)).map(b => { if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !!b.querySelector('svg') && r.left >= 0 && r.right <= innerWidth && r.height >= 44 && b.scrollWidth <= b.clientWidth + 1; })`);
-  check(same(box, [true, true, true]), `${name}: Move left, Move right and Remove pen, each with a picture, all on the screen (${box})`);
+  const box = await g.ev(`['Move left', 'Move right', 'Delete pen'].map(t => [...document.querySelectorAll('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"]) button')].find(b => b.textContent.trim() === t)).map(b => { if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !!b.querySelector('svg') && r.left >= 0 && r.right <= innerWidth && r.height >= 44 && b.scrollWidth <= b.clientWidth + 1; })`);
+  check(same(box, [true, true, true]), `${name}: Move left, Move right and Delete pen, each with a picture, all on the screen (${box})`);
   await g.shot(`${w}x${h}-options`);
   const mine = (await g.order())[1]; await g.ev(`${B('Move left')}.focus()`); await g.key('Enter');
   check((await g.order())[0] === mine && await g.ev(`${B('Move left')}.disabled && document.activeElement === ${B('Move right')}`), `${name}: Move left puts it first; the button goes out and the keys go to Move right`);

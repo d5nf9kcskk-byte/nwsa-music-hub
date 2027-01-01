@@ -1,0 +1,44 @@
+/* The blue menu by the marks held, Paste where the page was touched, "Copied", and words typed on the page (#reader-select-menu).
+   Loaded with SelectMenu.tsx and PageText.tsx. Blue as Newzik's, dark enough for white words (4.6 to 1). */
+.dir-part-reader-selmenu { position: fixed; z-index: 3; max-width: calc(100vw - 16px); display: grid; border-radius: 12px; background: #0b6bd3; color: white; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); touch-action: none; }
+.dir-part-reader-selmenu > div:first-child { display: flex; }
+.dir-part-reader-selmenu button, .dir-part-reader-pastehere button { min-width: 46px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dir-part-reader-selmenu button:focus-visible, .dir-part-reader-pastehere button:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+.dir-part-reader-selmenu button[aria-expanded="true"] { background: rgb(0 0 0 / 0.25); border-radius: 12px; }
+.dir-part-reader-selmenu i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid white; box-sizing: border-box; }
+.dir-part-reader-selcolors { display: grid; grid-template-columns: repeat(5, 46px); justify-content: center; border-top: 1px solid rgb(255 255 255 / 0.35); }
+.dir-part-reader-selcolors > button { padding: 0; }
+.dir-part-reader-selcolors > input { width: 26px; height: 26px; margin: 11px 10px; padding: 0; border: 2px solid white; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; appearance: none; }
+.dir-part-reader-selcolors > input::-webkit-color-swatch-wrapper { display: none; }
+.dir-part-reader-selmore { display: grid; justify-items: start; padding: 0 8px; border-top: 1px solid rgb(255 255 255 / 0.35); }
+.dir-part-reader-selmore > label { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 8px; box-sizing: border-box; font-weight: 700; }
+.dir-part-reader-selmore input { flex: 1; min-width: 0; min-height: 44px; margin: 0; accent-color: white; touch-action: pan-x; }
+
+.dir-part-reader-pastehere { position: absolute; z-index: 2; display: flex; transform: translate(-50%, calc(-100% - 12px)); border-radius: 12px; background: #0b6bd3; color: white; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); touch-action: none; white-space: nowrap; }
+.dir-part-reader-pastehere[data-under] { transform: translate(-50%, 12px); }
+.dir-part-reader-pastehere > button:first-child { padding: 0 16px; border-right: 1px solid rgb(255 255 255 / 0.45); }
+
+/* The dashes round the marks held run along the box, as Newzik's (15 pixels each half second). A shape held by its ends has no box. */
+.dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"]) { border-color: transparent; background:
+  linear-gradient(90deg, #0b6bd3 60%, transparent 0) 0 0 / 15px 1.5px repeat-x border-box, linear-gradient(270deg, #0b6bd3 60%, transparent 0) 0 100% / 15px 1.5px repeat-x border-box,
+  linear-gradient(0deg, #0b6bd3 60%, transparent 0) 0 0 / 1.5px 15px repeat-y border-box, linear-gradient(180deg, #0b6bd3 60%, transparent 0) 100% 0 / 1.5px 15px repeat-y border-box; }
+@media (prefers-reduced-motion: no-preference) { .dir-part-reader-chosen.dir-part-reader-held:not([data-by="ends"]) { animation: reader-dashes 500ms linear infinite; } }
+@keyframes reader-dashes { to { background-position: 15px 0, -15px 100%, 0 -15px, 100% 15px; } }
+
+/* Said in a card in the middle of the page; `key` makes a new one each time, and nothing but this takes it away. */
+.dir-part-reader-copied { position: absolute; z-index: 3; left: 50%; top: 45%; translate: -50% -50%; padding: 14px 22px; border-radius: 12px; background: rgb(17 24 39 / 0.88); color: white; font-weight: 700; pointer-events: none; opacity: 0; animation: reader-copied 650ms ease-out; }
+@keyframes reader-copied { 0%, 100% { opacity: 0; } 23%, 77% { opacity: 1; } }
+
+/* The words and the box share one grid cell, so the box is as wide as they are. */
+.dir-part-reader-typing { position: absolute; z-index: 2; display: inline-grid; transform-origin: left top; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; white-space: pre; outline: 1.5px dashed #1d4ed8; outline-offset: 4px; }
+.dir-part-reader-typing > * { grid-area: 1 / 1; font: inherit; line-height: inherit; }
+.dir-part-reader-typing > span { visibility: hidden; padding-right: 2px; }
+.dir-part-reader-typing > input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; }
+
+.dir-part-reader-selmenu, .dir-part-reader-pastehere { transition: opacity 100ms ease-out; }
+@starting-style { .dir-part-reader-selmenu, .dir-part-reader-pastehere { opacity: 0; } }
+/* "Copied" still says itself, without the fade. */
+@media (prefers-reduced-motion: reduce) {
+  .dir-part-reader-selmenu, .dir-part-reader-pastehere { transition: none; }
+  .dir-part-reader-copied { animation-timing-function: step-end; }
+}

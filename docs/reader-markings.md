@@ -195,9 +195,8 @@ every other mark, so the merge, the eraser, Undo, Redo, the size cap and the
 shared layers treat them as they treat a stroke.
 
 - **Text** (`{ tool: 'tx', s, color, w, pts, t }`): pick it, tap the page,
-  and the device's own box asks for the words. One line, 80 characters at
-  most, upright, drawn from the point tapped. It is not moved or edited:
-  erase it and type it again.
+  and type there ("Words typed on the page", below). One line, 80 characters
+  at most, upright, drawn from the point tapped.
 - **White-out** (`{ tool: 'wo', color, w, pts, t }`): a broad stroke of
   paper white that covers what is printed. It is drawn on its own canvas
   UNDER all ink, the player's and every shared layer's, and that canvas is
@@ -210,23 +209,39 @@ A build that does not know `tx` or `wo` skips the entry (`isStroke`).
 
 ## Select (#reader-select, 18 Dec 2026, Grant: "Everything that is in Newzik needs to be available in this app")
 
-Select is the last tool on the strip (the lasso). With it in hand a player
-draws round marks, or taps one (the top mark under the tap), and the marks
-held show a dashed box with a round handle (one shape alone has handles of
-its own: "The 13 shapes"). Then:
+Select is the lasso on the marking bar. With it in hand a player draws round
+marks, or taps one (the top mark under the tap). The marks held show a dashed
+box whose dashes move (not for reduced motion), a round handle (one shape
+alone has handles of its own: "The 13 shapes"), and since 31 Dec 2026 a small
+blue menu beside them, as in Newzik. Then:
 
 - **Move**: drag inside the box. The marks are drawn in hand while they move
-  (left off the kept ink, `liftedMany`) and written as each mark's `pts`.
+  (left off the kept ink, `liftedMany`), the box goes with them, the menu is
+  away until they are let go, and each mark's `pts` are written.
 - **Size**: drag the handle away from or toward the box's middle (0.2 to 5
   times). Every point scales about the middle and each mark's width with it
   (`moved` in `markings.ts`, widths clamped to the tool's range).
-- **Color** and **Opacity**: every main colour or any other; a highlight takes
-  the highlighter's lighter shade; white-out keeps its paper white and no
-  opacity; marks on a shared layer's draft keep the layer's colour.
-- **Copy**, **Cut**, **Paste**, **Duplicate**, **Delete** (and on a keyboard
-  Delete, and Cmd or Ctrl with C, X, V, D). What is copied stays in memory,
-  never on the device, and pastes on the page held or in view, in this part or
-  another; each paste on the page it came from lands 12 points lower right.
+- **Two fingers** (#reader-twist): both landing in the box move, size and
+  turn the marks at once. Anywhere else they zoom the page, as ever. Lines
+  and shapes turn their points; a picture turns by its `r` (degrees); a stamp
+  and typed words change size and place and stay upright. Turning starts past
+  4 degrees (`TURN_FROM`), so a plain spread tilts nothing. What is held is
+  kept whole where it can be seen (`heldTo`: inside trimmed margins, and on the
+  half in sight in a half turn). A finger that had begun to move the marks is
+  joined by the second where it is. One Undo takes back all of it.
+- **The menu** (`SelectMenu.tsx`): Copy, Cut, Color, Delete, and More, which
+  holds Duplicate and Opacity. It stands over the marks, else under them, and
+  always on the screen and clear of the marking bar (`menuPlace`, `clearOf`).
+  A highlight takes the highlighter's lighter shade; white-out keeps its paper
+  white and no opacity; marks on a shared layer's draft keep the layer's
+  colour; a picture has no colour, so there is no Color for it.
+- **Paste where you touch** (#reader-paste-here): with something copied, a tap
+  on bare music offers "Paste" and an X there. What is pasted lies round the
+  touch, kept on the page, and is held. Copy says "Copied" for a moment. What
+  is copied stays in memory, never on the device, so it can be pasted again
+  and again, on any page of this part or another.
+- On a keyboard: Delete, and Cmd or Ctrl with C, X, V, D. A paste by key on
+  the page it came from lands 12 points lower right.
 
 A lasso takes a mark when at least half its points are inside it
 (`lassoed`). Every change writes only the fields it changes, merged by stroke
@@ -294,7 +309,9 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   was (#reader-setup, 31 Dec 2026: pens made without tapping plus were lost).
   The new one goes on changing while it is in hand; once it has written,
   any change is another pen. Plus opens the settings to make another.
-  Remove pen, at the end of the settings, takes the one in hand off. Up to 24
+  Delete pen, at the end of the settings, takes the one in hand off; what it
+  drew stays. There is no Duplicate for a pen: a changed pen is a second pen
+  already, and two alike would count as one. Up to 24
   (`hub.partReader.pens`), the same on every device and behind every door:
   see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
@@ -335,13 +352,20 @@ copy to draw from at once and with no signal.
 `readerSetup.ts`, pinned by `readerSetup.selfcheck.ts`. The rules must be live
 before the site: until they are, each device keeps its own setup, as before.
 
-## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
+## Words typed on the page (#reader-page-text, 31 Dec 2026; #reader-text-edit before)
 
-With Text in hand, a tap on words already on the page (one's own, or the
-layer draft the pen is on) asks for them again with the old words filled in.
-Only the words change (`{ s }` on that mark, `StrokePatch` allows `s`); one
-Undo puts the old words back. Blank or unchanged changes nothing: the eraser
-takes words away.
+With Text in hand a tap opens a box on the page itself (`PageText.tsx`), in
+the size and colour the words will have, and the keyboard with it. The box's
+letters are never under 16 pixels (an iPhone zooms the page for less) and are
+drawn down to the true size. A tap on words already there (one's own, or the
+layer draft the pen is on) opens them to be changed.
+
+However the typing ends, the words are kept: Return, a touch beside them, a
+turn, another tool, Done, the part closed, the Hub put away. Only Escape drops
+them. The touch that ends the typing does nothing else. Blank or unchanged
+changes nothing. New words are then held, with the menu and the handle, so
+they can be moved, sized and coloured with Text still in hand. A change writes
+only `{ s }`; one Undo each.
 
 ## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
 
@@ -437,7 +461,16 @@ in `docs/reader-newzik-parity.md`.
   in the middle of the page in view and selected.
 - Both are ONE new kind of mark, `im`, in the same `strokes` map: `{ tool:
   'im', color: 'k', w: 1, pts: <the box, top left then bottom right>, i:
-  <the image's 20-letter id>, t, a?, x? }` (`makePicture`). So Select moves,
+  <the image's 20-letter id>, t, a?, r?, x? }` (`makePicture`). `r` is how far
+  it is turned, in degrees, about its middle (#reader-twist). With `r`, `pts`
+  is its top left and bottom right corners as drawn, turned: points are 0 or
+  more, and the upright box of a wide picture on its side near the edge would
+  hang off the page (`upright` gives the box back). A device on a
+  build from before `r` leaves such a picture out, or, turned only a little,
+  draws it upright, until it is refreshed. An Undo there after a turn on a new
+  device leaves the old points under the new turn, and the picture looks
+  squashed, until both are refreshed.
+  So Select moves,
   sizes (keeping its shape), changes its opacity, copies, cuts, duplicates
   and deletes it; Undo, Redo, Erased and Bring back work as for any mark.
   The eraser takes a picture only by its EDGE (`rubsOut`: its full reach

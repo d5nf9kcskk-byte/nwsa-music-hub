@@ -628,7 +628,7 @@ export function ownStrokes(strokes: unknown, pictures: ReadonlyMap<string, strin
     out[newId()] = {
       tool: s.tool, color: s.color, w: s.w, pts: s.pts, t: s.t,
       ...(s.tool === 'st' ? { g: s.g } : {}), ...(s.tool === 'tx' ? { s: s.s } : {}), ...(s.a !== undefined ? { a: s.a } : {}), ...(s.k ? { k: s.k } : {}), ...(s.f ? { f: s.f } : {}),
-      ...(i ? { i } : {}),
+      ...(i ? { i, ...(s.r ? { r: s.r } : {}) } : {}),
     };
   }
   return out;
