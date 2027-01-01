@@ -138,6 +138,11 @@ const waits = async (w, h) => {
   const b = await gone(6000, () => g.key('ArrowRight')); check(b > 700 && b < 2000, `${name}: a pedal's turn the same (${b} ms)`);
   const c = await gone(6000, () => g.ev(`(() => { const row = document.querySelector('.dir-part-reader-scrub-row'), at = row.querySelector('[aria-current]').previousElementSibling.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) row.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'touch', clientX: at.left + 9, clientY: at.top + 9 })); })()`));
   check(c > 3000 && c < 5500, `${name}: a page taken from the strip, and they stay their four seconds (${c} ms)`);
+  const v = await gone(6000, () => g.ev(`document.querySelector('.dir-part-reader-scrub-row [aria-current]').nextElementSibling.click()`));
+  check(v > 3000 && v < 5500, `${name}: a page taken from the strip by VoiceOver, which sends no touch, the same (${v} ms)`);
+  const two = await gone(6000, async () => { const [x, y] = [w / 2, h / 2], at = (dx, ids) => ids.map(i => ({ x: x + dx, y: y + i * 90, id: i })), send = (type, touchPoints) => g.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', at(120, [0])); await send('touchStart', at(120, [0, 1])); for (let i = 1; i <= 6; i++) { await send('touchMove', at(120 - 40 * i, [0, 1])); await sleep(16); } await send('touchEnd', at(-120, [1])); await sleep(200); await send('touchEnd', []); });
+  check(two > 700 && two < 2000, `${name}: a swipe with two fingers, the second up a little later: a second (${two} ms)`);
   const d = await gone(6000, async () => {}); check(d > 3000, `${name}: brought back by a tap, four seconds too (${d} ms)`);
   await g.done();
 };

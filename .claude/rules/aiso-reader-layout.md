@@ -27,8 +27,9 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   put back for 200 ms in `.dir-part-reader-leaving`: `inert`, no touch, gone after, and not made at all for reduced motion. The
   Pencil's next line goes through it. Never keep them mounted while marking instead: there is no foot then (#reader-toolbar).
 - **How long the bars stay** (#reader-bars-auto): `BARS_IDLE_MS` (4 s) after a touch or a key, `BARS_TURNED_MS` (1 s) after a page or a
-  half turned on the page itself (a side tap, a swipe, a pedal), as Newzik's. A page reached from a bar, the strip or a card
-  keeps the four, for the hand may not be done there.
+  half turned by hand on the page itself (an arrow, a side tap, a swipe, a pedal), as Newzik's. `turn` says so (`byHand`) and the next touch
+  or key ends it; a lift does not. A page reached any other way (the strip, a card, a jump, another player's turn) keeps the four: a hand,
+  or VoiceOver, may not be done there. A new way to turn on the page goes through `turn`; a new way to go to a page calls `turnTo`.
 - **Notes give way, bars never do.** The top bar and the foot are `flex: none`; a note may shrink, and
   one that is cut (`data-more`) takes the finger and scrolls, its Got it in sight. A whole one lets every touch through. At the largest text on a 320 px phone the notes once pushed the whole foot away.
   Only one of the two first-time notes shows at a time: how to turn, then that the pen is there.

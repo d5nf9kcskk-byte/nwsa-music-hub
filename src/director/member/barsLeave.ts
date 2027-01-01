@@ -9,7 +9,8 @@ export function useBarsLeave(panel: RefObject<HTMLElement | null>, marking: bool
   useLayoutEffect(() => { if (!marking) was.current = away ? [] : [...panel.current?.querySelectorAll(':scope > :is(.dir-part-reader-scrub, .dir-part-reader-foot)') ?? []]; });
   useLayoutEffect(() => {
     const gone = was.current.filter(e => !e.isConnected), el = panel.current;
-    if (!marking || !el || !gone.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // On a phone the timeline of a recording stands in the strip's place (member.css), and out of the reader the strip would show again.
+    if (!marking || !el || !gone.length || matchMedia('(prefers-reduced-motion: reduce)').matches || (innerWidth <= 520 && gone.some(e => e.querySelector('.dir-reader-time')))) return;
     const box = document.createElement('div');
     box.className = 'dir-part-reader-leaving';
     box.inert = true;

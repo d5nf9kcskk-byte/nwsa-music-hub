@@ -1606,8 +1606,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** One turn. With half-page turns on and the whole page on screen, a turn
    *  forward first lays the top of the next page over this one, to its line; the next
    *  turn shows that page whole, and a turn back takes the half away. */
+  /** A page turned by hand on the page itself, until the next touch or key: the bars go sooner after it (#reader-bars-auto). */
+  const byHand = useRef(false), wasQuiet = useRef(false);
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     window.clearTimeout(barsTimer.current);
+    byHand.current = !autoTurn.current;
     if (!pages) return;
     stopFirstOff();
     const a = areaRef.current;
@@ -4156,9 +4159,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
-  /** What the wait was last started on, and whether the last touch was on the bars: then it is the longer wait, for more may come there. */
   const inSight = halfOn ? page + 0.5 : page;
-  const waited = useRef({ page: inSight, quiet, bar: false });
   // Nor while the keys are in the player bar: an arrow meant for the timeline would turn the page (a finger's press gives them back).
   // A button that hides with its bar hands its focus to the reader, or Tab would not bring the bars back.
   // Nor while a finger is on the page strip, whatever else lifts.
@@ -4170,12 +4171,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     let t = 0;
     const again = (e?: Event) => {
       if (e && e.type !== 'keydown') pressing.current = e.type === 'pointerdown';
-      if (e) waited.current.bar = !!(e.target as Element).closest?.('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float');
-      // Not the page a part opens on, nor one gone to from a card: the bars are there to be seen first.
-      const turned = !e && waited.current.quiet && waited.current.page !== inSight && !waited.current.bar;
-      waited.current.page = inSight; waited.current.quiet = quiet;
+      // A lift is not a new touch: the second finger of a swipe, or a palm, comes up after the page has turned. Nor do bars that come back go at once.
+      if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;
+      wasQuiet.current = quiet;
       window.clearTimeout(t);
-      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && turned ? BARS_TURNED_MS : idleMs);
+      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
     };
     const kinds = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'];
     for (const k of kinds) el.addEventListener(k, again, true);

@@ -4,7 +4,7 @@
 export const PAST_FRONT = `(async () => {
   const first = () => / page 1 of 1$/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? ' page 1 of 1');
   for (let n = 0; n < 12 && first(); n++) { document.querySelector('.dir-part-reader-arrow[data-to="on"]')?.click(); await new Promise(r => setTimeout(r, 600)); }
-  document.querySelector('.dir-part-reader-head')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  for (const type of ['pointerdown', 'pointerup']) document.querySelector('.dir-part-reader-head')?.dispatchEvent(new PointerEvent(type, { bubbles: true }));
   if (document.querySelector('.dir-part-reader')?.dataset.bars === 'off') { document.querySelectorAll('[data-side]')[1]?.click(); await new Promise(r => setTimeout(r, 600)); }
   return !first();
 })()`;
