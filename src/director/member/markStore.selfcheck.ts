@@ -174,7 +174,8 @@ const start = (key: string, has: Doc = {}) => {
   check(!await known('never', snap(false, false), false), 'nothing here and no signal is not known to be empty');
   check(await known('zoomed', snap(true, true)), 'once known it stays known, whatever is written with no signal');
   check(!await known('zoomed', snap(false, false), false), 'but not with no copy left here');
-  check(await known('online', snap(false, false, false)), 'the server\'s own answer is believed');
+  check(!await known('zoomed', snap(true, true)), 'and once no copy was found, an unsent one written since is not the kept list');
+  check(await known('online', snap(false, false, false), false), 'the server\'s own answer is believed');
 }
 if (failed) { console.error(`markStore: ${failed} failed`); process.exit(1); }
 console.log('markStore selfcheck: ok');
