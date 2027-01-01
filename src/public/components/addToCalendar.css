@@ -82,6 +82,7 @@
 /* The two choices on Android and a computer: Google Calendar, or a .ics file
    for Apple Calendar and Outlook. Full-width rows a thumb can hit. */
 .pub-atc-choose {
+  scroll-margin-block: 80px calc(var(--nwsa-bottom-chrome, 0px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 4px;

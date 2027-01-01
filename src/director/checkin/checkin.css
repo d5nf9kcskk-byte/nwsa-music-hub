@@ -115,6 +115,8 @@
 
 /* ── Settings and the photo viewer ── */
 .dir-checkin-settings { margin-bottom: 12px; }
+.dir-checkin-settings > .dir-label { display: block; }
+.dir-checkin-settings > .dir-input { display: block; width: 100%; }
 .dir-checkin-goal { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
 .dir-checkin-goal > span { min-width: 8rem; font-weight: 600; }
 .dir-checkin-goal label { display: flex; align-items: center; gap: .35rem; font-size: .85rem; }

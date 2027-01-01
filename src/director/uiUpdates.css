@@ -107,7 +107,7 @@
   display: flex; align-items: center; gap: 8px;
   margin: 6px 16px 4px; padding: 0 12px;
   background: var(--dir-surface); border: 1.5px solid var(--dir-border);
-  border-radius: 11px; height: 44px;
+  border-radius: 11px; min-height: 44px;
 }
 .dir-sc-search svg { color: var(--dir-text-muted); flex-shrink: 0; }
 .dir-sc-search-input { flex: 1; border: none; outline: none; background: none; font-size: 15px; color: var(--dir-text); }
@@ -1375,7 +1375,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--dir-border);
-  background: var(--dir-surface);
+  background: var(--hub2-surface, var(--dir-surface));
 }
 .dir-assign-page-top {
   display: flex;
@@ -1907,7 +1907,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 /* ── Change a Day: "Type what changed" (#day-change-parse) ── */
 .dir-typed-change { margin: 0 0 12px; }
 .dir-typed-change .dir-label { display: block; margin-bottom: 4px; }
-.dir-typed-change-row { display: flex; gap: 8px; align-items: stretch; }
+.dir-typed-change-row { display: flex; gap: 8px; align-items: center; }
 .dir-typed-change-row .dir-input { flex: 1 1 auto; min-width: 0; }
 .dir-typed-change-row .dir-btn { flex: 0 0 auto; padding: 0 18px; white-space: nowrap; }
 .dir-typed-change .dir-sc-error { margin-top: 6px; }
@@ -1934,6 +1934,9 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-app .dir-header .dir-header-mark { height: 32px; width: auto; max-width: 36px; object-fit: contain; }
 .dir-app .dir-header .dir-header-word { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .dir-app .dir-header .dir-header-brand { min-width: min-content; flex: 1 1 min-content; }
+/* Three lines keep clear of the bar's own edges. */
+.dir-app:not(.dir-member) .dir-header .dir-header-brand { padding-block: 6px; }
+@media (max-width: 360px) { .dir-app:not(.dir-member) .dir-header .dir-header-title { font-size: 16px; } }
 .dir-app .dir-header .dir-header-title,
 .dir-app .dir-header .dir-header-sub { line-height: 1.2; }
 .dir-app .dir-display-menu {

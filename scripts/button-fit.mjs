@@ -244,6 +244,14 @@ function measure(previews, wide) {
     const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), v = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     if (w > 3 && v > 4 && !layered(a.el, b.el)) { named(a.el, 'overlap', `${a.w} / ${b.w}`, `${px(w)}x${px(v)} on top of each other`); break; }
   }
+  // Words that run under a button beside them.
+  for (const b of document.querySelectorAll('button, a.dir-btn, a.dir-tool-btn, a.pub-btn')) {
+    if (b.closest(SKIP) || !b.textContent.trim() || !b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const s = getComputedStyle(b), r = b.getBoundingClientRect();
+    if (s.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(s.borderLeftWidth)) continue;
+    const a = spans.find(a => !b.contains(a.el) && !a.el.contains(b) && Math.min(a.r, r.right) - Math.max(a.l, r.left) > 3 && Math.min(a.b, r.bottom) - Math.max(a.t, r.top) > 4 && !layered(a.el, b));
+    if (a) named(a.el, 'overlap', `${a.w} / ${b.textContent.trim().slice(0, 30)}`, 'the words run under the button');
+  }
   // A field shows its whole value, and its whole hint when it is empty.
   for (const el of document.querySelectorAll('input, textarea')) {
     if (/^(checkbox|radio|range|color|file|hidden|submit|button|date|time|month|week|datetime-local|password)$/.test(el.type) || el.closest(SKIP) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
@@ -453,6 +461,7 @@ async function selfTest() {
     ['a name split in two', 'broken', '<div style="width:70px;overflow-wrap:anywhere">Featherstonehaugh</div>'],
     ['off the screen', 'past edge', '<p style="white-space:nowrap">A long line that says where to park and when to load in, with no place to turn</p>'],
     ['words on words', 'overlap', '<div style="position:relative;height:30px"><div>Downbeat 7:30 PM</div><div style="margin-top:-14px">Rehearsal Hall</div></div>'],
+    ['a name under a button', 'overlap', '<div style="display:flex;width:200px"><div style="flex:1;min-width:0;width:0">Villavicencio</div><button style="flex:none;width:150px;border:1px solid;background:#fff;padding:8px 40px">Edit</button></div>'],
     ['a field shorter than its value', 'cut', '<input style="width:80px" value="amaranthine.okwuosa@example.org">'],
     ['a fold that is shut', null, '<div style="height:0;overflow:hidden"><p>Shut, so nothing here is cut</p></div>'],
     ['good: a name that wraps', null, '<div style="width:120px">Villanueva-Castellanos, Rafael</div>'],

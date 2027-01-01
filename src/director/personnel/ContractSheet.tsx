@@ -336,7 +336,7 @@ export function ContractSheet({
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract, ${name}`}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 'min-content' }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}

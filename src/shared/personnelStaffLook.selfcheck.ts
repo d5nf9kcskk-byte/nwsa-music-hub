@@ -149,18 +149,19 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
   has(off, /\.off-row-title \{ font-weight: 500; font-size: 15px; overflow-wrap: break-word; \}/, 'a player\'s name in Messages wraps, never cut');
 }
 
-// Every button holds its words (#button-fit): the one rule, and its two helpers.
-check(/:is\(\.dir-app:not\(\.dir-member\), \.dir-auth\) :is\(button, summary, a\.dir-tool-btn, a\.dir-btn\) \{\s*white-space: normal;\s*max-width: 100%;\s*overflow-wrap: break-word;\s*\}/.test(look),
-  'a staff button is as wide as its words, never wider than its row, and wraps between words');
-check(/\.dir-btn \{ height: auto; min-height: 48px;/.test(look) && /\.dir-att-btn \{ height: auto; min-height: 48px;/.test(look), 'a button\'s height is a least height, so a second line fits');
+// Every button holds its words (#button-fit, #no-cut-words): the one rule, in base.css for both sites, and its two helpers.
+const base = read('../base.css');
+check(/:is\(\.dir-app:not\(\.dir-member\), \.dir-auth, \.pub-app\) :is\(button, summary, a\.dir-tool-btn, a\.dir-btn\) \{\s*white-space: normal;\s*max-width: 100%;\s*overflow-wrap: break-word;\s*\}/.test(base),
+  'a button is as wide as its words, never wider than its row, and wraps between words');
+check(/\.dir-btn \{ height: auto; min-height: 48px;/.test(base) && /\.dir-att-btn \{ height: auto; min-height: 48px;/.test(look), 'a button\'s height is a least height, so a second line fits');
 check(/\.dir-app \.off-row:not\(\[aria-expanded\]\) \.off-row-sub \{[^}]*-webkit-line-clamp: 2;/.test(look), 'a message preview takes two lines before its "…", and a Sent line (who, when) is never cut');
 
 // The public site measured the same way (Dec 20, 2026), at Normal, Larger and
 // Largest text. AISO only: these rules live in personnelLook.css.
 {
   const has = (re: RegExp, what: string) => check(re.test(look), what);
-  has(/\.pub-app \.pub-quick \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/, 'Home\'s three tiles may shrink ("Announcements" pushed Repertoire off a 390px phone)');
-  has(/\.pub-app \.pub-quick-btn \{ min-width: 0; overflow-wrap: anywhere;/, 'a word too long for its tile breaks inside the tile');
+  check(/\.pub-quick > \* \{[^}]*flex: 1 1 calc\(\(100% - 20px\) \/ 3\); min-width: min-content; \}/.test(read('../public/public.css')),
+    'Home\'s tiles sit three to a row, and a word too long for its tile gets a wider one ("Announcements" pushed Repertoire off a 390px phone)');
   has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words and keeps its arrow inside');
   has(/\.pub-app \.pub-pagehead \{ flex-wrap: wrap; \}/, 'a page title row wraps (Month view ran off the Calendar at 320px)');
   has(/\.pub-app \.pub-header \{ container: pubhead \/ inline-size; \}/, 'the header measures its own room');

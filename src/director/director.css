@@ -1145,7 +1145,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 }
 
 .dir-drawer-header {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1155,7 +1155,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 
 .dir-drawer-title {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
   font-size: 17px;
   font-weight: 700;
 }

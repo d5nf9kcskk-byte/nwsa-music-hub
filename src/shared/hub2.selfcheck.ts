@@ -690,7 +690,7 @@ let glassRules = 0;
     const def = /:root\[data-hub2="on"\],\n:root\[data-hub2="on"\] \.dir-app \{\n {2}--glass-line: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);\n {2}--glass-edge: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);\n\}/.exec(glassCss);
     assert.ok(def, 'hub2Glass.css: --glass-line and --glass-edge must be declared once, on the root and on .dir-app, from --hub2-ink');
     assert.ok(Number(def[2]) >= 58, `hub2Glass.css: the field edge is ${def[2]}% ink; 58% is the least that measured 3:1 against the page, a card and the drawer, light and dark (2026-12-19); do not thin it`);
-    assert.match(glassCss, /:root\[data-hub2="on"\] :is\(input, select, textarea\) \{\n {2}--pub-border: var\(--glass-edge\);\n {2}--dir-border: var\(--glass-edge\);\n\}/,
+    assert.match(glassCss, /:root\[data-hub2="on"\] :is\(input, select, textarea, \.pick\) \{\n {2}--pub-border: var\(--glass-edge\);\n {2}--dir-border: var\(--glass-edge\);\n\}/,
       'hub2Glass.css: fields take the field edge by re-pointing the tokens on themselves');
     // No second line in the look's own sheets: no border token set to
     // transparent, and no sheet with its own hairline or field edge. A stage

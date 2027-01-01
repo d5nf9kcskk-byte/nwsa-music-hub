@@ -375,7 +375,7 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
    hub2 glass rule for the same bar. */
 :root[data-keyboard] body .pub-tabbar { display: none; }
 .pub-tabbar-btn {
-  flex: 1; min-height: 52px;
+  flex: 1 1 auto; min-height: 52px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: none; background: none; cursor: pointer;
   padding: 5px; text-align: center; line-height: 1.15;

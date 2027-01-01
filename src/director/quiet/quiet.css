@@ -51,7 +51,9 @@
 .dir-page-head > .dir-btn { position: relative; z-index: 1; place-self: start; max-width: calc(100% - 88px); padding: 8px 20px; }
 .dir-page-head > .dir-fold > .dir-fold-head { width: max-content; margin-left: auto; }
 /* The picker or the search box, one line high. Above the fold, whose box starts on the same line. */
-.dir-page-lead { position: relative; z-index: 2; place-self: start; display: flex; align-items: center; gap: 8px; height: 44px; width: calc(100% - 88px); }
+.dir-page-lead { position: relative; z-index: 2; place-self: start; display: flex; align-items: center; gap: 8px; min-height: 44px; width: calc(100% - 88px); }
+/* A taller box or picker pushes the list down with it: the fold starts on its last line. */
+.dir-page-head:has(> .dir-page-lead) > .dir-fold { grid-row: 2; margin-top: -44px; }
 .dir-page-lead > .dir-ens-filter { flex: 1; min-width: 0; padding: 0; margin: 0; }
 .dir-page-lead > .dir-mode-toggle { margin: 0; }
 .dir-page-lead > .dir-input { flex: 0 1 420px; min-width: 0; margin: 0; }

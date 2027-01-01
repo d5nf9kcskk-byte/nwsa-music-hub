@@ -123,8 +123,8 @@ export function RosterView({ initialEnsembleId = '', initialStudentId, initialSe
           lead={students.length > 0 && (
             <LineBox
               className="dir-input"
-              placeholder="Search name, instrument, or grade…"
-              aria-label="Search the roster"
+              placeholder="Search the roster…"
+              aria-label="Search the roster by name, instrument or grade"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />

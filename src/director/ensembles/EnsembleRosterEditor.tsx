@@ -69,7 +69,7 @@ export function EnsembleRosterEditor({ ensembleId, ensembleName, onNavigate, onC
               style={{ border: 'none', background: 'transparent', flex: 1 }}
               value={filter}
               onChange={e => setFilter(e.target.value)}
-              placeholder="Search name, instrument, or grade…"
+              aria-label="Search by name, instrument or grade" placeholder="Search students…"
             />
           </div>
           {active.length === 0 ? (
