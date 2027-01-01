@@ -182,7 +182,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const open = (kind: Card['kind']) => {
     if (card?.kind === kind) { setCard(null); return; }
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
-    const r = room(), above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - 60;
+    const r = room(), head = root.current!.querySelector<HTMLElement>('.dir-reader-piano-head')!.offsetHeight, above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - head - 12;
     setFamily(null);
     setSlid(null);
     setQuery('');
@@ -234,7 +234,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
       </div>
 
       {card && (
-        <div ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
+        <div key={card.kind} ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
           {card.kind === 'set' ? <>
             {step('Key size', '', () => change({ keyW: KEY_WIDTHS[sizeAt - 1] }), () => change({ keyW: KEY_WIDTHS[sizeAt + 1] }), sizeAt <= 0, sizeAt >= KEY_WIDTHS.length - 1)}
             {step('Tuning', `${a4} Hz`, () => tune(a4 - 1), () => tune(a4 + 1), a4 <= A4_MIN, a4 >= A4_MAX)}
@@ -244,7 +244,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
               {family && !found && <button type="button" onClick={e => { hold(e); setFamily(null); setSlid('back'); }} aria-label="Back to Categories"><ChevronLeft size={20} aria-hidden /></button>}
               <h3>{family || found ? 'Instruments' : 'Categories'}</h3>
             </div>
-            {!family && <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search instruments" />}
+            {!family && <input type="search" value={query} onChange={e => { setQuery(e.target.value); setSlid(null); }} placeholder="Search" aria-label="Search instruments" />}
             <ul key={found ? 'found' : family ?? 'all'} data-in={found ? undefined : slid ?? undefined}>
               {!family && !found
                 ? FAMILIES.map(f => { const Icon = FAMILY_ICON[f]; return <li key={f}><button type="button" onClick={e => { hold(e); setFamily(f); setSlid('next'); }}><span><Icon size={20} aria-hidden />{f}</span><ChevronRight size={18} aria-hidden /></button></li>; })
