@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Google always shows its account list (#google-choice). Every org.
+  {
+    id: '2026-12-31-google-choice',
+    personnel: __ORG_PERSONNEL__,
+    date: '2026-12-31',
+    title: 'Choose your Google account each time you sign in',
+    audience: 'staff',
+    expires: '2027-01-14',
+    bullets: [
+      'Sign in with Google now always shows your list of accounts, so you can pick which one to use.',
+      'To switch accounts, sign out of the Hub, then sign in and pick the other one.',
+    ],
+  },
   // Every button holds its words (#button-fit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-button-fit',
