@@ -20,7 +20,11 @@ the same for every single view."
 - **A new `hub.partReader.*` key is sorted when it is made**: `SETUP_KEYS` in `readerSettings.ts` (it follows the
   account; `split` for a key whose parts change on their own) or `DEVICE` in `readerSetup.selfcheck.ts` (it stays, on
   purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
-  automatic turn's seconds, one-time hints, the open part, the metronome, tuner, pitch and piano.
+  automatic turn's seconds, one-time hints, the open part and the piano.
+- **The metronome, the tuner and the tuner's A follow the account** (#reader-tool-settings), `metro` and `tuner` one
+  field at a time. They joined after records were kept, so a value a record never had takes the oldest time (`LATE`):
+  an old device's tempo never covers a later choice. A card already open keeps what it read when it was first opened,
+  and a change is sent with the next setup change or as the reader closes.
 - **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
   order. When only one device moved a pen since the two agreed, its order stands and what the other added goes at the end;
   when both did, the account's stands (`mergePens`).

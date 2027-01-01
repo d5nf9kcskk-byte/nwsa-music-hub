@@ -48,7 +48,8 @@ shut. Nothing of it shows in concert mode or in print, and it goes with the
 click when the reader closes or the Hub goes to the background.
 
 The tempo, beats, sound, volume and the choice above are remembered on the
-device (`localStorage`); the Hub's servers are told nothing.
+device (`localStorage`) and follow the player's sign-in with the rest of the
+reader's setup (#reader-tool-settings).
 
 **Count-in** (1 to 4 bars, off by default) is the clock part only:
 `countIn()` in `member/practice.ts`, for playback and recording to call.

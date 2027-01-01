@@ -84,11 +84,14 @@ export function readItems(v: unknown): Items {
   return Object.fromEntries(Object.entries(obj(all)).filter((e): e is [string, Item] => Array.isArray(e[1]) && e[1].length === 2 && Number.isFinite(e[1][0]) && e[1][0] > 0 && e[1][1] !== null));
 }
 
+/** The metronome's, the tuner's and the A began to follow the account after records were already kept (#reader-tool-settings). */
+const LATE = /^(metro\.|tuner\.|a4$)/;
 /** This device's items with a new time on each that changed since they were last looked at. A setting this record never had, at its
- *  default, is one the app has just brought: nobody chose it, so it takes no time, and what another device chose stands. */
+ *  default, is one the app has just brought: nobody chose it, so it takes no time, and what another device chose stands. One of
+ *  `LATE` that the record never had counts as from before there was an account copy, so an old device covers no later choice. */
 function noted(rec: SetupRecord, ls: Store, now: number, first: boolean): Items {
   const at = { ...rec.at } as Items;
-  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && n.startsWith('settings.') && same(v, (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[n.slice(9)]) ? 0 : first ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
+  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && n.startsWith('settings.') && same(v, (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[n.slice(9)]) ? 0 : first || (!at[n] && LATE.test(n)) ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
   return at;
 }
 

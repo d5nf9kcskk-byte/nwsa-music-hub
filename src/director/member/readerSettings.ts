@@ -37,7 +37,7 @@ export function writeSettings(s: ReaderSettings) {
 }
 /** The reader's keys (`hub.partReader.<name>`) that follow the account (#reader-setup, readerSetup.ts): one item each, or one
  *  for each thing in it. Any other key is this device's alone. */
-export const SETUP_KEYS = { whole: ['pens', 'recentColors', 'erase', 'shape', 'stampFav', 'stampRecent'], split: ['style', 'settings', 'stampSize'] } as const;
+export const SETUP_KEYS = { whole: ['pens', 'recentColors', 'erase', 'shape', 'stampFav', 'stampRecent', 'a4'], split: ['style', 'settings', 'stampSize', 'metro', 'tuner'] } as const;
 /** Whose setup this device holds, and what the account's copy was when they last agreed. `at` and `base` come with the first reader opened. */
 export const ACCOUNT_KEY = 'hub.partReader.account';
 export type SetupRecord = { uid: string; tag: number; at?: Record<string, [number, unknown]>; base: { t: number; pens: unknown[] } };
