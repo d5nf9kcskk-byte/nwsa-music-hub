@@ -16,7 +16,7 @@ import {
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
+import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
@@ -167,7 +167,6 @@ const STRAY_PX = 40;
 const AHEAD_MS = 34;
 /** How long a held line, arrow, bracket or slur is on screen before its ends get handles (#reader-shapes). */
 const END_GAP_PX = 24;
-const MAX_ZOOM = 3;
 const DOUBLE_TAP_MS = 300;
 /** Two fingers tapped twice, this quickly, while marking: Undo (#reader-trash). Each tap is shorter than TAP_MS and still. */
 const TWO_TAP_MS = 400;
@@ -415,6 +414,8 @@ async function contentBox(p: PDFPageProxy, full: Size, tasks: RenderTask[]): Pro
     return width * height > full.width * full.height * 0.96 ? null : { x, y, width, height };
   } finally { c.width = c.height = 0; }
 }
+/** How much smaller a page is shown while two fingers pinch it under its full size: half as much as they ask, and never under three quarters. */
+const pinchedTo = (z: number) => Math.max(0.75, 1 - (1 - z) / 2);
 const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -2659,7 +2660,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     a.scrollLeft = (scroll.left + from.x - gap(a.clientWidth, o.w)) * k + gap(a.clientWidth, n.w) - to.x;
     a.scrollTop = (scroll.top + from.y - topOf(o.h, r)) * k + topOf(n.h, r) - to.y;
   };
-  /** Zoom to `z` (1 to 3) around a point of the area, its middle by default. */
+  /** Zoom to `z` (1 to MAX_ZOOM) around a point of the area, its middle by default. */
   /** `keep`: remember it for this part (#reader-view). Concert mode's own return to the whole page is not the player's choice. */
   const zoomAt = (z: number, at?: Pt, keep = true, settle = true) => {
     // A page held under the bars (`still`) could not be read to its top once zoomed.
@@ -3617,8 +3618,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (p) putStamp(p.on, g, p.x, p.y, now);
   };
 
+  /** Pinched smaller than it fits, the page gives a little round the fingers and springs back as they let go (#reader-pinch-small),
+   *  as in Newzik. Only a look: the page is laid out at 1, and any new touch finds it there. None for reduced motion. */
+  const shrink = (z: number, at: Pt) => {
+    const el = canvasRef.current?.parentElement, a = areaRef.current;
+    if (!el || !a) return;
+    if (z >= 1 || !moves()) { if (el.style.transform) stopGlide(el); return; }
+    if (!el.style.transform) { const r = el.getBoundingClientRect(), o = a.getBoundingClientRect(); el.style.transformOrigin = `${at.x + o.left - r.left}px ${at.y + o.top - r.top}px`; }
+    el.style.transform = `scale(${pinchedTo(z)})`;
+  };
+  const springBack = () => { const el = canvasRef.current?.parentElement; if (el?.style.transform) { el.setAttribute('data-glide', ''); el.style.transform = ''; } };
+
   const down = (e: ReactPointerEvent, stage: Element = e.currentTarget) => {
     const pen = e.pointerType === 'pen';
+    stopGlide(canvasRef.current?.parentElement ?? null); // a page on its way back is where it rests, or a line would go beside the pen
     // Button 5 is a pen's eraser end.
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
     // Automatic turns: a touch on the page stops them, and does nothing else; nor do the other fingers of that touch.
@@ -3826,7 +3839,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The two that began it, whichever others come and go: a third finger's lift must not make the page jump.
       const [m, n] = [...g.from.keys()].slice(0, 2).map(id => pointers.current.get(id));
       if (g.hold) { if (g.far && m && n) twistMove(g.hold, m, n); return; }
-      if (m && n) { g.m1 = mid(m, n); lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); }
+      if (m && n) { const z = g.z0 * dist(m, n) / g.d0; g.m1 = mid(m, n); lay(Math.min(Math.max(z, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); shrink(g.far ? z : 1, g.m1); }
       return;
     }
     if (g.kind !== 'one') return;
@@ -3935,8 +3948,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         g.still = !g.far && g.t - g.t0 < TAP_MS && e.timeStamp - g.t < TAP_MS
           && Math.abs(live.current / g.z0 - 1) < 0.05 && e.timeStamp - lastPen.current >= PALM_MS;
         if (g.still) lay(g.z0, g.z0, g, g.m0, g.m0); else zoomAt(live.current);
+        springBack();
         // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
-        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
+        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) { stopGlide(canvasRef.current?.parentElement ?? null); turn(dx < 0 ? 1 : -1, 'top'); }
       }
       if (!pointers.current.size) {
         gesture.current = null;
@@ -4838,7 +4852,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
-              <div className="dir-part-reader-page" data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
+              <div className="dir-part-reader-page" onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }} data-boost={view.boost || undefined} data-sepia={rs.sepia || undefined}>
                 <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `page ${page - pFirst + 1}`} of ${pCount}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>

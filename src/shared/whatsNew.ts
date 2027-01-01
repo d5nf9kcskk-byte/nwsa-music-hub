@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Zoom (#reader-zoom-far, #reader-pinch-small). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-zoom',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Zoom in closer on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Two fingers now go in to four and a half times, up from three.',
+      'Pinch a page smaller than the screen and it springs back to full size.',
+    ],
+  }] : []),
   // Two page turn settings (#reader-single, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turn-settings',
