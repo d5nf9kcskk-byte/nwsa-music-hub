@@ -248,6 +248,30 @@ by either or search by either."
 
 Pinned in `concertRoster.selfcheck.ts` 4e.
 
+## Instruments are picked from a list (Dec 31, 2026, #instrument-list)
+
+Grant: "the instrument name should be a dropdown list of all the instruments,
+not just an open blank ... where something can be spelled incorrectly."
+
+- **The list is `INSTRUMENTS` plus every instrument and double on the roster**
+  (`instrumentChoices()` in `personnel/instruments.ts`). Nothing is stored for
+  it, so there are no rules: an added name lasts while someone on the roster
+  has it. Instrument and Doubles share it (`InstrumentFields.tsx`).
+- **A built-in name must rank and match right** by `scoreOrderRank` and
+  `partIsMine`, which the self-check asks of each. Do not add a name that
+  fails; fix the table first (`scoreOrder.ts` is in the school's bundle).
+- **What a person already holds is in their own list exactly as stored**, and
+  saving something else never changes it. The import and the sheet still bring
+  in any name.
+- **A new name goes through `newInstrument()`**: a repeat picks the one there,
+  a near one is asked about, a tax id, a number or two names at once are
+  refused. Save is refused while a typed new one is not added yet.
+- A section ("Violin I") is not an instrument: Section stays its own box.
+- **On a phone the keyboard covers what is under the box**: Add is beside it,
+  and "Did you mean" takes the focus, which puts the keyboard away.
+
+Pinned in `concertRoster.selfcheck.ts` 4f.
+
 ## Every button holds its words (Dec 30, 2026, #button-fit)
 
 Grant: "If a button has to be used it should change size based on the text."

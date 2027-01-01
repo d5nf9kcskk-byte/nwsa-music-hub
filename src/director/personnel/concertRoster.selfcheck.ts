@@ -14,6 +14,10 @@ import { tickState, withTicks, selectedWords } from './ticks.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell, joinName, nameRefusal } from './importPlan.ts';
 import { parseName } from '../../shared/personName.ts';
+import { INSTRUMENTS, instrumentChoices, newInstrument } from './instruments.ts';
+import { scoreOrderRank } from '../scoreOrder.ts';
+import { instrumentFamily } from '../../shared/instrumentFamily.ts';
+import { partIsMine } from '../../shared/memberView.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
@@ -171,6 +175,42 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   const dvo = { name: 'Dvořák, Zoë Ann', preferredName: 'Zee' };
   for (const q of ['zoe', 'DVORAK', 'Dvořák', 'zoe dvorak', 'dvorak zoe', 'Dvorak, Zoe', 'ann dvorak', 'zee', ' dvo  zo ']) assert(nameFound(dvo, q), `"${q}" finds them`);
   assert(nameFound({ name: 'Zoë Dvořák' }, 'dvorak zoe') && !nameFound(dvo, 'zoe smith'), 'either way it is stored, and every word counts');
+}
+
+// 4f. Instruments are picked from a list (#instrument-list).
+{
+  // Every built-in name ranks as itself and is handed its own parts and no one else's.
+  // The pairs are the two partIsMine leaves together on purpose: a key is no
+  // instrument (#288), and the keyboard player plays both.
+  const shared = new Set(['Clarinet|E-flat Clarinet', 'E-flat Clarinet|Clarinet', 'Piano|Celesta', 'Celesta|Piano']);
+  const fam: [string, string][] = [['Piccolo', 'woodwind'], ['Horn', 'brass'], ['Timpani', 'percussion'], ['Harp', 'strings'], ['Harpsichord', 'rhythm'], ['Violin', 'strings']];
+  let family = '';
+  for (const a of INSTRUMENTS) {
+    assert(scoreOrderRank(a) < 500, `${a} has a place in score order`);
+    family = fam.find(f => f[0] === a)?.[1] ?? family;
+    assert(instrumentFamily(a) === family, `${a} is ${family}, got ${instrumentFamily(a)}`);
+    assert(partIsMine({ label: a }, { instrument: a }), `${a} is handed its own part`);
+    for (const b of INSTRUMENTS) if (a !== b && !shared.has(`${a}|${b}`)) assert(!partIsMine({ label: a }, { instrument: b }), `a ${b} player is not handed the ${a} part`);
+  }
+  const base = instrumentChoices([]);
+  assert(JSON.stringify([...base].sort()) === JSON.stringify([...INSTRUMENTS].sort()) && base.every((x, i) => !i || scoreOrderRank(base[i - 1]) <= scoreOrderRank(x)), 'every built-in name once, in score order');
+
+  const list = instrumentChoices(['Violins', ' oboe ', 'Heckelphone', 'heckelphones', 'Flugelhorn', '', ' ']);
+  assert(list.length === base.length + 2 && list.includes('Heckelphone') && list.includes('Flugelhorn'), 'what the roster holds joins the list, once, and never a repeat');
+  assert(list.indexOf('Flugelhorn') < list.indexOf('Trombone') && list[list.length - 1] === 'Heckelphone', 'in score order, an unknown one last');
+  const own = instrumentChoices(['violin '], ['violin ', 'Clarinet, Bass', '']);
+  assert(own.includes('violin ') && own.includes('Clarinet, Bass') && own.includes('Violin') && !own.includes(''), 'what this person holds is there exactly as stored');
+
+  const had = (t: string, want: string) => { const r = newInstrument(t, list); assert('had' in r && r.had && r.name === want, `"${t}" is ${want} already: ${JSON.stringify(r)}`); };
+  had('violins', 'Violin'); had('  DOUBLE   basses', 'Double Bass'); had('Píccolo', 'Piccolo'); had('bassclarinet', 'Bass Clarinet'); had('E♭ Clarinet', 'E-flat Clarinet'); had('HECKELPHONES', 'Heckelphone');
+  const near = (t: string, want: string) => { const r = newInstrument(t, list); assert('near' in r && r.near.includes(want), `"${t}" asks about ${want}: ${JSON.stringify(r)}`); };
+  near('Clarinett', 'Clarinet'); near('Basoon', 'Bassoon'); near('Contrabasson', 'Contrabassoon'); near('French Horn', 'Horn'); near('Violoncello', 'Cello'); near('Contrabass', 'Double Bass'); near('Eb Clarinet', 'E-flat Clarinet'); near('Violin II', 'Violin');
+  assert(JSON.stringify(newInstrument(' theremin ', list)) === '{"name":"Theremin","had":false}', 'a new one is trimmed and added');
+  for (const bad of ['123-45-6789', '12-3456789', '', ' . ', 'Flute, Piccolo', 'Violin 1']) assert('refused' in newInstrument(bad, list), `"${bad}" is refused`);
+
+  const form = readFileSync(new URL('./PersonnelForm.tsx', import.meta.url), 'utf8');
+  assert(/<InstrumentFields/.test(form) && /instrument: form\.instrument,\n\s*doubles: form\.doubles,/.test(form) && /if \(adding\?\.text\.trim\(\)\) return NOT_ADDED;/.test(form),
+    'the form picks from the list, saves what was picked as it is, and Save waits for a typed new one');
 }
 
 // 4d. Select all and the ways to arrange people (#select-all).

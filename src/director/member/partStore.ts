@@ -13,6 +13,7 @@
  */
 
 import type { PartRights } from '../../shared/partRights';
+import type { ConcertSheet } from './playerPage';
 export const PARTS_DB = 'hub-member-parts';
 const STORE = 'parts';
 /** One small record per part, beside its bytes, so drawing the list never
@@ -268,7 +269,7 @@ export const RESUME_MS = 6 * 60 * 60 * 1000;
 export type OpenEntry = { part: { path: string; label: string }; pieceTitle: string } | { tacet: true; pieceTitle: string; composer?: string };
 export type OpenWhat =
   | { kind: 'part'; path: string; label: string; pieceTitle: string }
-  | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string }; entries: OpenEntry[] };
+  | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string; /** The book's first page (#concert-front). A note without one is a book without one, so its page numbers still hold. */ front?: ConcertSheet }; entries: OpenEntry[] };
 export interface OpenPlace { uid: string; what: OpenWhat; owner: string; page: number; at: number }
 const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isWhat = (w: unknown): w is OpenWhat => {

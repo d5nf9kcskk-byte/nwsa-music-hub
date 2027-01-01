@@ -574,6 +574,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
 .dir-library-shelf summary { min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 4px; cursor: pointer; list-style: none; }
 .dir-library-shelf summary::-webkit-details-marker { display: none; }
+/* Concert order or A to Z (#library-shelf): beside the heading, under it on a phone. */
+.dir-library-shelf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.dir-library-shelf-head > .dir-member-sub { margin: 0; }
+.dir-library-shelf-head .dir-segment-btn { min-height: 44px; }
+.dir-library-concert { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 16px 0 0; padding: 0 4px 6px; border-bottom: 2px solid var(--dir-border); font-size: var(--m-16); font-weight: 800; }
+.dir-library-concert > span + span { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 .dir-library-shelf summary > .dir-line-go { flex: none; width: 18px; height: 18px; color: var(--dir-text-muted); }
 .dir-library-shelf[open] > summary > .dir-line-go { transform: rotate(90deg); }
 .dir-library-shelf .dir-line-list { margin: 0 0 10px 16px; width: auto; }

@@ -855,6 +855,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           ensembles={ensembles}
           hasContracts={editing !== 'new' && (contractsByPerson[editing.id] ?? []).length > 0}
           sections={[...new Set(rosterSections.filter(Boolean))].sort()}
+          instruments={personnel.flatMap(p => [p.instrument ?? '', ...(p.doubles ?? [])])}
           hasSignIn={office && editing !== 'new' && members.some(m => m.personnelId === editing.id)}
           findSame={(n, e) => personnel.find(p => nameKey(p.name) === nameKey(n) || (!!e && (contacts[p.id]?.email ?? '').trim().toLowerCase() === e.toLowerCase()))}
           onOpenExisting={setOpenId}
