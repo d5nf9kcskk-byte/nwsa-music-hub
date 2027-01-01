@@ -2,6 +2,8 @@ import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDo
 import { db, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
+import { currentDirectorRoles } from '../currentDirector';
+import { looksOnly } from '../scopedRoles';
 import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
 import { layerPagesPath } from './layers';
 import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
@@ -103,6 +105,7 @@ export function watchSetup(uid: string, on: (v: unknown) => void): () => void {
 /** Written only over the copy it was made from (`was`), so a device never writes over one it has not seen. Needs the signal:
  *  with none it fails, and the change waits on the device. */
 export function putSetup(uid: string, v: string, was: unknown): Promise<void> {
+  if (looksOnly({ roles: currentDirectorRoles() })) return Promise.resolve(); // the Executive Director's stays on the device (#executive-view)
   if (!db) return putDoc('readerSetup', uid, { v });
   const at = doc(db, 'readerSetup', uid);
   return runTransaction(db, async t => { if ((await t.get(at)).get('v') !== was) throw new Error('changed'); t.set(at, { v }); });

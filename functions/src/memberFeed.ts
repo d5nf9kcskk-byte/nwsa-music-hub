@@ -30,6 +30,12 @@ import { TOKEN_RE, tokenMatches } from './appointmentsFeed.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
+/** The Executive Director alone (#executive-view): sees, changes nothing. Any level held beside it has its own powers. */
+export const viewOnlyEntry = (d: Record<string, unknown>): boolean => {
+  const roles = Array.isArray(d.roles) ? d.roles as unknown[] : [d.role];
+  return roles.length === 1 && roles[0] === 'executive';
+};
+
 const BRANDING = {
   prodId: ORG.ics.prodId, uidDomain: ORG.ics.uidDomain, timezone: ORG.timezone, namePrefix: ORG.ics.namePrefix,
 };

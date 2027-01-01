@@ -80,7 +80,7 @@ import { hasDirectorRole, isStaffMember } from './hooks/useDirectors';
 import type { CurrentDirector } from './currentDirector';
 import type { DirTab, DirNavOpts } from './types-nav';
 import { DirNavGroup, type DirNavGroupSpec } from './DirNavGroup';
-import { panelName, scopedTab, scopedTabs } from './scopedRoles';
+import { looksOnly, panelName, scopedTab, scopedTabs } from './scopedRoles';
 import { ORG } from '../org';
 import { SkipToMain } from '../shared/SkipToMain';
 
@@ -675,7 +675,7 @@ export default function DirectorApp() {
             <span className="dir-panel-banner-dot" />
             <span>{panelName(me)}</span>
             <span className="dir-panel-banner-sub">
-              {'· editing area. Players see what you set here.'}
+              {looksOnly(me) ? '· view only. Nothing here can be changed.' : '· editing area. Players see what you set here.'}
             </span>
           </div> : null}
           {/* The first Tab stop, so a keyboard user can pass the menu. Focus

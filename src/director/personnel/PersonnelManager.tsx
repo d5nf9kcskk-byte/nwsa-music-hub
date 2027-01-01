@@ -21,7 +21,7 @@ import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
-import { isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
+import { editsPayroll, isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { byLastName, displayName, lastFirst, parseName } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
@@ -122,6 +122,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
    *  the sheet (firestore.rules), so none of that is offered to it. */
   const me = useCurrentDirector();
   const office = runsTheOffice(me);
+  /** False for the Executive Director (#executive-view): the same screen with nothing on it that writes. */
+  const edits = editsPayroll(me);
   // Sections with an add still saving: a second add there would read the
   // same free chair, so it waits for the first (addPlayer, addToConcert).
   const adding = useRef(new Set<string>());
@@ -180,7 +182,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [message, setMessage] = useState('');
   /** What More opened on the page itself: the Google Sheet's own box, or what the words mean. */
   const [box, setBox] = useState<'sheet' | 'words' | null>(null);
-  const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
+  const [attendanceOpen, setAttendanceOpen] = useState(edits && Boolean(initialEventId) && !partsAsked);
   /** What the bar's last action did, and an invitation run on its way: kept here, so they outlive the ticks. */
   const [note, setNote] = useState('');
   const [inviting, setInviting] = useState('');
@@ -560,17 +562,17 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           </PersonnelMenu>
           {personnel.length > 0 && <button className="dir-tool-btn" data-opens="lists" onClick={() => setReportsOpen(true)}><Share size={17} /> Export</button>}
           <PersonnelMenu icon={<Ellipsis size={17} />} label="More">
-            <MenuAction icon={<ClipboardList size={17} />} label="Take Roll" onPick={() => setAttendanceOpen(true)} />
-            <MenuAction icon={<UserPlus size={17} />} label="Add a person" small="Conductor, staff, or a player with full details" onPick={() => setEditing('new')} />
-            <MenuAction icon={<FileText size={17} />} label="Contract templates" onPick={() => setTemplatesOpen(true)} />
+            {edits && <MenuAction icon={<ClipboardList size={17} />} label="Take Roll" onPick={() => setAttendanceOpen(true)} />}
+            {edits && <MenuAction icon={<UserPlus size={17} />} label="Add a person" small="Conductor, staff, or a player with full details" onPick={() => setEditing('new')} />}
+            {edits && <MenuAction icon={<FileText size={17} />} label="Contract templates" onPick={() => setTemplatesOpen(true)} />}
             {concert && office && <MenuAction icon={<Sheet size={17} />} label="Google Sheet" small={sheetWords(link)} onPick={() => setBox('sheet')} />}
-            <MenuAction icon={<Upload size={17} />} label="Import a spreadsheet" onPick={() => setImportOpen(true)} />
+            {edits && <MenuAction icon={<Upload size={17} />} label="Import a spreadsheet" onPick={() => setImportOpen(true)} />}
             <MenuAction icon={<CircleHelp size={17} />} label="What the words mean" onPick={() => setBox('words')} />
           </PersonnelMenu>
         </div>
       </div>
 
-      {box === 'words' && <WordsBox onClose={shutBox} />}
+      {box === 'words' && <WordsBox edits={edits} onClose={shutBox} />}
 
       {concert && office && (
         <SheetLink
@@ -602,7 +604,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       )}
       </div>
 
-      {!onParts && concert && copyFrom && (
+      {!onParts && edits && concert && copyFrom && (
         <div className="pm-sheet">
           <span>
             Nothing set up for this concert yet. Copy the sections, chairs needed, principals, chairs for that concert only and part assignments from <b>{copyFrom.concert.title || 'Concert'}, {formatDate(copyFrom.concert.date, { month: 'short', day: 'numeric', year: 'numeric' })}</b>? Contracts, who said yes and payments are not copied.
@@ -624,7 +626,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           holders={partHolders}
           draftIds={new Set(led.people.filter(p => concertContract(p.id)?.status === 'Draft').map(p => p.id))}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
-          onSave={change => savePartHolder(concert.id, change)}
+          onSave={edits ? change => savePartHolder(concert.id, change) : undefined}
           fetches={seesFetches ? fetches : undefined}
         />
       )}
@@ -644,6 +646,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               contacts={contacts} rollTag={rollTag} selected={selected} openId={openId}
               usualFeeCents={usualFee}
               statusFor={statusFor}
+              edits={edits}
               names={addNames(card.name)}
               onOpen={(id, tab = 'info') => { setOpenTab(tab); setOpenId(id); }}
               onTick={tick}
@@ -658,14 +661,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <div className="dir-empty">
           <Users size={40} />
           <h3>No players yet</h3>
-          <p>Use “+ Add player” under a section, Import a spreadsheet, or More, then Add a person, for a conductor or staff member.</p>
+          {edits && <p>Use “+ Add player” under a section, Import a spreadsheet, or More, then Add a person, for a conductor or staff member.</p>}
         </div>
       )}
       {!onParts && !loading && shownCards.length > 0 && !groups.length && personnel.length > 0 && (
         <div className="dir-empty">
           <Users size={40} />
           <h3>Nobody here yet</h3>
-          <p>To see the empty sections and add players to them, open View and choose By section.</p>
+          <p>To see the empty sections{edits ? ' and add players to them' : ''}, open View and choose By section.</p>
         </div>
       )}
       {!onParts && !loading && personnel.length > 0 && shownCards.length === 0 && (
@@ -675,7 +678,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           <p>{q && !set ? `No one${concert ? ' on this concert' : ''} matches “${search}”.` : view.show.join() === 'open' && !view.parts.length ? 'Every section with a chair count is full.' : 'Nobody in this view.'}</p>
           {rosterMatches.length > 0 && (
             <>
-              <p>On the roster, not on this concert. Open their card, then Pay, to add them:</p>
+              <p>On the roster, not on this concert{edits ? '. Open their card, then Pay, to add them' : ''}:</p>
               <ul className="pm-matches">
                 {rosterMatches.map(p => (
                   <li key={p.id}><button className="dir-tool-btn" onClick={() => setOpenId(p.id)}>Open {displayName(p.name)}{p.section ? ` (${p.section})` : ''}</button></li>
@@ -691,8 +694,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           message={message} setMessage={setMessage}
           people={chosen} onScreen={new Set(shownIds)}
           contacts={contacts}
-          readyDrafts={readyDrafts.map(draftWords)}
-          bareDrafts={bareDrafts.map(draftWords)}
+          readyDrafts={edits ? readyDrafts.map(draftWords) : []}
+          bareDrafts={edits ? bareDrafts.map(draftWords) : []}
           onConcert={Boolean(concert)}
           onMarkSent={() => {
             // A contract goes out with its terms: one with no agreement text stays a Draft.
@@ -718,6 +721,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           paperCalls={paperCalls(open.id, contracts, events, todayStr())}
           signIns={members.filter(m => m.personnelId === open.id)}
           office={office}
+          edits={edits}
           owner={isHubOwner(me)}
           active={!openContract && contractEdit === null && editing === null}
           partChanges={concert ? partChangesFor(concertPieces(pieces, concert), led.people, led.doubles, cdoc?.partHolders, open.id) : 0}
@@ -798,6 +802,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       {openContract && contractEdit === null && (
         <ContractSheet
           contract={openContract}
+          edits={edits}
           templates={templates}
           onEdit={() => {
             const p = personnel.find(pp => pp.id === openContract.personnelId);
@@ -901,7 +906,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, names, onOpen, onTick, onNeeded, onAdd }: ArrangedCard & {
+function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, edits, names, onOpen, onTick, onNeeded, onAdd }: ArrangedCard & {
   how: Arrange;
   /** View or the search is hiding someone, so its heading's tick says "shown". */
   narrowed: boolean;
@@ -910,6 +915,8 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
   usualFeeCents?: number;
   /** A player's Contract, Paid and Said yes on this concert (rowStatus, #row-status). */
   statusFor: (id: string) => RowStatus;
+  /** Set the chairs needed, and add players. */
+  edits: boolean;
   /** Roster names the add row suggests. */
   names: string[];
   onOpen: (id: string, tab?: CardTab) => void; onTick: (ids: string[], on: boolean) => void;
@@ -934,7 +941,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
       <header className="pm-sec-head">
         {ids.length > 0 && <label className="pm-tick"><TickAll ids={ids} ticked={selected} onChange={on => onTick(ids, on)} label={`Select all ${ids.length}${narrowed ? ' shown' : ''} in ${title}`} /></label>}
         <h3>{title}</h3>
-        {card.name && concert ? (editNeeded ? (
+        {card.name && concert && edits ? (editNeeded ? (
           <span className="pm-need" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditNeeded(false); } }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) saveNeed(); }}>
             <input
               ref={needRef} className="dir-input pm-needed" type="number" min={0} autoFocus aria-label={`Chairs needed in ${card.name}`}
@@ -948,7 +955,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
           <button className={`pm-fill ${card.needed == null ? '' : full ? 'full' : 'short'}`} onClick={() => setEditNeeded(true)} aria-label={`${card.name}: ${fillLabel(card)}. Set the chairs needed, or add a player.`}>
             {fillLabel(card)}
           </button>
-        )) : <span className="pm-fill">{card.people.length}</span>}
+        )) : <span className="pm-fill">{card.name && concert ? fillLabel(card) : card.people.length}</span>}
       </header>
       <ol className="pm-rows tick-lines">
         {rows.map(p => {
@@ -975,7 +982,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
           );
         })}
       </ol>
-      {card.name && (adding
+      {card.name && edits && (adding
         ? <AddRow concert={concert} section={card.name} usualFeeCents={usualFeeCents} names={names} onAdd={onAdd} onDone={() => setAdding(false)} />
         : !full && <button className="pm-add" onClick={() => setAdding(true)}>+ Add player</button>)}
     </article>
@@ -996,14 +1003,14 @@ function PageBox({ title, onClose, children }: { title: string; onClose: () => v
 }
 
 /** What each word under a name means (#row-status). */
-const WordsBox = ({ onClose }: { onClose: () => void }) => (
+const WordsBox = ({ edits, onClose }: { edits: boolean; onClose: () => void }) => (
   <PageBox title="What the words mean" onClose={onClose}>
-    <p>Under each player on a concert are three things. Tap one to open that player there. Bold and in color means there is something to do.</p>
+    <p>Under each player on a concert are three things. Tap one to open that player there. Bold and in color means there is something {edits ? '' : 'for the office '}to do.</p>
     <dl>
       <dt>Contract</dt><dd>No contract, Not sent, Sent (waiting for the player), Signed (by the player) or Signed by both. Opens History.</dd>
       <dt>Pay</dt><dd>Not due (the contract is not signed), Unpaid, Part paid, Paid, or No total (the contract has no fee we can add up). Opens Pay.</dd>
       <dt>Yes</dt><dd>Said yes, or Has not said yes, to playing this concert. Opens Info.</dd>
-      <dt>Email</dt><dd>“no email” is no address we can use. “email to confirm” is a new address from the sheet: open the player to use it or keep the old one.</dd>
+      <dt>Email</dt><dd>“no email” is no address we can use. “email to confirm” is a new address from the sheet{edits ? ': open the player to use it or keep the old one' : ', waiting for the office to confirm it'}.</dd>
     </dl>
   </PageBox>
 );

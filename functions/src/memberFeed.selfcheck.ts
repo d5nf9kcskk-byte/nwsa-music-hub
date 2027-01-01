@@ -15,7 +15,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type * as Feed from './memberFeed.ts';
 import type { CalendarEvent } from '../../src/director/types.ts';
 (globalThis as { __ORG_PERSONNEL__?: boolean }).__ORG_PERSONNEL__ = true;
-const { callsOf, linkFor, linkId, parsePath, programOf, readSeason, serveMemberFeed } = await import('./memberFeed.ts') as typeof Feed;
+const { callsOf, linkFor, linkId, parsePath, programOf, readSeason, serveMemberFeed, viewOnlyEntry } = await import('./memberFeed.ts') as typeof Feed;
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -126,6 +126,18 @@ check((fn.match(/console\./g) ?? []).length === 2 && !/console\.\w+\([^)]*(path|
 check(/await signedInMember\(idToken\)/.test(fn) && /staff\?\.director && !isMemberEntry\(staff\.director\)/.test(fn) && /await ended\(personnelId\)/.test(fn),
   'a link is made for a player on the roster or for staff, and nobody else');
 for (const f of ['../../firestore.rules', '../../firestore.aiso.rules']) check(!text(f).includes('calendarLinks'), `${f}: no rule opens the links, so no browser reads one`);
+
+// The Executive Director only looks (#executive-view): making or resetting a link is a write, so it is refused first.
+check(viewOnlyEntry({ roles: ['executive'] }) && !viewOnlyEntry({ roles: ['executive', 'personnel'] }) && !viewOnlyEntry({ roles: ['director'] })
+  && !viewOnlyEntry({ roles: ['member'] }) && !viewOnlyEntry({}) && !viewOnlyEntry({ role: 'director' }), 'view only is the Executive Director alone');
+{
+  const all = readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8');
+  const fn = all.slice(all.indexOf('export const memberCalendar'), all.indexOf('export const memberPart'));
+  check(fn.indexOf('viewOnlyEntry(staff.director)) { refuse(403') > 0 && fn.indexOf('viewOnlyEntry(staff.director)) { refuse(403') < fn.indexOf('linkFor('), 'a view-only sign-in is refused before a link is made');
+  // Every other function that takes staff asks for a level by name, and this one is in none of those lists.
+  for (const f of ['personnelIndex.ts', 'index.ts', 'memberLibrary.ts', 'recordingShare.ts', 'staffToken.ts', 'passwordSetup.ts', 'youtubeSearch.ts', 'officeCalls.ts'])
+    check(!/'executive'/.test(readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')), `${f} lets the Executive Director in nowhere`);
+}
 
 if (failures) { console.error(`member calendar self-check: ${failures} failure(s)`); process.exit(1); }
 console.log('member calendar self-check: ok');

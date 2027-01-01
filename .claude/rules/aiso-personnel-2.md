@@ -308,3 +308,36 @@ the phone numbers look the same."
 
 Pinned in `importPlan.selfcheck.ts`, `sheetPlan.selfcheck.ts` 6b and
 `sheetTable.selfcheck.ts` 3b.
+
+## The Executive Director looks and changes nothing (Jan 1, 2027, #executive-view)
+
+Grant: "see a lot of the information, but ... can't edit any of the artistic
+operations." A third scoped role beside Personnel and Librarian: stored
+`executive`, on AISO's generated rules only (the school's files do not know it).
+
+- **It reads** the seven paid-roster collections (`SEES_PAY` in
+  `scripts/gate-rules.mjs`, and `concertPersonnel`) and every posted part
+  (`readsParts()` in Storage). Never messages, requests, private marks, who
+  fetched which part, the sheet link or the contract templates.
+- **It writes nothing but its own sign-in receipt.** Never add it to
+  `isPayroll()`. What any signed-in person may create (forms, messages, their
+  reader's pens) is refused by `NOT_VIEW_ONLY`, and so is its own entry, name
+  included: a new create open to every sign-in needs that clause.
+- **`seesPayroll()` is who may look, `editsPayroll()` who may change** (and
+  `assignsParts()` for parts). A new control on Personnel asks the second. A
+  screen passes `edits`, and what cannot be changed is words, never a
+  disabled box. An automatic write asks `looksOnly()` first.
+- **A Cloud Function that takes staff names the levels it takes.** The one
+  that takes anyone listed (`memberCalendar`, which makes a link) refuses
+  `viewOnlyEntry()` before it does anything.
+- **Its music opens view only** (`viewOnly`, the same as a player's study
+  score): no Mark, Save, Print, Assign or layers; the reader's settings stay on
+  the device.
+- **Held with a level that writes, it has that level's powers.** The Admins
+  screen never offers the two together.
+
+Proved in `aiso-roles.emulator-check.mjs`, which sweeps every collection and
+Storage path in the two rules files, so a new one is asked about by itself.
+Pinned in `scopedRoles.selfcheck.ts`, `memberFeed.selfcheck.ts`,
+`contractSheet.selfcheck.tsx` and `playerPage.selfcheck.ts`. Preview:
+`/director?role=executive` in the AISO fixtures.

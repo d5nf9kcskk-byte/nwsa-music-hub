@@ -2665,10 +2665,10 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the Assign panel is Personnel → Parts itself, with its one-chair save (savePartHolder): no second save path');
   // Who sees it (#office-assign): the paid-roster levels and the Librarian (the conductor's level), never a player.
   const roles = readFileSync(new URL('../scopedRoles.ts', import.meta.url), 'utf8');
-  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n  return seesPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
+  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n  return editsPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
     'Assign is for Owner, Admin, Personnel and Librarian: the levels AISO\'s rules let change a part holder');
   // A Librarian reads neither the roster nor the contracts: who a concert calls comes from the function, and the save is never queued.
-  check(/const payroll = seesPayroll\(useCurrentDirector\(\)\) \|\| !db;/.test(panel) && /call<\{ players: Call\[\] \}>\('calls', \{ eventId: concertId \}\)/.test(panel)
+  check(/const payroll = editsPayroll\(useCurrentDirector\(\)\) \|\| !db;/.test(panel) && /call<\{ players: Call\[\] \}>\('calls', \{ eventId: concertId \}\)/.test(panel)
     && /onSnapshot\(doc\(db, 'concertPersonnel', concertId\)/.test(panel),
     'a Librarian\'s panel reads who is called from memberLibrary op calls and the concert\'s one setup doc, never the pay tier');
   const hook = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');

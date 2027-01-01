@@ -143,7 +143,7 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   const view = readFileSync(new URL('./PartsView.tsx', import.meta.url), 'utf8');
   assert(!/withPartHolders\(/.test(view) && (view.match(/\{ pieceId: piece\.id, label: /g) ?? []).length === 4, 'the Parts view sends one chair\'s change, never a list built from its snapshot');
   const editor = readFileSync(new URL('./ChairRow.tsx', import.meta.url), 'utf8');
-  assert(/if \(await whenQueued\(save, PART_SAVE_MS \+ 2500\) === 'queued'\) void save\.catch\(refused\);\s*\}\} \/>/.test(view)
+  assert(/if \(await whenQueued\(save, PART_SAVE_MS \+ 2500\) === 'queued'\) void save\.catch\(refused\);\s*\}\)\} \/>/.test(view)
     && /await onSave\(ids\);\s*close\(\);\s*\} catch \(e\) \{\s*setMsg\(/.test(editor) && /\{msg && <p className="chair-note chair-err" role="alert">\{msg\}<\/p>\}/.test(editor),
   'a refused save keeps the editor open with the reason; only an offline save closes it at once');
   assert((view.match(/\.catch\(refused\)/g) ?? []).length === 3, 'a refused Remove, and a queued save refused later, go to the save tray');

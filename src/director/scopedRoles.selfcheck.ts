@@ -1,5 +1,5 @@
-// The two scoped AISO roles (#aiso-roles): who is limited, and to what.
-import { scopedTabs, scopedTab, seesPayroll, scopedLoginRole, panelName, scopedRoleLabels } from './scopedRoles';
+// The scoped AISO roles (#aiso-roles): who is limited, and to what.
+import { assignsParts, editsPayroll, looksOnly, runsTheOffice, scopedTabs, scopedTab, seesPayroll, scopedLoginRole, panelName, scopedRoleLabels, writesOrchestraLayer } from './scopedRoles';
 
 const eq = (a: unknown, b: unknown, m: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`);
@@ -28,4 +28,15 @@ eq(panelName(null), 'Office', 'not loaded yet');
 eq(scopedRoleLabels({ roles: ['director', 'librarian'] }, 'Admin · '), 'Admin', 'admin label, scoped folded in');
 eq(scopedRoleLabels({ roles: ['librarian'] }, ''), 'Librarian', 'librarian label');
 eq(scopedRoleLabels({ roles: ['personnel', 'librarian'] }, ' · '), 'Personnel · Librarian', 'both scoped');
+// The Executive Director (#executive-view) sees pay and changes nothing.
+const exec = { roles: ['executive'] };
+eq(scopedTabs(exec), ['personnel', 'whosOut', 'repertoire'], 'executive director: no Take Roll');
+eq(scopedTab(exec, 'roll'), 'personnel', 'executive director: the roll route is gated');
+eq(scopedTab(exec, 'directors'), 'personnel', 'executive director: the admins route is gated');
+eq([seesPayroll, editsPayroll, assignsParts, writesOrchestraLayer, runsTheOffice, looksOnly].map(f => f(exec)), [true, false, false, false, false, true], 'executive director: sees, and only sees');
+eq(scopedLoginRole(exec), 'executive', 'executive director: login claim');
+eq(panelName(exec), 'Office · Executive Director', 'executive director: badge');
+// Held with a level that writes, it has that level's powers (the Admins screen never offers the pair).
+eq([{ roles: ['executive', 'personnel'] }, { roles: ['executive', 'director'] }, { roles: ['executive', 'librarian'] }, { roles: ['personnel'] }, { roles: ['director'] }, {}, null].map(d => looksOnly(d)), [false, false, false, false, false, false, false], 'looks only: that role alone');
+eq([{ roles: ['personnel'] }, { roles: ['director'] }, { roles: ['owner'] }, {}, { roles: ['librarian'] }, null].map(d => editsPayroll(d)), [true, true, true, true, false, false], 'who changes the paid roster');
 console.log('scopedRoles: ok');
