@@ -1,6 +1,8 @@
 import { Suspense, createContext, lazy, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
-import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { INSTRUMENT_KEYS, OTHER_KEYS } from './tunerKeys.ts';
+import { Pick } from '../../shared/Pick';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -494,9 +496,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
             </div>
             <p>A whole number from {A4_MIN} to {A4_MAX}.</p>
             <label className="dir-reader-line">Transposition
-              <select value={shift} onChange={e => { const v = clampTranspose(Number(e.target.value)); setShift(v); keep({ shift: v }); }}>
-                {Array.from({ length: TRANSPOSE_MAX - TRANSPOSE_MIN + 1 }, (_, k) => { const t = TRANSPOSE_MIN + k; return <option key={t} value={t}>{t === 0 ? 'Concert pitch (C)' : t === 2 ? 'B♭ (+2)' : t === 9 ? 'E♭ alto sax (+9)' : t === 7 ? 'F horn (+7)' : t > 0 ? `+${t} semitones` : `${t} semitones`}</option>; })}
-              </select>
+              <Pick className="dir-reader-pick" value={shift} onChange={e => { const v = clampTranspose(Number(e.target.value)); setShift(v); keep({ shift: v }); }}>
+                <optgroup label="Instruments">{INSTRUMENT_KEYS.map(k => <option key={k.shift} value={k.shift}>{k.name}</option>)}</optgroup>
+                <optgroup label="Other keys">{OTHER_KEYS.map(k => <option key={k.shift} value={k.shift}>{k.name}</option>)}</optgroup>
+              </Pick>
             </label>
           </div>
           <div className="dir-reader-group">

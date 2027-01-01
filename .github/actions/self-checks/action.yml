@@ -990,6 +990,12 @@ runs:
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
       shell: bash
 
+    # The tuner's instruments, by key and name (#reader-practice): each step's
+    # key is the one a player reads as C, and every step is still in the list.
+    - name: Check the tuner's instruments by key
+      run: node --experimental-strip-types src/director/member/tunerKeys.selfcheck.ts
+      shell: bash
+
     # A player's own takes (#reader-takes): the pitch sum, the file format,
     # the loop and the count-in; and on a made-up device, that a take stopped
     # by a call, a hidden app or a full disk is kept, that a crash keeps what

@@ -52,10 +52,13 @@
 /* One column for what sits at the right of a line: every list, the A box and the beats stepper are one width, so their
    edges and arrows line up. iOS draws its own list with the words against the edges: appearance off, one box, words in
    the middle with the same room both sides, and the arrow drawn here (gradients, so it takes the text's colour). */
-.dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 15); min-width: 0; max-width: 100%; margin-left: auto; }
-.dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; }
-.dir-reader-line > select { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
+.dir-reader-line > :is(select, .pick, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 15); min-width: 0; max-width: 100%; margin-left: auto; }
+.dir-reader-line > :is(select, .pick, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; }
+.dir-reader-line > .pick { display: flex; align-items: center; justify-content: center; padding-block: 4px; cursor: pointer; }
+.dir-reader-line > :is(select, .pick) { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
 @media (forced-colors: active) { .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: auto; appearance: auto; } }
+/* The transposition's box has no system list to hand back, and forced colors drops the drawn arrow: a letter for it. */
+@media (forced-colors: active) { .dir-reader-line > .pick::after { content: '\25BE' / ''; position: absolute; right: 10px; pointer-events: none; } }
 .dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }
 .dir-reader-line input[type="range"] { flex: 1; min-width: 120px; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-line input[type="checkbox"] { width: 24px; height: 24px; }
@@ -66,7 +69,7 @@
    width, and the tempo stands over its four buttons. In em, so it follows the player's text size. */
 .dir-reader-group { container-type: inline-size; }
 @container (max-width: 26em) {
-  .dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { flex-basis: 100%; }
+  .dir-reader-line > :is(select, .pick, input.dir-reader-pitch, .dir-reader-tool-row) { flex-basis: 100%; }
 }
 @container (max-width: 24em) {
   .dir-reader-tempo .dir-reader-tool-row { flex-wrap: wrap; justify-content: center; gap: 8px; }
