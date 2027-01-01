@@ -958,7 +958,7 @@ check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test
   && /had = ref && cropsOf\.get\(ref\.path\), crop = had && cropFor\(had, ref\.page\);\s*if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /\|\$\{trim\}\|\$\{crops\}\|/.test(reader)
   && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader),
   'Edition > Crop opens Crop; each page is cut by its own part and its own number, and a changed crop draws the pages again; Trim margins stays a switch of its own');
-check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
+check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); stillPage\(\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
   'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
 check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*\/\/[^\n]*\s*const \{ crop, pc, turn \} = readPrefs\(\{ prefs: p \}\);\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p, \.\.\.\(p\.pc \? \{ crop, pc, turn \} : \{\}\) \}\)\);/.test(reader),
@@ -971,14 +971,14 @@ check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(
 check(/const to = at && scrolls\(\) \? scroller\.press\(by, at\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
   // The glide (#reader-scroll-first) never goes on over another page, under a pen, or against a hand, a wheel or a zoom.
-  && /if \(to === page\) return;\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
+  && /if \(to === page\) \{ if \(halfOn\) turning\.current = true; return; \}[^\n]*\s*scroller\.stop\(\);[^\n]*\s*setMarkOn\(null\);/.test(reader) && /if \(writes\) \{\s*scroller\.stop\(\);/.test(reader) && /if \(pointers\.current\.size > 1\) scroller\.stop\(\);/.test(reader)
   && /if \(g\.moved && !g\.tapOnly && \(scroller\.stop\(\) \|\| a\.scrollTop !== \(g\.put \?\? g\.top\)\)\) g\.top = a\.scrollTop \+ dy;/.test(reader) && /if \(put >= 0 && Math\.abs\(a\.scrollTop - put\) > 2\) scroller\.stop\(\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread, starts\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 check(/\{markOn && rs\.scrollMark && <ScrollMark key=\{markOn\.n\} at=\{markOn\.at\} left=\{markOn\.left\} \/>\}/.test(reader) && /<Row word="Red mark after scrolling" sw=\{rs\.scrollMark\}/.test(reader), 'a page that scrolled has a red mark where they were, until it turns, and a switch for it');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
-check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halves && whole && page < pages\) setHalf\(true\);/.test(reader)
+check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else \{ turning\.current = true; setHalf\(false\); \} \}\s*else if \(by > 0 && halves && whole && page < pages\) \{ turning\.current = true; setHalf\(true\); \}/.test(reader)
   && /const halves = halfTurns && !spread && lineOf\(page\) !== 1;/.test(reader) && /const halfOn = half && !spread && lineOf\(page\) !== 1;/.test(reader)
   && /const whole = !zoomed && !!a && \(!scrolls\(\) \|\| a\.scrollHeight <= a\.clientHeight \+ 1\);/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
@@ -987,7 +987,7 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\)
 // The dot lies in the middle of the music: the page hears every touch there, and only a finger that goes up or down has the line.
 const splitLine = readFileSync(new URL('./SplitLine.tsx', import.meta.url), 'utf8');
 check(/onPointerDown=\{e => e\.preventDefault\(\)\} \/\/ the reader keeps/.test(splitLine) && !/setPointerCapture|onPointerMove/.test(splitLine)
-  && /g\.line = g\.line === false && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
+  && /g\.line = g\.line === false && !!splitGrip\.current && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
   'the half turn\'s dot takes no touch from the page but a drag up or down, and a page has one half view kept, wherever its line has been');
 // The half turn's line (#reader-half-split): each page its part's own, kept only over a list in hand, and drawn again when it is let go.
 check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, cut, base\.height\) \?\? 0\.5/.test(reader)
@@ -1663,7 +1663,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
   check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
     'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
-  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); setPlacing\(/.test(reader)
+  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setPlacing\(/.test(reader)
     && /whenKnown\(marks\.ownerId, key, 'btn', \(\) => setSpotsKnown\(withIt\)\)/.test(reader) && reader.match(/setPlacing\(\{/g)?.length === 1, 'Jump and Smart buttons wait for the saved list, or their tick would write over it');
   check(/const SmartMode = lazy\(\(\) => import\('\.\/SmartMode'\)/.test(reader) && !/^import .*'\.\/SmartMode'/m.test(reader), 'the Smart buttons screen is loaded when asked');
   check(/const go = !\(metroOn && bpm === s\.bpm\);\s*ask\(\{ what: 'metro', bpm: s\.bpm, \.\.\.\(s\.k === 'metro' \? \{ go \} : \{\}\) \}\);/.test(reader), 'a metronome button starts it and, pressed again, stops it; a tempo button never starts or stops it');

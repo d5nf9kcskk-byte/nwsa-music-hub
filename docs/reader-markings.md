@@ -1356,5 +1356,7 @@ line, arrow, staff, box, filled box, circle, filled circle.
 - **A page taller than the screen scrolls before it turns**, in 0.3 seconds. A red mark at the left edge shows where you were. At
   the bottom, the next press turns the page. Going back lands at the bottom of the page before. Two quick presses of a pedal are never one too many scrolls.
 - "Red mark after scrolling" in Settings, Page turn, takes the mark off.
+- **A turn shows the back of a page passing over the music** (#reader-curl), the way the page goes, in 0.16 seconds. The new page is there
+  under it at once. Settings, Page turn, Animation takes it off; so do less motion, concert mode, the metronome and automatic turns.
 
 Rules: `.claude/rules/aiso-reader-turning.md`. Not tried on a real iPad.

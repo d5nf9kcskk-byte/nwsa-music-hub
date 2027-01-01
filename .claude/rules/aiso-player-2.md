@@ -84,10 +84,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   pixels; 10 million on a phone, #reader-phone-memory: a whole-concert score book crashed iPhone Safari) is kept, letting go of the farthest page. Marks' page references
   are looked up at paint (`KeptRegion.pn`), so marks and white-out stay with
   the page. pdf.js lets go of every page once drawn (`p.cleanup()`) except the one or two in view (`heldPages`, #reader-speed), and the page strip and snippets never clean up a held page (`letGoUnlessHeld` in `heldPages.ts`), so a redraw at a new size or zoom does not decode a scan again; a new area size stretches the page at once and is drawn sharp once it has held `SETTLE_MS` (150 ms); music draws pass `intent: 'display'` and `annotationMode: 0`. Record: `docs/fair-copy/reader-speed.md`. **Page pictures** (#reader-page-images): each posted part copy's pages as pictures at `members/part-pages/<sha256>/<size>.bin` (`src/shared/pageBundle.ts`), made by `ingest-bottega-set.mjs` and the *AISO part page pictures* workflow (`scripts/aiso-part-pages.mjs`, the backfill and the catch-up after `replacePart`), served only by `memberPart` `{ path, pages }` (`servePages`, the part's own guard), kept in `hub-member-parts` version 3 store `pages` (gone with `clearParts`), only for a part the device keeps, and painted by `paintPage` only when as sharp as the draw and the page's shape, mapped onto the page's points; otherwise pdf.js. Grey PNGs; past the 9 MB cap, four greys, then black and white, never `pdftoppm -mono` (it dithers: a dot screen over whole scores, Dec 2026). A 1-bit bundle is that old kind (`isDithered`): the phone asks again, and the workflow remakes any object without `render` metadata. Pinned in `pageBundle.selfcheck.ts`, `partStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
-  The turn shows a `TURN_MS` (140 ms) slide and fade on the page canvas,
-  after the page is already painted; none in concert mode or for reduced
-  motion; it is the one Web Animation allowed besides the dissolve and the
-  liquid tap (`hub2.selfcheck.ts`). Measured in Chrome on a 16-page score:
+  The turn shows a page curl over the page already painted (#reader-curl,
+  `aiso-reader-turning.md`); none in concert mode or for reduced motion. Measured in Chrome on a 16-page score:
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
   `playerPage.selfcheck.ts`.
   **Bars hide by themselves; a page scrubber** (#reader-bars-auto, #reader-scrubber; Grant, 2026-12-20, after Newzik).
@@ -330,7 +328,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   miniatures bar (the scrubber, `PageScrubber.tsx`, now the ONE strip of
   pages: the old `PageStrip` is gone and the page number asks for a page),
   Auto-dismiss menu bars (the 4 s hide of #reader-bars-auto, on by default),
-  Animation (the 140 ms turn slide, and a tall page's glide), Red mark after scrolling (#reader-scroll-first) and Close the toolbar after (3, 6 or 10
+  Animation (the page curl, #reader-curl, and a tall page's glide), Red mark after scrolling (#reader-scroll-first) and Close the toolbar after (3, 6 or 10
   s with nothing touched ends marking; Never, the default, keeps the tools
   until Done). The foot is Newzik's:
   previous and next piece (long arrows), the setlist, then recordings. The page number, the

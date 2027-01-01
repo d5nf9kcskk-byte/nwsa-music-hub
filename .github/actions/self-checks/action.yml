@@ -926,13 +926,18 @@ runs:
       shell: bash
 
     # How a page turns: the half turn's line through a crop and a stored list
-    # (#reader-half-split), and quick presses on a tall page (#reader-scroll-first).
+    # (#reader-half-split), quick presses on a tall page (#reader-scroll-first),
+    # and which turns curl (#reader-curl).
     - name: Check where a half turn is cut
       run: node --experimental-strip-types src/director/member/halfSplit.selfcheck.ts
       shell: bash
 
     - name: Check that a tall page scrolls before it turns
       run: node --experimental-strip-types src/director/member/scrollFirst.selfcheck.ts
+      shell: bash
+
+    - name: Check the page curl
+      run: node --experimental-strip-types src/director/member/pageCurl.selfcheck.ts
       shell: bash
 
     # Jumps and smart buttons (#reader-jumps): what is kept of a stored list,
