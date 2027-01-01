@@ -1,7 +1,8 @@
 /**
  * The reader's piano keyboard (#reader-piano): where the keys are, which
- * note each finger holds, and the sounds. Runs nothing at import; every sound
- * is made in code on the context it is handed, so it renders offline too.
+ * note each finger holds, and the sounds. Runs nothing at import. Every sound
+ * is made in code on the context it is handed, so it renders offline too, but
+ * the grand piano once its recording has come (`loadGrand`).
  * Pinned by piano.selfcheck.ts.
  */
 import { clampA4, noteHz } from './practice';
@@ -113,12 +114,89 @@ export function readPiano(raw: unknown): PianoKept {
 }
 
 /**
- * Recorded notes go HERE: fill this with the notes of an instrument (any few
- * pitches, recorded at A 440) and that instrument plays them, each key from the
- * nearest one at a changed speed, in place of the sound made below. Empty: no
- * sound file ships or is fetched.
+ * Recorded notes go HERE: an instrument with notes in this plays them, each key
+ * from the nearest one at a changed speed, in place of the sound made below.
+ * `midi` is the pitch the recording really has, a fraction where it is off its
+ * note, at A 440.
  */
 export const RECORDED: Partial<Record<InstrumentId, { midi: number; buffer: AudioBuffer }[]>> = {};
+
+/**
+ * The recorded grand (#reader-piano-grand): Salamander, by Alexander Holm, CC
+ * BY 3.0 (public/piano/CREDIT.txt). Each note's file, its MIDI note, how many
+ * cents the recording is off it (a piano's stretched tuning) and the decibels
+ * it is turned up by, each set so that the note sounds 2 dB under the made
+ * grand's first half second. The recording is quiet, most of all at the top.
+ */
+export const GRAND: readonly (readonly [file: string, midi: number, cents: number, db: number])[] = [
+  ['A0', 21, -24, 15.3], ['C1', 24, -23, 15.8], ['Ds1', 27, -17, 15.5], ['Fs1', 30, -11, 14.4], ['A1', 33, -7, 16.8],
+  ['C2', 36, -11, 17.8], ['Ds2', 39, -11, 16], ['Fs2', 42, -5, 15.2], ['A2', 45, -6, 17.2], ['C3', 48, -4, 17.6],
+  ['Ds3', 51, -2, 16], ['Fs3', 54, -5, 21.5], ['A3', 57, 1, 24.4], ['C4', 60, 0, 16.5], ['Ds4', 63, 2, 19.5],
+  ['Fs4', 66, -3, 17.9], ['A4', 69, 0, 21.1], ['C5', 72, 5, 25.1], ['Ds5', 75, 3, 22.1], ['Fs5', 78, 5, 20.1],
+  ['A5', 81, 8, 22.5], ['C6', 84, 9, 27.6], ['Ds6', 87, 9, 21.7], ['Fs6', 90, 14, 25], ['A6', 93, 15, 29.9],
+  ['C7', 96, 24, 29.7], ['Ds7', 99, 19, 36.4], ['Fs7', 102, 24, 34.8], ['A7', 105, 41, 36.4], ['C8', 108, 63, 33.2],
+];
+/** What is kept of each note in memory: one channel, this many samples a second, and no more than ten seconds. */
+const RATE = 32000, KEPT_SECONDS = 10, FADE_SECONDS = 0.5;
+/** Where the files stay for a hall with no signal. A new set of files takes a new name. */
+const GRAND_CACHE = 'piano-grand-v1';
+
+/** One recorded note made ready: the silence before it cut off, its loudness set, its end faded. */
+export function ready(channels: readonly Float32Array[], rate: number, db: number): Float32Array {
+  const n = channels[0].length, loud = 10 ** (db / 20) / channels.length;
+  const mono = new Float32Array(n);
+  let peak = 0;
+  for (const c of channels) for (let i = 0; i < n; i++) mono[i] += c[i] * loud;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(mono[i]));
+  let from = 0;
+  while (from < n && Math.abs(mono[from]) < peak * 0.02) from++;
+  from = Math.max(0, from - Math.round(rate * 0.002));
+  const out = mono.slice(from, from + rate * KEPT_SECONDS);
+  const fade = Math.min(out.length, Math.round(rate * FADE_SECONDS));
+  for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
+  return out;
+}
+
+let opening = 0;
+/**
+ * Fill RECORDED.grand, from the device if it has the files and from the site if
+ * not. Any file that does not come leaves the sound made here, and the next
+ * opening asks again. Only a file that decodes is kept.
+ */
+export async function loadGrand(base: string): Promise<void> {
+  const mine = ++opening;
+  try {
+    const kept = typeof caches === 'undefined' ? null : await caches.open(GRAND_CACHE).catch(() => null);
+    const got = await Promise.all(GRAND.map(async ([file]) => {
+      const url = `${base}piano/${file}.mp3`;
+      const hit = await kept?.match(url);
+      const res = hit ?? await fetch(url);
+      if (!res.ok) throw new Error(`${res.status} ${url}`);
+      return { url, bytes: await res.arrayBuffer(), kept: !!hit };
+    }));
+    // One at a time: thirty notes decoded at once are a great deal of memory on a phone.
+    const decoder = new OfflineAudioContext(1, 1, RATE), notes: NonNullable<(typeof RECORDED)['grand']> = [];
+    for (const [i, [, midi, cents, db]] of GRAND.entries()) {
+      if (mine !== opening) return;
+      const { url, bytes, kept: had } = got[i];
+      const copy = had ? null : bytes.slice(0); // decoding takes the bytes away
+      const sound = await decoder.decodeAudioData(bytes).catch(async e => { await kept?.delete(url); throw e; });
+      if (copy) await kept?.put(url, new Response(copy, { headers: { 'Content-Type': 'audio/mpeg' } })).catch(() => {});
+      const data = ready(Array.from({ length: sound.numberOfChannels }, (_, c) => sound.getChannelData(c)), sound.sampleRate, db);
+      const buffer = decoder.createBuffer(1, data.length, sound.sampleRate);
+      buffer.getChannelData(0).set(data);
+      notes.push({ midi: midi + cents / 100, buffer });
+    }
+    if (mine === opening) RECORDED.grand = notes;
+  } catch (e) {
+    console.warn('The recorded piano did not load', e);
+  }
+}
+/** The piano is shut: its notes leave memory (the files stay on the device), and a load on the way is dropped. */
+export function dropGrand(): void {
+  opening++;
+  delete RECORDED.grand;
+}
 
 /** Release is the time constant of the fall after the key lets go: the piano's is about 20 dB in 0.2 s, as measured in Newzik. */
 const SHAPE: Record<InstrumentId, { attack: number; release: number; level: number }> = {

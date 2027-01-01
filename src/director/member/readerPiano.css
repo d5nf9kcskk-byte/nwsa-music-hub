@@ -91,3 +91,4 @@
 .dir-reader-piano-step > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; }
 .dir-reader-piano-step > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .dir-reader-piano-deaf { position: absolute; left: 0; right: 0; top: 48px; z-index: 2; margin: 0; padding: 8px; background: #0e1b33; text-align: center; }
+.dir-reader-piano-card .dir-reader-piano-credit { margin: 8px 4px 0; font-size: 12px; line-height: 1.35; opacity: .75; }
