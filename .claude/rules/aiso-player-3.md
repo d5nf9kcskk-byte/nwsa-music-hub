@@ -153,6 +153,15 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   - A staff invitation link lasts 14 days; a link a player asks for, one hour.
     Every setup mail names the office, writes out the Hub's address, replies
     to `contactEmail`, and keeps the one-time token in the URL fragment.
+  - **An invitation opens `/first-sign-in.html`** (#first-sign-in; Grant,
+    2027-01-01: "Having it say 'director' is confusing"). `setupLink(..., invite)`
+    in `src/shared/passwordSetupLink.ts`; a link a player asks for still opens
+    `/director`. The page is a copy of `index.html` on the same door
+    (`main.tsx`), and `PersonnelEntry` moves on to `/director` once signed in.
+    Keep the `.html`: the service worker leaves such an address to the network,
+    so a phone with an older copy of the Hub still opens the link. Never rename
+    it. Deploy the site BEFORE the functions. Pinned in
+    `passwordSetup.selfcheck.ts`.
   - Completing setup answers 400 ONLY for a spent, expired or weak attempt; a
     server fault answers "try again". `MemberSignIn` clears the code from the
     address on 400 only, then offers "Email me a new link".

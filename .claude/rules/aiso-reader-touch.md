@@ -130,6 +130,15 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   one through `inRegion`, never by its own width and height as the page's. A new way to move the page calls `inkMoves`. The browser's Print puts it over
   the whole page first (`beforeprint`), or only the marks in sight are printed; never clear a canvas there that already
   covers the page, or Chrome prints a hole in the music.
+- **Two fingers go to 4.5 times** (`MAX_ZOOM` in `layers.ts`, #reader-zoom-far; Newzik's is about 4.3). The page's canvas stops at
+  `MAX_CANVAS_EDGE` (4,096 pixels), at about 1.9 on an iPad, and ink holds a screenful, so all the canvases hold 64 million pixels at 2 and
+  at 4.5 alike there (834 by 1194), 10 and 20 on a phone. The price: at 4.5 one pixel of the page covers about 2.4 of the screen's (1.6 at the
+  old 3); the marks stay sharp. Counted in Chrome: what Safari keeps besides, and More contrast on a page that large, were not. A new canvas
+  the size of the zoomed page breaks this: run the turns check, `--only pinch`.
+- **A page pinched under its full size gives a little and springs back** (#reader-pinch-small): `shrink` and `springBack`, a transform on the
+  page's box through `glide.ts`, never a layout. `lay` stays at 1, so no mark and no size is ever worked out from the small page, and any
+  new touch on the page stops it (the stage's own listener, before a handle or a button hears of it; `down` too, for a line that lands on a
+  bar), or a line would go beside the pen. None for reduced motion, in performance mode (no pinch there) or with Animation off.
 - **Shapes** (#reader-shapes): what is drawn now is `shapes.ts`; `shapePts` in `markings.ts` is how marks from before were
   drawn, and never changes, since `findShape` knows a mark by making it again. No stored field says which shape a mark is.
   The card (`ShapesCard.tsx`) stays open while things change and shuts at a touch on the page (`shutCard`); a control in it

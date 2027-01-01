@@ -1,0 +1,17 @@
+/* The Owner's history (#history). Words wrap; nothing is cut. */
+.hist-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 12px; margin-bottom: 12px; }
+.hist-filters label { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; color: var(--dir-text-muted); }
+.hist-filters input { width: 100%; min-width: 0; box-sizing: border-box; }
+.hist-note { color: var(--dir-text-muted); font-size: 14px; }
+.hist-record { margin: 12px 0; }
+.dir-event-view > .hist-record { margin-inline: 16px; }
+.hist-day h3 { margin: 20px 0 4px; font-size: 15px; }
+.hist-day ul { list-style: none; margin: 0; padding: 0; }
+.hist-row { padding: 10px 0; border-bottom: 1px solid var(--dir-border); overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; }
+.hist-row p { margin: 0; }
+.hist-row time { color: var(--dir-text-muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.hist-row .hist-was, .hist-changes, .hist-row details { font-size: 14px; color: var(--dir-text-muted); }
+.hist-day .hist-changes { margin-top: 4px; padding-left: 12px; white-space: pre-wrap; }
+.hist-changes b { color: var(--dir-text); font-weight: 600; }
+.hist-row summary, .hist-only { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; }
+.hist-only { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--dir-text-muted); text-decoration: underline; }

@@ -398,7 +398,7 @@ async function issueLink(deps: SetupDeps, email: string, invite = false): Promis
   await deps.saveToken(tokenId(token), invite
     ? { email, expiresAt: deps.now() + INVITE_LIFETIME_MS, invite: true }
     : { email, expiresAt: deps.now() + LINK_LIFETIME_MS });
-  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), mailOrg(deps), invite));
+  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email, invite), mailOrg(deps), invite));
 }
 
 /** 'limited': the invitations' hourly cap. 'full': no room left on today's mail count. */

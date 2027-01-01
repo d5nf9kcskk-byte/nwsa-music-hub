@@ -21,12 +21,23 @@ export function passwordAcceptable(password: unknown): password is string {
 }
 
 /**
+ * Where an invitation opens (#first-sign-in, personnel orgs): "director" in
+ * the address confused musicians (Grant, 2027-01-01). A real file, and the
+ * .html matters: a service worker leaves an address with a file ending to the
+ * network, so a phone holding an older copy of the Hub, which has no such
+ * page and would drop the code after the #, still opens the link. It is in
+ * emails already sent: never rename.
+ */
+export const FIRST_SIGN_IN_PAGE = 'first-sign-in.html';
+
+/**
  * The token rides in the FRAGMENT (after #), which a browser never sends to
  * a server, so it stays out of every access log between the inbox and the
- * page. `publicUrl` ends in a slash.
+ * page. `publicUrl` ends in a slash. An invitation has its own address; a
+ * link a person asks for opens the sign-in page they already know.
  */
-export function setupLink(publicUrl: string, token: string, email: string): string {
-  return `${publicUrl}director#setup=${token}&for=${encodeURIComponent(email)}`;
+export function setupLink(publicUrl: string, token: string, email: string, invite = false): string {
+  return `${publicUrl}${invite ? FIRST_SIGN_IN_PAGE : 'director'}#setup=${token}&for=${encodeURIComponent(email)}`;
 }
 
 /**

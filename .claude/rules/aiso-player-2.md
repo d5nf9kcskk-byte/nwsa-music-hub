@@ -97,7 +97,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   marked: drawn lazily, one at a time, cached per document; a finger slides, a large picture of the page
   under it shows, and lifting goes there. Pinned in `playerPage.selfcheck.ts`.
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
-  (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
+  (pinch, double-tap the middle, Out / In under View; up to 4.5x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
   drawn. While zoomed, side taps and swipes do not turn; keys read down the
   page, then turn. A phone sideways (reader wider than tall and under 500px

@@ -66,7 +66,11 @@ async function open(w, h) {
   await start();
   const page = await ev(`(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return { l: Math.max(r.left, 0), t: Math.max(r.top, 0), r: Math.min(r.right, innerWidth), b: Math.min(r.bottom, t.top > innerHeight / 2 ? t.top : innerHeight) }; })()`);
   const on = (x, y) => [page.l + (page.r - page.l) * x, page.t + (page.b - page.t) * y];
-  return { start, ev, until, tap, finger, pen, touch, marks, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  /** A finger on the first element `css` names. */
+  const dab = async css => { const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(css)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); if (!at) return check(false, `there is ${css}`); await touch('touchStart', [at]); await touch('touchEnd', []); await sleep(150); };
+  /** Words typed over all of a box, as a keyboard types them. */
+  const type = async (css, text) => { await ev(`(() => { const t = document.querySelector(${JSON.stringify(css)}); t.focus(); t.select(); })()`); if (text) await send('Input.insertText', { text }); else for (const t of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type: t, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }); await sleep(150); };
+  return { start, ev, until, tap, dab, type, finger, pen, touch, marks, shot, send, on, FIND, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -165,17 +169,21 @@ const own = async (w, h, shot) => {
   const g = await open(w, h), name = `${w} by ${h}, own layers`;
   /** Marks kept and not erased: on the first layer, and on each other one by its id. */
   const spaces = async () => { const n = {}; for (const [k, d] of Object.entries(JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`)))) if (k.startsWith('markings/') && k.endsWith('/pages')) for (const p of Object.values(d)) { const id = p.path?.split('#m')[1] ?? 'my'; n[id] = (n[id] ?? 0) + Object.values(p.strokes ?? {}).filter(q => q && !q.x).length; } return n; };
-  const say = (prompt, confirm = true) => g.ev(`window.prompt = () => ${JSON.stringify(prompt)}; window.confirm = t => { window.asked = t; return ${confirm}; }; window.asked = ''`);
+  /** No browser box names or deletes a layer (#reader-swipe): `asked` holds whatever one was shown for. */
+  const stub = () => g.ev(`window.asked = ''; window.prompt = t => { window.asked = t; return null; }; window.confirm = t => { window.asked = t; return true; }`);
+  /** "+", the name typed on the new layer's page, Add. Full, the card says so and no page opens. */
+  const make = async name => { await g.tap('New layer'); await sleep(350); if (!await g.ev(`!!document.querySelector('.dir-layers[data-page] [aria-label="Name of the new layer"]')`)) return; await g.type('[aria-label="Name of the new layer"]', name); await g.tap('Add this layer'); await sleep(350); };
+  const undoLine = () => g.ev(`document.querySelector('.dir-layers .rd-undo > span')?.innerText ?? ''`);
   const note = () => g.ev(`document.querySelector('.dir-part-reader').innerText`);
   const bar = () => g.ev(`document.querySelector('.dir-part-reader-layerbtn').getAttribute('aria-label')`);
   const card = async () => { if (!await g.ev(CARD)) await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); };
   const shut = async () => { if (await g.ev(CARD)) await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(250); };
-  const rows = () => g.ev(`[...document.querySelectorAll('.dir-layers-list li')].map(l => l.innerText.trim() + ('on' in l.dataset ? '*' : '')).join(' | ')`);
+  const rows = () => g.ev(`[...document.querySelectorAll('.dir-layers-list li')].map(l => (e => (e.tagName === 'TEXTAREA' ? e.value : e.innerText).trim())(l.querySelector('.dir-layers-name, textarea')) + ('on' in l.dataset ? '*' : '')).join(' | ')`);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   await g.finger(g.on(0.2, 0.3), g.on(0.6, 0.3)); const one = await g.ev(INKS);
   // Made with the Hub slow to answer, and written on at once.
-  await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`); await say('Bowings'); await card(); await g.tap('New layer');
+  await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`); await stub(); await card(); await make('Bowings');
   check((await rows()).startsWith('Bowings* | My marks') && (await bar()).startsWith('Bowings'), `${name}: a new layer goes on top and takes the pen (${await rows()})`);
   let n = await g.ev(INKS); check(!n.own && n.gray > 20, `${name}: their first marks go gray (${JSON.stringify(n)})`);
   await shut(); await g.finger(g.on(0.2, 0.5), g.on(0.6, 0.5)); const wrote = await g.ev(INKS); await sleep(1700); n = await g.ev(INKS);
@@ -250,10 +258,38 @@ const own = async (w, h, shot) => {
 
   // Deleted and put back.
   await g.tap('Edit'); if (shot) await g.shot(`own-edit-${w}x${h}`); await g.tap('Delete Up bows'); await sleep(150); n = await g.ev(INKS);
-  check((await g.ev('window.asked')).includes('2 marks') && same(await spaces(), both) && (await bar()).startsWith('My marks') && !n.gray && n.own > 50, `${name}: Delete says how many marks go, moves the pen, and keeps them stored (${await g.ev('window.asked')}, ${JSON.stringify(n)})`);
-  await g.tap('Put back Up bows'); await sleep(200); n = await g.ev(INKS); check(n.gray > 20 && same(await spaces(), both), `${name}: Put back brings its marks (${JSON.stringify(n)})`);
+  check((await undoLine()).includes('2 marks') && !await g.ev('window.asked') && same(await spaces(), both) && (await bar()).startsWith('My marks') && !n.gray && n.own > 50, `${name}: Delete asks no box, says how many marks go, moves the pen, and keeps them stored (${await undoLine()}, ${JSON.stringify(n)})`);
+  await g.tap('Put back Up bows'); await sleep(200); n = await g.ev(INKS); check(n.gray > 20 && same(await spaces(), both) && !await undoLine(), `${name}: Put back brings its marks, and the Undo line goes (${JSON.stringify(n)})`);
   await g.tap('Move Up bows down'); check((await rows()).startsWith('My marks | Up bows'), `${name}: moved down (${await rows()})`);
-  await g.tap('Done'); await g.tap('Up bows: write on it');
+  // Renamed where it stands, kept as it is typed; a box left empty keeps the name.
+  await g.type('[aria-label="Rename Up bows"]', 'Slurs'); await g.tap('Done'); const typed = await rows(); await g.tap('Edit'); await g.type('[aria-label="Rename Slurs"]', ''); await g.tap('Done');
+  check(typed.includes('Slurs') && (await rows()).includes('Slurs') && !await g.ev('window.asked'), `${name}: renamed in the list, and an empty box keeps the name (${typed}; ${await rows()})`);
+  await g.tap('Edit'); await g.type('[aria-label="Rename Slurs"]', 'Up bows'); await g.tap('Done'); await g.tap('Up bows: write on it');
+
+  // A row swiped shows Delete; Undo brings the layer, its marks and the pen back (#reader-swipe). Marking, when every other
+  // thing on the tools takes no finger's scroll.
+  await card(); const LI = `[...document.querySelectorAll('.dir-layers-list li.rd-swipe')].find(l => l.innerText.includes('Up bows'))`;
+  const [l, r, y] = await g.ev(`(() => { const b = ${LI}.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  // Not a sliver of Delete at rest: a row that snaps a few pixels along shows its red edge.
+  const peek = await g.ev(`(() => { const row = ${LI}; return [row.scrollLeft, row.getBoundingClientRect().right - row.querySelector('.rd-swipe-del').getBoundingClientRect().left]; })()`);
+  check(peek[0] === 0 && peek[1] < 1, `${name}: no Delete shows on a row not swiped (${peek})`);
+  await g.finger([r - 110, y], [l + 8, y]); await sleep(700); const slid = await g.ev(`${LI}.scrollLeft`); if (shot) await g.shot(`own-swiped-${w}x${h}`);
+  check(slid > 60 && (await bar()).startsWith('Up bows') && same(await spaces(), both), `${name}: a row swiped shows Delete, and nothing is done yet (${slid})`);
+  await g.tap('Swiped: delete Up bows'); await sleep(200); const gone = await undoLine(), off2 = await bar();
+  await g.dab('.dir-layers .rd-undo button'); await sleep(300);
+  check(gone.includes('Deleted Up bows and its 2 marks') && off2.startsWith('My marks') && (await bar()).startsWith('Up bows') && (await rows()).includes('Up bows*') && !await undoLine() && same(await spaces(), both) && !await g.ev('window.asked'), `${name}: swiped and deleted, then Undo: the layer, its marks and the pen are back (${gone}; ${off2}; ${await bar()})`);
+
+  // Cmd+Z in a name box is the box's own: no mark comes off the page.
+  await shut(); await g.finger(g.on(0.2, 0.7), g.on(0.6, 0.7)); await card(); // a line of this sitting, which Undo could take
+  const marked = (await g.marks()).length; await g.tap('New layer'); await sleep(350);
+  await g.ev(`document.querySelector('[aria-label="Name of the new layer"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }))`); await sleep(300);
+  check(marked > 0 && (await g.marks()).length === marked, `${name}: Cmd+Z in a name box takes no mark off (${marked})`);
+  await g.tap('Back to the layers'); await sleep(400); await shut(); await g.tap('Undo'); await card();
+  // A hidden layer comes back hidden.
+  const hidden = () => g.ev(`${LI}.hasAttribute('data-hidden')`);
+  await g.tap('Hide Up bows'); await g.tap('Swiped: delete Up bows'); await sleep(200); await g.dab('.dir-layers .rd-undo button'); await sleep(300);
+  check(await hidden(), `${name}: Undo brings a hidden layer back hidden`);
+  await g.tap('Show Up bows'); await g.tap('Up bows: write on it');
 
   // Deleted on another device. With the pen on the Section's: not a word, and its Undo stays. With the pen on it: said.
   const elsewhere = async x => { await g.ev(`(() => { const K = 'hub.fixture.marks', all = JSON.parse(localStorage.getItem(K)); for (const [p, docs] of Object.entries(all)) if (p.endsWith('/parts')) for (const d of Object.values(docs)) if (d.prefs?.own?.['${id}']) d.prefs.own['${id}'].x = ${x}; localStorage.setItem(K, JSON.stringify(all)); window.dispatchEvent(new StorageEvent('storage', { key: K })); })()`); await sleep(200); };
@@ -265,16 +301,20 @@ const own = async (w, h, shot) => {
   await shut(); await g.finger(g.on(0.2, 0.8), g.on(0.6, 0.8)); at = await spaces(); check(at.my === 2 && at[id] === both[id], `${name}: and the next line is on it (${JSON.stringify(at)})`);
 
   // Eight at most.
-  await card(); for (let i = 0; i < 8; i++) { await say(`L${i}`); await g.tap('New layer'); }
+  await card(); for (let i = 0; i < 8; i++) await make(`L${i}`);
   check(await g.ev(`document.querySelectorAll('.dir-layers-list li').length`) === 9 /* and the Section's */ && (await g.ev(`document.querySelector('.dir-layers-note').innerText`)).includes('8 layers'), `${name}: eight of their own at most, and the card says so (${await rows()})`);
   if (shot) await g.shot(`own-full-${w}x${h}`);
+  // Deleted high up in a long list: the Undo is at the foot of what shows.
+  await g.tap('Edit'); await g.tap('Delete L0'); await sleep(200); await g.ev(`document.querySelector('.dir-layers-list').scrollTop = 0`); await sleep(200);
+  check(await g.ev(`(() => { const b = document.querySelector('.dir-layers .rd-undo button'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), `${name}: the Undo is in sight however long the list`);
+  await g.dab('.dir-layers .rd-undo button'); await sleep(300); await g.tap('Done');
   const box = await g.ev(`(() => { const r = document.querySelector('.dir-layers').getBoundingClientRect(), l = document.querySelector('.dir-layers-list'); return [r.left, r.top, r.right, r.bottom, l.scrollHeight > l.clientHeight ? getComputedStyle(l).overflowY : 'fits'].join(); })()`), b = box.split(',');
   check(+b[0] >= 0 && +b[1] >= 0 && +b[2] <= w && +b[3] <= h && b[4] !== 'visible', `${name}: with eight, the card is still on the screen (${box})`);
 
   // The longest name there can be, on the bar, on its page and among the switches outside marking.
   await g.tap('About L6'); await sleep(400);
   await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
-  const wide = () => g.ev(`[...document.querySelectorAll('.dir-layers-page header, .dir-layers-list li, .dir-part-reader-layerbtn, .dir-part-reader-sheet .dir-part-reader-opts > *')].filter(e => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map(e => e.innerText).join(' | ')`);
+  const wide = () => g.ev(`[...document.querySelectorAll('.dir-layers-page header, .dir-layers-list li:not(.rd-swipe), .dir-layers-list li.rd-swipe > .dir-layers-name, .dir-part-reader-layerbtn, .dir-part-reader-sheet .dir-part-reader-opts > *')].filter(e => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map(e => e.innerText).join(' | ')`);
   check(!await wide() && await g.ev(`(() => { const [b, t, d] = [...document.querySelector('.dir-layers-page header').children].map(e => e.getBoundingClientRect()); return b.right <= t.left && t.right <= d.left; })()`), `${name}: a long name stays inside its page (${await wide()})`);
   await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`); if (shot) await g.shot(`own-long-${w}x${h}`);
 
@@ -285,7 +325,7 @@ const own = async (w, h, shot) => {
   // In a book, a part whose first layer is hidden: turned to while marking, the pen is on one that shows.
   const own = async () => { await card(); const k = await g.ev(`[...document.querySelectorAll('.dir-layers-list button[aria-label$="write on it"]')].map(b => b.ariaLabel).filter(t => !t.startsWith('Section')).join()`); await shut(); return k; };
   let turns = 0; while (turns < 30 && await own() !== 'My marks: write on it') { await g.tap('Next page'); await sleep(500); turns++; }
-  await say('Second'); await card(); await g.tap('New layer'); await g.tap('Hide My marks'); await shut(); await sleep(300);
+  await card(); await make('Second'); await g.tap('Hide My marks'); await shut(); await sleep(300);
   for (let i = 0; i < turns; i++) { await g.tap('Previous page'); await sleep(500); } // it opens where it was left
   await sleep(600); await g.start();
   for (let i = 0; i < turns; i++) { await g.tap('Next page'); await sleep(500); }

@@ -11,7 +11,7 @@ paths:
 # Crop, page by page (#reader-crop, AISO)
 
 - **The frame stays still and the music moves in it**, as in Newzik: two fingers size and move it, one moves it. The frame
-  keeps the shape of the cut it began with. No handles. The stage has `touch-action: none`, or an iPad takes the fingers away.
+  keeps the shape of the cut it began with. No handles. The grid shows while two fingers are on the music, or a finger on the slider. The stage has `touch-action: none`, or an iPad takes the fingers away.
 - **Nothing is saved before Done.** What was done is kept in the screen, by part and by page, so leaving a page keeps its
   crop and Cancel puts everything back. Done hands over only the pages that were touched. Cancel stays on the page the
   reader was on.

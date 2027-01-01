@@ -42,6 +42,11 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
   is and the second of two quick pedal presses scrolls again in place of turning. A tap's landing does not stop a glide, for the same
   reason; a pen, a second finger, a finger that drags, a turn, and anything else that moves the page do. With nowhere to turn (the last page)
   the glide goes on: stopped by the press, the foot never came. What would leave under 40 px goes along in the same press.
+- **Slow scroll** (Settings, Page turn; `slow`, off) is the same glide in `SLOW_MS` in place of `GLIDE_MS`, and nothing else: a second
+  press still counts from where it is going, so nobody waits for it. With Animation off a press jumps, and the row cannot be tapped.
+- **One page at a time** (#reader-single; `single`, off) is for two pages side by side alone. `turnLands` is the one place: the right page
+  becomes the left one, no page shows alone that had a neighbour, a piece still begins at the left, and back takes the same steps as
+  forward. What is drawn ahead follows it (`ahead`).
 - **The red mark goes when the page fits again**, is cut another way, or has another page beside it or over it: `lies` says when. A press
   that came before a turned page was drawn leaves nothing on it (`landed`).
 - The glide is 300 ms, and instant in concert mode, with less motion and with Animation off. The red mark is where what they had in sight

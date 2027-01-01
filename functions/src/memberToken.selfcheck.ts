@@ -70,7 +70,7 @@ for (const p of ['anonymous', 'custom', 'phone', 'emailLink', '', undefined]) ch
   for (const rules of ['../../firestore.rules', '../../firestore.aiso.rules']) {
     const r = src(rules);
     const block = r.slice(r.indexOf('match /loginEvents/{doc}'), r.indexOf('match /activityLog/{doc}'));
-    check(block.includes('allow create: if (') && !/isMember/.test(block.slice(block.indexOf('allow create'))), `${rules.slice(6)}: no browser writes a player's receipt`);
+    check(/allow create: if (\(|signedIn\(\) && )/.test(block) && !/isMember|'member'/.test(block.slice(block.indexOf('allow create'))), `${rules.slice(6)}: no browser writes a player's receipt`);
   }
 }
 
