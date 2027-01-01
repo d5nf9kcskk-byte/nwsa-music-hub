@@ -363,11 +363,13 @@ async function sweepRecordings(db: Firestore, bucket: LibraryBucket, owner: stri
  * docs/reader-longtail.md): may this member keep this one? As many as they
  * like on a piece, MAX_FILES in all, inside the same quota as their library.
  * Yes: a pending row, the ticket the Storage rule reads. A YouTube row has no
- * bytes, so it is ready at once and has no `path`.
+ * bytes, so it is ready at once and has no `path`; its name may be empty (the
+ * reader shows YouTube's title, which is never kept here), and one already on
+ * the piece is answered with its own row (`had`), never added twice.
  */
 export async function recBegin(
   db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, body: Record<string, unknown>, now = Date.now(),
-): Promise<Refusal | Ok<{ id: string; path?: string }>> {
+): Promise<Refusal | Ok<{ id: string; path?: string; had?: true }>> {
   const row = cleanRecording(body);
   if (!row) return no(400, 'Give the recording a name.');
   const sound = row.kind !== 'youtube', size = sound ? body.size : 0, type = body.type;
@@ -376,17 +378,23 @@ export async function recBegin(
   if (size > MAX_FILE_BYTES) return no(413, `That file is ${mb(size)}. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
   if (sound) await sweep(db, bucket, caller.owner, now);
   const id = newId();
-  const refused = await db.runTransaction(async tx => {
+  const answered = await db.runTransaction(async tx => {
     const { ownerRef, files, recordings, quota, used } = await space(tx, db, caller.owner);
     // A piece of their own library must be there still: one being deleted takes its recordings with it, and this would be left behind.
     if (row.piece.startsWith('lib/') && !files.docs.some(d => row.piece === `lib/${d.id}` && d.get('state') === 'ready')) return no(404, NO_PIECE);
+    const had = !sound && recordings.docs.find(d => d.get('kind') === 'youtube' && d.get('piece') === row.piece && d.get('video') === row.video);
+    if (had) {
+      // A reader from before this still asks for a name, and the one just typed is the one meant.
+      if (row.name) tx.update(had.ref, { name: row.name });
+      return { status: 200 as const, id: had.id, had: true as const };
+    }
     if (recordings.size >= MAX_FILES) return no(409, `You have ${MAX_FILES} recordings, which is the most the Hub keeps for one person. Delete one first.`);
     if (sound && used + size > quota) return no(413, `Your space is full: ${mb(used)} of ${mb(quota)} used, and this recording is ${mb(size)}. Delete something first.`);
     tx.set(ownerRef, { at: now }, { merge: true });
     tx.set(recordingsOf(db, caller.owner).doc(id), { ...row, size, at: now, ...(sound ? { state: 'pending', type, uid: caller.uid, exp: now + PENDING_MS } : { state: 'ready' }) });
     return null;
   });
-  if (refused) return refused;
+  if (answered) return answered;
   return { status: 200, id, ...(sound ? { path: recordingPath(caller.owner, id) } : {}) };
 }
 

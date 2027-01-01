@@ -345,6 +345,14 @@ let kept;
   const video = await recBegin(adminDb, bucket, ana.me, { piece: LARGO, title: 'Largo', kind: 'youtube', name: 'A video', video: 'dQw4w9WgXcQ', size: 9999 });
   status('a YouTube video', video, 200);
   say(video.path === undefined && (await recRow('p1', video.id)).size === 0 && (await recRow('p1', video.id)).state === 'ready', '...is ready at once and takes no room');
+  status('a second time, by two taps at once', (await Promise.all([1, 2].map(() => recBegin(adminDb, bucket, ana.me, { piece: LARGO, title: 'Largo', kind: 'youtube', video: 'dQw4w9WgXcQ' })))).find(x => x.status !== 200 || x.id !== video.id || !x.had) ?? video, 200);
+  say((await recRow('p1', video.id)).name === 'A video', '...is the row that is there, and the name it has stays');
+  await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'My video', video: 'dQw4w9WgXcQ' });
+  say((await recRow('p1', video.id)).name === 'My video', 'an older reader sends a name with it: that one is used');
+  const bare = await Promise.all([1, 2, 3].map(() => recBegin(adminDb, bucket, ben.me, { piece: LARGO, title: 'Largo', kind: 'youtube', video: 'aaaaaaaaaaa' })));
+  say(new Set(bare.map(x => x.id)).size === 1 && bare.filter(x => !x.had).length === 1 && (await recs('p2').where('kind', '==', 'youtube').get()).size === 1, 'three new ones at once, with no name: one row', JSON.stringify(bare));
+  say((await recRow('p2', bare[0].id)).name === '' && recordingOf(bare[0].id, await recRow('p2', bare[0].id))?.video === 'aaaaaaaaaaa', '...which holds no title, and the reader reads it');
+  say((await recBegin(adminDb, bucket, ben.me, { piece: 'part/other', kind: 'youtube', video: 'aaaaaaaaaaa' })).had === undefined, 'on another piece it is a row of its own');
   status('a YouTube row with no video: refused', await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'x', video: 'https://evil.test' }), 400);
   say((await getDocs(collection(ana.db, 'library/p1/recordings'))).size === 4, 'the member lists all four on one piece');
 
@@ -366,6 +374,10 @@ let kept;
 
   // A new name, and nothing else.
   await expect('the member gives it a new name', 'allow', () => updateDoc(recDoc(ana, 'p1', b.id), { name: 'Karajan 1962' }));
+  await expect('a video takes a name of one\'s own', 'allow', () => updateDoc(recDoc(ana, 'p1', video.id), { name: 'Ours' }));
+  await expect('...and gives it up again', 'allow', () => updateDoc(recDoc(ana, 'p1', video.id), { name: '' }));
+  await expect('...but nobody else empties it', 'deny', () => updateDoc(recDoc(ben, 'p1', video.id), { name: '' }));
+  await expect('...nor changes which video it is', 'deny', () => updateDoc(recDoc(ana, 'p1', video.id), { name: '', video: 'bbbbbbbbbbb' }));
   for (const [what, patch] of [['size', { size: 1 }], ['piece', { piece: 'part/other' }], ['state', { state: 'pending' }], ['a ticket', { name: 'x', uid: ana.uid, exp: 9e12 }], ['an empty name', { name: '' }], ['a name of one space', { name: ' ' }], ['a long name', { name: 'x'.repeat(201) }], ['a name that is no text', { name: { a: 1 } }]]) {
     await expect(`...and cannot change it otherwise (${what})`, 'deny', () => updateDoc(recDoc(ana, 'p1', b.id), patch));
   }
@@ -412,7 +424,7 @@ let kept;
   status('audio on a piece past it, counting recordings: refused', await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 1301, type: 'audio/mpeg' }), 413);
   const both = await Promise.all([1, 2].map(() => recBegin(adminDb, bucket, ana.me, row)));
   say(both.filter(x => x.status === 200).length === 1 && both.filter(x => x.status === 413).length === 1, 'two at once, room for one: one is let in', both.map(x => x.status).join());
-  status('a video still fits a full space', await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'v', video: 'dQw4w9WgXcQ' }), 200);
+  status('a video still fits a full space', await recBegin(adminDb, bucket, ana.me, { piece: LARGO, kind: 'youtube', name: 'v', video: 'ccccccccccc' }), 200);
   await recDelete(adminDb, bucket, ana.me, both.find(x => x.status === 200).id);
   await adminDb.doc('library/p1').set({ quota: 0 }, { merge: true });
 

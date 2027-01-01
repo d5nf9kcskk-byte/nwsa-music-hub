@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { agoWords, lengthWords, searchWords, videoIn, viewWords } from '../../src/shared/youtube.ts';
-import { googleDay, secondsOf, videoOf } from './youtubeSearch.ts';
+import { googleDay, secondsOf, videoOf, youtube } from './youtubeSearch.ts';
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { if (!ok) failed++; console.log(`  ${ok ? '✓' : '✗'} ${what}`); };
@@ -49,6 +49,18 @@ for (const [why, over] of Object.entries({
   'live now': { contentDetails: { duration: 'P0D' } }, 'no title': { snippet: {} }, 'no such id': { id: '../../etc' }, 'nothing said': { status: undefined },
 })) check(videoOf(item(over)) === null, `left out: ${why}`);
 same(videoOf(item({ snippet: { ...item().snippet, thumbnails: { medium: { url: 'https://evil.example/a.jpg' } } }, statistics: {} })), { id: ID, title: 'Adagietto & more', channel: 'An orchestra', at: '2015-06-01', seconds: 600, picture: '' }, 'a picture from anywhere else is dropped, and hidden views are left out');
+
+// What kept videos are called: asked, answered, and kept nowhere on the server.
+{
+  const db = (used: number) => ({ doc: () => ({}), runTransaction: (f: (tx: unknown) => unknown) => f({ get: async () => ({ get: () => used }), set: () => {} }) }) as never;
+  const asked: string[] = [];
+  const google = (body: unknown, status = 200) => (async (url: string) => { asked.push(url); return new Response(JSON.stringify(body), { status }); }) as never;
+  const ask = (videos: unknown, fetch = google({ items: [item({ status: undefined, contentDetails: undefined }), { id: 'bbbbbbbbbbb', snippet: {} }] }), used = 0) => youtube(db(used), 'p', { op: 'titles', videos }, { key: 'k', now: 0, fetch });
+  same(await ask([ID, ID, 'x', 'bbbbbbbbbbb', 'ccccccccccc']), { status: 200, videos: [{ id: ID, title: 'Adagietto & more' }] }, 'their titles and nothing else; one YouTube does not have is left out');
+  check(asked.length === 1 && new URL(asked[0]).searchParams.get('id') === `${ID},bbbbbbbbbbb,ccccccccccc` && new URL(asked[0]).searchParams.get('part') === 'snippet' && asked[0].includes('/videos?'), 'one question for all of them, which is no search');
+  same((await Promise.all([undefined, [], 'x', ['x'], Array(51).fill(ID)].map(v => ask(v)))).map(a => a.status), [400, 400, 400, 400, 400], 'nonsense, or too many at once: refused');
+  same([asked.length, (await ask([ID], undefined, 60)).status, asked.length], [1, 429, 1], 'a runaway is stopped before Google is asked');
+}
 
 // The key, and what is kept. Text pins: a change here changes what the privacy page must say.
 const src = read('./youtubeSearch.ts'), index = read('./personnelIndex.ts');

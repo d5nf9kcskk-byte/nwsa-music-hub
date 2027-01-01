@@ -49,7 +49,7 @@
       if (!q.has('empty')) {
         for (const [piece, title, name, s] of [[HERE, 'Symphony No. 9', 'Largo, slow tempo', 75], [HERE, 'Symphony No. 9', 'A recording with a long name that has to go on to a second line on any phone', 12], ['part/2', 'Danzón No. 2', 'Danzón, whole piece', 30]])
           await audio.addRecording('o', { piece, title, name }, tone(s), () => {});
-        await audio.addVideo({ piece: HERE, title: 'Symphony No. 9', name: 'Watch the bowings', video: 'aaaaaaaaaaa' });
+        await audio.renameRecording('o', (await audio.addVideo({ piece: HERE, title: 'Symphony No. 9', video: 'aaaaaaaaaaa' })).id, 'Watch the bowings');
         await takes.clearTakes(uid);
         const sound = await tone(8, 330).arrayBuffer();
         await takes.putSound({ uid, piece: HERE, at: Date.now() - 86400000, type: 'audio/wav', offsetMs: 3000, ms: 8000 }, 0, sound);
@@ -59,7 +59,7 @@
         { piece: 'part/1', id: 'S1', kind: 'file', name: 'The tempo we will take', size: 160044, type: 'audio/wav', at: 1 },
         { piece: 'part/1', id: 'S2', kind: 'youtube', name: 'A performance to hear', video: 'bbbbbbbbbbb', size: 0, at: 2 },
       ], [tone(1), tone(20, 180)]);
-      const video = q.has('video') ? { search: () => alert('search'), open: async (id, tell) => {
+      const video = q.has('video') ? { missed: () => {}, search: () => alert('search'), open: async (id, tell) => {
         if (q.has('notnow')) return null;
         let v = { playing: false, at: 0, from: 0, to: 200, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: 'sound' };
         const set = window.t.tellVideo = x => tell(v = { ...v, ...x });

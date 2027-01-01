@@ -12,7 +12,10 @@ import { takeName, type Take } from './takeStore.ts';
  */
 export interface Row {
   key: string;
+  /** What the list calls it. A video with no name of the person's own has YouTube's title here, and only here: never in what is stored. */
   name: string;
+  /** A video YouTube no longer has, or keeps from us. */
+  gone?: true;
   piece: string;
   title: string;
   at: number;
@@ -24,14 +27,24 @@ export interface Row {
   shared?: SharedRecording;
 }
 
+/** YouTube's titles by the video's id (videoTitles.ts): '' for one that is gone, nothing for one not known. */
+export type Titles = ReadonlyMap<string, string>;
+export const NO_TITLE = 'YouTube video';
+/** One's own name for a video first, or else YouTube's, or else what it is. */
+const called = (r: Pick<Recording, 'kind' | 'name' | 'video'>, titles: Titles): Pick<Row, 'name' | 'gone'> => {
+  if (r.kind !== 'youtube') return { name: r.name };
+  const title = titles.get(r.video ?? '');
+  return { name: r.name || title || NO_TITLE, ...(title === '' ? { gone: true } : {}) };
+};
+
 const newest = (a: Row, b: Row) => b.at - a.at;
 
 /** This piece's rows, and every other piece's apart: a person whose space is full must find them all from here. */
-export function rowsOf(piece: string, saved: readonly Recording[], takes: readonly Take[], old: PieceAudio | null): { here: Row[]; elsewhere: Row[] } {
+export function rowsOf(piece: string, saved: readonly Recording[], takes: readonly Take[], old: PieceAudio | null, titled: Titles = new Map()): { here: Row[]; elsewhere: Row[] } {
   // A take keeps no title, so it borrows one from a saved recording of the same piece.
   const titles = new Map(saved.map(r => [r.piece, r.title]));
   const all: Row[] = [
-    ...saved.map(r => ({ key: `r:${r.id}`, name: r.name, piece: r.piece, title: r.title || 'Another piece', at: r.at, file: r })),
+    ...saved.map(r => ({ key: `r:${r.id}`, ...called(r, titled), piece: r.piece, title: r.title || 'Another piece', at: r.at, file: r })),
     ...takes.map(t => ({ key: `t:${t.piece}|${t.at}`, name: takeName(t), piece: t.piece, title: titles.get(t.piece) || 'Another piece', at: t.at, take: t })),
     ...(old && piece ? [{ key: `o:${piece}`, name: 'Recording', piece, title: '', at: old.at, old }] : []),
   ].sort(newest);
@@ -39,8 +52,8 @@ export function rowsOf(piece: string, saved: readonly Recording[], takes: readon
 }
 
 /** What the orchestra shared with this player's part of this piece, newest first. Apart from their own rows, so an answer that comes late moves none of those. */
-export const sharedRows = (piece: string, title: string, shared: readonly SharedRecording[]): Row[] =>
-  shared.map(r => ({ key: `s:${r.id}`, name: r.name, piece, title, at: r.at, shared: r })).sort(newest);
+export const sharedRows = (piece: string, title: string, shared: readonly SharedRecording[], titled: Titles = new Map()): Row[] =>
+  shared.map(r => ({ key: `s:${r.id}`, ...called(r, titled), piece, title, at: r.at, shared: r })).sort(newest);
 
 /** A shared recording whose sound this device keeps, and the piece it came with. */
 export type KeptShare = SharedRecording & { piece: string };
