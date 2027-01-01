@@ -7,6 +7,10 @@ import type { PersonnelContact } from '../types';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_PERSONNEL_CONTACTS } from './fixturesAdult';
+import { withPhones } from '../personnel/phoneFormat';
+
+/** Build-time fold (vite.config.ts define): this hook is in the school's bundle too. */
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * Private contact + payroll-adjacent details, keyed by personnel id (doc id
@@ -39,6 +43,8 @@ export function usePersonnelContacts() {
 
   async function savePersonnelContact(personnelId: string, data: Omit<PersonnelContact, 'id'>) {
     if (!db) return;
+    // Every box that saves a phone number comes through here (#phone-format).
+    if (__ORG_PERSONNEL__) data = withPhones(data);
     // Merge-write only the keys the caller actually provided, so a form that
     // carries three fields never wipes `extra` or a field it doesn't show.
     // To clear a field, pass '' explicitly. The key list is the rules

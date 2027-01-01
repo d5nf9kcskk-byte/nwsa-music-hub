@@ -158,6 +158,52 @@ c1 = pass(g, hubLater, t.base, { hubAda: 3000 });
 assert(c1.e.counts.clashes === 1 && c1.e.hub.some(c => c.kind === 'set' && c.field === 'phone' && c.value === '555-0111'), 'the sheet edited later: the sheet wins');
 settles(c1, 'clash, sheet later');
 
+// 6b. Phone numbers look one way (#phone-format): a number typed in the sheet is formatted on both sides in one pass.
+{
+  const IDS = (x: { grid: Cell[][] }, id: string) => rowId(x.grid, id);
+  const phoneIn = (x: { model: SheetModel }, id: string) => x.model.players.find(p => p.id === id)!.phone;
+  const from = (sheet: Cell, hub: string, agreed: string) => pass(
+    t.grid.map((r, i) => (i === ada ? r.map((c, j) => (j === 4 ? sheet : c)) : [...r])),
+    { ...t.model, players: t.model.players.map(p => (p.id === 'hubAda' ? { ...p, phone: hub } : p)) },
+    { ...t.base, players: { ...t.base.players, hubAda: { ...t.base.players.hubAda, phone: agreed } } });
+  const both = (x: ReturnType<typeof from>, want: string, label: string) => {
+    assert(x.grid[ada][4] === want && phoneIn(x, 'hubAda') === want && x.base.players.hubAda.phone === want && x.e.counts.clashes === 0, `${label}: sheet "${x.grid[ada][4]}", Hub "${phoneIn(x, 'hubAda')}"`);
+    settles(x, label);
+  };
+  both(from(4045550101, '555-0100', '555-0100'), '(404) 555-0101', 'a bare number');
+  both(from(14045550101, '', ''), '(404) 555-0101', 'a bare number with its 1');
+  both(from('404.555.0101 x12', '555-0100', '555-0100'), '(404) 555-0101 ext. 12', 'dots and an extension');
+  both(from('+44 20 7946 0958', '555-0100', '555-0100'), '+44 20 7946 0958', 'another country\'s, as typed');
+  both(from('', '(404) 555-0101', '(404) 555-0101'), '', 'cleared');
+  const saved = from('404-555-0101', '404-555-0101', '404-555-0101');
+  assert(quiet(saved.e), 'a number both sides already hold is not reformatted on its own');
+  both(from('404-555-0101', '(404) 555-0101', '404-555-0101'), '(404) 555-0101', 'formatted in the Hub, the cell follows');
+  both(from('404.555.0101', '404-555-0101', '404-555-0101'), '(404) 555-0101', 'retyped another way');
+  both(from('(404) 555-0101', '404-555-0101', '404-555-0101'), '(404) 555-0101', 'formatted by hand in the sheet');
+  both(from('4045550102', '(404) 555-0101', '404-555-0101'), '(404) 555-0102', 'the Hub reformatted, the sheet has a new number');
+  // A second seat's row follows its first row, and a typed second seat is settled in the same pass.
+  const two = { ...saved, grid: [...saved.grid.map(r => [...r])] };
+  two.grid.splice(IDS(two, 'hubCelia') + 1, 0, ['', 9, 'Ada Whitlock-Reyes', '', 4045550101, '', 50, '', '', '', '', '']);
+  const d1 = pass(two.grid, two.model, two.base);
+  const seat2 = IDS(d1, 'hubAda#2');
+  assert(seat2 > 0 && d1.grid[seat2][4] === phoneIn(d1, 'hubAda'), `a typed second seat shows the first row's number: ${d1.grid[seat2]?.[4]}`);
+  settles(d1, 'typed second seat, phone');
+  const g2 = d1.grid.map(r => [...r]); g2[IDS(d1, 'hubAda')][4] = 4045550103;
+  const d2 = pass(g2, d1.model, d1.base);
+  assert(d2.grid[IDS(d2, 'hubAda#2')][4] === '(404) 555-0103' && d2.grid[IDS(d2, 'hubAda')][4] === '(404) 555-0103', 'both of their rows are formatted');
+  settles(d2, 'two seats, phone');
+  const g3 = d1.grid.map(r => [...r]); g3[IDS(d1, 'hubAda')][4] = '404.555.0101';
+  const d3 = pass(g3, d1.model, d1.base);
+  assert(d3.grid[IDS(d3, 'hubAda#2')][4] === '(404) 555-0101' && phoneIn(d3, 'hubAda') === '(404) 555-0101', 'the same number retyped reaches the second row too');
+  settles(d3, 'two seats, one number two ways');
+  // A new player typed in with a bare number.
+  const g4 = saved.grid.map(r => [...r]); g4.splice(IDS(saved, 'hubCelia') + 1, 0, ['', 8, 'Gus Newphone', '', 4045550107, '', 100, '', '', '', '', '']);
+  const d4 = pass(g4, saved.model, saved.base);
+  const gus = d4.e.hub.find(c => c.kind === 'new');
+  assert(gus?.kind === 'new' && gus.vals.phone === '(404) 555-0107' && d4.grid[IDS(d4, gus.id)][4] === '(404) 555-0107', 'a typed row: formatted on both sides');
+  settles(d4, 'typed row, phone');
+}
+
 // 7. Refused: a tax id's shape, a word in Seat, a fee on a signed contract. Each is put back.
 g = t.grid.map(r => [...r]);
 const bram = rowId(g, 'hubBram');
