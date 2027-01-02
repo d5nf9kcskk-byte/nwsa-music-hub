@@ -4840,7 +4840,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   </>
                   : <Row word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
-              {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); if (rs.autoHide) setBarsOff(true); panel.current?.focus({ preventScroll: true }); }} />}
+              {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); if (rs.autoHide) { setBarsOff(true); setHint(false); } panel.current?.focus({ preventScroll: true }); }} />}
               <Row Icon={Info} word="Piece details" go onClick={() => setMenuAt('details')} />
               {!viewOnly && onPart && <>
                 <Row Icon={Share} word="Share and export" open={menuOpen === 'share'} onClick={() => setMenuOpen(menuOpen === 'share' ? null : 'share')} />

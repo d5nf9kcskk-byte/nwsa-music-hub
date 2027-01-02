@@ -82,10 +82,10 @@ const reads = async (w, h) => {
   await g.tap('Piano'); check(await g.until(`document.querySelector('.dir-reader-piano')`), `${name}: Piano opens the keyboard`);
   await g.shot(`${w}x${h}-piano`);
   await still(g, before, `${name}: the piano`);
-  await sleep(4500);
-  check(!await g.ev(OFF), `${name}: the bars wait while the piano is open`);
+  check(await g.ev(OFF), `${name}: the piano puts the bars away`);
   await g.key('Escape');
   check(await g.until(`!document.querySelector('.dir-reader-piano') && document.querySelector('.dir-part-reader')`), `${name}: Escape shuts the piano, not the part`);
+  await g.key('Tab'); await g.until(`!(${OFF})`);
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.until(`!/Looking/.test(document.querySelector('[data-tool=sounds]').innerText)`); await still(g, before, `${name}: the recordings`);
   await g.shot(`${w}x${h}-list`);
   await g.tap('Close Recordings');
