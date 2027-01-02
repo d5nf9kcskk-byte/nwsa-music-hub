@@ -3,6 +3,7 @@ paths:
   - "src/director/personnel/**"
   - "functions/src/sheet*.ts"
   - "functions/src/equipmentTally.ts"
+  - "functions/src/partRename.ts"
   - "src/shared/sheetQuiet.ts"
   - "src/shared/memberView.ts"
   - "scripts/aiso-*.mjs"
@@ -343,3 +344,34 @@ record can be refused for its shape alone.
 Pinned in `scopedRoles.selfcheck.ts`, `memberFeed.selfcheck.ts`,
 `contractSheet.selfcheck.tsx` and `playerPage.selfcheck.ts`. Preview:
 `/director?role=executive` in the AISO fixtures.
+
+## A posted part is renamed by the server (Jan 2027, #part-rename, personnel orgs)
+
+Grant, 2027-01-02: "There should be a way for me to change a part name, in
+repertoire and from within my parts with the correct clearance." (A "Trumpet 2"
+was really "Trumpet 2 & 3".)
+
+- **Who**: an Owner, Admin or Librarian, the same people who may add a part
+  (`writesOrchestraLayer()` in the app, the same check in the function). Two
+  places: Repertoire, and My parts in Player view. Never on a player's own page,
+  and never for the view-only level.
+- **Only the name changes.** The file, its path and its `sha256` stay, because
+  marks, layers and saved copies are kept by path. Never rename by re-posting
+  under a new path.
+- **The name decides who gets the part** (`partChairs()`), and two more records
+  hold it: a concert's `partHolders`, and the share on a recording
+  (`library/{owner}/recordings` and its `recordingShares` pointer, which no
+  client can read). `renamePart()` in `functions/src/partRename.ts` moves all of
+  them in ONE transaction, which is why this is a function (`replacePart` with
+  the `X-Part-Rename` header) and not a write from the app. A new record that
+  keeps a part by its name must be moved there too.
+- The app sends the name it was showing (`was`). A part someone else renamed
+  first is refused, and so is a name another part of the piece has.
+- **A re-post keeps the Hub's name**: `ingest-bottega-set.mjs` and
+  `member-parts.mjs` match a part by path and leave a name given in the Hub.
+- Left as they are: a setlist keeps the name it was saved with, and
+  `newzik-sync.mjs` matches by name, so a renamed part goes up to Newzik as a
+  second file.
+
+Proved in `recording-share.emulator-check.mjs`; pinned in
+`passwordSetup.selfcheck.ts` and `playerPage.selfcheck.ts`.

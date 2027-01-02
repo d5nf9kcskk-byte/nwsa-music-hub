@@ -25,14 +25,15 @@ row in the piece's recordings (#reader-recordings).
 - **Pushed off the side it pauses; pulled back it goes on** if it was playing
   (Grant chose this). Pushed is decided by where it is let go (`PUSHED`),
   never by speed: a hard throw at a corner lands in the corner (`landing()`).
-- **Any size from 222 to all the width there is, and then the large one** (#reader-tube-size; Grant, 2027-01-01: "a very, very small
+- **Any size from 202 to all the width there is, and then the large one** (#reader-tube-size; Grant, 2027-01-01: "a very, very small
   size so we can stay out of the way, or pinch and zoom in so that it can get bigger"). Every width is the WHOLE
-  window's; `highOf` gives the video's height and is the one place that holds it to 200. 222 is 200 and the edge, and it cannot
-  go lower. Never a CSS `scale` or `zoom` to get under it: YouTube counts what is seen.
+  window's; `highOf` gives the video's height and is the one place that holds it to 200. 202 is 200 and its line, 230
+  tall, and it cannot go lower (Grant, 2027-01-02: "Make even smaller possible size, make text size down if needed"). From 222 down
+  the video stays 200 wide, the edge narrows to nothing and the strip thins from 44 to 28 (`stripOf`): never use `STRIP` for a small one's height. Never a CSS `scale` or `zoom` to get under it: YouTube counts what is seen.
   - **An iPad gives a whole pinch to the page under its FIRST finger** (measured in the Simulator, iOS 27.2). Begun on the picture it is
     YouTube's and nothing of it is heard here, and no layer may be laid over the picture to hear it. Begun on the strip or the
-    gold edge, both fingers come here, wherever the second is. So the edge stays, toward the middle of the page, 20 points wide,
-    and the pinch begins there or on the strip.
+    gold edge, both fingers come here, wherever the second is. So the edge stays, toward the middle of the page, 20 points wide
+    from 222 up, and the pinch begins there or on the strip; on the smallest, on the strip alone.
   - **A finger on the page just before the one on the window** (120 ms, 100 points) joins it: `setPointerCapture`
     takes it from the page, whose `end` drops a finger's line or turn at a lost hold. The page strip and the piano hear no such thing: they are told it was cancelled. Two in one and the same instant come as one on each, in
     either order (Chrome hides a break there: only the iPad Simulator showed it). With one on the picture in that instant the iPad may give both to YouTube. Two fingers on the page are the page's. A new first finger clears what was heard before.
@@ -47,7 +48,7 @@ row in the piece's recordings (#reader-recordings).
     (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked. 0 is never set, and only the handle, its keys or a pinch sets it: until then it goes with the page's width (`fullTall`).
     What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
   - **Nothing is laid out under a hand** that moves it, has the gold edge, or pinches (`lay()` leaves at once): the page under a large one moves at the lift. (Its handle moves the page as it is pulled.) So every such lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
-  - The narrowest strip holds the grip, YouTube's mark, Larger and Close, 44 points each at least. While something was just said, its
+  - The narrowest strip holds the grip, YouTube's mark, Larger and Close, each 44 wide at least, and 28 tall on the smallest. While something was just said, its
     button stands there in place of the mark and Larger.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
 - **The frame is never moved in the page tree.** Moved, a frame loads again

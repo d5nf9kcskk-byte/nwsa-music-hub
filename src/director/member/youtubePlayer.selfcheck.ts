@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { videoPage } from '../../shared/youtube.ts';
-import { BESIDE, CARD_LEAST, LEAST, LOAD_MS, MIDDLE, SMALL, STRIP, TUBE, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, widest, wideOf, type Corner, type TubeView } from './youtubePlayer.ts';
+import { BESIDE, CARD_LEAST, LEAST, LOAD_MS, MIDDLE, SMALL, STRIP, TUBE, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, widest, wideOf, type Corner, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
 const page = { w: 834, h: 1194 }, size = { w: 400, h: 270 }, still = { x: 0, y: 0 };
@@ -40,9 +40,11 @@ assert.ok(!clearAtTop({ x: 0, y: 0, w: 834, h: 500 }, [{ x: 0, y: 0, w: 834, h: 
 // ── Its size (#reader-tube-size) ──
 for (let w = 0; w <= 1400; w += 7) {
   const wide = heldTo(w, 1000);
-  assert.ok(wide - BESIDE >= 200 && highOf(wide) >= 200, `never under YouTube's 200 by 200 (${w})`);
+  assert.ok(wide - 2 >= 200 && highOf(wide) >= 200 && stripOf(wide) >= 28 && stripOf(wide) <= STRIP, `never under YouTube's 200 by 200 (${w})`);
 }
-assert.equal(SMALL, 222); assert.equal(LEAST, 200); assert.equal(highOf(SMALL), 200);
+assert.equal(SMALL, 202); assert.equal(LEAST, 200); assert.equal(highOf(SMALL), 200);
+assert.deepEqual([SMALL, 212, 222, MIDDLE].map(stripOf), [28, 36, STRIP, STRIP], 'the strip thins only under 222, with the edge');
+assert.ok(highOf(LEAST + BESIDE) === 200, 'where the edge narrows, the video is at its least, so the edge takes nothing from it');
 assert.equal(heldTo(900, 351), 351, 'no wider than there is room for');
 assert.equal(heldTo(900, 100), SMALL, 'and with no room at all, still whole: it is the corner that is not free then');
 assert.ok(Math.abs(wideOf(highOf(800)) - 800) < 2, 'from the large one to a small one and back, the same size');
@@ -56,6 +58,7 @@ assert.equal(widest(700, clear([{ x: 0, y: 0, w: 834, h: 1194 }])), 0, 'with no 
 assert.deepEqual(keptSize('{"wide":310,"big":true,"tall":500}'), { wide: 310, big: true, tall: 500 });
 for (const bad of [null, '', 'x', '4', '[]', '{}', '{"wide":"9","big":1,"tall":null}', '{"wide":-5,"tall":-1}']) assert.deepEqual(keptSize(bad), { wide: MIDDLE, big: false, tall: 0 }, `what is not ours is the middle size (${bad})`);
 assert.equal(keptSize('{"wide":10}').wide, SMALL);
+assert.equal(keptSize('{"wide":222}').wide, SMALL, 'left at the smallest there was before, it is the smallest');
 
 // ── The player ──
 mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });

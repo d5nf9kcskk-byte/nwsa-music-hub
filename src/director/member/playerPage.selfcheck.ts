@@ -566,6 +566,12 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   const posted = rep.slice(rep.indexOf('function PostedParts('), rep.indexOf('function proofWords('));
   check(!/window\.open/.test(posted) && /createPortal\(/.test(posted) && /<PartReader bytes=\{reading\.bytes\}/.test(posted),
     'staff open a posted part in the in-app reader, never a new tab');
+  const renames = readFileSync(new URL('../personnel/ReplacePart.tsx', import.meta.url), 'utf8').match(/export function RenamePart\([\s\S]*?\n\}\n/)?.[0] ?? '';
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/const may = writesOrchestraLayer\(useCurrentDirector\(\)\);/.test(renames) && /if \(!may\) return null;/.test(renames) && /'X-Part-Rename': encodeURIComponent\(JSON\.stringify\(\{ path, was: label, label: to \}\)\)/.test(renames)
+    && /<RenamePart path=\{p\.path\} label=\{p\.label\} \/><ReplacePart /.test(posted)
+    && app.split('<RenamePart').length === 2 && app.includes('{preview && staff?.seat && <Suspense fallback={null}><RenamePart path={part.path} label={part.label} /></Suspense>}'),
+    'a part is renamed from Repertoire and from My parts in Player view, by those who may add one, and never from a player\'s own page (#part-rename)');
   check(/piece\.partsProof && `proof \$\{proofWords\(piece\.partsProof\)\}`/.test(rep), 'the License line carries the proof');
   check(/\{callsUsingPiece\(piece, events\)\.length \? null : <button className="dir-btn dir-btn-danger"/.test(rep),
     'a piece any call has on its program cannot be deleted');

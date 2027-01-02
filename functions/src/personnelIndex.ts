@@ -102,6 +102,7 @@ import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
+import { renamePart } from './partRename.ts';
 import { linkFor, serveMemberFeed, viewOnlyEntry } from './memberFeed.ts';
 import { FEED_CACHE_CONTROL } from './feedCache.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
@@ -740,9 +741,11 @@ export const youtubeSearch = (ORG.features as { youtube?: boolean }).youtube ===
  * posted one and sets that part's sha256 on the piece. Answers
  * { ok: true, sha256 } or { ok: false, message }. With `X-Part-Add` instead
  * it adds a new part (#reader-addon, partAdd.ts) and answers { ok: true, path, sha256 }.
+ * With `X-Part-Rename` and no body it changes a part's name (#part-rename,
+ * partRename.ts) and answers { ok: true, label }.
  */
 export const replacePart = capped.onRequest(async (req, res) => {
-  if (cors(req, res, 'Content-Type, Authorization, X-Part-Path, X-Part-Add')) return;
+  if (cors(req, res, 'Content-Type, Authorization, X-Part-Path, X-Part-Add, X-Part-Rename')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
@@ -753,6 +756,24 @@ export const replacePart = capped.onRequest(async (req, res) => {
   const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
   if (!staff) { refuse(401, 'Sign in again, then try.'); return; }
   const by = typeof staff.director?.name === 'string' && staff.director.name ? staff.director.name : 'Office';
+  // Rename a part (#part-rename, partRename.ts): X-Part-Rename carries
+  // encodeURIComponent(JSON { path, was, label }). The same people as Add a part.
+  const renaming = req.get('X-Part-Rename');
+  if (renaming !== undefined) {
+    const roles = staff.director?.roles;
+    if (!isStaffDoc(staff.director) && !(Array.isArray(roles) && roles.includes('librarian'))) { refuse(403, 'Only an Owner, Admin or Librarian can rename a part.'); return; }
+    let input: unknown = null;
+    try { input = renaming.length <= 4000 ? JSON.parse(decodeURIComponent(renaming)) : null; } catch { /* refused below */ }
+    try {
+      const answer = await renamePart(getFirestore(), input, by);
+      if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+      res.status(200).json({ ok: true, label: answer.label });
+    } catch (err) {
+      console.error('renamePart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+      refuse(500, 'That did not work on our side. Try again in a moment.');
+    }
+    return;
+  }
   // Add a part (#reader-addon, partAdd.ts): X-Part-Add carries
   // encodeURIComponent(JSON { pieceId, label, rights }). An Owner, Admin or
   // Librarian, and only while the reader add-on is on.

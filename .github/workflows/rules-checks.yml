@@ -101,6 +101,7 @@ on:
       - 'functions/src/memberToken*.ts'
       - 'functions/src/memberPart.ts'
       - 'functions/src/partAdd.ts'
+      - 'functions/src/partRename.ts'
       - 'functions/src/partReplace.ts'
       - 'src/shared/partRights.ts'
       - 'functions/src/memberLibrary.ts'

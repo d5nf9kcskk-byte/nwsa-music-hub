@@ -23,11 +23,12 @@
 .dir-reader-tube-box[data-away="right"] { right: auto; left: 100%; }
 .dir-reader-tube-box[data-out] { visibility: hidden; }
 /* YouTube asks for 200 by 200 at least: --tube-wide and --tube-high (youtubePlayer.ts) never give it less. */
-.dir-reader-tube-box > iframe { display: block; flex: none; width: calc(100% - 20px); height: var(--tube-high); border: 0; background: #000; }
-.dir-reader-tube-box[data-at$="r"] > iframe { margin-left: 20px; }
-/* The edge that sizes it, beside the video and never on it. */
-.dir-reader-tube-edge { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: 20px; height: var(--tube-high); touch-action: none; cursor: ew-resize; }
+.dir-reader-tube-box > iframe { display: block; flex: none; width: max(200px, 100% - 20px); height: var(--tube-high); border: 0; background: #000; }
+.dir-reader-tube-box[data-at$="r"] > iframe { margin-left: min(20px, 100% - 200px); }
+/* The edge that sizes it, beside the video and never on it. The smallest window has no room for it: there the strip is what is taken hold of, and shows its focus. */
+.dir-reader-tube-edge { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: min(20px, 100% - 200px); overflow: hidden; height: var(--tube-high); touch-action: none; cursor: ew-resize; }
 .dir-reader-tube-box[data-at$="r"] > .dir-reader-tube-edge { right: auto; left: 0; }
+.dir-reader-tube-box:has(> .dir-reader-tube-edge:focus-visible) > .dir-reader-tube-strip { outline: 3px solid #e2b257; outline-offset: -3px; }
 .dir-reader-tube-edge > i { width: 5px; height: 48px; border-radius: 3px; background: #e2b257; }
 .dir-reader-tube-box[data-moving] > iframe { pointer-events: none; }
 .dir-reader-tube-box[data-big] { top: var(--tube-top); bottom: auto; left: 0; right: 0; width: 100%; height: var(--tube-tall); border-width: 0 0 1px; padding: 0 var(--rd-r, 0px) 0 var(--rd-l, 0px); }
@@ -37,7 +38,8 @@
 .dir-reader-tube-box[data-pinch] > iframe { flex: none; height: var(--tube-high); }
 .dir-reader-tube-box[data-pinch] > .dir-reader-tube-pull { display: none; }
 
-.dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: 44px; container-type: inline-size; }
+.dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: var(--tube-strip); container-type: inline-size; }
+.dir-reader-tube-box[data-big]:not([data-pinch]) > .dir-reader-tube-strip { height: 44px; }
 .dir-reader-tube-strip > :is(button, a) { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
 .dir-reader-tube-strip > .dir-reader-tube-word { width: auto; padding: 0 8px; color: #e2b257; font-size: var(--m-15, 15px); font-weight: 700; text-decoration: underline; white-space: nowrap; }
@@ -48,6 +50,11 @@
   .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 6cqi); }
   .dir-reader-tube-strip > .dir-reader-tube-word { font-size: min(var(--m-15, 15px), 7cqi); }
   .dir-reader-tube-strip > .dir-reader-tube-grip:not(:has([data-said])) { justify-content: center; }
+}
+/* The smallest: two lines of what was just said fit in the thin strip. */
+@container (max-width: 219px) {
+  .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: 11px; line-height: 1.1; }
+  .dir-reader-tube-strip > .dir-reader-tube-word { font-size: 13px; }
 }
 /* Heard, not seen: the strip shows it, inside a button with a name of its own. */
 .dir-reader-tube-told { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

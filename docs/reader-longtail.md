@@ -404,12 +404,12 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
   the upper right, since the recordings open over the foot there. It stays put
   when the bars hide.
-- **Its size** (#reader-tube-size) is anything from 222 by 246 points, a video of 200 by 200, which is the least YouTube
-  allows, to the width of the page, and past that the large one. Two fingers do it: one on the strip or on the
-  gold edge, the other anywhere, the picture too. An iPad hands a pinch that begins on the picture to
+- **Its size** (#reader-tube-size) is anything from 202 by 230 points, a video of 200 by 200, which is the least YouTube
+  allows, with a thin strip, to the width of the page, and past that the large one. Two fingers do it: one on the strip or on the
+  gold edge (the smallest has no edge), the other anywhere, the picture too. An iPad hands a pinch that begins on the picture to
   YouTube, and nothing can be done about that from outside: the finger on the strip or the edge goes down first. One finger drags the gold edge, arrow keys move it,
   and the button goes small, middle, large. The size is kept on the device. Where it has no place, it is
-  drawn smaller for as long as that lasts. On an 11-inch iPad (834 by 1194) the smallest covers about 5.5 percent of
+  drawn smaller for as long as that lasts. On an 11-inch iPad (834 by 1194) the smallest covers about 4.7 percent of
   the screen; 400 points wide covers about 10.
 - **What opens beside it** is never under it (`lay()`, `standsAt()`). It moves to
   the nearest free corner for a menu or a card, and a tool's card is made shorter
