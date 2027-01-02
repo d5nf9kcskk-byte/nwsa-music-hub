@@ -233,6 +233,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // The grid under two fingers, in Crop. Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-crop-done',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Crop fades away',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Done and Cancel in Crop now fade back to your music instead of jumping.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-crop-grid',
     personnel: true,
     date: '2027-01-01',
