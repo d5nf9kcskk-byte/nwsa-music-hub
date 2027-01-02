@@ -139,7 +139,9 @@
 /* The staff Player view: while a part is open, the view's own bar leaves the
    tab order. The reader covers it, and the page under the reader is inert. */
 :root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
-.dir-musician-bar > .dir-musician-exit { min-height: 44px; font-family: inherit; color: #0f172a; }
+/* Ground and words together: this bar is dark in both themes, and the stock
+   button's --dir-surface goes dark with the theme under dark words. */
+.dir-musician-bar > .dir-tool-btn.dir-musician-exit { min-height: 44px; font-family: inherit; background: #fff; color: #0f172a; }
 
 /* ── Sections: a panel with an edge, a heading that names it ──
    Grant, 2026-12-19: "not enough visible division between areas... what is

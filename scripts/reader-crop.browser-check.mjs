@@ -104,6 +104,10 @@ async function sizes(w, h) {
 async function pages() {
   let g = await open(834, 1194), f = await g.frame();
   check(await says(g) === 'Page 6 of 11 | Two fingers size and move the music.', 'the page is said as the reader says it');
+  await g.ev(`new MutationObserver(r => r.forEach(m => m.addedNodes.forEach(n => { if (n.className === 'dir-part-reader-curl') window.curled = true; }))).observe(document.querySelector('.crop-stage'), { childList: true })`);
+  await g.press('Next page'); await g.ready(); await sleep(100);
+  check(await g.ev('!!window.curled'), 'another page comes up under the page curl');
+  await g.press('Previous page'); await g.ready(); await sleep(400);
   await g.slide([at(f, 0.3, 0.3), at(f, 0.7, 0.7)], [at(f, 0.2, 0.2), at(f, 0.8, 0.8)]);
   const seven = (await g.frame()).cut;
   await g.tap('.crop-next'); await g.ready();
@@ -158,13 +162,16 @@ async function menu() {
   await g.pick('Reset this page');
   check(near((await g.frame()).cut, [0, 0, 1, 1]), 'Reset this page shows all of it');
   await g.ev(`document.querySelector('.crop-more').focus()`); await g.press('More'); await g.key('Escape');
-  check(await g.ev(`!document.querySelector('.crop-menu') && !!document.querySelector('.crop-mode') && document.activeElement.className === 'crop-more'`), 'Escape shuts the menu alone, and goes back to its button');
+  check(await g.ev(`!document.querySelector('.crop-menu:not([data-off])') && !!document.querySelector('.crop-mode') && document.activeElement.className === 'crop-more'`), 'Escape shuts the menu alone, and goes back to its button');
+  await g.press('More'); await sleep(300); await g.key('Escape');
+  check(await g.ev(`getComputedStyle(document.querySelector('.crop-menu')).display !== 'none'`), 'shut, the menu shrinks back'); await sleep(300);
+  check(await g.ev(`getComputedStyle(document.querySelector('.crop-menu')).display === 'none'`), 'and then it is gone');
   await g.press('More'); await sleep(200); const beside = at(f, 0.2, 0.9); await g.touch('touchStart', [beside]); await g.touch('touchEnd', []); await sleep(80);
-  check(await g.ev(`!document.querySelector('.crop-menu')`), 'so does a touch beside it');
+  check(await g.ev(`!document.querySelector('.crop-menu:not([data-off])')`), 'so does a touch beside it');
   // The click of a touch comes after its lift (an iPad; Chrome's touches send none): what shut the menu must still be there to take it.
   const cancel = await g.mid('.crop-text');
-  for (const type of ['mousePressed', 'mouseReleased']) { if (type === 'mousePressed') { await g.press('More'); await sleep(200); } await g.send('Input.dispatchMouseEvent', { type, x: cancel[0], y: cancel[1], button: 'left', clickCount: 1 }); await sleep(60); if (type === 'mousePressed') check(await g.ev(`!!document.querySelector('.crop-menu')`), 'a touch beside the menu does not shut it before its click'); }
-  check(await g.ev(`!document.querySelector('.crop-menu') && window.t.closed === 0`), 'over Cancel it shuts the menu and no more');
+  for (const type of ['mousePressed', 'mouseReleased']) { if (type === 'mousePressed') { await g.press('More'); await sleep(200); } await g.send('Input.dispatchMouseEvent', { type, x: cancel[0], y: cancel[1], button: 'left', clickCount: 1 }); await sleep(60); if (type === 'mousePressed') check(await g.ev(`!!document.querySelector('.crop-menu:not([data-off])')`), 'a touch beside the menu does not shut it before its click'); }
+  check(await g.ev(`!document.querySelector('.crop-menu:not([data-off])') && window.t.closed === 0`), 'over Cancel it shuts the menu and no more');
   await g.press('Done');
   let [c] = await g.ev('window.t.saved');
   check(c.path === 'B' && c.pages.map(x => x[0]).join() === '1,3,5' && near(box(c.pages[0][1]), mine) && c.pages[1][1] === null && near(box(c.pages[2][1]), mine), 'only the even pages are handed over, and the one that was reset');
@@ -272,7 +279,7 @@ async function reader(w, h) {
   await g.ready(); let f = await g.frame(); check(near(f.cut, [0, 0, 1, 1], 0.01), `${name}: the whole page to begin with (${R(f.cut)})`);
   await g.slide([at(f, 0.35, 0.35), at(f, 0.65, 0.65)], [at(f, 0.25, 0.28), at(f, 0.85, 0.8)]); const cut = (await g.frame()).cut;
   await g.shot(`reader-${w}x${h}-crop`);
-  await g.key('ArrowRight'); await g.press('More'); await g.key('Escape'); check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu')`), `${name}: Escape shuts the menu alone`);
+  await g.key('ArrowRight'); await g.press('More'); await g.key('Escape'); check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu:not([data-off])')`), `${name}: Escape shuts the menu alone`);
   await g.key('ArrowRight'); await g.press('Cancel'); await sleep(300);
   check(!await g.ev(`!!${IN}`) && !(await crops()).length && await g.ev(PAGE) === first, `${name}: Cancel keeps nothing and stays on the page (${first} to ${await g.ev(PAGE)}, ${JSON.stringify(await crops())})`);
   check(await g.ev(`!!document.activeElement?.closest('.dir-part-reader')`), `${name}: the keys are the reader's again`);
@@ -355,7 +362,7 @@ async function views() {
   await g.set({ crop: null, trim: true, pc: pages({ 1: [0.2, 0.2, 0.6, 0.6] }) });
   await g.fingers(3); await g.ready(); await g.press('Next page'); await g.ready(); const auto = (await g.frame()).cut;
   await g.press('More'); await g.ev('history.back()'); await sleep(400);
-  check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu')`), 'Back with the menu open shuts the menu, and Crop stays');
+  check(await g.ev(`!!${IN} && !document.querySelector('.crop-menu:not([data-off])')`), 'Back with the menu open shuts the menu, and Crop stays');
   await g.pick('Apply to all pages'); await g.press('Done'); await sleep(900); let now = await g.prefs();
   check(!near(auto, [0, 0, 1, 1], 0.01) && near(box(now.crop) ?? [], auto, 0.001) && box(now.crop)?.length === 4 && !now.pc.length, `Apply on a trimmed page puts what it shows on every page (${R(auto)}; ${JSON.stringify(now.crop)})`);
   // Before those margins are read there is nothing to apply yet, and no crop is taken off.

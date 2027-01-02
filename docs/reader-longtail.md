@@ -57,12 +57,12 @@ take starts the metronome first: a dot a beat and a row a bar stand over the
 music and fill as it clicks, and the recording starts on the next beat. It is
 the metronome's own click, so its tempo, beats, sound, accent, volume and
 Visible count too. A tap anywhere stops it, and so do Pause, another sound,
-the microphone, concert mode and the background. Repeat going round does not count
+the microphone, a phone call, concert mode and the background. Repeat going round does not count
 again. No count before a YouTube video (an iPad lets one start only in the
 tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
 
 **Metronome during playback** (#reader-metro-along; off by default, same
-card). The click starts with a recording, a take or a video, on the first beat
+card). The click starts with a recording, a take or a video, once it is heard, on the first beat
 of the bar, and stops when it does. After a count-in it runs straight on. Where
 the music goes back to its start (Repeat, the timeline), the bar begins again
 too. It clicks at the metronome's tempo and knows nothing of the recording's. The
@@ -397,8 +397,8 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
 `.claude/rules/aiso-reader-youtube.md`.
 
 - **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
-  wide, in a corner, with a strip above it that holds the grip, Larger and
-  Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
+  wide, in a corner, with a strip above it that holds the grip, YouTube's
+  mark, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
   Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
   spans the top of the page and a handle sets its height; the reader is told
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
@@ -439,6 +439,17 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   allow it, removed or private, offline, did not load. YouTube gives a removed
   video the same number as a refused one, so those words cover both. Every one
   but "offline" links to YouTube.
+- **To YouTube and back** (#tube-link, 2027-01-01). The strip has YouTube's
+  mark: a real link to the same video at the same second, which pauses the
+  window. It must stay a link. YouTube's own "Watch on YouTube" opens a window
+  by script, and in a Home Screen app iPadOS hands the address to the YouTube
+  app and leaves that window blank over the reader (WebKit bug 199029, open
+  since 2019). The X at its top left closes it, and the reader is under it as
+  it was. Shown on an iPad Simulator with Maps in YouTube's place: a link came
+  back clean, `window.open` came back blank from the page and from a frame,
+  with `noopener` and with a sandbox too. The Hub cannot close YouTube's window:
+  only who opened it has hold of it, and YouTube's own buttons stay on the
+  video.
 - **Only an iPad can show** whether its sound mixes with the metronome, and how
   a page-turn pedal does after a touch on the video.
 

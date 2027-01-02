@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { videoPage } from '../../shared/youtube.ts';
 import { CARD_LEAST, LOAD_MS, TUBE, cardRoom, clearAtTop, landing, standsAt, steer, type Corner, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
@@ -81,6 +82,11 @@ tube.speed(0.6);
 assert.deepEqual(asked(), ['setPlaybackRate [0.5]'], 'the nearest speed YouTube has');
 answer('infoDelivery', { playerState: 2 });
 assert.equal(v.playing, false, 'its own pause button is heard');
+tube.play(); answer('infoDelivery', { playerState: 3 });
+assert.deepEqual([v.playing, v.waits], [true, true], 'asked to play and still loading: the metronome waits for the sound');
+answer('infoDelivery', { playerState: 1 }); assert.equal(v.waits, false);
+answer('infoDelivery', { playerState: 3 }); assert.deepEqual([v.playing, v.waits], [true, false], 'a stall part way is no new start'); asked();
+answer('infoDelivery', { playerState: 2 });
 answer('infoDelivery', { playerState: 1 }); answer('infoDelivery', { playerState: 3 });
 assert.equal(v.playing, true, 'started from its own button, a wait for more of it is no pause');
 answer('infoDelivery', { playerState: 2 }); answer('infoDelivery', { playerState: 3 });
@@ -99,9 +105,9 @@ assert.deepEqual([pauses, v.playing, asked().at(-1)], [1, false, 'pauseVideo []'
 heardBy = x => { v = x; };
 
 // Round again, and at its end.
-tube.repeat(true); tube.play(); asked();
+tube.repeat(true); tube.play(); answer('infoDelivery', { playerState: 1 }); asked();
 answer('infoDelivery', { playerState: 0 });
-assert.deepEqual([asked(), v.at], [['seekTo [0,true]', 'playVideo []'], 0]);
+assert.deepEqual([asked(), v.at, v.playing, v.waits], [['seekTo [0,true]', 'playVideo []'], 0, true, false], 'round again is no stop: a click switched off by hand stays off');
 tube.repeat(false);
 answer('infoDelivery', { playerState: 0 });
 assert.deepEqual([asked(), v.playing, v.at], [[], false, 100]);
@@ -185,6 +191,10 @@ assert.match(listSrc, /video\?\.missed\(what => setNote\(/, 'and the list of rec
 assert.match(listSrc, /\[films, films \|\| agreed\(owner\) \? sharedFilms : ''\]/, 'nobody who has not agreed has YouTube asked about a video shared with them: the privacy page says so');
 assert.match(windowSrc, /document\.activeElement === document\.body\) toReader\(\); \}\);\s+useEffect\(\(\) => keysBack\(\), \[adding\.step\]\);/, 'the keys go to the reader as Undo or Try again goes, or a pedal does nothing');
 assert.doesNotMatch(windowSrc.slice(windowSrc.indexOf('function useAdding'), windowSrc.indexOf('function Result')), /addVideo\(\{[^}]*(name|v\.title)/, 'and YouTube\'s title is never sent to be kept with a recording');
+// A window opened by script stays blank over a Home Screen app on an iPad once the YouTube app has taken the video (WebKit 199029).
+assert.match(windowSrc, /<a className="dir-reader-tube-go" href=\{videoPage\(video, view\.at\)\} target="_blank" rel="noopener" onClick=\{me\.pause\}/, 'the way to YouTube is a real link, at the second the video is at');
+assert.doesNotMatch(windowSrc, /window\.open\(/, 'and nothing here opens a window by script');
+assert.deepEqual([videoPage('M7lc1UVf-VE'), videoPage('M7lc1UVf-VE', 0.9), videoPage('M7lc1UVf-VE', 83.7)], ['', '', '&t=83s'].map(t => `https://www.youtube.com/watch?v=M7lc1UVf-VE${t}`));
 assert.doesNotMatch(listSrc, /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
 
 assert.match(windowSrc, /SAY_MS\);\n.*\n\s+\}, \[now\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');

@@ -8,7 +8,7 @@
  * A crop changes only what is drawn: marks stay where they were written. It is kept by the part file's own page (layers.ts),
  * so in a concert book each page has its own part's. It is never larger than the page.
  */
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, Copy, Ellipsis, Minus, Plus, RotateCcw } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -16,6 +16,9 @@ import { MAX_TURN, type PartCrop } from './layers';
 import { PageScrubber } from './PageScrubber';
 import { usePagePicture } from './usePagePicture';
 import { recut } from './pagePoints';
+import { curlPage, curls, endCurl } from './pageCurl';
+import { readSettings } from './readerSettings';
+import './pageCurl.css';
 import './CropMode.css';
 
 /** The slider's places, from straight to `MAX_TURN`, close together where a scan is a little crooked: a finger cannot pick out
@@ -89,6 +92,15 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const { canvas, of: shown, ready: drawn, bad, again } = usePagePicture(doc, page, PICTURE_PX, ink && ((ctx, wo) => ink(ctx, page, wo))), paper = shown?.size;
   /** The page on screen is the one meant, as the reader shows it: until then nothing moves it. */
   const unread = wants && !autos.has(page), ready = drawn && !unread, can = ready && !!on;
+
+  /** Another page comes up under the reader's page curl (#reader-curl), the way it was turned. Settings, Animation off: none. */
+  const room = useRef<HTMLDivElement>(null), seen = useRef(0), up = shown?.n ?? 0;
+  useLayoutEffect(() => {
+    const was = seen.current;
+    seen.current = up;
+    if (was && up !== was && curls(performance.now(), !readSettings().anim)) curlPage(room.current!, frame.current!, [0, 1], up < was);
+  }, [up]);
+  useEffect(() => endCurl, []);
 
   /** Pages of this page's part, by the part's own numbers. */
   const put = (to: (p: number) => PartCrop | null | undefined) => {
@@ -189,24 +201,23 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
         <button type="button" className="crop-more" aria-label="More" title="More" aria-haspopup="dialog" aria-expanded={menu} disabled={!on} onClick={() => { go(page); setMenu(true); }}><Ellipsis size={24} aria-hidden /></button>
         <button type="button" className="crop-text crop-done" onClick={() => onDone([...edits.values()], page)}>Done</button>
       </header>
-      {menu && <>
-        {/* Shut on the click, never before: gone by then, an iPad gives that click to what is under it, and Cancel lost every crop. */}
-        <div className="crop-beside" onPointerDown={e => e.preventDefault()} onClick={() => setMenu(false)} />
-        <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1}>
-          {row('Apply to all pages', Copy, () => apply('all'), unread)}
-          {some('odd') && row('Apply to odd pages', Copy, () => apply('odd'), unread)}
-          {some('even') && row('Apply to even pages', Copy, () => apply('even'), unread)}
-          <hr />
-          {row('Reset this page', RotateCcw, () => reset(false))}
-          {row('Reset all pages', RotateCcw, () => reset(true))}
-        </div>
-      </>}
+      {/* Shut on the click, never before: gone by then, an iPad gives that click to what is under it, and Cancel lost every crop. */}
+      {menu && <div className="crop-beside" onPointerDown={e => e.preventDefault()} onClick={() => setMenu(false)} />}
+      {/* Shut, it stays in the page so that it can shrink back into its button. */}
+      <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1} data-off={!menu || undefined} inert={!menu}>
+        {row('Apply to all pages', Copy, () => apply('all'), unread)}
+        {some('odd') && row('Apply to odd pages', Copy, () => apply('odd'), unread)}
+        {some('even') && row('Apply to even pages', Copy, () => apply('even'), unread)}
+        <hr />
+        {row('Reset this page', RotateCcw, () => reset(false))}
+        {row('Reset all pages', RotateCcw, () => reset(true))}
+      </div>
       <div className="crop-turn">
         <input type="range" aria-label="Straighten" aria-valuetext={`${r} degrees`} min={1 - TURNS.length} max={TURNS.length - 1} step={1} value={placeOf(r)} disabled={!can} onChange={e => turn(turnAt(Number(e.target.value)))} {...hold} />
         <button type="button" aria-label={`Turned ${r} degrees. Back to 0`} title="Back to 0" disabled={!can || !r} onClick={() => turn(0)}>{r}°</button>
       </div>
       <div ref={stage} className="crop-stage" onPointerDown={down} onPointerMove={moved} onPointerUp={lift} onPointerCancel={lift}>
-        <div className="crop-room">
+        <div ref={room} className="crop-room">
           <div ref={frame} className="crop-frame" role="group" tabIndex={0} aria-busy={!ready} data-grid={grid || pair || undefined} aria-label={`Page ${num.n} in its frame. Arrow keys move it, plus and minus size it`} onKeyDown={keys}>
             <canvas ref={canvas} aria-hidden style={{ width: `${100 / cut.w}%`, height: `${100 / cut.h}%`, left: `${(-cut.x / cut.w) * 100}%`, top: `${(-cut.y / cut.h) * 100}%`,
               ...(r ? { rotate: `${r}deg`, transformOrigin: `${(cut.x + cut.w / 2) * 100}% ${(cut.y + cut.h / 2) * 100}%` } : {}) }} />

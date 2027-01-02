@@ -44,7 +44,7 @@
 .dir-reader-head > .dir-reader-pill ~ .dir-reader-pill { grid-column: 3; grid-row: 1; justify-self: end; }
 .dir-reader-head:has(> .dir-reader-head-two) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .dir-reader-head:has(> .dir-reader-head-two) > b { min-width: 0; overflow-wrap: break-word; text-align: center; }
-.dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 6px; }
+.dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .dir-reader-pill { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: var(--rd-tile); color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--rd-tile); }
 .dir-reader-group p { margin: 0; color: var(--dir-text-muted); }

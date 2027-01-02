@@ -38,12 +38,14 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   while they mark. Recording, it IS the foot, and a finished take stands in the middle of a dimmed page (#reader-rec-screen, `readerTakes.css`, by
   `data-phase`; never while they mark). The dim is under the YouTube window: nothing may lie over a video. `reader-takes.browser-check.mjs --reader` measures it.
 - **Nothing on the screen ends a recording but Stop and Close** (`recording` in `PartReader.tsx`). A page with no music
-  goes on with the piece it was begun on. The list and Speed and pitch do not open over Stop, Escape does nothing, and
-  another part (which mounts the reader afresh) and the tuner wait, with a word on why. Closing the reader or concert mode ends it, kept.
+  goes on with the piece it was begun on. The list and Speed and pitch do not open over Stop, Escape does nothing, Crop (three fingers too) and Jump do not open, and
+  another part (which mounts the reader afresh), the tuner and the metronome's card wait, with a word on why. Closing the reader or concert mode ends it, kept.
   Play during a take is allowed where it can be reached (while they mark, a headphone's button): they play along. What sounds when it begins is stopped.
+  The metronome goes on, so while it clicks its pill comes and goes with the bars (a tap on the middle brings it back): else only Stop would silence it.
 - **Only a Record button opens the card**, since opening it asks for the microphone. Once a recording was begun it
   stays, whatever tool opens or shuts over it, until Close, Save or Delete (`onBegun`, `onClose`): how it ended is
-  said there and nowhere else. A take, and a Redo of it, belong to the piece it was begun on.
+  said there and nowhere else. So another part waits for it too (also where nothing was kept), and Escape presses its Close wherever the keys are.
+  Save opens the list only while its piece is on the page; else it says where the recording is. A take, and a Redo of it, belong to the piece it was begun on.
 - **Keyed by the address signed in with, and the piece** (`takesOwner`; `takesOf()` in the browser). Never the
   account's id: a new password, or tying Google, makes a new account, and every take would be lost. There is no "all takes".
 - **Written every two seconds**, sound and row in ONE strict transaction, so a crash, a

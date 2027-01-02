@@ -50,3 +50,8 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
 
 Run `node scripts/reader-select.browser-check.mjs` after a change to any of this, and look at the files it saves. Pinned in
 `selectPlace.selfcheck.ts`, `markings.selfcheck.ts`, `playerPage.selfcheck.ts` and `library.selfcheck.ts`.
+
+## What a mark may hold is live before it can be made (Jan 1, 2027, #reader-wider-marks)
+
+- `isStroke` takes words of up to `MAX_TEXT` letters, on any number of lines, and an opacity down to `LEAST_ALPHA`. That is more than the reader makes. The function that sends a copy of a part asks the same `isStroke`, and it drops a mark it does not know.
+- So a wider mark goes out in two steps: `isStroke` and the AISO functions first, and the reader that makes such a mark after them.
