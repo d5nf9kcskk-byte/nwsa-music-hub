@@ -213,9 +213,11 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     const concert = (id: string, date: string, pieceIds: string[], more = {}) => ({ id, date, type: 'Concert', title: id, pieceIds, ...more }) as unknown as CalendarEvent;
     const pieces = ['a', 'b', 'c', 'd', 'x'].map(id => ({ id, title: id, ...(id === 'x' ? { tacet: true } : {}) })) as unknown as RepertoirePiece[];
     const events = [concert('spring', '2027-03-01', ['a']), concert('ny', '2027-01-03', ['c', 'x', 'd', 'b']), concert('old', '2026-11-01', ['d']), concert('off', '2027-01-02', ['a'], { status: 'Cancelled' })];
-    const shelf = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const shelf = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], withX = [...shelf, { id: 'x' }];
     const got = (on: CalendarEvent[], today: string) => shelfGroups(shelf, shelfPrograms(on, pieces, today)).map(g => `${g.program?.id ?? 'other'}:${g.rows.map(r => `${r.n ?? ''}${r.piece.id}`).join(' ')}`).join('|');
     check(got(events, '2027-01-03') === 'ny:1c 3b|spring:1a', 'coming concerts in date order, each in its own program order, numbered over the whole program (d has no parts)');
+    check(shelfGroups(withX, shelfPrograms(events, pieces, '2027-01-03')).map(g => g.rows.map(r => `${r.n ?? '-'}${r.piece.id}`).join(' ')).join('|') === '1c -x 3b|1a',
+      'a tacet piece with a page posted keeps its place, with no number, and moves nobody else\'s (Grant, 2027-01-02)');
     check(got(events, '2027-04-01') === 'spring:1a|other:b c', 'no concert coming: the most recent one, then the rest A to Z');
     check(got([], '2027-01-01') === 'other:a b c', 'no concert at all: the shelf as it is');
     check(/useState\(savedAz\)/.test(screen) && /localStorage\.getItem\(ORDER_KEY\) === 'az'/.test(screen) && /\[false, 'Concert order'\], \[true, 'A to Z'\]/.test(screen) && /aria-pressed=\{az === v\}/.test(screen)

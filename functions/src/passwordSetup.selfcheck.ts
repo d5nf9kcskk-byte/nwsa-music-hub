@@ -37,7 +37,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { servePart, MAX_PART_BYTES, assignChair, principalDesks } from './memberPart.ts';
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
 import { callRow, OFFICE_CALL_KEYS } from './officeCalls.ts';
-import { addPart } from './partAdd.ts';
+import { addPart, partRole } from './partAdd.ts';
 import { movedHolders } from './partRename.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
@@ -1301,6 +1301,9 @@ for (const [label, existing] of [
     && typeof (parts[1] as { changedAt?: unknown }).changedAt === 'number'
     && piece!.updatedBy === 'Lee' && steps.join() === `claim ${partLockKey('members/parts/pc/oboe.pdf')},save,let go`,
     'adding a part writes its file under the part\'s claim, then appends it with its rights and sha256, leaving the others as they were');
+  check(['Score', 'score', 'Full Score', 'Conductor’s Score', 'Conductor Score'].every(l => partRole(l) === 'score') && ['Oboe', 'Score Bassoon', 'Piano Score', 'Scores'].every(l => partRole(l) === 'part')
+    && /role: partRole\(ok\.label\)/.test(readFileSync(new URL('./partAdd.ts', import.meta.url), 'utf8')),
+    'a file added as the score is filed as the score, so the score book and the conductor get it (Grant, 2027-01-02)');
   saved.length = 0;
   const hire = { c: 'hire', holder: 'B&H', permit: 'letter 2 Dec', until: '2027-02-01' };
   const refused = await Promise.all([

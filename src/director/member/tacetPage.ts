@@ -1,11 +1,12 @@
-import { StandardFonts, type PDFDocument, type PDFFont } from 'pdf-lib';
+import { PDFDocument, StandardFonts, type PDFFont } from 'pdf-lib';
 import { drawableText, fitTextSize } from '../../shared/pdfStamp.ts';
 
 /**
- * A part book's placeholder page (#part-books) for a piece the orchestra does
- * not play (`RepertoirePiece.tacet`, Grant 2026-12-06): Letter, the piece's
- * title and composer, and TACET, so a player turning pages sees where the
- * orchestra sits out. Loaded with pdf-lib, only when a book is built. Any
+ * A part book's placeholder page (#part-books) for a piece its reader is not
+ * in: the whole orchestra sits out (`RepertoirePiece.tacet`, Grant
+ * 2026-12-06), or this player has no part on it. Letter, the piece's title
+ * and composer, and TACET, so somebody turning pages sees where they sit out.
+ * The words are true of a player and of the conductor alike. Loaded with pdf-lib, only when a book is built. Any
  * title draws: what Helvetica cannot, drawableText unaccents or drops.
  */
 export async function addTacetPage(book: PDFDocument, pieceTitle: string, composer?: string): Promise<void> {
@@ -20,5 +21,12 @@ export async function addTacetPage(book: PDFDocument, pieceTitle: string, compos
   line(pieceTitle, bold, 24, 470);
   if (composer) line(composer, font, 14, 442);
   line('TACET', bold, 48, 360);
-  line('The orchestra does not play this piece.', font, 12, 328);
+  line('You are not in this piece.', font, 12, 328);
+}
+
+/** That page alone, as a file: the office's score book, where nobody posted a score (ScoreBooks.tsx). */
+export async function tacetPdf(pieceTitle: string, composer?: string): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  await addTacetPage(pdf, pieceTitle, composer);
+  return pdf.save();
 }
