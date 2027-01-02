@@ -293,7 +293,7 @@ throws(() => record({ getAudioTracks: () => [], getTracks: () => [] } as unknown
   const card = readFileSync(new URL('./RecorderCard.tsx', import.meta.url), 'utf8');
   check((card.match(/deleteTake\(/g) ?? []).length === 1 && /const drop = async \(\) => \{\n\s*if \(!take\) return;\n[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(card) && /Delete this take\?[^]*?onClick=\{\(\) => \{ void drop\(\); \}\}>Delete</.test(card), 'the card deletes a take only when the player says so: not on Redo, not on Save');
   const rows = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
-  check((rows.match(/deleteTake\(/g) ?? []).length === 1 && /what: 'rename' \| 'delete' \| 'share'[^]*?\} else if \(what === 'delete'\) \{\n\s*if \(r\.take\) await deleteTake\(r\.take\)/.test(rows) && (rows.match(/act\(r, [^)]*'delete'/g) ?? []).length === 1 && /onSubmit=\{e => \{ e\.preventDefault\(\); void act\(r, ask\.name === undefined \? 'delete'/.test(rows), 'nor does the list');
+  check((rows.match(/deleteTake\(/g) ?? []).length === 1 && /what: 'rename' \| 'delete' \| 'share'[^]*?\} else if \(what === 'delete'\) \{\n\s*if \(r\.take\) await deleteTake\(r\.take\)/.test(rows) && (rows.match(/act\(r, [^)]*'delete'/g) ?? []).length === 1 && /onSubmit=\{e => \{ e\.preventDefault\(\); void act\(r, 'delete'\)/.test(rows), 'nor does the list');
 }
 
 { // Whose they are: a new password makes a new account, with a new id, for the same address.

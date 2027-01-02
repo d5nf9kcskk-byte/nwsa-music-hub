@@ -67,11 +67,8 @@ const FOCUS = `document.activeElement?.className ?? ''`;
 const ASKED = `document.querySelector('.dir-reader-sounds-ask')?.innerText ?? ''`;
 const yes = async g => { await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').click()`); await sleep(80); };
 /** Rename, the new name typed in the row's box, and Save. */
-const renamed = async (g, name) => {
-  await g.tap('Rename');
-  await g.ev(`(() => { const t = document.querySelector('.dir-reader-sounds-ask textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(name)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await yes(g);
-};
+const typed = (g, name) => g.ev(`(() => { const t = document.querySelector('.dir-reader-sounds-ask textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(name)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const renamed = async (g, name) => { await g.tap('Rename'); await typed(g, name); await yes(g); };
 
 const plays = async () => {
   const g = await open('');
@@ -284,7 +281,13 @@ const edits = async () => {
   await g.tap('More for Take');
   await renamed(g, 'My best one');
   check(await g.until(HAS('Pause My best one')) || await g.until(HAS('Play My best one')), 'a take is renamed');
-  await g.tap('More for My best one'); await g.tap('Delete');
+  await g.tap('More for My best one');
+  // A double tap: the real Delete comes up under the finger, and its second tap must not be an answer.
+  const [dx, dy] = await g.at('Delete'), twice = async () => { await g.mouse('mousePressed', dx, dy); await g.mouse('mouseReleased', dx, dy); await sleep(80); };
+  await twice(); const under = await g.ev(`document.elementFromPoint(${dx}, ${dy})?.closest('button')?.type`);
+  await twice(); await sleep(200);
+  check(under === 'submit' && await g.ev(`!!document.querySelector('.dir-reader-sounds-ask')`) && await g.ev(`t.listTakes('fixture').then(l => l.length)`) === 1, `a double tap on Delete deletes nothing (under the finger after one: ${under})`);
+  await g.tap('Cancel'); await g.tap('Delete');
   check(/only on this device/.test(await g.ev(ASKED)), 'delete asks first, in the row, and says nothing brings a take back');
   await g.shot('list-delete');
   check(await g.ev(`document.activeElement.textContent === 'Cancel'`), 'and the keys are on Cancel, so Escape shuts the question and not the part');
@@ -294,6 +297,20 @@ const edits = async () => {
   await g.tap('More for Largo');
   await renamed(g, '  Largo   again ');
   check(await g.until(HAS('Play Largo again')), 'a recording is renamed');
+  await g.tap('More for Largo again'); await g.tap('Rename'); await typed(g, 'not this'); await g.key('Escape'); await sleep(200);
+  check(await g.ev(HAS('Play Largo again')), 'Escape leaves the name as it was');
+  await g.tap('Rename'); await typed(g, 'Largo once more'); await g.tap('Edit recordings');
+  check(await g.until(HAS('Play Largo once more')), 'a name typed and left by Edit is kept');
+  await g.tap('Done editing'); await g.tap('Rename'); // its row is open still
+   await typed(g, 'Largo, closed on'); await g.tap('Close Recordings'); await sleep(400);
+  await g.ev(`t.setShow('list')`);
+  check(await g.until(HAS('Play Largo, closed on')), 'and so is one left by Close');
+  await g.tap('More for Largo, closed on'); await renamed(g, 'Largo again');
+  // A delete that the Hub answers late takes no box from under the typing on another row.
+  await g.ev(`t.fxHub.wait = 900`); await g.tap('More for A recording'); await g.tap('Delete'); await yes(g);
+  await g.tap('More for Largo again'); await g.tap('Rename'); await typed(g, 'half a na');
+  check(await g.until(`!${HAS('More for A recording')}`) && await g.ev(`document.querySelector('.dir-reader-sounds-ask textarea')?.value`) === 'half a na', 'a late delete leaves the name box on another row');
+  await g.key('Escape'); await g.ev(`t.fxHub.wait = 0`);
   await g.tap('On your other pieces');
   check(await g.until(`document.querySelector('details[open]')?.innerText.includes('Danzón No. 2')`), 'the other pieces\' recordings are there, each with its piece');
   await g.tap('More for Danzón'); await g.tap('Delete');

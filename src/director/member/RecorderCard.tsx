@@ -207,7 +207,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
         {dropping ? <div className="dir-reader-rec-ask" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDropping(false); } }}>
           <p role="alert">Delete this take? It cannot be brought back.</p>
           <div className="dir-reader-tool-row">
-            <button type="button" autoFocus onClick={() => setDropping(false)}>Cancel</button>
+            <button type="button" data-keys autoFocus onClick={() => setDropping(false)}>Cancel</button>
             <button type="button" onClick={() => { void drop(); }}>Delete</button>
           </div>
         </div> : <div className="dir-reader-rec-rows">

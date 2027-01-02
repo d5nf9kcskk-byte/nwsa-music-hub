@@ -197,7 +197,7 @@ export async function renameRecording(owner: string, id: string, typed: string):
 
 /** Delete a recording, on the Hub and here. */
 export async function deleteRecording(owner: string, id: string): Promise<void> {
-  if (fxOn) { fxRec.sound.delete(id); fxRows(fxRec.rows.filter(r => r.id !== id)); return; }
+  if (fxOn) { if (fxHub.wait) await new Promise(r => setTimeout(r, fxHub.wait)); fxRec.sound.delete(id); fxRows(fxRec.rows.filter(r => r.id !== id)); return; }
   await call('recDelete', { id });
   const me = uid();
   if (me) await deletePart(me, recordingPath(owner, id)).catch(() => {});
