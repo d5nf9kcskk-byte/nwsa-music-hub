@@ -104,6 +104,10 @@ async function sizes(w, h) {
 async function pages() {
   let g = await open(834, 1194), f = await g.frame();
   check(await says(g) === 'Page 6 of 11 | Two fingers size and move the music.', 'the page is said as the reader says it');
+  await g.ev(`new MutationObserver(r => r.forEach(m => m.addedNodes.forEach(n => { if (n.className === 'dir-part-reader-curl') window.curled = true; }))).observe(document.querySelector('.crop-stage'), { childList: true })`);
+  await g.press('Next page'); await g.ready(); await sleep(100);
+  check(await g.ev('!!window.curled'), 'another page comes up under the page curl');
+  await g.press('Previous page'); await g.ready(); await sleep(400);
   await g.slide([at(f, 0.3, 0.3), at(f, 0.7, 0.7)], [at(f, 0.2, 0.2), at(f, 0.8, 0.8)]);
   const seven = (await g.frame()).cut;
   await g.tap('.crop-next'); await g.ready();
