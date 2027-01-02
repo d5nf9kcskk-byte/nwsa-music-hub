@@ -34,18 +34,19 @@ row in the piece's recordings (#reader-recordings).
     gold edge, both fingers come here, wherever the second is. So the edge stays, toward the middle of the page, 20 points wide,
     and the pinch begins there or on the strip.
   - **A finger on the page just before the one on the window** (120 ms, 100 points) joins it: `setPointerCapture`
-    takes it from the page, whose `end` drops a finger's line or turn at a lost hold. Two in one and the same instant come as one on each, in
+    takes it from the page, whose `end` drops a finger's line or turn at a lost hold. The page strip and the piano hear no such thing: they are told it was cancelled. Two in one and the same instant come as one on each, in
     either order (Chrome hides a break there: only the iPad Simulator showed it). With one on the picture in that instant the iPad may give both to YouTube. Two fingers on the page are the page's. A new first finger clears what was heard before.
   - **The next finger on the page is heard on `window`, never by a layer over the page**: with one, a hand that rested on the window took the
     Pencil's lines, and nothing said so. While a Pencil writes, and `PALM_MS` after, no finger moves, sizes or presses anything
-    (`writes`), and what one had begun is let go (`wrote`): a new handle asks the same. A third finger is never put in `fingers`: its lift
+    (`writes`), and what one had begun is let go (`wrote`) and counted no more, also where the Pencil is on the window: a new handle asks the same,
+    after `preventDefault()`, or a palm gives it the keys and a pedal sizes the window. A third finger is never put in `fingers`: its lift
     would not be heard, and every touch after it would be the window's.
   - **One width is kept, the one asked for** (`size`, `hub.partReader.tube`, this device only). What is drawn (`room.wide`) is
     the widest up to it with a free corner (`widest`), so a menu or a turn makes it smaller for a while and it comes back. Never
     write `room.wide` back into `size` but from a hand, a key or the button, and asked for larger it never ends smaller than it was
-    (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked.
+    (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked. 0 is never set, and only the handle, its keys or a pinch sets it: until then it goes with the page's width (`fullTall`).
     What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
-  - **Nothing is laid out under a hand** (`lay()` leaves at once): the page under a large one moves at the lift. So every lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
+  - **Nothing is laid out under a hand** that moves it, has the gold edge, or pinches (`lay()` leaves at once): the page under a large one moves at the lift. (Its handle moves the page as it is pulled.) So every such lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
   - The narrowest strip holds the grip, YouTube's mark, Larger and Close, 44 points each at least. While something was just said, its
     button stands there in place of the mark and Larger.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
@@ -103,7 +104,7 @@ row in the piece's recordings (#reader-recordings).
   no corner, so it would be hidden and paused with nothing said. In the same
   tap, before `play()`, or YouTube may refuse to start. "Bring the video back"
   does the same. A phone on its side counts between its notches. A tablet keeps
-  the list.
+  the list where the window has a place, and a large one on its side has none (the list needs `CARD_LEAST`): then it goes too, also as Larger is pressed.
 - **Put away it is never large** (`&& !away`, drawn and measured alike): the
   score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not

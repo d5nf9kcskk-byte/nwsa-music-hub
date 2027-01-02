@@ -20,7 +20,8 @@ the same for every single view."
 - **A new `hub.partReader.*` key is sorted when it is made**: `SETUP_KEYS` in `readerSettings.ts` (it follows the
   account; `split` for a key whose parts change on their own) or `DEVICE` in `readerSetup.selfcheck.ts` (it stays, on
   purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
-  automatic turn's seconds, one-time hints, the open part, the metronome, tuner, pitch and piano.
+  automatic turn's seconds, one-time hints, the open part, the metronome, tuner, pitch and piano, the
+  YouTube window's size.
 - **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
   order. When only one device moved a pen since the two agreed, its order stands and what the other added goes at the end;
   when both did, the account's stands (`mergePens`).
