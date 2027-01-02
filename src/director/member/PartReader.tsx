@@ -4394,8 +4394,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
   const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
-  // A question up is something open: marking must not end under it, or its Clear would land on another layer.
-  const idleMs = question ? 0 : quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
+  const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
@@ -4415,13 +4414,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;
       wasQuiet.current = quiet;
       window.clearTimeout(t);
-      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
+      // A question up is something open: marking must not end under it, or its Clear would land on another layer.
+      if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
     };
     const kinds = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'];
     for (const k of kinds) el.addEventListener(k, again, true);
     again();
     return () => { window.clearTimeout(t); for (const k of kinds) el.removeEventListener(k, again, true); };
-  }, [idleMs, quiet, inSight, panel]);
+  }, [idleMs, quiet, question, inSight, panel]);
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
