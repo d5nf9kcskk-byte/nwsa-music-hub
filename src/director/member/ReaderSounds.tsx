@@ -98,6 +98,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const loaded = useRef('');
   /** What it is called now: its title may be told while it is still being fetched. */
   const called = useRef('');
+  const videoNow = useRef(video);
+  useEffect(() => { videoNow.current = video; }, [video]);
+  /** The list is there at once and YouTube's window a moment later (#reader-bar-start): a quick tap waits for it. */
+  const tube = async () => { for (let n = 0; !videoNow.current && n < 30; n++) await new Promise(r => window.setTimeout(r, 100)); return videoNow.current; };
+  const find = async () => { const v = videoNow.current ?? await tube(); if (onStage.current) return; if (v) v.search(); else setNote('YouTube could not be opened. Check your internet and try again.'); };
   useEffect(() => { video?.missed(what => setNote(was => [was, what].filter(Boolean).join('\n'))); }, [video]);
 
   const stop = () => {
@@ -176,8 +181,10 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       let made: Player | null;
       const film = filmOf(r);
       if (film) {
-        if (!video || !film.video) throw new Error('no window');
         beat.now?.warm();
+        const video = videoNow.current ?? await tube(); // there: still in the tap
+        if (mine !== turn.current) return;
+        if (!video || !film.video) throw new Error('no window');
         const hear = (v: PlayerView & { closed?: true }) => {
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
@@ -259,7 +266,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
             ? <PitchCard tune={film ? null : view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'}>
                 <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
               </PitchCard>
-            : <List {...{ owner, piece, title, canAdd, video, editing }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
+            : <List {...{ owner, piece, title, canAdd, editing }} onFind={() => { void find(); }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
@@ -333,8 +340,10 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
 }
 
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
-function List({ owner, piece, title, canAdd, video, editing, onAny, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
-  owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith; editing: boolean;
+function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
+  owner: string; piece: string; title: string; canAdd: boolean; editing: boolean;
+  /** Find on YouTube. */
+  onFind: () => void;
   /** Is there a row of one's own: then there is an Edit. */
   onAny: (any: boolean) => void;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
@@ -433,7 +442,7 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
   };
 
   const row = (r: Row, far = false) => {
-    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = isIt(r, playing), share = r.file?.share, Kind = film ? Video : r.take ? Mic : Music, open = (editing || more === r.key) && !r.shared, hand = isTouch() ? 'Share' : 'Save a copy';
+    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !__ORG_YOUTUBE__, now = isIt(r, playing), share = r.file?.share, Kind = film ? Video : r.take ? Mic : Music, open = (editing || more === r.key) && !r.shared, hand = isTouch() ? 'Share' : 'Save a copy';
     const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? (r.gone ? 'Removed or private on YouTube' : 'YouTube') + (r.name === NO_TITLE ? `. Added ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '') : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
     const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
@@ -477,7 +486,8 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
       {ready && saved && settled && sharedOf.reached && !here.length && !given.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
         : canAdd ? `No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.${mayShare && piece.startsWith('part/') ? ' You can then share one with the orchestra.' : ''}`
           : 'No recordings of this piece. The reader is read-only for this orchestra, so none can be added.'}</p>}
-      {__ORG_YOUTUBE__ && settled && video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
+      {/* There from the start: a row that came late would move the others from under a finger. */}
+      {__ORG_YOUTUBE__ && settled && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={onFind}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
       {settled && elsewhere.length > 0 && <details><summary>On your other pieces ({elsewhere.length})</summary><ul>{elsewhere.map(r => row(r, true))}</ul></details>}
       {space > 0 && <p>Your recordings use {mb(space)} of your space.</p>}
     </div>

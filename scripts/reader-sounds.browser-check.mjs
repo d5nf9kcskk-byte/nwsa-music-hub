@@ -478,6 +478,7 @@ const tube = async () => {
     if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
     while (await g.ev(HAS('Got it'))) await g.tap('Got it');
     if (book) await pastFront(g);
+    await g.ev(`(() => { window.tall = []; window.tallId = setInterval(() => { const b = document.querySelector('.dir-reader-sounds'); if (b?.querySelector('li') && tall.at(-1) !== b.offsetHeight) tall.push(b.offsetHeight); }, 8); })()`);
     await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
   };
   const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); await block(g);
@@ -488,7 +489,7 @@ const tube = async () => {
   await reads(g);
   await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834');
   // Caught at its start, held there, then let go (#reader-search-slide).
-  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); await sleep(400); // the card grows again at that
   await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
   const slide = await g.ev(`(() => { const s = document.querySelector('.dir-reader-tube-sheet'), [a] = s.getAnimations(); if (!a) return []; a.pause(); a.currentTime = 0; const low = s.getBoundingClientRect().top; a.finish(); return [low, innerHeight, s.getBoundingClientRect().top, a.effect.getTiming().duration]; })()`);
   check(slide[0] >= slide[1] && slide[2] < 40 && slide[3] === 330, `the search slides up from under the screen in a third of a second (${slide})`);
@@ -538,6 +539,7 @@ const tube = async () => {
   await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: '', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
   await m.tap('Open all my music'); await reads(m, true);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
+  await sleep(600); check(await m.ev(`(clearInterval(tallId), tall.length)`) === 1, `once the list shows its rows it keeps its height: nothing comes late and moves them from under a finger (${await m.ev('tall')})`);
   check(await m.until(HAS('Play YouTube video')) && !await m.ev(`localStorage.getItem('hub.youtubeTitles')`) && !asks.length, 'as a YouTube video with its date: nobody asks YouTube for its title before they agree');
   await m.tap('Play YouTube video');
   check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !asks.length, 'and is asked before anything reaches YouTube, as for any other');
