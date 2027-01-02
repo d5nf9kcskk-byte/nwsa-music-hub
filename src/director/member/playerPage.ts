@@ -351,7 +351,7 @@ export function concertSheet<P extends { title: string; composer?: string; tacet
       const no = p.tacet ? {} : { n: ++n };
       // "~Intermission~" too: a filler page posted to every chair is no part. "Intermission Riff" is a piece.
       if (/^[^\p{L}\p{N}]*intermission\s*([^a-z\s].*)?$/iu.test(p.title)) return { ...no, title: p.title };
-      const mine = o.mineOf(p);
+      const mine = p.tacet ? [] : o.mineOf(p); // a TACET score posted on it is no score to conduct
       const row = { ...no, title: p.title, ...(p.composer ? { by: p.composer } : {}) };
       // A part's name never breaks in the middle of a line: "Flute 3" keeps its 3.
       if (mine.length) return { ...row, plays: [...new Set(mine.map(x => (x.chair || x.label).replace(/ /g, '\u00a0')))].join(', ') };
@@ -413,7 +413,7 @@ export function bookCount(rows: readonly BookRow[], order: string): string {
 }
 
 /** A TACET page's line in the contents: the page the book shows there. */
-export const TACET_ROW = 'Tacet: the orchestra does not play it';
+export const TACET_ROW = 'Tacet: you are not in it';
 
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never

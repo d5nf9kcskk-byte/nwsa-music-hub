@@ -137,7 +137,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   for the concert and have all of the pieces listed on that page"). `concertSheet()` in
   `member/playerPage.ts` says what is on it and `member/frontPage.ts` draws it: always ONE Letter
   page, whatever fails (no logo, a script Helvetica lacks), because every page after it is counted
-  from it. It lists the whole program, the book only the player's own pieces; the parts at the
+  from it. It lists the whole program, and the book has the player's parts plus a TACET page for each
+  piece the sheet calls TACET (Grant, 2027-01-02: the book takes the sheet's own answer, so a piece whose
+  parts are not posted yet gets no page); the parts at the
   right are the book's own answer (`mineOf`). A piece has ONE number, its
   place in My parts, on the sheet, there and in the Setlist (`numbered()`); a TACET placeholder,
   which My parts leaves out, has none. An intermission ("~Intermission~" too, even with a filler
@@ -145,7 +147,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   no part on, and only here and on a TACET page. In the book it is `{ pages: 1 }` with no path and
   no piece, so it takes no marks and starts no piece. The reopening note carries the sheet
   (`front`): a note from before it has none, and that book is built without one so its page still
-  holds. An office score book has no sheet: it opens one score at a time. Pinned in
+  holds. An office score book has no sheet: it opens one score at a time, and a `tacet` piece with no
+  score posted keeps its place with a TACET page. A TACET page posted AS that piece's score changes nothing for
+  players: no row, no score to study, still TACET on the conductor's sheet. Pinned in
   `playerPage.selfcheck.ts` and `markings.selfcheck.ts`.
   **The reader's Setlist** (#reader-setlist; Grant, 2026-12-19: "a setlist view that will
   show the entire setlist in the order of the program"). A top-bar button (icon and word)

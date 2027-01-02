@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, getDownloadURL } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import type { Attachment } from '../types';
 import { isImageAttachment } from '../../shared/announcementMedia';
 import { MB } from '../../shared/duration';
 import { plainError } from '../../shared/plainError';
+import { orLost } from '../../shared/orLost';
+import { putFile } from '../../shared/putFile';
 
 interface Props {
   attachments: Attachment[];
@@ -26,9 +28,12 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
   const inputRef = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
+  /** The file that did not go up, kept so Try again needs no second pick. */
+  const [again, setAgain] = useState<File | null>(null);
   const base = folder ?? `assignments/${assignmentId ?? 'misc'}`;
 
   async function handleFile(file: File) {
+    setAgain(null);
     if (!storage) { setError('Files cannot be uploaded on this copy of the Hub.'); return; }
     // storage.rules refuses a bigger one, and only after the whole upload.
     if (file.size >= 50 * MB) { setError('That file is over 50 MB. Choose a smaller one.'); return; }
@@ -36,16 +41,7 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
     setProgress(0);
     try {
       const path = `${base}/${Date.now()}-${file.name}`;
-      const sRef = storageRef(storage, path);
-      const task = uploadBytesResumable(sRef, file);
-      await new Promise<void>((resolve, reject) => {
-        task.on(
-          'state_changed',
-          snap => setProgress(Math.round(snap.bytesTransferred / snap.totalBytes * 100)),
-          reject,
-          resolve,
-        );
-      });
+      const sent = await putFile(storageRef(storage, path), file, undefined, done => setProgress(Math.round(done * 100)));
       // A download URL on personnel builds too (#office-guards, Dec 2026):
       // every reader of these files (the documents list, a group's page, an
       // announcement's pictures and links) opens the stored `url` as a plain
@@ -53,11 +49,12 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
       // a Storage CORS policy for that project. These folders hold what the
       // office posts for every player; a player's own parts never come
       // through here (memberParts, behind the memberPart guard).
-      const url = await getDownloadURL(task.snapshot.ref);
+      const url = await orLost(getDownloadURL(sent.ref));
       const next = { name: file.name, url, size: file.size };
       onChange(single ? [next] : [...attachments, next]);
     } catch (e) {
       setError(plainError(e, 'That file did not upload. Check your connection, then try again, or add a link instead.'));
+      setAgain(file);
     } finally {
       setProgress(null);
       if (inputRef.current) inputRef.current.value = '';
@@ -126,7 +123,8 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
         )
       )}
 
-      {error && <div className="dir-attach-error">{error}</div>}
+      {error && <div className="dir-attach-error" role="alert">{error}</div>}
+      {again && <button type="button" className="dir-tool-btn" style={{ fontSize: 12 }} onClick={() => void handleFile(again)}>Try again</button>}
 
       <input
         ref={inputRef}
