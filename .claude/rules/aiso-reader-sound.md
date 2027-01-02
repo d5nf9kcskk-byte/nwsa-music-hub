@@ -67,6 +67,7 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
 - **The bar is there from the start** (#reader-bar-start), as Newzik's: Play and Repeat pale until something is loaded, Record a red
   ring. So `ReaderSounds` is mounted with every open part: mounting it asks for nothing, listens to nothing and opens no
   microphone. What a first use brings (the metronome, YouTube's window) still waits for it (`soundsUsed`).
+  The list is there first, so nothing in it waits for the window to be drawn (a row that came late took a tap with it): a tap on a video, or on Find, waits (`tube`).
 - **A score to study has its piece's recordings** (`sounds` in `PartReader.tsx`), and no marks: the two are apart on purpose. It gives
   an owner, a path and the piece's name, and the key is the piece's, so the score and the player's own part show the same
   ones. Nothing of `viewOnly` is loosened by it. Not for those who only look on in the office: they have no space of their own.

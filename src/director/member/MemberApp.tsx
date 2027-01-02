@@ -141,7 +141,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
 type SetPiece = { no?: number; title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
@@ -706,7 +706,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   /** A score to study (#study-scores): asked of the Hub at every open and
    *  shown view only. Never kept on this device (no putPart), never noted for
    *  a resume, never handed over, so it ends with the player's call. */
-  async function openScore(part: { path: string; label: string }, pieceTitle: string, at: Where, opener?: HTMLElement) {
+  async function openScore(part: { path: string; label: string }, pieceTitle: string, at: Where, opener?: HTMLElement, composer?: string) {
     const gen = ++openGen.current;
     if (blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
     setPartError(null);
@@ -714,7 +714,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} (view only) · ${thisDevice()}`);
     try {
       const bytes = await download(part.path, part.label, pieceTitle);
-      show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true });
+      show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true, composer });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
     } finally {
@@ -1189,7 +1189,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
               {scores.map(score => (
                 <li key={score.path}>
-                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
+                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget, piece.composer); }} disabled={opening === score.path}>
                     <BookOpen aria-hidden />
                     <span className="dir-line-text">
                       <span className="dir-line-name">{opening === score.path ? openingLabel(progress) : score.label}</span>
@@ -1799,7 +1799,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isHere({ mine, ...row }), open: isOpen(mine) ? undefined : openOf(mine[0], row.title) }))}
             parts={reading.set?.rows.filter(isHere).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
-            sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle } : undefined}
+            sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} onTurned={page => {
               if (!uid || reading.viewOnly) return;

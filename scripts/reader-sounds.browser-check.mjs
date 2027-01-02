@@ -121,7 +121,10 @@ const stages = async () => {
   await g.done();
 };
 /** Every click put on the audio clock, and every start of a recording, by the page's own clock. */
-const SPY = `(() => { t.clicks = []; t.starts = []; t.firsts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { const due = performance.now() + (at - this.context.currentTime) * 1000; t.clicks.push(due); if (this.frequency.value > 1500) t.firsts.push(due); return go.call(this, at); };
+// `t.deaf`: a clock that never runs. `t.hide(true)`: the page goes out of sight.
+const SPY = `(() => { t.ctxs = 0; const A = AudioContext; window.AudioContext = class extends A { constructor() { super(); t.ctxs++; t.ctx = this; } get state() { return t.deaf ?? super.state; } };
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!t.hid }); t.hide = on => { t.hid = on; document.dispatchEvent(new Event('visibilitychange')); };
+    t.clicks = []; t.starts = []; t.firsts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { const due = performance.now() + (at - this.context.currentTime) * 1000; t.clicks.push(due); if (this.frequency.value > 1500) t.firsts.push(due); return go.call(this, at); };
     const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const at = performance.now(); t.sound = this; queueMicrotask(() => { if (!this.paused && (this.currentSrc || this.src)) t.starts.push(at); }); return play.call(this); }; })()`;
 /** Turns the metronome card's switches, and shuts it again. */
 const setter = g => async o => { await g.ev(`t.setTool('metro')`); await g.until(HAS('Count in')); for (const [name, on] of Object.entries(o)) if (await g.ev(`document.querySelector('[role=switch][aria-label="${name}"]').getAttribute('aria-checked') === 'true'`) !== on) await g.tap(name); await g.ev('t.setTool(null)'); await sleep(250); };
@@ -172,6 +175,15 @@ const counts = async () => {
     await g.tap('Pause');
   }
   await g.ev(`t.setCue({ n: 3, what: 'metro', bpm: 240 })`); await sleep(100);
+  // Called off in its last beat, with the metronome going by hand: the start already on its way must not come.
+  await g.ev(`t.setCue({ n: 4, what: 'metro', go: true })`); await g.tap('Play Largo'); await g.ev(`(t.starts = [], new Promise(r => { const id = setInterval(() => { if (${LIT} === 4) { clearInterval(id); setTimeout(() => { document.querySelector('.dir-reader-count').click(); r(1); }, 120); } }, 5); }))`); await sleep(700);
+  check(await g.ev(`!t.starts.length && !document.querySelector('.dir-reader-count')`), 'called off in its last beat with the metronome going: nothing plays');
+  await g.ev(`t.setCue({ n: 5, what: 'metro', go: false })`);
+  await g.tap('Play Largo'); await g.until(DOTS, 1000); await g.ev(`t.deaf = 'interrupted'; t.ctx.dispatchEvent(new Event('statechange'))`); await sleep(200);
+  check(await g.ev(`!document.querySelector('.dir-reader-count') && !t.starts.length`), 'a phone call calls it off: no sheet left over the page');
+  await g.ev(`delete t.deaf`); await sleep(1200); check(await g.ev('!t.starts.length'), 'and nothing plays by itself after the call');
+  await g.ev(`t.hide(true)`); await g.tap('Play Largo'); await sleep(300);
+  check(await g.ev(`t.starts.length === 1 && !document.querySelector('.dir-reader-count')`), 'with the page out of sight it plays without a count'); await g.ev(`t.hide(false)`); await g.tap('Pause Largo');
   await g.tap('Play Watch the bowings');
   check(await g.until(HAS('Pause Watch')) && await g.ev(`!document.querySelector('.dir-reader-count')`), 'a video starts at once');
   await g.ev('t.setRecording(true)'); await sleep(50); await fresh(); await g.tap('Play Largo');
@@ -211,6 +223,15 @@ const alongs = async () => {
   check(await g.ev('t.clicks.length') > 1, 'a video has it too');
   await g.ev('t.tellVideo({ playing: false })'); await sleep(100); const v = await g.ev('t.clicks.length'); await sleep(500);
   check(await g.ev('t.clicks.length') === v, 'paused by its own button, it stops');
+  const made = await g.ev('t.ctxs'); await g.ev('t.tellVideo({ playing: true, waits: true })'); await sleep(500);
+  check(await g.ev('t.clicks.length') === v, 'started again by its own button, and still loading: no click before the sound');
+  await g.ev('t.tellVideo({ waits: false })'); await sleep(600);
+  check(await g.ev('t.clicks.length') > v && await g.ev('t.running === true') && await g.ev('t.ctxs') === made, 'and then it clicks, on the clock a tap unlocked: an iPad keeps a new one silent');
+  await g.ev(`t.tellVideo({ playing: false }); t.hide(true); t.tellVideo({ playing: true })`); await sleep(100); const unseen = await g.ev('t.clicks.length'); await sleep(500);
+  check(await g.ev('t.clicks.length') === unseen && await g.ev('!t.running'), 'with the page out of sight, no click begins');
+  await g.ev(`t.hide(false); t.tellVideo({ playing: false }); t.deaf = 'suspended'; t.tellVideo({ playing: true })`); await sleep(1400);
+  check(await g.ev('t.running === false'), 'a clock that stays silent: the switch does not say on');
+  await g.ev(`delete t.deaf; t.tellVideo({ playing: false })`);
   await g.ev(`t.setCue({ n: 2, what: 'metro', go: true })`); await sleep(200); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await sleep(300); await g.tap('Pause Largo'); await sleep(500);
   check(await g.ev(`${AGO} < 400`), 'one that was going by hand goes on after the recording');
   check(!g.errors.length, `no errors ${g.errors}`);
@@ -251,6 +272,8 @@ const passages = async () => {
   check(await g.ev(`!document.body.innerText.includes('Transposition')`), 'a video has the passage and no pitch');
   await g.ev('t.tellVideo({ at: 50 })'); await here(0); await g.ev('t.tellVideo({ at: 60 })'); await here(1); await sleep(800); await g.ev('t.tellVideo({ at: 60.2 })');
   check(await g.until(`${SECONDS} === 50`, 1000), `and goes round (${await g.ev(`${OUT} + ' ' + ${SECONDS}`)})`);
+  await g.ev('t.tellVideo({ closed: true })');
+  check(await g.until(`!document.querySelector('.dir-reader-passage') && !document.body.innerText.includes('Transposition')`), 'the video closed by its own X: its card goes with it, and leaves no controls that do nothing');
   await g.ev(`t.setShow('list')`); await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   check(await g.ev(`!${HAS('Repeat the')}`), 'another recording starts with none');
   check(!g.errors.length, `no errors ${g.errors}`);
@@ -348,6 +371,7 @@ const shares = async () => {
   check(await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick')].every(t => !t.checked) && ${GO} === 'Choose the parts' && document.querySelector('.dir-reader-share-go').ariaDisabled === 'true'`), 'nothing is chosen for them, and nothing goes');
   await g.tap('Choose the parts');
   check(await g.ev(`!!document.querySelector('.dir-reader-share')`), '...and pressing it anyway does nothing');
+  check(await g.ev(`!${HAS('Edit recordings')} && !${HAS('Done editing')}`), 'the card has no Done of its own there: it would share nothing');
   await tick('Violins I', true); await tick('Harp', true);
   check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'All strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
   await g.shot('share-834x1194');
@@ -459,7 +483,7 @@ const took = async () => {
     await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
     await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
     await g.until(HAS('Recordings of this piece'), 30_000); await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(600); while (await g.ev(HAS('Got it'))) await g.tap('Got it');
-    await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet input')`);
     await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample video')); await g.tap('Play A sample video');
     const SEEN = `(() => { const b = document.querySelector('.dir-reader-tube-box'); return !!b && !b.hasAttribute('data-out') && b.getBoundingClientRect().height > 0; })()`;
     check(await g.until(SEEN), `${w} by ${h}: a video is on the screen`);
@@ -472,12 +496,16 @@ const took = async () => {
   }
 };
 const tube = async () => {
-  const asks = []; subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
+  const asks = [], held = []; subs.push(e => { if (e.method === 'Fetch.requestPaused') held.push(() => raw('Fetch.continueRequest', { requestId: e.params.requestId }, e.sessionId)); });
+  /** YouTube's window is slow to come: its file is held until it is let go. */
+  const hold = g => g.send('Fetch.enable', { patterns: [{ urlPattern: '*/member/ReaderYouTube.tsx*' }] }), letGo = async g => { await g.send('Fetch.disable'); held.length = 0; };
+  subs.push(e => { if (e.method === 'Network.requestWillBeSent' && /\/\/[^/]*(youtube|ytimg|googlevideo|ggpht)[^/]*\.com\//.test(e.params.request.url)) asks.push(e.params.request.url); });
   const LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`, block = g => g.send('Network.enable').then(() => g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }));
   const reads = async (g, book = false) => {
     if (!await g.until(HAS('Recordings of this piece'), 30_000)) check(false, 'the reader opens');
     while (await g.ev(HAS('Got it'))) await g.tap('Got it');
     if (book) await pastFront(g);
+    await g.ev(`(() => { window.tall = []; window.tallId = setInterval(() => { const b = document.querySelector('.dir-reader-sounds'); if (b?.querySelector('li') && tall.at(-1) !== b.offsetHeight) tall.push(b.offsetHeight); }, 8); })()`);
     await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
   };
   const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); await block(g);
@@ -485,10 +513,12 @@ const tube = async () => {
   await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'staff:undefined' : get.call(this, k); }; })()`);
   await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
   await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
-  await reads(g);
-  await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834');
+  await hold(g); await reads(g);
+  await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube'); await sleep(300); check(held.length > 0, 'its window is still on its way'); await g.tap('Close Recordings'); await letGo(g); await sleep(1500);
+  check(!await g.ev(`!!document.querySelector('.dir-reader-tube-sheet')`), 'Find, then the list shut before it came: no search comes up over what they went on to');
+  await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.shot('tube-list-1194x834');
   // Caught at its start, held there, then let go (#reader-search-slide).
-  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); await sleep(400); // the card grows again at that
   await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet[data-kind=search]')`);
   const slide = await g.ev(`(() => { const s = document.querySelector('.dir-reader-tube-sheet'), [a] = s.getAnimations(); if (!a) return []; a.pause(); a.currentTime = 0; const low = s.getBoundingClientRect().top; a.finish(); return [low, innerHeight, s.getBoundingClientRect().top, a.effect.getTiming().duration]; })()`);
   check(slide[0] >= slide[1] && slide[2] < 40 && slide[3] === 330, `the search slides up from under the screen in a third of a second (${slide})`);
@@ -536,8 +566,11 @@ const tube = async () => {
   await g.done(); asks.length = 0;
   const m = await open('role=member', 834, 1194, false, 'director', HAS('Open all my music')); await block(m);
   await m.ev(`import('/src/director/member/audioStore.ts').then(a => a.fxShare(['fx-fledermaus', 'fx-blue-danube'].map((id, i) => ({ piece: 'part/' + id, id: 'V' + i, kind: 'youtube', name: '', video: 'M7lc1UVf-VE', size: 0, at: 1 })), []))`);
-  await m.tap('Open all my music'); await reads(m, true);
+  await hold(m); await m.tap('Open all my music'); await reads(m, true);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
+  await m.until(HAS('Play YouTube video')); await sleep(300); await m.tap('Play YouTube video'); await sleep(300); check(held.length > 0 && !await m.ev(`!!document.querySelector('.dir-reader-tube-sheet')`), 'a video is tapped before the window is there'); await letGo(m);
+  check(await m.until(`document.querySelector('.dir-reader-tube-sheet')`), 'and the tap is kept: it goes on once the window comes'); await m.tap('Not now'); await sleep(600);
+  check(await m.ev(`(clearInterval(tallId), tall.length)`) === 1, `once the list shows its rows it keeps its height: nothing comes late and moves them from under a finger (${await m.ev('tall')})`);
   check(await m.until(HAS('Play YouTube video')) && !await m.ev(`localStorage.getItem('hub.youtubeTitles')`) && !asks.length, 'as a YouTube video with its date: nobody asks YouTube for its title before they agree');
   // The list is there before YouTube's own part of the code is: until then its row is pale.
   await m.until(`[...document.querySelectorAll('.dir-reader-sounds-go')].some(b => !b.disabled && b.getAttribute('aria-label')?.startsWith('Play YouTube video'))`); await m.tap('Play YouTube video');
@@ -606,6 +639,12 @@ const inReader = async (w, h) => {
   const after = await g.ev(wide), room = await g.ev(`Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width)`);
   const at = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); return { gap: Math.round(f.top - c.bottom), top: Math.round(c.top) }; })()`);
   await g.shot(`reader-${w}x${h}`);
+  if (w === 320) {
+    await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(400); await g.tap('Edit recordings'); await sleep(400); await g.shot(`reader-head-largest-${w}x${h}`);
+    const out = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] .dir-reader-head').parentElement.getBoundingClientRect(); const all = [...document.querySelectorAll('[data-tool=sounds] .dir-reader-head button')], at = b => b.getBoundingClientRect(); return all.filter(b => { const r = at(b); return r.left < c.left || r.right > c.right - 1 || all.some(o => o !== b && at(o).left < r.right - 1 && at(o).right > r.left + 1 && at(o).top < r.bottom - 1 && at(o).bottom > r.top + 1); }).map(b => b.getAttribute('aria-label') ?? b.textContent).join(); })()`);
+    check(!out && await g.ev(HAS('Done editing')), `${name}, the largest words: every button at the top of the list is whole, none over another ${out}`);
+    await g.tap('Done editing'); await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(300);
+  }
   check(!after.over && !after.off && after.rows === 1 && before.rows === 1, `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
   // The timeline's own row on a phone has no button on it, and only the timeline is held to make it (#reader-sound-room).
   check(room >= (w < 375 ? 210 : w <= 520 ? 270 : 160), `${name}: a timeline ${room} px wide`);

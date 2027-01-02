@@ -29,11 +29,14 @@ must not regress.
   is the one door between the two lazy files: `ReaderSounds` asks, `Metronome` answers, and with no metronome mounted the
   recording plays at once. `warm()` goes in the tap, before the sound is fetched, or an iPhone keeps the clicks silent.
   Every way a count ends calls `then` or `off` once, and a stopped audio clock plays the recording after a second.
+  A call (`interrupted`) calls it off instead, and out of sight there is none.
   Its sheet lies over the reader and under a video's window, and takes no focus: a pedal still turns. The reader is not
   told of a count (`quiet`). None during a take, and none before a video.
 - **Metronome during playback follows the sound, not the button** (#reader-metro-along): `beat.now.music()` is told from the
   player's own answers (`tell` in `ReaderSounds`), so headphones, a call, the end and a video's own buttons stop it too. What
   the music started it ends (`mine`); what was started by hand it leaves. After a count it is never started again (`flows`).
+  A pause rests the audio clock and keeps it (`rest`): one made outside a tap is silent on an iPad, and one that stays silent
+  turns the switch off. A video asked to play and not heard yet says `waits`; its Repeat never tells of a stop.
 - **Pedals keep turning after a finger used the card.** A pointer press gives
   focus back to the card, never leaves it on a button, slider or radio (Space
   and arrows would press it). A select keeps it until chosen, and a pedal's

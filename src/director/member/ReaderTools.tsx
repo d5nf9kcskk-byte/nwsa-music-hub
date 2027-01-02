@@ -178,6 +178,8 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
   useEffect(() => { const id = window.setTimeout(() => onBpm(bpm), FOOT_MS); return () => window.clearTimeout(id); }, [bpm, onBpm]);
   // The sound goes with the click: left open, it keeps the device's audio running for as long as the part is.
   const drop = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
+  /** Silent, and still unlocked: an iPhone lets no sound begin that a tap did not open, and a recording goes on again without one (a headphone's button, a video's own). */
+  const rest = () => { drop(); void audio.current?.suspend().catch(() => {}); };
   const hush = () => { drop(); void audio.current?.close().catch(() => {}); audio.current = null; };
   const counting = useRef<Lead | null>(null);
   /** The click goes (`on`, for what is asked before the next draw); the music started it, so it ends with it; a recording sounds; and the count has just run on into it. */
@@ -200,7 +202,7 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
       if (!wake() || !audio.current) { setNote(NO_SOUND); return; }
       drop(); // asked to start while it runs (a smart button): from the first beat, with none of the old clicks
       count.current = firstCount(audio.current.currentTime + 0.08);
-    } else hush();
+    } else if (along) rest(); else hush();
     setNote('');
     going.current = go;
     setOn(go);
@@ -214,6 +216,8 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
     if (counted) { if (!was) onRunning(true); return; }
     run(true);
     mine.current = !was;
+    // Opened by no tap (made afresh after the background): it stays silent, and the switch must not say on.
+    after(NO_CLOCK_MS, () => { if (going.current && audio.current?.state !== 'running') run(false); });
   };
   // Today's settings each time it draws.
   useEffect(() => {
@@ -222,6 +226,8 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
     beatDoor.now = {
       warm: () => { if (wanted || along) wake(); },
       begin: (then, off) => {
+        // Fetched while the page is out of sight: it plays, with no count nobody can see.
+        if (document.hidden) return false;
         if (wanted || along) wake();
         if (!wanted || !audio.current) return false;
         const l: Lead = { bars, beats, then, off, stays: going.current && !mine.current, into: along };
@@ -229,6 +235,9 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
         onCount({ bars, beats, done: 0 });
         run(true, true);
         mine.current = !l.stays;
+        // A call or Siri stops the clock: called off, or the sheet stays over the page and the music starts by itself after the call.
+        const ctx = audio.current;
+        ctx.onstatechange = () => { if (counting.current === l && String(ctx.state) === 'interrupted') callOff(); };
         window.setTimeout(() => { if (counting.current === l && audio.current?.state !== 'running') { callOff(); then(); } }, NO_CLOCK_MS);
         return true;
       },
@@ -236,7 +245,7 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
         // Switched off by hand meanwhile, a repeat does not bring it back.
         if (playing === heard.current && !(playing && again && going.current)) return;
         heard.current = playing;
-        follow(playing && along);
+        follow(playing && along && !document.hidden);
       },
       end: () => { if (counting.current) callOff(); else if (!going.current) hush(); },
     };
@@ -262,7 +271,7 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
         // The beat after the count is the music's own.
         if (l && !l.due && !c.part && c.beat === l.bars * l.beats) {
           l.due = true;
-          after(Math.max(0, (c.next - ctx.currentTime) * 1000), () => counted(l, true));
+          after(Math.max(0, (c.next - ctx.currentTime) * 1000), () => { if (counting.current === l) counted(l, true); });
           continue;
         }
         const { at, beat, part: inBeat } = takeClick(c, bpm, sub, ctx.currentTime), k = beat % beats;
@@ -669,9 +678,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
-  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one.
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped on a take of this piece; the list of recordings can show the new one.
    *  `onRunning`: a recording goes on, or no longer. `listed`: the list of recordings is open, so a finished take's card gives way to it. */
-  takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
+  takes?: { piece: string; onSaved?: (piece: string) => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the pill over the page shows it). */

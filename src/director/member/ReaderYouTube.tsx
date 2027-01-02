@@ -248,7 +248,7 @@ function Search({ owner, piece, missed, onPlay, onClose }: { owner: string; piec
 
 /** How long "Added to this piece" and its Undo stay. Later, it is Delete in the list. */
 const SAY_MS = 8000;
-const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
+const AT_REST: TubeView = { playing: false, waits: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
 export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onNarrow }: YouTubeProps) {
   /** Until the list is there to hear it: nothing. */
@@ -309,7 +309,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
 
   /** One object until the speed changes: the bar is drawn again only when something on it differs (`viewKept`). */
   const tune = useRef(NO_VIEW.tune);
-  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, waits: v.waits, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
@@ -447,7 +447,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const over: Over[] = [];
     for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') && (draw || !c.querySelector('.dir-reader-rec[data-phase="took"]')) }); // a finished take is in the middle of the page (#reader-rec-screen): shorter, it would still be under it
     for (const c of kit?.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) if (c.offsetHeight) over.push(seenAt(c)); // the layers' card is there while shut
-    for (const c of piano?.querySelectorAll(':scope .dir-reader-piano-card') ?? []) over.push(seenAt(c));
+    for (const c of piano?.querySelectorAll<HTMLElement>(':scope .dir-reader-piano-card') ?? []) if (c.offsetHeight) over.push(seenAt(c));
     // By place in the page, not on the screen: a bar may be on its way in.
     // On a phone held sideways the page strip goes under it, or the window would reach over the top bar.
     const feet = [own('dir-part-reader-foot'), own('dir-part-reader-scrub')].filter(e => e?.offsetHeight && (page > LOW || !e.matches('.dir-part-reader-scrub'))).map(e => e!.offsetTop);

@@ -133,7 +133,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
       'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
-      'The button beside the time has Start here and End here. That passage then repeats.',
+      'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
@@ -776,7 +776,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Open your music, tap the note sign at the bottom, then the microphone, then the red button. It counts 3, 2, 1, then you play. Tap the button again to stop, then Save.',
-      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name, share or delete it.',
+      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name or delete it, and the button beside them to share it.',
       'Your recordings stay on this device only, and nobody else can play one unless you share it. Signing out deletes them, after a warning, so share the ones you want to keep.',
       'Please record only your own playing.',
     ],

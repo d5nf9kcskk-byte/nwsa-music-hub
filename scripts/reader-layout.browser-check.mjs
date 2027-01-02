@@ -3,7 +3,7 @@
  * The reader's layout (#reader-layout) in a real Chrome, on the AISO fixtures: the page never moves and is never
  * drawn again for a card or the piano, and everything stays on the screen at every size. By hand, about a minute.
  *
- *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]  (or --only bars,cards)
+ *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568]  (or --only piano,bars,cards)
  *
  * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
  */
@@ -139,6 +139,10 @@ const piano = async () => {
   await g.ev(`document.querySelector('.dir-reader-piano-card').focus()`); await g.tap('Piano settings'); await sleep(300);
   check(await g.ev(`document.activeElement !== document.body`), 'switching from a card that has the keys keeps them in the reader');
   await g.tap('Sound: '); await sleep(300);
+  await g.ev(`window.shrank = false; document.addEventListener('transitionrun', e => { if (e.target.matches('.dir-reader-piano-card[data-off]') && e.propertyName === 'scale') window.shrank = true; }, true)`);
+  await g.tap('Sound: '); await sleep(400);
+  check(await g.ev(`window.shrank && getComputedStyle(document.querySelector('.dir-reader-piano-card')).display === 'none'`), 'shut, the card shrinks back into its button and is gone');
+  await g.tap('Sound: '); await sleep(300);
   await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await g.tap('Sound: '); await g.tap('Move the keyboard'); await sleep(300); await g.tap('Sound: '); await sleep(500);
   const under = await g.ev(`(() => { const p = document.querySelector('.dir-reader-piano'), c = p.querySelector('.dir-reader-piano-card').getBoundingClientRect(), n = p.querySelector('.dir-reader-piano-name').getBoundingClientRect(); return [c.top >= n.bottom, c.bottom <= innerHeight]; })()`);
@@ -155,6 +159,15 @@ const piano = async () => {
   await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 6000); await g.key('Tab');
   check(await g.until(`!(${OFF})`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
   await g.done();
+  // Where the card has to scroll (a phone on its side): shut and opened again, it is at its top.
+  const low = await open(844, 390), UP = `document.querySelector('.dir-reader-piano-card')`;
+  await low.tap('More'); await low.until(HAS('Piece details')); await low.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); await low.until(`document.querySelector('.dir-reader-piano')`);
+  const OPEN = `${UP} && !${UP}.dataset.off && ${UP}.getBoundingClientRect().height > 0`, GONE = `getComputedStyle(${UP}).display === 'none'`;
+  await low.tap('Sound: '); await low.until(OPEN); const moved = await low.ev(`(${UP}.scrollTop = 100, ${UP}.scrollTop)`);
+  await low.tap('Sound: '); const gone = await low.until(GONE); await low.tap('Sound: '); const back = await low.until(OPEN);
+  const at = await low.ev(`${UP}.scrollTop`);
+  check(gone && back && moved > 0 && at === 0, `a card left scrolled opens again at its top (was at ${moved}, opens at ${at})`);
+  await low.done();
 };
 /** On a phone the timeline of a recording stands in the strip's place: Mark must not show the strip for a moment as it goes. */
 const noFlash = async (w, h) => {
@@ -394,7 +407,8 @@ const late = async (w, h) => {
   await calm(g); const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
   await other(); check(await g.until(`/^You are recording/.test(${NOTE})`), `${name}: a tap there during a take says to stop first`);
   await sleep(300); await still(g, before, `${name}: that note`);
-  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`!document.querySelector('.dir-reader-rec-go[data-on]')`); await sleep(800);
+  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`, 15000); await sleep(800);
+  await other(); check(await g.until(`/^Save or delete your recording/.test(${NOTE})`), `${name}: and then to save or delete it`); await g.tap('Save'); await g.until(HAS('Close Recordings')); await g.tap('Close Recordings'); await sleep(400);
   await hold(); await other(); await g.until(`/^Opening Piccolo/.test(${TITLE})`);
   await g.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await g.until(HAS('Done marking')); await g.ev('window.free()'); await sleep(1500);
   check(await g.ev(HAS('Done marking')), `${name}: nor marking`);
@@ -455,7 +469,7 @@ const missed = async (w, h) => {
   await g.done();
 };
 const scored = async (w, h) => {
-  const g = await open(w, h, { settings: { autoHide: false } }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
+  const g = await open(w, h, { settings: { autoHide: false }, block: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
   await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
   await g.ev(`(() => { const li = [...document.querySelectorAll('[id^=m-piece] li')].find(l => l.textContent.trim().startsWith('Flute 1Updated')); window.piece = li.closest('[id^=m-piece]').id; [...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Score')).click(); })()`);
   await g.until(`/^Score/.test(document.querySelector('.dir-part-reader-now')?.innerText ?? document.querySelector('.dir-part-reader')?.getAttribute('aria-label') ?? '')`, 15000); await g.until(HAS('Record')); await calm(g);
@@ -463,9 +477,16 @@ const scored = async (w, h) => {
   check(await g.ev(`['Mark', 'Save', 'Print', 'Bookmark'].every(n => ![...document.querySelectorAll('.dir-part-reader button')].some(b => b.offsetWidth && (b.getAttribute('aria-label') ?? '').startsWith(n)))`), `${name}: still only to read: no Mark, Save, Print or bookmark`);
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(LOAD); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
   check(await g.until(`document.querySelector('.dir-part-reader-foot [aria-label="Pause"]')`), `${name}: a recording is added to its piece, and plays`);
-  await g.tap('Close Recordings'); await sleep(300); await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
+  await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet')`); if (await g.ev(HAS('I agree'))) await g.tap('I agree'); await g.until(`document.querySelector('.dir-reader-tube-sheet input')`);
+  const words = await g.ev(`document.querySelector('.dir-reader-tube-sheet input')?.value ?? ''`); check(/Strauss/.test(words), `${name}: Find on YouTube starts with the composer too ("${words}")`);
+  check(await g.ev(`['.dir-reader-tube-sheet input', '.dir-part-reader-page canvas'].map(s => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))).join()`) === 'true,false', `${name}: a right click has its menu in a text box, for Paste, and none on the page`);
+  await g.key('Escape'); await g.until(`!document.querySelector('.dir-reader-tube-sheet')`); await sleep(400);
+  if (await g.ev(HAS('Close Recordings'))) await g.tap('Close Recordings'); await sleep(300); await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
   check(await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`), `${name}: and the recorder opens on it`);
-  await g.tap('Close Record'); await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.body.innerText.includes('Recording.')`, 15000); await sleep(800); await g.ev(`document.querySelector('[aria-label="Stop recording"]').click()`);
+  await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`, 15000); await g.tap('Save');
+  check(await g.until(`document.querySelector('[data-tool=sounds]')`) && !await g.ev(`document.body.innerText.includes('the piece you began it on')`), `${name}: Save opens the list with the take: it is this piece's`); await g.tap('Close Recordings');
+  await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
   await g.ev(`[...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(HAS('Mark'), 15000); await calm(g);
   await g.tap('Recordings of this piece');
   check(await g.until(HAS('Play Slow')) && await g.ev(`!/other pieces/.test(${LIST})`), `${name}: what was added there is with the player's own part of the piece`);
@@ -634,7 +655,8 @@ try {
   // Two at a time: this may not be all the Mac is doing.
   const two = (name, run, ...pairs) => pairs.map(sizes => [name, sizes.map(a => () => run(...a))]);
   const parts = [
-    ['numbers', [() => Promise.resolve(numbers()).then(piano), () => first(320, 568, 'largest')]],
+    ['numbers', [() => numbers(), () => first(320, 568, 'largest')]],
+    ['piano', [piano]],
     ...two('notch', notch, [[667, 375], [874, 402]]),
     ...two('starts', starts, [[320, 568, ''], [320, 568, 'largest']], [[375, 812, ''], [360, 640, '']], [[568, 320, ''], [640, 520, '']], [[744, 1133, ''], [1194, 834, '']]),
     ['missed', [() => missed(834, 1194)]],
