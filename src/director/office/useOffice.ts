@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc,
+  addDoc, collection, deleteDoc, doc, getDoc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc, type QuerySnapshot,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -8,6 +8,8 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_BROADCASTS, FIXTURE_BROADCAST_TO, FIXTURE_SECTION_LINKS, FIXTURE_THREADS, FIXTURE_THREAD_MESSAGES,
 } from '../hooks/fixturesAdult';
+import { noteLoadOk } from '../../shared/appStatus';
+import { watchCollection } from '../../shared/watchCollection';
 import { usePersonnelGate } from '../hooks/personnelGate';
 import { currentDirectorName } from '../currentDirector';
 import { reportWriteError, trackWrite, whenQueued } from '../writeStatus';
@@ -56,37 +58,43 @@ function fxStore<T>(initial: T): () => [T, (f: (v: T) => T) => void] {
 const useFxThreads = fxStore<ThreadSummary[]>(fixtures ? (FIXTURE_THREADS as ThreadSummary[]) : []);
 const useFxBroadcasts = fxStore<Broadcast[]>(fixtures ? (FIXTURE_BROADCASTS as Broadcast[]) : []);
 
-/** The office inbox: every thread, newest first. In each of these hooks `live`
- *  is null until the first answer, and `loading` is that wait: an empty list
- *  says "nothing here" only once it has arrived. */
+/** What an empty list means: nothing there, not read yet, or it did not load (#sent-shows).
+ *  Never say "nothing sent" from the last two. */
+export type Load = 'loading' | 'ok' | 'failed';
+/** An empty list with no signal is only this device's empty memory, not the Hub's answer. */
+const answered = (snap: QuerySnapshot): Load => (!snap.empty || !snap.metadata.fromCache ? 'ok' : 'loading');
+
+/** The office inbox: every thread, newest first. */
 export function useThreads(enabled = true) {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<ThreadSummary[] | null>(null);
+  const [live, setLive] = useState<ThreadSummary[]>([]);
+  const [load, setLoad] = useState<Load>(fixtures ? 'ok' : 'loading');
   const [fx, setFx] = useFxThreads();
   useEffect(() => {
     if (!db || !enabled || gate !== 'open') return;
-    return onSnapshot(collection(db, 'threads'),
-      snap => setLive(snap.docs.map(d => ({ personnelId: d.id, ...d.data() } as ThreadSummary))), () => setLive([]));
+    return watchCollection(query(collection(db, 'threads')), 'threads',
+      snap => { setLoad(answered(snap)); setLive(snap.docs.map(d => ({ personnelId: d.id, ...d.data() } as ThreadSummary))); }, undefined, () => setLoad('failed'));
   }, [enabled, gate]);
-  const threads = useMemo(() => [...(fixtures ? fx : live ?? [])].sort((a, b) => b.lastAt - a.lastAt), [fx, live]);
+  const threads = useMemo(() => [...(fixtures ? fx : live)].sort((a, b) => b.lastAt - a.lastAt), [fx, live]);
   const markRead = useCallback((t: ThreadSummary) => {
     if (fixtures) { setFx(list => list.map(x => x.personnelId === t.personnelId ? { ...x, staffReadAt: readStamp(t) } : x)); return; }
     if (db) void updateDoc(doc(db, 'threads', t.personnelId), { staffReadAt: readStamp(t) }).catch(() => {});
   }, [setFx]);
-  return { threads, markRead, loading: !!db && enabled && gate !== 'blocked' && !live };
+  return { threads, markRead, load };
 }
 
 /** One thread's messages, oldest first, and a way to add one. `side` is who is typing. */
 export function useThread(personnelId: string, side: 'staff' | 'member', enabled = true) {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<ThreadMessage[] | null>(null);
+  const [live, setLive] = useState<ThreadMessage[] | null>(null); // null until the first answer
   const [fx, setFx] = useState<ThreadMessage[]>(fixtures ? (FIXTURE_THREAD_MESSAGES[personnelId] ?? []) : []);
+  const [failed, setFailed] = useState(false);
   const ok = enabled && !!personnelId && (side === 'member' || gate === 'open');
   useEffect(() => {
     if (!db || !ok) return;
     // The newest 300, oldest first; metadata changes so a message still on this device shows as not sent.
     return onSnapshot(query(collection(db, 'threads', personnelId, 'messages'), orderBy('at'), limitToLast(300)), { includeMetadataChanges: true },
-      snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites } as ThreadMessage))), () => setLive([]));
+      snap => { setFailed(false); setLive(snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites } as ThreadMessage))); }, () => { setFailed(true); setLive([]); });
   }, [ok, personnelId]);
   /** `email`: the writer ticked the box, so the other side is emailed that there
    *  is a message (#email-opt-in). The function emails nobody without it. */
@@ -101,7 +109,7 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
       { ...(side === 'staff' ? { from: 'staff', text: body, at, byEmail: me, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }), ...(email ? { email: true } : {}) }),
     'Message', onLate);
   }
-  return { messages: fixtures ? fx : live ?? [], send, loading: !!db && enabled && !!personnelId && (side === 'member' || gate !== 'blocked') && !live };
+  return { messages: fixtures ? fx : live ?? [], send, failed, loading: !!db && enabled && !!personnelId && (side === 'member' || gate !== 'blocked') && !live };
 }
 
 /** A player's own thread summary, for the unread mark. */
@@ -123,12 +131,14 @@ export function useMyThread(personnelId: string) {
 /** The Sent list, newest first. A press writes a request; the function does the rest. */
 export function useBroadcasts() {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<Broadcast[] | null>(null);
+  const [live, setLive] = useState<Broadcast[]>([]);
+  const [load, setLoad] = useState<Load>(fixtures ? 'ok' : 'loading');
   const [fx, setFx] = useFxBroadcasts();
   useEffect(() => {
     if (!db || gate !== 'open') return;
-    return onSnapshot(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)),
-      snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))), () => setLive([]));
+    const stop = watchCollection(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)), 'memberMailQueue',
+      snap => { setLoad(answered(snap)); setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))); }, undefined, () => setLoad('failed'));
+    return () => { stop(); noteLoadOk('memberMailQueue'); }; // the strip must not follow a person off the screen
   }, [gate]);
   /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it.
    *  `id`: the request's own id, for one that must be found again (a scheduled post's email). */
@@ -170,7 +180,7 @@ export function useBroadcasts() {
     if (!db) return false;
     try { await deleteDoc(doc(db, 'memberMailQueue', id)); return true; } catch { return false; }
   }
-  return { broadcasts: fixtures ? fx : live ?? [], send, cancel, waiting, loading: !!db && gate !== 'blocked' && !live };
+  return { broadcasts: fixtures ? fx : live, load, send, cancel, waiting };
 }
 
 const DAY_MS = 86_400_000;

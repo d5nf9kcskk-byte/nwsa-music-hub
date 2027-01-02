@@ -77,6 +77,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, the student\'s name stays in view while you swipe.',
     ],
   },
+  // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-sent-shows',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Messages: what you sent is easier to find',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Conversations now also lists each message sent to a section, a call, one player or everyone. Tap it to see who got it.',
+      'Players who have only been sent such a message are listed below the conversations.',
+      'Sent says who each message is from and who it went to. "Sent" means it is on the player\'s page in the Hub, and "Emailed" means an email went too.',
+    ],
+  }] : []),
   // Long email addresses (#no-cut-words). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-long-emails',
