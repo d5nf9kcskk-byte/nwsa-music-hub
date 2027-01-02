@@ -237,19 +237,15 @@ export async function submitSignupResponse(
   if (!db) throw new Error('Firestore not initialized');
   const firestore = db;
 
-  if (slotClaims.length === 0) {
-    const ref = await addDoc(collection(firestore, 'signupResponses'), {
-      ...data,
-      submittedAt: Date.now(),
-      status: 'submitted',
-    });
-    return ref.id;
-  }
-
   const submittedAt = Date.now();
-  const responseRef = doc(collection(firestore, 'signupResponses'));
 
-  await runTransaction(firestore, async tx => {
+  // A transaction even with no slot to claim: it goes to the server or it
+  // fails. An addDoc() with no signal waits in memory and never answers, so
+  // the page said "Sending…" for good and a closed tab lost the form.
+  return runTransaction(firestore, async tx => {
+    // A new id per try: a try that landed but whose answer was lost must not
+    // make the next one an update, which the rules refuse.
+    const responseRef = doc(collection(firestore, 'signupResponses'));
     for (const claim of slotClaims) {
       const bookingRef = doc(firestore, 'signupSlotBookings', slotBookingId(data.formId, claim.questionId, claim.slotIndex));
       const existing = await tx.get(bookingRef);
@@ -269,9 +265,8 @@ export async function submitSignupResponse(
       }
     }
     tx.set(responseRef, { ...data, submittedAt, status: 'submitted' });
+    return responseRef.id;
   });
-
-  return responseRef.id;
 }
 
 /** Staff-only: everything students have sent in. */

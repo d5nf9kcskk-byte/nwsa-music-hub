@@ -257,6 +257,11 @@
 .dir-signup-tag.required { background: var(--dir-absent-bg); color: #b91c1c; }
 .dir-signup-tag.optional { background: var(--dir-excused-bg); color: #15803d; }
 
+/* The inks above are for a light card; on a dark one they all but vanish. */
+[data-dir-theme='dark'] :is(.dir-signup-state.open, .dir-signup-tag.done, .dir-signup-tag.optional, .dir-checkbox-tag.optional) { color: #86efac; }
+[data-dir-theme='dark'] :is(.dir-signup-tag.withdrawn, .dir-signup-tag.required, .dir-checkbox-tag.required) { color: #fca5a5; }
+[data-dir-theme='dark'] .dir-signup-tag.partial { color: #fcd34d; }
+
 .dir-signup-qlist-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 8px 0; border-bottom: 1px solid var(--dir-border);
@@ -268,6 +273,7 @@
 .dir-checkbox-tag.optional { background: var(--dir-excused-bg); border-color: var(--dir-excused-bg); color: #15803d; }
 
 .dir-signup-resp-body { padding: 0 14px 14px; border-top: 1px solid var(--dir-border); }
+.dir-signup-resp-body a, .dir-signup-hint a { color: inherit; }
 .dir-signup-resp-meta {
   display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 0;
   font-size: 12.5px; color: var(--dir-text-muted);

@@ -131,6 +131,14 @@ assert(mail!.message.attachments?.length === 1, 'dated pick attaches the calenda
 // `from` must come from the extension's config, never from this code.
 assert(!('from' in (mail as Record<string, unknown>)), 'sender is extension config, not ours');
 
+// A permission slip is a form handed in: nobody is told they are signed up.
+const slip = buildConfirmation(
+  { id: 'f4', title: 'Trip form', questions: [], signPdf: { name: 'a.pdf', url: 'https://x.test/a.pdf' } } as unknown as SignupForm,
+  { studentName: 'Ruiz, Maya', email: 'maya@example.com' }, branding,
+);
+assert(slip!.message.subject === 'We have your form: Trip form', 'a permission slip gets its own subject');
+assert(!/signed up/i.test(slip!.message.text + slip!.message.html), 'and never says signed up');
+
 // A sign-up with no time slot still confirms, just without a time.
 const noSlot = buildConfirmation(
   { id: 'f3', title: 'Fundraiser', questions: [] } as unknown as SignupForm,
