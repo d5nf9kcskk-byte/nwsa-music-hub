@@ -215,7 +215,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       const e = r.personnelId === pid && isRollMark(r.status) ? eventsById.get(r.eventId) : undefined;
       if (e && contractCovers(c, e, events)) n[r.status] = (n[r.status] ?? 0) + 1;
     }
-    return ['Absent', 'Late', 'Excused'].filter(st => n[st]).map(st => `${n[st]} ${st.toLowerCase()}`).join(' · ') || null;
+    return ['Absent', 'Late', 'Excused'].filter(st => n[st]).map(st => `${n[st]} ${st.toLowerCase()}`).join('\u00a0· ') || null;
   };
   // Memoized so the Parts view, which works out every piece from these, does not redo it on each render.
   const pool = useMemo(() => personnel.filter(p => called ? called.has(p.id) : view.list === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive'), [personnel, called, view.list]);

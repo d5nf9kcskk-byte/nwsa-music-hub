@@ -804,7 +804,7 @@ function SwapList({ events, ensembleMap, onPick }: {
               <div key={e.id} className="dir-ens-sub">
                 <span className="dir-cal-dot" style={{ display: 'inline-block', background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]), marginRight: 6 }} />
                 {e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(' + ') || e.type}
-                {' · '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
+                {'\u00a0· '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
                 {e.status === 'Cancelled' ? ' · Cancelled' : ''}
                 {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
               </div>

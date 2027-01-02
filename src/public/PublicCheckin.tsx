@@ -509,7 +509,7 @@ function WhoStep({ students, q, setQ, onPick, collegeDoor, onCollege }: {
           <li key={s.id}>
             <button type="button" onClick={() => onPick(s)}>
               <span className="name">{s.name}</span>
-              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join(' · ')}</span>
+              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join('\u00a0· ')}</span>
             </button>
           </li>
         ))}

@@ -197,7 +197,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         <div className="dir-ens-sub">
           {__ORG_PERSONNEL__
             ? keepTimes([p.composer, musicEns.length > 1 && groupBy === 'concert' && !ensembleId && pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', '), p.duration && `${p.duration}\u00a0min`].filter(Boolean).join(' · '))
-            : [p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join(' · ') || '—'}
+            : [p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join('\u00a0· ') || '—'}
           {__ORG_PERSONNEL__ ? null : p.duration ? ` · ${p.duration} min` : ''}
         </div>
       </div>
@@ -906,7 +906,7 @@ function RepertoireForm({
                       <span>
                         <span className="dir-programmed-title">{ev.title || ev.type}</span>
                         <span className="dir-programmed-when">
-                          {' · '}{parseDate(ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                          {'\u00a0· '}{parseDate(ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                           {ev.startTime ? `, ${formatTime(ev.startTime)}` : ''}
                         </span>
                       </span>
@@ -960,13 +960,13 @@ function RepertoireForm({
                       <span>
                         {c.title || 'Seating'}
                         {ensembles.find(e => e.id === c.ensembleId)?.name
-                          ? ` · ${ensembles.find(e => e.id === c.ensembleId)?.name}` : ''}
+                          ? `\u00a0· ${ensembles.find(e => e.id === c.ensembleId)?.name}` : ''}
                         {/* The concert, not just the date: two charts for this
                             same work are two different years, and the concert
                             each is attached to is what tells them apart. */}
                         {concert
-                          ? ` · ${concert.title || concert.type} ${parseDate(concert.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
-                          : c.date ? ` · ${c.date}` : ''}
+                          ? `\u00a0· ${concert.title || concert.type} ${parseDate(concert.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+                          : c.date ? `\u00a0· ${c.date}` : ''}
                       </span>
                     </label>
                   );
@@ -1131,7 +1131,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
   onBack: () => void;
 }) {
   const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
-  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join(' · ');
+  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join('\u00a0· ');
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece.title} tabIndex={-1} ref={panelRef}>
@@ -1154,7 +1154,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
             : <div className="dir-empty-inline">No parts posted yet.</div>}
           {__ORG_PERSONNEL__ && AddPart ? <Suspense fallback={null}><AddPart pieceId={piece.id} /></Suspense> : null}
           {piece.partsLicence || piece.partsProof ? (
-            <p className="dir-piece-byline">License: {[piece.partsLicence?.status, piece.partsLicence?.credit, piece.partsProof && `proof ${proofWords(piece.partsProof)}`].filter(Boolean).join(' · ')}</p>
+            <p className="dir-piece-byline">License: {[piece.partsLicence?.status, piece.partsLicence?.credit, piece.partsProof && `proof ${proofWords(piece.partsProof)}`].filter(Boolean).join('\u00a0· ')}</p>
           ) : null}
         </div>
       </div>

@@ -435,7 +435,7 @@ export function GradebookView() {
                   <div className="gb-colname">{c.label}</div>
                   <div className="gb-colmeta">
                     {c.weight} of {plan.reduce((s, x) => s + x.weight, 0)} points
-                    {model.judgement.has(c.id) ? ' · you fill this in' : ' · average of its columns'}
+                    {model.judgement.has(c.id) ? '\u00a0· you fill this in' : '\u00a0· average of its columns'}
                   </div>
                 </th>
               ))}

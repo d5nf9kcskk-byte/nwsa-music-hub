@@ -119,7 +119,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
       (inPicker ? e.startTime && formatTime(e.startTime) : formatTimeRange(e.startTime, e.endTime)) || null,
       e.title || e.type,
       inPicker && oneGroup ? null : e.ensembleIds.map(ensembleName).join(' + '),
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('\u00a0· ');
 
   // Who is called: the people whose contracts cover this service. A service no
   // contract covers (a roster not yet contracted) falls back to every active
@@ -218,7 +218,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
                     const prev = roster[i - 1];
                     const ask = waiting?.id === p.id ? waiting : null;
                     /** What the heading over the row leaves out. */
-                    const words = [p.section && !sectionIsInstrument(p) ? p.instrument : null, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join(' · ');
+                    const words = [p.section && !sectionIsInstrument(p) ? p.instrument : null, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join('\u00a0· ');
                     return (
                       <Fragment key={p.id}>
                         {(!prev || (prev.section || prev.instrument || 'Other') !== section) && (

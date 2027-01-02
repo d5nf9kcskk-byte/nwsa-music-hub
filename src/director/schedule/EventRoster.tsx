@@ -143,7 +143,7 @@ export function EventRoster({ event, ensembles, onClose, onNavigate }: Props) {
                     {isSub && <span className="dir-sub-badge">Sub</span>}
                     <span className="dir-sub-instr">{student.instrument}</span>
                     <span className="dir-sub-instr">
-                      {ensembleIds.map(id => ensembles.find(e => e.id === id)?.name ?? id).join(' · ')}
+                      {ensembleIds.map(id => ensembles.find(e => e.id === id)?.name ?? id).join('\u00a0· ')}
                     </span>
                   </div>
                   {excuseButton(student)}

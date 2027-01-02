@@ -32,7 +32,7 @@ export function PaperCopy({ name, section, calls, office }: { name: string; sect
       <div className="dir-signup-print-host" aria-hidden="true">
         <div ref={sheet} className="paper-calls">
           <h1 style={{ fontSize: 28, margin: '0 0 4px' }}>{who}: your calls</h1>
-          <p style={{ fontSize: 18, margin: '0 0 20px' }}>{[ORG.orgFullName, section].filter(Boolean).join(' · ')}</p>
+          <p style={{ fontSize: 18, margin: '0 0 20px' }}>{[ORG.orgFullName, section].filter(Boolean).join('\u00a0· ')}</p>
           {calls.length === 0
             ? <p style={{ fontSize: 20 }}>No calls on the calendar yet.</p>
             : <ol style={{ fontSize: 20, lineHeight: 1.5, paddingLeft: 24, margin: 0 }}>
