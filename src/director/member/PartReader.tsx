@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  CopyPlus, Search, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
+  CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
   Music, ArrowLeft, ArrowRight } from 'lucide-react';
@@ -53,6 +53,7 @@ import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
 import { normalizeText } from '../../shared/fuzzy';
+import { Search } from 'lucide-react';
 import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
@@ -914,6 +915,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const [glyph, setGlyph] = useState<Glyph>(() => keptJson<string[]>(STAMP_RECENT_KEY, []).find(g => stampOf(g)) ?? 'mf');
   const [tray, setTray] = useState(false);
+  /** What is typed in the Setlist's search box. */
+  const [find, setFind] = useState('');
   /** The stamps (#reader-stamp-tray): each one's own size for new ones (Grant: "your one size is not good for all music"),
    *  the starred ones, the last used, and the tray's page. All but the page follow the account (#reader-setup). */
   const [stampSizes, setStampSizes] = useState<Record<string, number>>(() => keptJson(STAMP_SIZE_KEY, {}));
@@ -1166,8 +1169,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
   // `sheet` (below) is the panel actually on screen.
   const [picked, setSheet] = useState<Sheet | null>(null);
-  /** What is typed in the Setlist's search box. */
-  const [find, setFind] = useState('');
   /** The reader's Settings (#reader-newzik), the account's (#reader-setup). */
   const [rs, setRs] = useState(readSettings);
   /** Settings → Page turn → Next piece after last page: the next piece's opener, kept from the last render. */
