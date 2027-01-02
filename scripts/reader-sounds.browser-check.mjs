@@ -539,7 +539,8 @@ const tube = async () => {
   await m.tap('Open all my music'); await reads(m, true);
   check(await m.until(`(${LIST}).includes('From the orchestra. YouTube')`), 'a player finds the shared video in their own reader');
   check(await m.until(HAS('Play YouTube video')) && !await m.ev(`localStorage.getItem('hub.youtubeTitles')`) && !asks.length, 'as a YouTube video with its date: nobody asks YouTube for its title before they agree');
-  await m.tap('Play YouTube video');
+  // The list is there before YouTube's own part of the code is: until then its row is pale.
+  await m.until(`[...document.querySelectorAll('.dir-reader-sounds-go')].some(b => !b.disabled && b.getAttribute('aria-label')?.startsWith('Play YouTube video'))`); await m.tap('Play YouTube video');
   check(await m.until(`document.querySelector('.dir-reader-tube-sheet')?.innerText.includes('Before you use YouTube here')`) && !asks.length, 'and is asked before anything reaches YouTube, as for any other');
   await m.shot('tube-asked-834x1194');
   await m.tap('Not now');
@@ -658,7 +659,7 @@ const sizeOf = async (w, h) => {
     // Opened afresh, the reader comes back to where it was by itself (#reader-resume).
     await g.until(`${HAS('Open all my music')} || ${HAS('Recordings of this piece')}`, 40_000); await sleep(1500);
     // It may be on its way back at this very moment, and then the button goes from under a tap.
-    for (let n = 0; n < 12 && !await g.ev(HAS('Recordings of this piece')); n++) { if (await g.ev(HAS('Open all my music'))) await g.tap('Open all my music').catch(() => {}); await sleep(2500); }
+    for (let n = 0; n < 12 && !await g.ev(HAS('Recordings of this piece')); n++) { await g.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Open all my music'))?.click()`); await sleep(2500); }
     while (await g.ev(HAS('Got it'))) await g.tap('Got it');
     await pastFront(g); await bars(); await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
     await g.until(`document.querySelector('.dir-reader-tube-sheet input')`, 10_000); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample'));
@@ -694,6 +695,12 @@ const sizeOf = async (w, h) => {
     await sane('after it', await box()); check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done();
   }
 
+  if (w > 1100) {
+    // A menu opens while a finger has hold of the window, which is let go where it was.
+    await bars(); const h0 = mid(first.grip); await touch('touchStart', [h0]); await touch('touchMove', [[h0[0] - 30, h0[1] + 20]]); await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'More').click()`); await sleep(500); await touch('touchMove', [h0]); await sleep(150); await touch('touchEnd', []); await sleep(600);
+    check(await g.ev(`(() => { const s = [...document.querySelectorAll('.dir-part-reader-sheet')].find(e => e.offsetHeight).getBoundingClientRect(), b = document.querySelector('.dir-reader-tube-box'), r = b.getBoundingClientRect(); return b.hasAttribute('data-out') || r.right <= s.left || r.left >= s.right || r.bottom <= s.top || r.top >= s.bottom; })()`), `${name}: a menu that opened while it was held is clear of it once it is let go`);
+    await g.key('Escape'); await sleep(700);
+  }
   // Closer together: one finger on the strip, the other on the video.
   const a = mid(first.grip), v = [first.v.x + first.v.w * 0.6, first.v.y + first.v.h * 0.8], m = [(a[0] + v[0]) / 2, (a[1] + v[1]) / 2], to = (p, k) => p.map((c, i) => m[i] + (c - m[i]) * k);
   const seen = await two([a, v], [to(a, 0.3), to(v, 0.3)]), small = await box();
@@ -747,7 +754,9 @@ const sizeOf = async (w, h) => {
   if (w > 800 && h > w) { // Its height is its own too: the button pressed on a smaller screen changes nothing of it.
     const tall = () => g.ev(`JSON.parse(localStorage.getItem('hub.partReader.tube')).tall`);
     await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); for (let n = 0; n < 6; n++) await g.key('ArrowDown'); await sleep(150);
-    const was = await tall(), high = (await box()).h; await turnTo(h, w); const low = (await box()).h; for (let n = 0; n < 3; n++) { await g.tap(await label()); await sleep(450); } await turnTo(w, h); await stepTo(b => b.big);
+    const was = await tall(), high = (await box()).h; await turnTo(h, w); const low = (await box()).h; for (let n = 0; n < 3; n++) { await g.tap(await label()); await sleep(450); }
+    await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); await g.key('ArrowDown'); await sleep(100); // asked for taller, where there is no more
+    await turnTo(w, h); await stepTo(b => b.big);
     check(low < high && await tall() === was && near((await box()).h, high), `${name}: made large again on a lower screen, it has its own height when that is turned back (${Math.round(high)}, ${Math.round(low)} there, ${Math.round((await box()).h)})`);
   }
   // Off the page's own top again, by two fingers on its strip and its handle.
@@ -773,6 +782,10 @@ const sizeOf = async (w, h) => {
     await touch('touchStart', from); for (let n = 1; n <= 6; n++) { await touch('touchMove', from.map((p, i) => p.map((v, k) => v + (to[i][k] - v) * n / 6))); await sleep(16); } await touch('touchEnd', []); await sleep(200);
     const both = await box(); check(both.w > 260 && await page() === p0, `${name}: both in one instant, the ${strip ? 'page' : 'strip'} named first: it is sized and the page is not touched (${Math.round(both.w)})`);
   }
+  // A third finger, on the page, is nobody's: its lift ends with the others', and the page has every touch after it.
+  const t3 = await box(), g3 = mid(t3.grip), e3 = mid(t3.edge), stray = [w / 2, t3.at[0] === 't' ? h * 0.75 : h * 0.25];
+  await touch('touchStart', [g3]); await touch('touchStart', [g3, e3]); await touch('touchMove', [g3, [e3[0] + 9, e3[1]]]); await touch('touchStart', [g3, [e3[0] + 9, e3[1]], stray]); await sleep(50); await touch('touchEnd', []); await sleep(500);
+  check(await g.ev(`!document.querySelector('.dir-reader-tube[data-held]')`), `${name}: a third finger on the page while two size it: lifted, none is held for down`);
   // Both on the page: the page's.
   const alone = await box(), q = { x: w / 2, y: alone.at[0] === 't' ? h * 0.72 : h * 0.3 };
   await two([[q.x - 40, q.y], [q.x + 40, q.y]], [[q.x - 120, q.y], [q.x + 120, q.y]]);
@@ -798,6 +811,12 @@ const sizeOf = async (w, h) => {
     await touch('touchStart', [hand]); await pen('mousePressed', 0, 1); for (let n = 1; n < 5; n++) { await pen('mouseMoved', n, 1); await sleep(16); }
     await touch('touchStart', [hand, [w * 0.6, y + 90]]); await touch('touchMove', [hand, [w * 0.3, y + 160]]);
     for (let n = 5; n < 9; n++) { await pen('mouseMoved', n, 1); await sleep(16); } await pen('mouseReleased', 9, 0); await touch('touchEnd', []); await sleep(300);
+    const slid = mid(r.edge), inward = r.at[1] === 'r' ? -1 : 1;
+    await pen('mousePressed', 0, 1); await touch('touchStart', [slid]); for (let n = 1; n < 6; n++) { await touch('touchMove', [[slid[0] + inward * n * 14, slid[1]]]); await pen('mouseMoved', n, 1); await sleep(16); } await pen('mouseReleased', 6, 0); await touch('touchEnd', []); await sleep(300);
+    check((await box()).w === r.w, `${name}: a palm that slides on its edge while the Pencil writes changes nothing (${(await box()).w})`);
+    // The other way round: the hand has hold of the edge first, and then the Pencil comes down.
+    await touch('touchStart', [slid]); await touch('touchMove', [[slid[0] + inward * 20, slid[1]]]); await pen('mousePressed', 0, 1); for (let n = 1; n < 6; n++) { await touch('touchMove', [[slid[0] + inward * (20 + n * 14), slid[1]]]); await pen('mouseMoved', n, 1); await sleep(16); } await pen('mouseReleased', 6, 0); await touch('touchEnd', []); await sleep(300);
+    check((await box()).w === r.w, `${name}: and a hand that had hold of it lets go as the Pencil comes down (${(await box()).w})`);
     check(await g.ev(`[...document.querySelectorAll('button')].some(b => b.getAttribute('aria-label')?.startsWith('Undo') && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`) && (await box()).w === r.w, `${name}: a hand rests on it and the Pencil writes: the line is kept, and the window is as it was`);
   }
   await g.shot(`size-marking-${w}x${h}`); check(!d.out, `${name}: marking, the smallest has a place to stand`);

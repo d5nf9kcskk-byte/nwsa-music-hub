@@ -291,7 +291,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const drop = useRef(0);
   /** The finger moving the window, and the one making it taller. */
   const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
-  const pull = useRef<{ id: number; y: number; h: number } | null>(null);
+  const pull = useRef<{ id: number; y: number; h: number; kept: number } | null>(null);
   /** The finger on the edge beside a small one. `way`: 1 where the edge is at its right. */
   const edge = useRef<{ id: number; x: number; wide: number; way: number; now: number } | null>(null);
   /** The fingers down on the window, and two of them sizing it. `fx`, `fy`: the place on the window between them. `by`: how far apart they are now, of what they were.
@@ -577,10 +577,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const is = el.getBoundingClientRect();
     glide(el, was.x - is.x, was.y - is.y);
   };
+  /** A hand that writes rests on the page, and on the window: none of it moves or sizes anything. */
+  const writes = (e: { pointerType: string; timeStamp: number }) => e.pointerType === 'touch' && e.timeStamp - pen.current < PALM_MS;
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
     const el = box.current;
-    if (large || held.current || e.button !== 0 || !el) return;
+    if (large || held.current || e.button !== 0 || !el || writes(e)) return;
     const from = el.getBoundingClientRect();
     stopGlide(el);
     const home = el.getBoundingClientRect();
@@ -607,12 +609,13 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (!d || d.id !== e.pointerId || !el) return;
     held.current = null;
     el.removeAttribute('data-moving');
-    if (!d.moved) return;
+    if (!d.moved) { layNow.current(); return; }
     dragged.current = true;
     if (e.type === 'pointerup') d.trail.add(e);
     const l = landing({ x: d.from.x - d.page.x + d.x, y: d.from.y - d.page.y + d.y, w: d.from.width, h: d.from.height }, e.type === 'pointerup' ? d.trail.speed(e.timeStamp) : { x: 0, y: 0 }, { w: d.page.width, h: d.page.height });
     if (l.away) putAway();
     rest(l.corner, l.away);
+    layNow.current(); // what opened meanwhile
   };
   const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!large) rest(CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], ''); };
 
@@ -620,10 +623,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** Drawn this wide while a hand is on it. */
   const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); };
   /** Asked for larger while a menu holds it small, it is never left smaller than it was asked to be before. */
-  const asks = (wide: number) => (wide > room.wide ? Math.max(wide, size) : wide);
+  const asks = (wide: number) => { const now = heldTo(wide, room.most); return wide >= room.wide ? Math.max(now, size) : now; };
+  /** And the large one's height, from how tall it was as they began. */
+  const asksTall = (high: number, from = tall, kept = asked) => (high >= from ? Math.max(keepTall(high), kept) : keepTall(high));
   const edgeDown = (e: ReactPointerEvent) => {
     const el = box.current;
-    if (!el || held.current || edge.current || e.button !== 0) return;
+    if (!el || held.current || edge.current || e.button !== 0 || writes(e)) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     stopGlide(el);
@@ -641,7 +646,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const by = ({ ArrowUp: 24, ArrowDown: -24, ArrowLeft: at[1] === 'l' ? -24 : 24, ArrowRight: at[1] === 'l' ? 24 : -24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setSize(asks(heldTo(room.wide + by, room.most))); setBig(false);
+    setSize(asks(room.wide + by)); setBig(false);
   };
 
   // Two fingers. An iPad gives a whole pinch to the page its first finger is on: begun on the video it is YouTube's, and nothing of it
@@ -651,20 +656,20 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (sheet || e.pointerType !== 'touch' || !el || !layer.current) return;
     // No other finger is down, whatever was heard of the last ones.
     if (e.isPrimary) { on.clear(); layer.current.removeAttribute('data-held'); if (pinch.current) unhand(el); }
-    // A hand that writes rests on the page, and on the window: none of it sizes anything.
-    if (e.timeStamp - pen.current < PALM_MS) return;
+    if (writes(e)) return;
     if (!on.size && !el.contains(e.target as Node)) return;
+    // A third finger is nobody's: kept here it would never be heard to lift.
+    if (pinch.current) { e.stopPropagation(); return; }
     const first = !on.size, b = beside.current, r = el.getBoundingClientRect();
     on.set(e.pointerId, { x: e.clientX, y: e.clientY });
     layer.current.setAttribute('data-held', '');
-    if (pinch.current) { e.stopPropagation(); return; }
     if (first) {
       // The other one landed just before it, beside so small a thing. Held below, it is lost to the page, which then neither turns, zooms nor writes for it.
       if (e.isPrimary || !b || e.timeStamp - b.t > TOGETHER_MS || b.x < r.left - NEAR || b.x > r.right + NEAR || b.y < r.top - NEAR || b.y > r.bottom + NEAR) return;
       on.set(b.id, b);
     }
     const ids = [...on.keys()].slice(-2), [p, q] = ids.map(id => on.get(id)!);
-    try { for (const id of ids) el.setPointerCapture(id); } catch { return; } // one of them has gone
+    try { for (const id of ids) el.setPointerCapture(id); } catch { on.clear(); layer.current.removeAttribute('data-held'); return; } // one of them has gone
     e.stopPropagation();
     held.current = edge.current = pull.current = null;
     stopGlide(el);
@@ -705,12 +710,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (d?.ids.includes(e.pointerId) && el && page) {
       if (e.type === 'pointerup') fingerMove(e);
       pinched.current = e.timeStamp;
-      if (d.big && d.by >= UNDER) { const to = keepTall(tall * d.by); flushSync(() => { unhand(el); if (d.sized) setAsked(to); }); layNow.current(); }
+      if (d.big && d.by >= UNDER) { const to = asksTall(tall * d.by); flushSync(() => { unhand(el); if (d.sized) setAsked(to); }); layNow.current(); }
       else if (!d.big && !room.two && d.wide * d.by > room.most * PAST) { unhand(el); step('large'); }
       else {
         const r = el.getBoundingClientRect();
         if (d.sized) flushSync(() => setBig(false));
-        rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? asks(heldTo(d.wide * d.by, room.most)) : size);
+        rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? asks(d.wide * d.by) : size);
         layNow.current();
       }
     }
@@ -718,15 +723,28 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (!fingers.current.size) layer.current?.removeAttribute('data-held');
   };
   const fingerNow = useRef(fingerDown);
-  useEffect(() => { fingerNow.current = fingerDown; });
+  /** The Pencil is on the page: what a resting hand had begun here is let go, as if it had not. */
+  const wrote = useRef(() => {});
+  useEffect(() => {
+    fingerNow.current = fingerDown;
+    wrote.current = () => {
+      const el = box.current;
+      if (!el || !(held.current || edge.current || pinch.current || pull.current)) return;
+      held.current = pull.current = null; el.style.transform = '';
+      unhand(el);
+      layNow.current();
+    };
+  });
   useEffect(() => {
     // While a finger is on the window, the next one on the page is the window's too. Heard here, before the page hears of it, and never
     // by a layer laid over the page: a Pencil beside a resting hand has to reach the music.
     const land = (e: PointerEvent) => {
-      if (e.pointerType === 'pen') pen.current = Infinity;
-      if (e.pointerType !== 'touch' || layer.current?.contains(e.target as Node)) return;
-      if (fingers.current.size && !e.isPrimary) fingerNow.current(e);
-      else beside.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+      if (layer.current?.contains(e.target as Node)) return;
+      if (e.pointerType === 'pen') { pen.current = Infinity; wrote.current(); }
+      if (e.pointerType !== 'touch') return;
+      const on = fingers.current.size;
+      if (on) fingerNow.current(e);
+      if (!on || e.isPrimary) beside.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     };
     const lift = (e: PointerEvent) => { if (e.pointerType === 'pen') pen.current = e.timeStamp; if (beside.current?.id === e.pointerId) beside.current = null; };
     window.addEventListener('pointerdown', land, true);
@@ -749,7 +767,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setAsked(keepTall(tall + by));
+    setAsked(asksTall(tall + by));
   };
   // Behind a sheet or a card it keeps its room, or the page would jump twice. Marking, it gives way at its top and ends where it did.
   const taken = large && !aside && video ? began + tall : 0;
@@ -825,8 +843,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
           )}
           {large && (
             <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={SHORTEST} aria-valuemax={tallest(page, began)} tabIndex={0} onKeyDown={pullKey}
-              onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall }; box.current?.setAttribute('data-moving', ''); }}
-              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(keepTall(p.h + e.clientY - p.y)); }}
+              onPointerDown={e => { if (writes(e)) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall, kept: asked }; box.current?.setAttribute('data-moving', ''); }}
+              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(asksTall(p.h + e.clientY - p.y, p.h, p.kept)); }}
               onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>
           )}
         </div>
