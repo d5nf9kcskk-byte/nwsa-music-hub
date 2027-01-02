@@ -3,6 +3,7 @@ paths:
   - "src/director/member/readerSetup.ts"
   - "src/director/member/readerSetup.selfcheck.ts"
   - "src/director/member/readerSettings.ts"
+  - "src/director/member/useKeptAgain.ts"
   - "src/director/member/PartReader.tsx"
   - "src/director/member/penDrag.ts"
   - "scripts/reader-pens.browser-check.mjs"
@@ -22,9 +23,10 @@ the same for every single view."
   purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
   automatic turn's seconds, one-time hints, the open part, the piano, the YouTube window's size.
 - **The metronome, the tuner and the tuner's A follow the account** (#reader-tool-settings), `metro` and `tuner` one
-  field at a time. They joined after records were kept, so a value a record never had takes the oldest time (`LATE`):
-  an old device's tempo never covers a later choice. A card already open keeps what it read when it was first opened,
-  and a change is sent with the next setup change or as the reader closes.
+  field at a time. A card keeps only what was chosen (`keepChosen`) and says so (`keptWritten`), so it is sent, and an
+  untouched setting never takes a time. It reads again what another device sent (`useKeptAgain`). They joined after
+  records were kept: once per record (`v: 2`) the metro, tuner and A times are forgotten (an older app noted another
+  device's without putting it here) and what the device holds counts as the oldest.
 - **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
   order. When only one device moved a pen since the two agreed, its order stands and what the other added goes at the end;
   when both did, the account's stands (`mergePens`).

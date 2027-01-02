@@ -35,12 +35,17 @@ export function writeSettings(s: ReaderSettings) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* private mode */ }
   try { window.dispatchEvent(new Event(SETTINGS_KEY)); } catch { /* no window */ }
 }
+/** A card wrote one of those keys itself (the metronome, the tuner, the piano's A): the reader sends it on. */
+export const KEPT_EVENT = 'hub.reader.kept';
+export function keptWritten() {
+  try { window.dispatchEvent(new Event(KEPT_EVENT)); } catch { /* no window */ }
+}
 /** The reader's keys (`hub.partReader.<name>`) that follow the account (#reader-setup, readerSetup.ts): one item each, or one
  *  for each thing in it. Any other key is this device's alone. */
 export const SETUP_KEYS = { whole: ['pens', 'recentColors', 'erase', 'shape', 'stampFav', 'stampRecent', 'a4'], split: ['style', 'settings', 'stampSize', 'metro', 'tuner'] } as const;
 /** Whose setup this device holds, and what the account's copy was when they last agreed. `at` and `base` come with the first reader opened. */
 export const ACCOUNT_KEY = 'hub.partReader.account';
-export type SetupRecord = { uid: string; tag: number; at?: Record<string, [number, unknown]>; base: { t: number; pens: unknown[] } };
+export type SetupRecord = { uid: string; tag: number; v?: 2; at?: Record<string, [number, unknown]>; base: { t: number; pens: unknown[] } };
 /** An address as a number, so the address itself is not left on the device. */
 const tagOf = (email?: string | null) => [...(email ?? '').trim().toLowerCase()].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 /**
