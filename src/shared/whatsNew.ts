@@ -56,6 +56,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-15',
     bullets: ['The box to sign in now opens in the middle of the screen.'],
   },
+  // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-white-out-sepia',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'White-out matches the Sepia page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
+  }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',

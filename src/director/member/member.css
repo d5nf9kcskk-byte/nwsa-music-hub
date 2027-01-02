@@ -1036,7 +1036,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* A finger is drawing (an explicit mode): the page area wears a frame until Done. */
 .dir-part-reader[data-finger] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
-/* White-out (#reader-tools): paper white over the print, under the ink, so it is NOT multiplied. */
+/* White-out (#reader-tools): the page's own colour over the print, under the ink, so it is NOT multiplied. */
 .dir-part-reader-loupe { position: fixed; z-index: 3; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
 .dir-part-reader-loupe[hidden] { display: none; }
 .dir-part-reader-page > .dir-part-reader-wo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1553,8 +1553,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-menu > .dir-part-reader-list, .dir-part-reader-menu > .dir-part-reader-opts { padding: 0 8px; }
 /* Sepia (#reader-sepia): printed-music cream paper, not a filter. The wrapper is the paper; the page canvas multiplies
    over it, so white paper turns cream and black ink stays black. No filter on any canvas, so a turn, a half turn, a
-   two-page view or a zoom cannot drop it (the old filter sat on canvas:first-child and went with the swapped canvas). */
-.dir-part-reader-page[data-sepia] { background: #F4EBD9; }
+   two-page view or a zoom cannot drop it (the old filter sat on canvas:first-child and went with the swapped canvas).
+   White-out is drawn in this background's colour (`paperNow`), so the cream is written here alone. On screen only: a printed page is white. */
+@media screen { .dir-part-reader-page[data-sepia] { background: #F4EBD9; } }
 .dir-part-reader-page[data-sepia] > canvas:first-child { mix-blend-mode: multiply; }
 /* Every panel from the top bar, not only the menu, lies over the page arrows (#one-chair-editor). */
 .dir-part-reader-changes-at { z-index: 4; }
