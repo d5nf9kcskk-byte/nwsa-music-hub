@@ -1138,6 +1138,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The tools put somewhere new: shown, kept, and said. */
   const putBar = (at: number) => {
     barStill();
+    barDrag.current = null;
+    restHands(); // pressed where the bar was
     barNow.current = at;
     setBar(at);
     try { localStorage.setItem(BAR_KEY, JSON.stringify(barKept(at))); } catch { /* private mode */ }
@@ -1190,7 +1192,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The press is a drag from here on. The bar itself holds the pointer: a button can go while it is under the finger. */
   const gripLift = (d: NonNullable<typeof barDrag.current>, el: HTMLElement) => {
     d.moved = true;
-    for (const id of barHands.current.keys()) if (id !== d.id) palms.current.add(id); // a finger that rested on a button: the button has gone
+    for (const id of touches.current) if (id !== d.id) palms.current.add(id); // a finger at rest, on the bar or on the page: another button may be under it now
     restHands();
     d.by = el;
     el.setPointerCapture(d.id);
@@ -5187,7 +5189,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 or Space opens its menu; the up and down keys move the tools. */}
             <button type="button" className="dir-part-reader-grip" aria-expanded={sheet === 'bar'} aria-label="Move the marking tools"
               title="Move the tools: drag the bar up or down by any part of it, throw it to the top or bottom, or tap here for a menu. The up and down keys move it too."
-              onKeyDown={gripKey} onClick={e => { if (!barDrag.current?.moved) openSheet('bar', e.currentTarget); }}>
+              onKeyDown={gripKey} onClick={e => { if (!barDrag.current) openSheet('bar', e.currentTarget); }}>
               <i aria-hidden />
             </button>
             <span className="dir-part-reader-out">
