@@ -1736,7 +1736,7 @@ check(reader.includes("sees: `Everyone with this part${seat?.kind === k ? `, onc
   'who sees a layer is said under its name, where it is chosen');
 check(/role="status">\{!barOn \? '' : onPart \? `Writing on \$\{penName\}/.test(reader) && reader.includes(`'Only you see it.' : 'Everyone with this part sees it once you send it.'}\``),
   'a screen reader hears the layer as marking opens and whenever it changes');
-check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) && /\{!concert && \(liesOver\(inkNote\) \|\| nowhere\) && <div className="dir-part-reader-over">/.test(reader) && /n === STOP_FIRST \|\| n === OWN_AGAIN \|\| n === TACET_NOTE \|\| /.test(reader)
+check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) && /\{!concert && \(liesOver\(inkNote\) \|\| nowhere \|\| otherPart\) && <div className="dir-part-reader-over">/.test(reader) && /n === STOP_FIRST \|\| n === OWN_AGAIN \|\| n === TACET_NOTE \|\| /.test(reader)
   && /\.dir-part-reader\[data-draw\] > \.dir-part-reader-over \{ top: var\(--rd-over, 0px\); \}/.test(css) && /none=\{onPart && anySeat && !seat \? NOT_YOURS : ''\}/.test(reader),
   'what the old row also said is said when it matters, over the page and moving nothing: a page that takes no marks, and the pen put back on their own; the card says when a part is not theirs to write on for everyone');
 { // Pinned whole: these say whose copy a mark went to.
@@ -1744,7 +1744,7 @@ check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) &&
   const say = at('const sayElsewhere = (', '\n  };');
   check(reader.includes('const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === \'mine\' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };'),
     'the name on the bar is the layer the pen is on: a shared one by its own name');
-  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setInkNote(n => ([PAGE_FULL, NOT_LOADED, NOT_SENT, NOT_SAVING].includes(n) ? n : `${ELSEWHERE} on “${name}” there.') && /n\.startsWith\(ELSEWHERE\)/.test(reader)
+  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setOtherPart(`That page is another part: the pen is on “${name}” there.') && /\{liesOver\(inkNote\) \? inkNote : nowhere\} \{otherPart\}<\/p>/.test(reader) && /const stopFirstOff = \(\) => \{ setOtherPart\(''\);/.test(reader)
     && /sayElsewhere\(ref\.path\);\s*send\(/.test(at('const keepMark = (', '\n  };')) && at('const keepMany = (', '\n  };').includes('if (out.length) sayElsewhere(ref.path);') && reader.includes('{ remember(back); sayElsewhere(g.on.ref.path); }') && reader.includes('{ remember(back); sayElsewhere(ink.on.ref.path); }'),
     'a mark made, pasted or taken on another part than the bar names, where the pen is on another layer, is said each time');
   check(/const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';\s*(?:\/\/[^\n]*\n\s*)?useEffect\(\(\) => \{ if \(seatLost\) onSeat\(\); \}, \[seatLost\]\);/.test(reader) && /const onSeat = useEffectEvent\(\(\) => \{ aim\('mine'\); setInkNote\(OWN_AGAIN\); \}\);/.test(reader),

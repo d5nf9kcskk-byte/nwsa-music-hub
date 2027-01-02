@@ -572,8 +572,6 @@ const NOT_SENT = 'Not sent. Check your internet, then send again.';
 const SEND_REFUSED = 'Not sent. The Hub does not have you down to mark this part for your section.';
 /** When a page turn takes the pen off a shared layer (a book: the next part is not theirs to mark for everyone): over the page, until the next touch. */
 const OWN_AGAIN = 'The pen is back on your own copy. Only you see what you write on this part.';
-/** The start of what is said of a mark on a part the bar does not name (`sayElsewhere`). */
-const ELSEWHERE = 'That page is another part: the pen is';
 const NOT_YOURS = 'You cannot write for everyone on this part.';
 /** A TACET page of a concert book is no part's page, so it takes no marks (#book-marks): said, never a pen that silently does nothing. */
 const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on.';
@@ -638,7 +636,7 @@ const STOP_FIRST = 'You are recording. Tap Stop first.';
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
 /** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST,
  *  OWN_AGAIN, a page beside this one that takes no marks, and what is said of one of the player's own layers. */
-const liesOver = (n: string) => n === STOP_FIRST || n === OWN_AGAIN || n === TACET_NOTE || n.startsWith(ELSEWHERE) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
+const liesOver = (n: string) => n === STOP_FIRST || n === OWN_AGAIN || n === TACET_NOTE || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -950,6 +948,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
   const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 });
   const [inkNote, setInkNote] = useState('');
+  /** What `sayElsewhere` says: apart from `inkNote`, so neither hides the other. Gone with the next touch or a turn (`stopFirstOff`), or a layer chosen. */
+  const [otherPart, setOtherPart] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   /** The pages on screen whose marks were made on an older copy of the part. */
@@ -1567,11 +1567,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const aim = (t: 'mine' | LayerKind) => {
     if (t !== target) freshUndo();
     setTarget(t);
+    setOtherPart('');
   };
   /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
    *  pedal, or a touch that began with it up (`offAtLift`), as it lifts. Never a click or any lift: a tap, or two fingers, that ask
    *  for the next piece say it as the first finger lifts, and the rest of that touch would take it away. */
-  const stopFirstOff = () => setInkNote(n => (liesOver(n) ? '' : n));
+  const stopFirstOff = () => { setOtherPart(''); setInkNote(n => (liesOver(n) ? '' : n)); };
   const offAtLift = useRef(false);
   const noteLift = () => { if (offAtLift.current) { offAtLift.current = false; stopFirstOff(); } };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
@@ -2086,7 +2087,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Pick what the pen writes on: 'o' or 's', 'mine' (the player's own, on the layer they were last on), or one own layer by its id.
    *  A shared layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
   const writeOn = (to: string) => {
-    setInkNote(''); // what was said of the layer they leave
+    setInkNote(''); setOtherPart(''); // what was said of the layer they leave
     const t = to === 'o' || to === 's' ? to : 'mine';
     if (onPart && t === 'mine' && to !== 'mine') {
       if (ownIdOn(onPart) !== to) freshUndo();
@@ -2977,8 +2978,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const part = marks?.parts.find(p => space === p.path || space.startsWith(`${p.path}#`))?.path;
     if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;
     const own = ownOn(part).find(l => ownPath(part, l.id) === space), name = own?.name ?? `${LAYER_NAME[space.endsWith('#o') ? 'o' : 's']} layer`;
-    // Never over word of marks that are lost, or may be.
-    if (name !== nameOn(onPart)) setInkNote(n => ([PAGE_FULL, NOT_LOADED, NOT_SENT, NOT_SAVING].includes(n) ? n : `${ELSEWHERE} on “${name}” there. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`));
+    if (name !== nameOn(onPart)) setOtherPart(`That page is another part: the pen is on “${name}” there. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`);
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
   const keepMark = (on: Under, s: Stroke, now: number): { id: string; spill: Spill } | null => {
@@ -3078,7 +3078,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       out.push({ id, spill: place.spill, s });
       now += 1;
     }
-    if (out.length) sayElsewhere(ref.path); // before `send`, whose own word of a hidden or deleted layer comes first
+    if (out.length) sayElsewhere(ref.path);
     for (const [spill, patch] of fwd) send(ref, spill, patch, ref.sha256);
     if (back.size) remember([...back].map(([spill, patch]) => ({ path: ref.path, page: ref.page, spill, patch })));
     return out;
@@ -4490,7 +4490,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
         if (e.isPrimary) hushed.current = false;
-        if (e.isPrimary) offAtLift.current = liesOver(inkNote);
+        if (e.isPrimary) offAtLift.current = liesOver(inkNote) || !!otherPart;
         pressing.current = true; // here too: a touch that shuts a panel goes no further than the stage
         // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
         // other, and would keep a dot for it.
@@ -4753,7 +4753,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </p>
       ))}
       {/* What never moves the page lies over it (`liesOver`), from a holder with no height, under the bars. */}
-      {!concert && (liesOver(inkNote) || nowhere) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? inkNote : nowhere}</p></div>}
+      {!concert && (liesOver(inkNote) || nowhere || otherPart) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? inkNote : nowhere} {otherPart}</p></div>}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
         <div className="dir-part-reader-changes-at">
