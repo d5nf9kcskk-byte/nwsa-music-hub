@@ -148,6 +148,9 @@ const layers = async (w, h, shot) => {
   await g.pen(g.on(0.3, 0.6), g.on(0.6, 0.6)); await g.until(`document.querySelector('.dir-part-reader-out button')?.offsetWidth`); await sleep(1200); says = await g.ev(NAME); if (shot) await g.shot(`bar-draft-${w}x${h}`);
   check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`); await g.tap('Undo'); await sleep(300);
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300);
+  // The page count is whole beside it, never a piece of it (Grant: no cut-off words).
+  const count = await g.ev(`(() => { const a = document.querySelector('.dir-part-reader-at').getBoundingClientRect(), n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(); return [a.width > 0, a.right <= n.right + 1, a.left >= l.right - 1, Math.round(n.right - a.right)]; })()`);
+  check(count.slice(0, 3).every(Boolean), `${name}: the page count is whole on the bar (${count})`);
   says = await g.ev(NAME); check(says.name === 'My marks' && says.fill !== `rgb(${rgb(LAYER_INK.s).join(', ')})`, `${name}: marking opens on their own marks again (${JSON.stringify(says)})`);
   await again(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50, `${name}: and come back with it (${JSON.stringify(n)})`);
 
