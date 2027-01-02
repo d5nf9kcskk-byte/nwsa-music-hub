@@ -124,7 +124,7 @@ async function pages() {
   for (let i = 0; i < 5; i++) { await g.tap('.crop-next'); await g.ready(); }
   f = await g.frame(); check(near([f.w / f.h], [792 / 612], 0.01) && await g.ev(`document.querySelector('.crop-next').disabled`), 'a page of another shape has a frame of its own; the last page is the last');
   await g.press('Done');
-  check(await g.ev(`(() => { const m = document.querySelector('.crop-mode'); return !!m && m.dataset.open === 'off' && m.inert && getComputedStyle(m).opacity < 1; })()`), 'Done fades the screen away, and nothing on it can be pressed');
+  check(await g.ev(`(() => { const m = document.querySelector('.crop-mode'); return !!m && m.dataset.open === 'off' && m.inert && getComputedStyle(m).opacity < 1 && getComputedStyle(m.querySelector('.crop-frame')).scale === 'none'; })()`), 'Done fades the screen away with the music as it was, and nothing on it can be pressed');
   await g.until(`!document.querySelector('.crop-mode')`, 2000);
   const [c, ...more] = await g.ev('window.t.saved');
   check(!more.length && c.path === 'B' && c.count === 6 && c.pages.length === 1 && c.pages[0][0] === 1 && near(box(c.pages[0][1]), seven) && await g.ev('window.t.page') === 12, 'Done hands over the one page that was touched, and reads on where they are');

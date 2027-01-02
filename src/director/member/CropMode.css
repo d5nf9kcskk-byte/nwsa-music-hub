@@ -67,5 +67,7 @@
 /* Done and Cancel (#reader-crop): the screen fades away over the reader (shrinkBack.ts). */
 .crop-mode[data-open="off"] { opacity: 0; transition: opacity 200ms ease-out; }
 @starting-style { .crop-mode[data-open="off"] { opacity: 1; } }
+/* Put back, nothing in it opens again: the music would shrink and grow under the fade. */
+.crop-mode[data-open="off"] * { transition: none; }
 @media (prefers-reduced-motion: reduce) { .crop-mode, .crop-mode * { transition: none !important; } }
 @media print { .crop-mode { display: none; } }
