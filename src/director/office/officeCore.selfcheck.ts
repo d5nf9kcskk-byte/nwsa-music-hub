@@ -365,6 +365,8 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(view.includes("{load === 'ok' && broadcasts.length === 0 && <p className=\"off-hint\">Nothing sent yet.</p>}") && (view.match(/Sent messages did not load/g) ?? []).length === 2
     && view.includes("load === 'failed' && <p role=\"alert\" className=\"off-hint off-warn\">Conversations did not load") && view.includes("empty={failed ? 'These messages did not load."),
   'a list that did not load says so, never "Nothing sent yet"');
+  assert((hook.match(/setLoad\(answered\(snap\)\)/g) ?? []).length === 2 && hook.includes("(!snap.empty || !snap.metadata.fromCache ? 'ok' : 'loading')"), 'an empty list with no signal is no answer');
+  assert(view.includes('{r.sent.subject}</span>') && view.includes('className="off-hint" style={WHOLE}>Sent by {r.sent.byEmail === mine') && view.includes("{b.counts?.hub ? 'The email did not go."), 'a sent row shows its subject and sender whole, and a stuck email never says to send the message twice');
   assert((hook.match(/watchCollection\(query\(/g) ?? []).length === 2 && (hook.match(/\(\) => setLoad\('failed'\)/g) ?? []).length === 2, 'both lists try again after a failure');
 }
 console.log('officeCore self-check: all pass');

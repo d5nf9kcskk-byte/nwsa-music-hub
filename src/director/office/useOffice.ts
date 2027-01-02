@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc,
+  addDoc, collection, deleteDoc, doc, getDoc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc, type QuerySnapshot,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -8,6 +8,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_BROADCASTS, FIXTURE_BROADCAST_TO, FIXTURE_SECTION_LINKS, FIXTURE_THREADS, FIXTURE_THREAD_MESSAGES,
 } from '../hooks/fixturesAdult';
+import { noteLoadOk } from '../../shared/appStatus';
 import { watchCollection } from '../../shared/watchCollection';
 import { usePersonnelGate } from '../hooks/personnelGate';
 import { currentDirectorName } from '../currentDirector';
@@ -60,6 +61,8 @@ const useFxBroadcasts = fxStore<Broadcast[]>(fixtures ? (FIXTURE_BROADCASTS as B
 /** What an empty list means: nothing there, not read yet, or it did not load (#sent-shows).
  *  Never say "nothing sent" from the last two. */
 export type Load = 'loading' | 'ok' | 'failed';
+/** An empty list with no signal is only this device's empty memory, not the Hub's answer. */
+const answered = (snap: QuerySnapshot): Load => (!snap.empty || !snap.metadata.fromCache ? 'ok' : 'loading');
 
 /** The office inbox: every thread, newest first. */
 export function useThreads(enabled = true) {
@@ -70,7 +73,7 @@ export function useThreads(enabled = true) {
   useEffect(() => {
     if (!db || !enabled || gate !== 'open') return;
     return watchCollection(query(collection(db, 'threads')), 'threads',
-      snap => { setLoad('ok'); setLive(snap.docs.map(d => ({ personnelId: d.id, ...d.data() } as ThreadSummary))); }, undefined, () => setLoad('failed'));
+      snap => { setLoad(answered(snap)); setLive(snap.docs.map(d => ({ personnelId: d.id, ...d.data() } as ThreadSummary))); }, undefined, () => setLoad('failed'));
   }, [enabled, gate]);
   const threads = useMemo(() => [...(fixtures ? fx : live)].sort((a, b) => b.lastAt - a.lastAt), [fx, live]);
   const markRead = useCallback((t: ThreadSummary) => {
@@ -133,8 +136,9 @@ export function useBroadcasts() {
   const [fx, setFx] = useFxBroadcasts();
   useEffect(() => {
     if (!db || gate !== 'open') return;
-    return watchCollection(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)), 'memberMailQueue',
-      snap => { setLoad('ok'); setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))); }, undefined, () => setLoad('failed'));
+    const stop = watchCollection(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)), 'memberMailQueue',
+      snap => { setLoad(answered(snap)); setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))); }, undefined, () => setLoad('failed'));
+    return () => { stop(); noteLoadOk('memberMailQueue'); }; // the strip must not follow a person off the screen
   }, [gate]);
   /** `sendAt` (#send-later): send at that time, not now. The function's minute sweep sends it.
    *  `id`: the request's own id, for one that must be found again (a scheduled post's email). */

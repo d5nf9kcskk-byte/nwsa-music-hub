@@ -81,6 +81,10 @@ export default function OfficeView({ form, eventId }: { form?: ReactNode; eventI
   );
 }
 
+/** Who sent a message, and to whom, is never a preview: it shows whole (#no-cut-words). In a
+ *  Conversations row that means not `off-row-sub`, which a phone cuts at two lines. */
+const WHOLE = { display: 'block', margin: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' } as const;
+
 /* ── Inbox ─────────────────────────────────────────────── */
 
 function Inbox({ events, onWrite, onSent }: { events: CalendarEvent[]; onWrite: () => void; onSent: (id: string) => void }) {
@@ -134,14 +138,14 @@ function Inbox({ events, onWrite, onSent }: { events: CalendarEvent[]; onWrite: 
       {rows.map(r => ('thread' in r ? threadRow(r.thread) : (
         <button key={`sent-${r.sent.id}`} className="off-row" onClick={() => onSent(r.sent.id)}>
           <span className="off-row-main">
-            <span className="off-row-title" style={{ display: 'block' }}>Sent to {sentTo(r.sent, events, nameOf)}</span>
-            <span className="off-row-sub" style={{ display: 'block' }}>{r.sent.byEmail === mine ? 'You' : 'Office'}, to {sentCount(r.sent)} player{sentCount(r.sent) === 1 ? '' : 's'}: {r.sent.subject}</span>
+            <span className="off-row-title" style={{ display: 'block' }}>{r.sent.subject}</span>
+            <span className="off-hint" style={WHOLE}>Sent by {r.sent.byEmail === mine ? 'you' : <EmailText>{r.sent.byEmail}</EmailText>} to {sentTo(r.sent, events, nameOf)} ({sentCount(r.sent)} player{sentCount(r.sent) === 1 ? '' : 's'})</span>
           </span>
           <span className="off-when">{when(r.at)}</span>
         </button>
       )))}
       {groupOnly.length > 0 && <>
-        <h3 className="off-label" style={{ marginTop: 20 }}>Sent a message, no conversation yet</h3>
+        <h3 className="off-label" style={{ marginTop: 20 }}>No conversation yet, only messages sent to them</h3>
         {groupOnly.map(threadRow)}
       </>}
     </div>
@@ -416,7 +420,7 @@ function Sent({ events, openId }: { events: CalendarEvent[]; openId: string | nu
   }
   return (
     <div className="off-card">
-      <p className="off-hint" style={{ marginTop: 0 }}>Every message the office sent to players, newest first. “Sent” means it is on the player’s page in the Hub. “Emailed” means an email left the Hub. Tap one to see who got it. The Hub cannot tell if the player read it.</p>
+      <p className="off-hint" style={{ marginTop: 0 }}>The last 30 messages sent from Write to players, newest first. “Sent” means it is on the player’s page in the Hub. “Emailed” means an email left the Hub. Tap one to see who got it. The Hub cannot tell if the player read it.</p>
       {load === 'failed' && <p role="alert" className="off-hint off-warn">Sent messages did not load. The Hub keeps trying.</p>}
       {load === 'ok' && broadcasts.length === 0 && <p className="off-hint">Nothing sent yet.</p>}
       {broadcasts.map((b: Broadcast) => {
@@ -428,7 +432,7 @@ function Sent({ events, openId }: { events: CalendarEvent[]; openId: string | nu
             <button className="off-row" autoFocus={b.id === openId} aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
-                <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                <span className="off-row-sub" style={WHOLE}>
                   {b.byEmail === mine ? 'From you' : <>From <EmailText>{b.byEmail}</EmailText></>} to {sentTo(b, events, nameOf)} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}
                 </span>
               </span>
@@ -454,7 +458,7 @@ function Sent({ events, openId }: { events: CalendarEvent[]; openId: string | nu
                         {lastFirst(r.name)}
                         {r.state === 'failed' && r.error ? <span className="off-hint off-warn" style={{ display: 'block' }}>{r.error}</span> : null}
                         {r.state === 'shared' ? <span className="off-hint" style={{ display: 'block' }}>Shares an email address{r.with ? ` with ${lastFirst(r.with)}` : ''}, so one email went to both.</span> : null}
-                        {label === 'Not emailed' ? <span className="off-hint off-warn" style={{ display: 'block' }}>Still waiting after a day, so it did not go. Send it again or email them yourself.</span> : null}
+                        {label === 'Not emailed' ? <span className="off-hint off-warn" style={{ display: 'block' }}>{b.counts?.hub ? 'The email did not go. The message itself is on their page, so there is no need to send it again.' : 'Still waiting after a day, so it did not go. Send it again or email them yourself.'}</span> : null}
                       </span>
                       <span className={`off-pill ${label === 'Not emailed' ? 'failed' : r.state === 'hub' ? 'sent' : r.state}`}>{label}</span>
                     </div>
