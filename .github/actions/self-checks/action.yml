@@ -1328,3 +1328,9 @@ runs:
     - name: Plain error self-check
       run: npx tsx src/shared/plainError.selfcheck.ts
       shell: bash
+
+    # An upload whose connection was lost says so within about 30 seconds, a
+    # slow one is never cut off, and every upload goes through the one door.
+    - name: Stalled uploads self-check
+      run: npx tsx src/shared/orLost.selfcheck.ts
+      shell: bash

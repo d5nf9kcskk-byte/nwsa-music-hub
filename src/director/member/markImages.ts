@@ -1,4 +1,5 @@
-import { getBlob, getMetadata, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { getBlob, getMetadata, ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -68,7 +69,7 @@ export async function toJpeg(src: CanvasImageSource, width: number, height: numb
   throw new Error('picture');
 }
 
-const send = (path: string, bytes: Uint8Array) => uploadBytes(storageRef(storage!, path), bytes, { contentType: JPEG }).then(() => {});
+const send = (path: string, bytes: Uint8Array) => putFile(storageRef(storage!, path), bytes, { contentType: JPEG }).then(() => {});
 /** The Hub takes the download link Storage gave the upload off (memberLibrary `picture`). */
 const unlink = (path: string) => call('picture', { id: path.slice(path.lastIndexOf('/') + 1) });
 const sending = new Set<string>();
@@ -118,7 +119,7 @@ export async function savePicture(owner: string, bytes: Uint8Array): Promise<str
   if (await putPart(me, { path, label: fxOn ? '' : WAITING, pieceTitle: '', bytes }).then(() => true, () => false)) void upload(path);
   // No room on the device (private browsing, a store held by an old tab): straight to Storage, or not at all.
   else if (fxOn || !storage || offline()) throw new Error('picture');
-  else { await within(send(path, bytes), 30_000); await unlink(path).catch(() => {}); }
+  else { await send(path, bytes); await unlink(path).catch(() => {}); }
   return id;
 }
 

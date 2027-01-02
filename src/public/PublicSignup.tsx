@@ -314,14 +314,12 @@ export function PublicSignup() {
         if (!app) throw new Error('Firebase not initialized');
         // Loaded here, not at the top: Storage and pdf-lib stay out of the
         // public bundle for every page that is not sending a signed form.
-        const [{ stampPdf, signedPdfPathFor }, { getStorage, ref: storageRef, uploadBytes }] =
-          await Promise.all([import('../shared/pdfStamp'), import('firebase/storage')]);
+        const [{ stampPdf, signedPdfPathFor }, { getStorage, ref: storageRef }, { putFile }] =
+          await Promise.all([import('../shared/pdfStamp'), import('firebase/storage'), import('../shared/putFile')]);
         const signed = await stampPdf(pdfBytes, [...fieldMarks, ...marks],
           `Filled in and signed on the ${ORG.appName} for ${student.name} · ${new Date().toLocaleString()}`);
         signedPdfPath = signedPdfPathFor(id, student.id);
-        const storage = getStorage(app);
-        storage.maxUploadRetryTime = 30_000; // the SDK's own is ten minutes; an upload under way is never cut
-        await uploadBytes(storageRef(storage, signedPdfPath), signed, { contentType: 'application/pdf' });
+        await putFile(storageRef(getStorage(app), signedPdfPath), signed, { contentType: 'application/pdf' });
         setMyCopy(URL.createObjectURL(new Blob([signed as BlobPart], { type: 'application/pdf' })));
       }
       await submitSignupResponse({
