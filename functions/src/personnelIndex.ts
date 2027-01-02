@@ -445,7 +445,7 @@ export const memberHome = capped.onRequest(async (req, res) => {
     const db = getFirestore();
     const details: unknown = req.body?.details;
     if (details !== undefined) {
-      const saved = await saveDetails(db, personnelId, details, (ORG as { payMethods?: string[] }).payMethods);
+      const saved = await saveDetails(db, personnelId, details, FieldValue.delete(), (ORG as { payMethods?: string[] }).payMethods);
       if (saved.status !== 200) { refuse(saved.status, saved.message); return; }
     }
     const [person, contact, contracts, payments, concerts, marks] = await Promise.all([

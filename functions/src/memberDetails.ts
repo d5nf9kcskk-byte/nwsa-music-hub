@@ -10,7 +10,7 @@
  * from the sheet, as an email the office types does (#sheet-email). It is where
  * the office writes to, never the address the player signs in with.
  */
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
 import { staffContactPatch } from '../../src/director/personnel/emailFromSheet.ts';
 import { formatPhone } from '../../src/director/personnel/phoneFormat.ts';
 import { looksLikeAccount, refusedCell } from '../../src/director/personnel/importPlan.ts';
@@ -62,13 +62,14 @@ export function detailsPatch(stored: Doc | undefined, sent: unknown, offered?: r
   return { patch };
 }
 
-export async function saveDetails(db: Firestore, personnelId: string, sent: unknown, offered?: readonly string[]): Promise<{ status: 200 } | { status: 400; message: string }> {
+/** `del`: the caller's delete marker, FieldValue.delete() (the proof runs on a second copy of the Admin SDK). */
+export async function saveDetails(db: Firestore, personnelId: string, sent: unknown, del: unknown, offered?: readonly string[]): Promise<{ status: 200 } | { status: 400; message: string }> {
   const ref = db.doc(`personnelContacts/${personnelId}`);
   return db.runTransaction(async tx => {
     const stored = (await tx.get(ref)).data();
     const answer = detailsPatch(stored, sent, offered);
     if ('message' in answer) return { status: 400 as const, message: answer.message };
-    if (Object.keys(answer.patch).length) tx.set(ref, staffContactPatch(stored, answer.patch as Doc, FieldValue.delete()), { merge: true });
+    if (Object.keys(answer.patch).length) tx.set(ref, staffContactPatch(stored, answer.patch as Doc, del), { merge: true });
     return { status: 200 as const };
   });
 }

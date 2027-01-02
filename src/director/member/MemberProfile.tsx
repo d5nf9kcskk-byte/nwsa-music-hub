@@ -79,7 +79,7 @@ export function MemberProfile({ contact, signInEmail, preview, mutedStyle, onSav
     }
     setBusy(false);
   }
-  const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44 };
+  const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, resize: 'none' };
   const hint: React.CSSProperties = { ...mutedStyle, margin: '6px 0 0' };
   return (
     <form ref={landOnForm} tabIndex={-1} aria-label="Change my profile" className="dir-member-req-form" noValidate onSubmit={e => { e.preventDefault(); void save(); }}>
