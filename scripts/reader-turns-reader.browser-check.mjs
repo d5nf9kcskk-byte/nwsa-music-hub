@@ -24,8 +24,16 @@ const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port
 const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '';
 const wait = new Map(), errors = [];
-p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Fetch.requestPaused') void seated(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+/** The sample player has no part on the program's last piece, so their book ends on its TACET page (#concert-front), which has
+ *  no Fit width and no Crop. Here that piece has a flute part, by the sample data as the page asks for it: the book ends on music. */
+async function seated({ params, sessionId }) {
+  const was = await (await fetch(params.request.url)).text(), body = was.replace(/(\[\s*["']Score["'],\s*)(?=["']Violins I["'])/, '$1"Flute 1-2", ');
+  if (body === was) check(false, 'the sample data still has the piece this check gives a flute part');
+  await raw('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }], body: Buffer.from(body).toString('base64') }, sessionId);
+}
 
 const CANVAS = `document.querySelector('.dir-part-reader-page canvas[role="img"]')`, AREA = `document.querySelector('.dir-part-reader-area')`, DOT = '.dir-part-reader-split-dot', MARK = `document.querySelector('.dir-part-reader-scrollmark')`;
 const BUTTON = n => `[...document.querySelectorAll('.dir-part-reader button, .dir-app button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`;
@@ -69,6 +77,7 @@ async function open(w, h, { half = false, less = false, hide = false } = {}) {
     document.createElement = function (n, ...a) { const e = make.call(this, n, ...a); if (n === 'canvas') all.add(new WeakRef(e)); return e; };
     for (const k of ['width', 'height']) { const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, k); Object.defineProperty(HTMLCanvasElement.prototype, k, { ...d, set(v) { d.set.call(this, v); count(); } }); } })()` });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(has)})) localStorage.getItem(k) ?? localStorage.setItem(k, v);` });
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/fixturesAdult.ts*' }] });
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await enter();
   return g;
