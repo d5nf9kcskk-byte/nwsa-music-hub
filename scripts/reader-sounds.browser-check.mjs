@@ -379,7 +379,7 @@ const keys = async () => {
   await press('Rename'); await g.send('Input.insertText', { text: 'Largo, faster' }); await g.key('Enter'); await sleep(250);
   check(await g.ev(inCard) && await g.until(`document.querySelector('.dir-reader-bar').getAttribute('aria-label') === 'Player: Largo, faster' && navigator.mediaSession.metadata.title === 'Largo, faster'`), 'renamed by keyboard: the keys are in the card, and the bar and the lock screen have the new name');
   await press('Play A recording'); check(await g.ev(inCard) && await g.until(HAS('Pause A recording')), 'Play by keyboard keeps the keys in the card');
-  await press('More for A recording'); await press('Delete'); await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').focus()`); await g.key('Enter'); await sleep(250);
+  await press('More for A recording'); await press('Delete'); await sleep(550); await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').focus()`); await g.key('Enter'); await sleep(250);
   check(await g.ev(inCard) && await g.until(`!document.querySelector('.dir-reader-time')`), 'and so does Delete, which stops what it deleted');
   await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   // By keyboard alone: arrows on the timeline move it at once.
