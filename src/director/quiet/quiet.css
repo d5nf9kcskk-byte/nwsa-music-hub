@@ -144,5 +144,7 @@ a.dir-more-row { text-decoration: none; }
 /* "All present" was 2:1 on a light card; white on the red of Delete was 3.7:1. */
 .dir-app:not([data-dir-theme="dark"]) .dir-att-allpresent { color: #15803d; }
 .dir-app .dir-btn-danger { background: var(--dir-absent-fill); }
+/* A seat's note is a finger's height where fingers are used. */
+@media (max-width: 1023px) { .dir-app .dir-seat-note { min-height: 44px; padding-block: 12px; } }
 /* Red words on a light button: 3.5:1 in the fill's red, over 5:1 in this one. Dark has its own (bothSites.css). */
 .dir-app:not([data-dir-theme="dark"]) :is(.dir-tool-btn:not(.dir-btn-danger), .dir-sc-pick, .dir-pull-btn, .dir-menu-signout, .dir-attach-error) { --dir-danger: #b91c1c; }

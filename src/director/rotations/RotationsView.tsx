@@ -270,7 +270,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
             <div className="dir-field">
               <label className="dir-label">Student</label>
               <Pick className="dir-input" value={studentId} onChange={e => { setStudentId(e.target.value); setBaseId(''); setDestId(''); }}>
-                <option value=""> (pick a student)</option>
+                <option value="">(pick a student)</option>
                 {pickable.map(s => (
                   <option key={s.id} value={s.id}>{s.name}{s.instrument ? ` (${s.instrument})` : ''}</option>
                 ))}
@@ -280,7 +280,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           <div className="dir-field">
             <label className="dir-label">Base ensemble</label>
             <Pick className="dir-input" value={baseId} onChange={e => setBaseId(e.target.value)} disabled={!student}>
-              <option value=""> (pick an ensemble)</option>
+              <option value="">(pick an ensemble)</option>
               {baseOptions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
             </Pick>
           </div>
@@ -303,7 +303,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           <div className="dir-field">
             <label className="dir-label">They're with</label>
             <Pick className="dir-input" value={destId} onChange={e => setDestId(e.target.value)} disabled={!student}>
-              <option value=""> (pick an ensemble)</option>
+              <option value="">(pick an ensemble)</option>
               {musicEnsembles(ensembles).filter(e => e.id !== baseId).map(e => (
                 <option key={e.id} value={e.id}>{e.name}</option>
               ))}

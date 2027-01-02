@@ -158,7 +158,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
                 <div className="dir-field">
                   <label className="dir-label">New students join</label>
                   <Pick className="dir-input" value={defaultEnsembleId} onChange={e => { setDefaultEnsembleId(e.target.value); setPlan(null); }}>
-                    <option value=""> (no ensemble)</option>
+                    <option value="">(no ensemble)</option>
                     {orderedEnsembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </Pick>
                 </div>
