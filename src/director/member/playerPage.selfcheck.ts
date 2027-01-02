@@ -1791,6 +1791,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /known: !!partHere && turnsKnown\.has\(partHere\)/.test(reader) && /whenKnown\(marks\.ownerId, key, 'fol', /.test(reader), 'a recording turns no page under a hand or behind a screen, none for a page taken out, and its turns are never saved over ones not read yet');
   check(/onSeek\?\.\(s\); player\?\.seek\(s\);/.test(readFileSync(new URL('./PlayerBar.tsx', import.meta.url), 'utf8')) && /turns\.seek\(part\.current!\.from, false\); live\.current\?\.seek\(/.test(heardBy) && /of: path => listToBuildOn\(folSent\.current\.get\(path\),/.test(reader),
     'the turns hear of a move before the player does, or the stretch between is taken for played and its lines go');
+  check(/off \? n \|\| TURNS_OFF : n === TURNS_OFF \? '' : n/.test(reader) && /onOther: turnsOff,/.test(reader) && /has\(r\.path, r\.key, r\.of\)\[0\] \?\? \{ p: w\?\.page/.test(readFileSync(new URL('./useFollow.ts', import.meta.url), 'utf8')),
+    'the note on turns of another copy never takes the place of one about their marks, and moved back before the first line it is that line\'s page, not the one on screen');
   check(/useFollow\(take && follow \? \{/.test(heardBy) && /void keepTurns\(take, next\)/.test(heardBy) && (/const VIDEO_TURNS: boolean = false;/.test(heardBy) || !/the Hub keeps only which video it is and your name for it/.test(readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8'))),
     'a take\'s turns stay on the device with it, and a video\'s are kept only once the privacy page says so');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.

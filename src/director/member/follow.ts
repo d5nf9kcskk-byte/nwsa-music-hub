@@ -39,20 +39,23 @@ export function readFollowed(v: unknown): Followed[] {
     if (!f || typeof f.r !== 'string' || !f.r || f.r.length > 300 || typeof f.of !== 'string' || !f.of || f.of.length > 64 || !Array.isArray(f.l)) continue;
     const l = tidy((f.l as (Partial<Line> | null)[]).filter((x): x is Line => !!x && num(x.s, 0, MAX_S) && Number.isInteger(x.p) && num(x.p, 1, 999))
       .map(x => lineOf(x.s, { p: x.p, c: Number.isInteger(x.c) && num(x.c, 2, 999) ? x.c : 1 })));
-    if (l.length) out.set(f.r, { r: f.r, of: f.of, l });
+    if (l.length) out.set(`${f.of} ${f.r}`, { r: f.r, of: f.of, l });
   }
   return [...out.values()].slice(-MAX_FOLLOWED);
 }
 const NONE: readonly Line[] = [];
-export const entryOf = (list: readonly Followed[], r: string): Followed | undefined => list.find(f => f.r === r);
+/** What is kept of a recording on the copy `of`. Each copy has its own: a stretch remembered on a new one puts out nothing of the old. */
+export const entryOf = (list: readonly Followed[], r: string, of: string): Followed | undefined => list.find(f => f.r === r && f.of === of);
+/** ...and on another copy, the one saved last, where this one has none. */
+export const otherOf = (list: readonly Followed[], r: string, of: string): Followed | undefined => (entryOf(list, r, of) ? undefined : list.findLast(f => f.r === r));
 /** The lines to turn by on the copy `of`: none where they were made on another. */
-export const linesOf = (list: readonly Followed[], r: string, of: string): readonly Line[] => { const f = entryOf(list, r); return f && f.of === of ? f.l : NONE; };
-/** The list with what it holds of one recording replaced, or taken off. */
-export const withEntry = (list: readonly Followed[], r: string, f: Followed | undefined): Followed[] => [...list.filter(x => x.r !== r), ...(f ? [f] : [])].slice(-MAX_FOLLOWED);
+export const linesOf = (list: readonly Followed[], r: string, of: string): readonly Line[] => entryOf(list, r, of)?.l ?? NONE;
+/** The list with what it holds of one recording on one copy replaced, or taken off. */
+export const withEntry = (list: readonly Followed[], r: string, of: string, f: Followed | undefined): Followed[] => [...list.filter(x => x.r !== r || x.of !== of), ...(f ? [f] : [])].slice(-MAX_FOLLOWED);
 /** The list with the lines of one recording replaced; none of them, and it is off the list. */
 export const withLines = (list: readonly Followed[], r: string, of: string, lines: readonly Line[]): Followed[] => {
   const l = tidy(lines);
-  return withEntry(list, r, l.length ? { r, of, l } : undefined);
+  return withEntry(list, r, of, l.length ? { r, of, l } : undefined);
 };
 
 /** The line in force at `s`, by its place in the list; -1 before the first. */
@@ -66,19 +69,20 @@ export function pageFor(lines: readonly Line[], was: number, at: number): Line |
   return i < 0 || i === lineAt(lines, was) ? null : lines[i];
 }
 
-/** A stretch being remembered: from where, how far it has come, and the lines made in it. Lines outside it stay. */
-export interface Run { base: readonly Line[]; from: number; to: number; made: readonly Line[] }
+/** A stretch being remembered: from where, when that was asked (`press`), how far it has come, and the lines made in it. Lines outside it stay. */
+export interface Run { base: readonly Line[]; from: number; press: number; to: number; made: readonly Line[] }
 const before = (run: Run): Line | undefined => run.made.at(-1) ?? run.base[lineAt(run.base, run.from)];
 /** Remember is pressed a moment after Play: begun this near the top, with no line before it, the first page is the top's. */
 const EARLY = 10;
-/** The page they start on is a line too, unless the lines there say it already: from the top, the first page comes back. */
-export function startRun(base: readonly Line[], s: number, at: At): Run {
-  const line = base[lineAt(base, s)], from = line ? Math.max(s, line.s) : s < EARLY ? 0 : s; // a line in force by a hair is not in the stretch
-  return turned({ base, from, to: from, made: [] }, from, at);
+/** The page they start on is a line too, unless the lines there say it already: from the top, the first page comes back. `top`: where the
+ *  music begins in the file (a take has a count before it). */
+export function startRun(base: readonly Line[], s: number, at: At, top = 0): Run {
+  const line = base[lineAt(base, s)], from = line ? Math.max(s, line.s) : s - top < EARLY ? Math.min(top, s) : s; // a line in force by a hair is not in the stretch
+  return turned({ base, from, press: s, to: from, made: [] }, from, at);
 }
 /** They turned to that page at `s`. */
 export function turned(run: Run, s: number, at: At): Run {
-  const last = run.made.at(-1), again = !!last && s - last.s < NEAR;
+  const last = run.made.at(-1), again = !!last && s - (last.s === run.from ? run.press : last.s) < NEAR;
   const left: Run = { ...run, to: Math.max(run.to, s), made: again ? run.made.slice(0, -1) : run.made };
   return same(before(left), at) ? left : { ...left, made: [...left.made, lineOf(again ? last.s : s, at)] };
 }

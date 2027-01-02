@@ -24,7 +24,8 @@ remembers. Next time the pages turn by themselves.
   last one. A page taken out turns NOTHING, never the page next to it. A blank page makes no line and ends nothing.
 - **Turns hold only on the copy of the part they were made on** (`of`, its sha256), as the order of the pages does. On a copy
   the office posts later they turn nothing, a note says so as the recording is loaded, and the card offers them (`useOther`)
-  or to remember them again. They are never dropped, nor used unasked: page 5 may be other music there.
+  or to remember them again. They are never dropped, nor used unasked: page 5 may be other music there. Each copy has an entry of
+  its own (`entryOf`), so remembering on the new one puts out nothing of the old. The note gives way to any other.
 - **A take's turns are kept with the take, on this device** (`turns` on its row, `takeStore.ts`), never in `prefs`: a take's key
   holds the moment it was made, and the privacy page says a take stays on the device.
 - **A video's turns are switched off** (`VIDEO_TURNS` in `ReaderSounds.tsx`), and work: the privacy page says the Hub keeps
@@ -42,8 +43,9 @@ remembers. Next time the pages turn by themselves.
 - **The player is heard in full** (`hear`, four times a second), not through the view the screen keeps, which changes once a
   second. Nothing of it is state of the reader: a draw four times a second slows the pen (#reader-still).
 - **The turns hear of a move BEFORE the player does** (`PlayerBar`, `back()` in `ReaderSounds.tsx`): a player says its new place
-  at once, and the stretch between would be taken for played and its lines deleted. A jump nobody told of is a move too (`SKIP_S`).
-- **Remember comes a moment after Play**, so begun in the first ten seconds the first line is at 0 (`EARLY`), or a repeat
+  at once, and the stretch between would be taken for played and its lines deleted. A jump ON nobody told of (the lock screen)
+  is a move too (`SKIP_S`); one BACK ends the remembering, for it looks like a repeat. So does a place outside a repeating passage.
+- **Remember comes a moment after Play**, so begun in the first ten seconds of the music the first line is where it begins (`EARLY`), or a repeat
   leaves the last page up. While it remembers the bars stay, with the button that ends it.
 - **After a move of the timeline the player may still say the old place** for a moment (`SETTLE_MS`): it is not listened to.
 - **Never saved over a list that has not been read** (`known`): with no signal an unread list looks empty.

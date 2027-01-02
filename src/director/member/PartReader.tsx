@@ -4618,7 +4618,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (to && (to < page || to > lastOn)) turnTo(to);
     return true;
   };
-  const turnsOff = (off: boolean) => { if (WRITES) setInkNote(n => (off ? TURNS_OFF : n === TURNS_OFF ? '' : n)); };
+  // It gives way to any other note, as one about their marks: the card says the same.
+  const turnsOff = (off: boolean) => { if (WRITES) setInkNote(n => (off ? n || TURNS_OFF : n === TURNS_OFF ? '' : n)); };
   const turnsLost = () => setInkNote('Your page turns were not saved. Remember them again.');
   const arrangingOn = arranging && posted ? spanOf(arranging) : undefined;
   const keepOrder = (path: string, span: PartSpan, list: readonly OrderPage[]) => {

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { entryOf, linesOf, pageFor, runLines, startRun, turned, withEntry, withLines, type At, type Followed, type Line, type Run } from './follow';
+import { entryOf, linesOf, otherOf, pageFor, runLines, startRun, turned, withEntry, withLines, type At, type Followed, type Line, type Run } from './follow';
 import type { PlayerView } from './takePlayer';
 
 /**
@@ -35,13 +35,13 @@ const SETTLE_MS = 700;
 const BACK_S = 0.5;
 /** And on by more than this past where it should be: moved by something else, as the lock screen. */
 const SKIP_S = 2;
-const NOWHERE = { s: 0, t: 0, rate: 0, settled: 0 };
+const NOWHERE = { s: 0, t: 0, rate: 0, settled: 0, top: 0 };
 
 export function useFollow(w: FollowWith | undefined, key: string) {
   /** As it is now, for a player that was given its `hear` before this recording's key was drawn. */
   const now = useRef({ w, key });
   useLayoutEffect(() => { now.current = { w, key }; });
-  /** Where it was last heard, when, and how fast it goes (0: it stands). */
+  /** Where it was last heard, when, how fast it goes (0: it stands), and where its music begins. */
   const told = useRef(NOWHERE);
   /** The place the pages have followed to. -Infinity: this recording has not played yet. */
   const was = useRef(-Infinity);
@@ -50,8 +50,8 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   const late = useRef(false);
   const run = useRef<{ run: Run; path: string; key: string; of: string } | null>(null);
   const [on, setOn] = useState(false);
-  /** What was kept before the last change, for Undo. */
-  const [old, setOld] = useState<{ path: string; key: string; was: Followed | undefined } | null>(null);
+  /** What was kept on this copy before the last change, for Undo. */
+  const [old, setOld] = useState<{ path: string; key: string; of: string; was: Followed | undefined } | null>(null);
 
   const has = (path: string, k: string, of: string) => linesOf(now.current.w?.of(path) ?? [], k, of);
   const save = (path: string, change: (list: readonly Followed[]) => Followed[]) => {
@@ -74,12 +74,12 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   };
   const begin = (path: string, of: string, s: number, at: At) => {
     const { key } = now.current;
-    run.current = { run: startRun(has(path, key, of), s, at), path, key, of };
+    run.current = { run: startRun(has(path, key, of), s, at, told.current.top), path, key, of };
     put(path, key, of, runLines(run.current.run));
   };
   const start = () => {
     if (!w?.known || !w.path || !w.page || !w.sha256 || !key) return;
-    setOld({ path: w.path, key, was: entryOf(w.of(w.path), key) });
+    setOld({ path: w.path, key, of: w.sha256, was: entryOf(w.of(w.path), key, w.sha256) });
     begin(w.path, w.sha256, place(), { p: w.page, c: w.copy });
     setOn(true);
   };
@@ -108,11 +108,11 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   const runs = useEffectEvent((on: boolean) => w?.onRun?.(on));
   useEffect(() => { if (!on) return; runs(true); return () => runs(false); }, [on]);
 
-  const kept = w?.path && key ? entryOf(w.of(w.path), key) : undefined, other = !!kept && kept.of !== w?.sha256, lines = kept && !other ? kept.l : [];
+  const list = w?.path && key ? w.of(w.path) : [], sha = w?.sha256 ?? '', lines = linesOf(list, key, sha), others = otherOf(list, key, sha), other = !!others;
   const tells = useEffectEvent(() => w?.onOther?.(other));
   useEffect(() => { tells(); }, [other, key, w?.path]);
   /** Changed by hand. */
-  const set = (next: readonly Line[]) => { if (!w?.path || !w.known || !w.sha256) return; setOld({ path: w.path, key, was: kept }); put(w.path, key, w.sha256, next); };
+  const set = (next: readonly Line[]) => { if (!w?.path || !w.known || !w.sha256) return; setOld({ path: w.path, key, of: w.sha256, was: entryOf(list, key, w.sha256) }); put(w.path, key, w.sha256, next); };
   /** Let go at `s`. While remembering: what was done is kept, and it goes on from there, on that place's own page.
    *  `again` false: a passage begins again, and the remembering is over, or a second time through would put out the first.
    *  Called BEFORE the player is moved: it says its new place at once, and the stretch in between was not played. */
@@ -122,7 +122,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
     if (r && !again) finish();
     if (r && again) {
       finish();
-      const { w } = now.current, there = pageFor(has(r.path, r.key, r.of), -Infinity, s) ?? { p: w?.page || 1, c: w?.copy };
+      const { w } = now.current, there = pageFor(has(r.path, r.key, r.of), -Infinity, s) ?? has(r.path, r.key, r.of)[0] ?? { p: w?.page || 1, c: w?.copy }; // before the first line: the page that line brings
       was.current = s;
       begin(r.path, r.of, s, there);
       setOn(true);
@@ -133,18 +133,19 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   return {
     lines, on, start, finish, seek, set,
     /** Turns made on another copy of this part: the player may use them here. */
-    useOther: other && !on ? () => set(kept.l) : undefined,
+    useOther: others && !on ? () => set(others.l) : undefined,
     /** It may be remembered here. */
     may: !!w?.path && !!w.page && !!key,
     known: !!w?.known,
     /** All the player says, as it says it. Its place while it stands is no move: one that has ended is back at its start, and the page stays. */
     hear(v: PlayerView) {
+      told.current = { ...told.current, top: v.from };
       const t = performance.now(), sounds = v.playing && !v.waits, rate = sounds ? v.tune.rate : 0, { s, settled, t: then, rate: fast } = told.current;
       if (t < settled) { told.current = { ...told.current, s: place(), t, rate }; return; }
       if (run.current && v.at > s + ((t - then) / 1000) * fast + SKIP_S) { seek(v.at); return; }
       if (run.current && v.at < s - BACK_S) finish(s);
       else if (!run.current && sounds && !held.current) to(v.at);
-      told.current = { s: v.at, t, rate, settled: 0 };
+      told.current = { s: v.at, t, rate, settled: 0, top: v.from };
     },
     /** The timeline is under a finger: the pages go with it. */
     drag(s: number) { held.current = true; if (!run.current) to(s); },
@@ -152,7 +153,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
     letGo() { held.current = false; },
     /** Another recording, or none. */
     fresh() { finish(); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
-    undo: old && !on && old.path === w?.path && old.key === key ? () => { save(old.path, list => withEntry(list, old.key, old.was)); setOld(null); } : undefined,
+    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, list => withEntry(list, old.key, old.of, old.was)); setOld(null); } : undefined,
   };
 }
 export type Follow = ReturnType<typeof useFollow>;

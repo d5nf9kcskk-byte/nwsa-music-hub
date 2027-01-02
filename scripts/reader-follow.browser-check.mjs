@@ -111,6 +111,11 @@ async function waits() {
   check(await page(g) === 1 && await lines(g) === '' && await g.ev('window.t.other_'), 'on another copy of the part nothing turns, and it is told of');
   await press(g, 'Use them here'); check(await lines(g) === had && !await g.ev('window.t.other_'), 'they are used there once the player says so'); await press(g, 'Undo'); check(await lines(g) === '' && await g.ev(`window.t.lists.a[0].of`) === 'A', 'and Undo leaves them as they were');
   await g.ev(`window.t.posted('A')`); await sleep(60); check(await lines(g) === had, 'the first copy still has them');
+  // Remembered again on the new copy, the old one loses nothing.
+  await g.ev(`window.t.posted('B')`); await sleep(60); await press(g, 'Remember'); await say(g, 64); await press(g, 'Stop'); check(await lines(g) !== '' && await lines(g) !== had, 'the new copy has turns of its own'); await g.ev(`window.t.posted('A')`); await sleep(60); check(await lines(g) === had, 'and the old one all it had');
+  // Begun in the middle, then moved back before the first line: that line's page is the one there, not the one on screen.
+  await g.ev(`window.t.turn(1); window.t.key('r:early')`); await sleep(60); await say(g, 15); await press(g, 'Remember'); await turn(g, 30, 2); await turn(g, 60, 3); await g.ev('window.t.follow.seek(3)'); await sleep(750); await say(g, 4); await press(g, 'Stop');
+  check(like(await lines(g), '0:1 30:2 60:3') && await page(g) === 1, `moved back before the first line, the first page is there (${await lines(g)})`); await g.ev(`window.t.key('r:one'); window.t.turn(1)`); await sleep(60);
   // A page of no part: coming back is a turn by hand too.
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev(`window.t.other('')`); await sleep(60); await say(g, 25); await say(g, 35); await g.ev(`window.t.other('a')`); await sleep(60); await say(g, 36); check(await page(g) === 1, 'back from a page of no part, their own page stands');
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await say(g, 40, true, 1, true); check(await page(g) === 1, 'a video asked to play and not heard yet turns nothing');
@@ -141,8 +146,8 @@ async function inReader(w, h) {
   };
   const fol = () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).map(v => v.prefs?.fol).find(f => f?.length) ?? null`);
   /** The pages in another order, and lines to go with it, as if this device had just opened. */
-  const laid = async (ord, l) => {
-    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.ord[0].of = v.prefs.fol[0].of; v.prefs.fol[0].l = ${JSON.stringify(l)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+  const laid = async (ord, l, of = '') => {
+    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.ord[0].of = v.prefs.fol[0].of; v.prefs.fol[0].l = ${JSON.stringify(l)}; if (${JSON.stringify(of)}) v.prefs.fol[0].of = ${JSON.stringify(of)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
     await g.send('Page.navigate', { url: `${base}/director?role=member` }); await sleep(500); await opens();
   };
   await opens();
@@ -159,6 +164,8 @@ async function inReader(w, h) {
   const seen = []; for (const t of [5, 25, 45]) { await seek(t); seen.push(await no()); } check(seen.join() === '2,3,1', `${at}: in another order each turn finds its page, and its own copy of it (${seen})`);
   // Page 2 taken out, a blank page in its place.
   await laid([{ n: many }, { p: 1 }, { p: 0 }], [{ s: 0, p: 1 }, { s: 20, p: 2 }]); await seek(25); check(await no() === 1, `${at}: a page that was taken out turns nothing`);
+  // The turns are of another copy of the part: a note says so, and nothing turns.
+  await laid([{ n: many }, { p: 2 }, { p: 1 }], [{ s: 0, p: 2 }, { s: 20, p: 1 }], 'another'); check(await g.until(`/page turns of this recording on another copy/.test(document.querySelector('.dir-part-reader').textContent)`), `${at}: turns of another copy are told of`); const stays = await no(); await seek(25); check(await no() === stays, `${at}: and turn nothing`);
   await g.done();
 }
 async function byHand() {
