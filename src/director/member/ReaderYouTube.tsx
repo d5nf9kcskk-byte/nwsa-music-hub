@@ -148,6 +148,9 @@ function useAdding(owner: string, missed: (what: string) => void) {
   const [now, setNow] = useState<Adding>({ step: '' });
   /** The piece it is said of. */
   const [of, setOf] = useState('');
+  /** "No room for it now" is said over what is there, for a moment: what went wrong, or the Undo, comes back after it. */
+  const [full, setFull] = useState(false);
+  useEffect(() => { if (!full) return; const id = setTimeout(() => setFull(false), SAY_MS / 2); return () => clearTimeout(id); }, [full]);
   /** The last one asked for: how an earlier one went is not said here. */
   const turn = useRef(0), last = useRef<{ v: Video; piece: YouTubeProps['piece']; id: string } | null>(null);
   const run = async (it: { v: Video; piece: YouTubeProps['piece'] }, off: boolean, what: () => Promise<Adding>) => {
@@ -173,14 +176,14 @@ function useAdding(owner: string, missed: (what: string) => void) {
     void run(it, true, async () => { try { await off; } catch (err) { leaving.delete(it.id); throw err; } return { step: 'undone' }; });
   };
   return {
-    now, add,
+    now, add, full,
     /** What is said on this piece: a page turned to another takes the words and the Undo with it, but never what went wrong. */
-    on: (key: string): Adding => (now.step === 'wrong' || now.step === 'tight' || of === key ? now : { step: '' }),
+    on: (key: string): Adding => (full ? { step: 'tight' } : now.step === 'wrong' || of === key ? now : { step: '' }),
     again: () => { if (now.step === 'wrong' && now.off) undo(); else if (last.current) add(last.current.v, last.current.piece); },
     undo,
     /** Asked to be a window or a line where there is no place for it: it stays what it was, and says so. */
-    tight: () => setNow({ step: 'tight' }),
-    clear: () => { turn.current++; setNow({ step: '' }); },
+    tight: () => setFull(true),
+    clear: () => { turn.current++; setNow({ step: '' }); setFull(false); },
   };
 }
 const SAID = { '': '', busy: 'One moment…', added: 'Added to this piece', had: 'Already with this piece', undone: 'Taken off this piece', tight: 'No room for it now' };
@@ -262,7 +265,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const missed = (what: string) => list.current(what);
   /** The recordings take a video just found, so their bar drives it; until they ask for it, it plays by itself. */
   const bar = useRef<(v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void>((_, open) => open(() => {}).play());
-  const { now, on, add, again, undo, tight, clear } = useAdding(owner, missed);
+  const { now, on, add, full, again, undo, tight, clear } = useAdding(owner, missed);
   const adding = on(piece.key);
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
@@ -373,7 +376,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     flushSync(narrowNow.current);
     flushSync(() => layNow.current());
   };
-  const play = () => { clearTheWay(); if (hidden.current) { goOn.current = true; back(); } else go(); };
+  /** And an old `play` asks for today's: whether it is a line now, and where. */
+  const playNow = useRef(() => {});
 
   /** The video in the window, its frame made if there is none: at once, so a play in the same tap reaches it. */
   const start = (id: string, to: ((v: VideoView) => void) | null, called: string) => {
@@ -384,9 +388,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     hidden.current = asideNow.current;
     seen.current = AT_REST;
     clear(); // what was said of the video before
-    flushSync(() => { setFramed(true); setVideo(id); setName(called); setView(AT_REST); setAway(''); setSheet(''); });
-    // No place for it now: it waits until there is.
-    if (outNow.current) hidden.current = true;
+    flushSync(() => { setFramed(true); setVideo(id); setName(called); setView(AT_REST); setAway(line ? 'line' : ''); setSheet(''); });
+    // No place for it now: it waits until there is. A line stays one until it is played, or with no place it would be gone.
+    if (outNow.current || line) hidden.current = true;
     tube.current ??= steer(frame.current!, v => heardNow.current(v));
     tube.current.show(id);
     sayPlaying();
@@ -413,7 +417,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
     const mine = () => teller.current === to;
     return {
-      play: () => { if (mine()) play(); },
+      play: () => { if (mine()) playNow.current(); },
       pause: () => { if (mine()) me.pause(); },
       seek: s => { if (mine()) tube.current?.seek(s); },
       tune: t => { if (mine()) tube.current?.speed(t.rate); },
@@ -645,8 +649,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const nextCorner = (e: MouseEvent) => {
     if (dragged.current && e.detail) { dragged.current = false; return; }
     if (large) return;
-    // A line from side to side has two places, not four.
-    const full = line && box.current!.offsetWidth > layer.current!.clientWidth - 80;
+    // A line with little room beside it has two places, not four.
+    const full = line && box.current!.offsetWidth > layer.current!.clientWidth - 160;
     rest(full ? `${at[0] === 't' ? 'b' : 't'}${at[1]}` as Corner : CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], line ? away : '');
   };
   // A key pressed it: the keys go on to what took its place. A finger's go to the reader, or a pedal would press what it touched.
@@ -654,14 +658,18 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** A line with its name (#reader-tube-line). YouTube allows no sound without its picture, so it pauses. With no place for the line it stays a window. */
   const toLine = (byKey: boolean) => { putAway(); rest(corner, 'line'); if (outNow.current) { rest(corner, ''); back(); tight(); } keysOn(byKey); };
   /** And the window again, where it was and as large. `go`: to play, whatever it did before.
-   *  A line with no place for the window stays a line, or the tap would leave nothing on the screen, and the video would start by itself later. */
-  const fromAway = (byKey: boolean, go = false) => {
+   *  With no place for the window it stays a line, or its tab, or the tap would leave nothing on the screen, and the video would start by itself later.
+   *  `byKey` null: the player bar or the list asked, and the keys stay there. */
+  const fromAway = (byKey: boolean | null, go = false) => {
     const went = goOn.current;
     if (go) goOn.current = true;
     clearTheWay(); rest(corner, ''); back();
-    if (line && outNow.current) { goOn.current = went; rest(corner, 'line'); tight(); }
-    keysOn(byKey);
+    if (away && outNow.current) { goOn.current = went; rest(corner, away); if (line) tight(); }
+    if (byKey !== null) keysOn(byKey);
   };
+  useLayoutEffect(() => {
+    playNow.current = () => { if (away) { fromAway(null, true); return; } clearTheWay(); if (hidden.current) { goOn.current = true; back(); } else go(); };
+  });
 
   // ── Sized (#reader-tube-size) ──
   /** Drawn this wide while a hand is on it. */
@@ -853,10 +861,10 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const unsay = useEffectEvent(clear);
   // By its step alone: a playing video draws this again every second, which would begin the wait again.
   useEffect(() => {
-    if (now.step === '' || now.step === 'busy' || now.step === 'wrong') return;
+    if (full || now.step === '' || now.step === 'busy' || now.step === 'wrong') return;
     const id = window.setTimeout(() => unsay(), SAY_MS);
     return () => clearTimeout(id);
-  }, [now.step]);
+  }, [now.step, full]);
   // Undo and Try again go as they are pressed, with their time, or with the page. The keys do not go with them.
   const keysBack = useEffectEvent(() => { if (!sheet && document.activeElement === document.body) toReader(); });
   useEffect(() => keysBack(), [adding.step]);
@@ -871,7 +879,11 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) { e.stopPropagation(); e.preventDefault(); } tapped.current = ''; }}
       onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
-      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px`, '--tube-strip': `${stripOf(room.wide)}px` } as React.CSSProperties}>
+      // Held down on the strip, a key does its one thing: what takes the keys next is not pressed, and no page turns.
+      onKeyDown={e => {
+        if (e.key === 'Tab') return;
+        if (sheet) { e.stopPropagation(); if (e.key === 'Escape') shutSheet(); } else if (e.repeat && (e.target as Element).closest('.dir-reader-tube-strip')) { e.stopPropagation(); e.preventDefault(); }
+      }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px`, '--tube-strip': `${stripOf(room.wide)}px` } as React.CSSProperties}>
       {framed && (
         <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={at} data-away={away || undefined} data-big={large || undefined} data-out={out || undefined}
           inert={out || tabbed} onTransitionEnd={e => { if (e.target === e.currentTarget && !held.current) stopGlide(e.currentTarget); }}>

@@ -821,33 +821,70 @@ const sizeOf = async (w, h) => {
   const line = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box[data-away="line"]'); if (!b) return null; const q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, f = b.querySelector('iframe'), t = b.querySelector('.dir-reader-tube-grip > span'), r = b.getBoundingClientRect();
     const under = [...document.querySelectorAll('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-arrow, .dir-part-reader-float > *, .dir-part-reader-tools, .dir-part-reader-sheet, .dir-reader-piano')].filter(e => { const o = e.getBoundingClientRect(); return o.width && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[data-closing]') && o.x < r.right - 1 && r.x < o.right - 1 && o.y < r.bottom - 1 && r.y < o.bottom - 1; }).map(e => e.className);
     return { ...q(b), at: b.dataset.at, out: b.hasAttribute('data-out'), grip: q(b.querySelector('.dir-reader-tube-grip')), says: t.textContent, whole: t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().bottom <= r.bottom, seen: getComputedStyle(f).visibility, same: f === theFrame && !loads, has: [...b.querySelectorAll('button, a')].filter(e => e.offsetWidth).map(e => e.getAttribute('aria-label')), under }; })()`);
+  const phone = h < 700 || w === 440;
+  // What the window says to YouTube's frame is heard here, and the frame's answers are given in its place.
+  const fake = frame => g.ev(`(() => { const e = new MessageEvent('message', { origin: 'https://www.youtube-nocookie.com', data: ${JSON.stringify(JSON.stringify(frame))} }); Object.defineProperty(e, 'source', { value: theirs }); dispatchEvent(e); })()`);
+  if (phone) await g.ev(`(() => { window.sent = []; window.theirs = { postMessage: m => sent.push(m) }; Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { get: () => theirs }); })()`);
   await begin();
   const first = await box(), under = await page(); await sane('as it opens', first); await g.shot(`size-middle-${w}x${h}`);
-  if (h < 700) { // A small phone: the line, a short name and a long one, plain and largest words, in every corner it has, over nothing of the reader's (#reader-tube-line).
+  if (phone) { // A phone: the line, a short name and a long one, plain and largest words, in every corner it has, over nothing of the reader's (#reader-tube-line).
     const LONG = 'A concert overture for full orchestra, recorded live with the score on the screen';
     // The name as the list tells it: only the words change, the line is laid out by itself.
     const named = t => g.ev(`document.querySelector('.dir-reader-tube-grip > span').firstChild.data = ${JSON.stringify(t)}; 0`);
     await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); await bars(); await g.tap('Minimize to a line'); await sleep(450);
     for (const [words, size] of [['A sample video that plays', ''], [LONG, ''], ['A sample video that plays', 'largest'], [LONG, 'largest']]) {
       await g.ev(`document.documentElement.dataset.mSize = '${size}'`); await named(words); await sleep(400); const at = [];
-      for (let n = 0; n < 4; n++) { await bars(); const l = await line(); at.push(l && { at: l.at, out: l.out, h: Math.round(l.h), whole: l.whole, under: l.under }); await g.ev(`document.querySelector('.dir-reader-tube-grip').click()`); await sleep(300); }
+      for (let n = 0; n < 4; n++) { await bars(); const l = await line(); at.push(l && { at: l.at, x: Math.round(l.x), y: Math.round(l.y), out: l.out, h: Math.round(l.h), whole: l.whole, under: l.under }); await g.ev(`document.querySelector('.dir-reader-tube-grip').click()`); await sleep(300); }
       await g.shot(`line-${words === LONG ? 'long' : 'short'}-${size || 'plain'}-${w}x${h}`);
       // On a screen this low, or in the largest words, it may have to lie over a pill: never over the bars or an arrow, never gone.
       const over = l => l.under.filter(c => !(((size || h < 330) && /pageno|saved|footright/.test(c)) || (size && words === LONG && h < 330 && /scrub/.test(c))));
       check(at.every(l => l && !l.out && l.whole && !over(l).length), `${name}, a line, ${words.length} letters, ${size || 'plain'} words: whole, in sight, over nothing (${JSON.stringify(at)})`);
+      if (h > 600) check(at.every((l, i) => !i || (l && at[i - 1] && Math.hypot(l.x - at[i - 1].x, l.y - at[i - 1].y) > 90)) || size, `${name}, a line, ${words.length} letters: every tap on its title moves it a good way`);
     }
     await g.ev(`delete document.documentElement.dataset.mSize`); await named('A sample video that plays'); await sleep(300);
-    // The piano leaves the line a place and the window none: Play says so, and the line stays.
+    // The promise to YouTube: a headphone's button or a slow start may make its frame play while it is a line, and it is paused at once.
+    const vid = await g.ev(`theFrame.src.match(/embed\\/([^?]+)/)[1]`);
+    await fake({ event: 'initialDelivery' }); await g.ev('sent.length = 0'); await fake({ event: 'infoDelivery', info: { playerState: 1, currentTime: 3, videoData: { video_id: vid } } }); await sleep(100);
+    check(await g.ev(`/pauseVideo/.test(sent.at(-1)) && !sent.some(m => m.includes('playVideo'))`) && !!await line(), `${name}: the frame says it plays while it is a line: it is told to pause (${await g.ev('sent.join()')})`);
+    await fake({ event: 'infoDelivery', info: { playerState: 2, currentTime: 3 } });
+    // Another video with this piece, for its Play below.
+    await g.ev(`import('/src/director/member/audioStore.ts').then(async a => { const rows = await new Promise(ok => a.watchRecordings('fx-p02', r => r?.some(v => v.video) && ok(r))); await a.addVideo({ piece: rows.find(r => r.video).piece, title: '', video: 'yyyyyyyyyyy' }); })`);
+    // With the piano open there may be no room for the window: each Play says so, and the line stays. Nothing starts by itself later.
+    const asked = async (what, press, keys) => {
+      await g.until(`!document.querySelector('.dir-reader-tube-grip > span')?.dataset.said`, 12_000); await g.ev('sent.length = 0'); await press(); await sleep(500);
+      const after = await line(), b = { ...await box(), pw: w }, on = await g.ev(`document.activeElement.getAttribute('aria-label')`), told = await g.ev(`sent.filter(m => /playVideo/.test(m)).length`);
+      check(after ? (!after.out || h < 330) && after.says === 'No room for it now' && !told && (!keys || on === keys) : whole(b) && told > 0, `${name}: ${what} with the piano open brings the window, or says there is no room and stays a line (${after ? `${after.says}${after.out ? ', out of sight' : ''}` : 'the window'}, ${told}, ${on})`);
+      if (!after) { await g.ev(`document.querySelector('.dir-reader-tube-less').click()`); await sleep(450); }
+    };
     await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
-    const lp = await line();
-    if (lp && !lp.out) {
-      await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450); const after = await line(), b = { ...await box(), pw: w };
-      check(after ? !after.out && after.says === 'No room for it now' && await g.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play, and bring the video back' : whole(b), `${name}: Play with the piano open brings the window, or says there is no room and stays a line (${after?.says ?? 'the window'}, ${await g.ev('document.activeElement.className')})`);
-    }
+    const lp = await line(); check(lp && (!lp.out || h < 330), `${name}: the piano open, the line is in sight`); // 320 points high, the piano leaves no place at all await g.shot(`line-piano-${w}x${h}`);
+    await asked('Play on it', () => g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`));
+    await asked('the foot\'s Play', () => g.ev(`(() => { const b = document.querySelector('.dir-reader-bar [aria-label=Play]'); b.focus(); b.click(); })()`), 'Play');
+    // The piano lies over the foot's button for the list: the keys still press it.
+    const row = (which, press) => g.ev(`(() => { const b = [...document.querySelectorAll('[data-tool=sounds] li')].find(l => ${which})?.querySelector('button[aria-label^="Play"]'); ${press ? 'b.click()' : 'return !!b'}; })()`);
+    const listed = async which => { if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.ev(`document.querySelector('.dir-part-reader-recs').click()`); await g.until(`document.querySelector('[data-tool=sounds] li')`); await sleep(300); check(await row(which), `${name}: its row is in the list`); await row(which, true); };
+    await asked('its row\'s Play', () => listed('l.dataset.now'));
+    await asked('another video\'s Play', () => listed(`!l.dataset.now && /YouTube/.test(l.innerText)`)); await asked('the first one\'s Play again', () => listed(`/A sample video that plays/.test(l.innerText)`));
+    await g.ev('sent.length = 0');
     await g.ev(`[...document.querySelectorAll('button')].find(b => /^(Close|Hide).*piano/i.test(b.getAttribute('aria-label') ?? ''))?.click()`); await sleep(700);
-    if (await line()) { await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450); }
+    check(!!await line() && !await g.ev(`sent.some(m => m.includes('playVideo'))`), `${name}: the piano shut, it is still a line, and nothing starts by itself (${await g.ev('sent.join()')})`);
+    await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450);
     check(!await line() && (await box()).w === first.w, `${name}: and with it shut, Play brings the window back (${Math.round((await box()).w)} of ${Math.round(first.w)})`);
-    if (h > 480) { check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done(); }
+    if (w === 844) { // What went wrong is not lost to "No room for it now": it is there again after, with its button.
+      const hub = what => g.ev(`import('/src/director/member/audioStore.ts').then(a => { ${what} })`), says = `document.querySelector('.dir-reader-tube-strip').innerText`;
+      await hub('a.fxHub.dead = true;'); await bars(); await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet input')`); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter');
+      await g.until(HAS('Play A video YouTube will not')); await g.tap('Play A video YouTube will not'); await g.until(`${says}.includes('Not added')`); await g.ev(`document.querySelector('.dir-reader-tube-less').click()`); await sleep(450);
+      await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
+      await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); const room = await g.until(`${says}.includes('No room for it now')`, 2000);
+      check(room && await g.until(`${says}.includes('Not added') && ${says}.includes('Try again')`, 12_000), `${name}: said that there is no room, it goes back to what went wrong, with Try again (${await g.ev(says)})`);
+      await hub('a.fxHub.dead = false;');
+      // Pushed off a side it is the same: with no room its tab stays, and nothing starts by itself.
+      const t0 = mid((await line()).grip); await touch('touchStart', [t0]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[t0[0] + n * (w - 10 - t0[0]) / 6, t0[1]]]); await sleep(16); } await touch('touchEnd', []); await sleep(600);
+      const tab = `!!document.querySelector('.dir-reader-tube-tab')`, off = await g.ev(tab); await g.ev('sent.length = 0'); await g.ev(`document.querySelector('.dir-reader-bar [aria-label=Play]').click()`); await sleep(500); const stays = await g.ev(tab);
+      await g.ev(`[...document.querySelectorAll('button')].find(b => /^(Close|Hide).*piano/i.test(b.getAttribute('aria-label') ?? ''))?.click()`); await sleep(900);
+      check(off && stays && !await g.ev(`sent.some(m => /playVideo|loadVideoById/.test(m))`), `${name}: pushed off a side, Play with no room leaves its tab, and nothing starts by itself (${off}, ${stays}, ${await g.ev('sent.join()')})`);
+    }
+    if (h > 480 || w === 844) { check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done(); }
   }
   if (h < 481) { // A phone on its side: between two fingers it is whole too, though its corner holds its foot.
     const a = mid(first.grip), e = mid(first.edge), seen = await two([a, e], [a, [e[0] + (e[0] - a[0]) * 0.1, e[1] + 60]]);
@@ -1008,6 +1045,14 @@ const sizeOf = async (w, h) => {
   }
   await g.ev(`document.querySelector('.dir-reader-tube-edge').focus()`); await g.key('ArrowDown'); await sleep(450);
   check(!!await line() && await g.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play, and bring the video back', `${name}: a key past the smallest makes the line, and the keys go to its Play`);
+  // Held down, a key does its one thing: what takes the keys next is not pressed, and no page turns.
+  const holds = async (k, n = 4) => { const c = { ArrowDown: 40, Enter: 13 }[k]; for (let i = 0; i < n; i++) { await g.send('Input.dispatchKeyEvent', { type: k === 'Enter' ? 'keyDown' : 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: c, autoRepeat: i > 0, ...(k === 'Enter' ? { text: '\r' } : {}) }); await sleep(60); } await g.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: c }); await sleep(300); };
+  const no = `document.querySelector('.dir-part-reader-pageno')?.textContent`;
+  await g.ev(`document.activeElement.click()`); await sleep(450); await bars(); const n0 = await g.ev(no); await g.ev(`document.querySelector('.dir-reader-tube-edge').focus()`); await holds('ArrowDown'); await bars();
+  check(!!await line() && await g.ev(no) === n0, `${name}: a held arrow that made the line turns no page (${n0}, ${await g.ev(no)})`);
+  await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450); await g.ev(`document.querySelector('.dir-reader-tube-less').focus()`); await holds('Enter'); const le = await line();
+  check(le && await g.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play, and bring the video back', `${name}: Enter held on Minimize makes the line, and does not press its Play (${!!le})`);
+  if (!le) { await g.ev(`document.querySelector('.dir-reader-tube-less').click()`); await sleep(450); }
   await g.ev(`document.activeElement.click()`); await sleep(450); check((await box()).w === 202 && !await line() && await g.ev(`document.activeElement.className`) === 'dir-reader-tube-grip', `${name}: Play by a key, and the keys go to the window`);
   await stepTo(b => b.big); await sleep(450); const pb = await page(); await g.tap('Minimize to a line'); await sleep(600); await bars(); await fine('the large one, minimized', await line()); check(await page() !== pb, `${name}: and the page has its room again`);
   if (w > 700) { await g.tap('More'); await sleep(700); const l3 = await line(); check(l3 && (l3.out || !l3.under.length), `${name}: a menu open, the line is not in its way (${JSON.stringify(l3?.under)})`); await g.key('Escape'); await sleep(700); await bars(); }
@@ -1091,7 +1136,7 @@ const sizeOf = async (w, h) => {
   }
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
-const sizes = async () => { for (const some of [[[834, 1194], [1194, 834], [744, 1133], [375, 812], [667, 375]], [[1133, 744], [320, 568], [568, 320], [375, 667], [844, 390]]]) await Promise.all(some.filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h))); };
+const sizes = async () => { for (const some of [[[834, 1194], [1194, 834], [744, 1133], [375, 812], [667, 375]], [[1133, 744], [320, 568], [568, 320], [375, 667], [844, 390], [440, 956]]]) await Promise.all(some.filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h))); };
 
 const readers = async () => { for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h))); };
 
