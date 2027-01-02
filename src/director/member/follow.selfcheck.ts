@@ -32,8 +32,9 @@ same(withLines([...both, { r: 'b', of: 'A', l: song }], 'r:a', 'B', []), [{ r: '
 const full = withLines(many, 'r:39', 'B', song);
 same([full.length, full[0].r, full.filter(f => f.r === 'r:39').map(f => f.of)], [MAX_FOLLOWED, 'r:10', ['B']], 'a full list lets the old copy of a recording go before the only turns of another');
 const there = { r: 'b', of: 'A', l: L(0, 7) };
-same([undone([there], [...both, { ...there, l: song }], 'r:a'), undone(full, many, 'r:39')], [[there, ...both], many], 'Undo puts back that recording on every copy, and leaves what another device saved for another');
-same(undone(withLines(many, 'r:new', 'A', song), many, 'r:new').map(f => f.r).sort(), many.map(f => f.r).sort(), 'and what had to make room is back');
+same([undone([there], [...both, { ...there, l: song }], 'r:a', 'B'), undone(full, many, 'r:39', 'B').map(f => f.r + f.of).sort()], [[fixed[0], there, both[1]], many.map(f => f.r + f.of).sort()], 'Undo puts back that recording, also on the copy that went with it, and leaves what another device saved for another');
+same(undone([...withLines(fixed, 'r:a', 'A', L(0, 1, 31, 2)), both[1]], fixed, 'r:a', 'A'), [both[1], fixed[0]], 'or for the same one on another copy');
+same(undone(withLines(many, 'r:new', 'A', song), many, 'r:new', 'A').map(f => f.r).sort(), many.map(f => f.r).sort(), 'and what had to make room is back');
 const copies = Array.from({ length: 80 }, (_, i) => `${i}`).reduce((l, of) => withLines(l, 'r:a', of, song), readFollowed([]));
 same([copies.length, copies[0].of, readFollowed([...copies, ...many]).length], [MAX_FOLLOWED, '50', MAX_FOLLOWED], 'however many copies come, the list does not grow past its measure');
 same(readFollowed([{ r: 'x', l: song }, { r: 'y', of: '', l: song }, { r: 'z', of: 'q'.repeat(65), l: song }]), [], 'turns that do not say their copy are none');

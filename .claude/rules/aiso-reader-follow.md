@@ -53,7 +53,8 @@ remembers. Next time the pages turn by themselves.
 - **After a move of the timeline the player may still say the old place** for a moment (`SETTLE_MS`): it is not listened to.
 - **Never saved over a list that has not been read** (`known`): with no signal an unread list looks empty.
 - **The lines lie over the slider and take no touch** unless the card is open; then the top half has their knobs, and what is
-  dragged has `touch-action: none` of its own. The card has the same moves as buttons, for a keyboard and a screen reader.
+  dragged has `touch-action: none` of its own. Knobs and label stand out of the foot, so with the card open the foot and the lines'
+  box lie over the page strip and the card (`z-index` in `turnsCard.css`): without it a finger on a knob moved the strip. The card has the same moves as buttons, for a keyboard and a screen reader.
 - **Two devices**: the last save of the list wins, as with bookmarks (a known gap).
 
 Run `node scripts/reader-follow.browser-check.mjs` after a change (seconds, by hand). No screenshot in the middle of a drag

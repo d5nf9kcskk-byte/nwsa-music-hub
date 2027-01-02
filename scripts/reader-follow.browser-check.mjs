@@ -20,7 +20,7 @@ const dir = mkdtempSync(join(tmpdir(), 'follow-')), sleep = ms => new Promise(r 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
-const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--autoplay-policy=user-gesture-required', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--autoplay-policy=user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '';
 const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
@@ -137,6 +137,8 @@ async function inReader(w, h) {
   const has = name => `[...document.querySelectorAll('.dir-part-reader button')].some(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
   /** A finger on it: a sound starts in a real tap only. */
   const tap = async name => { if (!await g.until(has(name))) { check(false, `${at}: there is a button ${name}`); return; } await g.ev(`document.querySelectorAll('[data-hit]').forEach(b => b.removeAttribute('data-hit')); { const b = [...document.querySelectorAll('.dir-part-reader button')].find(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); b.setAttribute('data-hit', ''); b.scrollIntoView({ block: 'nearest' }); } 0`); await g.tap('[data-hit]'); await sleep(250); };
+  /** The card, with the bars brought back first if they went away. */
+  const card = async () => { if (await g.ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { await g.tap([w / 2, h / 2]); await sleep(500); } await tap('Speed, pitch'); };
   /** The timeline put at `s` by the keyboard's way, and the player heard again after it. */
   const seek = async s => { await g.ev(`(() => { const i = document.querySelector('.dir-reader-bar .dir-reader-slider > input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${s}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(900); };
   const opens = async () => {
@@ -147,28 +149,55 @@ async function inReader(w, h) {
     await g.until(has('Play Slow')); await g.ev('window.fixed = false'); await sleep(400); await tap('Play Slow'); check(await g.until(has('Pause Slow')), `${at}: the recording plays`); await tap('Close Recordings'); await sleep(300);
   };
   const fol = () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).map(v => v.prefs?.fol).find(f => f?.length) ?? null`);
-  /** The pages in another order, and lines to go with it, as if this device had just opened. */
+  /** The pages in another order, and lines to go with it, as if this device had just opened. The first part of the book has three pages. */
   const laid = async (ord, l, of = '') => {
-    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.ord[0].of = v.prefs.fol[0].of; v.prefs.fol[0].l = ${JSON.stringify(l)}; if (${JSON.stringify(of)}) v.prefs.fol[0].of = ${JSON.stringify(of)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; if (v.prefs.ord[0]) v.prefs.ord[0].of = v.prefs.fol[0].of; v.prefs.fol[0].l = ${JSON.stringify(l)}; if (${JSON.stringify(of)}) v.prefs.fol[0].of = ${JSON.stringify(of)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
     await g.send('Page.navigate', { url: `${base}/director?role=member` }); await sleep(500); await opens();
   };
   await opens();
   const first = await no(), many = Number((await label()).match(/of (\d+)/)?.[1]); check(first === 1 && many >= 2, `${at}: on the first page of a part of two or more (${await label()})`);
-  await tap('Speed, pitch'); check(await g.until(has('Remember my page turns')), `${at}: the card has the page turns`); await g.shot(`reader-card-${w}x${h}`); await tap('Remember my page turns');
+  await card(); check(await g.until(has('Remember my page turns')), `${at}: the card has the page turns`); await g.shot(`reader-card-${w}x${h}`); await tap('Remember my page turns');
   check(await g.until(`document.querySelector('.dir-reader-bar [aria-label="Stop remembering page turns"]')`) && await g.until(`!document.querySelector('[data-tool=sounds]')`), `${at}: the card is gone, and the bar has the button that ends it`);
   await sleep(1200); await key('ArrowRight'); check(await no() === 2, `${at}: a pedal turns the page`); await g.shot(`reader-remembering-${w}x${h}`); await sleep(1500); check(await g.ev(`document.querySelector('.dir-part-reader').dataset.bars !== 'off'`), `${at}: the bars stay while it remembers`); await tap('Stop remembering page turns'); check(await g.until(`!document.querySelector('.dir-reader-turns-stop')`), `${at}: one tap ends it`);
   const got = await fol(); check(got?.length === 1 && got[0].r.endsWith(ID) && got[0].l.map(l => l.p).join() === '1,2' && got[0].l[0].s === 0, `${at}: both turns are kept, with this recording (${JSON.stringify(got)})`);
   check(await g.ev(`document.querySelectorAll('.dir-reader-bar .dir-reader-turn-lines > i').length`) === 2, `${at}: and are lines on the timeline`);
   const s = got?.[0].l[1].s ?? 2; await seek(0); check(await no() === 1, `${at}: back at the start, the first page`); check(await g.until(`/page 2 of/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`, (s + 3) * 1000), `${at}: and the page turns by itself as it plays`);
   await key('ArrowLeft'); await sleep(1500); check(await no() === 1, `${at}: turned back by hand, it stays`);
+  await card(); await g.shot(`reader-lines-${w}x${h}`);
+  // A knob stands out of the bar, over the page strip: a finger at its top takes the line, and not the strip.
+  const k = await g.ev(`(() => { const r = document.querySelectorAll('.dir-reader-turn-knobs > b')[1].getBoundingClientRect(); return [r.left + 22, r.top + 3]; })()`); await g.drag(k, [k[0] + 60, k[1]]);
+  const far = (await fol())[0].l; check(far.length === 2 && far[1].s > got[0].l[1].s + 3 && await no() === 1, `${at}: a line is dragged by the top of its knob (${far[1]?.s})`); await tap('Undo'); check((await fol())[0].l[1].s === got[0].l[1].s, `${at}: and Undo puts it back`); await tap('Speed, pitch');
+  // At other speeds the page turns at the same place in the music.
+  const turned = async () => { const t0 = Date.now(); await seek(0); const ok = await g.until(`/page 2 of/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`, 20_000); return ok ? (Date.now() - t0) / 1000 : 0; };
+  await card();
+  for (const rate of [0.5, 1.5]) {
+    await g.ev(`(() => { const i = document.querySelector('[aria-label="Rate, slider"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${rate}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(600);
+    const took = await turned(); check(took > s / rate - 0.3 && took < s / rate + 1.2, `${at}: at ${rate} times the speed the page turns after ${took} s (${(s / rate).toFixed(1)})`);
+  }
+  await tap('Reset the speed'); await card(); await key('ArrowLeft');
   // The pages in another order: 2, 1, 2 again. A line goes to the page that was meant, wherever it is now.
-  await laid([{ n: many }, { p: 2 }, { p: 1 }, { p: 2 }], [{ s: 0, p: 1 }, { s: 20, p: 2, c: 2 }, { s: 40, p: 2 }]);
+  await laid([{ n: 3 }, { p: 2 }, { p: 1 }, { p: 2 }], [{ s: 0, p: 1 }, { s: 20, p: 2, c: 2 }, { s: 40, p: 2 }]);
   const seen = []; for (const t of [5, 25, 45]) { await seek(t); seen.push(await no()); } check(seen.join() === '2,3,1', `${at}: in another order each turn finds its page, and its own copy of it (${seen})`);
   // Page 2 taken out, a blank page in its place.
-  await laid([{ n: many }, { p: 1 }, { p: 0 }], [{ s: 0, p: 1 }, { s: 20, p: 2 }]); await seek(25); check(await no() === 1, `${at}: a page that was taken out turns nothing`);
+  await laid([{ n: 3 }, { p: 1 }, { p: 0 }], [{ s: 0, p: 1 }, { s: 20, p: 2 }]); await seek(25); check(await no() === 1, `${at}: a page that was taken out turns nothing`);
   // The turns are of another copy of the part: a note says so, and nothing turns.
-  await laid([{ n: many }, { p: 2 }, { p: 1 }], [{ s: 0, p: 2 }, { s: 20, p: 1 }], 'another'); check(await g.until(`/page turns of this recording on another copy/.test(document.querySelector('.dir-part-reader').textContent)`), `${at}: turns of another copy are told of`); const stays = await no(); await seek(25); check(await no() === stays, `${at}: and turn nothing`);
+  await laid([{ n: 3 }, { p: 2 }, { p: 1 }], [{ s: 0, p: 2 }, { s: 20, p: 1 }], 'another'); check(await g.until(`/page turns of this recording on another copy/.test(document.querySelector('.dir-part-reader').textContent)`), `${at}: turns of another copy are told of`); const stays = await no(); await seek(25); check(await no() === stays, `${at}: and turn nothing`);
+  if (w > 800) await take();
   await g.done();
+  /** One's own recording: its turns are kept with it on this device, and not with the part's settings. */
+  async function take() {
+    const two = `/page 2 of/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`;
+    await laid([], got[0].l, got[0].of); await tap('Recordings of this piece'); await g.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await g.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`);
+    await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await g.tap('.dir-reader-rec-go'); await g.until(`document.querySelector('.dir-reader-rec-go[data-on]') && document.body.innerText.includes('Recording.')`, 15_000); await sleep(9000);
+    await tap('Stop recording'); await g.ev(`[...document.querySelectorAll('[data-tool=takes] button')].find(b => b.textContent.trim() === 'Save').click()`); await g.until(has('Play Take')); await sleep(900); await tap('Play Take'); check(await g.until(has('Pause')), `${at}: a take plays`); if (await g.ev(has('Close Recordings'))) await tap('Close Recordings');
+    while (await no() > 1) await key('ArrowLeft');
+    const before = JSON.stringify(await fol()); await seek(0); await card(); await tap('Remember my page turns'); await sleep(1500); await key('ArrowRight'); await tap('Stop remembering page turns');
+    check(JSON.stringify(await fol()) === before, `${at}: a take's turns are not kept with the part's settings`);
+    await seek(0); check(await no() === 1, `${at}: a take from its start, the first page`); check(await g.until(two, 9000), `${at}: and it turns by itself`);
+    await g.ev(`localStorage.removeItem('hub.partReader.open')`); await g.send('Page.navigate', { url: `${base}/director?role=member` }); await sleep(500); await g.until(`[...document.querySelectorAll('button')].some(b => b.textContent.trim().startsWith('Open all my music'))`, 40_000);
+    await g.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Open all my music')).click()`); await g.until(has('Recordings of this piece'), 30_000); await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await g.ev(PAST_FRONT); await sleep(800);
+    await tap('Recordings of this piece'); await g.until(has('Play Take')); await sleep(600); await tap('Play Take'); await tap('Close Recordings'); await seek(0); check(await no() === 1 && await g.until(two, 9000), `${at}: opened again, the take still turns the page`);
+  }
 }
 async function byHand() {
   const g = await taught(), was = await lines(g), at = i => g.ev(`(() => { const r = document.querySelectorAll('.dir-reader-turn-lines > i')[${i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()`);

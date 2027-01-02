@@ -61,9 +61,11 @@ export const withLines = (list: readonly Followed[], r: string, of: string, line
   const l = tidy(lines);
   return l.length ? capped([...list.filter(f => f.r !== r || f.of !== of), { r, of, l }]) : list.filter(f => f.r !== r);
 };
-/** One recording put back as it `was`, and what had to make room for it. The others stay as they are now: another device may have saved them since. */
-export const undone = (list: readonly Followed[], was: readonly Followed[], r: string): Followed[] =>
-  capped([...was.filter(f => f.r !== r && !entryOf(list, f.r, f.of)), ...list.filter(f => f.r !== r), ...was.filter(f => f.r === r)]);
+/** One recording on one copy put back as it `was`, and what went with the change. All else stays as it is now: another device may have saved it since. */
+export const undone = (list: readonly Followed[], was: readonly Followed[], r: string, of: string): Followed[] => {
+  const mine = (f: Followed) => f.r === r && f.of === of;
+  return capped([...was.filter(f => !mine(f) && !entryOf(list, f.r, f.of)), ...list.filter(f => !mine(f)), ...was.filter(mine)]);
+};
 
 /** The line in force at `s`, by its place in the list; -1 before the first. */
 export const lineAt = (lines: readonly Line[], s: number): number => lines.findLastIndex(l => l.s <= s + HAIR);

@@ -8,9 +8,12 @@
 /* Each knob's own room, over the top half only: the slider keeps the rest. Dragged, so it takes the finger itself (an iPad would scroll). */
 .dir-reader-turn-knobs { position: absolute; inset: -12px 0 50%; }
 .dir-reader-turn-knobs > b { position: absolute; top: 0; bottom: 0; left: calc(100% * var(--at)); width: 44px; translate: -50% 0; pointer-events: auto; touch-action: none; cursor: ew-resize; }
-/* Over the open card (4), which stands on the same foot. */
-.dir-reader-turn-lines > span { position: absolute; z-index: 5; bottom: calc(50% + 34px); left: clamp(70px, calc(100% * var(--at)), calc(100% - 70px)); translate: -50% 0; padding: 4px 10px; border-radius: 8px; background: var(--rd-ink); color: var(--rd-paper); font-weight: 700; white-space: nowrap; }
+/* The knobs and the label stand out of the foot, over the page strip (1) and the open card (4), or the strip took the finger. */
+.dir-part-reader-foot:has(.dir-reader-turn-lines[data-edit]), .dir-reader-turn-lines[data-edit] { z-index: 5; }
+.dir-reader-turn-lines > span { position: absolute; bottom: calc(50% + 34px); left: clamp(70px, calc(100% * var(--at)), calc(100% - 70px)); translate: -50% 0; padding: 4px 10px; border-radius: 8px; background: var(--rd-ink); color: var(--rd-paper); font-weight: 700; white-space: nowrap; }
 .dir-reader-bar > .dir-reader-turns-stop { background: var(--rd-run); color: var(--rd-run-ink); }
+/* A part of the card like those above it: a line before it, and room. */
+.dir-reader-turns { display: grid; gap: 10px; border-top: 1px solid var(--dir-border); padding-top: 12px; }
 .dir-reader-turns ul { list-style: none; margin: 0; padding: 0; }
 .dir-reader-turns li { display: flex; align-items: center; gap: 4px; min-height: 48px; border-bottom: 1px solid var(--dir-border); }
 .dir-reader-turns li > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 10px; }

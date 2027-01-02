@@ -153,7 +153,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
     letGo() { held.current = false; },
     /** Another recording, or none. */
     fresh() { finish(); setOld(null); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
-    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, list => undone(list, old.was, old.key)); setOld(null); } : undefined,
+    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, list => undone(list, old.was, old.key, old.of)); setOld(null); } : undefined,
   };
 }
 export type Follow = ReturnType<typeof useFollow>;
