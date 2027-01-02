@@ -29,11 +29,11 @@ export function EventView({ id, from, address, onBack, onEdit }: {
   }, []);
   // A link on the page opens the members' side. The calendar's Back entry
   // becomes this event's address first: left as it was, closing the calendar
-  // would pop it and undo the move (overlayBack.ts).
+  // would pop it and undo the move, and with its mark on, Back would pass it by (overlayBack.ts).
   function leaving(e: MouseEvent) {
     const a = (e.target as Element).closest('a');
     if (!a || a.target || a.origin !== window.location.origin || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    window.history.replaceState(window.history.state, '', address);
+    window.history.replaceState({ ...window.history.state, __nwsaOverlay: undefined }, '', address);
     leaveOverlays();
   }
   return (

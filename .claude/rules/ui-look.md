@@ -425,7 +425,9 @@ marked AISO:
   in `src/`.
 - **A link inside an open window** leaves the window's own history entry under
   the new page: Back and Forward pass by it (`overlayBack.ts`), so such a window
-  may use `closeOnBack`.
+  may use `closeOnBack`. A page that takes the window's entry for its own address
+  (`leaving()` in `EventView.tsx`) takes `__nwsaOverlay` off it, or Back from the
+  next page passes by that page too.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
   Back returns to where it was; any other move starts at the top, or at its
@@ -464,6 +466,11 @@ own, or the outer screen hides while it waits. A plain import of a screen
 puts all of it back in everybody's first load. **A screen that uses another
 screen's styles imports that sheet itself** (the `dir-loc-` rows are in
 `locations/locations.css`): nothing else has loaded it. A file that is gone
-after a deploy loads the page again, once (`src/shared/reloadOnce.ts`). Pinned
-in `nav-intent.selfcheck.mjs` and, for the styles of every screen,
+after a deploy loads the page again, once (`src/shared/reloadOnce.ts`), and a
+half-written form on the page is asked about first. A quiet fetch that failed
+(the signal went) does the same at the next screen opened: a browser asks for a
+style sheet once only, so that screen would come up with no styles and stay so.
+A level's whole page (teacher, assistant, classroom teacher, chaperone) is
+`apart(() => import(...), <its loading line>)`, in plain state, not fetched
+ahead. Pinned in `nav-intent.selfcheck.mjs` and, for the styles of every screen,
 `screen-styles.selfcheck.mjs`.

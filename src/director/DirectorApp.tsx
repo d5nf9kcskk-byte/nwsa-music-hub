@@ -12,6 +12,7 @@ import { ScreenOpened } from './historyOut';
 import { DirectorSearch } from './components/DirectorSearch';
 import { AHEAD, apart, screen } from './screen';
 import { InstallAppButton } from './components/InstallAppButton';
+import { PushAlertsPanel } from './components/PushAlertsPanel';
 import { AppVersionRow } from './components/AppVersionRow';
 import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
 import { WriteTray } from './components/WriteTray';
@@ -101,11 +102,10 @@ const RepertoireManager = screen(() => import('./repertoire/RepertoireManager').
 const DocumentsView = screen(() => import('./documents/DocumentsView').then(m => m.DocumentsView));
 const EnsembleHubView = screen(() => import('./ensembles/EnsembleHubView').then(m => m.EnsembleHubView));
 const EnsemblesView = screen(() => import('./ensembles/EnsemblesView').then(m => m.EnsemblesView));
-const TeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./teacher/TeacherApp').then(m => m.TeacherApp));
-const AssistantApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./assistant/AssistantApp').then(m => m.AssistantApp));
-const ClassroomTeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./classroom/ClassroomTeacherApp').then(m => m.ClassroomTeacherApp));
-const ChaperoneApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./chaperone/ChaperoneApp').then(m => m.ChaperoneApp));
-const PushAlertsPanel = __ORG_PERSONNEL__ ? null as never : screen(() => import('./components/PushAlertsPanel').then(m => m.PushAlertsPanel));
+const TeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./teacher/TeacherApp').then(m => m.TeacherApp), SHELL_LOADING);
+const AssistantApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./assistant/AssistantApp').then(m => m.AssistantApp), SHELL_LOADING);
+const ClassroomTeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./classroom/ClassroomTeacherApp').then(m => m.ClassroomTeacherApp), SHELL_LOADING);
+const ChaperoneApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./chaperone/ChaperoneApp').then(m => m.ChaperoneApp), SHELL_LOADING);
 const RosterView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./roster/RosterView').then(m => m.RosterView));
 const WhosOutView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./roster/WhosOutView').then(m => m.WhosOutView));
 const SetupView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./setup/SetupView').then(m => m.SetupView));
@@ -680,7 +680,7 @@ export default function DirectorApp() {
   const office = !!me && shell === 'staff';
   useEffect(() => {
     if (!office) return;
-    const t = setTimeout(() => AHEAD.forEach(get => void get().catch(() => {})), 2000);
+    const t = setTimeout(() => AHEAD.forEach(get => void get()), 2000);
     return () => clearTimeout(t);
   }, [office]);
 

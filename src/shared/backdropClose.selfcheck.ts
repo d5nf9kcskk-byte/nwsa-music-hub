@@ -77,7 +77,7 @@ assert(closed === 1, 'a click with no press before it must not close');
     MutationObserver: class { constructor(f: () => void) { pageChanged = f; } observe() {} disconnect() { pageChanged = () => {}; } },
   });
   const settle = () => new Promise(r => { setTimeout(r, 5); });
-  const { ask, askText, askToClose, registerOverlayClose, tell } = await import('./overlayBack.ts');
+  const { ask, askText, askToClose, leaveOverlays, registerOverlayClose, tell } = await import('./overlayBack.ts');
   let shut = 0;
   askToClose(false, () => { shut++; });
   assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
@@ -121,6 +121,12 @@ assert(closed === 1, 'a click with no press before it must not close');
   window.history.pushState({ idx: at + 1 }, ''); shutWindow(); await settle();
   window.history.back(); assert(at === 0, `Back from a page a window's link opened took another press to show anything (entry ${at})`);
   go(1); assert(at === 2, `and Forward returns to it in one (entry ${at})`);
+  // The page loaded again while a form was open on it: the entry is still there, and nothing is open.
+  entries.length = 1; at = 0; registerOverlayClose(() => {}); await settle(); leaveOverlays(); window.history.pushState({ idx: at + 1 }, '');
+  window.history.back(); assert(at === 0, `after a reload with a form open, Back passes the form's entry by (entry ${at})`);
+  // An event's page on AISO's calendar turns its entry into the event's own address before a link on it is followed: a real page then, which Back shows.
+  entries.length = 1; at = 0; registerOverlayClose(() => {}); await settle(); entries[at] = { ...entries[at], __nwsaOverlay: undefined }; leaveOverlays(); window.history.pushState({ idx: at + 1 }, '');
+  window.history.back(); assert(at === 1, `Back from the program opened on an event's page shows the event (entry ${at})`);
 
   const { readFileSync } = await import('node:fs');
   const ev = readFileSync(new URL('../director/schedule/EventForm.tsx', import.meta.url), 'utf8');
@@ -132,6 +138,7 @@ assert(closed === 1, 'a click with no press before it must not close');
     && ev.includes('const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));')
     && ev.includes('function closeOrAsk() { askToClose(changed, onClose); }') && ev.includes("data-typed={changed ? '1' : undefined}"),
   'Edit Event asks on every way out, in every org');
+  assert(readFileSync(new URL('../director/schedule/EventView.tsx', import.meta.url), 'utf8').includes("replaceState({ ...window.history.state, __nwsaOverlay: undefined }, '', address);"), "the event's page takes our mark off its entry");
   const ann = readFileSync(new URL('../director/announcements/AnnouncementManager.tsx', import.meta.url), 'utf8');
   const form = ann.slice(ann.indexOf('function AnnouncementForm('));
   assert(form.includes('useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true })')

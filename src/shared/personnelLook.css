@@ -497,6 +497,10 @@
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player { width: 44px; padding: 0; justify-content: center; }
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player .dir-header-word { display: none; }
 }
+/* A phone at 200% zoom (about 195px): the four squares ran off the edge, and the last one is the Menu. */
+@media screen and (max-width: 240px) {
+  :root .dir-app:not(.dir-member) .dir-header .dir-header-actions .dir-hamburger { width: 36px; min-width: 36px; }
+}
 
 @media screen and (max-width: 359px) {
   /* At 320 the header's second line was cut off and the title wrapped. */

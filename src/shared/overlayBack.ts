@@ -22,18 +22,18 @@ const stack: Close[] = [];
 let sentinelOn = false;    // our extra history entry is currently on top
 let ignoreNextPop = false; // the next popstate is our own history.back()
 let syncScheduled = false;
-let at = 0;                // where in history the page stood last (the router's idx)
+let at = 0;                // where in history the page stood at the last Back or Forward, or at our own entry (the router's idx)
 
 function sync() {
   syncScheduled = false;
   if (stack.length > 0 && !sentinelOn) {
     const s = window.history.state ?? {};
-    window.history.pushState({ ...s, idx: (s.idx ?? 0) + 1, __nwsaOverlay: true }, '');
+    window.history.pushState({ ...s, idx: at = (s.idx ?? 0) + 1, __nwsaOverlay: true }, '');
     sentinelOn = true;
   } else if (stack.length === 0 && sentinelOn) {
     sentinelOn = false;
     // Left by the menu, not closed: the new page is already on top, and taking our entry away would pop that page.
-    if (!window.history.state?.__nwsaOverlay) { at = window.history.state?.idx ?? 0; return; }
+    if (!window.history.state?.__nwsaOverlay) return;
     ignoreNextPop = true;
     window.history.back();
   }
@@ -48,7 +48,7 @@ function scheduleSync() {
 if (typeof window !== 'undefined') {
   at = window.history.state?.idx ?? 0;
   window.addEventListener('popstate', () => {
-    const { idx = 0, __nwsaOverlay: ours } = window.history.state ?? {}, back = idx < at;
+    const { idx = 0, __nwsaOverlay: ours } = window.history.state ?? {}, back = idx <= at; // the same one: a page was opened from it
     at = idx;
     if (ignoreNextPop) { ignoreNextPop = false; return; }
     if (!sentinelOn) {
