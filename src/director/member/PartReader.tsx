@@ -4,7 +4,8 @@ import {
   CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
-  Music, ArrowLeft, ArrowRight } from 'lucide-react';
+  Music, ArrowLeft, ArrowRight,
+} from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
