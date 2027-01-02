@@ -12,9 +12,10 @@ import { LibraryRefused, call } from './libraryStore';
 import type { Recording } from '../../shared/libraryAudio';
 import { sayPlaying } from './practice';
 import { onMicTaken } from './recorder';
+import { PALM_MS } from './markings';
 import { NO_VIEW, soundsNow } from './takePlayer';
 import { AGREED, agreed, noteTitles } from './videoTitles';
-import { CORNERS, CORNER_WORDS, cardRoom, clearAtTop, landing, standsAt, steer, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
+import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
 /**
@@ -23,8 +24,8 @@ import './readerYouTube.css';
  * plays in. One lazy chunk behind `__ORG_YOUTUBE__`.
  *
  * YouTube's rules shape the window: at least 200 by 200 points, nothing over
- * it, and no sound while it is out of sight. So it is thrown to a corner and
- * never shrunk to a sliver, what goes wrong is said above the video and never
+ * it, and no sound while it is out of sight. So it is thrown to a corner,
+ * pinched no smaller than that (#reader-tube-size), what goes wrong is said above the video and never
  * on it, and pushed off the page it stops. The frame is one element that is
  * never moved in the page: moved, it would load again and stop.
  */
@@ -36,6 +37,8 @@ export interface YouTubeDoor {
   search(): void;
   /** Who is told of a video that was not added, or not taken off, once nothing here is left to say it: the list of recordings. */
   missed(say: (what: string) => void): void;
+  /** Who plays a video just found by the search: the recordings, so their bar drives it. `open` puts it in the window at once, in the same tap. */
+  found(play: (v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void): void;
 }
 
 export interface YouTubeProps {
@@ -52,22 +55,33 @@ export interface YouTubeProps {
   onNarrow?: () => void;
 }
 
-/** In points: the strip above the video, the least YouTube allows a video, and the handle under a large one with its line. */
-const STRIP = 44, LEAST = 200, PULL = 25, SHORTEST = STRIP + LEAST + PULL;
+/** In points: the handle under a large one with its line, and the least that one can be. */
+const PULL = 25, SHORTEST = STRIP + LEAST + PULL;
+/** The size someone gave it, on this device alone. */
+const SIZE_KEY = 'hub.partReader.tube';
+/** Two fingers that land this close together in time are one pinch, with one of them on the window and the other this near it. */
+const TOGETHER_MS = 120, NEAR = 100;
+/** How far apart two fingers are. Closer than fingers go, a twitch would double the window. */
+const apart = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.max(40, Math.hypot(p.x - q.x, p.y - q.y));
 /** The pills over the page strip take this much, and count from this height of the reader on. */
 const PILLS = 56, TALL = 900;
 /** From this width on, between a phone's notches, the window and the list of recordings stand side by side. */
 const WIDE = 840;
-/** A phone held sideways (readerYouTube.css has the same number). */
-const LOW = 480;
+/** A phone held sideways (readerYouTube.css has the same number), and the most a small one is there: a wider one is taller too. */
+const LOW = 480, LOW_MOST = 320;
 /** What the reader leaves the window. `top`, `bottom`: what it keeps clear of there, the notch and the home bar included. `start`: where a
  *  large one began, marking or not. `head`, `notes`, `foot`: where the bars end, the notes under them end, and the foot begins. `stands`: its corner now, '' with nowhere to stand.
- *  `two`: a score is beside the part. `cap`: a tool's card's height. */
-interface Room { top: number; bottom: number; start: number; head: number; notes: number; foot: number; page: number; stands: Corner | ''; two: boolean; cap: number }
+ *  `two`: a score is beside the part. `cap`: a tool's card's height.
+ *  `wide`, `most`: how wide a small one is drawn, and could be at most. */
+interface Room { wide: number; most: number; top: number; bottom: number; start: number; head: number; notes: number; foot: number; page: number; full: number; stands: Corner | ''; two: boolean; cap: number }
 /** Beside a score there is no large window: three things share the screen, and it would cover one of them. */
 const twoUp = (reader: HTMLElement) => !!reader.querySelector(':scope > .dir-part-reader-duo[data-on]');
 /** The height a large window was given, held to the page there is now: a phone may have been turned since. */
 const tallest = (page: number, start: number) => Math.round(Math.max(SHORTEST, (page - start) * 0.65));
+/** A small one is no wider than the page, and its video no taller than a large one's may be: that much of the music stays. */
+const mostWide = (wide: number, page: number, start: number) => heldTo(Math.min(wide, page <= LOW ? LOW_MOST : wideOf(tallest(page, start) - STRIP - PULL)), Infinity);
+/** What a large one is until someone gives it a height: a picture as wide as the page, `full` wide. */
+const fullTall = (full: number) => STRIP + PULL + full * 9 / 16;
 const tallAt = (asked: number, page: number, start: number) => Math.round(Math.max(SHORTEST, Math.min(asked, tallest(page, start))));
 /** A closed window's frame is let go of after this long: a list that goes from one video to the next keeps it. */
 const KEEP_MS = 30_000;
@@ -234,12 +248,14 @@ function Search({ owner, piece, missed, onPlay, onClose }: { owner: string; piec
 
 /** How long "Added to this piece" and its Undo stay. Later, it is Delete in the list. */
 const SAY_MS = 8000;
-const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
+const AT_REST: TubeView = { playing: false, waits: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
 export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onNarrow }: YouTubeProps) {
   /** Until the list is there to hear it: nothing. */
   const list = useRef<(what: string) => void>(() => {});
   const missed = (what: string) => list.current(what);
+  /** The recordings take a video just found, so their bar drives it; until they ask for it, it plays by itself. */
+  const bar = useRef<(v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void>((_, open) => open(() => {}).play());
   const { now, on, add, again, undo, clear } = useAdding(owner, missed);
   const adding = on(piece.key);
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
@@ -251,9 +267,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** On a phone the recordings open over the foot, so it begins at the top. */
   const [corner, setCorner] = useState<Corner>(() => (innerWidth < 600 ? 'tr' : 'br'));
   const [away, setAway] = useState<'' | 'left' | 'right'>('');
-  const [big, setBig] = useState(false);
-  const [asked, setAsked] = useState(0);
-  const [room, setRoom] = useState<Room>({ top: 0, bottom: 0, start: 0, head: 0, notes: 0, foot: 0, page: 0, stands: 'br', two: false, cap: 0 });
+  // The size it was given stays: thrown, turned with the device, closed and opened again. Drawn, it is held to the room there is.
+  const [was] = useState(() => { try { return keptSize(localStorage.getItem(SIZE_KEY)); } catch { return keptSize(null); } });
+  const [big, setBig] = useState(was.big);
+  /** The large one's height, once someone has set it. 0: never, and it goes with the page's width (`fullTall`). */
+  const [asked, setAsked] = useState(was.tall);
+  const [size, setSize] = useState(was.wide);
+  useEffect(() => { try { localStorage.setItem(SIZE_KEY, JSON.stringify({ wide: size, big, tall: asked })); } catch { /* private mode: for this time only */ } }, [size, big, asked]);
+  const [room, setRoom] = useState<Room>({ wide: Math.min(was.wide, MIDDLE), most: MIDDLE, top: 0, bottom: 0, start: 0, head: 0, notes: 0, foot: 0, page: 0, full: 0, stands: 'br', two: false, cap: 0 });
   const { top, bottom, start: began, page } = room;
   // Put away it is small: it was pushed off beside a score, and the score may have gone since.
   const large = big && !room.two && !away;
@@ -273,11 +294,22 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const drop = useRef(0);
   /** The finger moving the window, and the one making it taller. */
   const held = useRef<{ id: number; sx: number; sy: number; from: DOMRect; page: DOMRect; moved: boolean; x: number; y: number; trail: ReturnType<typeof trail> } | null>(null);
-  const pull = useRef<{ id: number; y: number; h: number } | null>(null);
+  const pull = useRef<{ id: number; y: number; h: number; kept: number } | null>(null);
+  /** The finger on the edge beside a small one. `way`: 1 where the edge is at its right. */
+  const edge = useRef<{ id: number; x: number; wide: number; way: number; now: number } | null>(null);
+  /** The fingers down on the window, and two of them sizing it. `fx`, `fy`: the place on the window between them. `by`: how far apart they are now, of what they were.
+   *  `sized`: they have moved apart or together, and were not only put down. */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ ids: number[]; gap: number; fx: number; fy: number; wide: number; big: boolean; more: number; by: number; sized: boolean } | null>(null);
+  const pinched = useRef(-Infinity);
+  /** When a Pencil was last on the page: no end to it while it is. */
+  const pen = useRef(-Infinity);
+  /** The last finger to land beside the window. */
+  const beside = useRef<{ id: number; x: number; y: number; t: number; on: Element } | null>(null);
 
   /** One object until the speed changes: the bar is drawn again only when something on it differs (`viewKept`). */
   const tune = useRef(NO_VIEW.tune);
-  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, waits: v.waits, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }
@@ -295,13 +327,20 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   useEffect(() => onMicTaken(me.pause), [me]);
   // What was measured goes with it: nothing measures while it is gone, and the next one begins from the reader as it stands.
   const letGo = () => { clearTimeout(drop.current); tube.current?.end(); tube.current = null; setFramed(false); setRoom(r => ({ ...r, page: 0 })); };
+  /** A hand has sized it: what it drew goes, and what was decided shows. */
+  const unhand = (el: HTMLElement) => {
+    edge.current = pinch.current = null;
+    el.removeAttribute('data-moving'); el.removeAttribute('data-pinch');
+    for (const p of ['left', 'top', '--tube-wide', '--tube-high', '--tube-tall']) el.style.removeProperty(p);
+  };
   const shut = (byHand: boolean) => {
     me.pause();
     // Its frame stays a little, and a headphone's button could start it again.
     hidden.current = true;
     held.current = pull.current = null;
     const el = box.current;
-    if (el) { stopGlide(el); el.style.transform = ''; el.removeAttribute('data-moving'); }
+    if (el) { stopGlide(el); el.style.transform = ''; el.removeAttribute('data-moving'); unhand(el); }
+    fingers.current.clear(); layer.current?.removeAttribute('data-held');
     if (byHand) tell({ ...seen.current, playing: false }, true);
     teller.current = null;
     setVideo('');
@@ -309,16 +348,18 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     clearTimeout(drop.current);
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
-  const back = () => { hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) go(); };
+  // Drawn where it stands first: put away, its tab has a place where a large one may have none.
+  const back = () => { flushSync(() => setAway('')); if (outNow.current) clearTheWay(); hidden.current = outNow.current; if (goOn.current && !outNow.current) go(); };
   // The player bar keeps an old `play`: it asks for today's list, not the one that was open then.
   const narrowNow = useRef(onNarrow);
   useEffect(() => { narrowNow.current = onNarrow; });
-  /** On a phone the list of recordings leaves the window no place, so it would neither show nor play. In the same tap, or YouTube may not start. */
+  /** On a phone the list of recordings leaves the window no place, so it would neither show nor play; nor would a large one over the list on
+   *  an iPad on its side. A window that has a place leaves the list where it is. In the same tap, or YouTube may not start. */
   const clearTheWay = () => {
     const reader = layer.current?.parentElement;
-    if (!narrowNow.current || !reader || reader.clientHeight >= TALL) return;
+    if (!narrowNow.current || !reader) return;
     // The foot's borders are the notches (#reader-notch): what is inside them is what there is.
-    if ((reader.querySelector(':scope > .dir-part-reader-foot') ?? reader).clientWidth >= WIDE) return;
+    if (!outNow.current && (reader.clientHeight >= TALL || (reader.querySelector(':scope > .dir-part-reader-foot') ?? reader).clientWidth >= WIDE)) return;
     flushSync(narrowNow.current);
     flushSync(() => layNow.current());
   };
@@ -357,42 +398,44 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     answer.current = null;
   };
 
+  const drive = (id: string, to: (v: VideoView) => void): VideoPlayer => {
+    start(id, to);
+    /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
+    const mine = () => teller.current === to;
+    return {
+      play: () => { if (mine()) play(); },
+      pause: () => { if (mine()) me.pause(); },
+      seek: s => { if (mine()) tube.current?.seek(s); },
+      tune: t => { if (mine()) tube.current?.speed(t.rate); },
+      repeat: on => { if (mine()) tube.current?.repeat(on); },
+      close: () => { if (mine()) shut(false); },
+    };
+  };
+
   const door: YouTubeDoor = {
-    async open(id, to) {
-      if (!await mayI()) return null;
-      start(id, to);
-      /** Another video, or the window's own close, has ended this one: its bar's last calls do nothing. */
-      const mine = () => teller.current === to;
-      return {
-        play: () => { if (mine()) play(); },
-        pause: () => { if (mine()) me.pause(); },
-        seek: s => { if (mine()) tube.current?.seek(s); },
-        tune: t => { if (mine()) tube.current?.speed(t.rate); },
-        repeat: on => { if (mine()) tube.current?.repeat(on); },
-        close: () => { if (mine()) shut(false); },
-      };
-    },
+    open: async (id, to) => (await mayI() ? drive(id, to) : null),
     // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
     async search() { if (await mayI()) flushSync(() => setSheet('search')); },
     missed(say) { list.current = say; },
+    found(play) { bar.current = play; },
   };
   // One handle for as long as it is on screen, always with today's answers: the reader may keep it in its state.
   const doorNow = useRef(door);
   useEffect(() => { doorNow.current = door; });
-  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say) }), []);
+  useImperativeHandle(ref, () => ({ open: (id, to) => doorNow.current.open(id, to), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say), found: play => doorNow.current.found(play) }), []);
 
   // ── What it keeps clear of ──
   /** The reader as it stands: its bars, the marking tools, the piano, the open cards. By class name, from the reader itself. */
   const lay = () => {
     const reader = layer.current?.parentElement, el = box.current;
-    if (!reader || !el || held.current) return;
+    if (!reader || !el || held.current || edge.current || pinch.current) return;
     const own = (name: string) => reader.querySelector<HTMLElement>(`:scope > .${name}`);
     const page = reader.clientHeight, wide = reader.clientWidth, draw = reader.hasAttribute('data-draw'), out = reader.dataset.bars === 'off';
     const bars = ['dir-part-reader-head', 'dir-part-reader-foot', 'dir-part-reader-scrub', 'dir-part-reader-float'].map(own);
     // Turned while the bars are away: they are measured as they will be when they are back, at once and unseen.
     const turned = out && room.page !== page;
     if (turned) { for (const b of bars) if (b) b.style.transition = 'none'; delete reader.dataset.bars; }
-    const head = own('dir-part-reader-head'), where = own('dir-part-reader-where'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
+    const head = own('dir-part-reader-head'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
     const under = (e: HTMLElement | null) => (e?.offsetHeight ? e.offsetTop + e.offsetHeight : 0);
     const all = reader.getBoundingClientRect();
     const seenAt = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.x - all.x, y: r.y - all.y, w: r.width, h: r.height }; };
@@ -403,16 +446,16 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       return { x, y, w: e.offsetWidth, h: e.offsetHeight };
     };
     const over: Over[] = [];
-    for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') });
+    for (const c of reader.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([hidden], [data-closing]) > :is(.dir-part-reader-sheet, .dir-part-reader-changes)')) if (c.offsetHeight) over.push({ ...placed(c), gives: c.parentElement!.hasAttribute('data-tool') && (draw || !c.querySelector('.dir-reader-rec[data-phase="took"]')) }); // a finished take is in the middle of the page (#reader-rec-screen): shorter, it would still be under it
     for (const c of kit?.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tray, .dir-part-reader-sheet)') ?? []) if (c.offsetHeight) over.push(seenAt(c)); // the layers' card is there while shut
-    for (const c of piano?.querySelectorAll(':scope .dir-reader-piano-card') ?? []) over.push(seenAt(c));
+    for (const c of piano?.querySelectorAll<HTMLElement>(':scope .dir-reader-piano-card') ?? []) if (c.offsetHeight) over.push(seenAt(c));
     // By place in the page, not on the screen: a bar may be on its way in.
     // On a phone held sideways the page strip goes under it, or the window would reach over the top bar.
     const feet = [own('dir-part-reader-foot'), own('dir-part-reader-scrub')].filter(e => e?.offsetHeight && (page > LOW || !e.matches('.dir-part-reader-scrub'))).map(e => e!.offsetTop);
     // The tuner and the metronome float over the strip. Where there is height for it without covering the page's arrow, they stay in reach.
     const pills = own('dir-part-reader-float[data-at="bottom"]');
     if (page >= TALL && pills?.childElementCount && pills.offsetParent) feet.push(pills.offsetTop - PILLS);
-    let top = Math.max(under(head), under(where)), foot = Math.min(page, ...feet);
+    let top = under(head), foot = Math.min(page, ...feet);
     // Notes over the page, their Got it with them. A line that goes by itself (`-hint`) moves nothing.
     let notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
     // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
@@ -420,7 +463,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const bare = { head: top, notes, foot };
     // The large one's own top: the page was laid out under it, and must not move as marking begins.
     const start = draw && room.page === page && room.start ? room.start : top;
-    const large = big && !twoUp(reader) && !away, w = el.offsetWidth, h = el.offsetHeight;
+    const large = big && !twoUp(reader) && !away;
     // The marking tools and the piano can be anywhere: the small one stands between them and the nearer end of the page.
     let tools = 0, low = foot;
     for (const b of [kit?.querySelector('.dir-part-reader-tools'), piano]) {
@@ -431,30 +474,45 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       else tools = Math.max(tools, r.y + r.h);
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
-    const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
+    // The camera's side of a phone held sideways (#reader-notch), from the reader itself: marking, there is no bar to ask.
+    const look = getComputedStyle(reader), left = parseFloat(look.getPropertyValue('--rd-l')) || 0, right = parseFloat(look.getPropertyValue('--rd-r')) || 0;
     const cropping = !!own('crop-mode');
-    /** Where it stands with the page's room beginning at `from`. */
-    const put = (from: number) => {
+    const most = mostWide(wide - 24 - left - right, page, start), want = heldTo(size, most);
+    // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
+    // window, so it is measured at the width that is asked about: at today's, a width could fit until it was drawn, without end.
+    const trouble = el.querySelector<HTMLElement>('.dir-reader-tube-wrong'), more = (w: number) => {
+      if (!trouble?.offsetHeight) return STRIP + 2;
+      trouble.style.cssText = `width: ${w - 2}px; transition: none`; // with less motion asked for, a width too takes a moment to be true
+      const h = STRIP + 2 + trouble.offsetHeight;
+      trouble.style.cssText = '';
+      return h;
+    };
+    /** Where it stands, this wide, with the page's room beginning at `from`. */
+    const put = (from: number, w: number) => {
+      const h = more(w) + highOf(w);
       const high = Math.max(from, tools);
       const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
-      const largeAt: Box = { x: 0, y: from, w: wide, h: Math.max(SHORTEST, start + tallAt(asked, page, start) - from) };
+      const largeAt: Box = { x: 0, y: from, w: wide, h: Math.max(SHORTEST, start + tallAt(asked || fullTall(wide), page, start) - from) };
       // Put away, its tab keeps off what is open too.
       const tab: Box = { x: away === 'left' ? 0 : wide - 46 - right, y: corner[0] === 't' ? high + 40 : low - 130, w: 46 + (away === 'left' ? left : right), h: 90 };
       // The tools or the piano, dragged to the middle of a phone, may leave too little at either end.
-      const squeezed = (high > top || low < foot) && low - high < h + 8;
+      // And a video taller than it must be never goes over a bar.
+      const squeezed = (high > top || low < foot || highOf(w) > LEAST) && low - high < h + 8;
       const stands = cropping ? '' : away ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
       return { stands, top: large ? from : high, now: large ? largeAt : at(stands || corner) };
     };
     // Clear of a note where it can be, and a large one of the foot too. No video goes for a note: with no place left it lies over it.
-    const noted = put(Math.max(top, notes)), { stands, now, top: from } = noted.stands && (!large || noted.now.y + noted.now.h <= foot) ? noted : put(top);
+    const place = (w: number) => { const noted = put(Math.max(top, notes), w); return noted.stands && (!large || noted.now.y + noted.now.h <= foot) ? noted : put(top, w); };
+    // With no free corner at its own size it is drawn smaller, and has its size back when there is room (#reader-tube-size).
+    const drawn = (!large && !away && widest(want, w => place(w).stands !== '')) || want, { stands, now, top: from } = place(drawn);
     // A tool's card under a window at the top is as tall as what is left there, and scrolls.
     const caps = stands && !away && (large || stands[0] === 't') ? over.filter(o => o.gives && o.x < now.x + now.w && now.x < o.x + o.w).map(o => cardRoom(now, o)) : [];
-    const next: Room = { top: from, bottom: page - (large ? foot : low), start, ...bare, page, stands, two: twoUp(reader), cap: caps.length ? Math.min(...caps) : 0 };
+    const next: Room = { top: from, bottom: page - (large ? foot : low), start, ...bare, page, full: wide, stands, two: twoUp(reader), wide: drawn, most, cap: caps.length ? Math.min(...caps) : 0 };
     if ((Object.keys(next) as (keyof Room)[]).some(k => next[k] !== room[k])) setRoom(next);
   };
   const layNow = useRef(lay);
   useLayoutEffect(() => { layNow.current = lay; });
-  useLayoutEffect(() => { layNow.current(); }, [framed, big, corner, away, asked]);
+  useLayoutEffect(() => { layNow.current(); }, [framed, big, corner, away, asked, size]);
   useEffect(() => {
     const reader = layer.current?.parentElement;
     if (!reader || !framed) return;
@@ -462,11 +520,12 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const known = new WeakSet<Element>();
     const size = new ResizeObserver(() => layNow.current());
     const watch = () => {
-      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
+      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
     };
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.
-    const come = new MutationObserver(soon);
+    // Its own box it moves and measures by itself.
+    const come = new MutationObserver(seen => { if (seen.some(m => !box.current?.contains(m.target))) soon(); });
     come.observe(reader, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'data-closing', 'data-on', 'data-open', 'data-draw', 'data-bars'] });
     reader.addEventListener('transitionend', soon);
     watch();
@@ -515,18 +574,24 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   // ── Moved ──
   const dragged = useRef(false);
   /** Put where it rests, and slid there from where it is on the screen now. */
-  const rest = (c: Corner, to: '' | 'left' | 'right') => {
+  const rest = (c: Corner, to: '' | 'left' | 'right', wide = size) => {
     const el = box.current!, was = el.getBoundingClientRect();
     stopGlide(el);
     el.style.transform = '';
-    flushSync(() => { setCorner(c); setAway(to); });
+    unhand(el);
+    flushSync(() => { setCorner(c); setAway(to); setSize(wide); });
+    flushSync(() => layNow.current()); // what opened meanwhile is made room for first: one slide, to where it stays
     const is = el.getBoundingClientRect();
     glide(el, was.x - is.x, was.y - is.y);
   };
+  /** What last touched the window: a click does not say, in every browser. */
+  const tapped = useRef('');
+  /** A hand that writes rests on the page, and on the window: none of it moves, sizes or presses anything. */
+  const writes = (e: { pointerType: string; timeStamp: number }) => e.pointerType === 'touch' && e.timeStamp - pen.current < PALM_MS;
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
     const el = box.current;
-    if (large || held.current || e.button !== 0 || !el) return;
+    if (large || held.current || e.button !== 0 || !el || writes(e)) return;
     const from = el.getBoundingClientRect();
     stopGlide(el);
     const home = el.getBoundingClientRect();
@@ -553,7 +618,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (!d || d.id !== e.pointerId || !el) return;
     held.current = null;
     el.removeAttribute('data-moving');
-    if (!d.moved) return;
+    if (!d.moved) { layNow.current(); return; }
     dragged.current = true;
     if (e.type === 'pointerup') d.trail.add(e);
     const l = landing({ x: d.from.x - d.page.x + d.x, y: d.from.y - d.page.y + d.y, w: d.from.width, h: d.from.height }, e.type === 'pointerup' ? d.trail.speed(e.timeStamp) : { x: 0, y: 0 }, { w: d.page.width, h: d.page.height });
@@ -562,15 +627,160 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   };
   const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!large) rest(CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], ''); };
 
+  // ── Sized (#reader-tube-size) ──
+  /** Drawn this wide while a hand is on it. */
+  const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); };
+  /** Asked for larger while a menu holds it small, it is never left smaller than it was asked to be before. */
+  const asks = (wide: number) => { const now = heldTo(wide, room.most); return wide >= room.wide ? Math.max(now, size) : now; };
+  /** And the large one's height, from how tall it was as they began. Asked for no other than it was, what was kept stays, never set too. */
+  const asksTall = (high: number, from = tall, kept = asked) => { const to = keepTall(high); return to < from ? to : to > from ? Math.max(to, kept) : kept; };
+  const edgeDown = (e: ReactPointerEvent) => {
+    const el = box.current;
+    e.preventDefault(); // a palm's touch too, or it takes the keys, and a pedal sizes the window
+    if (!el || held.current || edge.current || e.button !== 0 || writes(e)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stopGlide(el);
+    edge.current = { id: e.pointerId, x: e.clientX, wide: room.wide, way: at[1] === 'l' ? 1 : -1, now: room.wide };
+    el.setAttribute('data-moving', '');
+  };
+  const edgeMove = (e: ReactPointerEvent) => { const d = edge.current; if (d?.id === e.pointerId && box.current) draw(box.current, d.now = heldTo(d.wide + (e.clientX - d.x) * d.way, room.most)); };
+  const edgeUp = (e: ReactPointerEvent) => {
+    const d = edge.current, el = box.current;
+    if (d?.id !== e.pointerId || !el) return;
+    flushSync(() => { unhand(el); if (d.now !== d.wide) { setSize(asks(d.now)); setBig(false); } });
+    layNow.current();
+  };
+  const edgeKey = (e: KeyboardEvent) => {
+    const by = ({ ArrowUp: 24, ArrowDown: -24, ArrowLeft: at[1] === 'l' ? -24 : 24, ArrowRight: at[1] === 'l' ? 24 : -24 } as Record<string, number | undefined>)[e.key];
+    if (!by) return;
+    e.preventDefault(); e.stopPropagation();
+    setSize(asks(room.wide + by)); setBig(false);
+  };
+
+  // Two fingers. An iPad gives a whole pinch to the page its first finger is on: begun on the video it is YouTube's, and nothing of it
+  // is heard here. Begun on the strip or the edge, all of it comes here, wherever the other finger is.
+  const fingerDown = (e: ReactPointerEvent | PointerEvent) => {
+    const el = box.current, on = fingers.current;
+    if (sheet || e.pointerType !== 'touch' || !el || !layer.current) return;
+    // No other finger is down, whatever was heard of the last ones.
+    if (e.isPrimary) { on.clear(); layer.current.removeAttribute('data-held'); if (pinch.current) unhand(el); }
+    if (writes(e)) return;
+    if (!on.size && !el.contains(e.target as Node)) return;
+    // A third finger is nobody's: kept here it would never be heard to lift.
+    if (pinch.current) { e.stopPropagation(); return; }
+    const first = !on.size, b = beside.current, r = el.getBoundingClientRect();
+    on.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    layer.current.setAttribute('data-held', '');
+    if (first) {
+      // The other one landed just before it, beside so small a thing. Held below, it is lost to the page, which then neither turns, zooms nor writes for it.
+      if (e.isPrimary || !b || e.timeStamp - b.t > TOGETHER_MS || b.x < r.left - NEAR || b.x > r.right + NEAR || b.y < r.top - NEAR || b.y > r.bottom + NEAR) return;
+      on.set(b.id, b);
+    }
+    const ids = [...on.keys()].slice(-2), [p, q] = ids.map(id => on.get(id)!);
+    try { for (const id of ids) el.setPointerCapture(id); } catch { on.clear(); layer.current.removeAttribute('data-held'); return; } // one of them has gone
+    // The page hears of the hold it lost. The page strip and the piano's header do not, and would wait for that finger for good.
+    if (first && b && !b.on.closest('.dir-part-reader-stage')) b.on.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: b.id, pointerType: 'touch' }));
+    e.stopPropagation();
+    held.current = edge.current = pull.current = null;
+    stopGlide(el);
+    el.style.transform = '';
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, video = frame.current!.offsetHeight;
+    pinch.current = { ids, gap: apart(p, q), fx: (mx - r.left) / r.width, fy: (my - r.top) / r.height, wide: large ? wideOf(video) : r.width, big: large, more: STRIP + 2 + el.querySelector<HTMLElement>('.dir-reader-tube-wrong')!.offsetHeight, by: 1, sized: false };
+    pinchDraw(); // at once: a slide was caught, or a drag had moved it
+  };
+  const pinchDraw = () => {
+    const d = pinch.current, el = box.current, page = layer.current?.getBoundingClientRect();
+    if (!d || !el || !page) return;
+    const [p, q] = d.ids.map(id => fingers.current.get(id)!), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    d.by = apart(p, q) / d.gap;
+    d.sized ||= Math.abs(d.by - 1) * d.gap > 6;
+    if (!d.sized) d.by = 1;
+    el.setAttribute('data-moving', '');
+    if (d.big && d.by >= UNDER) {
+      el.removeAttribute('data-pinch'); el.style.left = el.style.top = '';
+      el.style.setProperty('--tube-tall', `${Math.max(SHORTEST, began + keepTall(tall * d.by) - top)}px`);
+      return;
+    }
+    const wide = heldTo(d.wide * d.by, room.most), high = d.more + highOf(wide);
+    draw(el, wide);
+    el.setAttribute('data-pinch', '');
+    el.style.left = `${Math.max(0, Math.min(mx - page.left - d.fx * wide, page.width - wide))}px`;
+    // Between the bars, and over one where a phone on its side has no room for it between them.
+    el.style.top = `${Math.max(0, Math.min(page.height - high, Math.max(top, Math.min(my - page.top - d.fy * high, page.height - bottom - high))))}px`;
+  };
+  const fingerMove = (e: ReactPointerEvent) => {
+    const f = fingers.current.get(e.pointerId);
+    if (!f) return;
+    f.x = e.clientX; f.y = e.clientY;
+    if (pinch.current?.ids.includes(e.pointerId)) pinchDraw();
+  };
+  const fingerUp = (e: ReactPointerEvent) => {
+    const d = pinch.current, el = box.current, page = layer.current?.getBoundingClientRect();
+    if (!fingers.current.has(e.pointerId)) return;
+    if (d?.ids.includes(e.pointerId) && el && page) {
+      if (e.type === 'pointerup') fingerMove(e);
+      pinched.current = e.timeStamp;
+      if (d.big && d.by >= UNDER) { const to = asksTall(tall * d.by); flushSync(() => unhand(el)); layNow.current(); if (d.sized) setTall(to); }
+      else if (!d.big && !room.two && d.wide * d.by > room.most * PAST) { unhand(el); if (asked) setAsked(Math.max(asked, STRIP + PULL + highOf(room.most))); step('large'); } // never smaller than it was between the fingers
+      else {
+        const r = el.getBoundingClientRect();
+        if (d.sized) flushSync(() => setBig(false));
+        rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? asks(d.wide * d.by) : size);
+      }
+    }
+    fingers.current.delete(e.pointerId);
+    if (!fingers.current.size) layer.current?.removeAttribute('data-held');
+  };
+  const fingerNow = useRef(fingerDown);
+  /** The Pencil is down: what a resting hand had begun here is let go, as if it had not. A large one stays as tall as it was pulled: put back, it would move the page under the Pencil. */
+  const wrote = useRef(() => {});
+  useEffect(() => {
+    fingerNow.current = fingerDown;
+    wrote.current = () => {
+      const el = box.current;
+      if (!el || !(held.current || edge.current || pinch.current || pull.current)) return;
+      held.current = pull.current = null; el.style.transform = '';
+      unhand(el);
+      layNow.current();
+    };
+  });
+  useEffect(() => {
+    // While a finger is on the window, the next one on the page is the window's too. Heard here, before the page hears of it, and never
+    // by a layer laid over the page: a Pencil beside a resting hand has to reach the music.
+    const land = (e: PointerEvent) => {
+      // On the window too: a hand beside a Pencil that drags it does nothing. And that hand counts no more, or the next finger on the page would be its second.
+      if (e.pointerType === 'pen') { pen.current = Infinity; fingers.current.clear(); layer.current?.removeAttribute('data-held'); wrote.current(); }
+      if (layer.current?.contains(e.target as Node)) return;
+      if (e.pointerType !== 'touch') return;
+      const on = fingers.current.size;
+      if (on) fingerNow.current(e);
+      if (!on || e.isPrimary) beside.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, on: e.target as Element };
+    };
+    const lift = (e: PointerEvent) => { if (e.pointerType === 'pen') pen.current = e.timeStamp; if (beside.current?.id === e.pointerId) beside.current = null; };
+    window.addEventListener('pointerdown', land, true);
+    window.addEventListener('pointerup', lift, true);
+    window.addEventListener('pointercancel', lift, true);
+    return () => { window.removeEventListener('pointerdown', land, true); window.removeEventListener('pointerup', lift, true); window.removeEventListener('pointercancel', lift, true); };
+  }, []);
+
   // ── Large: across the top, the page below it ──
   const keepTall = (h: number) => tallAt(h, page, began);
-  const tall = keepTall(asked);
-  const enlarge = () => { setAsked(keepTall(asked || STRIP + PULL + (layer.current?.clientWidth ?? 0) * 9 / 16)); setBig(!big); };
+  const tall = keepTall(asked || fullTall(room.full));
+  /** Small, middle, large, and round again. Beside a score there is no large one. */
+  const next = large ? 'small' : Math.min(size, room.most) < Math.min(MIDDLE, room.most) ? 'middle' : room.two ? 'small' : 'large';
+  const step = (to: 'small' | 'middle' | 'large') => {
+    flushSync(() => { if (to !== 'large') setSize(to === 'small' ? SMALL : MIDDLE); setBig(to === 'large'); });
+    if (outNow.current) clearTheWay();
+  };
+  /** As tall as asked for. With no place left over the list, the list goes. */
+  const setTall = (high: number) => { flushSync(() => setAsked(high)); if (outNow.current) clearTheWay(); };
   const pullKey = (e: KeyboardEvent) => {
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setAsked(keepTall(tall + by));
+    const handle = e.currentTarget as HTMLElement;
+    setTall(asksTall(tall + by));
+    handle.focus({ preventScroll: true }); // the list, going, gives the keys to the page, and the next press would turn it
   };
   // Behind a sheet or a card it keeps its room, or the page would jump twice. Marking, it gives way at its top and ends where it did.
   const taken = large && !aside && video ? began + tall : 0;
@@ -613,22 +823,28 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const wrong = view.trouble && WRONG[view.trouble];
   const Side = away === 'left' ? ChevronRight : ChevronLeft;
   return (
-    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
+    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onPointerDownCapture={e => { tapped.current = e.pointerType; fingerDown(e); }} onPointerMove={fingerMove} onPointerUp={fingerUp} onPointerCancel={fingerUp}
+      // A finger of a pinch that was on a button does not press it, nor does a hand that writes.
+      onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) { e.stopPropagation(); e.preventDefault(); } tapped.current = ''; }}
+      onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
-      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px` } as React.CSSProperties}>
+      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px` } as React.CSSProperties}>
       {framed && (
         <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={at} data-away={away || undefined} data-big={large || undefined} data-out={out || undefined}
-          inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }}>
+          inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget && !held.current) stopGlide(e.currentTarget); }}>
           {/* The buttons take no focus from a finger, or a pedal would press them. */}
           <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
             <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
               aria-label={large ? 'YouTube' : `Move the video, now at the ${CORNER_WORDS[at]}`} aria-disabled={large || undefined}>
-              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span>{(adding.step !== 'busy' && saidOf(adding)) || 'The sound stops when the screen locks'}</span>
+              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span data-said={(adding.step !== 'busy' && saidOf(adding)) || undefined}>{(adding.step !== 'busy' && saidOf(adding)) || 'Sound stops when the screen locks'}</span>
             </button>
             {/* In the strip, where it takes no room: the window would be taller, and a phone may have no place for it then. */}
             {adding.step === 'added' && <button type="button" className="dir-reader-tube-word" onClick={undo} aria-label="Undo: take it off this piece">Undo</button>}
             {adding.step === 'wrong' && <button type="button" className="dir-reader-tube-word" onClick={() => { if (adding.refused) window.alert(adding.why); else again(); }}>{adding.refused ? 'Why?' : 'Try again'}</button>}
-            {!room.two && <button type="button" onClick={enlarge} aria-label={big ? 'Smaller' : 'Larger'} title={big ? 'Smaller' : 'Larger'}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>}
+            {/* A link, never window.open (#tube-link): YouTube's own button opens a window by script, and in a Home Screen app iPadOS
+                leaves that window blank over the reader once the YouTube app has the video. A link leaves nothing behind. */}
+            {!wrong && adding.step !== 'added' && adding.step !== 'wrong' && <a className="dir-reader-tube-go" href={videoPage(video, view.at)} target="_blank" rel="noopener" onClick={me.pause} draggable={false} aria-label="Open in YouTube" title="Open in YouTube"><Mark /></a>}
+            <button type="button" className="dir-reader-tube-size" onClick={() => step(next)} aria-label={next === 'small' ? 'Smallest' : 'Larger'} title={next === 'small' ? 'Smallest' : 'Larger'}>{next === 'small' ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>
             <button type="button" onClick={() => { shut(true); toReader(); }} aria-label="Close the video" title="Close"><X size={22} aria-hidden="true" /></button>
           </div>
           <p className="dir-reader-tube-told" role="status">{adding.step !== 'busy' && saidOf(adding)}{adding.step === 'wrong' && `. ${adding.why}`}</p>
@@ -636,10 +852,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
             {wrong && <p>{wrong} {(view.trouble === 'load' || view.trouble === 'offline') && <button type="button" onClick={() => tube.current?.again()}>Try again</button>} {view.trouble !== 'offline' && <Out href={videoPage(video)}>Open in YouTube</Out>}</p>}
           </div>
           <iframe ref={frame} title="YouTube video" allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
+          {/* Beside the video, toward the middle of the page: there is always room that way. */}
+          {!large && (
+            <div className="dir-reader-tube-edge" role="separator" aria-orientation="vertical" aria-label="How wide the video is" aria-valuenow={room.wide} aria-valuemin={SMALL} aria-valuemax={room.most} tabIndex={0} onKeyDown={edgeKey}
+              onPointerDown={edgeDown} onPointerMove={edgeMove} onPointerUp={edgeUp} onPointerCancel={edgeUp}><i /></div>
+          )}
           {large && (
             <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={SHORTEST} aria-valuemax={tallest(page, began)} tabIndex={0} onKeyDown={pullKey}
-              onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall }; box.current?.setAttribute('data-moving', ''); }}
-              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(keepTall(p.h + e.clientY - p.y)); }}
+              onPointerDown={e => { e.preventDefault(); if (writes(e)) return; e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall, kept: asked }; box.current?.setAttribute('data-moving', ''); }}
+              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setTall(asksTall(p.h + e.clientY - p.y, p.h, p.kept)); }}
               onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>
           )}
         </div>
@@ -651,7 +872,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
         }} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
-      {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { start(v.id, null); play(); if (piece.key && !kept) add(v, piece); }} />}
+      {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { bar.current({ id: v.id, title: v.title }, to => drive(v.id, to)); if (piece.key && !kept) add(v, piece); }} />}
     </div>
   );
 }

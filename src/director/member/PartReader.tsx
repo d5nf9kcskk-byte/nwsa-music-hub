@@ -116,9 +116,9 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * own marks the page draws what the Orchestra and the Section have SENT on
  * this part, each in its layer's colour with its shape beside every mark,
  * and each with a switch in the Menu. A writer has a seat on a part
- * (`seatFor`): with the marking tools open, two choices at the top of the page say
- * who sees what they write, "Only me" or "Everyone with this part", and one
- * line under them says whose copy the pen is on. On the layer they draw a
+ * (`seatFor`): with the marking tools open, the marking bar names the layer the
+ * pen is on, filled in its colour when others will see it, and the card under
+ * the name says who sees each (#reader-layer-name). On the layer they draw a
  * draft, kept in their own marks; Send publishes the pages of that part that
  * differ. Changes lists the sends. In concert mode a send that arrives never
  * repaints the page on screen. In a book the seat is each part's own: it
@@ -570,9 +570,9 @@ const NO_DOCS: LayerDocs = new Map();
 const SENT_TO: Record<LayerKind, string> = { o: 'orchestra', s: 'section' };
 const NOT_SENT = 'Not sent. Check your internet, then send again.';
 const SEND_REFUSED = 'Not sent. The Hub does not have you down to mark this part for your section.';
-/** Read out when a page turn takes the pen off a shared layer (a book: the next part is not theirs to mark for everyone). The line under the two choices says it on screen. */
+/** When a page turn takes the pen off a shared layer (a book: the next part is not theirs to mark for everyone): over the page, until the next touch. */
 const OWN_AGAIN = 'The pen is back on your own copy. Only you see what you write on this part.';
-const NOT_YOURS = 'You cannot write for everyone on this part. The pen writes on your own copy: only you see these marks.';
+const NOT_YOURS = 'You cannot write for everyone on this part.';
 /** A TACET page of a concert book is no part's page, so it takes no marks (#book-marks): said, never a pen that silently does nothing. */
 const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on.';
 /** The same on a concert book's first page (#concert-front). */
@@ -583,7 +583,7 @@ const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 /** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
-const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
+const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Tap the layer’s name on the bar and choose one of your own.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
 /** How long the bars stay with nothing touched before they hide (#reader-bars-auto). */
 export const BARS_IDLE_MS = 4000;
@@ -609,19 +609,6 @@ const WRITES = __ORG_READER__ === 'on';
  */
 const seatFor = (marks: ReaderMarks | undefined, path: string | undefined): LayerSeat | undefined =>
   (WRITES && path && !isLibraryPath(path) ? marks?.layerFor?.(path) ?? marks?.layer : undefined);
-/** What the pen writes on, as two choices side by side that say who will see the mark; the chosen one is filled and ticked. */
-function WriteOn({ kind, on, pick }: { kind: LayerKind; on: 'mine' | LayerKind; pick: (t: 'mine' | LayerKind) => void }) {
-  return (
-    <div className="dir-part-reader-who" role="group" aria-label="Who sees what you write now">
-      <button type="button" aria-pressed={on === 'mine'} onClick={() => pick('mine')}>
-        <b>{on === 'mine' && <Check size={16} aria-hidden />}Only me</b><small>My own marks</small>
-      </button>
-      <button type="button" aria-pressed={on === kind} data-kind={kind} onClick={() => pick(kind)}>
-        <b>{on === kind && <Check size={16} aria-hidden />}Everyone with this part</b><small><LayerShape kind={kind} /> {LAYER_NAME[kind]} layer</small>
-      </button>
-    </div>
-  );
-}
 /** A player's own layers on a part before their list has loaded: the first alone (#reader-own-layers). */
 const OWN = readOwn(null);
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
@@ -645,11 +632,15 @@ function TuningFork() {
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
 /** What a tap that would end a recording says instead (#reader-takes). */
 const STOP_FIRST = 'You are recording. Tap Stop first.';
+/** And what would take away a finished take's card, where alone it says how it ended. */
+const SAVE_FIRST = 'Save or delete your recording first.', CLOSE_FIRST = 'Close the recording card first.';
+/** Save, where the list would not show the take: another piece is on the page by now. */
+const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it on.';
 /** A bookmark the store would not take (#reader-bookmarks). */
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
-/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST, and
- *  what is said of one of the player's own layers. */
-const liesOver = (n: string) => n === STOP_FIRST || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
+/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it,
+ *  and what is said of one of the player's own layers. What is said of the page or the pen has a place of its own (`otherPart`). */
+const liesOver = (n: string) => [STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE].includes(n) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -669,8 +660,10 @@ const noteFits = (note: HTMLElement | null) => {
 };
 /** The piano (#reader-piano): its own chunk. The standalone reader has no door to it. */
 const ReaderPiano = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderPiano').catch(() => ({ default: ({ onClose }: { onClose: () => void }) => <ToolsUnavailable tool="metro" onClose={onClose} /> })));
-/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded the first time their button is tapped. The standalone reader ships none of it. */
-const ReaderSounds = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => ({ default: ({ show, onShow }: { show: SoundCard; onShow: (c: SoundCard) => void }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} /> })));
+/** The piece's recordings and the player bar (#reader-recordings-list): their own chunk, loaded once the part is open, since the bar is in the foot from the start (#reader-bar-start). The standalone reader ships none of it.
+ *  It is asked for unasked, so a bad moment may miss it: what stands in is for that time only, and the reader's next drawing (the tap on the button) asks again. */
+const loadSounds = () => lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./ReaderSounds').catch(() => { ReaderSounds = loadSounds(); return { default: (({ show, onShow }) => <ToolsUnavailable tool={show ? 'metro' : null} onClose={() => onShow('')} />) as typeof import('./ReaderSounds').default }; }));
+let ReaderSounds = loadSounds();
 /** YouTube (#reader-youtube, AISO only): its search and its window, loaded with the recordings. It fails quietly: a kept video's row then says it cannot be played. */
 const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').catch(() => ({ default: (() => null) as unknown as typeof import('./ReaderYouTube').default }))) : null;
 /** The Jump screen (#reader-jumps): loaded when it is opened, and kept for a hall with no signal. */
@@ -744,6 +737,8 @@ function toolsRoom(el: HTMLElement | null): { area: ScreenBox; size: { w: number
 }
 /** The rows of the marking bar that scroll sideways when they hold more than fits (member.css, by the bar's own width). */
 const BAR_ROWS = '.dir-part-reader-nav, .dir-part-reader-strip, .dir-part-reader-pens';
+/** As tall as a note over the page gets, on a phone. */
+const NOTE_ROOM = 90;
 /** Puts the marking tools at their place, and sets on the kit the room their panels open into (barRoom). Written straight
  *  onto the page. Answers where their top is, and the room. */
 function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number) {
@@ -756,6 +751,9 @@ function placeTools(el: HTMLElement | null, kit: HTMLElement | null, at: number)
   for (const row of el.querySelectorAll(BAR_ROWS)) row.toggleAttribute('data-more', row.scrollWidth > row.clientWidth);
   kit.setAttribute('data-bar-open', room.open);
   for (const k of ['x', 'y', 'w', 'h'] as const) kit.style.setProperty(`--bar-room-${k}`, `${room[k]}px`);
+  // What is said over the page (`liesOver`) stands under the tools where they are along the top, or it would hide the layer's name.
+  const head = p.y - got.area.y;
+  el.closest<HTMLElement>('.dir-part-reader')?.style.setProperty('--rd-over', head < NOTE_ROOM ? `${Math.round(head + got.size.h)}px` : '0px');
   return { home: p.y, ...got };
 }
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
@@ -780,7 +778,7 @@ const toSight = (li: HTMLLIElement | null) => {
   list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
 };
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign, pageImages }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, sounds, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -806,6 +804,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
    *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
   viewOnly?: boolean;
+  /** A score to study has no marks, and its piece has recordings all the same: whose they are, the score's own path, and the piece's name. */
+  sounds?: { owner: string; path: string; title: string; composer?: string };
   /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
    *  by the part on the page). Absent, or undefined for a part: no Score button. */
   scoreFor?: (path: string) => ScoreDoor | undefined;
@@ -956,6 +956,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
   const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 });
   const [inkNote, setInkNote] = useState('');
+  /** What `sayElsewhere` says, OWN_AGAIN, and that the page beside this one takes no marks: apart from `inkNote`, so none of them wipes a warning that marks were not saved or sent. Gone with the next touch or a turn (`stopFirstOff`), or a layer chosen. */
+  const [otherPart, setOtherPart] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   /** The pages on screen whose marks were made on an older copy of the part. */
@@ -1251,7 +1253,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
-  /** Recordings (#reader-recordings-list): the card that is open, once they have been used, and the place in the foot for the player bar. Nothing else of the sound is held here. */
+  /** Recordings (#reader-recordings-list): the card that is open, whether they have been used (what they bring along is loaded then: the metronome, YouTube), and the place in the foot for the player bar. Nothing else of the sound is held here. */
   const [soundCard, setSoundCard] = useState<SoundCard>('');
   const [soundsUsed, setSoundsUsed] = useState(false);
   /** YouTube's window, once it is loaded, and where it ends while it is large, from the top of the reader. */
@@ -1612,11 +1614,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const aim = (t: 'mine' | LayerKind) => {
     if (t !== target) freshUndo();
     setTarget(t);
+    setOtherPart('');
   };
   /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
    *  pedal, or a touch that began with it up (`offAtLift`), as it lifts. Never a click or any lift: a tap, or two fingers, that ask
    *  for the next piece say it as the first finger lifts, and the rest of that touch would take it away. */
-  const stopFirstOff = () => setInkNote(n => (liesOver(n) ? '' : n));
+  const stopFirstOff = () => { setOtherPart(''); setTacetTry(0); setInkNote(n => (liesOver(n) ? '' : n)); };
   const offAtLift = useRef(false);
   const noteLift = () => { if (offAtLift.current) { offAtLift.current = false; stopFirstOff(); } };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
@@ -1634,7 +1637,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
-    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
+    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setOtherPart(OWN_AGAIN); }
     landAt.current = land;
     turning.current = true;
     letSettle();
@@ -1771,11 +1774,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { if (!barsOff) aimAgain(); }, [barsOff]);
   const openSounds = (c: SoundCard) => {
     if (c && recording) { openTool('takes'); return; }
-    if (c) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); }
+    // The card stands on the foot: after a take the bars have gone by themselves, and Save opens the list.
+    if (c) { setSheet(null); setChanges(null); setTray(false); setToolBox(null); setBarsOff(off => off && false); }
     setSoundsUsed(true);
     setSoundCard(c);
   };
-  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); setTray(false); if (t === 'erased') setErased(erasedOn(page)); };
+  // The tuner would take the microphone, the metronome's card the place of Stop.
+  const openTool = (t: ReaderTool) => { if ((t === 'tuner' || t === 'metro') && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); setTray(false); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. None on a hidden layer of one's own. */
@@ -1990,6 +1995,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (draw && target === 'mine') setInkNote(`“${lost.name}” was deleted on another device. You are writing on “${ownOn(onPart).find(l => l.id === ownIdOn(onPart))!.name}” now.`);
     }
   });
+  // The seat on the part in view went while they were writing on its layer: the bar says their own marks, so the pen is on them on
+  // every part, and does not go back by itself if the seat does.
+  const onSeat = useEffectEvent(() => { aim('mine'); setOtherPart(OWN_AGAIN); });
+  const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- once, as the seat goes: word of it comes from the Hub
+  useEffect(() => { if (seatLost) onSeat(); }, [seatLost]);
   // One of the player's own layers made, shown, hidden, moved or taken up, here or on another device.
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the open list of erased marks is that layer's
   useEffect(() => { onMarks(); }, [owns, ownAt]);
@@ -2106,9 +2117,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Some part of what is open is this person's to write a shared layer on: the reader says where the pen is on every part of it. */
   const anySeat = paths.some(path => !!seatFor(marks, path));
   const sendWord = seat ? (book ? 'Send this part' : `Send to ${SENT_TO[seat.kind]}`) : '';
-  /** Two pages side by side at the join of two parts: the right-hand page is a part the pen is on one's own marks of. */
-  const rightPart = lastOn > page && marks ? pageRef(marks.parts, lastOn)?.path : undefined;
-  const rightOwn = !!rightPart && rightPart !== onPart && pen !== 'mine' && penOn(rightPart) === 'mine';
   /** To the first unsent page of the next part of the book that waits (round to the first, after the last). */
   const goWaiting = () => {
     const span = waiting.find(s => s.start > page) ?? waiting[0];
@@ -2128,7 +2136,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Pick what the pen writes on: 'o' or 's', 'mine' (the player's own, on the layer they were last on), or one own layer by its id.
    *  A shared layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
   const writeOn = (to: string) => {
-    setInkNote(''); // what was said of the layer they leave
+    setInkNote(''); setOtherPart(''); // what was said of the layer they leave
     const t = to === 'o' || to === 's' ? to : 'mine';
     if (onPart && t === 'mine' && to !== 'mine') {
       if (ownIdOn(onPart) !== to) freshUndo();
@@ -2214,6 +2222,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     redo.current = [];
     setCanUndo(true);
     setCanRedo(false);
+    for (const w of back) sayElsewhere(w.path); // every change to a mark comes by here, but Undo and Redo
   };
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {
@@ -2972,7 +2981,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
     // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
-    if (!p?.g.ref) { if (p) setTacetTry(page); return false; }
+    if (!p?.g.ref) { if (p) { if (draw && onPart) setOtherPart(TACET_NOTE); /* the page beside this one */ else setTacetTry(page); offAtLift.current = false; /* this touch says it, the next takes it away */ } return false; }
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
@@ -3009,6 +3018,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     paintLive(g);
     tally.current.late = Math.max(tally.current.late, tick() - e.timeStamp);
     return true;
+  };
+  /** The layer the pen is on, on a part, by its name. */
+  const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === 'mine' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };
+  /** The bar names the layer on the part `onPart`. With two pages up, or half of the next, a touch can land on another part, where the
+   *  pen is on another layer: said every time, as it ends, for a mark made there, changed or taken (`remember`). By the space it went to, not by where
+   *  the pen is now. */
+  const sayElsewhere = (space: string) => {
+    const part = marks?.parts.find(p => space === p.path || space.startsWith(`${p.path}#`))?.path;
+    if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;
+    const own = ownOn(part).find(l => ownPath(part, l.id) === space), name = own?.name ?? `${LAYER_NAME[space.endsWith('#o') ? 'o' : 's']} layer`;
+    if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`);
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
   const keepMark = (on: Under, s: Stroke, now: number): { id: string; spill: Spill } | null => {
@@ -3469,7 +3489,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
-    // Out of marking first, in full: the row that says who sees the marks goes, and the page lies elsewhere.
+    // Out of marking first, in full: the marking tools go, and the page may lie elsewhere.
     if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(1); }
     else if (pedalBy(rs.pedal, e.key) === -1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(-1); }
     else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
@@ -3925,8 +3945,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const g = gesture.current;
     if (g?.kind !== 'ink' || g.id !== e.pointerId) return false;
     g.over = t.closest<HTMLElement>('button, a');
-    // Slower ones too on the row that says who sees the marks: nobody changes that mid-phrase, and the next marks would go there.
-    g.quick = !arrow && (ago < TWO_TAP_MS || !!t.closest('.dir-part-reader-who')) && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
+    g.quick = !arrow && ago < TWO_TAP_MS && dist(inkAt.current, { x: e.clientX, y: e.clientY }) < NEAR_PX;
     return true;
   };
   /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */
@@ -4085,6 +4104,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
   const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
+    // A finished take's card goes with this part, and what it says with it. The dim stops a tap; a pedal it does not.
+    // Nothing kept: it is said there alone, too.
+    const ended = panel.current?.querySelector('.dir-part-reader-changes-at:not([data-closing]) .dir-reader-rec:is([data-phase="took"], [data-phase="none"]:has([role="alert"]))');
+    if (ended) { setInkNote(ended.getAttribute('data-phase') === 'took' ? SAVE_FIRST : CLOSE_FIRST); return; }
     // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
     if (going?.title === s.title) return;
     const id = ++trip.current;
@@ -4115,6 +4138,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const pFirst = pc >= 0 ? pieces[pc].at : 1;
   /** What to look for on YouTube: a book of one piece is named by its piece, not "all my music". */
   const tubePiece = pieces[Math.max(pc, 0)] ?? setlist.find(r => r.here);
+  /** Whose recordings, and of which piece: with a score to study too (`sounds`). */
+  const heard = marks ? { owner: marks.ownerId, piece: pieceKeyOf(here?.path), title: pc >= 0 ? pieces[pc].title : title }
+    : sounds && { owner: sounds.owner, piece: pieceKeyOf(sounds.path), title: sounds.title };
   const pCount = pc >= 0 ? (pieces[pc + 1]?.at ?? pages + 1) - pFirst : front || pages;
   /** The piece a page is in, for the bookmarks' numbers and the card's arrows (#reader-bookmarks). */
   const pieceOf = (at: number) => {
@@ -4136,6 +4162,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop (#reader-crop), once this part's crops are in hand: a list saved over one not read yet would lose what it held. */
   function openCrop() {
     if (!onPart) return;
+    if (recording) { setInkNote(STOP_FIRST); return; } // it would lie over Stop, and three fingers open it from the page
     if (cropsKnown.has(onPart)) { setAuto(false); stillPage(); setCropping(true); }
     else setInkNote('Your saved crops have not loaded yet. Open this part once with internet, then crop it.');
   }
@@ -4194,6 +4221,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const placingOn = placing && spanOf(placing.path);
   /** The one door to both screens, once the part's list is in hand: one saved over a list not read yet would lose what it held. */
   const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => {
+    if (recording) { closeSheet(); setInkNote(STOP_FIRST); return; }
     closeSheet();
     if (!spotsKnown.has(at.path)) { setInkNote(`Your saved ${kind === 'jump' ? 'jumps' : 'smart buttons'} have not loaded yet. Open this part once with internet, then add one.`); return; }
     setAuto(false); setLanding(null); stillPage(); setPlacing({ kind, path: at.path, page: at.page });
@@ -4478,7 +4506,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */
   const layerSwitches = onPart ? shownLayers.map(k => (
     <Opt key={k} icon={<LayerShape kind={k} />} word={k === 'o' ? 'Orchestra' : 'Section'} on={!(prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k)} onClick={() => toggleLayer(onPart, k)}
-      tip={`Show the ${LAYER_NAME[k]} layer: ${k === 'o' ? 'marks the office sent to everyone with this part.' : 'marks the section’s principal sent to everyone with this part.'}${seat?.kind === k ? ` To write on it: tap Mark, choose “Everyone with this part” at the top, write, then tap “${sendWord}”.` : ''}`} />
+      tip={`Show the ${LAYER_NAME[k]} layer: ${k === 'o' ? 'marks the office sent to everyone with this part.' : 'marks the section’s principal sent to everyone with this part.'}${seat?.kind === k ? ` To write on it: tap Mark, tap the layer’s name on the marking bar, choose “${LAYER_NAME[k]} layer”, write, then tap “${sendWord}”.` : ''}`} />
   )) : null;
   /** The player's own, once there is more than one. */
   const ownHere = ownOn(onPart), ownLive = liveOwn(ownHere), ownId = ownIdOn(onPart);
@@ -4488,9 +4516,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The same layers as rows of the marking bar's card (LayersCard). */
   const sharedRows: SharedLayer[] = onPart ? shownLayers.map(k => ({
     kind: k, name: `${LAYER_NAME[k]} layer`, icon: <LayerShape kind={k} />, hidden: (prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k), may: seat?.kind === k,
+    sees: `Everyone with this part${seat?.kind === k ? `, once you tap “${sendWord}”` : ''}`,
     who: `${k === 'o' ? 'The office writes on this layer.' : 'The section’s principal writes on this layer.'} Everyone with this part sees it.${seat?.kind === k ? ` What you write here is yours alone until you tap “${sendWord}”.` : ''}`,
   })) : [];
-  const penName = pen === 'mine' ? ownLive.find(l => l.id === ownId)!.name : `${LAYER_NAME[pen]} layer`;
+  const penName = nameOn(onPart);
+  /** Marking, on a page that takes no marks: said once they try to write there, for as long as that page is up. */
+  const nowhere = draw && !onPart && tacetTry === page ? (onFront ? FRONT_NOTE : TACET_NOTE) : '';
   /** What to do with the marks on this part: in More while reading, in the Layers panel while marking. */
   const marksOpts = <>
     <Opt Icon={ArchiveRestore} word="Erased" tip="Erased marks: bring back a mark erased on this page" onClick={() => openTool('erased')} />
@@ -4521,11 +4552,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
     <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-stay={!rs.autoHide || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
-      onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
+      onContextMenu={viewOnly ? e => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault(); } : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
         if (e.isPrimary) hushed.current = false;
-        if (e.isPrimary) offAtLift.current = liesOver(inkNote);
+        if (e.isPrimary) offAtLift.current = liesOver(inkNote) || !!otherPart || !!nowhere;
         pressing.current = true; // here too: a touch that shuts a panel goes no further than the stage
         // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
         // other, and would keep a dot for it.
@@ -4564,6 +4595,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
         // Never the part while it records: only Stop and Close end a recording.
         if (e.key === 'Escape' && recording && !concert && !(changes || sheet || tray || selNow || (toolBox && toolBox !== 'takes'))) { e.stopPropagation(); return; }
+        // The recorder's card stays up whatever shuts, so Escape presses its own Close, wherever the keys are: a press on Play gives them back to the reader.
+        const shut = e.key === 'Escape' && !concert && !(changes || sheet || tray || selNow) && panel.current?.querySelector<HTMLElement>('.dir-part-reader-changes-at[data-tool="takes"]:not([hidden], [data-closing]) .dir-reader-head button');
+        if (shut) { e.stopPropagation(); shut.click(); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow || soundCard)) return;
         e.stopPropagation();
@@ -4787,27 +4821,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <button type="button" aria-label={`Clear the marks on page ${ref.page}`} onClick={() => clearPage(ref)}>Clear this page</button></>}
         </p>
       ))}
-      {/* Whose copy the pen is on (#reader-layers), for as long as the marking tools are open: both choices side by
-          side, the chosen one filled and ticked, and one line under them in the layer's colour. In a book it follows the
-          part on the page: a part that is not theirs to mark for everyone has the line and no choice. In a book the line is
-          there for everyone, with no seat too (#book-marks): it names the part the pen is on, since a mark belongs to the
-          part and shows wherever that part opens, and on a TACET page it says there is nothing to write on. */}
-      {!concert && draw && (onPart ? anySeat || book : book) && (
-        <div className="dir-part-reader-where" data-on={pen === 'mine' ? undefined : pen}>
-          {seat && <WriteOn kind={seat.kind} on={pen} pick={writeOn} />}
-          <p role="status">
-            {!onPart ? onFront ? FRONT_NOTE : TACET_NOTE : !seat && anySeat ? NOT_YOURS : pen === 'mine' ? `Writing on your own copy${book ? ` of ${partSaid}` : ''}. Only you see these marks.` : <>
-              {/* Two lines on a phone, no more: a third would leave too little room to show the page whole. */}
-              <LayerShape kind={pen} /> Writing on everyone’s copy of this part.{' '}
-              {unsent > 0 ? `${unsent} ${unsent === 1 ? 'page' : 'pages'} not sent yet: tap “${sendWord}”.` : 'A draft only you see until you send it.'}
-              {/* Two pages side by side at the join of two parts: the pen is on the part under it. */}
-              {rightOwn ? ' The right-hand page is another part: there the pen writes on your own copy.' : ''}
-            </>}
-          </p>
-        </div>
-      )}
       {/* What never moves the page lies over it (`liesOver`), from a holder with no height, under the bars. */}
-      {!concert && liesOver(inkNote) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{inkNote}</p></div>}
+      {!concert && (liesOver(inkNote) || nowhere || otherPart) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? inkNote : nowhere} {otherPart}</p></div>}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
         <div className="dir-part-reader-changes-at">
@@ -4828,13 +4843,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
-      {toolsUsed && (!concert || sync) && (
+      {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. With the recordings too: it counts before one and clicks along (#reader-count-in). */}
+      {(toolsUsed || soundsUsed) && (!concert || sync) && (
         <Suspense fallback={null}>
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} onTone={setToneOn} recording={recording} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
-            takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
+            takes={WRITES && heard && !__ORG_STANDALONE__ ? { piece: heard.piece, onSaved: of => { if (of !== heard.piece) setInkNote(SAVED_THERE); else if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -4843,21 +4858,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Recordings: beside the page, and still there with its card shut or while marking, so the sound goes on. In concert mode
           nothing of it shows or sounds, but a file being added goes on, and is told of afterwards. */}
-      {soundsUsed && marks && (
+      {pages > 0 && heard && !__ORG_STANDALONE__ && (
         <Suspense fallback={null}>
-          <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={marks.ownerId}
-            piece={pieceKeyOf(here?.path)} title={pc >= 0 ? pieces[pc].title : title} canAdd={WRITES} video={tube ?? undefined}
+          <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={heard.owner}
+            piece={heard.piece} title={heard.title} canAdd={WRITES} video={tube ?? undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>
       )}
-      {ReaderYouTube && soundsUsed && marks && (
+      {ReaderYouTube && soundsUsed && heard && (
         <Suspense fallback={null}>
-          <ReaderYouTube ref={setTube} owner={marks.ownerId} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
+          <ReaderYouTube ref={setTube} owner={heard.owner} aside={concert} onRoom={n => { tubeRoom.current = n; letSettle(); fitPage(); }}
             onNarrow={() => { if (!soundCard) return; setSoundCard(''); if (!document.activeElement?.closest('.dir-part-reader-foot')) panel.current?.focus({ preventScroll: true }); }}
-            piece={{ key: WRITES ? pieceKeyOf(here?.path) : '', title: tubePiece?.title ?? title, composer: tubePiece?.composer ?? '' }} />
+            piece={{ key: WRITES ? heard.piece : '', title: tubePiece?.title ?? heard.title, composer: tubePiece?.composer ?? sounds?.composer ?? '' }} />
         </Suspense>
       )}
-      {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the top and bottom.</span>
+      {!concert && !draw && hint && <p ref={noteFits} className="dir-part-reader-tip" role="note"><span>Tap the arrow or the right side to turn the page, the left side to go back, the middle to hide or show the buttons. Pinch to zoom.{WRITES && marks && !__ORG_STANDALONE__ ? ' Tap with two fingers for the marking tools, and again to put them away.' : ''}{WRITES && marks && !__ORG_STANDALONE__ && rs.direct ? ' An Apple Pencil writes when it touches the music (“…”, Settings, Annotations turns that off).' : ''}{onPart && !__ORG_STANDALONE__ ? ' Tap with three fingers to crop.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, tap the layer’s name on the marking bar, then choose the Orchestra or Section layer.' : ''} The rest is in the buttons at the top and bottom.</span>
         <button type="button" onClick={() => gotIt(() => setHint(false))}>Got it</button></p>}
       {/* The pen, said until it has been found, once the first-time note is put away (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
           here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
@@ -4988,6 +5003,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <span key={`${page} ${pageSaid}`} className="dir-part-reader-flash" aria-hidden>{pageSaid}<span className="dir-part-reader-of"> / {pCount}</span></span>
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
+      {/* The layer the pen is on, for VoiceOver, as Mark opens and whenever it changes. The bar shows it to the eye. */}
+      <span className="dir-sr" style={SR} role="status">{!barOn ? '' : onPart ? `Writing on ${penName}${book ? `, ${partSaid}` : ''}. ${pen === 'mine' ? 'Only you see it.' : 'Everyone with this part sees it once you send it.'}` : onFront ? FRONT_NOTE : TACET_NOTE}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {cropping && doc && (
@@ -5146,7 +5163,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           {/* The layers, from their name on the bar (#reader-own-layers): what the pen writes on, which layers show, and what to do
               with this page's marks. Always here while marking, so that it can shrink back as it shuts. */}
-          <LayersCard open={sheet === 'layers'} own={ownHere} at={pen === 'mine' ? ownId : pen} owner="You" shared={sharedRows}
+          <LayersCard open={sheet === 'layers'} own={ownHere} at={pen === 'mine' ? ownId : pen} owner="You" shared={sharedRows} none={onPart && anySeat && !seat ? NOT_YOURS : ''}
             mayAdd={WRITES && onPart && !__ORG_STANDALONE__ ? {
               onOwn: patch => {
                 // The pen stays where they had it. Off their own layers it comes back to one that shows.
@@ -5179,7 +5196,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <button type="button" onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Back, previous page" title="Previous page"><ChevronLeft size={22} aria-hidden /></button>
               <button type="button" onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page"><ChevronRight size={22} aria-hidden /></button>
               <button type="button" className="dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
-                aria-label={`${penName}: writing here. Layers`} title="Layers: what the pen writes on, and which layers show">
+                style={pen === 'mine' ? undefined : { background: LAYER_INK[pen], color: '#fff' }} aria-label={`${penName}: writing here${pen === 'mine' ? '' : ', for everyone with this part'}. Layers`} title="Layers: what the pen writes on, and which layers show">
                 {pen === 'mine' ? <Layers size={20} aria-hidden /> : <LayerShape kind={pen} />}<b>{penName}</b><ChevronDown size={14} aria-hidden />
               </button>
               <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>
@@ -5245,7 +5262,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   setSheet(null); if (id === 'st' || id === 'sh') { aimAt(e, '--rd-sheet-aim'); setTray(tool !== id || !tray); } else setTray(false); pick(id);
                 }}>{id === 'sh' ? <ShapeIcon id={shape} /> : <Icon size={20} aria-hidden />}</button>;
             })}
-            {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen at the top of the page, not here: WriteOn.
+            {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen from its name, at the start of the bar (LayersCard).
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
                 a size (and for the layer an opacity). With the eraser in hand, the pen's. */}
             <button type="button" aria-expanded={sheet === 'style'} onClick={e => { openSheet('style', e.currentTarget); }}
@@ -5284,10 +5301,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
           {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-changes-at" data-at="foot"><div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div></div>}
-          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar once they have been used. */}
-          {marks && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
+          {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar: Play and Repeat pale until
+              something is loaded, and Record, from the start as Newzik's (#reader-bar-start). */}
+          {heard && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
             onClick={() => openSounds(soundCard ? '' : 'list')}><Music size={22} aria-hidden /></button>}
-          {soundsUsed && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
+          {heard && !__ORG_STANDALONE__ && <span ref={setSoundBar} className="dir-part-reader-foot-sound" />}
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
         </>)}

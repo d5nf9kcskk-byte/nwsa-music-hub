@@ -93,7 +93,7 @@ export function PublicPiece() {
         <div className="pub-ghero-meta">
           {piece.composer}
           {piece.composerDates && ` (${piece.composerDates})`}
-          {piece.arranger && ` · arr. ${piece.arranger}`}
+          {piece.arranger && `${piece.composer ? ' · ' : ''}arr. ${piece.arranger}`}
         </div>
         {soloistLine(piece) && (
           <div className="pub-ghero-meta">{soloistLine(piece)}</div>

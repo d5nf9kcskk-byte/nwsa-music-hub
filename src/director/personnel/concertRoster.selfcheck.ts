@@ -504,7 +504,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const steps = form.slice(form.indexOf('<ol className="pc-note pm-sheet-steps">'), form.indexOf('</ol>'));
   const items = (steps.match(/<li>/g) ?? []).length;
   assert(steps.length > 0 && items >= 3 && items <= 4, `the help is 3 or 4 numbered steps, got ${items}`);
-  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
+  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr"><EmailText>\{shareWith\}<\/EmailText><\/code>/.test(steps)
     && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
   'step 1 shows the address from org config with a Copy button');
   assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)
@@ -610,7 +610,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
   const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
   assert(/if \(navigator\.onLine === false\) throw new Error\(CHAIR_NOT_SAVED\);\s*await confirmedSave\(\(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\), PART_SAVE_MS, CHAIR_NOT_SAVED\);\s*return true;/.test(set)
-    && /catch \(e\) \{\s*reportWriteError\(e instanceof Error \? e\.message : CHAIR_NOT_SAVED\);\s*return false;/.test(set)
+    && /catch \(e\) \{\s*reportWriteError\(plainError\(e, CHAIR_NOT_SAVED\)\);\s*return false;/.test(set)
     && !/trackWrite|savePartChange|setDoc|onScreen/.test(set),
     'setConcertChair changes one entry of the stored list in a transaction, is refused offline, never writes from the screen, and says whether it saved');
 }

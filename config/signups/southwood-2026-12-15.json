@@ -45,7 +45,7 @@
       "id": "altName",
       "label": "If the parent/guardian can’t be reached, contact (name)",
       "required": true,
-      "maxLength": 50
+      "maxLength": 80
     },
     {
       "id": "altRelation",
@@ -110,31 +110,36 @@
       "source": "studentName",
       "page": 0,
       "x": 115,
-      "y": 125.2
+      "y": 125.2,
+      "maxWidth": 278
     },
     {
       "source": "studentId",
       "page": 0,
       "x": 434,
-      "y": 125.2
+      "y": 125.2,
+      "maxWidth": 50
     },
     {
       "source": "grade",
       "page": 0,
       "x": 535,
-      "y": 125.2
+      "y": 125.2,
+      "maxWidth": 42
     },
     {
       "source": "studentName",
       "page": 0,
       "x": 182,
-      "y": 433.4
+      "y": 433.4,
+      "maxWidth": 209
     },
     {
       "source": "studentId",
       "page": 0,
       "x": 466,
-      "y": 433.4
+      "y": 433.4,
+      "maxWidth": 110
     },
     {
       "source": "question",
@@ -188,7 +193,7 @@
       "x": 387,
       "y": 614.9,
       "size": 8,
-      "maxWidth": 79
+      "maxWidth": 67
     },
     {
       "source": "question",

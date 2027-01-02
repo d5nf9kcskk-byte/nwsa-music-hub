@@ -168,7 +168,7 @@ const keeps = async (w, h) => {
   check(new Set([before, blue, green]).size === 3 && await col() === before, `${name}: two colours tapped quickly are two Undos (${JSON.stringify([before, green, blue])})`);
   // Another layer: what was held on this one is let go, or the card would change it from there.
   await tapPage(0.05, 0.03); check(await g.ev(HELD), `${name}: still held before the layer changes`);
-  await g.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => /^Everyone with this part/.test(b.textContent.trim())).click()`); await sleep(300);
+  await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); await g.ev(`${g.FIND('Section layer: write on it')}.click()`); await sleep(300);
   check(!(await g.ev(HELD)), `${name}: another layer lets it go`);
   await g.done();
 };

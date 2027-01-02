@@ -57,6 +57,8 @@ import type { Director } from '../hooks/useDirectors';
 import { ShareButton } from '../../shared/ShareButton';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import './signups.css';
+import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -687,7 +689,7 @@ function SignupDetail({
                 )}
                 <div className="dir-signup-resp-meta">
                   <span>Sent {new Date(r.submittedAt).toLocaleString()}</span>
-                  {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
+                  {r.email && <a href={`mailto:${r.email}`}><EmailText>{r.email}</EmailText></a>}
                   {r.phone && <span>{r.phone}</span>}
                 </div>
                 {questions.map(q => (
@@ -706,7 +708,7 @@ function SignupDetail({
                   <div className="dir-signup-answer">
                     <div className="dir-signup-answer-q">Signed by parent/guardian{r.guardianName ? ` — ${r.guardianName}` : ''}</div>
                     <div className="dir-signup-sig">{r.guardianSignature}</div>
-                    {r.guardianEmail && <a className="dir-signup-answer-a" href={`mailto:${r.guardianEmail}`}>{r.guardianEmail}</a>}
+                    {r.guardianEmail && <a className="dir-signup-answer-a" href={`mailto:${r.guardianEmail}`}><EmailText>{r.guardianEmail}</EmailText></a>}
                   </div>
                 )}
                 <div className="dir-signup-resp-actions">
@@ -805,7 +807,7 @@ function SignupDetail({
                   <dt>{__ORG_PERSONNEL__ ? 'Name' : 'Student'}</dt><dd>{r.studentName}</dd>
                   {__ORG_PERSONNEL__ ? null : <><dt>Grade</dt><dd>{r.grade}</dd></>}
                   {r.instrument && <><dt>Instrument</dt><dd>{r.instrument}</dd></>}
-                  {r.email && <><dt>Email</dt><dd>{r.email}</dd></>}
+                  {r.email && <><dt>Email</dt><dd><EmailText>{r.email}</EmailText></dd></>}
                   {r.phone && <><dt>Phone</dt><dd>{r.phone}</dd></>}
                   {questions.map(q => (
                     <Fragment key={q.id}>
@@ -829,7 +831,7 @@ function SignupDetail({
                       <span className="signup-sheet-sig">{r.guardianSignature ?? '—'}</span>
                       <span className="signup-sheet-cap">
                         Parent/guardian signature (typed){r.guardianName ? ` · ${r.guardianName}` : ''}
-                        {r.guardianEmail ? ` · ${r.guardianEmail}` : ''}
+                        <EmailText>{r.guardianEmail ? ` · ${r.guardianEmail}` : ''}</EmailText>
                       </span>
                     </div>
                   </div>
@@ -1018,7 +1020,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
       });
       setConfirming(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add the lessons.');
+      setError(plainError(e, 'Could not add the lessons. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -1297,7 +1299,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 

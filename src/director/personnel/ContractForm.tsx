@@ -17,6 +17,7 @@ import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
 import { contractCalls, contractReachNote } from './concertRoster';
 import { deletedServiceIds } from './personnelOrder';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Draft/edit one contract (#personnel) — the working document, editable only
@@ -227,7 +228,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     }
   }
 

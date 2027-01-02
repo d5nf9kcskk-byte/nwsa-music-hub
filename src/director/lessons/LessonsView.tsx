@@ -9,6 +9,7 @@ import { downloadLessonsCsv } from './lessonsCsv';
 import { LessonsFeedPanel, LESSONS_FEED_ENABLED } from './LessonsFeedPanel';
 import type { Lesson } from '../types';
 import type { DirNavigate } from '../types-nav';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * Director view of all private lessons (applied-teacher self-reports),
@@ -135,7 +136,7 @@ function LessonDirectorRow({ lesson, studentName, onNavigate }: {
         <div className="dir-ens-sub">
           {parseDate(lesson.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
           {' · '}{formatTimeRange(lesson.startTime, lesson.endTime)}
-          {' · '}{lesson.teacherName || lesson.teacherEmail}
+          {' · '}<EmailText>{lesson.teacherName || lesson.teacherEmail || ''}</EmailText>
           {lesson.payrollMinutes ? ` · ${lesson.payrollMinutes} min` : ''}
           {lesson.location ? ` · ${lesson.location}` : ''}
         </div>

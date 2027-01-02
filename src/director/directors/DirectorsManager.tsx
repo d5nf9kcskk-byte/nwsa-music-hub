@@ -32,6 +32,8 @@ import { ORG } from '../../org';
 import { auth } from '../firebaseAuth';
 import { ownerSendPasswordLink } from '../passwordSetupClient';
 import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
+import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -313,11 +315,11 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
               <Icon size={16} className="dir-loc-pin" />
               <div className="dir-loc-info">
                 <div className="dir-loc-name">
-                  {d.name || d.email}
+                  <EmailText>{d.name || d.email}</EmailText>
                   {isSelf && <span className="dir-loc-label"> — you</span>}
                 </div>
                 <div className="dir-ens-sub">
-                  {d.name ? `${d.email} · ` : ''}{roleLabel}
+                  <EmailText>{d.name ? `${d.email} · ` : ''}</EmailText>{roleLabel}
                   {hasDirectorRole(d, 'teacher') && d.instruments?.length ? ` · ${d.instruments.join(', ')}` : ''}
                   {(hasDirectorRole(d, 'director') || hasDirectorRole(d, 'classroom') || hasDirectorRole(d, 'assistant'))
                     && (d.assignedEnsembleIds?.length || d.assignedEnsemblePatterns?.length)
@@ -376,7 +378,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
               </div>
               {confirmRemove === d.email ? (__ORG_PERSONNEL__ ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, maxWidth: 260 }}>
-                  <span className="dir-ens-sub" style={{ flexBasis: '100%', textAlign: 'right' }}>Remove {d.name || d.email}? They lose access right away.</span>
+                  <span className="dir-ens-sub" style={{ flexBasis: '100%', textAlign: 'right' }}>Remove <EmailText>{d.name || d.email}</EmailText>? They lose access right away.</span>
                   <button className="dir-btn dir-btn-danger" onClick={() => handleRemove(d.email)} disabled={busy}>Remove</button>
                   <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmRemove(null)} disabled={busy}>Cancel</button>
                 </div>
@@ -474,9 +476,9 @@ function LoginHistory() {
       {events.map(ev => (
         <div key={ev.id} className="dir-loc-row" style={{ cursor: 'default' }}>
           <div className="dir-loc-info">
-            <div className="dir-loc-name">{ev.name || ev.email}</div>
+            <div className="dir-loc-name"><EmailText>{ev.name || ev.email}</EmailText></div>
             <div className="dir-ens-sub">
-              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name ? `${ev.email} · ` : ''}</EmailText>{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -510,7 +512,7 @@ function ActivityHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{activityLabel(ev)}</div>
             <div className="dir-ens-sub">
-              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name || ev.email}</EmailText> · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -653,7 +655,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         phone: phone.trim() || undefined,
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -666,7 +668,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         <div className="dir-sc-student">
           <div className="dir-sc-student-name">{__ORG_PERSONNEL__ ? (director ? 'Edit admin' : 'Add an admin') : director ? 'Edit access' : 'Add access'}</div>
           {director && (
-            <div className="dir-ens-sub">{director.name || director.email}</div>
+            <div className="dir-ens-sub"><EmailText>{director.name || director.email}</EmailText></div>
           )}
         </div>
       </div>
@@ -675,7 +677,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         {!director && (
           <div className="dir-field">
             <label className="dir-label">{PASSWORD_SIGN_IN ? 'Sign-in email' : 'Google sign-in email'}</label>
-            <input className="dir-input" type="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
+            <LineBox className="dir-input" inputMode="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
           </div>
         )}
         <div className="dir-field">
@@ -684,7 +686,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
-          <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
+          <LineBox className="dir-input" inputMode="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
           <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">

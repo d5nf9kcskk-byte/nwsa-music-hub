@@ -162,7 +162,7 @@ check(/\.dir-app \.off-row:not\(\[aria-expanded\]\) \.off-row-sub \{[^}]*-webkit
   const has = (re: RegExp, what: string) => check(re.test(look), what);
   check(/\.pub-quick > \* \{[^}]*flex: 1 1 calc\(\(100% - 20px\) \/ 3\); min-width: min-content; \}/.test(read('../public/public.css')),
     'Home\'s tiles sit three to a row, and a word too long for its tile gets a wider one ("Announcements" pushed Repertoire off a 390px phone)');
-  has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words and keeps its arrow inside');
+  has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 0; min-width: 0; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words and keeps its arrow inside');
   has(/\.pub-app \.pub-pagehead \{ flex-wrap: wrap; \}/, 'a page title row wraps (Month view ran off the Calendar at 320px)');
   has(/\.pub-app \.pub-header \{ container: pubhead \/ inline-size; \}/, 'the header measures its own room');
   has(/@container pubhead \(max-width: 251\.98px\) \{\s*\.pub-app \.pub-header \.pub-brand \{ display: none; \}/, 'the logo steps aside before it is squeezed under Share');

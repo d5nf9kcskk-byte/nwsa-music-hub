@@ -23,7 +23,8 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
   (its shape and its name, shown only when that layer has marks on this part
   or this person writes it). Off hides it on this part for this player; it
   is remembered (the settings doc below). A writer's line also says how to
-  write on it: Mark, choose "Everyone with this part", write, then Send.
+  write on it: Mark, the layer's name on the bar, choose the layer, write, then
+  Send.
 - A shared mark is drawn in its layer's colour whatever pen made it, with the
   layer's shape beside it, so colour is never the only cue.
 - A player's eraser, Undo and "Clear this page" touch only the layer they are
@@ -31,8 +32,8 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
 
 ## Published, not live
 
-A writer taps Mark, chooses **Everyone with this part** (see "Which copy the
-pen is on", below) and draws. That is a **draft**: it is stored in the
+A writer taps Mark, taps the layer's name on the marking bar, chooses the
+Orchestra or Section layer (see "Which copy the pen is on", below) and draws. That is a **draft**: it is stored in the
 writer's own private marks space and nobody else sees it. **Send to section**
 (or **Send to orchestra**) publishes: every page that differs is replaced in
 the shared layer, and one line is added to the layer's log (who, when, which
@@ -200,8 +201,8 @@ substitution in `scripts/gate-rules.mjs` that lands in `firestore.aiso.rules`):
   part book and a part opened from the player's "My library" (`sectionLayer`
   in `MemberApp.tsx`), with the hand-over callback. How it reads is in "Which
   copy the pen is on", below. The reader's first hint ends, for a writer: "To
-  write for everyone with this part, tap Mark, then choose 'Everyone with
-  this part' at the top." The Menu's line for that layer says the same.
+  write for everyone with this part, tap Mark, tap the layer's name on the
+  marking bar, then choose the Orchestra or Section layer." The Menu's line for that layer says the same.
 - Section layer: a principal writes every part of the section they lead, not
   only a part they hold. The concertmaster writes every string part, as before.
   `sectionWriterUntil()` and `grantSectionWriter()` still put a writer on the
@@ -407,8 +408,7 @@ the panel with Write on, Showing and This page.
   someone who may write on it. The gear says who writes there and who sees it, and renames or deletes one of the player's own. The eye shows or hides a layer.
 - **The plus** opens a page for the name; Add puts the pen on the new layer. **Edit** renames in the row, moves, deletes and puts back.
 - **Swiped**, a row of one of the player's own layers shows Delete. A delete asks nothing first and shows Undo, which brings the layer, its marks and the pen back.
-- **This page** (Erased, Clear page, Clear part) is under the rows. The two choices and the line at the top of
-  the page stay as they were.
+- **This page** (Erased, Clear page, Clear part) is under the rows. Under each name is who sees that layer.
 - **It grows out of the name** in a quarter of a second and goes back in 0.15 s. A finger on the page shuts it and
   leaves no mark; the Pencil shuts it and writes.
 - **While marking, every layer but the pen's is gray and see-through**, at once, and in its own colours again when marking
@@ -556,23 +556,29 @@ Especially for someone that doesn't normally use digital parts? Also, the
 marking function being able to write to layers should also be available in
 the book that is created."
 
-**The control.** While Mark is on, a row sits at the top of the page (the page
-is laid out clear of it) for anyone who has a seat on any part
-that is open. It holds two choices side by side, each with words about who
-sees the mark: **Only me** ("My own marks") and **Everyone with this part**
-(the layer's shape and "Orchestra layer" or "Section layer"). The chosen one
-is filled, in the layer's colour for the shared one, and ticked. Under them
-is one standing line: "Writing on your own copy. Only you see these marks.",
-or, in a band of the layer's colour, "Writing on everyone's copy of this
-part. A draft only you see until you send it." and, once there is a draft,
-"N pages not sent yet: tap 'Send to section'." The 4 px frame in the layer's
-colour round the page stays. The old button that flipped between "Write on:
-Mine" and "Write on: Orchestra" is gone: it showed one choice at a time.
+**The control** (since Jan 1, 2027, #reader-layer-name; Grant: "the layer thing
+that opens at the top of the page when in marking mode is no longer needed. It's
+on the marking bar, and it also just takes more room away from the screen").
+The marking bar names the layer the pen is on, at every width: "My marks", a
+layer of their own, "Orchestra layer" or "Section layer". A tap on the name
+opens the layers, each with who sees it under its name, and a tap on one puts
+the pen there. On a shared layer the button has the layer's shape and is filled
+with its colour, and the 4 px frame in that colour is round the page. VoiceOver
+says the layer, and who sees it, as marking opens and at each change. From Dec
+14 to Jan 1 this was a row at the top of the page with two choices, "Only me"
+and "Everyone with this part", and a line under them.
 
-- Mark always opens on **Only me**. Closing the tools (Done) puts the pen
+What that line also said is said only when it matters, over the page and
+without moving it, until the next touch: that the pen is back on their own
+copy, that a mark was made, changed or taken on another part (two pages up, or half of
+the next) where the pen is on another layer, and
+that a Tacet or front page takes no marks (once they try). Pages not sent are
+the number on Send.
+
+- Mark always opens on the writer's own marks. Closing the tools (Done) puts the pen
   back there too, so an Apple Pencil with the tools shut writes on the
   writer's own copy.
-- The swatches (pen colours) show only on Only me: a shared mark is always
+- The swatches (pen colours) show only on the writer's own layers: a shared mark is always
   its layer's colour.
 
 **In a book** (the concert's part book, a setlist, a score book) the seat is
@@ -583,11 +589,11 @@ The client never grants a layer: `memberPart` and the rules still decide at
 each Send.
 
 - Turning to a part the writer may not write for everyone (or whose layer is
-  a different one) puts the pen back on **Only me**, says so ("The pen is
+  a different one) puts the pen back on their own marks, says so ("The pen is
   back on your own copy. Only you see what you write on this part."), and
-  stays there until they choose again. On a part with no seat the bar shows
-  no choice, only: "You cannot write for everyone on this part. The pen
-  writes on your own copy: only you see these marks."
+  stays there until they choose again. On a part with no seat the card
+  offers no shared layer to write on, and says "You cannot write for everyone on
+  this part."
 - A stroke in flight is kept in the space it started in, on the part it
   started on, whatever the page does under it.
 - A draft belongs to its part. **Send covers only the part on the page**: in

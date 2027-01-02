@@ -491,7 +491,7 @@
    size is zoom on .pub-app, so these are in the page's own px. */
 /* Coming up: the label wraps by words and the date may take two lines, so the
    row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
-.pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.pub-app .pub-upcoming-label { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
 .pub-app .pub-upcoming-date { flex-shrink: 1; }
 /* The month grid's seven columns may shrink: at 280px with Largest text the
    Saturday column sat off the screen. */
@@ -500,10 +500,12 @@
 .pub-app .pub-cal-day { width: min(26px, 100%); height: auto; aspect-ratio: 1; }
 /* A page's title row ("Calendar" and Month view) wraps rather than running
    off, and a title that is one long word ("Announcements" at 280px, Largest)
-   breaks with a hyphen. */
+   breaks with a hyphen. Only there: a hyphen anywhere else splits words that
+   fit ("cho-rus" in a concert's title, #no-cut-words). */
 .pub-app .pub-pagehead { flex-wrap: wrap; }
 .dir-event-view .pub-h1,
-.pub-app .pub-h1 { overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+.pub-app .pub-h1 { overflow-wrap: break-word; }
+@media (max-width: 300px) { .dir-event-view .pub-h1, .pub-app .pub-h1 { -webkit-hyphens: auto; hyphens: auto; } }
 /* An event's When & where: the date and the time share a row, and at 280px
    with Largest text the date was squeezed to "Decemb / er". Each keeps its
    longest word whole, and when two whole words will not fit side by side the

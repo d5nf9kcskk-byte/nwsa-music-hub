@@ -30,6 +30,7 @@ import { setCurrentDirector, clearCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
+import { EmailText } from '../../shared/EmailText';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
@@ -836,7 +837,7 @@ export function AuthGate({ children }: Props) {
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
         <h1>Check your email and tap the link</h1>
         <p className="dir-auth-copy">
-          If <strong>{typedEmail.trim()}</strong> is on the staff list, a link is
+          If <strong><EmailText>{typedEmail.trim()}</EmailText></strong> is on the staff list, a link is
           on its way. Tap it and choose your password. It works once, for one
           hour. If you do not see it, look in junk.
         </p>
@@ -846,7 +847,7 @@ export function AuthGate({ children }: Props) {
         <button className="dir-auth-link" onClick={() => { setNotice(''); setSignInError(''); setMode('signin'); }}>
           Back to sign in
         </button>
-        {notice && <p role="status" className="dir-auth-copy">{notice}</p>}
+        {notice && <p role="status" className="dir-auth-copy"><EmailText>{notice}</EmailText></p>}
         {signInError && <p role="alert" className="dir-auth-copy dir-auth-error">{signInError}</p>}
       </div>
     );
@@ -881,7 +882,7 @@ export function AuthGate({ children }: Props) {
           // save it and fills it afterwards: username + current-password.
           <form className="dir-auth-form" onSubmit={signInWithPassword}>
             <h2 className="dir-auth-sub">Email and password</h2>
-            {notice && <p role="status" className="dir-auth-copy">{notice}</p>}
+            {notice && <p role="status" className="dir-auth-copy"><EmailText>{notice}</EmailText></p>}
             <label className="dir-label" htmlFor="hub-email">Email</label>
             <input
               id="hub-email" className="dir-input" type="email" name="username"
@@ -919,7 +920,7 @@ export function AuthGate({ children }: Props) {
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
         <h1>This password is not set up for the Hub</h1>
         <p className="dir-auth-copy">
-          You are signed in as <strong>{user.email}</strong>, but the Hub does
+          You are signed in as <strong><EmailText>{user.email}</EmailText></strong>, but the Hub does
           not accept this password sign-in. Sign out, then tap “Set up or
           reset my password” to get a link by email, or use Sign in with
           Google. If you are not on the staff list yet, ask a director to add
@@ -950,12 +951,12 @@ export function AuthGate({ children }: Props) {
         <h1>{__ORG_PERSONNEL__ ? 'Could not load your account' : 'Couldn’t verify your access'}</h1>
         {__ORG_PERSONNEL__ ? (
           <p>
-            You are signed in as <strong>{user.email}</strong>, but the Hub could
+            You are signed in as <strong><EmailText>{user.email}</EmailText></strong>, but the Hub could
             not load your account. Check your internet, then tap Try again.
           </p>
         ) : (
         <p>
-          You’re signed in as <strong>{user.email}</strong>, but we couldn’t reach
+          You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>, but we couldn’t reach
           the director list to confirm your access. Check your connection and try
           again.
         </p>
@@ -976,7 +977,7 @@ export function AuthGate({ children }: Props) {
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
         <h1>One more step</h1>
         <p>
-          {ORG.appName} needs to confirm that <strong>{user.email}</strong> is your
+          {ORG.appName} needs to confirm that <strong><EmailText>{user.email}</EmailText></strong> is your
           Google account. Tap the button and choose that same account. You are
           asked this one time on each device.
         </p>
@@ -999,7 +1000,7 @@ export function AuthGate({ children }: Props) {
         <h1>{mismatch === 'stuck' ? 'Couldn’t finish confirming your account' : mismatch === 'other-account' ? (PASSWORD_SIGN_IN ? 'A different sign-in is on file' : 'A different Google account is on file') : 'This Google account does not match'}</h1>
         {mismatch === 'stuck' ? (
           <p>
-            You’re signed in as <strong>{user.email}</strong>. {ORG.appName} tried
+            You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>. {ORG.appName} tried
             twice to confirm your Google account and could not finish.
             Nothing is wrong with your Google account. Tell the Owner, then
             try again.
@@ -1007,14 +1008,14 @@ export function AuthGate({ children }: Props) {
         ) : mismatch === 'other-account' ? (
           __ORG_PERSONNEL__ ? (
           <p>
-            You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
+            You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>, but {ORG.appName} has
             a different Google account on file for that address. If you changed
             Google accounts, ask the Owner to reset your sign-in on the
             Admins screen, then sign in again.
           </p>
           ) : (
           <p>
-            You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
+            You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>, but {ORG.appName} has
             a different {PASSWORD_SIGN_IN ? 'sign-in' : 'Google account'} on file for that address. If you changed
             Google accounts{PASSWORD_SIGN_IN ? ', or have only used a password until now' : ''}, ask the Owner to reset your sign-in on the
             Directors screen, then sign in again.
@@ -1022,14 +1023,14 @@ export function AuthGate({ children }: Props) {
           )
         ) : __ORG_PERSONNEL__ ? (
           <p>
-            You are signed in as <strong>{user.email}</strong>, but this is not
+            You are signed in as <strong><EmailText>{user.email}</EmailText></strong>, but this is not
             the Google account that belongs to that address, so {ORG.appName} cannot
             open for it. Sign in with the Google account for that address. If
             this is the right one, ask the Owner to look at the Admins screen.
           </p>
         ) : (
           <p>
-            You’re signed in as <strong>{user.email}</strong>, but this is not
+            You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>, but this is not
             the Google account that belongs to that address, so {ORG.appName} cannot
             open for it. Sign in with the Google account for that address. If
             this is the right one, ask the Owner to look at the Directors screen.
@@ -1052,19 +1053,19 @@ export function AuthGate({ children }: Props) {
         <h1>This account isn’t authorized</h1>
         {__ORG_PERSONNEL__ && user.providerData.some(p => p.providerId === 'password') ? (
           <p>
-            <strong>{user.email}</strong> no longer has a sign-in for {ORG.appName}.
+            <strong><EmailText>{user.email}</EmailText></strong> no longer has a sign-in for {ORG.appName}.
             If you were just invited again, use the link in the new email. If
-            that is a mistake, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+            that is a mistake, email <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
           </p>
         ) : __ORG_PERSONNEL__ ? (
           <p>
-            <strong>{user.email}</strong> is not on the staff list for {ORG.appName}.
+            <strong><EmailText>{user.email}</EmailText></strong> is not on the staff list for {ORG.appName}.
             Players: go back and sign in with your email and password. Staff: ask
             the Owner to add this Google address on the Admins screen.
           </p>
         ) : (
         <p>
-          You’re signed in as <strong>{user.email}</strong>, which isn’t on the
+          You’re signed in as <strong><EmailText>{user.email}</EmailText></strong>, which isn’t on the
           director list for {ORG.appName}. If you should have access, ask a
           current director to add your {PASSWORD_SIGN_IN ? 'email' : 'Google email'} from the Directors screen.
         </p>

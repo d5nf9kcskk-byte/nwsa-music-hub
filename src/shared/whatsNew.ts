@@ -48,6 +48,59 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-31',
     bullets: ['Touch the marking bar anywhere, even on a button, and slide up or down: the bar comes along. A tap still presses the button.'],
   }] : []),
+  // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-name',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'More room for the music while you mark',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
+  }] : []),
+  {
+    id: '2027-01-01-sign-on-phone',
+    date: '2027-01-01',
+    title: 'Field trip forms: signing works again, and long answers fit their lines',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: ['The box to sign in now opens in the middle of the screen.'],
+  },
+  {
+    id: '2027-01-01-gradebook-sideways',
+    date: '2027-01-01',
+    title: 'Gradebook: it shows when there is more to the right',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: [
+      'When the table has more columns than fit, its right edge is shaded and a line above it says to swipe.',
+      'On a phone, the student\'s name stays in view while you swipe.',
+    ],
+  },
+  // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-sent-shows',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Messages: what you sent is easier to find',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Conversations now also lists each message sent to a section, a call, one player or everyone. Tap it to see who got it.',
+      'Players who have only been sent such a message are listed below the conversations.',
+      'Sent says who each message is from and who it went to. "Sent" means it is on the player\'s page in the Hub, and "Emailed" means an email went too.',
+    ],
+  }] : []),
+  // Long email addresses (#no-cut-words). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-long-emails',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Long email addresses are easier to read',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
+  }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
@@ -93,6 +146,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
     ],
   }] : []),
+  // A recording and a take are renamed and deleted in their own card (#reader-no-popups). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-no-popups',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: rename and delete without pop-up boxes',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['Renaming or deleting a recording or a take now asks inside the reader, with Cancel beside it, and no longer in a browser pop-up box.'],
+  }] : []),
   // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-roll-ahead',
@@ -116,6 +179,36 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     personnel: __ORG_PERSONNEL__ ? true : undefined,
     bullets: ['In Edit Event, pressing the X on a piece in a rehearsal now takes it off when you save. Some pieces used to come back.'],
   },
+  // Recordings, closer to Newzik's (#reader-takes, #reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-recordings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: a clearer way to record, and a simpler list',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Play, Repeat and a red Record are in the bottom bar as soon as you open a part. They are there on a score too.',
+      'A large 3, 2, 1 shows over the music before a take. While you record, the foot shows a red clock and Stop.',
+      'After Stop you can hear the take, do it again or save it.',
+      'The list has Edit at the top, to rename and delete, and a tick at the recording that is loaded.',
+      'A YouTube video you just found has the timeline, play and repeat at once.',
+    ],
+  }] : []),
+  // Count in, click along, repeat a passage (#reader-count-in, #reader-passage). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-practice-sound',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Practice with a recording: count-in, clicks and a passage that repeats',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
+      'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
+      'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',
@@ -600,6 +693,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2027-01-01-reader-youtube-size',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Make the YouTube window any size',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Pinch with two fingers to make the video very small or large. Put the first finger on the dark strip above the video or on its gold edge.',
+      'You can also drag the gold edge with one finger, or tap the arrows for small, middle and large.',
+      'It stays the size you leave it on this device.',
+    ],
+  }, {
     id: '2026-12-31-reader-youtube-tap',
     personnel: true,
     date: '2026-12-31',
@@ -744,7 +849,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Open your music, tap the note sign at the bottom, then the microphone, then the red button. It counts 3, 2, 1, then you play. Tap the button again to stop, then Save.',
-      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name, share or delete it.',
+      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name or delete it, and the button beside them to share it.',
       'Your recordings stay on this device only, and nobody else can play one unless you share it. Signing out deletes them, after a warning, so share the ones you want to keep.',
       'Please record only your own playing.',
     ],
@@ -1291,7 +1396,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part.',
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),

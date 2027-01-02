@@ -129,5 +129,12 @@ check(/<meta name="viewport" content="[^"]*interactive-widget=resizes-content/.t
   check(/pressSubmit\(e\.currentTarget\.form\)/.test(read('src/shared/LineBox.tsx')) && !/requestSubmit/.test(read('src/shared/LineBox.tsx')), 'LineBox sends through pressSubmit');
 }
 
+// #email-boxes: an address typed in a box turns after "@" or a dot, by the room it is given, never by its value.
+{
+  check(/if \(t\.inputMode === 'email'\) emailWrap\(t\);/.test(read('src/shared/autoGrow.ts')), 'fit() wraps an email box');
+  const wrap = noComments(read('src/shared/emailWrap.ts'));
+  check(/t\.style\.paddingRight =/.test(wrap) && !/t\.(value|textContent) =|setRangeText/.test(wrap), 'emailWrap changes the padding and never the value');
+}
+
 if (failed) { console.error(`growBox.selfcheck: ${failed} failed`); process.exit(1); }
 console.log('growBox.selfcheck: ok');

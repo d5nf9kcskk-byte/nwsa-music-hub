@@ -7,6 +7,7 @@ import { bySeat, pieceParts, sheetMatches, sheetSeat, PART_NOT_SAVED, PART_SAVE_
 import { reportWriteError, whenQueued } from '../writeStatus';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Personnel → a concert → Parts (#part-assignment): each piece on the concert,
@@ -26,7 +27,7 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
  * open with the reason, and a Remove that is refused goes to the save tray.
  */
 /** A refused part change, in the save tray. */
-const refused = (e: unknown) => reportWriteError(e instanceof Error ? e.message : PART_NOT_SAVED);
+const refused = (e: unknown) => reportWriteError(plainError(e, PART_NOT_SAVED));
 
 /** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
 const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');

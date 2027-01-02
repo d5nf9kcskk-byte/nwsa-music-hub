@@ -185,9 +185,11 @@ overflow-wrap: break-word; }
 }
 .pub-signup-send:disabled { opacity: 0.5; cursor: default; }
 .pub-signup-why { text-align: center; }
+.pub-signup-done .pub-signup-doc { margin-bottom: 14px; }
+.pub-signup-why .pub-signup-switch { margin: 0; font: inherit; font-weight: 700; }
 .pub-signup-privacy { font-size: 12.5px; color: var(--pub-muted); text-align: center; margin: 14px 0 0; }
 
-.pub-signup-done { padding: 36px 16px; text-align: center; }
+.pub-signup-done { padding: 36px 16px; text-align: center; overflow-wrap: anywhere; }
 .pub-signup-done-mark {
   width: 62px; height: 62px; margin: 0 auto 16px;
   display: grid; place-items: center;

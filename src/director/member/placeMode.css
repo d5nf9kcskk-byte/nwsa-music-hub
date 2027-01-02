@@ -22,8 +22,8 @@
 .place-list { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 2px 14px 6px; overflow-x: auto; scrollbar-width: none; }
 .place-list > button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid #8a8a90; border-radius: 999px; background: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
 .place-list > button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
-/* Of one height whatever it says, or the music would move under the finger. */
-.place-said { flex: none; height: 24px; margin: 0; padding: 0 14px; font-size: 16px; line-height: 20px; text-align: center; }
+/* Room for the longest thing it says, or the music would move under the finger. It grows only for larger text. */
+.place-said { flex: none; min-height: 24px; margin: 0; padding: 0 14px; font-size: 16px; line-height: 20px; text-align: center; }
 .place-pages { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 12px; padding: 0 14px 8px; }
 .place-side { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .place-side > h3 { flex: none; margin: 0; padding: 4px 0; font-size: 17px; font-weight: 500; text-align: center; }
@@ -94,9 +94,10 @@
 .place-slide output { position: absolute; z-index: 3; bottom: 42px; left: calc(13px + (100% - 26px) * var(--at)); translate: -50% 0; padding: 6px 12px; border-radius: 10px; background: #1d1d1f; color: #fff; font-size: 15px; white-space: nowrap; pointer-events: none; }
 
 /* Narrow and tall: one over the other. */
-@media (max-width: 560px) and (orientation: portrait) { .place-pages { flex-direction: column; gap: 4px; } .place-said { height: 40px; } }
+@media (max-width: 560px) and (orientation: portrait) { .place-pages { flex-direction: column; gap: 4px; } .place-said { min-height: 40px; } }
+@media (max-width: 374px) and (orientation: portrait) { .place-said { min-height: 60px; } }
 /* A phone on its side: all it has is width. */
-@media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
+@media (max-height: 500px) { .place-top { padding-block: 4px; } .place-said { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 200px); right: calc(env(safe-area-inset-right) + 130px); pointer-events: none; min-height: 32px; padding: 0; font-size: 13px; line-height: 16px; } .place-side > h3 { padding: 0; font-size: 14px; } }
 /* Upright and not tall (a phone, half of a split iPad): the card keeps to the edge and scrolls, so a button half way down the page is still in sight. */
 @media (max-height: 900px) and (orientation: portrait), (max-width: 560px) and (orientation: portrait) {
   .smart-card { bottom: calc(env(safe-area-inset-bottom) + 6px); max-height: 38dvh; padding-top: 0; }

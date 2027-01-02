@@ -17,6 +17,7 @@ import { chartPieceIds } from '../../shared/concertRosters';
 import { ShareButton } from '../../shared/ShareButton';
 import { backdropClose } from '../../shared/backdropClose';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -367,7 +368,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
       setAnnPosted(true);
       setAnnOpen(false);
     } catch (e) {
-      setAnnErr(e instanceof Error ? e.message : 'Could not post.');
+      setAnnErr(plainError(e, 'Could not post. Try again.'));
     } finally {
       setAnnPosting(false);
     }
@@ -393,7 +394,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
         sections: sections.filter(s => s.seats.length > 0),
         createdAt: chart?.createdAt ?? Date.now(),
       }));
-    } catch (e) { setSaving(false); setErr(e instanceof Error ? e.message : 'Could not save.'); }
+    } catch (e) { setSaving(false); setErr(plainError(e, 'Could not save. Try again.')); }
   }
 
   return (

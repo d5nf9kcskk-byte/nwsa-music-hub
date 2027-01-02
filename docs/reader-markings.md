@@ -958,11 +958,10 @@ was concert mode, least of all on a phone.
   icons with it). At 375 px six fit on one row and a seventh starts
   another. The count of new changes sits in its button's corner. Every button is still at least 44 by 44.
 - **Each marking tool is an icon** (since 30 Dec 2026, as in Newzik) and says
-  its name in its tooltip and to VoiceOver. Which copy the pen writes on is not
-  a button among them: with Mark on, a row at the top of the page holds the two
-  choices side by side, "Only me" and "Everyone with this part", and a line
-  that says which one is on (`docs/reader-layers.md`, "Which copy the pen is
-  on, and books").
+  its name in its tooltip and to VoiceOver. The
+  layer the pen writes on is the one button with a name on the bar; a tap on it
+  opens the layers to choose from (`docs/reader-layers.md`, "Which copy the pen
+  is on, and books").
 - The first-open hint ends by pointing at the Menu.
 
 The font sizes and corners are the page's own scale (`--m-11`, `--m-box`);
@@ -1052,8 +1051,10 @@ does about it. Colours are #reader-colors (the same file).
     score, where one row would push Done off the end).
   - The rows follow the bar's own width, so turning the device or opening a
     score needs no code.
-  - The two choices of who sees the marks and the standing line stay at the top
-    of the page (#reader-layers); from 600 wide the line is beside them.
+  - The layer the pen is on is said by name on the bar at every width
+    (#reader-layer-name): beside its sign from 700 wide, under it on a narrower
+    bar, and in place however the row is scrolled. Nothing about it stands at
+    the top of the page.
 - **Options next to the tool.** Tap the tool in hand again (Pen, Highlight,
   Erase, Text, White-out): its colour, size and opacity open beside the bar, "1.4 pt"
   and "100 %" beside the sliders. The Color button still opens the same
@@ -1186,11 +1187,10 @@ they lift it up the first time, the marking bar should show up on the screen."
   out clear of the bars. Two fingers of a resting hand do not: they change no
   zoom. Beside a score the two panes are held too.
 - **A line that lands where a bar just came is a line on the page** (`onBar`), for
-  2 seconds after the last one on the rows at the top (`WRITING_MS`) and half a second
+  2 seconds after the last one on a note over the page (`WRITING_MS`) and half a second
   on the tools and the page arrows. A Pencil's tap there presses the button, at
   once and once, with no dot left; only a dot within 400 ms and 200 points of the
-  last mark is the next dot (a row of staccato), and on the row that says who sees
-  the marks any dot that near is one, for the 2 seconds. The bars take no pan of
+  last mark is the next dot (a row of staccato). The bars take no pan of
   the browser's while marking (`touch-action: none`), or an iPad would cancel the
   line as it begins; the tools only from 700 px, where they need no scrolling. The
   reader's own box takes no touch at all (#reader-ink-ipad): the page is painted under
