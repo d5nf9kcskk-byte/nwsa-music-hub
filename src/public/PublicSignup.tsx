@@ -1,6 +1,6 @@
 import { Pick } from '../shared/Pick';
 import { LineBox } from '../shared/LineBox';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { FORMS_PATH } from '../shared/formLink';
 import { formKindOf } from '../shared/formKind';
 import { formKindLabel } from './formKindLabel';
@@ -40,6 +40,7 @@ import type { Attachment, SignPdfQuestion, SignupForm, SignupQuestion, SignupSlo
 import type { PdfMark } from '../shared/pdfStamp';
 import './signup.css';
 import { linkAttrs } from '../shared/richTextParse';
+import { lazy } from '../shared/reloadOnce';
 import { GrowTextarea } from '../shared/GrowTextarea';
 import { EmailText } from '../shared/EmailText';
 

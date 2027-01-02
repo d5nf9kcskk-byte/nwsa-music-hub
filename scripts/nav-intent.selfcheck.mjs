@@ -27,6 +27,7 @@
  * fails `tsc -b` and takes the build with it.
  */
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -97,10 +98,47 @@ assert(!bare.length, `a screen is made with screen(), not lazy(): ${bare}`);
 assert(shell.includes('form={<Suspense fallback={LOADING}><MessagesView /></Suspense>}')
   && read('../src/director/personnel/PersonnelMenu.tsx').includes('setRoom(was => was && roomAt(b, up))'),
   "the Website form waits inside Messages, and a menu's size watcher never opens a list that has closed");
-assert(own.includes("const MARK = 'nwsa.screenReload';") && own.includes('reloadOnce(MARK, get())') && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import(")
-  && /setTimeout\(go, 300\)\);\s*try \{\s*if \(!sessionStorage\.getItem\(key\)\) \{\s*mayLeave\(\(\) => \{ sessionStorage\.setItem\(key, '1'\); window\.location\.reload\(\); \}\);/.test(read('../src/shared/reloadOnce.ts')),
+assert(own.includes("const MARK = 'nwsa.screenReload';") && own.includes('reloadOnce(MARK, get())')
+  && /setTimeout\(go, 300\)\);\s*try \{\s*if \(!sessionStorage\.getItem\(key\)\) \{\s*mayLeave\(\(\) => \{ sessionStorage\.setItem\(key, '1'\); loadAgain\(\); \}\);/.test(read('../src/shared/reloadOnce.ts')),
   'a screen whose file is gone after a deploy loads the page again once, under a mark of its own: one mark for both would reload for ever, and so would a mark that could not be kept');
+// The same for what the first screens are made of: their lazy() is reloadOnce.ts's, each with a mark of its own (the import's words). An iPhone gets a refused file on a new page only.
+assert(read('../src/shared/reloadOnce.ts').includes('reactLazy(() => reloadOnce(`lost ${String(get)}`, get()));'), 'lazy() of reloadOnce.ts has a second try, its mark the words of the import');
+for (const f of ['main', 'director/PersonnelEntry', 'director/DirectorApp', 'director/today/TodayView', 'director/components/AuthGate', 'public/PublicSignup'])
+  assert(/^import \{ lazy \} from '(?:\.\.?\/)+shared\/reloadOnce';$/m.test(read(`../src/${f}.tsx`)), `${f}.tsx takes lazy() from reloadOnce.ts, not from React: a file lost once left the person at a card`);
 assert(own.includes('setTimeout(done, 3000);'), 'a style sheet that never answers does not keep a screen waiting');
+
+// The page's first files (#first-files): index.html's own script, run here with a made-up browser. `kept` is the tab's mark (null: none; 'no': none can be kept).
+const guard = read('../index.html').match(/<script>\s*(\(function \(\) \{\s*var lost[\s\S]*?\}\)\(\);)\s*<\/script>/)?.[1] ?? '';
+const soon = () => new Promise(go => setImmediate(go));
+// `at`: 'early' (the body is not here yet, it waits for the styles), 'waiting' (the opening line stands) or 'drawn'.
+const open = async (kept, at, ...gone) => {
+  const on = {}, did = [], tab = { 'hub.again': kept }, note = { hidden: true, textContent: 'Opening', append: b => { note.button = b; } };
+  runInNewContext(guard, {
+    window: {}, location: { reload: () => did.push('again') }, fetch: async (url, how) => { did.push(`${how.cache} ${url}`); throw new Error('busy'); },
+    document: { get readyState() { return at === 'early' ? 'loading' : 'interactive'; }, getElementById: () => (at === 'waiting' ? note : null), createElement: () => ({ style: {} }) },
+    sessionStorage: { getItem: k => tab[k], setItem: (k, v) => { if (kept === 'no') throw new Error('full'); tab[k] = v; }, removeItem: k => { tab[k] = null; } },
+    setTimeout: (go, ms) => { if (ms < 8000) setImmediate(go); }, addEventListener: (what, go) => { on[what] = go; },
+  });
+  for (const target of gone) on.error({ target });
+  on.load(); await soon();
+  if (at === 'early') at = 'waiting';
+  await soon(); await soon();
+  return { did, tab, note };
+};
+const app = { type: 'module', src: 'app.js' }, part = { rel: 'modulepreload', href: 'part.js' }, look = { rel: 'stylesheet', href: 'look.css' };
+const afresh = 'reload part.js,reload app.js,again', once = await open(null, 'waiting', part, app), styles = await open(null, 'early', look);
+assert(once.did.join() === afresh && once.tab['hub.again'] === '1' && styles.did.join() === 'reload look.css,again', `a first file that is lost is asked for afresh, then the page is loaded again: ${once.did} / ${styles.did}`);
+for (const [kept, at] of [['1', 'waiting'], ['1', 'early'], ['no', 'waiting']]) {
+  const { did, note } = await open(kept, at, part, app);
+  assert(!did.length && !note.hidden && note.textContent.startsWith('This page did not open.') && note.button?.textContent === 'Try again', `lost again, or no mark can be kept (${kept}, ${at}): it says so, and does not go round and round: ${did}`);
+  note.button.onclick(); await soon();
+  assert(did.join() === afresh && note.textContent === 'Opening…', `its button asks for the lost files afresh too: ${did}`);
+}
+const later = await open(null, 'drawn', part, look), well = await open('1', 'waiting'), other = await open(null, 'waiting', { rel: 'icon', href: 'x.png' }, {});
+assert(!later.did.length && !other.did.length && well.tab['hub.again'] === null, "a later screen's file is only noted, and a page whose files all came may load itself again the next time");
+assert(/<p id="opening" role="status" hidden [^>]*>Opening __ORG_APPNAME__…<\/p><\/div>[\s\S]*note\.hidden = false; \}, 1000 - performance\.now\(\)\);/.test(read('../index.html')), 'a visit that takes more than a second says the Hub is opening, from a script that stands after that line');
+for (const f of ['shared/reloadOnce.ts', 'shared/AppError.tsx', 'director/member/MemberApp.tsx', 'director/member/PartReader.tsx'])
+  assert(read(`../src/${f}`).includes('loadAgain') && !/location\.reload\(/.test(read(`../src/${f}`)), `${f} loads the page again with loadAgain(): a plain reload gets the same refusal from Safari`);
 const dis = read('../src/shared/hub2Dissolve.ts');
 assert(dis.includes("for (const x of [e, ...e.querySelectorAll('[id], [data-typed]')]) { x.removeAttribute('id'); x.removeAttribute('data-typed'); }") && dis.includes('  picture(g);') && dis.includes('  picture(gone);'),
   'the melting picture of a page left behind, and of a drawer that closed, holds no typed words: the menu asked about them again');

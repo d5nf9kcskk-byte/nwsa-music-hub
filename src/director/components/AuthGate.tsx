@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import type { FormEvent } from 'react';
 import { bindGoogleAccount } from '../googleBindingClient';
 import type { BindAnswer } from '../googleBindingClient';
@@ -32,6 +32,7 @@ import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 import { EmailText } from '../../shared/EmailText';
 import { ask, mayLeave, tell } from '../../shared/overlayBack';
+import { lazy } from '../../shared/reloadOnce';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.

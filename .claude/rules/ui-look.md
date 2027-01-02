@@ -484,3 +484,26 @@ A level's whole page (teacher, assistant, classroom teacher, chaperone) is
 `apart(() => import(...), <its loading line>)`, in plain state, not fetched
 ahead. Pinned in `nav-intent.selfcheck.mjs` and, for the styles of every screen,
 `screen-styles.selfcheck.mjs`.
+
+## A file that does not come (Jan 2027, #first-files)
+
+On Jan 2, 2027 GitHub refused one of the school page's first files (a 503, gone
+a moment later) and the page stayed white, with nothing said. Safari keeps such a
+refusal: the next visit in that tab, `location.reload()` and a second `import()`
+all failed from memory. Only the file asked for afresh (`fetch`, `cache:
+'reload'`) AND a new page brings it. So:
+
+- **`index.html`'s first script** notes every file that is lost, asks for each
+  afresh and loads the page again, once (`hub.again` in sessionStorage, cleared by
+  a page whose files all came). A second time it says so, with Try again. It
+  stands before the files' own tags: one refused from memory fails at once.
+- **Never a bare `location.reload()` after a lost file**: `loadAgain()` in
+  `src/shared/reloadOnce.ts` asks afresh first (the crash card, the reader's Try again).
+- **What the first screens are made of takes `lazy` from `reloadOnce.ts`**, not
+  from React: one second try each, under a mark of its own. One shared mark would
+  be cleared by the file that came and go round for ever for the one that did not.
+- `#opening` in `#root` says "Opening …" once a visit has taken a second. Its timer
+  is in the script after it: the body waits for the styles, 5 seconds on a slow line.
+
+Pinned in `nav-intent.selfcheck.mjs` (the script runs there) and
+`csp.selfcheck.mjs`. Chrome never shows the fault: try it in the iPhone Simulator.

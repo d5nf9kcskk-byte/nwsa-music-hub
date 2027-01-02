@@ -9,6 +9,7 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/lega
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
+import { loadAgain } from '../../shared/reloadOnce';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   MAX_TEXT, PEN_ALPHA, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, turnedRound as roundBox, keptTurn, inPoly, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
@@ -4682,7 +4683,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => { window.clearTimeout(t); for (const k of kinds) el.removeEventListener(k, again, true); };
   }, [idleMs, quiet, question, inSight, panel]);
   // pdf.js that did not load stays failed for the life of the page: reload the app.
-  const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
+  const retry = () => { if (failed === 'app') loadAgain(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
   const shownLayers = onPart ? LAYER_KINDS.filter(k => seat?.kind === k || layerHas(layers.get(onPart) ?? NO_DOCS, k)) : [];
   // The marking strip's Color button (#reader-groups): white-out is the paper's white and a shared layer draws in its own

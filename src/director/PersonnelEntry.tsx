@@ -33,7 +33,7 @@ import './director.css';
 import './uiUpdates.css';
 import './dirShell.css';
 import './hub2Staff.css';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { ComponentType } from 'react';
 import type { User } from 'firebase/auth';
@@ -45,6 +45,7 @@ import { hasDirectorRole, isStaffMember } from './directorRoles';
 import { hasMemberMark, listParts } from './member/partStore';
 import { FIRST_SIGN_IN_PAGE } from '../shared/passwordSetupLink';
 import { ask } from '../shared/overlayBack';
+import { lazy } from '../shared/reloadOnce';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 

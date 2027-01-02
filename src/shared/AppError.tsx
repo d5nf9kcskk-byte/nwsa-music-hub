@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 import { ORG } from '../org';
 import { onStaffShell } from './staffShell';
 import { EmailText } from './EmailText';
+import { loadAgain } from './reloadOnce';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -87,7 +88,7 @@ export function AppError() {
             Home
           </a>
           <button
-            onClick={() => window.location.reload()}
+            onClick={loadAgain}
             style={{
               padding: '10px 22px', borderRadius: 10, border: 'none', cursor: 'pointer',
               background: crashLook().fill, color: '#fff', fontSize: 15, fontWeight: 700,
@@ -98,7 +99,7 @@ export function AppError() {
         </div>
       ) : (
         <button
-          onClick={() => window.location.reload()}
+          onClick={loadAgain}
           style={{
             padding: '10px 22px', borderRadius: 10, border: 'none', cursor: 'pointer',
             background: '#0d7e8e', color: '#fff', fontSize: 15, fontWeight: 700,

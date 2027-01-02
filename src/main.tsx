@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import './base.css';
@@ -14,7 +14,7 @@ import './shared/tick.css';
 // radii that hub2.css set a few lines up, so it has to win on order (#glass).
 import './shared/hub2Glass.css';
 import './shared/bothSites.css';
-import { reloadOnce } from './shared/reloadOnce';
+import { lazy } from './shared/reloadOnce';
 import { initLook } from './public/look';
 import { initHub2 } from './shared/hub2Preview';
 import { initKeyboardViewport } from './shared/keyboardViewport';
@@ -78,7 +78,7 @@ const HOME = <Navigate to="/" replace />;
 // shell requesting an asset the server no longer has), reload once to pick
 // up the new shell instead of stranding the user on an error page.
 // A standalone reader has no staff app: the fold drops its whole download.
-const DirectorApp = __ORG_STANDALONE__ ? (null as never) : lazy(() => reloadOnce('nwsa.chunkReload', import('./director/DirectorApp')));
+const DirectorApp = __ORG_STANDALONE__ ? (null as never) : lazy(() => import('./director/DirectorApp'));
 
 // eslint-disable-next-line react-refresh/only-export-components
 const MembersGate = __ORG_PERSONNEL__ && !__ORG_STANDALONE__ ? lazy(() => import('./public/MembersGate')) : null;

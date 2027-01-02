@@ -80,6 +80,7 @@ import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
 import { EmailText } from '../../shared/EmailText';
 import { ask } from '../../shared/overlayBack';
+import { loadAgain } from '../../shared/reloadOnce';
 
 /**
  * A player's own home (#member-sign-in, personnel orgs only): the next rehearsal,
@@ -124,7 +125,7 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
       </header>
       <div className="dir-part-reader-failed">
         <p>This part will not open here. Try again reloads the app, then open the part again.</p>
-        <div><button type="button" className="dir-tool-btn" style={{ minHeight: 44, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 }} onClick={() => location.reload()}>Try again</button></div>
+        <div><button type="button" className="dir-tool-btn" style={{ minHeight: 44, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 }} onClick={loadAgain}>Try again</button></div>
       </div>
     </div>
   );

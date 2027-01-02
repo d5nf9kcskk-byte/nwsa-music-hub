@@ -5,6 +5,46 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>__ORG_APPNAME__</title>
 
+    <!-- The page's first files (#first-files). One refused (GitHub was busy for a moment) stopped the whole page with nothing
+         said, and Safari keeps the refusal: the next visit and a plain reload stopped too. So each lost file is asked for
+         afresh, then the page is loaded again: once by itself, after that by a button. Before the files' own tags, or an
+         early refusal goes unseen. -->
+    <script>
+      (function () {
+        var lost = {}, acting;
+        function opening() { return document.getElementById('opening'); } // in #root until the app is drawn
+        // The app calls it too, for a screen's own file: src/shared/reloadOnce.ts.
+        window.hubAgain = function () {
+          function go() { location.reload(); }
+          setTimeout(go, 8000); // a line that never answers
+          Promise.allSettled(Object.keys(lost).map(function (url) { return fetch(url, { cache: 'reload' }); })).then(go);
+        };
+        addEventListener('error', function (e) {
+          var t = e.target;
+          if (t.rel !== 'modulepreload' && t.rel !== 'stylesheet' && t.type !== 'module') return;
+          lost[t.href || t.src] = 1;
+          if (acting || t.rel === 'modulepreload' || (document.readyState !== 'loading' && !opening())) return;
+          acting = true;
+          setTimeout(function act() {
+            if (document.readyState === 'loading') return setTimeout(act, 250); // the body waits for the styles
+            var note = opening(), tried = '1', was;
+            try { was = sessionStorage.getItem('hub.again'); sessionStorage.setItem('hub.again', '1'); tried = was; } catch (x) { /* no mark is kept: the button, not round and round */ }
+            if (!tried) return window.hubAgain();
+            if (!note) return;
+            note.textContent = 'This page did not open. Check your internet connection, then try again.';
+            var button = document.createElement('button');
+            button.textContent = 'Try again';
+            button.style.cssText = 'display:block;margin:16px auto 0;min-height:44px;padding:0 22px;font:inherit;font-weight:700;color:inherit;background:none;border:1px solid;border-radius:10px;cursor:pointer';
+            button.onclick = function () { note.textContent = 'Opening…'; window.hubAgain(); };
+            note.append(button);
+            note.hidden = false;
+          }, 1000);
+        }, true);
+        // All of them came: the page may load itself again the next time.
+        addEventListener('load', function () { if (!acting) try { sessionStorage.removeItem('hub.again'); } catch (x) { /* none was kept */ } });
+      })();
+    </script>
+
     <!-- PWA / iOS home screen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -39,10 +79,13 @@
         try { if (hub2Everyone || localStorage.getItem('hub2.preview') === 'on') document.documentElement.setAttribute('data-hub2', 'on'); } catch (e) { if (hub2Everyone) document.documentElement.setAttribute('data-hub2', 'on'); }
       })();
     </script>
-    <div id="root"></div>
+    <!-- Shown once a visit has taken a second (below). React clears it when the app is drawn. -->
+    <div id="root"><p id="opening" role="status" hidden style="padding:32px 16px;text-align:center;font:16px/1.4 system-ui,sans-serif;color:var(--pub-muted,#6b7686)">Opening __ORG_APPNAME__…</p></div>
     <!-- GitHub Pages SPA fix: restore the URL saved by 404.html on refresh/direct link -->
     <script>
       (function () {
+        // A second of the whole visit: on a slow line the styles alone take longer, and then it shows at once.
+        setTimeout(function () { var note = document.getElementById('opening'); if (note) note.hidden = false; }, 1000 - performance.now());
         var redirect = sessionStorage.getItem('spa_redirect');
         if (redirect) {
           sessionStorage.removeItem('spa_redirect');

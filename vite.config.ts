@@ -317,9 +317,6 @@ const escapeAttr = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&q
 const PERSONNEL_HEAD =
   `<meta name="description" content="${escapeAttr(ORG.manifest.description)}" />\n    ` +
   "<script>if (self !== top) { document.documentElement.style.display = 'none'; try { top.location.replace(location.href); } catch (e) { /* refused */ } }</script>\n    ";
-// Shown until the app's code arrives, then React replaces it.
-const PERSONNEL_BOOT_NOTE =
-  `<p role="status" style="padding:32px 16px;text-align:center;font:16px/1.4 system-ui,sans-serif;color:var(--pub-muted,#6b7686)">Opening ${escapeAttr(ORG.appName)}…</p>`;
 
 function orgStatics(): Plugin {
   return {
@@ -343,8 +340,7 @@ function orgStatics(): Plugin {
           // the boot script, so it is on before first paint. The CSP hashes the
           // script after this runs (cspPlugin is order 'post').
           .replaceAll('__ORG_HUB2_EVERYONE__', String(ORG.hub2?.forEveryone === true))
-          .replace('<title>', ORG.features.personnel ? PERSONNEL_HEAD + '<title>' : '<title>')
-          .replace('<div id="root"></div>', ORG.features.personnel ? `<div id="root">${PERSONNEL_BOOT_NOTE}</div>` : '<div id="root"></div>');
+          .replace('<title>', ORG.features.personnel ? PERSONNEL_HEAD + '<title>' : '<title>');
       },
     },
     closeBundle() {
