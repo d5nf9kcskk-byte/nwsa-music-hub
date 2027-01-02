@@ -485,6 +485,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-31',
     bullets: ['The reader\'s Grand Piano now plays a recording of a real grand. Open the piano once with signal and it stays on that device for a hall with none.'],
   }] : []),
+  // The metronome and the tuner follow the account (#reader-tool-settings). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-tool-settings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Metronome and tuner: the same on all your devices',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['The reader now keeps your metronome and tuner settings with your sign-in, as it does your pens, so they are the same on your phone and your tablet.'],
+  }] : []),
   // The calendar opens an event to read first (#view-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-view-first',
