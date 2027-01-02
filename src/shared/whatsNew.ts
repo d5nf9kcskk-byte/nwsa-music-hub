@@ -97,6 +97,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-piano-bars',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'More music above the piano',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Opening the piano puts the bars away, so the music fills the screen above the keys. Tap the middle of the page to bring them back.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
     personnel: true,
     date: '2027-01-02',
