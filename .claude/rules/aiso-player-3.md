@@ -415,6 +415,28 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   pinned by `csp.selfcheck.mjs`). AISO screen words: player, call, chair,
   Office (the staff side); the Musician view is the Player view.
 
+## My profile (Jan 2, 2027, #my-profile)
+
+Grant: "all personnel needs to be able to change their basic information,
+meaning email, phone number, mailing address, and payment preferences just
+that in their own profile".
+
+- **Those and nothing else**, in `m-profile` on the player page
+  (`member/MemberProfile.tsx`). The save is `memberHome` with `{ details }`,
+  through `detailsPatch()` in `functions/src/memberDetails.ts`; no rule lets a
+  member write `personnelContacts`. The staff Player view shows it, no button.
+- **The email is where the office writes, never the sign-in address.** The
+  form says so. A new sign-in address is still the office's Invite.
+- **A kept `payHandle` must pass the test in `firestore.rules`**, or the office
+  can never save that record again: change the two together.
+- **The ways to be paid are the org's `payMethods`** (AISO: check only, Grant,
+  2026-12-11: "For now, just say check"). Adding one there adds it here.
+- No email goes out for a change (#email-opt-in). The history and the sheet
+  hear of it as they do of an office edit.
+
+Pinned in `memberDetails.selfcheck.ts`, `memberView.selfcheck.ts`,
+`playerPage.selfcheck.ts` and the member-sign-in emulator proof.
+
 ## The calendar in a person's own calendar app (Dec 31, 2026, #member-calendar)
 
 Grant: "They need to be able to sync it to their own calendar... We don't

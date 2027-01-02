@@ -12,7 +12,9 @@ const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`
 const on = (pieceId: string, ...ids: string[]): PartCall[] => ids.map(id => ({ id, type: 'Concert', pieceIds: [pieceId] }));
 
 // ── Internal notes never leave ──
-for (const keys of [MEMBER_PERSON_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_CONTACT_KEYS] as readonly (readonly string[])[]) {
+// Their own email, phone and mailing address are theirs to see and change (#my-profile), and nothing else of that record.
+check(MEMBER_CONTACT_KEYS.join() === 'email,phone,address,payMethod,payHandle', `the contact allowlist is exactly as agreed (${MEMBER_CONTACT_KEYS.join()})`);
+for (const keys of [MEMBER_PERSON_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS] as readonly (readonly string[])[]) {
   for (const k of ['notes', 'note', 'pronunciation', 'updatedBy', 'updatedByRole', 'address', 'w9Status', 'email', 'phone', 'extra']) {
     check(!keys.includes(k), `allowlist never carries "${k}"`);
   }
@@ -25,7 +27,7 @@ check(MEMBER_CONTRACT_KEYS.join() === 'personnelId,personnelName,category,positi
 check(MEMBER_LINE_ITEM_KEYS.join() === 'id,type,label,amountCents,basis,quantity', `the line item allowlist is exactly as agreed (${MEMBER_LINE_ITEM_KEYS.join()})`);
 const v = memberView('p1',
   { name: 'Ana Ruiz', section: 'Violin I', seat: 3, notes: 'late twice', pronunciation: 'AH-na' },
-  { payMethod: 'zelle', payHandle: 'ana@x.test', address: '1 Main', w9Status: 'on-file' },
+  { payMethod: 'zelle', payHandle: 'ana@x.test', address: '1 Main', w9Status: 'on-file', emergencyName: 'Kin Ruiz', extra: { Note: 'from the sheet' }, emailFromSheet: 'typo@x.test' },
   [
     { id: 'c1', data: { personnelId: 'p1', status: 'Signed', baseRateCents: 15000, notes: 'do not rehire', updatedBy: 'x@y' } },
     { id: 'c2', data: { personnelId: 'p1', status: 'Draft', baseRateCents: 1 } },
@@ -37,10 +39,10 @@ const v = memberView('p1',
     { id: 'y3', data: { personnelId: 'p2', contractId: 'c3', amountCents: 2 } },
   ]);
 const text = JSON.stringify(v);
-for (const secret of ['late twice', 'AH-na', 'do not rehire', 'x@y', 'short paid', '1 Main', 'on-file', '99999']) check(!text.includes(secret), `"${secret}" is not in the view`);
+for (const secret of ['late twice', 'AH-na', 'do not rehire', 'x@y', 'short paid', 'on-file', 'Kin Ruiz', 'from the sheet', 'typo@x.test', '99999']) check(!text.includes(secret), `"${secret}" is not in the view`);
 check(v.contracts.length === 1 && v.contracts[0].id === 'c1', 'only the player\'s own contracts, and never a Draft');
 check(v.payments.length === 1 && v.payments[0].id === 'y1', 'only payments against a contract the player can see');
-check(v.person?.name === 'Ana Ruiz' && v.contact.payHandle === 'ana@x.test', 'name and their own pay handle come through');
+check(v.person?.name === 'Ana Ruiz' && v.contact.payHandle === 'ana@x.test' && v.contact.address === '1 Main', 'name, their own pay handle and their own address come through');
 check(memberView('p1', undefined, undefined, [], []).person === null, 'no roster row: person is null');
 {
   const line = { id: 'l1', type: 'cartage', label: 'Harp', amountCents: 4000, basis: 'one-time', quantity: 1, note: 'charge them less', updatedBy: 'x@y' };
