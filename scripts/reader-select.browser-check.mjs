@@ -395,6 +395,14 @@ async function back() {
   g = await open(834, 1194); const pics = async () => (await g.marks()).filter(x => x.tool === 'im').length, n = await pics();
   await giveTo(g, true); await g.ev('history.back()'); await g.until(`!document.querySelector('.dir-part-reader')`); for (let i = 0; i < 100 && await pics() === n; i++) await sleep(100);
   check(await pics() === n + 1, 'Back while a photo is made small puts it on the page: it is not lost'); await g.done();
+  // More lines than the page is tall: smaller, and whole on the page.
+  g = await open(834, 1194); await g.tap('Text'); await g.touch('touchStart', [spot]); await g.touch('touchEnd', []); await g.until(`document.querySelector('.dir-part-reader-typing textarea')`);
+  await g.send('Input.insertText', { text: Array.from({ length: 70 }, (_, i) => `bar ${i}`).join('\n') }); await sleep(100); await g.ev(`document.querySelector('.dir-part-reader-textbar button[title="Done"]').click()`); await sleep(300);
+  { const m = (await g.marks()).find(x => x.s), y = decodePts(m?.pts ?? '')[1] - m?.w * 0.6, tall = m?.s.split('\n').length * m?.w * 1.2; check(m?.s.split('\n').length === 70 && y > -1 && y + tall < 793, `a note taller than the page is kept smaller, all of it on the page (${m?.w} points, ${tall?.toFixed(0)} tall from ${y?.toFixed(0)})`); } await g.done();
+  // Once a Pencil has been there, a finger is not asked where to paste: the note says so, and the Pencil's tap is.
+  g = await open(834, 1194); { const said = () => g.ev(`[...document.querySelectorAll('.dir-part-reader-note')].map(e => e.textContent).join()`), paste = () => g.ev(`!!${g.FIND('Paste')}`), at = g.on(0.6, 0.6);
+    await giveTo(g); await g.until(`/Your photo is ready/.test([...document.querySelectorAll('.dir-part-reader-note')].map(e => e.textContent).join())`); const first = await said(); await g.pen(at, at); await sleep(300); const asked = await paste();
+    check(/Tap the music where/.test(first) && asked, `a Pencil's tap is asked where to paste (${first}, ${asked})`); await giveTo(g); await sleep(1500); const now = await said(); check(/Tap the music with the Pencil where you want it/.test(now), `and from then on the note asks for the Pencil (${now})`); await g.done(); }
   // Round a mark smaller than a fingertip the line stays as it was drawn.
   g = await open(834, 1194); { const [x, y] = g.on(0.7, 0.3); await g.finger([x, y], [x + 7, y + 3]); await g.tap('Select'); const ring = Array.from({ length: 25 }, (_, i) => [x + 4 + 13 * Math.cos((i * Math.PI) / 12), y + 2 + 13 * Math.sin((i * Math.PI) / 12)]);
     await g.touch('touchStart', [ring[0]]); for (const q of ring.slice(1)) { await g.touch('touchMove', [q]); await sleep(8); } await g.touch('touchEnd', []); await sleep(250);

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FIRST_PENS, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, penIn, readItems, samePen, type SavedPen } from './readerSetup.ts';
+import { FIRST_PENS, OFF_BAR, PENS_MAX, SETTLE_MS, changedPen, cleanPens, keepSetup, mergePens, openSetup, penIn, readItems, samePen, type SavedPen } from './readerSetup.ts';
 import { landsAt } from './penDrag.ts';
 import { ACCOUNT_KEY, DEFAULT_SETTINGS, SETUP_KEYS, claimSetup } from './readerSettings.ts';
 
@@ -23,7 +23,11 @@ const RED = pen('r', 0.5), BLACK = pen('k', 0.4), BLUE = pen('b', 0.6);
   assert.equal(penIn(alike.pens, 99, pen('k', 0.3)), -1, 'and one that is not on the bar is not');
   assert.deepEqual(changedPen(FIRST_PENS, -1, BLUE), { pens: [...FIRST_PENS, BLUE], at: FIRST_PENS.length }, 'a pen that is not on the bar goes on it as it is changed');
   const full = Array.from({ length: PENS_MAX }, (_, i) => pen('k', 1, 0.5 + i / 10));
-  assert.deepEqual(changedPen(full, -1, RED), { pens: full, at: -1 }, 'a full bar loses nothing');
+  assert.deepEqual(changedPen(full, -1, RED), { pens: full, at: OFF_BAR }, 'a full bar loses nothing');
+  { let pens = full, at = -1, was = pen('k', 0.37); // a drag of the thickness, through every saved pen's own
+    for (const next of [...full.map(p => p), pen('k', 9.9)]) { const got = changedPen(pens, penIn(pens, at, was), next); pens = got.pens; at = got.at; was = next; }
+    assert.deepEqual([pens, at], [full, OFF_BAR], 'a pen off a full bar, dragged past the look of a saved one, never repaints it');
+    assert.equal(penIn(full, -1, full[3]), 3, 'as a part opens, the pen in hand is found by what it is'); }
 }
 
 // ── Two lists ──

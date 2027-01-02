@@ -217,8 +217,16 @@ const bar = async (w, h, motion) => {
   const top = (await spot()).top, free = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-room').getBoundingClientRect(); return r.height - document.querySelector('.dir-part-reader-bar').offsetHeight; })()`), near = Math.min(90, free / 4);
   // Slowly away from the edge: it holds, then it is under the finger in one step.
   const off = await carry(Math.round(near * 1.5), 60), stuck = off.seen.filter(([, at]) => at === 0).at(-1), free1 = off.seen.find(([, at]) => at !== 0);
-  check(stuck && free1 && stuck[0] > near * 0.7 && stuck[0] <= near + 8 && Math.abs(free1[1] - free1[0]) <= 3 + near * 0.075, `${name}: pulled away slowly the bar holds the edge, then is under the finger (${stuck} then ${free1}, near is ${Math.round(near)})`);
-  const left = await off.up(); check(Math.abs(left - top - near * 1.5) < 4, `${name}: and stays where it is let go (${Math.round(left - top)})`);
+  check(stuck && free1 && stuck[0] > near * 0.7 && stuck[0] <= near + 20 && Math.abs(free1[1] - free1[0]) <= 3 + near * 0.075, `${name}: pulled away slowly the bar holds the edge, then is under the finger (${stuck} then ${free1}, near is ${Math.round(near)})`);
+  const left = await off.up(); await put('Top');
+  // A hand that trembles on the line where the edge lets go: off it once, and no more.
+  { const a = await spot(), on = []; await g.touch('touchStart', a.x, a.y);
+    const off = Math.min(102, free / 3), slow = Array.from({ length: 20 }, (_, i) => near * (i + 1) / 20), shake = at => Array.from({ length: 10 }, (_, i) => at + (i % 2 ? 2 : -2));
+    for (const d of [...slow, ...shake(near), (near + off) / 2, ...shake(off)]) { await g.touch('touchMove', a.x, a.y + d); await sleep(50); on.push(Math.abs((await spot()).top - a.top) < 1); }
+    await g.touch('touchEnd'); await sleep(300); const turns = on.filter((v, i) => i && v !== on[i - 1]).length;
+    check(on.slice(0, 30).every(Boolean) && turns === 1, `${name}: a finger that trembles where the edge takes hold and where it lets go moves the bar off once (${turns})`); }
+  await put('Top'); await (await carry(Math.round(near * 1.5), 60)).up();
+  check(Math.abs(left - top - near * 1.5) < 4, `${name}: and stays where it is let go (${Math.round(left - top)})`);
   // Slowly back: it takes the edge before the finger is there.
   const back = await carry(-Math.round(near * 0.9), 60); check(back.seen.at(-1)[1] === Math.round(top - left), `${name}: brought near the edge slowly it is on it, the finger still down (${back.seen.at(-1)})`);
   check(Math.abs(await back.up() - top) < 1, `${name}: and rests there`);

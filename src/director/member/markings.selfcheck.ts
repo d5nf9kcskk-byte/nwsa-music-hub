@@ -9,7 +9,7 @@ import {
   shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
-  BAR_EDGE, BAR_GAP, BAR_LIFT, BAR_START, BAR_PULL, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barHeld, barKeep, barKept, barLand, barLoose, barPlace, barPlaceOf, barRoom,
+  PEN_ALPHA, BAR_EDGE, BAR_GAP, BAR_LIFT, BAR_START, BAR_PULL, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barHeld, barKeep, barKept, barLand, barLoose, barPlace, barPlaceOf, barRoom,
   smooth, SMOOTH_MOST, IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { newShape } from './shapes.ts';
@@ -674,7 +674,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(newShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
       'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
   }
-  check(WIDTH_RANGE.pen[1] === 10 && MIN_ALPHA === 0.05, 'a pen line can be up to 10 points thick and as faint as 5%, as in Newzik (#reader-pens)');
+  check(WIDTH_RANGE.pen[1] === 10 && MIN_ALPHA === 0.05 && PEN_ALPHA === 0.1, 'a pen line can be up to 10 points thick, and a mark as faint as 5%; a saved pen is 10% at least until no old copy drops it (#reader-pens)');
   check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
   const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
   check(copy.x === undefined && copy.t === 99 && same(decodePts(copy.pts), [312, 312]) && copy.g === 'mf' && isStroke(copy), 'a pasted copy is a live mark, moved, with its own time');
@@ -761,7 +761,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
   check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
     && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{onFront \? FRONT_NOTE : TACET_NOTE\}<\/p>\}/.test(reader)
-    && /const nowhere = draw && !onPart && tacetTry === page \? \(onFront \? FRONT_NOTE : TACET_NOTE\) : '';/.test(reader) && /\{liesOver\(inkNote\) \? inkNote : nowhere\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
+    && /const nowhere = draw && !onPart && tacetTry === page \? \(onFront \? FRONT_NOTE : TACET_NOTE\) : '';/.test(reader) && /\{liesOver\(inkNote\) \? noteSaid\(inkNote, pencil\) : nowhere\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
   // While marking in a book, a screen reader is told which part the pen is on: marks are the part's. The page itself prints it.
   check(/`Writing on \$\{penName\}\$\{book \? `, \$\{partSaid\}` : ''\}\. /.test(reader)
     && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book says the part the pen is on to a screen reader');
@@ -868,6 +868,11 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   }
   check([BAR_THROW, -BAR_THROW, Infinity].every(v => barHeld(top + 20, v, bar, area) === top + 20 && barHeld(low - 20, v, bar, area) === low - 20 && barHeld(9999, v, bar, area) === low), 'as fast as a throw, the tools stay under the finger to the very edge');
   { const near = top + 20, mid = BAR_THROW * 0.7; check(barHeld(near, mid, bar, area, top) === top && barHeld(near, mid, bar, area, near + 5) === near && barHeld(near, BAR_THROW * 0.4, bar, area, near + 5) === top, 'on an edge they stay on it, and pulled off it they are off: a hand that shakes near the speed of a throw moves them once'); }
+  for (const [edge, way] of [[top, 1], [low, -1]] as const) {
+    let at = edge; const seen = [89, 91, 90, 91, 89, 92, 98, 91, 103, 98, 91, 93, 90].map(d => { at = barHeld(edge + way * d, 0, bar, area, at); return at === edge; });
+    check(barHeld(edge + way * (BAR_PULL + 1), 0, bar, area, edge) === edge && seen.join() === [...Array<boolean>(8).fill(true), ...Array<boolean>(4).fill(false), true].join(), `a finger that trembles on the line has the tools on the edge, then off it, never back and forth (${seen})`);
+  }
+  { const small = { ...area, h: bar.h + 100 }, { y } = small; check(barHeld(y + 30, 0, bar, small, y) === y && barHeld(y + 30, 0, bar, small, y + 40) === y + 30 && barHeld(y + 50, 0, bar, small, y) === y + 50, 'and on a small screen it holds a third of the way at most'); }
   { const small = { ...area, h: bar.h + 100 }; check(barHeld(small.y + 25, 0, bar, small) === small.y && barHeld(small.y + 50, 0, bar, small) === small.y + 50 && barHeld(small.y + 75, 0, bar, small) === small.y + 100, 'on a small screen each edge holds a quarter of the way, and the middle is free'); }
   check([top, low, top - 50, low + 50, top + BAR_PULL + 1, 300, top + BAR_LIFT, low - BAR_LIFT].every(y => !barLoose(y, bar, area)) && [top + 7, top + BAR_PULL, low - 7].every(y => barLoose(y, bar, area) && barLand(y, 0, bar, area, true) === y)
     && barLand(top + 30, BAR_THROW, bar, area, true) === low && barLand(low - 30, -BAR_THROW, bar, area, true) === top, 'picked up or caught beside an edge they stay where they are let go, and are thrown like any others');

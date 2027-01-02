@@ -60,15 +60,18 @@ export function mergePens(base: readonly SavedPen[], here: readonly SavedPen[], 
   return [...less(lead, less(base, rest)), ...less(less(rest, base), less(lead, base))].slice(0, PENS_MAX);
 }
 
+/** In hand and not on the bar, which is full: known, so a value that a drag passes does not take up the pen that is like it. */
+export const OFF_BAR = -2;
 /** The pen in hand, at `at` on the bar, is changed to `next` where it stands (#reader-pen-copy). One that is not on the bar
- *  (-1) goes on the end, or stays off a full bar. `at`: where it is now. */
+ *  (below 0) goes on the end, or stays off a full bar (OFF_BAR). `at`: where it is now. */
 export function changedPen(pens: readonly SavedPen[], at: number, next: SavedPen): { pens: SavedPen[]; at: number } {
   if (at >= 0) return { pens: pens.map((p, i) => (i === at ? next : p)), at };
-  return pens.length < PENS_MAX ? { pens: [...pens, next], at: pens.length } : { pens: [...pens], at: -1 };
+  return pens.length < PENS_MAX ? { pens: [...pens, next], at: pens.length } : { pens: [...pens], at: OFF_BAR };
 }
-/** Which pen of the bar is in hand: the one last taken up (`at`) while it is still that pen, else the first like it, or -1. */
+/** Which pen of the bar is in hand: the one last taken up (`at`) while it is still that pen, else the first like it, or -1. Off a
+ *  full bar (OFF_BAR), none is. */
 export const penIn = (pens: readonly SavedPen[], at: number, now: SavedPen): number =>
-  (pens[at] && samePen(pens[at], now) ? at : pens.findIndex(p => samePen(p, now)));
+  (at === OFF_BAR ? -1 : pens[at] && samePen(pens[at], now) ? at : pens.findIndex(p => samePen(p, now)));
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** An item: when it last changed (0: never, as it came; 1: before there was an account copy), and its value. */

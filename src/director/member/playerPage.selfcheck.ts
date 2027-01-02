@@ -1356,7 +1356,7 @@ check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
   && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color, fresh = false\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}, fresh\); if \(t !== 'st'\) choose\(null\); setPasteAt\(null\); if \(t !== 'sel' && !\(t === 'sh' && \(tool === 'sh' \|\| \(held\?\.list\.length === 1 && held\.list\[0\]\.s\.tool === 'pen' && findShape\(held\.list\[0\]\.s\)\)\)\)\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
-  && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
+  && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{faintest\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const sized = tool === inHand \|\| pen !== 'mine';\s*const faded = sized && inHand !== 'wo';/.test(reader),
   'every tool keeps its own colour, size and opacity on this device, and draws with them as it is drawn and as it is kept; white-out has no opacity');
 // A hand's line is cleaned once, as it is kept; one held into a clean shape, and what the precise eraser leaves of a line, are not (#reader-smooth).
@@ -1372,7 +1372,7 @@ check(/if \(soft && a && inkStill\.current\) \{/.test(reader) && /inkOn\.current
   && /window\.innerWidth \* window\.innerHeight \* dpr \* dpr/.test(reader)
   && /const back = \(\) => inkNow\.current\.moves\(\), all = \(\) => \{ back\(\); window\.clearTimeout\(inkTimer\.current\); \};/.test(reader) && /window\.addEventListener\('beforeprint', all\);/.test(reader),
   'zoomed ink lies over what is on screen at the screen\'s own sharpness, goes over the whole page the moment it moves, and never holds more than a screenful');
-check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \|\| tool === 'snip' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
+check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \|\| tool === 'snip' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo', faintest = inHand === 'pen' \|\| inHand === 'hi' \? PEN_ALPHA : MIN_ALPHA;/.test(reader)
   && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts dir-part-reader-colors">[\s\S]{0,200}\{PALETTE\.map\(h => \{\s*const c = \(inHand === 'hi' \? h\.hi : h\.ink\) as Color;/.test(reader)
   && /<input type="color" aria-label="Custom colour: any colour you like" value=\{paintOf\(inHand, style\.c\)\}/.test(reader),
   'every main colour on every tool (the highlighter\'s lighter shades), and any other from the device\'s picker; white-out and a shared layer show none, and with the eraser a colour picks the pen again');
@@ -1661,6 +1661,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the eraser takes ink on a picture without the picture, and a Select tap takes the ink before the picture under it');
   check(/useEffect\(\(\) => \{ const stop = onPictures\(\(\) => onInk\(\)\); return \(\) => \{ stop\(\); clearPictures\(\); \}; \}, \[\]\);/.test(reader),
     'the decoded pictures are let go when the reader closes');
+  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}<\/p>/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
   check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /if \(!marking\.current\) \{ keepNow\.current\(g, \[s\]\); return; \}\s*keepClip\(g, \[s\]\);\s*setHasClip\(true\);\s*pick\('sel'\);\s*setHeld\(null\);[^\n]*\s*setInkNote\(PHOTO_READY\);/.test(reader)
     && /useEffect\(\(\) => \{ marking\.current = draw; return \(\) => \{ marking\.current = false; \}; \}, \[draw\]\);/.test(reader),
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
@@ -1775,7 +1776,7 @@ check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) &&
   const say = at('const sayElsewhere = (', '\n  };');
   check(reader.includes('const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === \'mine\' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };'),
     'the name on the bar is the layer the pen is on: a shared one by its own name');
-  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”.') && /\{liesOver\(inkNote\) \? inkNote : nowhere\} \{otherPart\}<\/p>/.test(reader) && /const stopFirstOff = \(\) => \{ setOtherPart\(''\); setTacetTry\(0\);/.test(reader)
+  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”.') && /\{liesOver\(inkNote\) \? noteSaid\(inkNote, pencil\) : nowhere\} \{otherPart\}<\/p>/.test(reader) && /const stopFirstOff = \(\) => \{ setOtherPart\(''\); setTacetTry\(0\);/.test(reader)
     && at('const remember = (', '\n  };').includes('for (const w of back) sayElsewhere(w.path);') && ['keepMark', 'keepMany', 'change', 'deletePicked'].every(f => at(`const ${f} = (`, '\n  };').includes('remember(')) && reader.split('undo.current.push(back)').length === 2,
     'a mark made, pasted, changed or taken on another part than the bar names, where the pen is on another layer, is said each time');
   check(/const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';\s*(?:\/\/[^\n]*\n\s*)?useEffect\(\(\) => \{ if \(seatLost\) onSeat\(\); \}, \[seatLost\]\);/.test(reader) && /const onSeat = useEffectEvent\(\(\) => \{ aim\('mine'\); setOtherPart\(OWN_AGAIN\); \}\);/.test(reader),
@@ -2055,7 +2056,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   // A layer copied (#reader-layer-copy): its key first, since `send` keeps nothing without one; and never half a layer.
   check(/keys\.current\.set\(space, await markKey\(space\)\);[\s\S]{0,300}const papers = await Promise\.all\([^\n]*\n\s*copied\.forEach\(\(p, i\) => send\(\{ path: space, page: p\.page \}, p\.spill, anew\(p\.strokes, papers\[i\], p\.paper\), from !== null \? p\.sha256 : part\?\.sha256\)\);/.test(reader)
     // A part opened by itself has no count (`wholePart`): what is past the file's last page would be written and never seen.
-    && /fitting\(clip, Math\.min\(part\.count, pages - part\.start \+ 1\)\)/.test(reader) && /pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\)/.test(reader)
+    && /fitting\(clip, Math\.min\(part\.count, pages - part\.start \+ 1\)\)/.test(reader) && /keepLayer\(clip\);\s*layerCopied\(\{\}\);\s*const papers = [^\n]*\n\s*if \(keptLayer\(owner\) === clip\) keepLayer\(\{ \.\.\.clip, pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\) \}\);/.test(reader)
     && /if \(n === null\) setNote\('Its marks are still loading\./.test(readFileSync(new URL('./LayersCard.tsx', import.meta.url), 'utf8')), 'a copied layer is written whole, under a key it has, and only once its marks have loaded');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 

@@ -283,17 +283,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Move the bar near the top or bottom of the page and it goes the rest of the way. A throw works as before.',
     ],
   }] : []),
-  // The magnifier, thicker and fainter pens (#reader-loupe, #reader-pen-range). Personnel orgs only.
+  // The magnifier, thicker pens and fainter shapes (#reader-loupe, #reader-pen-range). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-larger-glass',
     personnel: true,
     date: '2027-01-01',
-    title: 'A larger glass, and thicker or fainter pens',
+    title: 'A larger glass, thicker pens and fainter shapes',
     audience: 'staff' as const,
     expires: '2027-01-31',
     bullets: [
       'The glass over your finger shows more of the music while you place a stamp or a shape.',
-      'Pens and shapes can be thicker, up to 10 points, and fainter, down to 5%.',
+      'Pens and shapes can be thicker, up to 10 points, and a shape can be fainter, down to 5%.',
     ],
   }] : []),
   // The lasso, the tools over a turn, a photo where you tap, more colours (#reader-lasso). Personnel orgs only.
@@ -1034,7 +1034,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
-      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity.',
       'Move the bar by the gray handle in its middle.',
     ],
   }] : []),

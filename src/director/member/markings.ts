@@ -83,7 +83,7 @@ export interface Stroke {
   g?: Glyph;
   /** Typed text only: the words. Its one point is the left end of the line, half-way up the letters. */
   s?: string;
-  /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
+  /** How see-through it is, MIN_ALPHA to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
   a?: number;
   /** A pen line whose points are joined straight, corners kept (#reader-shapes): a shape, or a line held still to
    *  straighten. Absent: drawn smooth. A build before shapes draws it smooth, which only rounds its corners. */
@@ -156,7 +156,10 @@ export const swatchOf = (tool: Tool | 'erase', c: Color) => {
 /** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
 export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1, im: 1 };
 export const MIN_ALPHA = 0.05;
-/** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
+/** A pen of the bar is no fainter than this for now: an app opened before January 2, 2027 and not refreshed drops a fainter one
+ *  from the list as it reads it, and sends the list without it, for every device. Shapes and marks are not on that list. */
+export const PEN_ALPHA = 0.1;
+/** An opacity as stored: MIN_ALPHA to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
 export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
   if (a === undefined || tool === 'wo' || !Number.isFinite(a)) return undefined;
   const v = Math.min(1, Math.max(MIN_ALPHA, Math.round(a * 100) / 100));
@@ -1092,10 +1095,11 @@ export function barArea(stage: ScreenBox, safe: ScreenBox): ScreenBox {
 export const barKeep = (y: number, size: { h: number }, area: ScreenBox) => Math.min(Math.max(y, area.y), area.y + Math.max(0, area.h - size.h));
 /** Where the tools are under a finger that puts their top at `y`, moving at `speed` points a second: on an edge that is
  *  near, unless it is fast enough to be a throw. Off it in this drag (`was`, where they were a moment ago), it takes hold
- *  again only at half that speed: a shaky hand near the line would throw them back and forth. */
+ *  again only at half that speed, and on it, it lets go a little farther off than it takes hold: a shaky hand near either
+ *  line would throw them back and forth. */
 export function barHeld(y: number, speed: number, size: { h: number }, area: ScreenBox, was?: number): number {
-  const top = area.y, low = barKeep(Infinity, size, area), at = barKeep(y, size, area), near = Math.min(BAR_PULL, (low - top) / 4);
-  const fast = was === undefined || was === top || was === low ? BAR_THROW : BAR_THROW / 2;
+  const top = area.y, low = barKeep(Infinity, size, area), at = barKeep(y, size, area), on = was === top || was === low;
+  const near = Math.min(BAR_PULL + (on ? 12 : 0), (low - top) / (on ? 3 : 4)), fast = on || was === undefined ? BAR_THROW : BAR_THROW / 2;
   return Math.abs(speed) >= fast ? at : at - top <= near ? top : low - at <= near ? low : at;
 }
 /** Is `y` near enough to an edge to be taken by it, and not on it? Tools picked up or caught there stay under the finger (`loose`)

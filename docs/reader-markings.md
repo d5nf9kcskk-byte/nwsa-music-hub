@@ -348,10 +348,12 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   1 Jan 2027), set in the Shapes card: the next shape starts like the last. No
   pen changes with them, and no shape with a pen. They start black, at the pen's
   size, and follow the account (`style.sh`).
-- A pen line or a shape's can be 10 points thick, and as faint as 5%, as in Newzik
-  (#reader-pen-range, 1 Jan 2027). An older copy of the Hub does not draw a mark
-  fainter than 10%, and a send drops it: the functions go live before the site. A
-  device not refreshed yet also drops such a pen from the bar when it changes one.
+- A pen line or a shape's can be 10 points thick, and a shape or a mark held with
+  Select as faint as 5%, as in Newzik (#reader-pen-range, 1 Jan 2027). An older copy
+  of the Hub does not draw a mark fainter than 10%, and a send drops it: the
+  functions go live before the site. **A pen on the bar stops at 10% for now**
+  (`PEN_ALPHA`): a device not refreshed yet drops a fainter one as it reads the
+  list, and sends the list without it, so it would be gone on every device.
 
 ## The same reader everywhere (#reader-setup, 31 Dec 2026)
 
@@ -1152,9 +1154,10 @@ such strip: the page has that room, and the page number is on the bar.
   hand.
 - **An edge takes hold of it (#reader-bar-edge, 1 Jan 2027).** Moved slowly to
   within 90 points of the top or bottom (`BAR_PULL`), the bar is on that edge,
-  the finger still down; pulled away, it holds for as long and is then under the
-  finger again. On a small screen each edge has a quarter of the way at most, so
-  there is always a middle. Moving as fast as a throw it is never held
+  the finger still down; pulled away, it holds for 12 points more and is then under
+  the finger again, so a hand that trembles on the line does not throw it back and
+  forth. On a small screen each edge has a quarter of the way at most, a third to
+  hold, so there is always a middle. Moving as fast as a throw it is never held
   (`barHeld`), so the throw is as it was, but that one thrown off an edge can
   stay on it for the first few hundredths of a second, until it is going that
   fast; pulled off an edge, it is held again only below half that speed. Picked

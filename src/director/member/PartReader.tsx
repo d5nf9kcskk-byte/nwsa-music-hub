@@ -12,7 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  MAX_TEXT, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, inPoly, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  MAX_TEXT, PEN_ALPHA, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, inPoly, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barHeld, barKept, barLand, barLoose, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
@@ -664,6 +664,9 @@ const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it 
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
 /** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it,
  *  and what is said of one of the player's own layers. What is said of the page or the pen has a place of its own (`otherPart`). */
+/** A note as it is read: once a Pencil has been on the page a finger's tap there turns it or does nothing, so what waits for Paste
+ *  asks for the Pencil. */
+const noteSaid = (n: string, pencil: boolean) => (pencil ? n.replace('Tap the music where', 'Tap the music with the Pencil where') : n);
 const liesOver = (n: string) => [STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE, PHOTO_READY].includes(n) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
@@ -1076,11 +1079,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const copyOwn = async (path: string, l: { id: string; name: string }) => {
     const owner = marks?.ownerId, start = marks?.parts.find(p => p.path === path)?.start, list = copyOf(store.current.get(ownPath(path, l.id)) ?? new Map());
     if (!owner || start === undefined) return;
-    const papers = await Promise.all(list.map(p => paperOf(start + p.page - 1)));
-    keepLayer({ owner, name: l.name, pages: list.map((p, i) => ({ ...p, paper: papers[i] })) });
+    // At once, so that a quick change of piece finds it; its paper is added as it is known, unless another was copied since.
+    const clip = { owner, name: l.name, pages: list };
+    keepLayer(clip);
     layerCopied({});
+    const papers = await Promise.all(list.map(p => paperOf(start + p.page - 1)));
+    if (keptLayer(owner) === clip) keepLayer({ ...clip, pages: list.map((p, i) => ({ ...p, paper: papers[i] })) });
   };
-  /** The marks of another layer of this part, or of the one copied, onto the layer `to` just added (#reader-layer-copy). */
+  /** The marks of another layer of this part, or of the one copied, onto the layer `to` just added (#reader-layer-copy). The
+   *  layer is saved first: a list that came without it meanwhile would put the pen on another. */
   const fillOwn = async (path: string, to: string, from: string | null) => {
     const part = marks?.parts.find(p => p.path === path), space = ownPath(path, to), clip = marks && keptLayer(marks.ownerId);
     // A part opened by itself has no count of its own: the file's pages say where it ends.
@@ -2396,7 +2403,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     remember(lists.flatMap(([on, list]) => unerase(on, list)));
   };
-  /** Marking ends (a page turn or a pedal in finger mode): Select is put down, so a Pencil writes again rather than lassoing. */
+  /** Marking ends: Select is put down, so a Pencil writes again rather than lassoing. */
   // Always the pen or the highlighter, on one's own copy: with the tools shut the Pencil writes, and must not erase, stamp or
   // reach a shared layer then, nor lose its first line's Undo as the tools open (#reader-pencil).
   const stopDraw = () => { letSettle(); aim('mine'); setDraw(false); setTool(wrote.current); setHeld(null); };
@@ -3662,7 +3669,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.type === 'pointerup' && r.sid === c.id && r.w !== r.w0) resizeChosen(c, r.w);
     else { setChosenW(null); lifted.current = null; paintInk(); }
   };
-  /** Typed words as they are kept: broken where the box broke them, and brought whole into sight. */
+  /** Typed words as they are kept: broken where the box broke them, and brought whole into sight, smaller where they are taller
+   *  than the page. */
   const laidText = (on: Under, s: Stroke): Stroke => {
     // Its own canvas where the reader is already gone (Back while typing), or the line would be kept unbroken.
     const ctx = (liveRef.current ?? document.createElement('canvas')).getContext('2d'), [x, y] = decodePts(s.pts);
@@ -3672,7 +3680,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const words = laid && laid.length <= MAX_TEXT ? laid : s.s, out = { ...s, s: words }, part = partOf(out);
     // As wide as they are drawn: the guess a mark's box is made of is wider, and would push them from where they were typed.
     if (ctx) { part.w = Math.max(...(words ?? '').split('\n').map(long)) / 2; part.xy[0] = x + part.w; }
-    const { dx, dy } = heldOn(on, [part], { dx: 0, dy: 0, k: 1, deg: 0, cx: 0, cy: 0 }, false);
+    const { dx, dy, k } = heldOn(on, [part], { dx: 0, dy: 0, k: 1, deg: 0, cx: 0, cy: 0 }, false);
+    // Smaller letters make fewer lines, so by the root of it, and then point by point.
+    const less = clampWidth('tx', Math.min(s.w - 1, Math.ceil(s.w * Math.sqrt(k))));
+    if (k < 0.999 && less < s.w) return laidText(on, { ...s, w: less });
     return dx || dy ? { ...out, pts: moved(out, dx, dy).pts } : out;
   };
   /** Typed words already on the page, changed (#reader-text-edit): the words, their size and colour, only what differs and in one
@@ -4394,7 +4405,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The marking strip's Color button (#reader-groups): white-out is the paper's white and a shared layer draws in its own
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
   const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' || tool === 'snip' ? 'pen' : tool;
-  const styled = pen === 'mine' && inHand !== 'wo';
+  const styled = pen === 'mine' && inHand !== 'wo', faintest = inHand === 'pen' || inHand === 'hi' ? PEN_ALPHA : MIN_ALPHA;
   /** The pens on the bar (#reader-pens): the saved ones, then the pen and the highlighter as they are now where no saved one
    *  is like them, so both are always one tap away. None on a shared layer, which draws in its own colour. */
   const penRow = pen === 'mine' ? [...pens, ...(['pen', 'hi'] as const).map(t => ({ t, ...styles[t] })).filter(p => !pens.some(q => samePen(p, q)))] : [];
@@ -4943,7 +4954,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
@@ -4958,7 +4969,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </p>
       ))}
       {/* What never moves the page lies over it (`liesOver`), from a holder with no height, under the bars. */}
-      {!concert && (liesOver(inkNote) || nowhere || otherPart) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? inkNote : nowhere} {otherPart}</p></div>}
+      {!concert && (liesOver(inkNote) || nowhere || otherPart) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? noteSaid(inkNote, pencil) : nowhere} {otherPart}</p></div>}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
         <div className="dir-part-reader-changes-at">
@@ -5291,8 +5302,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Opacity</h3>
                 <label className="dir-part-reader-slider">
                   <span className="dir-part-reader-preview dir-part-reader-checks" aria-hidden><span style={{ background: pen === 'mine' ? paintOf(inHand, style.c) : LAYER_INK[pen], opacity: style.a }} /></span>
-                  <input type="range" min={MIN_ALPHA} max={1} step={0.05} value={style.a} aria-label="Opacity" aria-valuetext={`${Math.round(style.a * 100)} percent`}
-                    onChange={e => tune(inHand, { a: Math.min(1, Math.max(MIN_ALPHA, Math.round(Number(e.target.value) * 100) / 100)) })} />
+                  <input type="range" min={faintest} max={1} step={0.05} value={style.a} aria-label="Opacity" aria-valuetext={`${Math.round(style.a * 100)} percent`}
+                    onChange={e => tune(inHand, { a: Math.min(1, Math.max(faintest, Math.round(Number(e.target.value) * 100) / 100)) })} />
                   <output>{Math.round(style.a * 100)} %</output>
                 </label>
               </>}
