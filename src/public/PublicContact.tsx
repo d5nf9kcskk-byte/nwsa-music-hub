@@ -108,7 +108,7 @@ export function PublicContact() {
           <p>
             Thanks, {parentName.trim().split(' ')[0]} — your message is in the
             {' '}{ORG.orgShortName} inbox. Someone will reply to{' '}
-            <strong>{email.trim()}</strong> if a response is needed.
+            <strong><EmailText>{email.trim()}</EmailText></strong> if a response is needed.
           </p>
           <button
             className="pub-contact-send"
