@@ -348,7 +348,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     clearTimeout(drop.current);
     if (byHand) letGo(); else drop.current = window.setTimeout(letGo, KEEP_MS);
   };
-  const back = () => { if (outNow.current) clearTheWay(); hidden.current = outNow.current; setAway(''); if (goOn.current && !outNow.current) go(); };
+  // Drawn where it stands first: put away, its tab has a place where a large one may have none.
+  const back = () => { flushSync(() => setAway('')); if (outNow.current) clearTheWay(); hidden.current = outNow.current; if (goOn.current && !outNow.current) go(); };
   // The player bar keeps an old `play`: it asks for today's list, not the one that was open then.
   const narrowNow = useRef(onNarrow);
   useEffect(() => { narrowNow.current = onNarrow; });
@@ -718,8 +719,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (d?.ids.includes(e.pointerId) && el && page) {
       if (e.type === 'pointerup') fingerMove(e);
       pinched.current = e.timeStamp;
-      if (d.big && d.by >= UNDER) { const to = asksTall(tall * d.by); flushSync(() => { unhand(el); if (d.sized) setAsked(to); }); layNow.current(); }
-      else if (!d.big && !room.two && d.wide * d.by > room.most * PAST) { unhand(el); step('large'); if (asked) setAsked(Math.max(asked, STRIP + PULL + highOf(room.most))); } // never smaller than it was between the fingers
+      if (d.big && d.by >= UNDER) { const to = asksTall(tall * d.by); flushSync(() => unhand(el)); layNow.current(); if (d.sized) setTall(to); }
+      else if (!d.big && !room.two && d.wide * d.by > room.most * PAST) { unhand(el); if (asked) setAsked(Math.max(asked, STRIP + PULL + highOf(room.most))); step('large'); } // never smaller than it was between the fingers
       else {
         const r = el.getBoundingClientRect();
         if (d.sized) flushSync(() => setBig(false));
@@ -770,11 +771,13 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     flushSync(() => { if (to !== 'large') setSize(to === 'small' ? SMALL : MIDDLE); setBig(to === 'large'); });
     if (outNow.current) clearTheWay();
   };
+  /** As tall as asked for. With no place left over the list, the list goes. */
+  const setTall = (high: number) => { flushSync(() => setAsked(high)); if (outNow.current) clearTheWay(); };
   const pullKey = (e: KeyboardEvent) => {
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setAsked(asksTall(tall + by));
+    setTall(asksTall(tall + by));
   };
   // Behind a sheet or a card it keeps its room, or the page would jump twice. Marking, it gives way at its top and ends where it did.
   const taken = large && !aside && video ? began + tall : 0;
@@ -854,7 +857,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
           {large && (
             <div className="dir-reader-tube-pull" role="separator" aria-orientation="horizontal" aria-label="How tall the video is" aria-valuenow={tall} aria-valuemin={SHORTEST} aria-valuemax={tallest(page, began)} tabIndex={0} onKeyDown={pullKey}
               onPointerDown={e => { e.preventDefault(); if (writes(e)) return; e.currentTarget.setPointerCapture(e.pointerId); pull.current = { id: e.pointerId, y: e.clientY, h: tall, kept: asked }; box.current?.setAttribute('data-moving', ''); }}
-              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setAsked(asksTall(p.h + e.clientY - p.y, p.h, p.kept)); }}
+              onPointerMove={e => { const p = pull.current; if (p?.id === e.pointerId) setTall(asksTall(p.h + e.clientY - p.y, p.h, p.kept)); }}
               onPointerUp={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }} onPointerCancel={() => { pull.current = null; box.current?.removeAttribute('data-moving'); }}><i /></div>
           )}
         </div>

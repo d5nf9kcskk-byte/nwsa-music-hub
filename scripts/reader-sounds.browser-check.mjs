@@ -749,6 +749,25 @@ const sizeOf = async (w, h) => {
     check(!(await box()).out && await g.ev(HAS('Close Recordings')), `${name}: a small one has a place beside the list, and the list stays`);
     for (let n = 0; n < 3 && !(await box()).big; n++) { await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); await g.tap(await g.ev(`document.querySelector('.dir-reader-tube-size').getAttribute('aria-label')`)); await sleep(450); }
     check((await box()).big && !await g.ev(HAS('Close Recordings')), `${name}: made large beside the open list, the list goes`); await sane('made large beside the list', await box());
+    // Once pulled short it has room over the list, which stays; made taller, by a pinch or by its handle, it has not, and the list goes.
+    const press = async () => { await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); await sleep(450); await g.tap(await g.ev(`document.querySelector('.dir-reader-tube-size').getAttribute('aria-label')`)); await sleep(450); };
+    const listed = async () => { await bars(); await g.tap('Recordings of this piece'); await sleep(700); return g.ev(HAS('Close Recordings')); };
+    await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); for (let n = 0; n < 7; n++) await g.key('ArrowUp'); await sleep(150);
+    const over = await listed(), low = await box(), by = [low.x + low.w / 2, low.y + low.h - 12]; check(over && low.big && !low.out, `${name}: a short large one and the open list have room for each other (${Math.round(low.h)})`);
+    await touch('touchStart', [by]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[by[0], by[1] + n * 25]]); await sleep(30); } await touch('touchEnd', []); await sleep(300);
+    const more = await box(); await sane('pulled taller over the open list', more); check(more.h > low.h + 100 && !await g.ev(HAS('Close Recordings')), `${name}: and the list goes (${Math.round(more.h)})`);
+    await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); for (let n = 0; n < 7; n++) await g.key('ArrowUp'); for (let n = 0; n < 4 && (await box()).w !== 222; n++) await press();
+    const beside = await listed(), t = await box(), t1 = mid(t.grip), t2 = mid(t.edge), to = [t.at[1] === 'r' ? 6 : w - 6, t.at[0] === 'b' ? 90 : h - 90];
+    await touch('touchStart', [t1]); await touch('touchStart', [t1, t2]); for (let n = 1; n <= 8; n++) { await touch('touchMove', [t1, t2.map((v, i) => v + (to[i] - v) * n / 8)]); await sleep(16); } await touch('touchEnd', [t1]); await touch('touchEnd', []); await sleep(300);
+    const apart = await box(); await sane('pinched past the widest beside the open list', apart); check(beside && apart.big && !await g.ev(HAS('Close Recordings')), `${name}: and the list goes`);
+    // Beside a score it is small, and is pushed off the side; the score gone, Play brings the large one back over the open list: the list goes.
+    const score = async () => { await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Score beside the part')).click()`); await sleep(1500); };
+    await score(); const two = await box(), g4 = mid(two.grip), off = two.at[1] === 'r' ? w - 2 : 2;
+    await touch('touchStart', [g4]); for (let n = 1; n <= 8; n++) { await touch('touchMove', [[g4[0] + (off - g4[0]) * n / 8, g4[1]]]); await sleep(30); } await touch('touchEnd', []); await sleep(500);
+    const gone = await g.ev(`!!document.querySelector('.dir-reader-tube-tab')`);
+    await score(); const there = await listed(); await g.ev('sent.length = 0'); await g.tap('Play'); await sleep(400);
+    const back = await box(); await sane('brought back by Play over the open list', back);
+    check(gone && there && back.big && !await g.ev(HAS('Close Recordings')) && await g.ev(`/playVideo/.test(sent.at(-1))`), `${name}: put away beside a score, and Play pressed once the score is gone: the large one is back, it plays, and the list goes`);
     check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done();
   }
   await begin();

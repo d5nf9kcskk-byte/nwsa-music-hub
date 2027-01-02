@@ -198,6 +198,7 @@ mock.timers.tick(LOAD_MS);
 const windowSrc = readFileSync(new URL('./ReaderYouTube.tsx', import.meta.url), 'utf8');
 assert.match(windowSrc, /const play = \(\) => \{ clearTheWay\(\);/, 'on a phone the list of recordings goes before a video is asked to play, or it is hidden and silent');
 assert.match(windowSrc, /clearTheWay\(\); rest\(corner, ''\); back\(\);/, 'and before a video put away is brought back');
+assert.match(windowSrc, /const back = \(\) => \{ flushSync\(\(\) => setAway\(''\)\); if \(outNow\.current\) clearTheWay\(\);/, 'a large one that was put away is drawn before it is asked whether it has a place');
 assert.match(windowSrc, /if \(!outNow\.current && \(reader\.clientHeight >= TALL/, 'nor does a tablet keep the list where the window has no place: a large one on an iPad on its side');
 assert.match(windowSrc, /if \(e\.pointerType === 'pen'\) \{ pen\.current = Infinity; fingers\.current\.clear\(\);.*\n\s+if \(layer\.current\?\.contains/, 'a resting hand counts no more once the Pencil is down, on the page or on the window');
 assert.match(windowSrc, /const el = box\.current;\n\s+e\.preventDefault\(\);/, 'a palm on the edge does not take the keys');

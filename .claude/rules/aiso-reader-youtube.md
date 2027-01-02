@@ -104,7 +104,8 @@ row in the piece's recordings (#reader-recordings).
   no corner, so it would be hidden and paused with nothing said. In the same
   tap, before `play()`, or YouTube may refuse to start. "Bring the video back"
   does the same. A phone on its side counts between its notches. A tablet keeps
-  the list where the window has a place, and a large one on its side has none (the list needs `CARD_LEAST`): then it goes too, also as Larger is pressed.
+  the list where the window has a place, and a large one on its side has none (the list needs `CARD_LEAST`): then it goes too, also as Larger is pressed or a
+  large one is made taller (`setTall`).
 - **Put away it is never large** (`&& !away`, drawn and measured alike): the
   score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not
