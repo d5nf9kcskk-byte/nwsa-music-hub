@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { videoPage } from '../../shared/youtube.ts';
 import { BESIDE, CARD_LEAST, LEAST, LOAD_MS, MIDDLE, SMALL, STRIP, TUBE, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, widest, wideOf, type Corner, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
@@ -210,6 +211,10 @@ assert.match(listSrc, /video\?\.missed\(what => setNote\(/, 'and the list of rec
 assert.match(listSrc, /\[films, films \|\| agreed\(owner\) \? sharedFilms : ''\]/, 'nobody who has not agreed has YouTube asked about a video shared with them: the privacy page says so');
 assert.match(windowSrc, /document\.activeElement === document\.body\) toReader\(\); \}\);\s+useEffect\(\(\) => keysBack\(\), \[adding\.step\]\);/, 'the keys go to the reader as Undo or Try again goes, or a pedal does nothing');
 assert.doesNotMatch(windowSrc.slice(windowSrc.indexOf('function useAdding'), windowSrc.indexOf('function Result')), /addVideo\(\{[^}]*(name|v\.title)/, 'and YouTube\'s title is never sent to be kept with a recording');
+// A window opened by script stays blank over a Home Screen app on an iPad once the YouTube app has taken the video (WebKit 199029).
+assert.match(windowSrc, /<a className="dir-reader-tube-go" href=\{videoPage\(video, view\.at\)\} target="_blank" rel="noopener" onClick=\{me\.pause\}/, 'the way to YouTube is a real link, at the second the video is at');
+assert.doesNotMatch(windowSrc, /window\.open\(/, 'and nothing here opens a window by script');
+assert.deepEqual([videoPage('M7lc1UVf-VE'), videoPage('M7lc1UVf-VE', 0.9), videoPage('M7lc1UVf-VE', 83.7)], ['', '', '&t=83s'].map(t => `https://www.youtube.com/watch?v=M7lc1UVf-VE${t}`));
 assert.doesNotMatch(listSrc, /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
 
 assert.match(windowSrc, /SAY_MS\);\n.*\n\s+\}, \[now\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');

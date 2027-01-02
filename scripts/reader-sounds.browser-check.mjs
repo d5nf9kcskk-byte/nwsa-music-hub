@@ -561,6 +561,8 @@ const tube = async () => {
     const fit = await s.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box'), r = b.getBoundingClientRect(), t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return { seen: !b.hasAttribute('data-out') && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, words: q.right <= g.right + 1 && q.height <= g.height, buttons: [...document.querySelectorAll('.dir-reader-tube-strip button')].every(x => x.offsetWidth >= 44 && x.offsetHeight >= 44) }; })()`);
     check(fit.seen && fit.words && fit.buttons, `${name}: the video is in sight, and the words and Undo fit over it ${JSON.stringify(fit)}`);
     check(await s.until(`!${HAS('Undo: take it off')}`, 10_000) && await s.ev(`!document.querySelector('.dir-reader-tube-box').hasAttribute('data-out')`), `${name}: after a while the strip is as it was`);
+    const go = await s.ev(`(() => { const a = document.querySelector('.dir-reader-tube-go'), r = a?.getBoundingClientRect(); return a && { link: a.matches('a[href^="https://www.youtube.com/watch?v=M7lc1UVf-VE"][target="_blank"]'), size: r.width >= 44 && r.height >= 44, top: a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), words: (() => { const t = document.querySelector('.dir-reader-tube-grip > span'); return t.offsetHeight <= 44 && t.scrollWidth <= t.clientWidth + 1; })() }; })()`);
+    check(go && Object.values(go).every(Boolean), `${name}: YouTube's mark is a link to this video, in reach, with the words beside it whole ${JSON.stringify(go)}`); await s.shot(`tube-rest-${w}x${h}`);
     if (w === 320) {
       await s.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(600);
       const fits = `(() => { const t = document.querySelector('.dir-reader-tube-grip > span'); return t.offsetHeight <= 44 && t.scrollWidth <= t.clientWidth + 1; })()`;
@@ -652,7 +654,8 @@ const sizeOf = async (w, h) => {
   /** The bars hide by themselves: a tap on the middle of the page brings them back. */
   const bars = async () => {
     if (!await g.ev(`!!document.querySelector('.dir-part-reader[data-bars="off"]')`)) return;
-    await g.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y: h * 0.7 }] }); await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(900);
+    const y = h * await g.ev(`[0.7, 0.3].find(k => !document.elementFromPoint(innerWidth / 2, innerHeight * k).closest('.dir-reader-tube')) ?? 0.15`); // not on a wide video
+    await g.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y }] }); await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(900);
   };
   const begin = async () => {
     await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
@@ -710,11 +713,12 @@ const sizeOf = async (w, h) => {
   const seen = await two([a, v], [to(a, 0.3), to(v, 0.3)]), small = await box();
   check(seen.every((b, i) => b.v.w >= 200 && b.v.h >= 200 && (!i || b.w <= seen[i - 1].w)) && seen[1].w < first.w, `${name}: it follows two fingers down, never under what YouTube allows (${seen.map(b => Math.round(b.w))})`);
   check(small.w === 222 && small.v.w === 200 && small.v.h === 200, `${name}: the smallest is a video of 200 by 200`); await sane('smallest', small); await g.shot(`size-small-${w}x${h}`);
-  const words = async what => check(await g.ev(`(() => { const t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return !t.offsetWidth || q.right <= g.right + 1 && q.height <= g.height && t.scrollWidth <= t.clientWidth + 1; })()`), `${name}, smallest: ${what}, what it says fits in the strip`);
+  const words = async (what, at = 'smallest') => check(await g.ev(`(() => { const t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return !t.offsetWidth || q.right <= g.right + 1 && q.height <= g.height && t.scrollWidth <= t.clientWidth + 1; })()`), `${name}, ${at}: ${what}, what it says fits in the strip`);
   await words('its words as they are'); await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(150); await words('the largest words'); await g.shot(`size-words-${w}x${h}`);
   await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(150);
-  const strip = await g.ev(`(() => { const words = [...document.querySelectorAll('.dir-reader-tube-strip > button')].filter(b => b.offsetWidth).map(b => [b.getAttribute('aria-label'), b.offsetWidth, b.offsetHeight]); return words; })()`);
-  check(strip.length === 3 && strip.every(([l, bw, bh]) => l && bw >= 44 && bh >= 44) && /^Move/.test(strip[0][0]) && /^Close/.test(strip[2][0]), `${name}: on the smallest there is a grip, Larger and Close, each with a name ${JSON.stringify(strip)}`);
+  await g.until(`!document.querySelector('.dir-reader-tube-word')`, 12_000);
+  const strip = await g.ev(`(() => { const words = [...document.querySelectorAll('.dir-reader-tube-strip > :is(button, a)')].filter(b => b.offsetWidth).map(b => [b.getAttribute('aria-label'), b.offsetWidth, b.offsetHeight]); return words; })()`);
+  check(strip.length === 4 && strip.every(([l, bw, bh]) => l && bw >= 44 && bh >= 44) && /^Move/.test(strip[0][0]) && strip[1][0] === 'Open in YouTube' && /^Close/.test(strip[3][0]), `${name}: on the smallest there is a grip, YouTube's mark, Larger and Close, each with a name ${JSON.stringify(strip)}`);
   check(await page() === under, `${name}: and the page under it is as it was`);
 
   // Thrown, it is the same size. Turned, and turned back, too.
@@ -726,6 +730,8 @@ const sizeOf = async (w, h) => {
   const o = mid(thrown.grip), sx = thrown.at[1] === 'r' ? -1 : 1, e = mid(thrown.edge);
   await two([o, e], [o, [e[0] + (e[0] - o[0]) * 0.3, e[1] + (e[1] - o[1]) * 0.3]]);
   const some = await box(); check(some.w > 260 && some.w < 330, `${name}: apart, one finger on the strip and one on the edge: any size between (${some.w})`); await sane('between', some);
+  for (const size of ['', 'largest']) { await g.ev(`document.documentElement.dataset.mSize = '${size}'`); for (const px of [292, 320, 352, 400]) { await g.ev(`document.querySelector('.dir-reader-tube-box').style.width = '${px}px'`); await sleep(300); await words(`${size || 'plain'} words`, `${px} wide`); } }
+  await g.ev(`delete document.documentElement.dataset.mSize; document.querySelector('.dir-reader-tube-box').style.width = ''`); await sleep(150);
   const most = Number(await g.ev(`document.querySelector('.dir-reader-tube-edge').getAttribute('aria-valuemax')`));
   const g2 = mid(some.edge);
   await touch('touchStart', [g2]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[g2[0] + sx * n * w / 6, g2[1]]]); await sleep(16); } await touch('touchEnd', []); await sleep(150);

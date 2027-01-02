@@ -46,10 +46,16 @@ row in the piece's recordings (#reader-recordings).
     (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked.
     What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
   - **Nothing is laid out under a hand** (`lay()` leaves at once): the page under a large one moves at the lift. So every lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
-  - On the narrowest strip the grip and Close stay, then what was just said with its button, then Larger.
+  - The narrowest strip holds the grip, YouTube's mark, Larger and Close, 44 points each at least. While something was just said, its
+    button stands there in place of the mark and Larger.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
+- **The way to YouTube is a real link, never `window.open`** (#tube-link). In
+  a Home Screen app a window opened by script stays blank over the reader once
+  the YouTube app has the video (WebKit 199029). YouTube's own "Watch on
+  YouTube" does that and we cannot close its window: the X at its top left
+  does. Test a way out of the Hub as an installed app, never in a Safari tab.
 - **No script of YouTube's runs in the Hub's page.** `steer()` sends the
   frame messages. They are not documented, so YouTube's own buttons stay on
   the video. Only `https://www.youtube-nocookie.com` is written to or heard.
