@@ -96,3 +96,6 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   panels, the strip's large picture) takes the inset off again. Beside a score the part begins mid-screen: its back arrow has none.
   On a phone the page number waits while the first-time note is up,
   or it lies on the page arrow. `notch` in the browser check sets the insets itself.
+- **The Setlist has a search box** (title, part or composer, accents or not; a piece keeps its program number; only the
+  rows scroll, and on a phone held sideways Previous and Next give the keyboard their room). The panel hangs at the foot, so
+  with an iPhone keyboard up it stands `fixed` inside `--vv-top`/`--vv-h` (member.css).

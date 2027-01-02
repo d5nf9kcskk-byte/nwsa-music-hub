@@ -52,6 +52,8 @@ import SavedSign from './SavedSign';
 import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
+import { normalizeText } from '../../shared/fuzzy';
+import { Search } from 'lucide-react';
 import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, OFF_BAR, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
@@ -798,11 +800,13 @@ const NO_PIECES: readonly BookPiece[] = [];
 export type SetlistRow = { /** Its number in My parts; 0 for none. */ no?: number; title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
+/** As the search compares: an iPhone types a curly apostrophe where a title has a straight one. */
+const plain = (s: string) => normalizeText(s.replace(/[\u2018\u2019]/g, "'"));
 const toSight = (li: HTMLLIElement | null) => {
   const box = li?.closest<HTMLElement>('.dir-part-reader-sheet'), list = li?.parentElement;
   if (!li || !box || !list || box.querySelector('[aria-current]') !== li.firstElementChild) return;
   box.scrollTop = li.offsetTop - box.clientHeight / 2;
-  list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
+  list.scrollTop = li.offsetTop - list.offsetTop - (list.clientHeight - li.offsetHeight) / 2;
 };
 
 export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, sounds, scoreFor, principal, assign, pageImages }: {
@@ -914,6 +918,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const [glyph, setGlyph] = useState<Glyph>(() => keptJson<string[]>(STAMP_RECENT_KEY, []).find(g => stampOf(g)) ?? 'mf');
   const [tray, setTray] = useState(false);
+  /** What is typed in the Setlist's search box. */
+  const [find, setFind] = useState('');
   /** The stamps (#reader-stamp-tray): each one's own size for new ones (Grant: "your one size is not good for all music"),
    *  the starred ones, the last used, and the tray's page. All but the page follow the account (#reader-setup). */
   const [stampSizes, setStampSizes] = useState<Record<string, number>>(() => keptJson(STAMP_SIZE_KEY, {}));
@@ -4264,8 +4270,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
-  const setRows: { no?: number; title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
-    ? pieces.map((p, i) => ({ no: p.no, title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+  const setRows: { no?: number; title: string; by?: string; composer?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ no: p.no, title: p.title, composer: p.composer, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
     : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
@@ -4657,10 +4663,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const nowLine = onPart ? partName || 'This part' : onFront ? 'Concert information' : 'Tacet: nothing to play here';
   /** The Setlist panel (#reader-setlist): the piece before and after, then every piece numbered, the one on the page marked. */
   const go = (row?: { go?: () => void }) => { closeSheet(); row?.go?.(); };
-  const rowList = (rows: typeof setRows, count = true) => (
+  const rowList = (rows: (typeof setRows[number] & { n?: number })[], count = true) => (
       <ol className="dir-part-reader-list dir-part-reader-setlist">
         {rows.map((r, i) => (
-          <li key={i} ref={r.here ? toSight : undefined}>
+          <li key={r.n ?? i} ref={r.here ? toSight : undefined}>
             <button type="button" aria-current={r.here || undefined} disabled={!r.go} onClick={() => go(r)}>
               <b className="dir-part-reader-setno" aria-hidden>{count && ((r.no ?? i + 1) || '')}</b>
               <span>{r.title}{r.by && <small>{r.by}</small>}</span>
@@ -4676,7 +4682,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <Opt Icon={ChevronLeft} word="Previous" tip={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} off={!prevRow} onClick={() => go(prevRow)} />
         <Opt Icon={ChevronRight} word="Next" tip={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} off={!nextRow} onClick={() => go(nextRow)} />
       </div>}
-      {rowList(setRows)}
+      <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search the setlist" value={find} onChange={e => setFind(e.target.value)} /></label>
+      {/* The number stays the program's own, however few are shown. */}
+      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))))}
     </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */
@@ -5489,7 +5497,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               recordings. The page number and the tools float over the page (#reader-pills). Icons only; each says its name in its label and tooltip. */}
           <span className="dir-part-reader-footleft">
             <button type="button" className="dir-part-reader-icon" disabled={!prevRow?.go} onClick={() => go(prevRow)} aria-label={prevRow ? `Previous piece: ${prevRow.title}` : 'No piece before this one'} title="Previous piece"><ArrowLeft size={24} aria-hidden /></button>
-            {setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'pieces'} onClick={e => openSheet('pieces', e.currentTarget)} aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist"><ListMusic size={22} aria-hidden /></button>}
+            {setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'pieces'} onClick={e => { setFind(''); openSheet('pieces', e.currentTarget); }} aria-label={`Setlist: ${setRows.length} pieces`} title="Setlist"><ListMusic size={22} aria-hidden /></button>}
             <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ArrowRight size={24} aria-hidden /></button>
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}

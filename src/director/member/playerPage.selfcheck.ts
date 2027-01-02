@@ -1830,10 +1830,11 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && ("), reader.indexOf('{/* The pen, said until it has been found'));
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
+  check(reader.includes("composer: p.composer, mark:") && reader.includes("plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))") && reader.includes("normalizeText(s.replace(/[\\u2018\\u2019]/g, \"'\"))"), 'the Setlist search finds a composer, and an accented title typed without its accents');
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
-    && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
+    && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => \{ setFind\(''\); openSheet\('pieces', e\.currentTarget\); \}\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
-    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
+    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, composer: p\.composer, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
     && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{count && \(\(r\.no \?\? i \+ 1\) \|\| ''\)\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
@@ -1853,7 +1854,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
     && /piece: pieceTitle \}\);/.test(app) && /pieces: numbered\(pieceStarts\(inBook\), c\.front\?\.rows\),\n/.test(app) && /no: p\.tacet \? 0 : \+\+n,/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
-    && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
+    && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece, composer \}\);/.test(setlists),
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }
 // ── The player's page shows without waiting for the marking code (#reader-first-page) ──

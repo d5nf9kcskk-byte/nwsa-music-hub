@@ -186,6 +186,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // Long email addresses (#no-cut-words). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-setlist-search',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Search the setlist while reading',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['The Setlist in the reader has a search box: type a title, or a composer where the list names one.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-long-emails',
     personnel: true,
     date: '2027-01-01',

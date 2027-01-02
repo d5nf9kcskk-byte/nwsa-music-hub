@@ -1355,7 +1355,20 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-sheet[data-at="title"] > .dir-part-reader-setlist { max-height: none; overflow: visible; }
 /* The Setlist's, up from the foot's left corner. */
 .dir-part-reader-changes-at[data-at="foot"] { position: absolute; left: calc(0px - var(--rd-l)); right: calc(0px - var(--rd-r)); bottom: 100%; }
-.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70vh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + var(--rd-l)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - var(--rd-l)) 100%; }
+.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70dvh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + var(--rd-l)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - var(--rd-l)) 100%; }
+/* An iPhone keyboard up for its search (keyboardViewport.ts): at the foot it would lie under the keys, so it stands in what is seen. */
+html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { position: fixed; top: calc(var(--vv-top, 0px) + 8px); bottom: auto; max-height: calc(var(--vv-h, 100%) - 16px); }
+/* A phone held sideways has a strip above its keyboard: the box and its matches take all of it. */
+@media (max-height: 500px) {
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { top: var(--vv-top, 0px); max-height: var(--vv-h, 100%); padding-block: 0; }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-opts { display: none; }
+  /* An iPhone on its side leaves some fifty points over its keyboard: the box and what it finds stand side by side. */
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { flex-direction: row; width: 600px; max-width: calc(100vw - 16px); }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-find { flex: 0 0 40%; align-self: center; margin: 0; }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-setlist { flex: 1 1 0; min-width: 0; min-height: 0; max-height: none; }
+}
+/* Only the Setlist's rows scroll, so its search box stays at the top of the panel; one row is never less than seen. */
+.dir-part-reader-sheet[data-at="start"] > .dir-part-reader-setlist { flex: 1 1 auto; min-height: 52px; }
 .dir-part-reader-changes-at[data-at="foot"]::before { top: auto; bottom: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
