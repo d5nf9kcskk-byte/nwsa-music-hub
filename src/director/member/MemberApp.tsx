@@ -1568,7 +1568,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                     {/* "December 19" stays together: at Largest the day wrapped to "19" alone. */}
                     <span style={{ display: 'block' }}>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                     {callTimes(rehearsal).split(' · ').filter(Boolean).map((t, i, all) => (
-                      <Fragment key={t}>{i ? '\u00a0· ' : ''}<span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                      <Fragment key={t}>{i ? ' ' : ''}<span className="dir-member-nowrap">{t}{i < all.length - 1 ? '\u00a0·' : zone ? ` ${zone}` : ''}</span></Fragment>
                     ))}
                   </p>
                   {/* Excused first: a player who is not coming need not read on. */}
