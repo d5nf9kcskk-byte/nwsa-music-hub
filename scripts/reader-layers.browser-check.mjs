@@ -80,10 +80,18 @@ const INKS = `(() => { const c = document.querySelector('.dir-part-reader-ink'),
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { if (near(i, ${JSON.stringify(rgb(LAYER_INK.o))})) n.green++; else if (near(i, ${JSON.stringify(rgb(GRAY_INK))})) { n.gray++; if (d[i + 3] < 160) n.faint++; } else n.own++; }
   return n; })()`;
 const PAGE = `(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()`;
+/** The pen's layer on the bar: its name, whether all of it is in sight with nothing over it, and its fill. And how far the page's room is from the top of the reader. */
+const NAME = `(() => { const b = document.querySelector('.dir-part-reader-layerbtn'), n = b.querySelector('b'), r = n.getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(), m = document.createRange(); m.selectNodeContents(n);
+  const q = m.getBoundingClientRect(), seen = [[r.left + 2, r.top + 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y)));
+  return { name: n.textContent, whole: seen && q.width > 10 && q.left >= t.left - 1 && q.right <= t.right + 1 && q.top >= t.top - 1 && q.bottom <= t.bottom + 1 && q.width <= b.clientWidth + 1, fill: getComputedStyle(b).backgroundColor, top: document.querySelector('.dir-part-reader-room').getBoundingClientRect().top - document.querySelector('.dir-part-reader').getBoundingClientRect().top }; })()`;
 const CARD = `(() => { const c = document.querySelector('.dir-layers'); return !!c && c.dataset.open === 'on' && getComputedStyle(c).display !== 'none'; })()`;
 
 const layers = async (w, h, shot) => {
   const g = await open(w, h), name = `${w} by ${h}`;
+  // The bar alone says which layer the pen is on (#reader-layer-name), and nothing about it stands over the page.
+  let says = await g.ev(NAME);
+  check(says.name === 'My marks' && says.whole && says.top === 0, `${name}: the bar says My marks in whole, and the page has the top of the screen (${JSON.stringify(says)})`);
+  if (shot) await g.shot(`bar-mine-${w}x${h}`);
   await g.finger(g.on(0.2, 0.3), g.on(0.6, 0.3));
   // The office sends the same line, lower down: a doc on the part's shared layer, as another device would leave it.
   const sent = Object.fromEntries((await g.marks()).map(({ id: _, ...m }, i) => [`zz${i}`, { ...m, pts: encodePts(decodePts(m.pts).map((v, j) => (j % 2 ? v + 60 : v))) }]));
@@ -108,7 +116,7 @@ const layers = async (w, h, shot) => {
   await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300);
   if (shot) await g.shot(`layers-${w}x${h}`);
   const rows = await g.ev(`[...document.querySelectorAll('.dir-layers-list li')].map(l => [l.innerText.trim(), !!l.querySelector('button.dir-layers-name'), 'on' in l.dataset].join())`);
-  check(rows.join(' | ') === 'My marks,true,true | Orchestra layer,false,false | Section layer,true,false', `${name}: a layer they may not write on is a row that takes no pen (${rows.join(' | ')})`);
+  check(rows.join(' | ') === 'My marks\nOnly you see it,true,true | Orchestra layer\nEveryone with this part,false,false | Section layer\nEveryone with this part, once you tap “Send this part”,true,false', `${name}: each row says who sees it, and a layer they may not write on takes no pen (${rows.join(' | ')})`);
   await g.tap('Hide Orchestra layer');
   let n = await g.ev(INKS); check(!n.gray && !n.green && n.own > 50 && await g.ev(CARD), `${name}: its eye takes it off at once and the card stays (${JSON.stringify(n)})`);
   await g.tap('Show Orchestra layer'); await g.tap('About Orchestra layer'); await sleep(400);
@@ -133,7 +141,15 @@ const layers = async (w, h, shot) => {
   // This player leads the section: the pen goes to its layer from the card, and their own marks go gray.
   await g.tap('Section layer: write on it'); n = await g.ev(INKS);
   check(!n.own && !n.green && n.gray > 100 && await g.ev(`document.querySelector('.dir-part-reader-layerbtn').getAttribute('aria-label').startsWith('Section layer: writing here')`), `${name}: with the pen on the Section layer, their own marks are gray too (${JSON.stringify(n)})`);
-  await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50, `${name}: and come back with it (${JSON.stringify(n)})`);
+  says = await g.ev(NAME);
+  check(says.name === 'Section layer' && says.whole && says.top === 0 && says.fill === `rgb(${rgb(LAYER_INK.s).join(', ')})`, `${name}: a layer others see is named on the bar in whole and fills its button with its colour (${JSON.stringify(says)})`);
+  if (shot) { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); await g.shot(`bar-section-${w}x${h}`); }
+  // A draft brings Send onto the bar: the name still stands whole beside it.
+  await g.pen(g.on(0.3, 0.6), g.on(0.6, 0.6)); await g.until(`document.querySelector('.dir-part-reader-out button')?.offsetWidth`); await sleep(1200); says = await g.ev(NAME); if (shot) await g.shot(`bar-draft-${w}x${h}`);
+  check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`); await g.tap('Undo'); await sleep(300);
+  await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300);
+  says = await g.ev(NAME); check(says.name === 'My marks' && says.fill !== `rgb(${rgb(LAYER_INK.s).join(', ')})`, `${name}: marking opens on their own marks again (${JSON.stringify(says)})`);
+  await again(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50, `${name}: and come back with it (${JSON.stringify(n)})`);
 
   // A stroke with the card open: a finger only shuts it, the Pencil shuts it and writes.
   const kept = (await g.marks()).length;
@@ -178,7 +194,7 @@ const own = async (w, h, shot) => {
   const bar = () => g.ev(`document.querySelector('.dir-part-reader-layerbtn').getAttribute('aria-label')`);
   const card = async () => { if (!await g.ev(CARD)) await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); };
   const shut = async () => { if (await g.ev(CARD)) await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(250); };
-  const rows = () => g.ev(`[...document.querySelectorAll('.dir-layers-list li')].map(l => (e => (e.tagName === 'TEXTAREA' ? e.value : e.innerText).trim())(l.querySelector('.dir-layers-name, textarea')) + ('on' in l.dataset ? '*' : '')).join(' | ')`);
+  const rows = () => g.ev(`[...document.querySelectorAll('.dir-layers-list li')].map(l => (e => (e.tagName === 'TEXTAREA' ? e.value : e.querySelector('span').firstChild.textContent).trim())(l.querySelector('.dir-layers-name, textarea')) + ('on' in l.dataset ? '*' : '')).join(' | ')`);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   await g.finger(g.on(0.2, 0.3), g.on(0.6, 0.3)); const one = await g.ev(INKS);
@@ -323,7 +339,7 @@ const own = async (w, h, shot) => {
   check(Math.abs(back.own - n.own) < 60 && Math.abs(back.gray - n.gray) < 60, `${name}: a turn there and back keeps every layer (${JSON.stringify([n, back])})`);
 
   // In a book, a part whose first layer is hidden: turned to while marking, the pen is on one that shows.
-  const own = async () => { await card(); const k = await g.ev(`[...document.querySelectorAll('.dir-layers-list button[aria-label$="write on it"]')].map(b => b.ariaLabel).filter(t => !t.startsWith('Section')).join()`); await shut(); return k; };
+  const own = async () => { await card(); const k = await g.ev(`[...document.querySelectorAll('.dir-layers-list button[aria-label*=": write on it. "]')].map(b => b.ariaLabel.split('. ')[0]).filter(t => !t.startsWith('Section')).join()`); await shut(); return k; };
   let turns = 0; while (turns < 30 && await own() !== 'My marks: write on it') { await g.tap('Next page'); await sleep(500); turns++; }
   await card(); await make('Second'); await g.tap('Hide My marks'); await shut(); await sleep(300);
   for (let i = 0; i < turns; i++) { await g.tap('Previous page'); await sleep(500); } // it opens where it was left

@@ -392,7 +392,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // Turned while the bars are away: they are measured as they will be when they are back, at once and unseen.
     const turned = out && room.page !== page;
     if (turned) { for (const b of bars) if (b) b.style.transition = 'none'; delete reader.dataset.bars; }
-    const head = own('dir-part-reader-head'), where = own('dir-part-reader-where'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
+    const head = own('dir-part-reader-head'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
     const under = (e: HTMLElement | null) => (e?.offsetHeight ? e.offsetTop + e.offsetHeight : 0);
     const all = reader.getBoundingClientRect();
     const seenAt = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.x - all.x, y: r.y - all.y, w: r.width, h: r.height }; };
@@ -412,7 +412,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // The tuner and the metronome float over the strip. Where there is height for it without covering the page's arrow, they stay in reach.
     const pills = own('dir-part-reader-float[data-at="bottom"]');
     if (page >= TALL && pills?.childElementCount && pills.offsetParent) feet.push(pills.offsetTop - PILLS);
-    let top = Math.max(under(head), under(where)), foot = Math.min(page, ...feet);
+    let top = under(head), foot = Math.min(page, ...feet);
     // Notes over the page, their Got it with them. A line that goes by itself (`-hint`) moves nothing.
     let notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
     // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
@@ -431,7 +431,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       else tools = Math.max(tools, r.y + r.h);
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
-    const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
+    // The camera's side of a phone held sideways (#reader-notch), from the reader itself: marking, there is no bar to ask.
+    const edge = getComputedStyle(reader), left = parseFloat(edge.getPropertyValue('--rd-l')) || 0, right = parseFloat(edge.getPropertyValue('--rd-r')) || 0;
     const cropping = !!own('crop-mode');
     /** Where it stands with the page's room beginning at `from`. */
     const put = (from: number) => {
@@ -462,7 +463,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const known = new WeakSet<Element>();
     const size = new ResizeObserver(() => layNow.current());
     const watch = () => {
-      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
+      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
     };
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.

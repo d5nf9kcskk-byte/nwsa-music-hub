@@ -730,11 +730,10 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/if \(!p\?\.g\.ref\) \{ if \(p\) setTacetTry\(page\); return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
   check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
     && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{onFront \? FRONT_NOTE : TACET_NOTE\}<\/p>\}/.test(reader)
-    && /\{!onPart \? onFront \? FRONT_NOTE : TACET_NOTE : /.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
-  // While marking in a book, everyone (not only a section writer) is told which part the pen is on: marks are the part's.
-  check(/\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(/.test(reader)
-    && /`Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.`/.test(reader)
-    && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book names the part the pen is on, for every player');
+    && /const nowhere = draw && tacetTry === page \? \(onFront \? FRONT_NOTE : TACET_NOTE\) : '';/.test(reader) && /\{nowhere \|\| inkNote\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
+  // While marking in a book, a screen reader is told which part the pen is on: marks are the part's. The page itself prints it.
+  check(/`Writing on \$\{penName\}\$\{book \? `, \$\{partSaid\}` : ''\}\. /.test(reader)
+    && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book says the part the pen is on to a screen reader');
   check(/on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.

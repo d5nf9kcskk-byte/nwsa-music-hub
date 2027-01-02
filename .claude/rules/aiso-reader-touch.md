@@ -45,8 +45,8 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   pens, the tools. The rows follow the BAR's width (`@container`), never the screen's: beside a score it is as narrow as a
   phone's. Under 700px the pens and tools are one strip that scrolls; at 500px of screen height or less all is one row, so a phone
   on its side loses no more music (two again beside a score, where one would cut Done off). The grip, the bin, Undo, Redo and Done never scroll
-  away. Icons only, so each button needs an `aria-label` and a `title`. "Only me / Everyone with this part" stays at the top
-  of the page.
+  away. Icons only, so each button needs an `aria-label` and a `title`. The layer's button is the one place that says whose copy
+  the pen is on (`aiso-reader-layers.md`).
 - **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, Delete pen (in those
   settings) takes it off. A pen is on the bar AS IT IS MADE (`changedPen`): a changed one is a new pen, and nobody has to
   know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
@@ -106,7 +106,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   marking's end, the score, a new reader size, a line not kept. Never as a pen lands, and never for two fingers at rest
   (a palm): the next mark would go on another stave. A new thing that needs the page laid out afresh while marking calls
   it. `onBar` gives the page a Pencil's line that lands on a bar while the player is still writing, and the bar its taps:
-  without it a mark is lost, or lands on "Everyone with this part".
+  without it a mark is lost.
   Every bar it covers is `touch-action: none` while marking, or an iPad cancels the line; mouse-event tests cannot see that.
   Only a row of the marking bar that holds more than fits (`data-more`, set by `placeTools`) is `pan-x`, so a finger can scroll it.
   A finger already down as the bars come (`palms`) presses nothing when it lifts, or a resting hand picks up the Eraser. The Mark button and the two-finger tap lay the page clear of the bars at once.
