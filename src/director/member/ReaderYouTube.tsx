@@ -724,14 +724,13 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (!fingers.current.size) layer.current?.removeAttribute('data-held');
   };
   const fingerNow = useRef(fingerDown);
-  /** The Pencil is on the page: what a resting hand had begun here is let go, as if it had not. */
+  /** The Pencil is on the page: what a resting hand had begun here is let go, as if it had not. A large one stays as tall as it was pulled: put back, it would move the page under the Pencil. */
   const wrote = useRef(() => {});
   useEffect(() => {
     fingerNow.current = fingerDown;
     wrote.current = () => {
       const el = box.current;
       if (!el || !(held.current || edge.current || pinch.current || pull.current)) return;
-      if (pull.current) setAsked(pull.current.kept);
       held.current = pull.current = null; el.style.transform = '';
       unhand(el);
       layNow.current();
@@ -814,7 +813,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   return (
     <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onPointerDownCapture={e => { tapped.current = e.pointerType; fingerDown(e); }} onPointerMove={fingerMove} onPointerUp={fingerUp} onPointerCancel={fingerUp}
       // A finger of a pinch that was on a button does not press it, nor does a hand that writes.
-      onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) e.stopPropagation(); }}
+      onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) { e.stopPropagation(); e.preventDefault(); } tapped.current = ''; }}
       onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
       onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px` } as React.CSSProperties}>

@@ -829,6 +829,13 @@ const sizeOf = async (w, h) => {
     check((await box()).w === r.w, `${name}: and a hand that had hold of it lets go as the Pencil comes down (${(await box()).w})`);
     check(await g.ev(`[...document.querySelectorAll('button')].some(b => b.getAttribute('aria-label')?.startsWith('Undo') && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`) && (await box()).w === r.w, `${name}: a hand rests on it and the Pencil writes: the line is kept, and the window is as it was`);
   }
+  if (w > 800 && h > w) { // A hand has pulled the large one shorter and stays down: as the Pencil lands, the page under it does not move.
+    await stepTo(b => b.big); const at = mid(await g.ev(`(() => { const r = document.querySelector('.dir-reader-tube-pull').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`)), was = await page();
+    await touch('touchStart', [at]); for (let n = 1; n < 5; n++) { await touch('touchMove', [[at[0], at[1] - n * 20]]); await sleep(16); } await sleep(400);
+    const pulled = await page(), pen = (type, buttons) => g.send('Input.dispatchMouseEvent', { type, x: w * 0.4, y: h * 0.75, button: 'left', buttons, clickCount: 1, pointerType: 'pen', force: 0.5 });
+    await pen('mousePressed', 1); await sleep(400); const landed = await page(); await pen('mouseReleased', 0); await touch('touchEnd', []); await sleep(300);
+    check(pulled !== was && landed === pulled, `${name}: a hand on the large one's handle, and the Pencil lands: the page stays where it is`); await stepTo(b => b.w === 222);
+  }
   await g.shot(`size-marking-${w}x${h}`); check(!d.out, `${name}: marking, the smallest has a place to stand`);
   if (w > 1100) { // What went wrong, said above the video, takes more lines in a narrower window: with little room it is one size and stays at it.
     await g.tap('Done'); await sleep(500); await bars();

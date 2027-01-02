@@ -196,6 +196,7 @@ assert.match(windowSrc, /querySelector\(':scope > \.dir-part-reader-foot'\) \?\?
 assert.match(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8'), /onNarrow=\{\(\) => \{ if \(!soundCard\) return; setSoundCard\(''\);/, 'the reader closes its list when the window asks');
 assert.equal(windowSrc.match(/const large = big && [^;,]*&& !away[;,]/g)?.length, 2, 'put away it is never large: drawn and measured alike');
 assert.match(windowSrc, /setSize\(wide\); \}\);\n\s+flushSync\(\(\) => layNow\.current\(\)\);.*\n\s+const is = /, 'let go, it is given its place before it slides there, or it jumps when something opened meanwhile. Only a slide shows it');
+assert.match(windowSrc, /\{ e\.stopPropagation\(\); e\.preventDefault\(\); \} tapped\.current = '';/, 'a palm does not open the link to YouTube either, and a press with no touch before it is never taken for one');
 assert.match(windowSrc, /const on = fingers\.current\.size;\n\s+if \(on\) fingerNow\.current\(e\);/, 'two fingers in one instant, one of them on the page: both are the window\'s. Only an iPad shows it, so it is held here');
 assert.ok(!/scale\(|zoom:/.test(windowSrc + readFileSync(new URL('./readerYouTube.css', import.meta.url), 'utf8')), 'a smaller window is a smaller video, never a full one drawn small: YouTube counts what is seen');
 assert.match(windowSrc, /if \(!reader \|\| !el \|\| held\.current \|\| edge\.current \|\| pinch\.current\) return;/, 'nothing is laid out anew under a hand: a large one\'s page moves when it is let go');
