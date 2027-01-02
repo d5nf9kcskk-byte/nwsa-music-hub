@@ -75,15 +75,10 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   // page flatter than a player's phone does (Dec 2026). Declared before
   // useModalA11y so it is undone first, and focus can go back to the button.
   useEffect(() => {
-    const root = document.getElementById('root'), from = document.activeElement as HTMLElement | null;
+    const root = document.getElementById('root');
     if (!root) return;
     root.style.visibility = 'hidden';
-    return () => {
-      root.style.visibility = '';
-      // With Reduce Motion on, base.css gives everything a tiny transition and `visibility` passes down one box a frame,
-      // so the button is still hidden when useModalA11y hands the focus back.
-      setTimeout(() => { if (document.activeElement === document.body) from?.focus({ preventScroll: true }); }, 200);
-    };
+    return () => { root.style.visibility = ''; };
   }, []);
   const ref = useModalA11y<HTMLDivElement>(onExit, true, { closeOnBack: true });
 
@@ -119,6 +114,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <span className="dir-musician-name"><strong>Player view</strong> <small>read-only</small></span>
         <div className="dir-musician-picks">
           <Pick value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ ...BAR_PICK, flex: '3 1 200px' }}>
+            {!id && <option value="">{picking ? 'Loading…' : 'No players'}</option>}
             {listed.map(p => <option key={p.id} value={p.id}>{order === 'name'
               ? `${lastFirst(p.name)}${p.section ? ` (${p.section})` : ''}`
               : `${p.section ? `${p.section}: ` : ''}${lastFirst(p.name)}`}</option>)}

@@ -862,5 +862,7 @@
 :is(.dir-event-view, .pub-app) :is(.pub-section-title, .pub-doc-group-title, .pub-h1, .pub-back-link, .pub-list-datehead) { position: relative; }
 @container pubtabs (max-width: 229.98px) { .pub-app .pub-tabbar-btn { padding-inline: 2px; } }
 
-/* The hidden box that measures a growing text box: its width must not glide (base.css gives every element 0.01ms under Reduce Motion). */
-body > textarea[aria-hidden="true"] { transition-property: none; }
+/* Under Reduce Motion base.css gives every element a 0.01ms transition. On one that names none it was of EVERY property, so a
+   change passed down one box a frame: Player view opened over a page still half there, and a growing text box was measured
+   while its width glided. */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-property: none; } }
