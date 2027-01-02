@@ -504,7 +504,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const steps = form.slice(form.indexOf('<ol className="pc-note pm-sheet-steps">'), form.indexOf('</ol>'));
   const items = (steps.match(/<li>/g) ?? []).length;
   assert(steps.length > 0 && items >= 3 && items <= 4, `the help is 3 or 4 numbered steps, got ${items}`);
-  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
+  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr"><EmailText>\{shareWith\}<\/EmailText><\/code>/.test(steps)
     && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
   'step 1 shows the address from org config with a Copy button');
   assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)

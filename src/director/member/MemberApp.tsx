@@ -72,6 +72,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * A player's own home (#member-sign-in, personnel orgs only): the next rehearsal,
@@ -1455,7 +1456,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {view && tour.intro}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
-                <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
+                <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.</p>
                 {!ended && <button className="dir-tool-btn" onClick={reload}>Try again</button>}
               </div>
             )}
@@ -1748,7 +1749,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     ))}
                     {acceptNote?.id === c.id && (
                       <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>
-                        {acceptNote.text} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+                        {acceptNote.text} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
                       </p>
                     )}
                     {canPrintContract(c) && (

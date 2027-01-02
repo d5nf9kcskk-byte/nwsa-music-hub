@@ -32,6 +32,7 @@ import {
 } from './officeCore';
 import './office.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * Messages in a personnel org (#messages): everything the office says to players.
@@ -400,7 +401,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
                 <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                  {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
+                  {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? <> · <EmailText>{b.byEmail}</EmailText></> : ''}
                 </span>
               </span>
               <span className={`off-pill ${pill.tone}`}>{pill.text}</span>

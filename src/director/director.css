@@ -1495,6 +1495,8 @@ select.dir-input {
 }
 /* A link drawn as a button centres its words, as a button does. */
 a.dir-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* An icon in a button sits level with the words, not above them. */
+.dir-btn > svg { vertical-align: -0.18em; }
 
 .dir-btn-primary {
   background: var(--dir-blue);
@@ -2354,8 +2356,9 @@ a.dir-btn { display: inline-flex; align-items: center; justify-content: center; 
   font-size: 13.5px;
   line-height: 1.4;
 }
+.dir-feedback-banner svg { flex-shrink: 0; }
 .dir-feedback-banner strong { font-weight: 750; }
-.dir-feedback-banner .dir-up-chev { margin-left: auto; flex-shrink: 0; align-self: center; color: var(--dir-primary); }
+.dir-feedback-banner .dir-up-chev { margin-left: auto; align-self: center; color: var(--dir-primary); }
 
 a.dir-rail-item,
 a.dir-menu-item {
