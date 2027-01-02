@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Tacet pieces keep their place (#score-book, #library-shelf). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-tacet-in-place',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Tacet pieces keep their place',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The score book and the Music Library now show every piece in concert order, tacet pieces too.',
+      'A musician\u2019s book has a TACET page for each piece they are not in.',
+      'A file you add with the name Score is now treated as the score.',
+    ],
+  }] : []),
   // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-bar-grab',
