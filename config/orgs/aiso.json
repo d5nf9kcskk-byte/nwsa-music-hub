@@ -38,6 +38,7 @@
     "signalsmith-stretch-LICENSE.txt"
   ],
   "buildOnlyAssets": [
+    "piano",
     "aiso-phone-step-ios-bookmark-menu.png",
     "aiso-phone-step-ios-bookmark-add.png",
     "aiso-phone-step-ios-bookmark-save.png",
@@ -96,6 +97,7 @@
   "brandDark": {},
   "fonts": [],
   "features": {
+    "recordedPiano": true,
     "campusMap": false,
     "calendarSeed": false,
     "contactForm": true,

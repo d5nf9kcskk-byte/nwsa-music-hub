@@ -246,6 +246,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'If something could not be saved, it says so. Tap it to see what to do.',
     ],
   }] : []),
+  // The reader's recorded grand piano (#reader-piano-grand). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ && ORG.features.recordedPiano ? [{
+    id: '2027-01-01-reader-grand',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Piano: a recorded grand',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['The reader\'s Grand Piano now plays a recording of a real grand. Open the piano once with signal and it stays on that device for a hall with none.'],
+  }] : []),
   // The calendar opens an event to read first (#view-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-31-view-first',
