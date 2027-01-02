@@ -19,6 +19,7 @@ import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { EmailText } from '../../shared/EmailText';
+import { ask } from '../../shared/overlayBack';
 
 interface Props {
   student: Student;
@@ -95,7 +96,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
             {student.status === 'Active' ? (
-              <button className="dir-tool-btn" onClick={() => { if (window.confirm(`Archive ${student.name}? They leave all rosters and rolls but stay in the Archived list and can be restored anytime.`)) { void archiveStudent(student.id); onClose(); } }}>
+              <button className="dir-tool-btn" onClick={async () => { if (await ask(`Archive ${student.name}? They leave all rosters and rolls but stay in the Archived list and can be restored anytime.`, 'Archive')) { void archiveStudent(student.id); onClose(); } }}>
                 <Archive size={13} /> Archive
               </button>
             ) : (

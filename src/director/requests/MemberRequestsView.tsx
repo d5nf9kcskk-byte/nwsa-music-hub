@@ -18,6 +18,7 @@ import { formatDate, formatTime, keepTimes } from '../utils';
 import { partRequestConcert } from '../personnel/concertRoster';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * Requests in a personnel org (#member-requests): what players asked the
@@ -195,7 +196,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
               {/* An answered request stays: the player was told, and an approval's Excused mark is on the roll. */}
               {r.status === 'pending' && (
                 <button className="dir-tool-btn dir-msg-delete"
-                  onClick={() => { if (window.confirm('Delete this request permanently?')) void remove(r); }}>
+                  onClick={async () => { if (await ask('Delete this request permanently?', 'Delete')) void remove(r); }}>
                   <Trash2 size={15} /> Delete
                 </button>
               )}

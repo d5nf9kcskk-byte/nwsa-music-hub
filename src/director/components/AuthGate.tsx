@@ -31,7 +31,7 @@ import { ORG } from '../../org';
 import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 import { EmailText } from '../../shared/EmailText';
-import { mayLeave } from '../../shared/overlayBack';
+import { ask, mayLeave, tell } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
@@ -654,7 +654,7 @@ export function AuthGate({ children }: Props) {
     if (__ORG_PERSONNEL__ && auth.currentUser) {
       const takes = await import('../member/takesAtSignOut').catch(() => null);
       if (takes) {
-        forgetTakes = await takes.askTakes(auth.currentUser, words => window.confirm(words));
+        forgetTakes = await takes.askTakes(auth.currentUser, words => ask(words, 'Sign out'));
         if (!forgetTakes) return;
         takesLeft = takes.TAKES_LEFT;
       } else {
@@ -674,10 +674,10 @@ export function AuthGate({ children }: Props) {
       } catch { /* treat as not flushed */ }
       // A tab in memory cannot see what the device's own store still has to send, and the clear below empties that too (#reader-saved).
       if (__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent()) flushed = false;
-      if (!flushed && !window.confirm(__ORG_PERSONNEL__
+      if (!flushed && !(await ask(__ORG_PERSONNEL__
         ? 'Something you sent has not gone through yet. If you sign out now it will be lost. Sign out anyway?'
-        : 'Some changes (like roll marks) haven’t synced yet; signing out now will discard them. Sign out anyway?',
-      )) {
+        : 'Some changes (like roll marks) haven’t synced yet; signing out now will discard them. Sign out anyway?', 'Sign out',
+      ))) {
         return; // keep the session; queued writes sync when back online
       }
       if (__ORG_PERSONNEL__) agreed = !flushed;
@@ -721,7 +721,7 @@ export function AuthGate({ children }: Props) {
       // A signed-out device is a public device again. A refused sign-out
       // leaves a signed-in staff device, whose saved copy is never purged at boot.
       if (signedOut) forgetStaffDevice();
-      if (problem) window.alert(problem);
+      if (problem) await tell(problem);
       window.location.reload();
     }
   }

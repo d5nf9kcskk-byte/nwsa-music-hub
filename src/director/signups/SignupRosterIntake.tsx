@@ -9,6 +9,7 @@ import {
 import { classGroups, ensembleColor, isCollegeGroup, performingEnsembles } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import type { Ensemble, SignupForm, SignupResponse, Student, StudentContact } from '../types';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * "Put these people in the roster" (#signups).
@@ -106,7 +107,7 @@ export function SignupRosterIntake({
       counts.create ? `add ${counts.create}` : '',
       counts.update ? `update ${counts.update}` : '',
     ].filter(Boolean).join(' and ');
-    if (!window.confirm(`This will ${label} student record${counts.create + counts.update === 1 ? '' : 's'}. Go ahead?`)) return;
+    if (!(await ask(`This will ${label} student record${counts.create + counts.update === 1 ? '' : 's'}. Go ahead?`, 'Go ahead'))) return;
     setRunning(true);
     setDone('');
     setFailed([]);

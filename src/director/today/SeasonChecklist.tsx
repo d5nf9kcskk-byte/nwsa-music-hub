@@ -9,6 +9,7 @@ import { todayStr, addDays } from '../utils';
 import type { DirNavigate } from '../types-nav';
 import './seasonChecklist.css';
 import { backdropClose } from '../../shared/backdropClose';
+import { ask } from '../../shared/overlayBack';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -80,7 +81,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
   const doneCount = items.filter(i => i.done).length;
 
   async function graduateSeniors() {
-    if (!window.confirm(`Mark all ${seniors.length} active 12th-graders as Graduated? They leave rosters and rolls immediately.`)) return;
+    if (!(await ask(`Mark all ${seniors.length} active 12th-graders as Graduated? They leave rosters and rolls immediately.`, 'Mark graduated'))) return;
     setBusy(true);
     const label = `Class of ${new Date().getFullYear()}`;
     try {

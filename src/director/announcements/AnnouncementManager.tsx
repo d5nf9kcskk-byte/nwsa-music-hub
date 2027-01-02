@@ -581,7 +581,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
     }
     // The email's checks come before anything is written: a tax number, or a
     // No to "Email N players?", stops the Post too (#announce-email).
-    const mail = __ORG_PERSONNEL__ ? emailStep!.current?.prepare(title.trim(), body.trim()) : null;
+    const mail = __ORG_PERSONNEL__ ? await emailStep!.current?.prepare(title.trim(), body.trim()) : null;
     if (__ORG_PERSONNEL__ && mail === false) return;
     setSaving(true);
     setSaveError('');

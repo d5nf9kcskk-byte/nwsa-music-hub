@@ -22,6 +22,7 @@ import { downloadPart, isTouch, savePart } from '../director/member/partHandOver
 import { detectPlatform } from '../public/platform';
 import { mb } from '../shared/library';
 import type { Export } from './readerExport';
+import { ask } from '../shared/overlayBack';
 
 type Made = { file?: File; busy?: string; error?: string };
 export const DELETE_QUESTION = 'Delete your account? Every piece, recording, mark and setlist in it is deleted, on every device, and cannot be brought back. Export everything first if you want a copy.';
@@ -70,7 +71,7 @@ export default function AccountPanel({ owner, email, preview, onGone }: { owner:
 
   async function remove() {
     if (preview) { setNote(NO_ACCOUNT); return; }
-    if (!window.confirm(DELETE_QUESTION)) return;
+    if (!(await ask(DELETE_QUESTION, 'Delete my account'))) return;
     setBusy(true); setNote('Deleting…');
     try {
       await call('deleteAccount', {});

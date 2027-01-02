@@ -12,6 +12,7 @@ import type { PendingAction } from '../pendingActions';
 import type { Announcement, CalendarEvent, RepertoirePiece, SignupForm } from '../types';
 import './approvals.css';
 import { plainError, REFUSED } from '../../shared/plainError';
+import { askText, tell } from '../../shared/overlayBack';
 
 /**
  * The director's sign-off queue (#approvals). Everything a Student Assistant
@@ -106,14 +107,14 @@ export function ApprovalsView() {
       const said = plainError(err, 'It may refer to something that has since been deleted.');
       const why = said === REFUSED ? 'The Hub refused it. Make the change yourself, or ask for it to be sent again.' : said;
       await recordDecision(a.id, 'approved', { applyError: why }).catch(() => {});
-      window.alert(`That change could not be applied.\n\n${why}`);
+      void tell(`That change could not be applied.\n\n${why}`);
     } finally {
       setBusyId(null);
     }
   }
 
   async function decline(a: PendingAction) {
-    const note = window.prompt(`Decline “${a.label}”. Tell ${a.byName.split(' ')[0] || 'them'} why (optional):`);
+    const note = await askText(`Decline “${a.label}”? Tell ${a.byName.split(' ')[0] || 'them'} why (optional):`, 'Decline');
     if (note === null) return;
     setBusyId(a.id);
     try { await recordDecision(a.id, 'declined', { note: note.trim() || undefined }); }

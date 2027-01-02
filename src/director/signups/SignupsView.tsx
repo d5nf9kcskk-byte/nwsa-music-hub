@@ -30,7 +30,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { useMinuteTick } from '../hooks/useAnnouncements';
 import { SchedulePublishField } from '../components/SchedulePublishField';
 import { FileUpload } from '../components/FileUpload';
-import { askToClose, registerOverlayClose } from '../../shared/overlayBack';
+import { ask, askToClose, registerOverlayClose, tell } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import { FilterMenu } from '../../shared/FilterMenu';
 import { whenQueued } from '../writeStatus';
@@ -473,7 +473,7 @@ function SignupDetail({
   async function freeSlot(booking: SignupSlotBooking) {
     if (freeingId) return;
     const who = booking.studentName;
-    if (!window.confirm(`Free ${booking.slotLabel}?${who ? ` ${who} could book it again.` : ''}`)) return;
+    if (!(await ask(`Free ${booking.slotLabel}?${who ? ` ${who} could book it again.` : ''}`, 'Free it'))) return;
     setFreeingId(booking.id);
     try {
       await removeSlotBooking(booking);
@@ -489,9 +489,9 @@ function SignupDetail({
       setCopied(what);
       setTimeout(() => setCopied(c => (c === what ? '' : c)), 2200);
     } catch {
-      // Clipboard is blocked in some in-app browsers — a prompt still lets
-      // the director copy by hand rather than losing the action entirely.
-      window.prompt('Copy this:', text);
+      // Clipboard is blocked in some in-app browsers — a box with the words in it
+      // still lets the director copy by hand rather than losing the action entirely.
+      void tell('Copy this:', text);
     }
   }
 
@@ -735,7 +735,7 @@ function SignupDetail({
                   </button>
                   <button
                     className="dir-tool-btn dir-btn-danger"
-                    onClick={() => { if (window.confirm(`Remove ${r.studentName}'s response?`)) void onRemoveResponse(r.id); }}
+                    onClick={async () => { if (await ask(`Remove ${r.studentName}'s response?`, 'Remove')) void onRemoveResponse(r.id); }}
                   >
                     <Trash2 size={15} /> Remove
                   </button>

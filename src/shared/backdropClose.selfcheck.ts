@@ -55,25 +55,29 @@ assert(closed === 1, 'a click with no press before it must not close');
 // outside or Cancel only when nothing was typed, or the answer is yes.
 {
   // A page with a history and one question box, enough for the real ask() and the real Back (#own-question).
-  type Box = { returnValue: string; says: string; close: (v?: string) => void };
+  type Part = { is: string; textContent: string; value: string; readOnly: boolean };
+  type Box = { returnValue: string; says: string; isConnected: boolean; parts: Part[]; close: (v?: string) => void };
   let box: Box | null = null, asked = 0;
   let at = 1;
   const heard: (() => void)[] = [], entries: object[] = [{ idx: 0 }, { idx: 1 }];
   const go = (n: number) => { if (entries[at + n]) { at += n; [...heard].forEach(f => f()); } };
+  let pageChanged = () => {};
   const node = () => {
-    const shuts: (() => void)[] = [];
-    const me = { returnValue: '', says: '', append() {}, matches: () => false, querySelectorAll: () => [], setAttribute: (_: string, v: string) => { me.says = v; },
-      addEventListener: (k: string, f: () => void) => { if (k === 'close') shuts.push(f); }, showModal: () => { asked++; box = me; }, remove: () => { box = null; },
-      close: (v = '') => { me.returnValue = v; shuts.forEach(f => f()); } };
+    const shuts = new Set<() => void>();
+    const parts = ['strong', 'p', 'textarea', 'no', 'yes'].map(is => ({ is, textContent: '', get value() { return this.textContent; }, readOnly: false, setAttribute() {}, select() {}, remove() { parts.splice(parts.indexOf(this), 1); } }));
+    const me = { returnValue: '', says: '', isConnected: true, parts, append() {}, matches: () => false, querySelectorAll: () => [...parts], querySelector: () => parts.find(x => x.is === 'textarea') ?? null,
+      setAttribute: (_: string, v: string) => { me.says = v; }, addEventListener: (k: string, f: () => void) => { if (k === 'close') shuts.add(f); }, removeEventListener: (_: string, f: () => void) => { shuts.delete(f); },
+      showModal: () => { asked++; box = me; }, remove: () => { box = null; }, close: (v = '') => { me.returnValue = v; [...shuts].forEach(f => f()); } };
     return me;
   };
   Object.assign(globalThis, {
     window: { addEventListener: (_: string, f: () => void) => { heard.push(f); }, removeEventListener: (_: string, f: () => void) => { if (heard.includes(f)) heard.splice(heard.indexOf(f), 1); },
       history: { get state() { return entries[at]; }, pushState: (s: object) => { entries.splice(++at, entries.length, s); }, go, back: () => go(-1) } },
-    document: { createElement: node, body: node(), querySelectorAll: () => [], querySelector: () => box },
+    document: { createElement: node, body: node(), querySelectorAll: () => [], querySelector: () => null },
+    MutationObserver: class { constructor(f: () => void) { pageChanged = f; } observe() {} disconnect() { pageChanged = () => {}; } },
   });
   const settle = () => new Promise(r => { setTimeout(r, 5); });
-  const { askToClose, registerOverlayClose } = await import('./overlayBack.ts');
+  const { ask, askText, askToClose, registerOverlayClose, tell } = await import('./overlayBack.ts');
   let shut = 0;
   askToClose(false, () => { shut++; });
   assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
@@ -91,6 +95,27 @@ assert(closed === 1, 'a click with no press before it must not close');
   assert(asked === 3 && shut === 2 && at === 1, 'a changed form closes when the answer is yes, and history is as it found it');
   askToClose(true, () => { shut++; }); const plain = heard.length; window.history.back(); await settle();
   assert(!box && shut === 2 && heard.length === plain - 1, 'over a plain page Back answers no too, and nothing of the question is left behind');
+  // The three boxes the browser has, in the Hub's own.
+  const up = () => box as Box | null, part = (is: string) => up()?.parts.find(x => x.is === is);
+  let said: unknown = 'nothing';
+  void ask('Delete “Sonata No. 1”? The file and your marks go.', 'Delete').then(x => { said = x; });
+  assert(part('strong')?.textContent === 'Delete “Sonata No. 1”?' && part('p')?.textContent === 'The file and your marks go.' && part('yes')?.textContent === 'Delete' && part('no')?.textContent === 'Cancel' && !part('textarea'), 'the question stands out, its details follow, and the button says what it does');
+  let told = false; void tell('That did not save. Check your connection and try again.').then(() => { told = true; }); await settle();
+  assert(up()?.says.startsWith('Delete') && said === 'nothing', 'a notice waits for the question that is up');
+  up()?.close('yes'); await settle();
+  assert(said === true && up()?.says.startsWith('That did not save') && part('strong') && !part('no') && !part('p') && !told, 'then it shows, with one button');
+  up()?.close(); await settle(); assert(told && !up(), 'and whoever waited for it goes on');
+  void tell('Copy this:', 'a@x.org, b@x.org'); await settle();
+  assert(part('textarea')?.textContent === 'a@x.org, b@x.org' && part('textarea')?.readOnly, 'what the browser would not copy is there to be copied by hand'); up()?.close(); await settle();
+  void tell(`You are signed out, but this device did not delete the recordings you made on it. ${'Close every Hub tab. '.repeat(3)}`); await settle();
+  assert(!part('strong') && part('p'), 'a long notice is read as words, not as a headline'); up()?.close(); await settle();
+  for (const [how, want] of [['yes', 'busy week'], ['', null]] as const) {
+    void askText('Decline “Concert”? Say why:', 'Decline').then(x => { said = x; });
+    assert(part('textarea')?.textContent === '' && !part('textarea')?.readOnly, 'a question that takes words has an empty box'); part('textarea')!.textContent = 'busy week'; up()?.close(how); await settle();
+    assert(said === want, `its answer is the words, or nothing at all when it is left (${String(said)})`);
+  }
+  const under = registerOverlayClose(() => {}); await settle(); void ask('Sign out?', 'Sign out').then(x => { said = x; }); up()!.isConnected = false; pageChanged(); await settle();
+  assert(said === false && !up(), 'the page under it gone: what waits for the answer gets no'); under(); await settle();
   // A link inside an open window: the new page lies on the window's own entry, which Back and Forward then pass by.
   entries.length = 1; at = 0; const shutWindow = registerOverlayClose(() => {}); await settle();
   window.history.pushState({ idx: at + 1 }, ''); shutWindow(); await settle();
@@ -153,8 +178,15 @@ assert(closed === 1, 'a click with no press before it must not close');
   const hook = src('useLeaveForm.ts');
   assert(hook.includes("return { typed: changed ? '1' : undefined, leave: (go: () => void) => askToClose(changed, go) };"), 'useLeaveForm asks only about a changed form');
   assert(src('components/AuthGate.tsx').includes('{children(user, () => mayLeave(() => void handleSignOut()))}'), 'Sign out asks about typed words first');
-  // After one Back, iPhone Safari answers confirm() with no, unseen, for as long as the page lives.
-  for (const f of ['../shared/overlayBack.ts', '../public/askBeforeLeaving.ts', '../public/components/PlannedAbsence.tsx']) assert(!src(f).includes('window.confirm('), `${f} asks with the Hub's own box`);
+  // After one Back, iPhone Safari answers the browser's own boxes with no, unseen, for as long as the page lives: a Delete or a Sign out then does nothing.
+  let read = 0;
+  for (const f of readdirSync(new URL('../', import.meta.url), { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(f) || /\.selfcheck\.tsx?$/.test(f)) continue;
+    read++;
+    const own = src(`../${f}`).split('\n').find(l => !/^\s*(\*|\/[/*])/.test(l) && /(?<![\w.$])(window\.)?(confirm|alert|prompt)\((?!\))/.test(l));
+    assert(!own, `${f} uses the browser's own box; use ask(), tell() or askText() (overlayBack.ts): ${own?.trim().slice(0, 120)}`);
+  }
+  assert(read > 400, `only ${read} files read`);
 
   // The public forms, through the one blocker in the layout.
   const pub = (p: string) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');

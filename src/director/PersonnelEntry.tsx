@@ -44,6 +44,7 @@ import { useCurrentDirector, type CurrentDirector } from './currentDirector';
 import { hasDirectorRole, isStaffMember } from './directorRoles';
 import { hasMemberMark, listParts } from './member/partStore';
 import { FIRST_SIGN_IN_PAGE } from '../shared/passwordSetupLink';
+import { ask } from '../shared/overlayBack';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 
@@ -103,10 +104,11 @@ function SignOutNow({ user, signOut }: { user: User; signOut: () => void }) {
     // The player page's own question, loaded as MemberApp loads it, so this light door stays light. Pictures on marks
     // not yet in the Hub (#reader-pictures) are tried once more and named, as on the player page.
     const pictures = __ORG_READER__ !== 'off' ? import('./member/markImages').then(m => m.picturesWaiting()).catch(() => 0) : Promise.resolve(0);
-    void Promise.all([listParts(user.uid).catch(() => []), import('./member/playerPage'), pictures]).then(([saved, { signOutQuestion }, waiting]) => {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
-      if (window.confirm(signOutQuestion(saved.length, waiting))) signOut();
-      else navigate('/director', { replace: true });
+    void Promise.all([listParts(user.uid).catch(() => []), import('./member/playerPage'), pictures]).then(async ([saved, { signOutQuestion }, waiting]) => {
+      const here = window.location.pathname;
+      window.history.replaceState(window.history.state, '', here);
+      if (await ask(signOutQuestion(saved.length, waiting), 'Sign out')) signOut();
+      else if (window.location.pathname === here) navigate('/director', { replace: true }); // Back has already gone somewhere
     });
   }, [user, signOut, navigate]);
   return null;

@@ -19,6 +19,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { useLeaveForm } from '../useLeaveForm';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -296,11 +297,11 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
   function renameSection(si: number, name: string) {
     setSections(prev => prev.map((s, i) => i === si ? { ...s, section: name } : s));
   }
-  function removeSection(si: number) {
+  async function removeSection(si: number) {
     const sec = sections[si];
-    if (sec.seats.length > 0 && !window.confirm(
-      `Remove "${sec.section}"? ${sec.seats.length} seated ${__ORG_PERSONNEL__ ? 'player' : 'student'}${sec.seats.length === 1 ? '' : 's'} will be unseated.`
-    )) return;
+    if (sec.seats.length > 0 && !(await ask(
+      `Remove "${sec.section}"? ${sec.seats.length} seated ${__ORG_PERSONNEL__ ? 'player' : 'student'}${sec.seats.length === 1 ? '' : 's'} will be unseated.`, 'Remove',
+    ))) return;
     setSections(prev => prev.filter((_, i) => i !== si));
   }
 
@@ -709,7 +710,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
             <button
               className="dir-btn dir-btn-danger"
               style={{ marginTop: 16 }}
-              onClick={() => { if (window.confirm((__ORG_PERSONNEL__ ? 'Delete this seating chart? Players will no longer see it.' : 'Delete this seating chart? Students will no longer see it.'))) onDelete(); }}
+              onClick={async () => { if (await ask((__ORG_PERSONNEL__ ? 'Delete this seating chart? Players will no longer see it.' : 'Delete this seating chart? Students will no longer see it.'), 'Delete')) onDelete(); }}
             >
               Delete chart
             </button>

@@ -21,6 +21,7 @@
  */
 import { tIn } from './i18n';
 import { formatLang } from './dates';
+import { tell } from './overlayBack';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -31,7 +32,7 @@ export function printViaPopup(title: string, bodyHtml: string) {
   // No features string: 'noopener' there would hand back null and leave
   // nothing to write the page into. Cutting opener on the handle is the same.
   const w = window.open('', '_blank');
-  if (!w) { window.alert(tIn(formatLang(), 'print.blocked')); return; }
+  if (!w) { void tell(tIn(formatLang(), 'print.blocked')); return; }
   w.opener = null;
   if (__ORG_PERSONNEL__) window.dispatchEvent(new CustomEvent('hub:print', { detail: title })); // #history
   const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))

@@ -22,7 +22,7 @@ import { useMinuteTick } from '../hooks/useAnnouncements';
 import { addDays, checkinCandidateEvents, ensembleDisplayName, todayStr } from '../utils';
 import type { ConcertCheckin, CalendarEvent, Ensemble } from '../types';
 import type { DirNavigate } from '../types-nav';
-import { mayLeave, registerOverlayClose } from '../../shared/overlayBack';
+import { ask, mayLeave, registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import './checkin.css';
 import { EmailText } from '../../shared/EmailText';
@@ -507,8 +507,8 @@ function Row({ row, showConcert, tally, onPhoto, onRemove }: {
         {(row.in || row.out) && (
           <button type="button" className="dir-tool-btn danger dir-checkin-remove" title="Remove the check-in"
             aria-label={`Remove ${row.studentName}'s check-in`}
-            onClick={() => {
-              if (!confirm(`Remove ${row.studentName}'s check-in?`)) return;
+            onClick={async () => {
+              if (!(await ask(`Remove ${row.studentName}'s check-in?`, 'Remove'))) return;
               // BOTH scans. Removing only the arrival left the departure
               // behind, and a row with an out and no in renders no button at
               // all — so the leftover could never be cleared from this screen,

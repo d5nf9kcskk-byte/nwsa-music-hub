@@ -92,41 +92,67 @@ export function registerOverlayClose(close: Close): () => void {
 }
 
 /**
- * The Hub's own question, in place of the browser's confirm() (#own-question). After ONE press of Back, Safari on an iPhone
- * answers every confirm() on the page with no, unseen, until the page is loaded again: a typed form then stayed shut in, and
- * its own Cancel did nothing. This box is a part of the page, so it always shows. Back and Escape answer no, and so does a
- * question asked while another is up. `back` is false only where the router itself moves history under the question
- * (askBeforeLeaving.ts).
+ * The Hub's own box, in place of the browser's confirm(), alert() and prompt() (#own-question). After ONE press of Back, Safari
+ * on an iPhone answers every one of those on the page with no, unseen, until the page is loaded again: a typed form then stayed
+ * shut in, and Cancel, Delete and Sign out did nothing. This box is a part of the page, so it always shows. Back and Escape
+ * answer no. Null: no. Otherwise what was typed, '' with no text box. With no second button, `text` is there to be copied.
  */
-export function ask(words: string, yes = 'OK', no = 'Cancel', back = true): Promise<boolean> {
-  if (document.querySelector('.hub-ask')) return Promise.resolve(false);
+let up: Promise<string | null> | null = null; // the one on screen
+function show(words: string, yes: string, no: string, back = true, text?: string): Promise<string | null> {
   // The page on top, for its colours: the office's Player view is a second one over the first.
   const page = [...document.querySelectorAll('.dir-app, .pub-app')].pop() ?? document.body;
   const [keep, go] = page.matches('.pub-app') ? ['pub-confirm-no', 'pub-confirm-yes'] : ['dir-btn dir-btn-ghost', 'dir-btn dir-btn-primary'];
   const box = document.createElement('dialog'), opened = performance.now();
   box.className = 'hub-ask';
   box.setAttribute('aria-label', words);
-  box.innerHTML = `<form method="dialog"><p></p><div><button class="${keep}"></button><button class="${go}" value="yes"></button></div></form>`;
-  box.querySelectorAll('p, button').forEach((e, i) => { e.textContent = [words, no, yes][i]; });
+  box.innerHTML = `<form method="dialog"><strong></strong><p></p><textarea class="dir-textarea" rows="4"></textarea><div><button class="${keep}"></button><button class="${go}" value="yes"></button></div></form>`;
+  // The question stands out. What follows it is read as words, and so is a long notice. Never cut at a full stop: "Sonata No. 1".
+  const first = /^[^\n]*?\?(?=\s)|^[^\n]{1,80}(?=\n|$)/.exec(words)?.[0] ?? '';
+  const says = [first || undefined, words.slice(first.length).trim() || undefined, text, no || undefined, yes];
+  box.querySelectorAll('strong, p, textarea, button').forEach((e, i) => { if (says[i] === undefined) e.remove(); else e.textContent = says[i]; });
+  const field = box.querySelector('textarea');
+  if (field) { field.setAttribute('aria-label', words); field.readOnly = !no; }
   // The form under it hears no key or tap of this one: Escape would ask about that form again.
   for (const e of ['keydown', 'pointerdown', 'click']) box.addEventListener(e, x => x.stopPropagation());
   // The second tap of a double tap on what opened it is no answer.
   box.addEventListener('submit', e => { if (e.submitter?.getAttribute('value') && performance.now() - opened < 400) e.preventDefault(); });
   page.append(box);
   box.showModal();
-  return new Promise(answer => {
+  if (!no) field?.select();
+  return (up = new Promise(answer => {
     const away = () => box.close();
     // Over an open form Back is that form's, and it gets its history entry back. Over a plain page Back leaves it, as ever.
     const off = back && stack.length ? registerOverlayClose(away) : undefined;
     if (back && !off) window.addEventListener('popstate', away);
-    box.addEventListener('close', () => {
+    const done = () => {
+      box.removeEventListener('close', done);
+      gone.disconnect();
       off?.();
       window.removeEventListener('popstate', away);
       box.remove();
-      answer(box.returnValue === 'yes');
-    });
-  });
+      up = null;
+      answer(box.returnValue === 'yes' ? field?.value ?? '' : null);
+    };
+    // The page under it can go (the session ended): what waits for the answer still gets one, and it is no.
+    const gone = new MutationObserver(() => { if (!box.isConnected) done(); });
+    gone.observe(document.body, { childList: true, subtree: true });
+    box.addEventListener('close', done);
+  }));
 }
+
+/** confirm(). Name the button for what it does. A question asked while another is up is answered no. `back` is false only where
+ *  the router itself moves history under the question (askBeforeLeaving.ts). */
+export const ask = (words: string, yes = 'OK', no = 'Cancel', back = true): Promise<boolean> =>
+  (up ? Promise.resolve(false) : show(words, yes, no, back).then(said => said !== null));
+
+/** alert(): it waits for a box that is up. `copy`: what the browser would not copy by itself, picked out to be copied by hand. */
+export async function tell(words: string, copy?: string): Promise<void> {
+  while (up) await up;
+  await show(words, 'OK', '', true, copy);
+}
+
+/** prompt(): null for Cancel, Back and Escape. */
+export const askText = (words: string, yes: string): Promise<string | null> => (up ? Promise.resolve(null) : show(words, yes, 'Cancel', true, ''));
 
 /** Close an editing form, or ask first when it holds changes (an announcement only when it has no address to keep a draft under, #drafts). */
 export function askToClose(changed: boolean, close: () => void): void {

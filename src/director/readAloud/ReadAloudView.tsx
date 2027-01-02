@@ -18,6 +18,7 @@ import type { AnnouncementLink } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
+import { ask, tell } from '../../shared/overlayBack';
 
 /**
  * The Read-Aloud board (#read-aloud): what a Student Assistant says to their
@@ -125,7 +126,7 @@ export function ReadAloudView({ allowedEnsembleIds }: { allowedEnsembleIds?: str
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy this:', text);
+      void tell('Copy this:', text);
     }
   }
 
@@ -216,7 +217,7 @@ export function ReadAloudView({ allowedEnsembleIds }: { allowedEnsembleIds?: str
                       <button
                         type="button"
                         className="dir-tool-btn"
-                        onClick={() => { if (window.confirm(`Take “${e.title}” off the board for everyone?`)) void deleteItem(e.id); }}
+                        onClick={async () => { if (await ask(`Take “${e.title}” off the board for everyone?`, 'Take it off')) void deleteItem(e.id); }}
                       >
                         <Trash2 size={15} /> Remove
                       </button>

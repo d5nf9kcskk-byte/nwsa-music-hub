@@ -6,6 +6,7 @@ import { OFFICE_TOPIC_LABELS } from '../../shared/labels';
 import type { ParentMessage, ParentMessageTopic } from '../types';
 import './messages.css';
 import { EmailText } from '../../shared/EmailText';
+import { ask } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -128,7 +129,7 @@ export function MessagesView() {
                 )}
                 <button
                   className="dir-tool-btn dir-msg-delete"
-                  onClick={() => { if (window.confirm('Delete this message permanently?')) void remove(m.id); }}
+                  onClick={async () => { if (await ask('Delete this message permanently?', 'Delete')) void remove(m.id); }}
                 >
                   <Trash2 size={15} /> Delete
                 </button>

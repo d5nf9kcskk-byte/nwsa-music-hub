@@ -32,6 +32,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 interface Period {
   event: CalendarEvent | null;   // null = ad-hoc roll (no scheduled rehearsal)
@@ -517,7 +518,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
     const existing = lessons[student.id];
     if (existing) {
       const win = existing.startTime && existing.endTime ? ` (${existing.startTime}–${existing.endTime})` : '';
-      if (!window.confirm(`Remove ${student.name}'s lesson pull-out${win}? They'll be expected for the full rehearsal.`)) return;
+      if (!(await ask(`Remove ${student.name}'s lesson pull-out${win}? They'll be expected for the full rehearsal.`, 'Remove'))) return;
       setToggleError('');
       try { await deleteOverride(existing.id); }
       catch (e) { setToggleError(plainError(e, 'Could not remove the lesson. Try again.')); }

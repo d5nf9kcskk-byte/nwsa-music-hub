@@ -36,6 +36,7 @@ import { FIXTURES_ON } from '../director/hooks/fixtures';
 import { useSystemDark } from '../public/theme';
 import { SkipToMain } from '../shared/SkipToMain';
 import { DEVICE_OWNER_KEY, LINK_EMAIL_KEY, NOT_PROVEN, PARTS_CLEAR_KEY, deviceStep, keepCopy, mayHaveLibrary, signOutWords } from './readerAccount';
+import { ask, tell } from '../shared/overlayBack';
 
 /** The library's code loads once somebody is there to show it to. */
 const Library = lazy(() => import('../director/member/Library'));
@@ -112,9 +113,9 @@ function useAccount(): User | null | undefined {
   return user;
 }
 
-/** Sign out and clear the device. `ask`: false once the account itself is gone (Delete my account). */
-async function leave(ask = true) {
-  if (ask && !window.confirm('Sign out? The music kept on this device is removed. It stays in your account.')) return;
+/** Sign out and clear the device. `asks`: false once the account itself is gone (Delete my account). */
+async function leave(asks = true) {
+  if (asks && !(await ask('Sign out? The music kept on this device is removed. It stays in your account.', 'Sign out'))) return;
   leaving = true;
   let problem: string | null = null;
   try {
@@ -126,7 +127,7 @@ async function leave(ask = true) {
     });
     problem = signOutWords(problems);
   } finally {
-    if (problem) window.alert(problem);
+    if (problem) await tell(problem);
     window.location.reload();
   }
 }

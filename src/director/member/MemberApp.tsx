@@ -76,6 +76,7 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
 import { EmailText } from '../../shared/EmailText';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * A player's own home (#member-sign-in, personnel orgs only): the next rehearsal,
@@ -868,7 +869,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     try {
       // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named.
       const waiting = READS ? await import('./markImages').then(m => m.picturesWaiting()).catch(() => 0) : 0;
-      if (!window.confirm(signOutQuestion(saved.length, waiting))) return;
+      if (!(await ask(signOutQuestion(saved.length, waiting), 'Sign out'))) return;
       signOut();
     } finally { leaving.current = false; }
   }
@@ -880,7 +881,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   // withdrawn): marked, and the player can remove it.
   const postedPaths = new Set(pieces.flatMap(p => (p.memberParts ?? []).map(m => m.path)));
   async function removeSaved(p: StoredPart) {
-    if (!uid || !window.confirm(`Remove ${p.label}, ${p.pieceTitle}, from this device?`)) return;
+    if (!uid || !(await ask(`Remove ${p.label}, ${p.pieceTitle}, from this device?`, 'Remove'))) return;
     await deletePart(uid, p.path).catch(() => {});
     refreshSaved();
   }

@@ -3,6 +3,7 @@ import { Copy, Mail, Send, X } from 'lucide-react';
 import { gradeMailDigest, type GradeMailPlan } from './gradeMailLinks';
 import { lastFirst } from '../../shared/personName';
 import { plainError } from '../../shared/plainError';
+import { tell } from '../../shared/overlayBack';
 
 /**
  * "Email every graded student" (#grade-email), stepped one at a time.
@@ -77,9 +78,9 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Blocked in some in-app browsers — a prompt still lets it be copied by
-      // hand rather than losing the action entirely (same as the roster bar).
-      window.prompt('Copy these messages:', text);
+      // Blocked in some in-app browsers — a box with the words in it still lets
+      // them be copied by hand (same as the roster bar).
+      void tell('Copy these messages:', text);
     }
   }
 

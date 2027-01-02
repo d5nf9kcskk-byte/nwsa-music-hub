@@ -306,7 +306,7 @@ throws(() => record({ getAudioTracks: () => [], getTracks: () => [] } as unknown
 check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.40.2' }) === '-a-b- -c-.m4a' && takeFileName({ at: 1, name: 'x', type: 'audio/webm;codecs=opus' }) === 'x.webm', 'a shared file\'s name holds nothing a file\'s name may not');
 {
   for (const who of ['anna', 'anna', 'ben']) { const t = begin(who); await sleep(40); t.rec.give('a,'); t.r.stop(); await t.r.done; }
-  const asked: string[] = [], ask = (yes: boolean) => (w: string) => { asked.push(w); return yes; };
+  const asked: string[] = [], ask = (yes: boolean) => async (w: string) => { asked.push(w); return yes; };
   const count = async (uid: string) => (await listTakes(uid)).length;
   check(await askTakes({ email: 'anna' }, ask(false)) === null && await count('anna') === 2 && asked[0] === takesQuestion(2), 'sign-out says how many go; Cancel keeps them and the session');
   const forget = await askTakes({ email: 'anna' }, ask(true));

@@ -14,6 +14,7 @@ import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import type { CalendarEvent, ConcertExcusal, Ensemble, ExcusalCategory, RosterOverride, Student } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 function concertLabel(e: CalendarEvent | undefined, ensembleMap: Record<string, Ensemble>) {
   if (!e) return 'A concert that has since been deleted';
@@ -301,7 +302,7 @@ export function ExcusalCard({ excusal: x, eventsById, ensembleMap, studentName }
       {canFile && (
         <button
           className="dir-icon-btn"
-          onClick={() => { if (window.confirm('Delete this excusal? The student goes back on those concerts.')) void deleteExcusal(x, overrides); }}
+          onClick={async () => { if (await ask('Delete this excusal? The student goes back on those concerts.', 'Delete')) void deleteExcusal(x, overrides); }}
           aria-label="Delete this excusal"
         >
           <Trash2 size={15} />

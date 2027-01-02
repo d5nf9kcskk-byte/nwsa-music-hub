@@ -12,6 +12,7 @@ import {
 import type { Assignment } from '../types';
 import './quizPanel.css';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * The director's side of an online test (#online-test), on the grade sheet.
@@ -308,7 +309,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
                       </div>
                     ))}
                     <button type="button" className="dir-tool-btn dir-quiz-del"
-                      onClick={() => { if (window.confirm(`Delete ${submission.studentName}'s submission?`)) void deleteSubmission(submission.id); }}>
+                      onClick={async () => { if (await ask(`Delete ${submission.studentName}'s submission?`, 'Delete')) void deleteSubmission(submission.id); }}>
                       Delete this submission
                     </button>
                   </div>

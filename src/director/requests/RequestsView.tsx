@@ -16,7 +16,7 @@ import { todayStr, formatTimeRange, keepTimes, takesRoll } from '../utils';
 import { ABSENCE_CATEGORY_LABEL, type PlannedAbsence } from '../types';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
-import { askToClose } from '../../shared/overlayBack';
+import { ask, askToClose, tell } from '../../shared/overlayBack';
 import { useBackCloses } from '../useLeaveForm';
 import { Fold } from '../quiet/Fold';
 import { EmailText } from '../../shared/EmailText';
@@ -93,7 +93,7 @@ export function RequestsView() {
       if (msg) setDone(d => ({ ...d, [id]: msg }));
       setDeclining(null); setNote('');
     } catch {
-      window.alert('That did not save. Check your connection and try again.');
+      void tell('That did not save. Check your connection and try again.');
     } finally {
       setBusy(null);
     }
@@ -195,7 +195,7 @@ export function RequestsView() {
               )}
               <button
                 className="dir-tool-btn dir-msg-delete"
-                onClick={() => { if (window.confirm('Delete this request permanently?')) void absences.remove(a.id); }}
+                onClick={async () => { if (await ask('Delete this request permanently?', 'Delete')) void absences.remove(a.id); }}
               >
                 <Trash2 size={15} /> Delete
               </button>
@@ -272,7 +272,7 @@ export function RequestsView() {
               )}
               <button
                 className="dir-tool-btn dir-msg-delete"
-                onClick={() => { if (window.confirm('Delete this request permanently?')) void copies.remove(r.id); }}
+                onClick={async () => { if (await ask('Delete this request permanently?', 'Delete')) void copies.remove(r.id); }}
               >
                 <Trash2 size={15} /> Delete
               </button>

@@ -12,6 +12,7 @@ import type { Student, Ensemble, RosterOverride } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * Rotations — the single reference point for standing weekly rotations
@@ -127,10 +128,10 @@ export function RotationsView() {
   const expired = groups.filter(inert);
 
   async function handleDelete(g: RotationGroup) {
-    if (!window.confirm(
+    if (!(await ask(
       `Remove ${g.student.name}'s standing rotation? They stay a member of both ensembles; `
-      + 'to take them out of an ensemble entirely, use the Roster.',
-    )) return;
+      + 'to take them out of an ensemble entirely, use the Roster.', 'Remove',
+    ))) return;
     setError('');
     try {
       await deleteOverrides(g.docs.map(d => d.id), `Removed ${g.student.name}'s rotation. Restore?`);

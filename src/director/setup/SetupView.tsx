@@ -16,6 +16,7 @@ import { RosterImport } from '../roster/RosterImport';
 import { IcsImport } from '../schedule/IcsImport';
 import { plainError } from '../../shared/plainError';
 import '../locations/locations.css';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * Setup and tools (#quiet-pages): the things a director does once a year, on
@@ -162,7 +163,7 @@ function SetupRow({ name, note, there, wait, warn, run }: {
   const say = useRef<HTMLParagraphElement>(null);
 
   async function go() {
-    if (warn && !window.confirm(warn)) return;
+    if (warn && !(await ask(warn, 'Write again'))) return;
     setState('busy');
     setSaid('');
     try {

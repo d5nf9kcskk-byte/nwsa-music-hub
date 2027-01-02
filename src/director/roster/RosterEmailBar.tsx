@@ -9,6 +9,7 @@ import {
 import { isAdultStudent } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import type { Ensemble, Student, StudentContact } from '../types';
+import { tell } from '../../shared/overlayBack';
 
 /**
  * The bar that appears once students are ticked on the roster (#roster-email,
@@ -72,9 +73,9 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
       setCopied(what);
       setTimeout(() => setCopied(c => (c === what ? '' : c)), 2200);
     } catch {
-      // Clipboard is blocked in some in-app browsers — a prompt still lets the
-      // director copy by hand rather than losing the action entirely.
-      window.prompt(what === 'addresses' ? 'Copy these addresses:' : 'Copy these numbers:', text);
+      // Clipboard is blocked in some in-app browsers — a box with the words in it
+      // still lets the director copy by hand rather than losing the action entirely.
+      void tell(what === 'addresses' ? 'Copy these addresses:' : 'Copy these numbers:', text);
     }
   }
 

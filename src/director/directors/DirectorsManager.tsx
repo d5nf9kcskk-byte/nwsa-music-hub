@@ -36,6 +36,7 @@ import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, ty
 import { EmailText } from '../../shared/EmailText';
 import { plainError } from '../../shared/plainError';
 import '../locations/locations.css';
+import { ask, tell } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -118,12 +119,12 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
   // by itself, the next time they open it. The Owner's own tie is not
   // offered: clearing it could not be undone from this screen.
   async function handleResetTie(d: Director) {
-    if (!window.confirm(
+    if (!(await ask(
       `Reset the Google account on file for ${d.name || d.email}?\n\n`
       + 'Do this if they now sign in with a different Google account. '
       + 'The Hub offers them a one-tap "Confirm" the next time they open it.'
-      + (!__ORG_PERSONNEL__ && d.staffPassword ? ' Their password is removed too; they can set it again from the sign-in screen.' : ''),
-    )) return;
+      + (!__ORG_PERSONNEL__ && d.staffPassword ? ' Their password is removed too; they can set it again from the sign-in screen.' : ''), 'Reset',
+    ))) return;
     setBusy(true);
     try {
       await updateDirector(d.email, Object.fromEntries(BINDING_KEYS.map(k => [k, undefined])));
@@ -151,10 +152,10 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
   // (#password-sign-in) Take away one person's password. Their Google
   // sign-in is untouched, and they can set a password again by link.
   async function handleRemovePassword(d: Director) {
-    if (!window.confirm(
+    if (!(await ask(
       `Remove the password for ${d.name || d.email}?\n\n`
-      + 'They can still sign in with Google, and can set a new password from the sign-in screen.',
-    )) return;
+      + 'They can still sign in with Google, and can set a new password from the sign-in screen.', 'Remove',
+    ))) return;
     setBusy(true);
     try {
       await updateDirector(d.email, { passwordSet: undefined, staffPassword: undefined });
@@ -167,15 +168,15 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
   // For someone who says no link arrives: an inbox gets only a few a day
   // when asked from the sign-in screen, and this one does not count there.
   async function handleSendPasswordLink(d: Director) {
-    if (!window.confirm(
+    if (!(await ask(
       `Email a password link to ${d.name || d.email}?\n\n`
-      + 'It goes to their own inbox and works once, for an hour. Nothing changes unless they use it.',
-    )) return;
+      + 'It goes to their own inbox and works once, for an hour. Nothing changes unless they use it.', 'Send',
+    ))) return;
     setBusy(true);
     try {
       const idToken = await auth?.currentUser?.getIdToken();
       const answer = idToken ? await ownerSendPasswordLink(idToken, d.email) : { ok: false, message: 'Sign in again, then try.' };
-      window.alert(answer.ok ? `Sent to ${d.email}.` : (answer.message || 'That did not reach the Hub. Try again.'));
+      void tell(answer.ok ? `Sent to ${d.email}.` : (answer.message || 'That did not reach the Hub. Try again.'));
     } finally {
       setBusy(false);
     }

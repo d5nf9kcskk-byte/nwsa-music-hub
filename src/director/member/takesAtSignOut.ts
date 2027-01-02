@@ -17,13 +17,13 @@ export const takesQuestion = (n: number): string => (n < 0
 export const TAKES_LEFT = 'You are signed out, but this device did not delete the recordings you made on it. Close every Hub tab, then sign in and sign out again to delete them.';
 
 /** Asks when there are takes. Null: the player stays signed in. Otherwise what to run once they are signed out; false from it: some are still here. */
-export async function askTakes(who: { email?: string | null }, ask: (words: string) => boolean): Promise<(() => Promise<boolean>) | null> {
+export async function askTakes(who: { email?: string | null }, ask: (words: string) => Promise<boolean>): Promise<(() => Promise<boolean>) | null> {
   const uid = takesOwner(who);
   // The newest take may still be on its way to the disk.
   await Promise.race([allWritten(), new Promise(r => { setTimeout(r, LIMIT_MS); })]);
   const upTo = Date.now(), n = await listTakes(uid, undefined, LIMIT_MS).then(l => l.length, () => -1);
   if (!n) return async () => true;
-  if (!ask(takesQuestion(n))) return null;
+  if (!(await ask(takesQuestion(n)))) return null;
   // Only what the question counted: one made since, in another tab, was not in it.
   return () => clearTakes(uid, upTo, LIMIT_MS).then(() => true, () => false);
 }

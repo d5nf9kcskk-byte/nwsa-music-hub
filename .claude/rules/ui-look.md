@@ -408,14 +408,24 @@ marked AISO:
   A public form carries `data-asks` and a `key` on its root
   (`src/public/askBeforeLeaving.ts`, both sites). Pinned in
   `backdropClose.selfcheck.ts`.
-- **The leave question is the Hub's own box** (#own-question, Jan 2027): `ask()`
-  in `overlayBack.ts`, never `window.confirm()`. After one press of Safari's
-  Back on an iPhone (or its swipe), the browser answers every `confirm()` on that
-  page with no, without showing it, until the page is loaded again; the Home
-  Screen app does not. `mayLeave(go)` and `askToClose(changed, go)` run `go` at
-  once, or after a yes. Back and Escape answer no. A link inside an open window
-  leaves the window's own history entry under the new page: Back and Forward pass
-  by it (`overlayBack.ts`), so such a window may use `closeOnBack`.
+- **Every question and notice is the Hub's own box** (#own-question, Jan 2027),
+  never the browser's. After one press of Safari's Back on an iPhone (or its
+  swipe), `confirm()`, `alert()`, `prompt()` and the page's own `print()` do
+  nothing on that page, unseen, until it is loaded again: Delete and Sign out
+  looked broken. (Not in the Home Screen app. A window of its own still prints,
+  and Share still opens.) In `overlayBack.ts`: `ask(words, 'Delete')` is the
+  question, its button named for what it does; `tell(words)` the notice, and
+  `tell('Copy this:', text)` what the browser would not copy; `askText(words,
+  'Decline')` a question that takes words, null when it is left. All three
+  wait, so call `preventDefault()` before one and read `e.currentTarget` before
+  it. Words up to the first question mark stand out, the rest is read as words.
+  Back and Escape answer no. The reader has its own (`ReaderAsk.tsx`).
+  `mayLeave(go)` and `askToClose(changed, go)` run `go` at once, or after a yes.
+  Pinned in `backdropClose.selfcheck.ts`, which fails on a browser box anywhere
+  in `src/`.
+- **A link inside an open window** leaves the window's own history entry under
+  the new page: Back and Forward pass by it (`overlayBack.ts`), so such a window
+  may use `closeOnBack`.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
   Back returns to where it was; any other move starts at the top, or at its

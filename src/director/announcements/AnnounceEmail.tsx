@@ -8,12 +8,13 @@ import { DAILY_MAIL_CAP, TAX_ID_WORDS, announcementMail, hasTaxId, postMailId, p
 import { reportWriteError } from '../writeStatus';
 import { deviceElsewhere, fmtWhen } from '../../shared/whenPick';
 import { ORG } from '../../org';
+import { ask } from '../../shared/overlayBack';
 
 /** What the announcement form asks at Post: null, no email; false, stop (a
  *  tax number, or the question was answered No); else run once the post has
  *  its id. `drop` cancels a scheduled email still waiting (Delete, Archive). */
 export interface AnnounceEmailHandle {
-  prepare(title: string, body: string): null | false | ((id: string) => void);
+  prepare(title: string, body: string): Promise<null | false | ((id: string) => void)>;
   drop(): void;
 }
 
@@ -97,13 +98,13 @@ export default function AnnounceEmail({ handle, everyone, at, postId, postAt }: 
   }
 
   useImperativeHandle(handle, () => ({
-    prepare(title, body) {
+    async prepare(title, body) {
       // Cancelled first, and the new one written only once it is: a waiting
       // email the sweep has already taken cannot be cancelled, and then goes alone.
       if (!mails) return lookup.current ? () => { void dropWaiting(); } : null;
       if (hasTaxId(`${title}\n${body}`)) { setTaxId(true); return false; }
       setTaxId(false);
-      if (!window.confirm(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return false;
+      if (!(await ask(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined), 'Send'))) return false;
       return id => {
         const mail = { ...announcementMail({ id, title, body }, ORG.publicUrl), ...(at ? { sendAt: at } : {}) };
         void dropWaiting().then(ok => { if (ok) void send(mail, reach, at ? postMailId(id, at) : undefined); });

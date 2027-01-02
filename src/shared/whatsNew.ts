@@ -38,6 +38,16 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Every question in the Hub's own box (#own-question). Both sites: a personnel build shows only its own entries.
+  {
+    id: '2027-01-02-own-question',
+    personnel: __ORG_PERSONNEL__,
+    date: '2027-01-02',
+    title: 'Delete, Send and Sign out always answer',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['In Safari on an iPhone, some buttons did nothing after you swiped back. Now every question shows on the page, with a button that says what it does.'],
+  },
   // Save all my parts, the short menus, and the small tidy-ups (#save-all, #short-menu, #empty-section). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-save-all-parts',

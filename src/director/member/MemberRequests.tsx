@@ -13,6 +13,7 @@ import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { keepTimes } from '../utils';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * A player's requests to the office (#member-requests): ask for sheet music
@@ -138,7 +139,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
 
   const [withdrawSaid, setWithdrawSaid] = useState<SendResult | null>(null);
   async function takeBack(r: MemberRequest) {
-    if (!window.confirm(`Withdraw your request (${KIND_WORD[r.kind] ?? 'Request'}: ${r.label})? ${r.kind === 'sick' ? 'The office may already have been emailed about it, so tell them in Messages if you are coming after all.' : 'The office will no longer see it.'}`)) return;
+    if (!(await ask(`Withdraw your request (${KIND_WORD[r.kind] ?? 'Request'}: ${r.label})? ${r.kind === 'sick' ? 'The office may already have been emailed about it, so tell them in Messages if you are coming after all.' : 'The office will no longer see it.'}`, 'Withdraw'))) return;
     const result = await withdraw(r, late => setWithdrawSaid(late)).catch((): SendResult => 'failed');
     setWithdrawSaid(result);
     if (result === 'sent' || result === 'queued') setSent(null); // "You already asked" no longer holds

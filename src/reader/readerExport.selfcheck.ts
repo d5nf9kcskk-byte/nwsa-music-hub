@@ -100,9 +100,9 @@ check(/const ON_PRIVACY = \/\\\/privacy\\\/\?\$\/\.test\(window\.location\.pathn
 
 // ── 5. Delete my account asks first, then clears the device ──
 const panel = read('src/reader/AccountPanel.tsx');
-check(/if \(!window\.confirm\(DELETE_QUESTION\)\) return;[\s\S]{0,120}await call\('deleteAccount', \{\}\);\s*onGone\(\);/.test(panel), 'Delete asks first, and clears the device only once the account is gone');
+check(/if \(!\(await ask\(DELETE_QUESTION, 'Delete my account'\)\)\) return;[\s\S]{0,120}await call\('deleteAccount', \{\}\);\s*onGone\(\);/.test(panel), 'Delete asks first, and clears the device only once the account is gone');
 check(/cannot be brought back/.test(panel), 'and says it cannot be undone');
-check(/onGone=\{\(\) => \{ void leave\(false\); \}\}/.test(app) && /async function leave\(ask = true\) \{\s*if \(ask && !window\.confirm\(/.test(app), 'the device is cleared as at sign-out, without asking twice');
+check(/onGone=\{\(\) => \{ void leave\(false\); \}\}/.test(app) && /async function leave\(asks = true\) \{\s*if \(asks && !\(await ask\(/.test(app), 'the device is cleared as at sign-out, without asking twice');
 check(/await savePart\(|void savePart\(m\.file!\)/.test(panel) && /onClick=\{\(\) => \{ void make\(i\); \}\}/.test(panel), 'a part is made by one tap and handed over by a second (a phone shares only from a tap)');
 check(/setMade\(all => all\.map\(\(x, n\) => \(n === i \? \{ file \} : x\.file \? \{\} : x\)\)\)/.test(panel), 'one made file is held at a time: making a part lets go of the last');
 check(/if \(isTouch\(\) && detectPlatform\(\) !== 'ios' && did === false\) \{ downloadPart\(file\); return; \}/.test(panel), 'a phone that shares no ZIP (Android) downloads it instead');

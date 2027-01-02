@@ -643,7 +643,7 @@ check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(ap
 check(signOutQuestion(2) === 'Sign out? Parts saved on this device will be removed.', 'with parts saved, the question says they go');
 check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
 const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 700);
-check(/if \(!window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
+check(/if \(!\(await ask\(signOutQuestion\(saved\.length, waiting\), 'Sign out'\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
 // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named: signing
 // out deletes this device's store, and for them that is the only copy.
 check(signOutQuestion(2, 1) === 'Sign out? 1 picture on your parts has not reached the Hub yet, and signing out deletes it from this device. Cancel, and sign out once you have a signal. Saved parts will be removed.'
@@ -656,7 +656,7 @@ check(/const waiting = READS \? await import\('\.\/markImages'\)\.then\(m => m\.
   'the player page sends waiting pictures when it opens and when the signal is back, and asks how many still wait before Sign out (one question however often it is tapped); the picture code loads only when one waits');
 {
   const door = readFileSync(new URL('../PersonnelEntry.tsx', import.meta.url), 'utf8');
-  check(/import\('\.\/member\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)/.test(door) && /window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)/.test(door),
+  check(/import\('\.\/member\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)/.test(door) && /await ask\(signOutQuestion\(saved\.length, waiting\), 'Sign out'\)/.test(door),
     'the public menu\'s Sign out row names waiting pictures too');
 }
 // The one exception is the server saying the player's place on the roster
@@ -834,7 +834,7 @@ check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText tex
     && look.includes('.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }') && look.includes('.clamped .rt-blank { display: none; }'),
     'a shortened post or note is cut between two lines: one line height, no typed blank line, asked again when the phone turns');
 }
-check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
+check(/if \(!uid \|\| !\(await ask\([^)]*\)\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
 check(!app.includes('{!view ? null') && /\{!view \|\| previewLoading \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone (in Player view, on the contracts)');
 

@@ -35,6 +35,7 @@ import {
   type CellResult, type GradeColumn, type TableModel, type TableSpec,
 } from './gradeTable';
 import './gradebook.css';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * The Gradebook (#gradebook) — one spreadsheet per class, read at a glance.
@@ -244,7 +245,7 @@ export function GradebookView() {
   }
 
   async function removeColumn(col: GradeColumn) {
-    if (!window.confirm(`Remove the column "${col.label}"? The numbers typed into it are deleted.`)) return;
+    if (!(await ask(`Remove the column "${col.label}"? The numbers typed into it are deleted.`, 'Remove'))) return;
     const ops = Object.entries(marks)
       .filter(([, m]) => m?.scores && col.key in m.scores)
       .map(([studentId]) => ({ studentId, patch: { [col.key]: REMOVE } as CellPatch }));
