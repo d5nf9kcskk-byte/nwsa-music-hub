@@ -168,6 +168,12 @@ const size = async (w, h) => {
   { const d = (await mid('Clear page')).slice(0, 2), g = await mid('Move the marking tools'); await touch('touchStart', d); await sleep(30); await touch('touchStart', [...d, 0], [...g, 1]);
     for (let i = 1; i <= 5; i++) { await touch('touchMove', [...d, 0], [g[0], g[1] - i * 12, 1]); await sleep(16); } await sleep(160); await touch('touchEnd'); await sleep(150);
     say(near(await top(), start - 60) && !(await pressed()), 'a finger that rests on a button does not hold the bar: another moves it, and the button under the first is not pressed'); await home(); }
+  // The finger that rests came second: at once, a while after on a pen (held, and trembling), or it came and went.
+  for (const how of ['at once', 'later, on a pen', 'and has gone']) {
+    const d = (await mid(how.includes('pen') ? 'Red pen' : 'Clear page')).slice(0, 2), g = await mid('Move the marking tools'); await touch('touchStart', [...g, 1]); if (how !== 'at once') await sleep(60); await touch('touchStart', [...g, 1], [...d, 0]);
+    if (how.includes('pen')) { await sleep(450); await touch('touchMove', [...g, 1], [d[0] + 1, d[1], 0]); } if (how.includes('gone')) { await sleep(40); await touch('touchMove', [...g, 1]); /* the one left out has lifted */ } const rest = how.includes('gone') ? [] : [[...d, 0]];
+    for (let i = 1; i <= 5; i++) { await touch('touchMove', [g[0], g[1] - i * 12, 1], ...rest); await sleep(16); } await sleep(160); await touch('touchEnd'); await sleep(150);
+    const at = await top() - start, hit = (await pressed()).replace(/^Clear page.*/, how.includes('gone') ? '' : '$&'); say(near(at, -60) && !hit, `a finger that came second and rests (${how}) does not take the bar from the one that moves (${Math.round(at)}, ${hit})`); await pressed(); if (await ev(`!!${named('Cancel')}`)) await press('Cancel'); await home(); }
   // The same with a finger that rests on a pen, which by then is held to be moved along its row; and a finger that holds the grip while another touches the page.
   for (const [what, name, ms] of [['a finger that rests on a pen does not hold the bar either', 'Red pen', 450], ['the grip held a while, and the page touched: it still drags the bar', '', 650]]) {
     const g = await mid('Move the marking tools'), d = name ? (await mid(name)).slice(0, 2) : at0, first = name ? [...d, 0] : [...g, 1];

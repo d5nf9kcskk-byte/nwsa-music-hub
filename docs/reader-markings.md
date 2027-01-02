@@ -1130,8 +1130,8 @@ such strip: the page has that room, and the page number is on the bar.
   page.
 - **Only the tools move.** A pen or a finger on Move never draws, turns or moves
   the page. One pointer moves the bar; while it does,
-  another on the bar moves and presses nothing. A finger that only rests there
-  gives way to the next one. When Done (or concert mode) ends marking in the middle of a drag,
+  another on the bar moves and presses nothing. Of two fingers at rest
+  there, the one that moves has it, whichever came first. When Done (or concert mode) ends marking in the middle of a drag,
   the place is not kept. A touch while the Pencil writes, or just
   after it (a palm, by `PALM_MS`), or while it rests on the bar, neither moves the
   bar nor presses a button on it, and a stamp let go on it is not put on the page under it.
