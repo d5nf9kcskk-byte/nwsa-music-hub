@@ -142,7 +142,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
                     >
                       <div className="dir-sub-info">
                         <div className="dir-sub-name">{lastFirst(p.name)}</div>
-                        <div className="dir-sub-instr">{[p.section ?? p.instrument, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join(' · ')}</div>
+                        <div className="dir-sub-instr">{[p.section ?? p.instrument, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join('\u00a0· ')}</div>
                       </div>
                       <span className={`dir-status-badge ${BADGE[r.status as keyof typeof BADGE]}`}>{r.status}</span>
                     </button>

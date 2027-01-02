@@ -333,7 +333,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                   {isConfirmed(d) ? (d.googleSub ? 'Google account confirmed' : 'Sign-in confirmed') : 'Google account not confirmed yet'}
                   {isConfirmed(d) && !isSelf && (
                     <>
-                      &nbsp;· 
+                      {'\u00a0· '}
                       <button
                         type="button"
                         className="dir-tie-reset"

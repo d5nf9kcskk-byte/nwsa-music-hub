@@ -44,7 +44,7 @@ import { staffForGroupPage } from '../director/groupStaff';
 function meetingDaysLabel(days: number[] | undefined): string | null {
   const valid = (days ?? []).filter(d => d >= 0 && d <= 6);
   if (valid.length === 0) return null;
-  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join(' · ');
+  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join('\u00a0· ');
 }
 
 export function PublicEnsemble() {

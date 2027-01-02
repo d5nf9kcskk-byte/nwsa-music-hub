@@ -954,7 +954,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'sa.open':              { en: 'Forms are open', es: 'Hay formularios abiertos' },
   'sa.closesToday':       { en: ', closes today', es: ', cierra hoy' },
   'sa.by':                { en: ', by {date}', es: ', hasta el {date}' },
-  'sa.more':              { en: ' · +{count} more', es: ' · +{count} más' },
+  'sa.more':              { en: '\u00a0· +{count} more', es: '\u00a0· +{count} más' },
   'play.title':           { en: 'Playing today', es: 'Tocan hoy' },
   'play.guest':           { en: 'guest', es: 'invitado' },
   'play.foot':            { en: 'Booked a time on a sign-up form? Your name appears here, and on this event in your subscribed calendar.', es: '¿Reservaste un horario en un formulario de inscripción? Tu nombre aparece aquí y en este evento en el calendario al que estás suscrito.' },

@@ -96,12 +96,12 @@ function weeklySummary(g: RotationGroup, ensembleMap: Record<string, Ensemble>):
   const line = [...daysByPlace.entries()]
     .sort((a, b) => a[1][0] - b[1][0])
     .map(([place, days]) => `${days.map(d => WEEKDAY_LABELS[d]).join('/')}: ${place}`)
-    .join(' · ');
+    .join('\u00a0· ');
   if (line) return line;
   // Degenerate group (e.g. a lone import doc): describe the docs literally.
   return g.docs
     .map(d => `Out of ${ensembleMap[d.ensembleId]?.name ?? d.ensembleId} on ${(d.days ?? []).map(x => WEEKDAY_LABELS[x]).join('/')}`)
-    .join(' · ');
+    .join('\u00a0· ');
 }
 
 function fmtLong(d: string) {

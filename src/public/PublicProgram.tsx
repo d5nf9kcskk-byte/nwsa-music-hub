@@ -33,7 +33,7 @@ declare const __ORG_PERSONNEL__: boolean;
 // Cover-page identity — per-org (config/orgs/*.json → ORG.program).
 const LEADERSHIP = ORG.program.leadership;
 const MISSION_STATEMENT = ORG.program.missionStatement;
-const PARTNERS = ORG.program.partners;
+const PARTNERS = ORG.program.partners.replace(/ +· +/g, '\u00a0· '); // the dot ends a line, never starts one
 
 /** Ensembles on this concert, grouped by shared conductor (mirrors the
  *  template's cover page: one conductor's name over every ensemble they

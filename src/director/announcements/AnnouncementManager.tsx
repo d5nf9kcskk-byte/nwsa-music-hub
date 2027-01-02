@@ -328,7 +328,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
                         <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled&nbsp;· posts {fmtWhen(a.publishAt, TZ)}
-                        &nbsp;· 
+                        {'\u00a0· '}
                       </span>
                     )}
                     {isOwner && a.createdBy && (

@@ -199,7 +199,7 @@ function Panel({ query, turn, onAsk, onClose, hasMatches }: Props): ReactNode {
     );
   } else {
     const said = askLabel(reading, words);
-    const read = [said === turn.text ? '' : said, answer.showing ? askDays(answer.showing, words) : ''].filter(Boolean).join(' · ');
+    const read = [said === turn.text ? '' : said, answer.showing ? askDays(answer.showing, words) : ''].filter(Boolean).join('\u00a0· ');
     const groups = performingEnsembles(ensembles)
       .map(g => ({ label: ensembleDisplayName(g), reading: forGroup(reading, g) }))
       .filter((g): g is { label: string; reading: AskReading } => !!g.reading && run(g.reading)?.state !== 'needsWho');

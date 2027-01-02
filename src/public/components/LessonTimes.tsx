@@ -55,7 +55,7 @@ function whenLabel(lesson: PublicLesson): string {
   const time = lesson.startTime
     ? `${formatTime(lesson.startTime)}${lesson.endTime ? ` – ${formatTime(lesson.endTime)}` : ''}`
     : '';
-  return [day, time].filter(Boolean).join(' · ');
+  return [day, time].filter(Boolean).join('\u00a0· ');
 }
 
 export function LessonTimes({ lessons, studentName }: {

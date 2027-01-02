@@ -107,7 +107,7 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
           )}
           <div className="tick-list">
             {shown.map(p => {
-              const note = [p.note, usual.includes(p.id) && 'usually'].filter(Boolean).join(' · ');
+              const note = [p.note, usual.includes(p.id) && 'usually'].filter(Boolean).join('\u00a0· ');
               return (
                 <label key={p.id} className="tick-row">
                   <input type="checkbox" className="tick" checked={ticked.includes(p.id)}

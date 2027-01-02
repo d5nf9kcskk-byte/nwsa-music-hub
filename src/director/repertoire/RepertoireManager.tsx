@@ -1132,7 +1132,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
   onBack: () => void;
 }) {
   const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
-  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join(' · ');
+  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join('\u00a0· ');
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece.title} tabIndex={-1} ref={panelRef}>

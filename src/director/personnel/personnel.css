@@ -482,9 +482,13 @@ span.pm-fill { cursor: default; }
 .pc-fact { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 /* One above the other on a phone, so a long last name reads whole. */
 .pc-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; align-items: start; }
-.pc-where { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
+/* The chair goes under the section only when the section's name needs the line (#no-cut-words). */
+.pc-where { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-where > :first-child, .pc-where > .pc-field > .pick { min-width: min-content; }
+.pc-where > :first-child { flex: 1 1 0; }
+.pc-where > .pc-seat { flex: 0 0 88px; }
 .pc-seats { display: grid; gap: 8px; margin-top: 8px; }
-.pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
+.pc-seats .pc-where { display: grid; grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
 .pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0 0 7px; min-height: 40px; font-size: 18px; } /* the font draws its × 3.5px low */
 /* At 280px the card's top block was 146px wide and "Also plays in" got an 18px
    column, its picker over the Chair box. The initials step aside and the chair narrows. */

@@ -133,7 +133,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
                       ...row.offConcert.map(id => ({ id, name: displayName(nameOf(id)), note: 'not on this concert' })),
                       ...list.map(p => {
                         const plays = chairsOf.get(p.id) ?? [], other = plays.filter(c => c !== row.chair);
-                        return { id: p.id, name: displayName(p.name), note: [sheetSeat(p), ...(other.length ? [`plays ${other.join(', ')}`] : [])].join(' · '), match: (q: string) => sheetMatches(p, plays, q) };
+                        return { id: p.id, name: displayName(p.name), note: [sheetSeat(p), ...(other.length ? [`plays ${other.join(', ')}`] : [])].join('\u00a0· '), match: (q: string) => sheetMatches(p, plays, q) };
                       }),
                     ]}
                     onSave={onSave && (async ids => {
