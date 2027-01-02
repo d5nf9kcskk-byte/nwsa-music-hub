@@ -2,6 +2,7 @@ import { LineBox } from '../../shared/LineBox';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ScoreBooks } from './ScoreBooks';
+import type { RowOf } from '../personnel/RehearsalPanel';
 import { Check, ChevronRight, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { READER_FILE_BYTES } from '../../shared/readerLimits';
@@ -51,6 +52,7 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 declare const __ORG_STANDALONE__: boolean;
 // The office's Assign panel in the reader (#office-assign), loaded when opened; never in the standalone reader.
 const OfficeParts = __ORG_STANDALONE__ ? null : lazy(() => import('../personnel/OfficeParts'));
+const OfficeRehearsal = __ORG_STANDALONE__ ? null : lazy(() => import('../personnel/RehearsalPanel'));
 /** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
 const LOCKED = __ORG_READER__ === 'read-only';
 
@@ -449,7 +451,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
             <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} {...(reading.setlist ? { setlist: reading.setlist } : {})}
-              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : still => openHub(x, reading.opener, still) }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
+              parts={shelf.find(p => p.parts.some(x => x.path === reading.key))?.parts.map(x => ({ title: x.label, here: x.path === reading.key, open: x.path === reading.key ? undefined : still => openHub(x, reading.opener, still) }))} onClose={() => setReading(null)} assign={assign} scoreFor={scoreFor} {...(OfficeRehearsal && owner.startsWith('staff:') ? { rehearsal: (rowOf: RowOf) => <Suspense fallback={null}><OfficeRehearsal rowOf={rowOf} /></Suspense> } : {})} {...(owner.startsWith('staff:') ? { pageImages: staffPages } : {})} />
           </Suspense>
         </div>,
         document.body,

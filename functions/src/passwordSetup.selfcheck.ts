@@ -36,7 +36,7 @@ import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart, MAX_PART_BYTES, assignChair, principalDesks } from './memberPart.ts';
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
-import { callRow, OFFICE_CALL_KEYS } from './officeCalls.ts';
+import { callRow, OFFICE_CALL_KEYS, REHEARSAL_KEYS, rehearsalSeat } from './officeCalls.ts';
 import { addPart, partRole } from './partAdd.ts';
 import { movedHolders } from './partRename.ts';
 import type { EntryLock } from './entryLock.ts';
@@ -1475,6 +1475,14 @@ check(unclaimedSends === 0, `every email these steps sent took its place on the 
   const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8');
   check(/body\.op === 'calls' \? \(caller\.owner\.startsWith\('staff:'\) \? await officeCalls\(db, body\.eventId\) : \{ status: 403/.test(index),
     'memberLibrary op calls answers the office only, never a player');
+  // Who is at a rehearsal (#rehearsal-panel): a name and a chair, and nothing else, whoever asks.
+  const seat = rehearsalSeat({ id: 'p1', ...row, pronunciation: 'eg-ZAM-pul', doubles: ['Piccolo'] } as unknown as Parameters<typeof rehearsalSeat>[0]);
+  check(Object.keys(seat).join() === 'id,name,preferredName,instrument,section,seat', `rehearsalPlayers: one player is only ${REHEARSAL_KEYS.join(', ')}: got ${Object.keys(seat).join()}`);
+  check(/body\.op === 'rehearsal' \? \(caller\.owner\.startsWith\('staff:'\) \? await rehearsalPlayers\(db, body\.eventId, orgClock\(ORG\.timezone\)\) : \{ status: 403/.test(index),
+    'memberLibrary op rehearsal answers the office only');
+  const mp = index.slice(index.indexOf('export const memberPart'), index.indexOf('export const memberLibrary'));
+  check(mp.indexOf("req.body?.op === 'rehearsal'") > mp.indexOf('await ended(personnelId)') && mp.includes("rehearsalPlayers(getFirestore(), req.body?.eventId, orgClock(ORG.timezone), personnelId)"),
+    'memberPart answers who is at a rehearsal only after the member sign-in and the archived-player refusal, as the entry\'s own personnelId');
 }
 
 if (failures) {

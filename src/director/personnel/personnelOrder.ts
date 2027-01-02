@@ -110,6 +110,20 @@ export function seatedAt<P extends { id: string; section?: string; seat?: number
 }
 
 /**
+ * Who is at one service, as Take Roll lists them: the people its contracts call (`calledIds`; with none of them on it, or
+ * `everyone`, all who play in its orchestras), nobody archived, each at the chair of its concert (`seatedAt`), in score
+ * order. The roll, the reader's Rehearsal panel and the server's answer to it (#rehearsal-panel) all ask here.
+ */
+export function peopleAt(
+  service: Service, concerts: readonly Service[], people: Personnel[], contracts: Contract[], docs: readonly ConcertPersonnel[], everyone = false,
+): Personnel[] {
+  const called = everyone ? new Set<string>() : calledIds(contracts, service, concerts);
+  return seatedAt(people, service, concerts, docs)
+    .filter(p => p.status !== 'Inactive' && (called.size ? called.has(p.id) : p.ensembleIds?.some(id => service.ensembleIds?.includes(id))))
+    .sort(byScoreSectionSeat);
+}
+
+/**
  * The calls a podium contract of this person's covers, marked `podium`
  * (#conductor-scores): the conductor gets every score of those calls'
  * pieces (pieceParts). Given the same contracts and events as calledIds,
@@ -255,4 +269,19 @@ export function defaultService<T extends Timed>(sorted: T[], today: string, now:
     const ends = e.endTime || (next?.date === today && next.startTime) || '24:00';
     return ends > now;
   }) ?? sorted[sorted.length - 1];
+}
+
+/**
+ * The rehearsal the conductor is in (#rehearsal-panel), else the next one. Rehearsals run over, so one that has ended
+ * stays for an hour, unless the next one that day has started. Undefined: none is left.
+ */
+export function rehearsalNow<T extends Timed>(services: readonly T[], today: string, now: string): T | undefined {
+  const sorted = [...services].sort(byWhen);
+  return sorted.find((e, i) => {
+    if (e.date !== today) return e.date > today;
+    const next = sorted[i + 1];
+    const over = e.endTime ? `${String(Number(e.endTime.slice(0, 2)) + 1).padStart(2, '0')}${e.endTime.slice(2)}` : '24:00';
+    const starts = (next?.date === today && next.startTime) || '24:00';
+    return now < over && now < starts;
+  });
 }

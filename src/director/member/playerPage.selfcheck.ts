@@ -2860,6 +2860,23 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a Librarian\'s part change is the same transaction and is never queued (no list on screen to queue from)');
 }
 
+// The Rehearsal panel (#rehearsal-panel; Grant, 2027-01-02: "be able to quickly find it with a one-button push or two-button push").
+{
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const app = src('./MemberApp.tsx'), lib = src('./Library.tsx'), shared = src('../repertoire/RepertoireManager.tsx'), panel = src('../personnel/RehearsalPanel.tsx'), ask = src('../personnel/rehearsalPeople.ts');
+  const head = reader.slice(reader.indexOf('<header className="dir-part-reader-head"'), reader.indexOf('</header>'));
+  check(/\{!concert && !draw && rehearsal && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'rehearsal'\} onClick=\{e => openSheet\('rehearsal', e\.currentTarget\)\}/.test(head)
+    && /\{!concert && !draw && sheet === 'rehearsal' && rehearsal && \(/.test(reader),
+    'one button in the top bar opens the rehearsal panel, and there is none in concert mode, while marking, or with no panel to show');
+  check(panel.includes('id="rehearsal-order"') && panel.includes('id="rehearsal-people"') && !/role="tab"|<Fold|<details/.test(panel), 'the order and the players are on the one panel: no switch and no fold between them');
+  check(/const podium = useMemo\(\(\) => allCalls\.filter\(e => e\.podium && e\.type !== 'Concert' && !isCancelled\(e\)\), \[allCalls\]\);/.test(app) && /: podium\.length \? \(rowOf: RowOf\)/.test(app) && /: undefined;\n {2}\/\/ The player's requests/.test(app),
+    'signed in as a player, only a person who conducts a coming rehearsal has the button');
+  check(lib.includes("OfficeRehearsal && owner.startsWith('staff:') ? { rehearsal:") && shared.includes('__ORG_PERSONNEL__ && OfficeRehearsal ? { rehearsal:') && lib.includes('const OfficeRehearsal = __ORG_STANDALONE__ ? null : lazy('),
+    'the office has it at every door to the reader; the school and the standalone reader never load it');
+  check(!/localStorage|indexedDB|sessionStorage|putPart/.test(ask + panel), 'other people\'s names are kept in memory only, never on the device');
+  check(src('../../public/PlayerPrivacy.tsx').includes('The conductor of a rehearsal sees, for that rehearsal, the names, instruments and chairs of the players called to it.'), 'the privacy page says what a conductor sees');
+}
+
 // Links to the player page (#player-links; Grant, 2026-12-20): a post's link lands a player on their own section.
 {
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
