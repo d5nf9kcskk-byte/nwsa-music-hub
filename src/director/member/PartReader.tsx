@@ -2170,10 +2170,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
   const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
     setInkNote(n => ([MARKS_LEFT_OUT, PICTURE_LEFT_OUT].includes(n) ? '' : n)); // said of the last copy, not of this one
+    // Pressed before the music, or the marks on every part, were here. Said once the copy has gone: a phone's sheet lies over the note,
+    // and the save that "Save all" makes by itself clears it meanwhile.
+    const early = !marks ? '' : !pages ? MARKS_LEFT_OUT : marks.parts.every(({ path }) => store.current.has(path) && (layers.has(path) || refused.current.has(path))) ? '' : MARKS_LATE;
     // What the copy lacks is said first.
     if ((await go(await markedCopy())) === 'again') { setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : [MARKS_LEFT_OUT, PICTURE_LEFT_OUT].includes(n) ? `${n} ${TAP_AGAIN}` : TAP_AGAIN)); return; }
     if (copy.current?.short) copy.current = null; // the next one tries again for what this one lacks
     setInkNote(n => (n.endsWith(TAP_AGAIN) || [SAVING_ALL, MARKS_LATE].includes(n) ? '' : n));
+    if (early) setInkNote(early);
   };
   useEffect(() => {
     if (!marks) return;

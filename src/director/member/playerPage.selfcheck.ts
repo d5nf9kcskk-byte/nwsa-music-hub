@@ -913,6 +913,9 @@ check(/if \(!marks\) return plain;\s*\/\/[^\n]*\n\s*if \(!pages\) \{ setInkNote\
   'saved before it has opened, or when it will not open, a part goes without its marks only with a word about it');
 check(/const hand = async \([^\n]*\n\s*setInkNote\(n => \(\[MARKS_LEFT_OUT, PICTURE_LEFT_OUT\]\.includes\(n\) \? '' : n\)\);/.test(reader),
   'what was said of the last copy is not left standing over the next one');
+check(/const early = !marks \? '' : !pages \? MARKS_LEFT_OUT : marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && \(layers\.has\(path\) \|\| refused\.current\.has\(path\)\)\) \? '' : MARKS_LATE;/.test(reader)
+    && /\[SAVING_ALL, MARKS_LATE\]\.includes\(n\) \? '' : n\)\);\n\s*if \(early\) setInkNote\(early\);\n\s*\};/.test(reader),
+  'a Save pressed before the marks on every part are here says so once the copy has gone');
 // Save on a phone or tablet is the share sheet and nothing else: no share
 // sheet for files, no Save button, and never an <a download> on a touch
 // screen (WebKit 290847). A computer downloads.
