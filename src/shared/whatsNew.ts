@@ -38,6 +38,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The conductor's Rehearsal panel (#rehearsal-panel). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-rehearsal-panel',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'In a score: the rehearsal order and who is there',
+    audience: 'staff' as const,
+    expires: '2027-02-01',
+    bullets: [
+      'Open any score or part and tap the clipboard at the top. The rehearsal order and the players for the rehearsal you are in come up together. Tap the page to put them away.',
+      'It opens on the rehearsal going on now, or the next one. Pick another by its name at the top.',
+    ],
+  }] : []),
   // Page turns that follow a recording (#reader-follow). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-follow',

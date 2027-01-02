@@ -66,6 +66,7 @@ import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
 import { markAll } from '../functions/src/memberRows.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { assignChair, principalDesks, servePart } from '../functions/src/memberPart.ts';
+import { rehearsalPlayers } from '../functions/src/officeCalls.ts';
 import { addPart } from '../functions/src/partAdd.ts';
 import { saveDetails } from '../functions/src/memberDetails.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
@@ -497,6 +498,25 @@ say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'flute-piece', l
 say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'demo-piece', label: 'Violins I', ids: ['fb'] }, TODAY)).status === 403, 'and another section\'s chair');
 say((await assignChair(adminDb, 'fb', { eventId: 'e1', pieceId: 'flute-piece', label: 'Flute 2', ids: null }, TODAY)).status === 200
   && (await adminDb.doc('concertPersonnel/e1').get()).data().partHolders.length === 1, 'back to the usual takes that chair\'s change away');
+
+// Who is at a rehearsal (#rehearsal-panel): its conductor sees names and chairs, nobody else who signs in as a player does.
+await adminDb.doc('events/r1').set({ title: 'Rehearsal', type: 'Rehearsal', date: '2026-12-28', startTime: '19:00', ensembleIds: ['orch'] });
+await adminDb.doc('events/r0').set({ title: 'Rehearsal', type: 'Rehearsal', date: '2026-12-19', startTime: '19:00', ensembleIds: ['orch'] });
+await adminDb.doc('personnel/cond').set({ name: 'Con Ductor', status: 'Contracted', ensembleIds: ['orch'] });
+await adminDb.doc('contracts/c-cond').set({ personnelId: 'cond', category: 'podium', position: 'Conductor', status: 'Signed', eventIds: ['e1'], baseRateCents: 99900 });
+const room = await rehearsalPlayers(adminDb, 'r1', TODAY, 'cond');
+say(room.status === 200 && ['p1', 'fa', 'fb'].every(x => room.players.some(p => p.id === x)) && room.players.findIndex(p => p.id === 'fb') < room.players.findIndex(p => p.id === 'fa'),
+  'the conductor sees who the rehearsal calls, the concert\'s principal first', JSON.stringify(room).slice(0, 200));
+say(room.status === 200 && room.players.every(p => Object.keys(p).every(k => ['id', 'name', 'preferredName', 'instrument', 'section', 'seat'].includes(k))), 'names and chairs only: no status, fee, note or contact');
+say((await rehearsalPlayers(adminDb, 'r1', TODAY, 'p1')).status === 403, 'a player who does not conduct it is refused');
+say((await rehearsalPlayers(adminDb, 'r0', TODAY, 'cond')).status === 404 && (await rehearsalPlayers(adminDb, 'nope', TODAY, 'cond')).status === 404, 'a rehearsal that is past, or not there, answers nobody');
+await adminDb.doc('contracts/c-fa').update({ status: 'Draft' });
+const unsent = await rehearsalPlayers(adminDb, 'r1', TODAY, 'cond'), office = await rehearsalPlayers(adminDb, 'r1', TODAY);
+say(unsent.status === 200 && !unsent.players.some(p => p.id === 'fa') && office.status === 200 && office.players.some(p => p.id === 'fa'), 'a contract not sent yet is the office\'s alone to see');
+await adminDb.doc('contracts/c-cond').update({ status: 'Draft' });
+say((await rehearsalPlayers(adminDb, 'r1', TODAY, 'cond')).status === 403, 'a podium contract not sent yet opens nothing');
+for (const path of ['events/r1', 'events/r0', 'personnel/cond', 'contracts/c-cond']) await adminDb.doc(path).delete();
+await adminDb.doc('contracts/c-fa').update({ status: 'Signed' });
 await adminDb.doc('concertPersonnel/e1').delete();
 
 // ── Staff and visitors on the parts path ──

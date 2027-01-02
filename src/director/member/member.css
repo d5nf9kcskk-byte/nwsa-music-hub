@@ -1388,6 +1388,8 @@ html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
 .dir-part-reader-principal { width: min(392px, calc(100vw - 12px)); }
+/* The Rehearsal panel (#rehearsal-panel): as wide as its two lists, side by side. What is in it: personnel/rehearsal.css. */
+.dir-part-reader-changes-at > .dir-part-reader-sheet.dir-part-reader-rehearsal { width: min(860px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); max-width: none; max-height: min(80vh, 760px, 100vh - var(--rd-sheet-top, 60px) - 12px - env(safe-area-inset-bottom)); }
 /* minmax(0, 1fr): the picker is as wide as the panel, not as its longest title (320px, Largest text). */
 .dir-member-principal-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 6px; font-size: var(--m-13); font-weight: 700; }
 .dir-member-principal-piece > :is(select, .pick) { min-height: 44px; font-size: var(--m-16); }
