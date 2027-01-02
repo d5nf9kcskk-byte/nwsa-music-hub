@@ -15,7 +15,7 @@ import { onMicTaken } from './recorder';
 import { PALM_MS } from './markings';
 import { NO_VIEW, soundsNow } from './takePlayer';
 import { AGREED, agreed, noteTitles } from './videoTitles';
-import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
+import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
 /**
@@ -331,7 +331,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const unhand = (el: HTMLElement) => {
     edge.current = pinch.current = null;
     el.removeAttribute('data-moving'); el.removeAttribute('data-pinch');
-    for (const p of ['left', 'top', '--tube-wide', '--tube-high', '--tube-tall']) el.style.removeProperty(p);
+    for (const p of ['left', 'top', '--tube-wide', '--tube-high', '--tube-strip', '--tube-tall']) el.style.removeProperty(p);
   };
   const shut = (byHand: boolean) => {
     me.pause();
@@ -480,9 +480,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
     // window, so it is measured at the width that is asked about: at today's, a width could fit until it was drawn, without end.
     const trouble = el.querySelector<HTMLElement>('.dir-reader-tube-wrong'), more = (w: number) => {
-      if (!trouble?.offsetHeight) return STRIP + 2;
+      if (!trouble?.offsetHeight) return stripOf(w) + 2;
       trouble.style.cssText = `width: ${w - 2}px; transition: none`; // with less motion asked for, a width too takes a moment to be true
-      const h = STRIP + 2 + trouble.offsetHeight;
+      const h = stripOf(w) + 2 + trouble.offsetHeight;
       trouble.style.cssText = '';
       return h;
     };
@@ -628,7 +628,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
 
   // ── Sized (#reader-tube-size) ──
   /** Drawn this wide while a hand is on it. */
-  const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); };
+  const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); el.style.setProperty('--tube-strip', `${stripOf(wide)}px`); };
   /** Asked for larger while a menu holds it small, it is never left smaller than it was asked to be before. */
   const asks = (wide: number) => { const now = heldTo(wide, room.most); return wide >= room.wide ? Math.max(now, size) : now; };
   /** And the large one's height, from how tall it was as they began. Asked for no other than it was, what was kept stays, never set too. */
@@ -684,7 +684,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     stopGlide(el);
     el.style.transform = '';
     const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, video = frame.current!.offsetHeight;
-    pinch.current = { ids, gap: apart(p, q), fx: (mx - r.left) / r.width, fy: (my - r.top) / r.height, wide: large ? wideOf(video) : r.width, big: large, more: STRIP + 2 + el.querySelector<HTMLElement>('.dir-reader-tube-wrong')!.offsetHeight, by: 1, sized: false };
+    pinch.current = { ids, gap: apart(p, q), fx: (mx - r.left) / r.width, fy: (my - r.top) / r.height, wide: large ? wideOf(video) : r.width, big: large, more: 2 + el.querySelector<HTMLElement>('.dir-reader-tube-wrong')!.offsetHeight, by: 1, sized: false };
     pinchDraw(); // at once: a slide was caught, or a drag had moved it
   };
   const pinchDraw = () => {
@@ -700,7 +700,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       el.style.setProperty('--tube-tall', `${Math.max(SHORTEST, began + keepTall(tall * d.by) - top)}px`);
       return;
     }
-    const wide = heldTo(d.wide * d.by, room.most), high = d.more + highOf(wide);
+    const wide = heldTo(d.wide * d.by, room.most), high = d.more + stripOf(wide) + highOf(wide);
     draw(el, wide);
     el.setAttribute('data-pinch', '');
     el.style.left = `${Math.max(0, Math.min(mx - page.left - d.fx * wide, page.width - wide))}px`;
@@ -827,7 +827,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) { e.stopPropagation(); e.preventDefault(); } tapped.current = ''; }}
       onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
-      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px` } as React.CSSProperties}>
+      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px`, '--tube-strip': `${stripOf(room.wide)}px` } as React.CSSProperties}>
       {framed && (
         <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={at} data-away={away || undefined} data-big={large || undefined} data-out={out || undefined}
           inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget && !held.current) stopGlide(e.currentTarget); }}>
