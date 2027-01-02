@@ -683,14 +683,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
-    id: '2027-01-01-reader-youtube-size',
+    id: '2027-01-02-reader-youtube-size',
     personnel: true,
-    date: '2027-01-01',
+    date: '2027-01-02',
     title: 'Make the YouTube window any size',
     audience: 'both' as const,
     expires: '2027-01-31',
     bullets: [
       'Pinch with two fingers to make the video very small or large. Put the first finger on the dark strip above the video or on its gold edge.',
+      'The smallest is now smaller: the video and a thin strip, with no gold edge. Pinch on the strip, or tap the arrows, to make it larger again.',
       'You can also drag the gold edge with one finger, or tap the arrows for small, middle and large.',
       'It stays the size you leave it on this device.',
     ],
