@@ -38,6 +38,7 @@ import MusicSpots, { type Landing } from './MusicSpots';
 import { MAX_SPOTS, isJump, swapSpots, type Smart, type Spot, type SpotRegion } from './spots';
 import { glide, stopGlide, trail } from './glide';
 import { shrinkBack } from './shrinkBack';
+import { useAwake } from './useAwake';
 import { dragPens, scrollerOf } from './penDrag';
 import { GRIPS, SHAPE_LIST, findShape, gripsOf, isShapeId, nearest, newShape, placedAt, pullEnd, pullSide, resized, scaled, type Found, type ShapeId } from './shapes';
 import { ShapeIcon, ShapesCard } from './ShapesCard';
@@ -1559,20 +1560,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => { dead = true; void task?.destroy(); };
   }, [bytes, attempt]);
 
-  // Keep the screen awake while the part is open. The browser drops the lock
-  // whenever the app is hidden, so take it again on return. Absent or refused
-  // (older iPhones in a Home Screen app before iOS 18.4): the screen dims as usual.
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let gone = false;
-    const take = () => {
-      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
-      navigator.wakeLock.request('screen').then(l => { if (gone) void l.release(); else lock = l; }).catch(() => {});
-    };
-    take();
-    document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => {}); };
-  }, []);
+  useAwake(); // while the part is open
 
   // The page stays put when the bars come and go (#reader-still; Grant, 2026-12-30: "no hesitation"). Pages are drawn for
   // the whole reader (`drawBox`), which the bars and marking never change, and laid out in the room there is (`roomOf`):
