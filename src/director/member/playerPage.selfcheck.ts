@@ -1646,13 +1646,17 @@ check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\
 check(/const \[saves\] = useState\(\(\) => READS && canSave\(\)\);/.test(app) && /openBook\(\{ \.\.\.concert, front: frontOf\(concert\), saveAll: true \}, book\.parts, 'list', e\.currentTarget\)/.test(app)
   && /saveAll=\{reading\.saveAll\}/.test(app) && !/saveAll/.test(app.slice(app.indexOf('place: { kind, call: {'), app.indexOf('startPage: back?.page'))),
   'Save all my parts is the whole book with a flag on it, offered only where a file can be saved, and a book opened again after the app was closed does not save itself again');
-check(/marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && prefs\.has\(path\) && layers\.has\(path\) && owns\.has\(path\)\)/.test(reader)
+check(/marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && \(!draftOn\(path\) \|\| store\.current\.has\(draftOn\(path\)\)\)\s*&& prefs\.has\(path\) && \(layers\.has\(path\) \|\| refused\.current\.has\(path\)\) && \(owns\.has\(path\) \|\| bmKnown\.has\(path\)\)\)/.test(reader)
+  && /marksAsked\(marks!\.ownerId, await markKey\(p\), draftOn\(p\) && await markKey\(draftOn\(p\)\)\)/.test(reader)
+  && /void askHub\(\)\.then\(all => \{ if \(all\.every\(Boolean\)\) heard = true; else left = 1; \}, \(\) => \{ left = 1; \}\);/.test(reader) && /const at = heard \? marksIn\(\) : -1;/.test(reader)
+  && /if \(again \|\| !marks\.handed\) refused\.current\.add\(path\);/.test(reader) && /else refused\.current\.add\(path\); \}, \(\) => \{ refused\.current\.add\(path\); \}\);/.test(reader)
   && /ownSpaces\.split\('\\n'\)\.every\(at => !at \|\| store\.current\.has\(at\)\)/.test(reader)
   && /if \(still < 3 && --left\) return;\s*clearInterval\(wait\);\s*if \(still < 3\) setInkNote\(MARKS_LATE\); else saveNow\(\);/.test(reader),
-  'it waits until every part\'s marks, layers and settings are in and have stopped coming; after eight seconds it says some marks may be missing, and waits for a tap');
-check(/saves && \(inkNote === TAP_AGAIN \|\| inkNote === MARKS_LATE\) && <>\{' '\}<button type="button" onClick=\{\(\) => \{ void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
+  'it waits for the Hub\'s own answer on every part, its marks, layers, draft and settings, and until they have stopped coming; a part with no settings and layers it may not have hold nothing up; after eight seconds, or with no signal, it says some marks may be missing, and waits for a tap');
+check(/saves && \(inkNote === TAP_AGAIN \|\| inkNote === MARKS_LATE\) && <>\{' '\}<button type="button" onClick=\{\(\) => \{ panel\.current\?\.focus\(\{ preventScroll: true \}\); if \(inkNote === MARKS_LATE\) setInkNote\(SAVING_ALL\); void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
+  && /!\(failed && inkNote === SAVING_ALL\) && !liesOver\(inkNote\) && <p/.test(reader)
   && /else setInkNote\(n => \(\[TAP_AGAIN, SAVING_ALL, MARKS_LATE\]\.includes\(n\) \? '' : n\)\);/.test(reader),
-  'a copy that is ready has its button in the note that says so, and the note goes once it is handed over');
+  'a copy that is ready has its button in the note that says so; pressed, it says what it is doing, keeps the keyboard in the reader, and goes once the copy is handed over; a part that will not open is not said to be saved');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
 check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
   && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))

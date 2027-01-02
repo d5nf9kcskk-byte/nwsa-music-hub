@@ -17,7 +17,7 @@ import {
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
-import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
+import { marksAsked, putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
@@ -1122,6 +1122,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What has been sent on each part (by path), the newest; `painted` is what the page on screen draws. */
   const [layers, setLayers] = useState<ReadonlyMap<string, LayerDocs>>(new Map());
   const newest = useRef<ReadonlyMap<string, LayerDocs>>(new Map());
+  /** Parts whose shared layers this person may not have: nothing more to wait for. */
+  const refused = useRef(new Set<string>());
   const painted = useRef<ReadonlyMap<string, LayerDocs>>(new Map());
   const paintedFor = useRef('');
   /** The writer's drafts by draft path (also in `store`, where the pen finds them). */
@@ -2167,8 +2169,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The rules give them to those the Hub has handed the part. Refused on a copy this device
       // kept: ask the Hub once to check and note it (marks.handed), then listen again.
       const listen = (again: boolean): (() => void) => watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {
+        if (again || !marks.handed) refused.current.add(path);
         if (again || dead || !marks.handed) return;
-        void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
+        void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); else refused.current.add(path); }, () => { refused.current.add(path); });
       });
       offs.push(listen(false));
       const withIt = (had: ReadonlySet<string>) => had.has(path) ? had : new Set(had).add(path);
@@ -2196,16 +2199,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own, same) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(same); }, () => setInkNote(NOT_LOADED), store.current.get(space)));
   }, [marks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
-  // "Save all my parts" (#save-all): saved by itself once every part's marks are in and nothing more has come for a moment (this
-  // device's own copy answers before the Hub does). Where that takes too long, the note says marks may be missing, with Save on it.
-  const marksIn = useEffectEvent(() => (!marks || (marks.parts.every(({ path }) => store.current.has(path) && prefs.has(path) && layers.has(path) && owns.has(path))
+  // "Save all my parts" (#save-all): saved by itself once the Hub has answered for the marks on every part (`marksAsked`: this
+  // device's own copy comes first, without what another device or a section leader has added since), they are here, and nothing more
+  // has come for a moment. With no answer, or a late one, the note says marks may be missing, with Save on it. A part never given a
+  // setting has no list of own layers to wait for (`bmKnown`).
+  const draftOn = (path: string) => { const s = seatFor(marks, path); return s ? draftPath(path, s.kind) : ''; };
+  const marksIn = useEffectEvent(() => (!marks || (marks.parts.every(({ path }) => store.current.has(path) && (!draftOn(path) || store.current.has(draftOn(path)))
+    && prefs.has(path) && (layers.has(path) || refused.current.has(path)) && (owns.has(path) || bmKnown.has(path)))
     && ownSpaces.split('\n').every(at => !at || store.current.has(at))) ? changed.current : -1));
+  const askHub = useEffectEvent(() => Promise.all([...new Set(marks?.parts.map(p => p.path))].map(async p => marksAsked(marks!.ownerId, await markKey(p), draftOn(p) && await markKey(draftOn(p))))));
   const saveNow = useEffectEvent(() => { void hand(savePart); });
   useEffect(() => {
     if (!saveAll || !saves || !doc) return;
-    let left = 40, seen = -1, still = 0;
+    let left = 40, seen = -1, still = 0, heard = false;
+    void askHub().then(all => { if (all.every(Boolean)) heard = true; else left = 1; }, () => { left = 1; }); // no signal: no use waiting
     const wait = setInterval(() => {
-      const at = marksIn();
+      const at = heard ? marksIn() : -1;
       still = at >= 0 && at === seen ? still + 1 : 0;
       seen = at;
       if (still < 3 && --left) return;
@@ -4981,7 +4990,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote === TAP_AGAIN || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { void hand(savePart); }}>Save or share</button></>}</p>}
+      {!concert && inkNote && !(failed && inkNote === SAVING_ALL) && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote === TAP_AGAIN || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { panel.current?.focus({ preventScroll: true }); if (inkNote === MARKS_LATE) setInkNote(SAVING_ALL); void hand(savePart); }}>Save or share</button></>}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
