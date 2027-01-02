@@ -546,7 +546,7 @@ const notch = async (w, h) => {
     await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader ${card}')`);
   }
   await g.tap('Mark'); await g.until(HAS('Done')); await sleep(300);
-  const bars = '.dir-part-reader-where button, .dir-part-reader-where > p, .dir-part-reader-tools';
+  const bars = '.dir-part-reader-tools';
   check(!await g.ev(OUT(bars)), `${name}: and what marking shows ${await g.ev(OUT(bars))}`);
   for (const [tray, box] of [['Stamps', '.dir-part-reader-tray'], ['Shapes', '.dir-part-reader-shapecard']]) {
     // By script: on a phone on its side the tray that is open lies over the bar.

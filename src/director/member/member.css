@@ -959,7 +959,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); background: var(--rd-mark-tint); color: var(--rd-ink); }
 /* While marking, a Pencil's line may begin where a bar just came (`onBar`): the browser must not take it for a pan and cancel
    it. But where a row of the marking bar holds more than fits, a finger scrolls it. */
-.dir-part-reader[data-draw] :is(.dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-arrow, .dir-part-reader-tools), .dir-part-reader[data-draw] :is(.dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-tools) * { touch-action: none; }
+.dir-part-reader[data-draw] :is(.dir-part-reader-note, .dir-part-reader-arrow, .dir-part-reader-tools), .dir-part-reader[data-draw] :is(.dir-part-reader-note, .dir-part-reader-tools) * { touch-action: none; }
 .dir-part-reader[data-draw] .dir-part-reader-tools [data-more], .dir-part-reader[data-draw] .dir-part-reader-tools [data-more] * { touch-action: pan-x; }
 /* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
 :is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
@@ -1113,7 +1113,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    and the tools. The grip, the bin, Undo, Redo, Send and Done never scroll away. The order below is only for one row. */
 .dir-part-reader-bar { display: flex; flex-wrap: wrap; align-items: center; }
 .dir-part-reader-bar span { display: flex; align-items: center; flex: none; }
-.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* `min-content`: the arrows and the layer's name always have what they need, so the name never lies over an arrow. */
+.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: min-content; overflow-x: auto; scrollbar-width: none; }
 .dir-part-reader-bar > .dir-part-reader-out { flex: 1 0 0; min-width: max-content; justify-content: flex-end; gap: 2px; }
 .dir-part-reader-bar > .dir-part-reader-break { flex: 0 0 100%; }
 .dir-part-reader-bar > .dir-part-reader-strip { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -1125,15 +1126,25 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* A pen not saved yet: a broken edge until plus keeps it. */
 .dir-part-reader-tools button[data-new]:not([aria-pressed="true"]) { box-shadow: none; outline: 2px dashed var(--rd-muted); outline-offset: -4px; }
 .dir-part-reader-tools .dir-part-reader-plus { color: var(--rd-accent); }
-.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; }
+.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 2px 4px; flex-direction: column; }
+/* The layer the pen is on (#reader-layer-name) is always in sight, however its row is scrolled: it says who will see the next mark.
+   A shared one is filled in its colour, by PartReader. On a narrow bar the name is under its sign, as Send's word is. */
+/* Short of room, the name goes onto two lines between its words before the button lies over an arrow. */
+.dir-part-reader-tools .dir-part-reader-layerbtn { flex: 0 1 auto; min-width: min-content; position: sticky; left: 0; right: 0; z-index: 1; background: var(--rd-mark-tint); }
 .dir-part-reader-layerbtn > svg { flex: none; }
-/* The narrowest bar with Send and the score both on it: the layer keeps its place, and an arrow scrolls (the page has its own). */
-@container (max-width: 330px) { .dir-part-reader-tools .dir-part-reader-layerbtn { order: -1; } }
-.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; line-height: 1.1; max-width: 9em; overflow-wrap: break-word; text-align: left; }
+.dir-part-reader-layerbtn > svg:first-child { width: 16px; height: 16px; color: inherit !important; }
+.dir-part-reader-layerbtn > svg:last-child { display: none; }
+/* A phone's bar has no room for all of it beside the name: the page count goes, whole (the page prints it), never the arrows, since
+   a bar let go half way up lies over the page's own. Only the narrowest has no room for the arrows either. */
+@container (max-width: 499.99px) { .dir-part-reader-tools .dir-part-reader-at { display: none; } }
+@container (max-width: 330px) { .dir-part-reader-nav > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+/* The same on any phone where Send and Hide the score both stand beside Done, or one of them at the largest text: no room for the arrows there. */
+@container (max-width: 415px) { .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(3)) > button:not(.dir-part-reader-layerbtn), :root[data-m-size="largest"] .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(2)) > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+.dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: min(8.5em, 27cqi); overflow-wrap: break-word; text-align: center; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
 .dir-part-reader-tools .dir-part-reader-done { min-height: 40px; padding: 0 12px; background: var(--rd-mark); color: var(--rd-mark-ink); font-size: var(--m-15); font-weight: 800; }
-/* Send keeps its word at any width: the line at the top of the page says to tap it. On a phone the word is under the icon. */
+/* Send keeps its word at any width: it is what shows a draft to everyone. On a phone the word is under the icon. */
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px !important; min-height: 40px !important; padding: 0 2px !important; border: 0 !important; box-shadow: none !important; line-height: 1.05; }
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn > svg { flex: none; width: 14px; height: 14px; color: inherit !important; }
 .dir-part-reader-tools .dir-part-reader-out .dir-part-reader-word { max-width: 76px; font-size: var(--m-11); text-align: center; white-space: normal; }
@@ -1150,8 +1161,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
     .dir-part-reader-bar > .dir-part-reader-strip { display: contents; }
     .dir-part-reader-strip > .dir-part-reader-pens { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; margin-left: 4px; padding-left: 4px; border-left: 1px solid var(--rd-muted); }
     .dir-part-reader-strip > .dir-part-reader-kinds { margin-left: auto; padding-left: 4px; border-left: 1px solid var(--rd-muted); }
-    .dir-part-reader-tools .dir-part-reader-layerbtn { margin-left: 4px; padding: 0 8px; }
-    .dir-part-reader-layerbtn > b { display: block; }
+    .dir-part-reader-tools .dir-part-reader-layerbtn { flex-direction: row; gap: 4px; margin-left: 4px; padding: 0 8px; }
+    .dir-part-reader-layerbtn > b { max-width: 9em; font-size: var(--m-15); text-align: left; }
+    .dir-part-reader-layerbtn > svg:first-child { width: 20px; height: 20px; }
+    .dir-part-reader-layerbtn > svg:last-child { display: block; }
     .dir-part-reader-tools .dir-part-reader-done { padding: 0 20px; }
     .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn { flex-direction: row; gap: 6px !important; padding: 0 12px !important; }
     .dir-part-reader-tools .dir-part-reader-out .dir-part-reader-word { max-width: none; font-size: var(--m-13); }
@@ -1190,40 +1203,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
   .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-height: 80vh; }
   .dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: calc(50vw - var(--rd-sheet-aim, 50vw)) 100%; }
 }
-/* Shared layers (#reader-layers): the frame while a writer draws on one, whose copy the pen is on, Changes. */
+/* Shared layers (#reader-layers): the frame while a writer draws on one, Changes. */
 .dir-part-reader[data-layer="o"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #7e22ce; }
-/* Whose copy the pen is on, at the top of the page while the marking tools are open. Two choices side by side that say who
-   sees the mark, the chosen one filled and ticked (never colour alone); under them one line, a band in the layer's
-   colour while the pen is on a shared layer. The page is laid out clear of it (roomOf, #reader-still). */
-.dir-part-reader-where { display: grid; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--dir-border); background: var(--rd-desk); }
-.dir-part-reader-where[data-on="o"] { --layer-ink: #15803d; }
-.dir-part-reader-where[data-on="s"] { --layer-ink: #7e22ce; }
-.dir-part-reader-where > p { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--m-13); font-weight: 700; line-height: 1.35; }
-.dir-part-reader-where[data-on] > p { padding: 6px 10px; border-radius: var(--m-box); background: var(--layer-ink); color: #fff; }
-.dir-part-reader-where[data-on] > p > svg { margin-top: 1px; color: #fff !important; }
-.dir-part-reader-who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 640px; }
-.dir-part-reader-who > button { min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 5px 10px; border: 2px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.dir-part-reader-who > button > b { display: flex; align-items: center; gap: 4px; font-size: var(--m-15); font-weight: 800; line-height: 1.2; }
-.dir-part-reader-who > button > b > svg { flex: none; }
-.dir-part-reader-who > button > small { display: flex; align-items: center; gap: 4px; font-size: var(--m-13); font-weight: 600; line-height: 1.2; }
-.dir-part-reader-who > button[aria-pressed="true"] { border-color: var(--rd-mark); background: var(--rd-mark); color: var(--rd-mark-ink); }
-.dir-part-reader-who > button[data-kind="o"][aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
-.dir-part-reader-who > button[data-kind="s"][aria-pressed="true"] { border-color: #7e22ce; background: #7e22ce; color: #fff; }
-.dir-part-reader-who > button[aria-pressed="true"] > small > svg { color: #fff !important; }
-/* Room for it: the line stands beside the choices, so the page under them gives up less (a phone on its side too). */
-@media (min-width: 600px) {
-  .dir-part-reader-where:has(> .dir-part-reader-who) { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; padding: 4px 8px; }
-  .dir-part-reader-who { grid-template-columns: auto auto; }
-}
-/* A phone: "Only me" takes its own width and the longer choice the rest, so each stays on one line, and the bar is
-   tighter. The page under it then still shows whole on a 375 by 812 phone (a shorter page area is read by scrolling). */
-@media (max-width: 479px) {
-  .dir-part-reader-where { gap: 4px; padding: 4px 8px; }
-  .dir-part-reader-where[data-on] > p { padding: 4px 8px; }
-  .dir-part-reader-who { grid-template-columns: auto 1fr; gap: 4px; }
-  .dir-part-reader-who > button { padding: 3px 8px; }
-}
+
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
 .dir-part-reader-changes { position: absolute; top: 6px; right: var(--at); width: min(380px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
@@ -1260,6 +1243,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader:has(> .dir-part-reader-tip[data-tight]) > .dir-part-reader-float { visibility: hidden; }
 /* "You are recording" (#reader-title): over the page, not above it, and a tap goes through to what it lies on. */
 .dir-part-reader-over { position: relative; z-index: 2; flex: none; height: 0; pointer-events: none; }
+.dir-part-reader[data-draw] > .dir-part-reader-over { top: var(--rd-over, 0px); }
 /* On a phone the first-time note ends beside the page arrow, where the number would lie on it. */
 @media (max-width: 699px), (max-height: 560px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float[data-at="top"] { visibility: hidden; } }
 /* With the score over the part, what is under the top bar is the score, with buttons of its own: the page number is the
@@ -1516,7 +1500,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-foot > .dir-part-reader-cat { min-height: 44px; gap: 0; padding: 2px 8px; }
 /* A phone on its side has its camera at one end (#reader-notch): the bars and the notes keep their words and buttons clear of
    it, in their own colour, and the arrows too. The page runs on under it. An edge, since the bars set their own padding. */
-.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader-leaving > *, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-where, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
+.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader-leaving > *, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
 .dir-part-reader-arrow { margin-left: var(--rd-l); margin-right: var(--rd-r); }
 /* With the score at the left, that is what lies by the camera there, and the part begins in the middle. */
 @media (orientation: landscape) {
