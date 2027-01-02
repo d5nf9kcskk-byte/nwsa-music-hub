@@ -131,7 +131,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
 const k = (status: Contract['status'], more: Partial<Contract> = {}) =>
   ({ id: 'c1', personnelId: 'p', status, position: 'Flute 2', baseRateCents: 40000, baseRateBasis: 'flat', ...more }) as unknown as Contract;
 const sent = contractWords(k('Sent', { termsText: 'The agreement.' }), []);
-check(sent.pill === 'Sent to you' && sent.line === 'Read the agreement below, then tap “I accept” to sign it.', 'a Sent contract with its agreement asks them to read it and accept');
+check(sent.pill === 'Sent to you' && sent.line === 'Read the agreement below, then tap “I\u00a0accept” to sign it.', 'a Sent contract with its agreement asks them to read it and accept');
 check(!/paid/i.test(sent.line) && !/paid/i.test(sent.pill) && !sent.note, 'a Sent contract says nothing about being paid');
 for (const termsText of [undefined, '', '  \n ']) {
   const bare = contractWords(k('Sent', { termsText }), []);

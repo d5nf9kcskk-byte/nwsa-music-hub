@@ -538,8 +538,8 @@ span.pm-fill { cursor: default; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }
 .pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
 /* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
-.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; font-size: 13px; }
-.pm-sheet-steps .dir-tool-btn { vertical-align: middle; margin-left: 8px; }
+.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin-right: 4px; font: inherit; font-weight: 700; }
+.pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }
 .pm-matches { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }

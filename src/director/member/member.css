@@ -31,9 +31,12 @@
 .dir-member .dir-header-title { font-size: var(--m-18); }
 .dir-member .dir-header-sub { font-size: var(--m-13); }
 .dir-member .dir-btn { font-size: var(--m-16); }
+/* Here a button is as wide as its words, so the room at the sides is its own to bring: at the look's 10px, which is for
+   buttons that stretch, "Open" and "Next" were circles. Outranks hub2Staff.css (0,5,0). */
+:root[data-hub2="on"] .dir-app.dir-member .dir-btn.dir-btn { padding-inline: 18px; }
 .dir-member .dir-field-hint { font-size: var(--m-13); }
 .dir-member .dir-label { font-size: var(--m-11); }
-.dir-member .dir-today-tag { font-size: var(--m-11); }
+.dir-member .dir-today-tag { font-family: var(--hub2-font-body, inherit); font-size: var(--m-11); letter-spacing: 0; }
 .dir-member .dir-contract-pill { font-size: var(--m-11); }
 .dir-member .dir-contract-terms { border-radius: var(--m-box); }
 .dir-member .dir-drawer-title { font-size: var(--m-18); }
@@ -327,6 +330,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* ── Next rehearsal (Grant, 2026-12-19): when, where and what is rehearsed,
    in plain words. Nothing in it opens a part: parts open only from My parts. ── */
 .dir-member-rehearsal-title { margin: 0; font-size: var(--m-32); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+.dir-member-row + .dir-member-rehearsal-title { margin-top: 16px; }
 .dir-member-rehearsal-when { margin: 6px 0 0; font-size: var(--m-18); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dir-member-rehearsal-facts {
   display: flex;
@@ -647,6 +651,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-library-sheet-body > .dir-library { max-width: 760px; margin: 0 auto; }
 /* The rows under Coming up: each one opens that call's page. */
 .dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; align-content: center; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
+/* On a phone every coming call is two lines: a short one ("Orchestra photo") lay flat between the others. */
+@media (max-width: 599px) { .dir-member-after { flex-flow: column nowrap; justify-content: center; align-items: flex-start; } }
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
 .dir-member-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0 0; font-size: var(--m-15); }
 .dir-member-more .dir-btn { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 8px; }

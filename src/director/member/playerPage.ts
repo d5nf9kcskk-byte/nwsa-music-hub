@@ -114,7 +114,7 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
     const pay = payments.length ? { note: payWords(c, payments) } : {};
     return c.termsText?.trim()
-      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I accept” to sign it.', ...pay }
+      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I\u00a0accept” to sign it.', ...pay }
       : { pill: 'Sent to you', line: 'The office has not attached the agreement yet. They will let you know when it is ready to sign.', ...pay };
   }
   const pill = c.status === 'Countersigned' ? 'Signed by both' : 'Signed';

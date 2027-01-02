@@ -78,7 +78,7 @@ check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.t
     'on a phone each pay line\'s label takes its own row, so the money stays inside the panel at Largest');
   check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
     'in the rail a long label wraps and its icon keeps its size');
-  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\);/.test(app) && (app.match(/keepTimes\(callTimes\(e\)\)/g) ?? []).length === 2
+  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\);/.test(readFileSync('src/director/utils.ts', 'utf8')) && (app.match(/keepTimes\(callTimes\(e\)\)/g) ?? []).length === 2
     && /dayLabel\(rehearsal\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
     '"6:00 PM" and "December 19" never break inside');
 }

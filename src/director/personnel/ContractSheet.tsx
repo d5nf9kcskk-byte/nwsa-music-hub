@@ -7,7 +7,7 @@ import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Walle
 import type { CalendarEvent, Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, isFlatFee, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, paidOnOk, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
-import { todayStr, formatDate } from '../utils';
+import { todayStr, formatDate, keepTimes } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
 import { contractCalls, contractReachNote, contractPill } from './concertRoster';
 import { callLine } from '../member/playerPage';
@@ -391,7 +391,7 @@ export function ContractSheet({
           {events && (
             <div className="dir-detail-section">
               <div className="dir-detail-section-title"><CalendarDays size={13} /> Calls</div>
-              {contractCalls(c, events).map(e => <div key={e.id} className="dir-contract-call">{callLine(e)}</div>)}
+              {contractCalls(c, events).map(e => <div key={e.id} className="dir-contract-call">{keepTimes(callLine(e))}</div>)}
               {contractReachNote(c, events) && <p className="dir-field-hint">{contractReachNote(c, events)}</p>}
             </div>
           )}

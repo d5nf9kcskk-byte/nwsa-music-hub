@@ -1,5 +1,6 @@
 import { sentence, fieldWord, whoWords, type HistoryChange } from '../../shared/history';
 import { ORG } from '../../org';
+import { keepTimes } from '../utils';
 import type { Shown } from './useHistory';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -39,7 +40,7 @@ export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Show
           const cs = rest(r);
           return (
             <li key={r.id} className="hist-row">
-              <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong>{whoWords(r)}</strong>{r.by === 'person' ? ' ' : ': '}{sentence(r)}.</p>
+              <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong>{whoWords(r)}</strong>{r.by === 'person' ? ' ' : ': '}{keepTimes(sentence(r))}.</p>
               {r.col === 'serviceAttendance' && r.act === 'create' && <p className="hist-was">was: no mark</p>}
               {r.claim && <p className="hist-was">The record itself names {r.claim}. That is not proven.</p>}
               {r.tappedAt && <p className="hist-was">Done {dayOf(r.tappedAt)}, {timeOf(r.tappedAt)}, with no signal. It reached the Hub at the time above.</p>}

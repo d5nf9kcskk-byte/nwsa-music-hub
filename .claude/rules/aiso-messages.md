@@ -162,7 +162,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   message and is not a custodian of any conversation between players.
 - **Phone alerts for players** (#player-push; Grant, 2026-12-11, reversing
   the earlier "not built"). A player turns them on from their own page
-  ("Alerts on this phone", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
+  ("Alerts on this device", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
   A same-day change or cancellation with a change note, to a service that
   CALLS them, buzzes the phone. Who it reaches is `calledIds()` given the
   events, over the contracts the player's page sees, across

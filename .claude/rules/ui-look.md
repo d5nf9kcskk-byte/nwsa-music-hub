@@ -121,7 +121,10 @@ any change. Later sessions apply it page by page.
   preview is on. `globIgnores` keeps `assets/*.woff2` out of the precache and
   one same-origin `runtimeCaching` rule caches them on first use, so a
   visitor without the preview downloads no font file. No Google Fonts (the
-  CSP allows none, and the app works offline).
+  CSP allows none, and the app works offline). A personnel build gives the
+  latin-ext files a range (`fontRanges()` in `vite.config.ts`), so a page
+  fetches one only for a letter it holds (Dvořák); without it every page
+  fetched them all.
 - `hub2.selfcheck.ts` pins the switch, the scoping and the fonts; the
   palette's AA readability (both themes, under every tint and season) rides
   in `look.selfcheck.ts` and `seasons.selfcheck.ts`.
@@ -188,7 +191,8 @@ any change. Later sessions apply it page by page.
     drawer forms out of the peak melt, and a closing one is put back where it
     was as its own copy and melts away. A drawer's copy sits over the REAL
     page, so its pane is the solid `--hub2-surface` (hub2Glass.css), or the
-    page shows through it sharp with the form's words on top.
+    page shows through it sharp with the form's words on top. On AISO the
+    Player view and the Music Library are in `OVERLAY` too.
   - **One tap motion, on the AISO player page only** (#tap-feel; Grant,
     2026-12-06, picked "E, Liquid" from a tappable sample). A tapped button or
     link squishes and settles over 900ms (`member/liquidTap.ts`, imported by

@@ -157,7 +157,7 @@
   :root[data-hub2="on"] .dir-app :is(.dir-group-picker, .dir-fm-btn) { --dir-border: var(--glass-edge); }
   :root[data-hub2="on"] .dir-app .dir-group-picker-panel { --dir-border: var(--glass-line); }
   :root[data-hub2="on"] .dir-app .dir-group-picker-summary::after { --dir-text-muted: var(--aiso-mark); }
-  :root[data-hub2="on"] .dir-app .dir-fm-caret { color: var(--aiso-mark); }
+  :root[data-hub2="on"] :is(.dir-app .dir-fm-caret, .pub-app .pub-fm-caret) { color: var(--aiso-mark); }
   /* A button that cannot be pressed yet looks it. :where() leaves the reader's own fade to the reader. */
   :where(.dir-app) .dir-tool-btn:disabled { opacity: .5; cursor: default; }
   /* An example in an empty box reads as the page's quiet words, not the browser's grey (3.1:1 in dark). */
@@ -181,7 +181,7 @@
      The whole card was at 55%, so the note was the hardest thing on it to read (2.6:1). The players' card does the same. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-event-card.cancelled { opacity: 1; }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-event-card.cancelled .dir-open-title { text-decoration: line-through; color: var(--dir-text-muted); }
-  :root[data-hub2="on"] .pub-ev2.cancelled :is(.pub-ev2-timerow, .pub-eventchip, .pub-event-meta, .pub-event-rep, .pub-event-pieces) { opacity: .8; }
+  :root[data-hub2="on"] .pub-ev2.cancelled :is(.pub-ev2-timerow, .pub-eventchip, .pub-event-meta, .pub-event-rep, .pub-event-pieces) { opacity: .85; }
 
   /* Roll marks in the palette (Grant, 2026-12-19: "Make the blue and gold
      consistent throughout the site"). An unmarked button is the card with a
@@ -650,6 +650,14 @@
     .dir-app:not(.dir-member) .dir-field-row:has(select) { grid-template-columns: minmax(0, 1fr); flex-direction: column; }
     .dir-app:not(.dir-member) .dir-field-row:has(select) > * { flex: none; }
   }
+  /* No paragraph leaves one word alone on its last line, where the browser can help it. Only how lines are chosen: what
+     must stay on one line still does. */
+  :where(.dir-app, .pub-app) { text-wrap-style: pretty; }
+  /* Not where words are typed: the line above would shift at each new one. Nor in the reader, which draws its own lines. */
+  :where(textarea, .dir-part-reader) { text-wrap-style: auto; }
+  /* A box that grows with its words is as wide as its place: outside a column it kept the browser's own 190px, and a
+     form question's hint was cut. No weight, so a row that says its own width still does. */
+  :where(.dir-app textarea.dir-input) { width: 100%; }
   /* The confirm line's question takes its own line, not the buttons' room. */
   .dir-app:not(.dir-member) .dir-signup-qedit-row > .dir-field-hint { flex: 1 1 100%; }
   /* A tall round button's corners would reach into its words. */
@@ -709,8 +717,8 @@
   /* Icons beside a page title stand on the middle of its capitals, whatever their size. */
   .pub-app :is(.pub-h1, .pub-hero h1, .pub-section-title) > svg:first-child { vertical-align: middle !important; position: relative; top: -.09em; }
   /* A pinned post's title stays beside its pin, and its tags go under it when they do not fit. */
-  .pub-app .pub-announce-pin + .pub-announce-title { max-width: calc(100% - 22px); }
-  .pub-app .pub-announce-pin { align-self: flex-start; margin-top: 4px; }
+  :is(.pub-app, .dir-app) .pub-announce-pin + .pub-announce-title { max-width: calc(100% - 22px); }
+  :is(.pub-app, .dir-app) .pub-announce-pin { align-self: flex-start; margin-top: 4px; }
   /* The one list on its own is as wide as the cards under it. */
   @media (max-width: 480px) { .pub-app .pub-ens-select { max-width: none; } }
   /* The whole screen on a phone: as glass it showed the dimmed page through, grey. The office's is paper too. */
@@ -768,9 +776,13 @@
   .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).optional { color: #86efac; }
   /* A post's mark stands off its title; the small ways in and out have their icon a little off the words. */
   .dir-app .dir-open-title:has(+ .dir-today-tag) { margin-right: 4px; }
+  /* Red is for a call that is off; one that moved is amber, as its tag is. */
+  .dir-app .dir-today-alert.changed { color: #92400e; }
+  .dir-app[data-dir-theme="dark"] .dir-today-alert.changed { color: #fcd34d; }
   .dir-app :is(.dir-today-title, .dir-open-title) > svg { margin-right: 3px; }
   .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title):has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title) > svg { flex: none; vertical-align: 0 !important; }
+  .dir-app .dir-drawer-title:has(> svg) { justify-content: flex-start; }
 }
 /* The drifting field and the logo's shine stand still while something covers them: the reader, and Player view. */
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -778,25 +790,24 @@
   #root[style*="hidden"] *, #root[style*="hidden"] *::before, #root[style*="hidden"] *::after { animation-play-state: paused; }
 }
 
-/* Public pages: what is still open after personnelLook.css as it stood at 21:09, Jan 1, 2027. Goes at the END of that file. */
-/* 1 Coming up */
+/* The musicians' public pages, from the same look (#hub-check). Last in this file, so these win over the rules above.
+   Coming up. */
 .pub-app .pub-upcoming { gap: 10px; }
 .pub-app .pub-upcoming-date { width: 84px; flex-shrink: 1; }
 .pub-app .pub-upcoming-time { text-wrap: balance; }
 .pub-app .pub-upcoming-label :is(.pub-changed-tag, .pub-cancelled-tag) { display: inline-block; }
-/* 2 Event page: the card under the day sheet keeps only what the sheet does not say */
+/* Event page: the card under the day sheet keeps only what the sheet does not say */
 .pub-event-grid :is(.pub-eventchip, .pub-ev2-timerow, .pub-tag-row, .pub-event-bar, .pub-event-change) { display: none; }
 .pub-event-grid .pub-ev2:not(:has(.pub-event-pieces, .pub-event-slot, .pub-event-rep, .pub-event-audience)) { display: none; }
 .pub-event-grid .pub-event-pieces { border-top: 0; margin-top: 0; padding-top: 0; }
-/* 3 Cancelled */
-:root[data-hub2="on"] .pub-ev2.cancelled :is(.pub-ev2-timerow, .pub-eventchip, .pub-event-meta, .pub-event-rep, .pub-event-pieces) { opacity: .85; }
+/* Cancelled. */
 :is(.dir-event-view, .pub-app) .pub-ev2.cancelled :is(.pub-ev2-start, .pub-ev2-end) { text-decoration: line-through; }
 :is(.dir-event-view, .pub-app) .pub-alert-banner:not(.changed) ~ .pub-event-grid .pub-daysheet-time { text-decoration: line-through; color: var(--pub-muted); }
 :is(.dir-event-view, .pub-app) .pub-event-change { padding-left: 28px; text-indent: -18px; }
-/* 4 Posts line up; the one ensemble's button has the one line all round */
+/* Posts line up; the one ensemble's button has the one line all round */
 .pub-app .pub-announce:not(.pub-announce-important, .pub-announce-urgent) { padding-left: 18px; }
 :root[data-hub2="on"] :is(.dir-event-view, .pub-app) .pub-ens-btn { border-left: 1px solid var(--glass-line); }
-/* 5 Small */
+/* Small ones. */
 .pub-app .pub-contact-page a:not([class]) { color: var(--pub-accent); font-weight: 600; }
 @media (min-width: 720px) { :root .pub-app .pub-content > .pub-allclear { max-width: 688px; margin-inline: auto; } }
 :root[data-hub2="on"] .pub-app :is(.pub-day-detail, .pub-season-month) > :first-child { padding: 4px 14px 0; }

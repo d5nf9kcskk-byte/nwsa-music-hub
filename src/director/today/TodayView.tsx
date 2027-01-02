@@ -299,7 +299,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             sectionClassName="dir-alert-group"
             moreClassName="dir-alert-group-more"
             renderItem={e => (
-              <button key={e.id} className="dir-today-alert" onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
+              <button key={e.id} className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'} onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
                 ⚠ {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {eventLabel(e)}
                 {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
               </button>

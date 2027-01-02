@@ -72,7 +72,7 @@ export function PublicPiece() {
 
       {/* Breadcrumb (#7): the ensemble. The concerts used to ride here as a
           row of pills too; they are the dated list under the hero now. */}
-      {ensemble && (
+      {__ORG_PERSONNEL__ && ensembles.length < 2 ? null : ensemble && (
         <div className="pub-crumbs">
           <Link to={`/ensemble/${ensemble.id}`} className="pub-crumb" style={{ borderColor: ensembleColor(ensemble) }}>
             {ensembleDisplayName(ensemble)}

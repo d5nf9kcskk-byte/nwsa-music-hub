@@ -46,7 +46,7 @@ import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
 import { partRights, rightsBlock, type PartRights } from '../../shared/partRights';
 import { NotesText } from '../../public/components/NotesText';
-import { formatDate } from '../utils';
+import { formatDate, keepTimes } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, concertSheet, numbered, type ConcertSheet, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
@@ -342,8 +342,6 @@ function useMemberView(preview?: MemberView) {
 const firstLast = displayName;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
 const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' }).replace(/ (\d+)$/, '\u00a0$1');
-// "6:00 PM" never breaks inside at a bigger text size (Coming up wrapped "6:00 / PM" at Largest).
-const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
 /** "Cancelled" or "Updated" in words (never colour alone). A cancelled call
  *  keeps the office's note (why, or what instead); an updated one shows only

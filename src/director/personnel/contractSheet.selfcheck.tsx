@@ -470,7 +470,7 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const older = textOf(renderToStaticMarkup(<ContractPrintSheet contract={c} calls={contractCalls(c, evs)} callsNote="Calls before Dec 11, 2025 are not listed." />));
   assert(/Concert Hall Calls before Dec 11, 2025 are not listed\./.test(older), `the note prints after the calls: ${older.slice(0, 400)}`);
   const sheet = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
-  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{callLine\(e\)\}<\/div>\)/.test(sheet),
+  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{keepTimes\(callLine\(e\)\)\}<\/div>\)/.test(sheet),
     'the staff sheet shows the same calls and prints them');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');

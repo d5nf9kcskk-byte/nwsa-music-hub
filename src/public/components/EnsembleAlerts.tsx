@@ -7,7 +7,7 @@ import { useEnsembles } from '../../director/hooks/useEnsembles';
 import { fmtShortDate, formatLang } from '../../shared/dates';
 import { changeNoteBesideStatus, noteAfterWord } from '../../shared/changeNoteEs';
 import { t, useLang } from '../../shared/i18n';
-import { formatTime } from '../../director/utils';
+import { formatTime, keepTimes } from '../../director/utils';
 import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from '../alertGroupTitle';
@@ -86,7 +86,7 @@ export function EnsembleAlerts({
                   {e.title || e.type}
                 </strong>
                 {' · '}{fmtShortDate(e.date)}
-                {e.startTime ? ` · ${formatTime(e.startTime)}` : ''}
+                {e.startTime ? ` · ${__ORG_PERSONNEL__ ? keepTimes(formatTime(e.startTime)) : formatTime(e.startTime)}` : ''}
                 {/* AISO: no dash, and not "Cancelled" a second time. */}
                 {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteBesideStatus(e, formatLang())}`) : ''}
               </span>

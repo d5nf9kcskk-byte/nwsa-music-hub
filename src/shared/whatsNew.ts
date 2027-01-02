@@ -849,7 +849,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'When the office posts an announcement, phones with alerts turned on get it right away. Tap the alert to read the post.',
       'A post can be for one or more sections, such as Violin I. Only those players get the alert, and everyone can still read it.',
-      'To turn alerts on, go to your own page in the Hub and find Alerts on this phone.',
+      'To turn alerts on, go to your own page in the Hub and find Alerts on this device.',
       'Edits to a post do not buzz anyone again.',
     ],
   }] : []),

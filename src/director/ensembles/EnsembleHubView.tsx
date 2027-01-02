@@ -187,7 +187,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                 <button
                   key={e.id}
                   type="button"
-                  className="dir-today-alert"
+                  className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'}
                   onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}
                 >
                   {__ORG_PERSONNEL__ ? null : <span className="dir-alert-scope">
