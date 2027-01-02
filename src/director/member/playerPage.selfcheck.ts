@@ -1307,7 +1307,7 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
-check(/if \(id === lifted\.current \|\| liftedMany\.current\.has\(id\) \|\| onPaper\(s\) !== wo\) continue;/.test(reader) && /drawMark\(ctx, gray \? grayed\(s\) : s, decodePts\(s\.pts\), gray \? GRAY_INK : undefined, pic\)/.test(reader)
+check(/if \(id === lifted\.current \|\| liftedMany\.current\.has\(id\) \|\| onPaper\(s\) !== wo\) continue;/.test(reader) && /drawMark\(ctx, gray \? grayed\(s\) : s, decodePts\(s\.pts\), gray \? GRAY_INK : undefined, pic, paper\)/.test(reader)
   && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind === 'ink' && g\.sel\?\.move\) \{ putDown\(\); paintInk\(\); return; \}\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);[\s\S]{0,800}?\}\s*else if \(!draw\) letSettle\(\);\s*\}\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ putDown\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
@@ -1324,7 +1324,7 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
 // and the kept stroke are one width, one colour and one opacity.
 // The answer to a line paints nothing (#reader-pen-lag), so the line is drawn as it stays: only where its page still is, with a shared
 // layer's sign, and under a layer above its own once the hand rests.
-check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf\); if \(kind\) drawLayerTag\(/.test(reader)
+check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf, paperNow\(\)\); if \(kind\) drawLayerTag\(/.test(reader)
   && /if \(kind \|\| \(home && ownRefs\(\{ \.\.\.ref, path: home\.path \}\)\[0\]\?\.path !== ref\.path\)\) \{ inkDue\.current = true; inkRests\(\); \}/.test(reader)
   && /if \(inkDue\.current \|\| \(moved && /.test(reader) && /woLive\.current = inkDue\.current = false;/.test(reader)
   && /const onMarks = useEffectEvent\(\(same = false\) => \{ if \(!same\) paintInk\(\); if \(toolBox === 'erased'\)/.test(reader) && /setDrafts\(m => new Map\(m\)\.set\(draft, pages\)\); if \(!same\) onInk\(\);/.test(reader),
@@ -1629,7 +1629,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a photo is made small on the device before it is kept');
   check(/useEffect\(\(\) => \{\s*if \(!marks\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*\/\/[^\n]*\n\s*const again = setInterval\(go, 30_000\);\s*window\.addEventListener\('online', go\);\s*return \(\) => \{ clearInterval\(again\);/.test(reader),
     'a picture kept on the device and not yet in Storage is sent when the reader opens, whenever the signal is back, and every half minute after that');
-  check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
+  check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf, paper\?: string\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
     'a picture draws as its image (a frame while it loads), never as a live link to the page it came from');
   check(/if \(g\.erased\.some\(d => d\.id === id\) \|\| !rubsOut\(s, x, y, r\)\) continue;/.test(reader) && !/hitsStroke\(s, (x, y|cx, cy), r\)/.test(reader)
     && /const hit = under\.find\(h => h\.s\.tool !== 'im'\) \?\? under\[0\];/.test(reader),
@@ -1840,7 +1840,7 @@ check(/makeText\(t\.value, colorOn\(t\.on, 'tx'\), t\.x, t\.y, now, styles\.tx\.
 // ── Shared layers (#reader-layers, docs/reader-layers.md) ──
 check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray ? GRAY_INK : LAYER_INK[kind]);') > 0
   && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray') < reader.indexOf('for (const { id, s, own } of list) {')
-  && /drawStroke\(ctx, gray \? grayed\(s\) : s, xy, gray \? GRAY_INK : LAYER_INK\[kind\]\);/.test(reader) && /useEffect\(\(\) => \{ onInk\(\); \}, \[draw, concert, target\]\);/.test(reader),
+  && /drawStroke\(ctx, gray \? grayed\(s\) : s, xy, gray \? GRAY_INK : LAYER_INK\[kind\], paper\);/.test(reader) && /useEffect\(\(\) => \{ onInk\(\); \}, \[draw, concert, target\]\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
 check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
   && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
