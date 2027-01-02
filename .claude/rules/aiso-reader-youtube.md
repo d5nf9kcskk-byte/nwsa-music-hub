@@ -62,9 +62,8 @@ row in the piece's recordings (#reader-recordings).
   - Its size and corner are not touched: neither `size` nor `big` is written. Its name is on screen only, never stored.
   - It stands clear of notes, the floating pills, the page number with the saved sign (as tall as it is) and a low phone's page strip. With
     too little room it gives them up in that order, one by one: over a pill is better than gone. Never over an arrow: on a phone it stands between them (`--line-in`).
-  - **Nothing ends with nothing on the screen**: with no room for the window every Play (its own, the bar's, a row's) leaves
-    the line, or the side's tab. Another video chosen from the list leaves the line too, but NOT the tab: with the window off the side and
-    no room, nothing shows, and it starts once there is room (`start()` drops the tab). With no room for the line Minimize leaves the window. The strip says "No room for it now" over what is
+  - **Nothing ends with nothing on the screen**: with no room for the window every Play (its own, the bar's, a row's, another video's) leaves
+    the line, or the side's tab, and with none for the line Minimize leaves the window. The strip, or a word beside the tab, says "No room for it now" over what is
     there (`full`), and what went wrong or Undo comes back after. The tap's play is forgotten, or the video would start by itself later.
   - The bar keeps an old `play`: it asks `playNow` for today's, and the keys stay on the bar.
   - A key held down does one thing: its repeats on the strip's buttons are swallowed (`onKeyDown`), or they would press what takes the keys next.

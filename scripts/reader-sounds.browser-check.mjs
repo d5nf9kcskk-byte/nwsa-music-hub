@@ -881,6 +881,13 @@ const sizeOf = async (w, h) => {
       // Pushed off a side it is the same: with no room its tab stays, and nothing starts by itself.
       const t0 = mid((await line()).grip); await touch('touchStart', [t0]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[t0[0] + n * (w - 10 - t0[0]) / 6, t0[1]]]); await sleep(16); } await touch('touchEnd', []); await sleep(600);
       const tab = `!!document.querySelector('.dir-reader-tube-tab')`, off = await g.ev(tab); await g.ev('sent.length = 0'); await g.ev(`document.querySelector('.dir-reader-bar [aria-label=Play]').click()`); await sleep(500); const stays = await g.ev(tab);
+      const word = () => g.ev(`(() => { const e = document.querySelector('.dir-reader-tube-full'), r = e.getBoundingClientRect(), t = document.querySelector('.dir-reader-tube-tab')?.getBoundingClientRect(); return { says: e.textContent, beside: !!t && (r.right <= t.left || r.left >= t.right) && r.top >= t.top && r.bottom <= t.bottom, whole: r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth }; })()`);
+      const w1 = await word(); check(w1.says === 'No room for it now' && w1.beside && w1.whole, `${name}: and a word beside the tab says why ${JSON.stringify(w1)}`); await g.shot(`tab-word-${w}x${h}`);
+      check(await g.until(`!document.querySelector('.dir-reader-tube-full').textContent`, 8000), `${name}: which goes by itself`);
+      await g.ev(`document.querySelector('.dir-reader-tube-tab').focus()`); await g.key('Enter'); await sleep(500);
+      check((await word()).says === 'No room for it now' && await g.ev(`document.activeElement.className`) === 'dir-reader-tube-tab', `${name}: the tab pressed by a key with no room says it too, and keeps the keys (${await g.ev(`document.activeElement.className`)})`);
+      await listed(`!l.dataset.now && /YouTube/.test(l.innerText)`); await sleep(500);
+      check(await g.ev(tab) && (await word()).says === 'No room for it now' && !await g.ev(`sent.some(m => /playVideo/.test(m))`), `${name}: another video chosen with no room leaves the tab, and says why (${await g.ev(tab)}, ${await g.ev('sent.join()')})`); await g.ev('sent.length = 0');
       await g.ev(`[...document.querySelectorAll('button')].find(b => /^(Close|Hide).*piano/i.test(b.getAttribute('aria-label') ?? ''))?.click()`); await sleep(900);
       check(off && stays && !await g.ev(`sent.some(m => /playVideo|loadVideoById/.test(m))`), `${name}: pushed off a side, Play with no room leaves its tab, and nothing starts by itself (${off}, ${stays}, ${await g.ev('sent.join()')})`);
       await g.ev(`document.querySelector('.dir-reader-tube-tab').click()`); await sleep(600); check(!await g.ev(tab) && !(await box()).out, `${name}: with room again, its tab brings the window back`);
