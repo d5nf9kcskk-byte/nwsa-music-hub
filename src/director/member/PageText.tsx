@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { MAX_TEXT } from './markings';
+import { MAX_TYPED } from './markings';
 import './selectMenu.css';
 
 /**
@@ -21,7 +21,7 @@ export function PageText({ left, top, px, turn, color, alpha, value, onText, onD
     <label className="dir-part-reader-typing" style={{ left, top, fontSize: size, color, opacity: alpha, transform: `scale(${px / size}) translateY(-50%)`, rotate: turn ? `${turn}deg` : undefined }}
       onPointerDown={e => e.stopPropagation()}>
       <span aria-hidden>{value || 'Text'}</span>
-      <input ref={box} size={1} value={value} maxLength={MAX_TEXT} placeholder="Text" aria-label="Text on the page" enterKeyHint="done" autoComplete="off"
+      <input ref={box} size={1} value={value} maxLength={MAX_TYPED} placeholder="Text" aria-label="Text on the page" enterKeyHint="done" autoComplete="off"
         onChange={e => onText(e.target.value)} onBlur={() => onDone(true)}
         onKeyDown={e => {
           e.stopPropagation(); // the reader's own keys turn pages and pick tools

@@ -4,6 +4,8 @@
 /* While marking, everything in the marking tools takes no gesture of the browser's (member.css): these rows must. */
 .dir-part-reader[data-draw] .dir-part-reader-tools .rd-swipe, .dir-part-reader[data-draw] .dir-part-reader-tools .rd-swipe * { touch-action: pan-x pan-y; }
 .rd-swipe > :first-child { scroll-snap-align: start; }
+/* The row cuts a ring drawn round its buttons, so it goes inside, in the words' own colour: the blue and the filled row would swallow ours. */
+.dir-part-reader .rd-swipe > button:focus-visible { outline-color: currentColor; outline-offset: -2px; }
 .dir-part-reader .rd-swipe > .rd-swipe-del { flex: 0 0 auto; align-self: stretch; scroll-snap-align: end; min-width: 88px; padding: 0 16px; border: 0; border-radius: 0; background: #c81e1e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .rd-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* At the foot of what shows, however far the card is scrolled. */

@@ -43,7 +43,7 @@
 /* Hidden: the name goes gray, and the eye has its line through it. */
 .dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
 .dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
-.dir-layers li[data-on] > :is(button, .dir-layers-name) { color: inherit; }
+.dir-layers li[data-on] > :is(button:not(.rd-swipe-del), .dir-layers-name) { color: inherit; }
 /* A shared layer's shape has its colour inline, which the blue would swallow. */
 .dir-layers li[data-on] > .dir-layers-name > svg { color: inherit !important; }
 .dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }
