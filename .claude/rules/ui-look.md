@@ -413,7 +413,9 @@ marked AISO:
   Back on an iPhone (or its swipe), the browser answers every `confirm()` on that
   page with no, without showing it, until the page is loaded again; the Home
   Screen app does not. `mayLeave(go)` and `askToClose(changed, go)` run `go` at
-  once, or after a yes. Back and Escape answer no.
+  once, or after a yes. Back and Escape answer no. A link inside an open window
+  leaves the window's own history entry under the new page: Back and Forward pass
+  by it (`overlayBack.ts`), so such a window may use `closeOnBack`.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
   Back returns to where it was; any other move starts at the top, or at its

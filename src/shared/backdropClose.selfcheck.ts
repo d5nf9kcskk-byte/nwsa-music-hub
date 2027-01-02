@@ -57,7 +57,9 @@ assert(closed === 1, 'a click with no press before it must not close');
   // A page with a history and one question box, enough for the real ask() and the real Back (#own-question).
   type Box = { returnValue: string; says: string; close: (v?: string) => void };
   let box: Box | null = null, asked = 0;
-  const heard: (() => void)[] = [], entries: object[] = [{}];
+  let at = 1;
+  const heard: (() => void)[] = [], entries: object[] = [{ idx: 0 }, { idx: 1 }];
+  const go = (n: number) => { if (entries[at + n]) { at += n; [...heard].forEach(f => f()); } };
   const node = () => {
     const shuts: (() => void)[] = [];
     const me = { returnValue: '', says: '', append() {}, matches: () => false, querySelectorAll: () => [], setAttribute: (_: string, v: string) => { me.says = v; },
@@ -67,7 +69,7 @@ assert(closed === 1, 'a click with no press before it must not close');
   };
   Object.assign(globalThis, {
     window: { addEventListener: (_: string, f: () => void) => { heard.push(f); }, removeEventListener: (_: string, f: () => void) => { if (heard.includes(f)) heard.splice(heard.indexOf(f), 1); },
-      history: { get state() { return entries.at(-1); }, pushState: (s: object) => { entries.push(s); }, back: () => { entries.pop(); [...heard].forEach(f => f()); } } },
+      history: { get state() { return entries[at]; }, pushState: (s: object) => { entries.splice(++at, entries.length, s); }, go, back: () => go(-1) } },
     document: { createElement: node, body: node(), querySelectorAll: () => [], querySelector: () => box },
   });
   const settle = () => new Promise(r => { setTimeout(r, 5); });
@@ -76,19 +78,24 @@ assert(closed === 1, 'a click with no press before it must not close');
   askToClose(false, () => { shut++; });
   assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
   const off = registerOverlayClose(() => askToClose(true, () => { shut++; off(); })); await settle();
-  assert(entries.length === 2, 'an open form holds one history entry');
+  assert(at === 2, 'an open form holds one history entry');
   window.history.back(); await settle();
-  assert(asked === 1 && (box as Box | null)?.says === 'Discard changes?' && shut === 1 && entries.length === 2, 'Back on a changed form asks, and its history entry is put back');
+  assert(asked === 1 && (box as Box | null)?.says === 'Discard changes?' && shut === 1 && at === 2, 'Back on a changed form asks, and its history entry is put back');
   askToClose(true, () => { shut++; }); await settle();
   assert(asked === 1 && shut === 1, 'one question at a time');
   window.history.back(); await settle();
-  assert(!box && shut === 1 && entries.length === 2, 'Back while it asks is no: the form stays open, and Back is armed again');
+  assert(!box && shut === 1 && at === 2, 'Back while it asks is no: the form stays open, and Back is armed again');
   window.history.back(); await settle(); (box as Box | null)?.close(); await settle();
-  assert(asked === 2 && shut === 1 && entries.length === 2, 'a changed form stays open when the answer is no');
+  assert(asked === 2 && shut === 1 && at === 2, 'a changed form stays open when the answer is no');
   window.history.back(); await settle(); (box as Box | null)?.close('yes'); await settle();
-  assert(asked === 3 && shut === 2 && entries.length === 1, 'a changed form closes when the answer is yes, and history is as it found it');
+  assert(asked === 3 && shut === 2 && at === 1, 'a changed form closes when the answer is yes, and history is as it found it');
   askToClose(true, () => { shut++; }); const plain = heard.length; window.history.back(); await settle();
   assert(!box && shut === 2 && heard.length === plain - 1, 'over a plain page Back answers no too, and nothing of the question is left behind');
+  // A link inside an open window: the new page lies on the window's own entry, which Back and Forward then pass by.
+  entries.length = 1; at = 0; const shutWindow = registerOverlayClose(() => {}); await settle();
+  window.history.pushState({ idx: at + 1 }, ''); shutWindow(); await settle();
+  window.history.back(); assert(at === 0, `Back from a page a window's link opened took another press to show anything (entry ${at})`);
+  go(1); assert(at === 2, `and Forward returns to it in one (entry ${at})`);
 
   const { readFileSync } = await import('node:fs');
   const ev = readFileSync(new URL('../director/schedule/EventForm.tsx', import.meta.url), 'utf8');

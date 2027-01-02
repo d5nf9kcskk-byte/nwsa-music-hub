@@ -960,6 +960,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
             return (
             <GradeRow
               key={s.id}
+              onLeave={onClose}
               student={s}
               result={resultMap[s.id]}
               criteria={onTest && answers ? withCredit(quizGradeLines(onTest, answers)) : criteria}

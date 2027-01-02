@@ -326,6 +326,10 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
   const [error, setError] = useState('');
   const { typed, leave } = useLeaveForm({ arriveTime, endDate, destId, reason, lessonStart, lessonEnd });
   useBackCloses(() => leave(onBack), !!typed);
+  // All of it, or a saved lesson's times still count as typed and the way out asks about them.
+  const startOver = () => {
+    setVerb('send'); setReason(''); setDestId(''); setEndDate(''); setArriveTime(''); setLessonStart('15:00'); setLessonEnd('15:50');
+  };
 
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
 
@@ -411,7 +415,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
           category: 'arriving-late', timeWindow: 'specific', endTime: arriveTime,
           ensembleIds: [fromId],
         });
-        setVerb('send'); setReason(''); setArriveTime('');
+        startOver();
         return;
       }
       let data: Omit<RosterOverride, 'id'>;
@@ -456,10 +460,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
       } catch { /* notice is best-effort */ }
       // Reset the sentence to its default state — this also closes the Save
       // gate for every verb, so a stray second tap can't write a duplicate.
-      setVerb('send');
-      setReason('');
-      setDestId('');
-      setEndDate('');
+      startOver();
     } catch (e) {
       setError(plainError(e, 'Could not save. Try again.'));
     } finally { setBusy(false); }

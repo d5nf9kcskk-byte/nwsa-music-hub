@@ -553,7 +553,7 @@ export function MyLessonsView() {
           student={sheetStudent}
           term={activeTerm}
           termOptions={termOptions}
-          onTermChange={t => mayLeave(() => setActiveTerm(t))}
+          onTermChange={t => mayLeave(() => { setEditingSlot(false); setActiveTerm(t); })}
         />
         <div className="dir-page-hint" style={{ marginTop: 0 }}>
           {termSummary

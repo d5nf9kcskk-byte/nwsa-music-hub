@@ -22,6 +22,7 @@ const stack: Close[] = [];
 let sentinelOn = false;    // our extra history entry is currently on top
 let ignoreNextPop = false; // the next popstate is our own history.back()
 let syncScheduled = false;
+let at = 0;                // where in history the page stood last (the router's idx)
 
 function sync() {
   syncScheduled = false;
@@ -32,7 +33,7 @@ function sync() {
   } else if (stack.length === 0 && sentinelOn) {
     sentinelOn = false;
     // Left by the menu, not closed: the new page is already on top, and taking our entry away would pop that page.
-    if (!window.history.state?.__nwsaOverlay) return;
+    if (!window.history.state?.__nwsaOverlay) { at = window.history.state?.idx ?? 0; return; }
     ignoreNextPop = true;
     window.history.back();
   }
@@ -45,9 +46,16 @@ function scheduleSync() {
 }
 
 if (typeof window !== 'undefined') {
+  at = window.history.state?.idx ?? 0;
   window.addEventListener('popstate', () => {
+    const { idx = 0, __nwsaOverlay: ours } = window.history.state ?? {}, back = idx < at;
+    at = idx;
     if (ignoreNextPop) { ignoreNextPop = false; return; }
-    if (!sentinelOn) return;
+    if (!sentinelOn) {
+      // A link inside an open window moved on and left our entry under the new page: nothing to see there, so go on past it.
+      if (ours && !stack.length) window.history.go(back ? -1 : 1);
+      return;
+    }
     sentinelOn = false;
     // Close the topmost overlay; its unregister re-pushes the sentinel if
     // other overlays are still open beneath it.

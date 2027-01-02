@@ -56,6 +56,8 @@ interface Props {
   onScore: (raw: string) => Promise<void>;
   onSetReviewed: (sub: AssignmentSubmission, reviewed: boolean) => Promise<void>;
   onDeleteTake: (sub: AssignmentSubmission) => Promise<void>;
+  /** Closes the whole sheet: Back with marks not confirmed asks once, not once a row. */
+  onLeave: () => void;
 }
 
 const shortTime = (ms: number) =>
@@ -74,7 +76,7 @@ const longDate = (ms: number) =>
  */
 export function GradeRow({
   student, result, criteria, takes, testSubmission, noSubmissionLabel, lineNotes, seedPicks,
-  gradeMail, open, onToggle, saving, onConfirm, onStatus, onScore, onSetReviewed, onDeleteTake,
+  gradeMail, open, onToggle, saving, onConfirm, onStatus, onScore, onSetReviewed, onDeleteTake, onLeave,
 }: Props) {
   const [copiedMail, setCopiedMail] = useState(false);
   const status: AssignmentResultStatus = result?.status ?? 'Pending';
@@ -111,7 +113,7 @@ export function GradeRow({
   const hasRubric = criteria.length > 0;
   // A plain row files its comment when you leave the box; a rubric waits for Confirm.
   const typed = unsaved && hasRubric;
-  useBackCloses(() => askToClose(typed, () => setDraft(null)), typed);
+  useBackCloses(() => askToClose(typed, onLeave), typed);
   const tally = tallyRubric(criteria, picks);
   const scores = hasRubric ? rubricScores(criteria, picks) : null;
   const changed = rubricChangedSince(result?.rubric, criteria);

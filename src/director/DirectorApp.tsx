@@ -580,7 +580,8 @@ export default function DirectorApp() {
     else mayLeave(() => {
       // The new page takes the open one's entry, so nothing pops it and Back has no dead step (leaveOverlays).
       leaveOverlays();
-      navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, { replace: over });
+      const to = `/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`;
+      navigate(to, { replace: over || to === location.pathname + location.search }); // the page it is on adds no step, as with a link
     });
     setMenuOpen(false);
   }
@@ -764,7 +765,7 @@ export default function DirectorApp() {
                 {groupAccordions.map(g => (
                   <DirNavGroup key={g.key} group={g} rail tab={tab} activeEnsembleId={intent.ensembleId} go={go} />
                 ))}
-              </>) : <DirMenu {...menu} rail onQr={() => setQrOpen(true)} onChaperone={() => setAsChaperone(true)} />}
+              </>) : <DirMenu {...menu} rail onQr={() => setQrOpen(true)} onChaperone={() => mayLeave(() => setAsChaperone(true))} />}
             </nav>
             <div className="dir-rail-bottom">
               {/* A school's rows are all in DirMenu above. AISO has no public
@@ -1003,7 +1004,7 @@ export default function DirectorApp() {
                     {...menu}
                     onQr={() => { setQrOpen(true); setMenuOpen(false); }}
                     onAlerts={() => { setPushOpen(true); setMenuOpen(false); }}
-                    onChaperone={() => { setAsChaperone(true); setMenuOpen(false); }}
+                    onChaperone={() => { mayLeave(() => setAsChaperone(true)); setMenuOpen(false); }}
                     onLeave={() => setMenuOpen(false)}
                   />
                 )}
