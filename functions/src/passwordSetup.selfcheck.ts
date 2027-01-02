@@ -773,7 +773,10 @@ for (const [label, existing] of [
   const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberCalendar')));
   check(/const member = await signedInMember\(idToken\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
-  check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
+  check(/const personnelId = member\.director\.personnelId;/.test(home) && (home.match(/req\.body/g) ?? []).length === 1
+    && /const details: unknown = req\.body\?\.details; if \(details !== undefined\) \{ const saved = await saveDetails\(db, personnelId, details, /.test(home)
+    && home.indexOf('if (await ended(personnelId))') < home.indexOf('saveDetails('),
+    'and the person is the entry\'s personnelId, never anything the caller sends: the body holds only their own new details, saved on that id and never for an ended player (#my-profile)');
   check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
   check(/await principalRows\(db, concerts\.docs, personnelId\)/.test(home), 'memberHome seats the player through principalRows, the read servePart makes too (#section-principal)');
   check(/db\.collection\('serviceAttendance'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(home) && (home.match(/serviceAttendance/g) ?? []).length === 1
