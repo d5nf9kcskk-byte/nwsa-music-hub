@@ -7,7 +7,7 @@ import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useSeatingCharts } from '../hooks/useSeatingCharts';
-import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds, formatTime, todayStr } from '../utils';
+import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds, formatTime, keepTimes, todayStr } from '../utils';
 import { cardPieces, upcomingFirst } from '../../shared/studentRepertoire';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { EditedByLine } from '../components/EditedByLine';
@@ -195,8 +195,10 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{p.title}</button> : p.title}
         </div>
         <div className="dir-ens-sub">
-          {[p.composer, (__ORG_PERSONNEL__ ? musicEns.length > 1 && groupBy === 'concert' && !ensembleId : groupBy === 'concert' && !ensembleId) ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join(' · ') || '—'}
-          {p.duration ? (__ORG_PERSONNEL__ ? ` · ${p.duration}\u00a0min` : ` · ${p.duration} min`) : ''}
+          {__ORG_PERSONNEL__
+            ? keepTimes([p.composer, musicEns.length > 1 && groupBy === 'concert' && !ensembleId && pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', '), p.duration && `${p.duration}\u00a0min`].filter(Boolean).join(' · '))
+            : [p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join(' · ') || '—'}
+          {__ORG_PERSONNEL__ ? null : p.duration ? ` · ${p.duration} min` : ''}
         </div>
       </div>
       {__ORG_PERSONNEL__ && p.memberParts?.length ? (

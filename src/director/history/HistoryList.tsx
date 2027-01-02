@@ -1,4 +1,4 @@
-import { sentence, fieldWord, whoWords, type HistoryChange } from '../../shared/history';
+import { sentence, fieldWord, partsSaid, whoWords, worthALine, type HistoryChange } from '../../shared/history';
 import { EmailText } from '../../shared/EmailText';
 import { ORG } from '../../org';
 import { PAY_METHOD_LABEL, type PayMethod } from '../types';
@@ -14,7 +14,7 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { timeZo
 const SHOWN = 4;
 
 /** A payment's method is kept as the card's own key ("zelle"). */
-const word = (f: string, v: string) => (f === 'method' ? PAY_METHOD_LABEL[v as PayMethod] : undefined) ?? v;
+const word = (f: string, v: string) => (f === 'method' ? PAY_METHOD_LABEL[v as PayMethod] : f === 'memberParts' ? partsSaid(v) : undefined) ?? v;
 
 function Change({ c: { now, was, ...c }, act }: { c: HistoryChange; act: Shown['act'] }) {
   now = word(c.f, now);
@@ -30,9 +30,6 @@ function Change({ c: { now, was, ...c }, act }: { c: HistoryChange; act: Shown['
   );
 }
 
-/** What a row's sentence does not already say. */
-const rest = (r: Shown) => (r.col === 'serviceAttendance' ? r.changes?.filter(c => c.f !== 'status' && c.f !== 'personnelId' && c.f !== 'eventId') : r.changes) ?? [];
-
 export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Shown) => void }) {
   const days: [string, Shown[]][] = [];
   for (const r of rows) {
@@ -44,7 +41,7 @@ export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Show
       <h3>{d}</h3>
       <ul>
         {list.map(r => {
-          const cs = rest(r);
+          const cs = worthALine(r);
           return (
             <li key={r.id} className="hist-row">
               <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong><EmailText>{whoWords(r)}</EmailText></strong>{r.by === 'person' ? ' ' : ': '}<EmailText>{keepTimes(sentence(r))}</EmailText>.</p>
@@ -54,7 +51,7 @@ export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Show
               {cs.length > 0 && <ul className="hist-changes">{cs.slice(0, SHOWN).map(c => <Change key={c.f} c={c} act={r.act} />)}</ul>}
               {(cs.length > SHOWN || !!r.more) && (
                 <details>
-                  <summary>{cs.length - SHOWN + (r.more ?? 0)} more</summary>
+                  <summary>{Math.max(0, cs.length - SHOWN) + (r.more ?? 0)} more</summary>
                   <ul className="hist-changes">{cs.slice(SHOWN).map(c => <Change key={c.f} c={c} act={r.act} />)}</ul>
                   {r.more ? <p className="hist-was">And {r.more} more that are not kept.</p> : null}
                 </details>

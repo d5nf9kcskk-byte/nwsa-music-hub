@@ -69,6 +69,10 @@ left no trace. Personnel builds only; the school has none of it.
   not kept: their library is theirs alone.
 - **The screen asks by one field** (`t.<tag>`, each row's time under each tag),
   so there is no index to deploy. Two fields would need one.
+- **The sentence says it; the lines under it say only what it did not**
+  (`worthALine`): no hushed field on a new or deleted record, no stamp of the
+  Hub's own. A list field is words a person would use (a posted part by its
+  name), never the stored keys; `partsSaid` reads the rows kept before that.
 - **400 days** (`KEEP_DAYS`): `expireAt` with a TTL policy, and the
   after-concert cleanup deletes what is older either way. The privacy page says
   the same number and what is kept: change them together.

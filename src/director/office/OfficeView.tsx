@@ -29,7 +29,7 @@ import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../share
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { keepTimes } from '../utils';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, chosenPlayers, inboxRows, previewReach, sentCount, rowLabel, messageQuestion,
+  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, chosenPlayers, inboxRows, previewReach, sentCount, rowLabel, messageQuestion, newestLine,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
@@ -117,7 +117,7 @@ function Inbox({ threads, markRead, load, events, onWrite, onSent }: {
     <button key={t.personnelId} className={`off-row ${staffUnread(t) ? 'unread' : ''}`} onClick={() => setOpen(t.personnelId)}>
       <span className="off-row-main">
         <span className="off-row-title" style={{ display: 'block' }}>{nameOf(t.personnelId)}</span>
-        <span className="off-row-sub" style={{ display: 'block' }}>{t.lastFrom === 'staff' ? 'Office: ' : ''}{t.lastText}</span>
+        <span className="off-row-sub" style={{ display: 'block' }}>{t.lastFrom === 'staff' ? 'Office: ' : ''}{newestLine(t.lastText)}</span>
       </span>
       <span className="off-when">{when(t.lastAt)}</span>
       {staffUnread(t) && <span className="off-dot" aria-label="Unread" />}

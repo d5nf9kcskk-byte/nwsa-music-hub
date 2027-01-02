@@ -764,6 +764,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           principalOf={concert ? (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section) : []}
           onPrincipal={(section, on) => { if (concert) void setPrincipal(concert.id, section, on ? open.id : null); }}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
+          movedSeats={led.doubles.filter(d => d.personnelId === open.id)}
           onAddSeat={section => addSeat(open.id, section)}
           onChangeSeat={changeSeat}
           onRemoveSeat={d => removeSeat(d, openCC)}
@@ -976,9 +977,9 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
               <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={e => onTick([p.id], e.target.checked)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 {!arrangedRow && <span className="pm-seat">{p.seat ?? '–'}</span>}
-                {/* The space after each dot does not break, so a dot goes down with its word and never ends the line alone. */}
-                <span className="pm-name">{how === 'first' ? who : lastFirst(p.name)}{p.where ? <small> ·&nbsp;{p.where}</small> : null}{p.status === 'SubList' ? <small> ·&nbsp;sub</small> : null}{p.extraSeat ? <small> ·&nbsp;doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal"> ·&nbsp;Principal</small> : null}
-                  {emailToConfirm(contacts[p.id]) ? <small className="pm-mail"> ·&nbsp;email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail"> ·&nbsp;no email</small> : null}</span>
+                {/* The space before each dot does not break: the dot stays with the word before it and never starts a line. */}
+                <span className="pm-name">{how === 'first' ? who : lastFirst(p.name)}{p.where ? <small>&nbsp;· {p.where}</small> : null}{p.status === 'SubList' ? <small>&nbsp;· sub</small> : null}{p.extraSeat ? <small>&nbsp;· doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal">&nbsp;· Principal</small> : null}
+                  {emailToConfirm(contacts[p.id]) ? <small className="pm-mail">&nbsp;· email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail">&nbsp;· no email</small> : null}</span>
                 {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
               </button>
               {st && (

@@ -13,7 +13,7 @@ import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
 import { useEvents } from '../hooks/useEvents';
-import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
+import { addDays, todayStr, formatDate, formatTimeRange, keepTimes } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
 import { askToClose } from '../../shared/overlayBack';
 import { formChanged } from '../schedule/formGuards';
@@ -352,8 +352,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                   <label key={e.id} className="pers-service tick-row">
                     <input type="checkbox" className="tick" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />
                     <span>
-                      {formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}
-                      {' · '}{[formatTimeRange(e.startTime, e.endTime), e.title || e.type].filter(Boolean).join(' · ')}
+                      {keepTimes([formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' }), formatTimeRange(e.startTime, e.endTime), e.title || e.type].filter(Boolean).join(' · '))}
                     </span>
                   </label>
                 ))}

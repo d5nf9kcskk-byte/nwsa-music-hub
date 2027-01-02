@@ -3,6 +3,7 @@ import type {
   Announcement, CalendarEvent, ConcertPersonnel, Contract, ContractLineItem, ContractStatus, ContractTemplate, Ensemble,
   LibraryDocument, Payment, Personnel, PersonnelContact, RepertoirePiece, ServiceAttendance, SignupForm,
 } from '../types';
+import type { Director } from './useDirectors';
 
 /**
  * Local development fixtures for an ADULT orchestra (#personnel): one paid
@@ -35,6 +36,13 @@ const day = (offset: number) => addDays(todayStr(), offset);
 const ago = (days: number) => Date.now() - days * 86_400_000;
 /** "Okwuosa, Amara" → "Amara Okwuosa": a typed signature, and half an address. */
 const firstLast = (name: string) => name.split(', ').reverse().join(' ');
+
+/** The Admins list: the Owner who is looking at it, an admin who has signed in, and someone with two levels who has not. */
+export const FIXTURE_ADMINS = (__ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
+  { email: 'fixtures@local', name: 'Fixture Director', roles: ['owner'], boundUid: 'fx-1', googleSub: 'fx-1', assignedEnsembleIds: ['orchestra'] },
+  { email: 'renata.villalobos.office@example.org', name: 'Renata Villalobos', roles: ['director'], boundUid: 'fx-2', googleSub: 'fx-2' },
+  { email: 'theodora.castellanos@example.org', roles: ['personnel', 'librarian'] },
+] : []) as Director[];
 
 export const ADULT_ENSEMBLES: Ensemble[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { id: 'orchestra', name: 'Orchestra', order: 1, defaultLocation: 'Rehearsal Hall', conductorName: 'Camille Desrosiers' },
@@ -101,6 +109,8 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     memberParts: ['Score', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
       .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-radetzky/${label}.pdf`, sha256: '' })),
   },
+  // No composer and on no program: its line in Repertoire is its length alone.
+  { id: 'fx-fanfare', ensembleIds: ['orchestra'], order: 7, title: 'Opening fanfare', duration: 1 },
 ] : [];
 
 // Tonight is the first of four services: two evening rehearsals, the dress,
@@ -158,7 +168,8 @@ export const ADULT_ANNOUNCEMENTS: Announcement[] = __ORG_PERSONNEL__ && import.m
   },
   {
     id: 'fx-ann-load-in', ensembleId: null, title: 'Parking and load-in at the hall',
-    body: 'Park in the garage behind the hall and bring your ticket to the stage door. Basses, harp and percussion: the loading dock is open from 5:30 PM for the dress and the concert.',
+    // Typed blank lines and a long named link, as a real post has: it is cut between two lines, and the link between two words.
+    body: 'Park in the garage behind the hall and bring your ticket to the stage door.\n\nBasses, harp and percussion: the loading dock is open from 5:30 PM for the dress and the concert. [Loading dock, stage door and rehearsal room directions](/documents)\n\nPlease be in your chair ten minutes before the tuning note.',
     priority: 'info', createdAt: ago(1),
   },
   {

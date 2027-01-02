@@ -790,6 +790,8 @@
   /* A form's web address takes its own line before it breaks into four. */
   .dir-app .dir-signup-share-url { flex: 1 1 260px; }
   @media (max-width: 359px) { .dir-app .dir-signups .pm-tools .pm-menuwrap > .dir-tool-btn > svg { display: none; } }
+  /* A coming call keeps its arrow on its own line on the smallest phones. */
+  @media (max-width: 359px) { .dir-app .dir-up-row { column-gap: 6px; } .dir-app .dir-up-date { width: 78px; } }
   /* "New ..." stands at one place on every list, and no room is kept for the round + that is gone. */
   .dir-app .dir-doc-list { padding: 4px 16px 24px; }
   .dir-app .dir-signups > .dir-section-header { padding: 4px 0 8px; }
@@ -811,6 +813,9 @@
   /* The flyer with the code is the orchestra's navy, on the screen as on paper (QrKitView.tsx). */
   .dir-app .dir-qr-launch { flex-shrink: 0; background: #0B1830; }
   .dir-app .dir-qr-poster-kicker { color: #0B1830; }
+  /* The slips on the screen: their address turns after a dot, never inside a word. Paper has sizes of its own. */
+  .dir-app .dir-qr-slip-code { width: 64px; }
+  .dir-app .dir-qr-slip-url { word-break: normal; overflow-wrap: anywhere; }
   .dir-app .dir-ens-name:has(> .dir-today-tag) + .dir-ens-sub { margin-top: 4px; }
   /* A post's mark stands off its title; the small ways in and out have their icon a little off the words. */
   .dir-app .dir-open-title:has(+ .dir-today-tag) { margin-right: 4px; }
@@ -822,6 +827,16 @@
   .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title) > svg { flex: none; vertical-align: 0 !important; }
   :root .dir-app .dir-drawer-title:has(> svg) { justify-content: flex-start; }
 }
+/* A shortened post or note is cut between two lines (ClampedText.tsx): while it is cut, every line is one height and a typed
+   blank line takes no room. */
+.clamped .rt { line-height: 1.55em; }
+.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }
+.clamped .rt-blank { display: none; }
+/* A named link turns between its words; only a bare address may turn anywhere. */
+.auto-link.rt-link { word-break: normal; }
+/* The notice of a new version and the tray of unsent saves wait for Player view to close. They stand under it, and its page
+   is glass: they shone through between the cards and could not be pressed. */
+body:has(.dir-musician-view) :is(#nwsa-update-toast, .dir-tray) { visibility: hidden; }
 /* The drifting field and the logo's shine stand still while something covers them: the reader, and Player view. */
 @media screen and (prefers-reduced-motion: no-preference) {
   :root:has(.dir-part-reader) body::before,

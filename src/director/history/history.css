@@ -1,12 +1,12 @@
 /* The Owner's history (#history). Words wrap; nothing is cut. */
-.hist-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 12px; margin-bottom: 12px; }
+.hist-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 12px; }
 .hist-filters label { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; color: var(--dir-text-muted); }
 .hist-filters label > :first-child { font-weight: 700; }
 .hist-filters input { width: 100%; min-width: 0; box-sizing: border-box; }
 .hist > .dir-tool-btn { align-self: flex-start; }
-/* On a phone From and To share a line where both dates fit whole. */
-@media (max-width: 480px) {
-  .hist-filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+/* On a phone each list has a line of its own, and From and To share one where both dates fit whole. */
+@media (max-width: 640px) {
+  .hist-filters { grid-template-columns: repeat(auto-fit, minmax(max(150px, 40%), 1fr)); }
   .hist-filters > :nth-child(-n+3) { grid-column: 1 / -1; }
 }
 /* The fold over the filters, with the browser's own arrow. A fold's look is in quiet.css, which is empty on this build. */

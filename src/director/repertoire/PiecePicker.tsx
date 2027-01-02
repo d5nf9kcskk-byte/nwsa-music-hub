@@ -305,7 +305,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     </label>
                     {isNone && (
                       <div className="dir-piece-mvt-warn" role="status">
-                        No movements selected — check the ones you&apos;re playing, or All movements.
+                        {__ORG_PERSONNEL__ ? 'No movements selected. Tick the ones you are playing, or All movements.' : 'No movements selected — check the ones you\'re playing, or All movements.'}
                       </div>
                     )}
                     {movements.map((m, mi) => {

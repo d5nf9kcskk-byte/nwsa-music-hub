@@ -196,7 +196,7 @@ function SlipsPage({ ensemble }: { ensemble: Ensemble }) {
             <div className="dir-qr-slip-info">
               <div className="dir-qr-slip-name">{ensemble.name}</div>
               <div className="dir-qr-slip-sub">{__ORG_PERSONNEL__ ? 'Scan for schedules, parts & announcements' : 'Scan for schedule, parts & announcements'}</div>
-              <div className="dir-qr-slip-url">{SHORT_HOST}{vanity ?? ''}</div>
+              <div className="dir-qr-slip-url">{__ORG_PERSONNEL__ ? SHORT_HOST.split('.').map((w, n) => <Fragment key={w}>{n > 0 && <>.<wbr /></>}{w}</Fragment>) : SHORT_HOST}{vanity ?? ''}</div>
             </div>
           </div>
         ))}
