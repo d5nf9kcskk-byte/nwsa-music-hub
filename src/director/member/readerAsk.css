@@ -1,0 +1,10 @@
+/* The reader's own question (ReaderAsk.tsx, #reader-ask). Near the top, clear of a keyboard. */
+.rd-ask { box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100% - 24px); margin: max(12px, 12vh) auto auto; padding: 16px; overflow-y: auto; border: 1px solid var(--dir-border, #8886); border-radius: var(--dir-radius, 14px); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 12px 40px rgb(0 0 0 / 0.4); font-size: var(--m-16, 16px); line-height: 1.4; text-align: left; }
+.rd-ask::backdrop { background: rgb(0 0 0 / 0.35); }
+.rd-ask h2 { margin: 0 0 8px; font-size: var(--m-18, 18px); }
+.rd-ask p { margin: 0 0 10px; }
+.rd-ask label { display: grid; gap: 4px; }
+.rd-ask input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--dir-border, #8888); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); }
+.rd-ask form > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.rd-ask button { min-height: 44px; padding: 0 18px; border: 1px solid var(--dir-border, #8886); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.rd-ask button[type="submit"] { border-color: currentColor; }

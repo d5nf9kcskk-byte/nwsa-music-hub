@@ -97,6 +97,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-own-boxes',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'The reader asks in its own boxes',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Go to page, Send, Clear and removing a recording now ask in the reader itself, not in a grey browser box.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
     personnel: true,
     date: '2027-01-02',

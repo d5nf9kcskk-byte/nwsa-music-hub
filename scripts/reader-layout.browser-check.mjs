@@ -316,6 +316,41 @@ const pills = async (w, h) => {
 };
 /** What opens comes out of its button (#reader-cards, #reader-title): it points at it, grows from it in 200 ms, stays on the
  *  screen, and the page stays where it is. The title lists the program; a menu's group unrolls. */
+/** The reader's own question, where the browser's box came up (#reader-ask): nothing behind it takes a key or a tap. */
+const ask = async (w, h) => {
+  const g = await open(w, h), name = `${w} by ${h}, a question`;
+  const UP = `document.querySelector('dialog.rd-ask')?.open === true`, page = () => g.ev(`document.querySelector('.dir-part-reader-pageno').textContent.trim()`);
+  const count = async () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && !s.x).length`);
+  const counter = () => g.ev(`document.querySelector('.dir-part-reader-pageno').click()`);
+  const typed = async text => { await g.ev(`document.querySelector('.rd-ask input').select()`); await g.send('Input.insertText', { text }); };
+  const was = await page();
+  await counter(); await g.until(UP);
+  check(await g.ev(`document.activeElement === document.querySelector('.rd-ask input')`), `${name}: the box has the keys`);
+  await g.tap('Go'); await sleep(100);
+  check(await g.ev(UP), `${name}: the second tap of a double tap answers nothing`);
+  await g.key('PageDown'); await g.key('ArrowRight'); await sleep(300);
+  check(await page() === was && await g.ev(UP), `${name}: a pedal turns nothing behind it`);
+  for (const type of ['rawKeyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(200);
+  check(await g.ev(`!(${UP}) && !!document.querySelector('.dir-part-reader-page canvas')`), `${name}: Escape shuts the question and not the reader`);
+  await counter(); await g.until(UP); await sleep(600); await typed('3'); await g.tap('Go'); await sleep(600);
+  check(await g.ev(`!(${UP})`) && await page() !== was, `${name}: Go to page goes there (${was} to ${await page()})`);
+  await g.tap('Mark'); await g.until(HAS('Done marking')); await sleep(500);
+  const box = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect(); return [r.left + r.width * 0.3, Math.max(r.top, 0) + 200]; })()`);
+  await g.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box[0], y: box[1], button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 8; i++) await g.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0] + i * 10, y: box[1] + i * 4, button: 'left', buttons: 1 });
+  await g.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box[0] + 80, y: box[1] + 32, button: 'left', clickCount: 1 }); await sleep(400);
+  const lines = await count();
+  check(lines === 1, `${name}: one line is written (${lines})`);
+  await g.tap('Clear page'); await g.until(UP); await sleep(600); await g.tap('Cancel'); await sleep(300);
+  check(await count() === lines && await g.ev(`!(${UP})`), `${name}: Cancel clears nothing`);
+  await g.tap('Clear page'); await g.until(UP); await sleep(600); await g.tap('Clear'); await sleep(500);
+  check(await count() === 0, `${name}: Clear takes the marks off`);
+  check(g.asked.length === 0, `${name}: no browser box (${g.asked.map(a => a.message)})`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.join()}`);
+  await g.done();
+};
+
 const cards = async (w, h) => {
   const g = await open(w, h, { motion: true }), name = `${w} by ${h}`;
   await calm(g);
@@ -665,6 +700,7 @@ try {
     ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),
     ['bars', [() => slides(375, 812), () => slides(834, 1194)]], ['bars', [() => waits(834, 1194), () => noFlash(375, 812)]],
     ...two('pills', pills, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
+    ...two('ask', ask, [[320, 568], [834, 1194]]),
     ...two('cards', cards, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('late', late, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('take', take, [[375, 812], [834, 1194]]),
