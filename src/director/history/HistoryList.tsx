@@ -1,4 +1,4 @@
-import { sentence, fieldWord, partsSaid, whoWords, worthALine, type HistoryChange } from '../../shared/history';
+import { sentence, fieldWord, folded, partsSaid, whoWords, worthALine, type HistoryChange } from '../../shared/history';
 import { EmailText } from '../../shared/EmailText';
 import { ORG } from '../../org';
 import { PAY_METHOD_LABEL, type PayMethod } from '../types';
@@ -40,11 +40,11 @@ export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Show
     <section key={d} className="hist-day">
       <h3>{d}</h3>
       <ul>
-        {list.map(r => {
+        {folded(list).map(r => {
           const cs = worthALine(r);
           return (
             <li key={r.id} className="hist-row">
-              <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong><EmailText>{whoWords(r)}</EmailText></strong>{r.by === 'person' ? ' ' : ': '}<EmailText>{keepTimes(sentence(r))}</EmailText>.</p>
+              <p><time dateTime={new Date(r.at).toISOString()}>{r.since && timeOf(r.since) !== timeOf(r.at) ? `${timeOf(r.since)} to ` : ''}{timeOf(r.at)}</time> <strong><EmailText>{whoWords(r)}</EmailText></strong>{r.by === 'person' ? ' ' : ': '}<EmailText>{keepTimes(sentence(r))}</EmailText>{r.times ? `, ${r.times}\u00a0times` : ''}.</p>
               {r.col === 'serviceAttendance' && r.act === 'create' && <p className="hist-was">was: no mark</p>}
               {r.claim && <p className="hist-was">The record itself names <EmailText>{r.claim}</EmailText>. That is not proven.</p>}
               {r.tappedAt && <p className="hist-was">Done {dayOf(r.tappedAt)}, {timeOf(r.tappedAt)}, with no signal. It reached the Hub at the time above.</p>}

@@ -63,7 +63,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Take Roll shows the calls around today. Other dates opens the rest.',
       'Player view: pick the player and the order from two lists. Back closes it.',
       'A form asks before it throws away what you typed, and Back closes what is open.',
-      'History names a posted part, and no longer lists what the Hub did by itself.',
+      'History names a posted part, says a thing done many times once, and no longer lists what the Hub did by itself.',
     ],
   }, {
     id: '2027-01-02-hub-check-players',

@@ -338,9 +338,34 @@ export function fieldWord(f: string): string {
  */
 export const worthALine = (r: Pick<HistoryRow, 'col' | 'act' | 'changes'>): HistoryChange[] => (r.changes ?? []).filter(c => r.col === 'serviceAttendance'
   ? !/^(status|personnelId|eventId)$/.test(c.f) // the sentence says them
-  : !c.hushed || (r.act === 'update' && !/^(processedAt|expireAt)$/.test(c.f)));
+  : !c.hushed || (r.act === 'update' && !/^(processedAt|expireAt|boundAt)$/.test(c.f)));
 /** Posted parts on a row from before Jan 2, 2027, when each was kept with its rights and its role ("label Flute 1; rights c owned; …"). */
 export const partsSaid = (v: string) => v.replace(/(?:changed at ([^;]+); )?label ([^;]+?)(?:; rights .*?)?(?:; role \w+|(?= \(and \d))/g, (_, at?: string, label?: string) => `${label}${at ? ` (${at})` : ''}`);
+
+/**
+ * A device with alerts on writes its record again each time the Hub opens (memberPush.ts, `register`): off, then on. Nobody
+ * pressed either, so such a pair is not shown. Newest first, as the list is.
+ */
+export function withoutRenewals<R extends Pick<HistoryRow, 'col' | 'act' | 'email'> & { at: number }>(rows: R[]): R[] {
+  const gone = new Set<R>();
+  rows.forEach((on, i) => {
+    if (on.col !== 'pushSubscriptions' || on.act !== 'create') return;
+    const off = rows.slice(i + 1).find(r => r.col === on.col && r.act === 'delete' && r.email === on.email && !gone.has(r));
+    if (off && on.at - off.at < 60_000) gone.add(on).add(off);
+  });
+  return rows.filter(r => !gone.has(r));
+}
+
+/** The same thing done over and over by one person, with nothing else between, is one line that says how many times. Newest first. */
+export function folded<R extends HistoryRow & { at: number }>(rows: R[]): (R & { times?: number; since?: number })[] {
+  const out: (R & { times?: number; since?: number })[] = [];
+  for (const r of rows) {
+    const last = out.at(-1);
+    if (last && (r.act === 'did' || r.col === 'loginEvents') && last.act === r.act && whoWords(last) === whoWords(r) && sentence(last) === sentence(r)) Object.assign(last, { times: (last.times ?? 1) + 1, since: r.at });
+    else out.push({ ...r });
+  }
+  return out;
+}
 
 /** What changed no record: the slug the app sends, in words. */
 const DID: Record<string, string> = {
@@ -349,6 +374,8 @@ const DID: Record<string, string> = {
   'personnel.view': 'opened Personnel', 'schedule.view': 'opened Schedule', 'roster.view': 'opened Roster', 'schedule.edit': 'saved the event', 'schedule.create': 'added the event',
   'part.replace': 'tried to replace a part, and it did not finish:', 'notes.save': 'saved a note', 'attendance.save': 'saved roll', 'member.open': 'opened their page', 'part.open': 'opened the part',
 };
+/** The same on a player's own page, where a note stands in the place of the name (historyOut.ts, `shown`). Save on an iPhone or iPad is its share sheet. */
+const DID_OWN: Record<string, string> = { print: 'printed something', export: 'saved a file', 'file.open': 'opened a file', copy: 'copied something', share: 'saved or sent something', mail: 'started a message' };
 export const DID_KIND = (slug: string): HistoryKind => /^(print|export|copy|share|mail)$/.test(slug) ? 'out' : slug === 'sign-out' ? 'access' : slug === 'part.replace' ? 'music' : 'opened';
 
 const val = (r: HistoryRow, f: string, side: 'was' | 'now' = 'now') => r.changes?.find(c => c.f === f)?.[side] ?? '';
@@ -358,6 +385,7 @@ const one = (noun: string) => /^(contact details|contract wording|phone alerts)/
 export function sentence(r: HistoryRow): string {
   const said = r.players?.[0]?.name, who = said ? displayName(said) : 'a player', c = col(r.col);
   const about = r.about && r.about === said ? who : r.about; // kept "Last, First", said "First Last"
+  if (r.act === 'did' && r.detail?.startsWith('(a player\u2019s page')) return `${DID_OWN[r.did ?? ''] ?? 'did something'} from their own page (what it was is not kept)`;
   if (r.act === 'did') return [DID[r.did ?? ''] ?? 'did something:', r.detail].filter(Boolean).join(' ');
   if (r.act === 'missed') return `${r.did === 'delete' ? 'may have deleted' : 'saved'} ${one(c.noun)}, and the details did not reach the history`;
   switch (r.col) {
