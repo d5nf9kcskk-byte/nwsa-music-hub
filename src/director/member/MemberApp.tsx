@@ -142,10 +142,10 @@ const LIBRARY_SHOWN = false;
 /** The strip's own places on a phone (#short-menu); every other section is in its last entry, More. The laptop's side menu lists them all. */
 const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];
 /** The strip takes more lines where the words are big (member.css), and a section stops under whatever it takes. Over a
- *  fifth of the screen (a phone's own very large text) it is not pinned: it scrolls away, and a section stops at the top. */
+ *  quarter of the screen (a phone's own very large text) it is not pinned: it scrolls away, and a section stops at the top. */
 const stripHeight = (strip: HTMLElement) => {
   const watch = new ResizeObserver(() => {
-    strip.toggleAttribute('data-tall', strip.offsetHeight > innerHeight / 5);
+    strip.toggleAttribute('data-tall', strip.offsetHeight > innerHeight / 4);
     const pinned = getComputedStyle(strip).position === 'sticky';
     strip.parentElement?.style.setProperty('--m-strip', `${pinned ? strip.offsetHeight : 0}px`);
   });
@@ -1292,8 +1292,9 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
     { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' },
-    // As their sections: Messages shows in Musician view too (a note there).
-    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId), group: 'Office' },
+    // As their sections: Messages shows in Musician view too (a note there). It holds its place while the page loads: the phone's
+    // strip would take a second line as it came.
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!view && !error) || (!!view && !!personnelId), group: 'Office' },
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0, group: 'Office' },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true, group: 'Contract and pay' },

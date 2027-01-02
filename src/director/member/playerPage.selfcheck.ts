@@ -780,10 +780,10 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     && /\{posts\.length > 0 && \(\s*<section className="dir-member-news" aria-labelledby="m-news">\s*<h2 id="m-news"><Megaphone size=\{16\} aria-hidden \/> Announcements<\/h2>/.test(app),
     'Announcements is a top section (h2, no group) headed "Announcements", in the menu exactly when it shows, and nothing at all when there are no posts');
   // Each menu entry is on exactly when its section renders.
-  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
+  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!view && !error\) \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
     && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' \}/.test(app)
-    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show');
+    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show, and Messages keeps its place while the page loads: the phone\'s strip does not grow under the thumb');
   check(/<h2 id="m-pay" className="dir-member-group-title">Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
   // The groups (#player-groups): a heading outside the panels for each, the
   // panels in it one heading level down, and the menu grouped the same way.
@@ -808,8 +808,13 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     && /\.dir-member-nav \.dir-member-nav-more \{ display: none; \}\s*@media \(max-width: 1023\.98px\) \{/.test(sheetG)
     && /\.dir-member-nav a:not\(\.dir-member-nav-main\), \.dir-member-nav a svg \{ display: none; \}/.test(sheetG),
     'a phone\'s strip is four places and More; More lists every other section and is lit for them; the laptop lists them all');
+  // On Windows an arrow takes a closed list's first choice at once: More would jump, "Add a section" would add one.
+  const pick = readFileSync(new URL('../../shared/Pick.tsx', import.meta.url), 'utf8');
+  check(pick.includes('<select {...(__ORG_PERSONNEL__ ? { onKeyDown: arrowOpens } : {})} {...props} ref={ref}')
+    && /if \(e\.currentTarget\.value \|\| !\/\^\(Arrow\|Page\|Home\$\|End\$\)\/\.test\(e\.key\) \|\| !\('showPicker' in e\.currentTarget\)\) return;\s*e\.preventDefault\(\);\s*e\.currentTarget\.showPicker\(\);/.test(pick),
+    'with nothing chosen yet, an arrow opens a list and takes nothing from it');
   // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
-  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{pinned \? strip\.offsetHeight : 0\}px`\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
+  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{pinned \? strip\.offsetHeight : 0\}px`\)/.test(app) && /toggleAttribute\('data-tall', strip\.offsetHeight > innerHeight \/ 4\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.

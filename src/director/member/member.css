@@ -135,7 +135,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 2px 5px;
+    padding: 2px 4px; /* 360px wide, the four places and More are still one line */
     border: 1px solid var(--dir-border);
     border-radius: var(--m-box);
     font-size: var(--m-15);
