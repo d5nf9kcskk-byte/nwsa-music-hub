@@ -394,7 +394,8 @@ const late = async (w, h) => {
   await calm(g); const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
   await other(); check(await g.until(`/^You are recording/.test(${NOTE})`), `${name}: a tap there during a take says to stop first`);
   await sleep(300); await still(g, before, `${name}: that note`);
-  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`!document.querySelector('.dir-reader-rec-go[data-on]')`); await sleep(800);
+  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`, 15000); await sleep(800);
+  await other(); check(await g.until(`/^Save or delete your recording/.test(${NOTE})`), `${name}: and then to save or delete it`); await g.tap('Save'); await g.until(HAS('Close Recordings')); await g.tap('Close Recordings'); await sleep(400);
   await hold(); await other(); await g.until(`/^Opening Piccolo/.test(${TITLE})`);
   await g.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await g.until(HAS('Done marking')); await g.ev('window.free()'); await sleep(1500);
   check(await g.ev(HAS('Done marking')), `${name}: nor marking`);

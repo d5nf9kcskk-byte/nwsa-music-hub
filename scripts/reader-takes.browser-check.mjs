@@ -317,7 +317,9 @@ const around = async () => {
     await tap('Open all my music'); await p.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await p.ev(PAST_FRONT); await p.until(btn('Metronome click')); await tap('Metronome click'); await begin();
     const OFF = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`, middle = async () => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x: 417, y: 500, button: 'left', clickCount: 1 }); };
     await p.until(OFF, 15_000); await middle();
-    check(await p.until(shown, 3000) && await p.ev(`!document.querySelector('.dir-part-reader-metro')?.offsetWidth`), 'the metronome clicks during a take: a tap on the middle brings its switch, with nothing over it and no door to a card that hides Stop');
+    check(await p.until(shown, 3000), 'the metronome clicks during a take: a tap on the middle brings its switch, with nothing over it');
+    await p.ev(`document.querySelector('.dir-part-reader-metro').click()`); await sleep(300);
+    check(await p.ev(`${says('You are recording. Tap Stop first.')} && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), 'and its tempo opens no card over Stop, and it is said');
     await p.ev(`${SWITCH}.click()`); await sleep(300); if (await p.ev(OFF)) { await middle(); await sleep(300); }
     check(await p.ev(`!(${OFF}) && ${SWITCH}.getAttribute('aria-checked') === 'false' && !(${shown}) && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), 'one tap stops the click and not the take, and the pill goes with the others');
     const three = type => p.cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [0, 1, 2].map(i => ({ x: 300 + i * 90, y: 500, id: i })) });
@@ -353,6 +355,7 @@ const onePart = async () => {
     await p.click('Record'); check(await p.until(`/Nothing was kept/.test(document.body.innerText)`, 15_000), 'a full device: nothing of it is kept, and the card says so'); const now = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
     await tap('Previous piece: '); await sleep(1500);
     check(await p.ev(`/Close the recording card first/.test(document.body.innerText) && document.querySelector('.dir-part-reader').getAttribute('aria-label') === ${JSON.stringify(now)}`), 'and another piece waits until that was read');
+    await tap('Try again'); check(await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)') && !/Nothing was kept/.test(document.body.innerText)`), 'Try again: what was said of the last one goes');
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };

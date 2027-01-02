@@ -36,9 +36,9 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
   `data-phase`; never while they mark). The dim is under the YouTube window: nothing may lie over a video. `reader-takes.browser-check.mjs --reader` measures it.
 - **Nothing on the screen ends a recording but Stop and Close** (`recording` in `PartReader.tsx`). A page with no music
   goes on with the piece it was begun on. The list and Speed and pitch do not open over Stop, Escape does nothing, Crop (three fingers too) and Jump do not open, and
-  another part (which mounts the reader afresh) and the tuner wait, with a word on why. Closing the reader or concert mode ends it, kept.
+  another part (which mounts the reader afresh), the tuner and the metronome's card wait, with a word on why. Closing the reader or concert mode ends it, kept.
   Play during a take is allowed where it can be reached (while they mark, a headphone's button): they play along. What sounds when it begins is stopped.
-  The metronome goes on, so while it clicks its switch comes and goes with the bars (a tap on the middle brings it back): else only Stop would silence it.
+  The metronome goes on, so while it clicks its pill comes and goes with the bars (a tap on the middle brings it back): else only Stop would silence it.
 - **Only a Record button opens the card**, since opening it asks for the microphone. Once a recording was begun it
   stays, whatever tool opens or shuts over it, until Close, Save or Delete (`onBegun`, `onClose`): how it ended is
   said there and nowhere else. So another part waits for it too (also where nothing was kept), and Escape presses its Close wherever the keys are.

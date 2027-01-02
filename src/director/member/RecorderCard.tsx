@@ -215,7 +215,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
           {phase === 'on' || phase === 'keeping' || phase === 'ready' || phase === 'asking'
             ? <button type="button" className="dir-reader-rec-go" data-on={phase === 'on' || undefined} disabled={phase === 'keeping' || phase === 'asking'}
                 onClick={phase === 'on' ? stop : go} aria-label={phase === 'on' || phase === 'keeping' ? 'Stop recording' : 'Record'}><i aria-hidden /></button>
-            : <button type="button" className="dir-reader-tool-go" onClick={() => { void ask(); }}>Try again</button>}
+            : <button type="button" className="dir-reader-tool-go" onClick={() => { setSaid(''); void ask(); }}>Try again</button>}
         </div>
         <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'taken' ? TAKEN : phase === 'none' ? (said ? '' : NONE)
           : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>

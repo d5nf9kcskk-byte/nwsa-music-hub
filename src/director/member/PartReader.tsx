@@ -1745,7 +1745,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSoundsUsed(true);
     setSoundCard(c);
   };
-  const openTool = (t: ReaderTool) => { if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); setTray(false); if (t === 'erased') setErased(erasedOn(page)); };
+  // The tuner would take the microphone, the metronome's card the place of Stop.
+  const openTool = (t: ReaderTool) => { if ((t === 'tuner' || t === 'metro') && recording) { setInkNote(STOP_FIRST); return; } setSoundCard(''); setToolsUsed(true); setToolBox(t); setSheet(null); setTray(false); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. None on a hidden layer of one's own. */
