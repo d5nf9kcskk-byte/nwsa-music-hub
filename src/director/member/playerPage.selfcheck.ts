@@ -20,7 +20,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
+  contractTap, contractWords, feeWords, isChanged, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
   pageContractCalls, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
@@ -31,6 +31,7 @@ import { addFrontPage } from './frontPage';
 import { concertSheet, numbered } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
+import { noteAlone } from '../../shared/changeNoteEs';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -55,7 +56,7 @@ check(plan.live.map(e => e.id).join() === 'b,d', 'parts and requests get live ca
 const allOff = callPlan([tonightOff, satOff]);
 check(!allOff.rehearsal && allOff.ahead.length === 0 && allOff.after.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show, under Coming up');
 check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next rehearsal');
-check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls, the next rehearsal first');
+check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 9, 'every coming call is known, the next rehearsal first');
 // Concerts (Grant, 2026-12-19: "We just call it a rehearsal"): never the Next rehearsal, never lost from Coming up.
 const concertFirst = ev('k1', '2026-12-10', { type: 'Concert' });
 const dress = ev('k2', '2026-12-11', { type: 'Sectional' });
@@ -109,7 +110,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
   // "Updated", no office note, no old day, time or room. Cancelled keeps its note.
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const marks = app.slice(app.indexOf('function CallMarks('), app.indexOf('\n}\n', app.indexOf('function CallMarks(')));
-  check(marks.includes("const tag = off ? 'Cancelled' : 'Updated';") && /\{off && e\.changeNote\?\.trim\(\)/.test(marks)
+  check(marks.includes("const tag = off ? 'Cancelled' : 'Updated';") && /\{off && noteAlone\(e\.changeNote\)/.test(marks)
     && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
     'the player page marks an updated call "Updated" and never shows its note or what it was');
   const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
@@ -119,7 +120,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
     'a personnel event card says Updated, with no note and no change log');
   check(/\{!cancelled && event\.changeNote && \(__ORG_PERSONNEL__ \? \(\s*<div className="pub-alert-banner changed">[^\n]*\{t\('card\.updated'\)\}<\/strong><\/div>/.test(pub('PublicEvent.tsx')),
     'a personnel event page says Updated, never Schedule change and its note');
-  check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? ` — ${t('card.updated')}`")
+  check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}`")
     && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus")
     && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus")
     && pub('components/calendarText.ts').includes("__ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor"),
@@ -198,7 +199,7 @@ check(contractTap(false, []) === 'none', 'a contract with nothing to open is no 
   check((card.match(/id=\{`m-accept-\$\{c\.id\}`\}/g) ?? []).length === 2 && /document\.getElementById\(`m-accept-\$\{c\.id\}`\)/.test(app)
     && /yes\.focus\(\{ preventScroll: true \}\)/.test(app) && !/getElementById\(`m-accept-[^)]*\)[^;\n]*\.click\(\)/.test(app),
     'the tap goes to "I accept" (or the confirm step in its place) and focuses it, never presses it');
-  check(/\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}/.test(card),
+  check(/\{preview \|\| isCancelled\(e\) \? keepTimes\(callLine\(e\)\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{keepTimes\(callLine\(e\)\)\}<\/Link>\}/.test(card),
     'each call on a contract opens its own page in the app; a cancelled call, and the staff Player view, stay text');
 }
 
@@ -374,7 +375,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /mineOf: p => playing\(partsOn\(p, \[c\]\)\)/.test(src),
     'the front page comes first, from the book\'s own answer, and the note that reopens a book carries it (a note without one reopens without one, on the same page)');
 }
-check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
+check([noteAlone('Cancelled.'), noteAlone(' cancelled '), noteAlone()].every(s => s === '') && noteAlone('Cancelled: the hall flooded.') === 'The hall flooded.', 'the word "Cancelled" is never said twice beside its tag');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only
 // contract also calls the player to that concert's rehearsals and dress ──
@@ -652,10 +653,11 @@ check(/const waiting = READS \? await import\('\.\/markImages'\)\.then\(m => m\.
 check(!/clearParts/.test(leaveFn), 'Sign out never deletes parts itself (AuthGate does, once the session has ended)');
 check((app.match(/clearParts\(/g) ?? []).length === 1 && /else if \(res\.status === 403 && data\?\.code === ROSTER_ENDED\) \{[^}]*void clearParts\(\);/.test(app),
   'the page deletes parts only when memberHome says the player\'s place on the roster has ended');
-check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>\{preview \? 'Back' : 'Sign out'\}<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>Sign out<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+check(/\{!preview && \(?\s*<button className="dir-header-icon-btn dir-member-signout"/.test(app), 'Player view has one way out, its own bar\'s: no Sign out in the page\'s header');
 // At 200% zoom (about 187 to 280px wide) the name ran across Sign out: below
 // 280px it is its icon alone and keeps its name for a screen reader.
-check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label=\{preview \? 'Back to the Office' : 'Sign out'\}/.test(app), 'Sign out has its own accessible name');
+check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label="Sign out"/.test(app), 'Sign out has its own accessible name');
 // The pill's width must outrank the staff header's 44px squares (uiUpdates.css,
 // 0,4,0); at 0,3,0 it lost and "Sign out" spilled out of a 44px circle (2026-12-19).
 check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{\s*width: auto;/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
@@ -736,8 +738,10 @@ check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used 
 check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
 check(/\{!callsReady \? null : !rehearsal \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next rehearsal says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
-check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
-  'the skeleton holds the Next rehearsal\'s place until the calls are known');
+check(/<main className="dir-member-main">\s*(?:\{\/\*[^]*?\*\/\}\s*)?\{!settled && !error && \(?\s*<div id="m-next" className="dir-member-skel"/.test(app) && /const settled = callsReady && !postsLoading;/.test(app)
+  && /\{\(settled \|\| error\) && <section className="dir-member-rehearsal" aria-labelledby="m-next">/.test(app),
+  'one skeleton holds the top of the page until the calls AND the posts are known, so nothing in view moves when they land');
+check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{moreCalls \? 'Show fewer' : `Show \$\{after\.length - 5\} more`\}/.test(app), 'Coming up shows five, says how many more there are, and opens them');
 
 // ── The page's order (#player-groups, Grant 2026-12-19): Announcements first
 // ("An announcement needs everyone's attention immediately. It goes at the
@@ -746,8 +750,8 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{view && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
+  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{settled && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This device</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This device (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
   check(menu === 'm-news,m-next,m-calls,m-parts,m-library,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page, Announcements first (${menu})`);
   check(/const \[here, setHere\] = useState\(''\);/.test(app) && /const litId = here \|\| sections\[0\]\.id;/.test(app) && /aria-current=\{litId === id \? 'location' : undefined\}/.test(app),
@@ -2166,8 +2170,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const pick = steps(body(shellSrc, /^function pickShell\(/m));
   const mine = steps(body(entry, /^function isPlayer\(/m));
   check(pick.length > 2 && pick.join() === mine.join(), `isPlayer asks what pickShell asks, in order (pickShell: ${pick.join(' ')}; isPlayer: ${mine.join(' ')})`);
-  check(/hasMemberMark\(\)/.test(entry) && /if \(!u\) setStaff\(true\)/.test(entry),
-    'only a device holding a player\'s mark, with someone signed in, skips the staff app');
+  check(/useState\(\(\) => !hasMemberMark\(\) && !invited\)/.test(entry) && /if \(staff \|\| invited \|\| !auth\) return;\s*return onAuthStateChanged\(auth, u => \{ if \(!u\) setStaff\(true\); \}\);/.test(entry),
+    'only a device holding a player\'s mark with someone signed in, or an invitation\'s own address, skips the staff app');
+  const sheets = (src: string) => [...src.matchAll(/^import '\.\/(director|uiUpdates|dirShell|hub2Staff)\.css';/gm)].map(m => m[1]).join();
+  check(sheets(entry) === 'director,uiUpdates,dirShell,hub2Staff' && sheets(shellSrc) === sheets(entry),
+    'the light door carries the staff app\'s four sheets in its order, or an invited player\'s sign-in form is drawn bare');
   const main = readFileSync(new URL('../../main.tsx', import.meta.url), 'utf8');
   check(/__ORG_PERSONNEL__ \? lazy\(\(\) => import\('\.\/director\/PersonnelEntry'\)\) : null/.test(main)
     && /\{__ORG_PERSONNEL__ && PersonnelEntry \? <PersonnelEntry staffApp=\{DirectorApp\} \/> : <DirectorApp \/>\}/.test(main),
@@ -2185,8 +2192,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
   check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
     && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}<\/li>\)/.test(app)
-    && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
+    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? keepTimes\(callLine\(e\)\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{keepTimes\(callLine\(e\)\)\}<\/Link>\}<\/li>\)/.test(app)
+    && /`The \$\{covers\.length\} calls on this contract`, coversNote\]\.filter\(Boolean\)\.join\('\. '\)/.test(app),
     'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
 
   // A coming rehearsal whose concert's previous concert is in the past: the
@@ -2218,7 +2225,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // ── Requests: sheet music and app issues; no time off (#app-issue; Grant, 2026-12-19) ──
 {
   check(/const timeOffBit = \(e: CalendarEvent\) =>\s*view\?\.excused\?\.includes\(e\.id\) \? <span className="dir-contract-pill Signed">Excused<\/span> : null;/.test(app)
-    && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
+    && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/Link>\s*\{timeOffBit\(e\)\}/.test(app),
     'a call shows Excused from the roll, and nothing else about time off');
   check(!/Ask for time off|setAskFor|ask=\{/.test(app), 'no call asks for time off any more');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
@@ -2227,7 +2234,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // A sick notice always emails the office, so its form promises that and draws no box (#sick-notice).
   check(/\{sick \? <p [^>]*><strong>The office will be emailed that you are sick\.<\/strong>/.test(reqSrc) && /\.\.\.\(sick \? \{\} : \{ email \}\)/.test(reqSrc) && (reqSrc.match(/<EmailTick/g) ?? []).length === 1,
     'the sick choice says the office will be emailed, and has no box to tick');
-  check(/getElementById\('m-req-sick'\)/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /id=\{`m-req-\$\{k\}`\}/.test(reqSrc), 'Messages opens the sick choice in Requests');
+  check(/getElementById\('m-req-kind'\)[^]{0,200}value = 'sick';\s*s\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\);/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /<Pick id="m-req-kind"/.test(reqSrc), 'Messages opens the sick choice in Requests');
+  check(/useState<'' \| 'sick' \| 'part' \| 'appIssue' \| 'other'>\(''\)/.test(reqSrc) && /\{!kind \? null :/.test(reqSrc), 'no form is open until the player says what it is about');
   check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
     && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
     && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
@@ -2331,7 +2339,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{forSections\(a\) && <span style=\{quietChip\}>/.test(app), 'a post for some sections says which, and is still shown to everyone');
   check(/<li>If you sync the calendar to your own: a private link made for you/.test(readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8')), 'the privacy page names the calendar link (#member-calendar)');
   const alerts = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'), privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
-  check(/buzzes when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
+  check(/You get an alert here when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
   const todo = readFileSync(new URL('./PlayerTodo.tsx', import.meta.url), 'utf8');
   check(!/urgent/.test(todo.slice(todo.indexOf('export function PlayerTodo'))) && !/m-news/.test(todo),
     'To do lists no post: an urgent post leads the page under Announcements, never a second copy');
@@ -2420,11 +2428,16 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // view on an iPhone): the jump aims again while the page grows above the
   // section, until a hand scrolls; and in Player view the page fills the box
   // under the view's bar, so a jump scrolls the page and never that box.
-  check(/const watch = new ResizeObserver\(\(\) => \{ if \(pinned\.current\) go\(\); \}\);/.test(app)
+  check(/aim\(target, \(\) => \{ if \(pinned\.current\) go\(\); \}, go\);/.test(app)
+    && /const watch = new ResizeObserver\(again\);/.test(app)
     && /watch\.observe\(main\);/.test(app)
-    && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
+    && /const byHand = \(\) => \{ pinned\.current = false; [^}]*aiming\.current\?\.\(\); \};/.test(app)
     && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
     'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
+  check(/leftAt = top === undefined \? undefined : \{ id, top \};/.test(app) && app.includes('if (!preview) noteLeftAt(id, at);')
+    && /if \(settled && place\) aim\(place, /.test(app)
+    && !/leftAt[^;]*(localStorage|sessionStorage)/.test(app),
+    'Back from an event\'s page lands on the section the player left, kept in memory only');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || \'Rehearsal\'} /></p>}');
   check(/import \{ Link(, [A-Za-z]+)* \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-rehearsal-title">')
@@ -2466,7 +2479,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     check(doors > 0 && doors === shut, `${f}: no "Add to my calendar" on a personnel build (${shut} of ${doors} doors shut)`);
   }
   const cal = pub('PublicCalendar.tsx');
-  check(/\{__ORG_PERSONNEL__ \? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" \/><\/div> : \(/.test(cal),
+  check(/\{__ORG_PERSONNEL__ \? <CalendarSync className="pub-subscribe-btn" \/> : \(\s*<FilterMenu/.test(cal) && /\{__ORG_PERSONNEL__ \? null : \(\s*<div className="pub-subscribe-section">\s*<SubscribeButton/.test(cal),
     'the Calendar page offers Sync to my calendar on a personnel build');
   const sync = readFileSync(new URL('./CalendarSyncSheet.tsx', import.meta.url), 'utf8');
   check(!/new Blob|\bdownload\b|localStorage|console\./.test(sync) && /'Authorization'|Authorization: `Bearer/.test(sync),
@@ -2532,7 +2545,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // view included, where the marks are the office member's own. And the Player view always has a way back to the Office.
 {
   const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
-  check(/<button className="dir-tool-btn dir-musician-exit" style=\{\{ marginLeft: 'auto' \}\} onClick=\{onExit\}>Back to the Office<\/button>/.test(view)
+  check(/<button className="dir-tool-btn dir-musician-exit" style=\{\{ \.\.\.ON_BAR, marginLeft: 'auto' \}\} onClick=\{onExit\}>Back to the Office<\/button>/.test(view)
     && !/\{!view && <button[^>]*>Back to the Office/.test(view),
     'the Player view bar always shows Back to the Office, not only when there is no page to show');
   check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app)
@@ -2603,7 +2616,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const desksFor = useCallback\(\(piece: RepertoirePiece\) => \(preview \? \[\] : \(view\?\.sections \?\? \[\]\)/.test(app),
     'the chair control reads memberHome\'s own desks and is never in the staff Player view');
   const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
-  check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
+  check(row.indexOf('<SectionChairs piece={piece} desks={desks}') > row.indexOf('</ul>}') && /const desks = desksFor\(piece\)\.filter\(d => !concertId \|\| d\.eventId === concertId\);/.test(row)
     && row.indexOf('<SectionChairs') < row.indexOf('</details>') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
     'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
   check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing/.test(app),

@@ -94,7 +94,7 @@ export function PublicContact() {
       setState('done');
     } catch {
       setState('error');
-      setError(`Could not send right now — check your connection and try again, or email ${ORG.contactEmail}.`);
+      setError(__ORG_PERSONNEL__ ? `Could not send right now. Check your connection and try again, or email ${ORG.contactEmail}.` : `Could not send right now — check your connection and try again, or email ${ORG.contactEmail}.`);
     }
   }
 
@@ -105,7 +105,7 @@ export function PublicContact() {
           <div className="pub-contact-done-mark">✓</div>
           <h1>Message sent</h1>
           <p>
-            Thanks, {parentName.trim().split(' ')[0]} — your message is in the
+            Thanks, {parentName.trim().split(' ')[0]}{__ORG_PERSONNEL__ ? '. Your message is in the' : ' — your message is in the'}
             {' '}{ORG.orgShortName} inbox. Someone will reply to{' '}
             <strong>{email.trim()}</strong> if a response is needed.
           </p>
@@ -178,7 +178,7 @@ export function PublicContact() {
         <GrowTextarea id="pc-message" className="pub-absence-input pub-contact-textarea"
           value={message} onChange={e => setMessage(e.target.value)}
           maxLength={1000} rows={6}
-          placeholder="At least a sentence or two, so staff can help without a round trip." />
+          placeholder={__ORG_PERSONNEL__ ? 'A sentence or two is enough.' : 'At least a sentence or two, so staff can help without a round trip.'} />
         <div className="pub-contact-count">{message.trim().length}/1000</div>
 
         {/* Honeypot — hidden from humans (and from assistive tech). */}
@@ -189,9 +189,9 @@ export function PublicContact() {
         <button className="pub-contact-send" disabled={!valid || state === 'saving'} onClick={submit}>
           <Send size={16} /> {state === 'saving' ? 'Sending…' : 'Send message'}
         </button>
-        <p className="pub-contact-privacy">
+        {__ORG_PERSONNEL__ && !valid ? <p className="pub-contact-privacy">To send, fill in your name, your email and a sentence or two.</p> : <p className="pub-contact-privacy">
           Your message is only visible to {ORG.orgShortName} staff.
-        </p>
+        </p>}
       </div>
     </div>
   );

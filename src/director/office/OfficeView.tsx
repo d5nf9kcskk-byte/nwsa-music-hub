@@ -1,6 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { Pick } from '../../shared/Pick';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link2, MessageSquarePlus, Send as SendIcon } from 'lucide-react';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
@@ -57,19 +57,22 @@ const PANES: { id: Pane; label: string }[] = [
 
 export default function OfficeView({ form, eventId }: { form?: ReactNode; eventId?: string }) {
   const [pane, setPane] = useState<Pane>(eventId ? 'write' : 'inbox');
-  const { threads } = useThreads();
+  // Counts the taps on a tab: a tap on Conversations with one open starts the list again.
+  // Words typed in the open one are kept (ThreadPanel's draft).
+  const [visit, setVisit] = useState(0);
+  const { threads, markRead, loading } = useThreads();
   const { events } = useEvents();
   const unread = threads.filter(staffUnread).length;
   return (
     <div className="off-wrap">
       <div className="dir-tabs" role="tablist" aria-label="Messages" style={{ padding: '12px 0' }}>
         {PANES.filter(p => p.id !== 'form' || form).map(p => (
-          <button key={p.id} role="tab" aria-selected={pane === p.id} className={`dir-tab ${pane === p.id ? 'active' : ''}`} onClick={() => setPane(p.id)}>
+          <button key={p.id} role="tab" aria-selected={pane === p.id} className={`dir-tab ${pane === p.id ? 'active' : ''}`} onClick={() => { setPane(p.id); setVisit(v => v + 1); }}>
             {p.label}{p.id === 'inbox' && unread > 0 ? <span className="off-badge">{unread}</span> : null}
           </button>
         ))}
       </div>
-      {pane === 'inbox' && <Inbox onWrite={() => setPane('write')} />}
+      {pane === 'inbox' && <Inbox key={visit} all={threads} markRead={markRead} loading={loading} onWrite={() => setPane('write')} />}
       {pane === 'write' && <Write onSent={() => setPane('sent')} events={events} callId={eventId} />}
       {pane === 'sent' && <Sent events={events} />}
       {pane === 'links' && <ChatLinks />}
@@ -80,8 +83,7 @@ export default function OfficeView({ form, eventId }: { form?: ReactNode; eventI
 
 /* ── Inbox ─────────────────────────────────────────────── */
 
-function Inbox({ onWrite }: { onWrite: () => void }) {
-  const { threads: all, markRead } = useThreads();
+function Inbox({ all, markRead, loading, onWrite }: { all: ThreadSummary[]; markRead: (t: ThreadSummary) => void; loading: boolean; onWrite: () => void }) {
   const threads = all.filter(t => !onlyBroadcasts(t));
   const { personnel } = usePersonnel();
   const { members } = useMemberEntries();
@@ -113,7 +115,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
         </div>
       )}
       <OfficeAlertsHint />
-      {threads.length === 0 && !picking && <p className="off-hint" style={{ marginTop: 12 }}>No conversations yet.</p>}
+      {threads.length === 0 && !picking && (loading ? <p className="dir-loading" role="status">Loading…</p> : <p className="off-hint" style={{ marginTop: 12 }}>No conversations yet.</p>)}
       {threads.map(t => (
         <button key={t.personnelId} className={`off-row ${staffUnread(t) ? 'unread' : ''}`} onClick={() => setOpen(t.personnelId)}>
           <span className="off-row-main">
@@ -131,7 +133,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
 function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
   id: string; name: string; thread?: ThreadSummary; signedIn: boolean; onBack: () => void; markRead: (t: ThreadSummary) => void;
 }) {
-  const { messages, send } = useThread(id, 'staff');
+  const { messages, send, loading } = useThread(id, 'staff');
   const noMail = useMailLeft() === 0;
   // Opening a thread marks it read for the whole office (and again if a reply lands while it is open).
   useEffect(() => { if (thread && staffUnread(thread)) markRead(thread); }, [thread, markRead]);
@@ -143,7 +145,7 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
       <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
-        placeholder="Write to the player." empty="No messages yet."
+        placeholder="Write to the player." empty={loading ? 'Loading…' : 'No messages yet.'}
         emailLabel={signedIn ? 'Also email them that they have a message' : undefined}
         emailFull={noMail}
         emailHint="The email does not show the message. Without this, they see it the next time they open the Hub." />
@@ -372,7 +374,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
 /* ── Sent ──────────────────────────────────────────────── */
 
 function Sent({ events }: { events: CalendarEvent[] }) {
-  const { broadcasts, cancel } = useBroadcasts();
+  const { broadcasts, cancel, loading } = useBroadcasts();
   const [open, setOpen] = useState<string | null>(null);
   const rows = useBroadcastTo(open);
   const mine = currentDirectorEmail();
@@ -386,7 +388,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “On the Hub” means it is on the player’s page and no email went. “Sent” means an email left the Hub. The Hub cannot tell if the player read it.</p>
-      {broadcasts.length === 0 && <p className="off-hint">Nothing sent yet.</p>}
+      {broadcasts.length === 0 && (loading ? <p className="dir-loading" role="status">Loading…</p> : <p className="off-hint">Nothing sent yet.</p>)}
       {broadcasts.map((b: Broadcast) => {
         const call = b.audience === 'call' ? events.find(e => e.id === b.eventId) : undefined;
         const audience = b.audience === 'all' ? 'All contracted players' : b.audience === 'section' ? b.section
@@ -444,39 +446,49 @@ function Sent({ events }: { events: CalendarEvent[] }) {
 /* ── Chat links ────────────────────────────────────────── */
 
 function ChatLinks() {
-  const { personnel } = usePersonnel();
-  const { links, save, clear } = useSectionLinks(true);
+  const { personnel, loading: rosterLoading } = usePersonnel();
+  const { links, save, clear, loading } = useSectionLinks(true);
+  const [section, setSection] = useState('');
+  const [draft, setDraft] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
   const sections = useMemo(() => [...new Set(personnel.filter(p => p.status !== 'Inactive' && p.section).map(p => p.section as string))].sort(), [personnel]);
-  // A link saved under a section nobody is in now (renamed, emptied) still shows on no one's page; list it so it can go.
   const key = (s: string) => s.trim().toLowerCase();
-  const gone = Object.keys(links).filter(s => !sections.some(x => key(x) === key(s))).sort();
+  const linked = Object.keys(links).sort();
+  // A link saved under a section nobody is in now (renamed, emptied) shows on no one's page; list it so it can go.
+  const gone = linked.filter(s => !sections.some(x => key(x) === key(s)));
+  const saved = (s: string) => Object.entries(links).find(([k]) => key(k) === key(s))?.[1] ?? '';
+  const link = draft.trim();
+  const bad = link !== '' && !linkOk(link);
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>
-        <Link2 size={13} style={{ verticalAlign: -2 }} /> The Hub has no group chat. Paste a WhatsApp, WeChat, GroupMe or Signal invite link for a section and its players, and anyone doubling in it on a concert, see a “Join the Flute chat” button (with that section’s name) on their page. Links must start with https://. Anyone signed in as a player can see every section’s link, so use links you are happy to share with the whole orchestra.
+        <Link2 size={13} style={{ verticalAlign: -2, marginRight: 4 }} />Paste a section’s WhatsApp, WeChat, GroupMe or Signal invite link. Its players, and anyone doubling in it on a concert, get a button on their page that opens the chat. Any signed-in player can see every section’s link.
       </p>
-      {sections.map(s => <LinkRow key={s} section={s} url={Object.entries(links).find(([k]) => key(k) === key(s))?.[1] ?? ''} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
-      {gone.map(s => <LinkRow key={`gone-${s}`} gone section={s} url={links[s]} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
-    </div>
-  );
-}
-
-function LinkRow({ section, url, gone, onSave, onClear }: { section: string; url: string; gone?: boolean; onSave: (u: string) => Promise<void>; onClear: () => Promise<void> }) {
-  const [draft, setDraft] = useState(url);
-  const [shown, setShown] = useState(url);
-  if (shown !== url) { setShown(url); setDraft(url); }
-  const bad = draft.trim() !== '' && !linkOk(draft.trim());
-  return (
-    <div className="off-link-row">
-      <strong>{section}{gone && <span className="off-hint" style={{ display: 'block', fontWeight: 400 }}>No player is in this section now.</span>}</strong>
-      <div>
-        <LineBox className="dir-input off-field" aria-label={`${section} chat link`} placeholder="https://…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
-        {bad && <span className="off-hint off-warn">A link starts with https:// and has no spaces.</span>}
-      </div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={bad || !draft.trim() || draft.trim() === url} onClick={() => { void onSave(draft.trim()); }}>Save</button>
-        {url && <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { setDraft(''); void onClear(); }}>Remove</button>}
-      </div>
+      {loading || rosterLoading ? <p className="dir-loading" role="status">Loading…</p> : (
+        <>
+          <label className="off-label" htmlFor="off-link-section">Section</label>
+          {/* Its saved link comes into the box, unless a link is there that is not saved yet. */}
+          <Pick id="off-link-section" className="dir-select off-field" value={section} onChange={e => { if (!link || link === saved(section)) setDraft(saved(e.target.value)); setSection(e.target.value); }}>
+            <option value="">Choose a section…</option>
+            {[...sections, ...gone].map(s => <option key={s} value={s}>{s}</option>)}
+          </Pick>
+          <label className="off-label" htmlFor="off-link">Chat link</label>
+          <LineBox id="off-link" ref={box} className="dir-input off-field" placeholder="https://…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
+          {bad && <p className="off-hint off-warn">A link starts with https:// and has no spaces.</p>}
+          <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!section || !link || bad || link === saved(section)} onClick={() => { void save(section, link); }}>Save</button>
+          {linked.length > 0 && <p className="off-label" style={{ marginTop: 18 }}>Sections with a link</p>}
+          {linked.map(s => (
+            <div key={s} className="off-link-row">
+              <strong>{s}{gone.includes(s) && <span className="off-hint" style={{ display: 'block', fontWeight: 400 }}>No player is in this section now.</span>}</strong>
+              <span className="off-hint" style={{ margin: 0, overflowWrap: 'anywhere' }}>{links[s]}</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="dir-tool-btn" style={{ minHeight: 44 }} aria-label={`Edit the ${s} link`} onClick={() => { setSection(sections.find(x => key(x) === key(s)) ?? s); setDraft(links[s]); box.current?.focus(); }}>Edit</button>
+                <button className="dir-tool-btn" style={{ minHeight: 44 }} aria-label={`Remove the ${s} link`} onClick={() => { if (key(s) === key(section)) { setSection(''); setDraft(''); } void clear(s); }}>Remove</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }

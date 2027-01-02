@@ -18,7 +18,12 @@ declare const __ORG_PERSONNEL__: boolean;
  * Classes live on the Classes tab; college ensembles on the College tab.
  */
 export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
-  const { ensembles } = useEnsembles();
+  // `loading` is for personnel builds only: an unused name would stay in the
+  // school's bundle.
+  /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same one call every render */
+  const live = __ORG_PERSONNEL__ ? useEnsembles() : null;
+  const { ensembles } = live ?? useEnsembles();
+  /* eslint-enable react-hooks/rules-of-hooks */
   const { students } = useStudents();
   const { events } = useEvents();
   const [managing, setManaging] = useState<'list' | 'new' | null>(null);
@@ -51,7 +56,8 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
         </div>
 
         {performing.length === 0 ? (
-          <div className="dir-empty-inline">
+          __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
+          : <div className="dir-empty-inline">
             No ensembles yet — tap <strong>New Ensemble</strong> to create the first one.
           </div>
         ) : (
@@ -70,7 +76,7 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
                   {/* An orchestra has no student count, but its next rehearsal still helps. */}
                   {__ORG_PERSONNEL__ ? next && (
                     <div className="dir-ens-sub">
-                      Next rehearsal {parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{next.startTime ? ` ${formatTimeRange(next.startTime, next.endTime)}` : ''}
+                      Next rehearsal {parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{next.startTime ? ` · ${formatTimeRange(next.startTime, next.endTime)}` : ''}
                     </div>
                   ) : (
                     <div className="dir-ens-sub">

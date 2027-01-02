@@ -63,7 +63,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   onOpen: (to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) => void;
   opening: string; openingWord: string; partError: ReactNode;
 }) {
-  const [kind, setKind] = useState<'sick' | 'part' | 'appIssue' | 'other'>('part');
+  const [kind, setKind] = useState<'' | 'sick' | 'part' | 'appIssue' | 'other'>('');
   const [blocking, setBlocking] = useState<NewMemberRequest['blocking']>();
   const [often, setOften] = useState<NewMemberRequest['often']>();
   const nowHere = () => { const c = orgClock(ORG.timezone); return `${c.today}T${c.now}`; };
@@ -95,7 +95,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
   }
 
   async function submit() {
-    if (!chosen) return;
+    if (!chosen || !kind) return;
     if (kind === 'part' && askedAlready(requests, kind, chosen.id)) { setSent('dupPiece'); return; }
     // A request is kept until the after-concert cleanup; a tax number never goes in one.
     if (hasTaxId(note) || (!other && !sick && hasTaxId(more))) { setSent('taxId'); return; }
@@ -143,40 +143,40 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
     if (result === 'sent' || result === 'queued') setSent(null); // "You already asked" no longer holds
   }
 
-  const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, marginBottom: 8 };
+  const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44 };
   return (
     <section aria-labelledby="m-requests">
       <h3 id="m-requests"><Inbox size={14} /> Requests</h3>
       {!preview && (
-        <div style={{ marginBottom: 12 }}>
-          <div role="group" aria-label="What is it about" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+        <div className="dir-member-req-form">
+          <label htmlFor="m-req-kind" style={mutedStyle}>What is it about?</label>
+          <Pick id="m-req-kind" className="dir-select" style={field} value={kind}
+            onChange={e => { const k = e.target.value as typeof kind; setKind(k); setPick(''); setSent(null); if (k === 'appIssue') setHappenedAt(nowHere()); }}>
+            {!kind && <option value="">Choose…</option>}
             {(['sick', 'part', 'appIssue', 'other'] as const).map(k => (
-              <button key={k} id={`m-req-${k}`} aria-pressed={kind === k} className={`dir-tool-btn${kind === k ? ' active' : ''}`} style={{ minHeight: 44 }}
-                onClick={() => { setKind(k); setPick(''); setSent(null); if (k === 'appIssue') setHappenedAt(nowHere()); }}>
-                {k === 'sick' ? 'I am sick' : k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}
-              </button>
+              <option key={k} value={k}>{k === 'sick' ? 'I am sick' : k === 'part' ? 'Sheet music' : k === 'appIssue' ? 'Issues with the app' : 'Something else'}</option>
             ))}
-          </div>
-          {options.length === 0 && !other && !sick ? (
+          </Pick>
+          {!kind ? null : options.length === 0 && !other && !sick ? (
             <p style={mutedStyle}>No pieces on your coming calls yet.</p>
           ) : (
             <>
               {!other && (
                 <>
-                  <label htmlFor="m-req-pick" style={mutedStyle}>{sick ? 'Which rehearsal or concert? (optional)' : issue ? 'Which page were you on? (required)' : 'Which piece'}</label>
-                  <Pick id="m-req-pick" className="dir-select" style={field} value={pick} required={issue} onChange={e => { setPick(e.target.value); setSent(null); }}>
+                  <label htmlFor="m-req-pick" style={mutedStyle}>{sick ? 'Which rehearsal or concert? (optional)' : issue ? 'Which page were you on? (required)' : 'Which piece? (required)'}</label>
+                  <Pick id="m-req-pick" className="dir-select" style={field} value={pick} required={!sick} onChange={e => { setPick(e.target.value); setSent(null); }}>
                     <option value="">{sick ? 'Not sure, or more than one' : 'Choose…'}</option>
                     {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </Pick>
                 </>
               )}
-              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : other ? 'What do you need? (required)' : sick ? 'Anything the office should know? (optional)' : 'What do you need?'}</label>
-              <GrowTextarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={issue || other}
+              <label htmlFor="m-req-note" style={mutedStyle}>{issue ? 'What were you doing, and what do you see on the page? (required)' : sick ? 'Anything the office should know? (optional)' : 'What do you need? (required)'}</label>
+              <GrowTextarea id="m-req-note" className="dir-input" rows={issue || other ? 5 : 3} maxLength={1000} style={field} value={note} required={!sick}
                 onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
                 placeholder={issue ? 'For example: I tapped my part and the page stayed white' : other ? 'Anything you need from the office' : sick ? 'You do not need to say what is wrong' : 'For example: a clean copy, the second part, a bowed copy'} />
               {issue && (
                 <>
-                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                  <fieldset>
                     <legend style={mutedStyle}>Is this stopping you from doing something? (optional)</legend>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {(['yes', 'no'] as const).map(v => (
@@ -187,7 +187,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                   </fieldset>
                   <label htmlFor="m-req-when" style={mutedStyle}>When did this happen? (optional)</label>
                   <input id="m-req-when" type="datetime-local" className="dir-input" style={field} value={happenedAt} onChange={e => setHappenedAt(e.target.value)} />
-                  <fieldset style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+                  <fieldset>
                     <legend style={mutedStyle}>Has this happened before? (optional)</legend>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {(['once', 'always'] as const).map(v => (
@@ -215,7 +215,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                     onChange={e => { setMore(e.target.value); if (sent === 'taxId') setSent(null); }} />
                 </>
               )}
-              {sick ? <p style={mutedStyle}><strong>The office will be emailed that you are sick.</strong> The email does not show what you write.</p> : (
+              {sick ? <p style={{ ...mutedStyle, margin: '8px 0 12px' }}><strong>The office will be emailed that you are sick.</strong> The email does not show what you write.</p> : (
                 <EmailTick label="Also email the office that I asked" on={email} onChange={setEmail}>
                   Tick this if it cannot wait. At most one email goes every two hours.
                 </EmailTick>

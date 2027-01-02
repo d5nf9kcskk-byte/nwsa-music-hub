@@ -277,7 +277,7 @@ export function PublicEnsemble() {
         )}
       </GradientHero>
 
-      {staff.length > 0 && <PublicGroupStaffPanel staff={staff} />}
+      {__ORG_PERSONNEL__ ? staff.length > 0 && <p className="pub-muted">Conductor: {staff.map(s => s.name).join(', ')}</p> : staff.length > 0 && <PublicGroupStaffPanel staff={staff} />}
 
       <EnsembleAlerts
         ensembleId={id}
@@ -301,7 +301,7 @@ export function PublicEnsemble() {
 
       {upcomingRehearsals.length > 0 && (
         <>
-          <h2 className="pub-section-title">Rehearsal schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Rehearsal schedule</h2>
           {upcomingRehearsals.map(e => (
             <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
           ))}
@@ -319,7 +319,7 @@ export function PublicEnsemble() {
 
       {upcomingConcerts.length > 0 && (
         <>
-          <h2 className="pub-section-title">Concert schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Concert schedule</h2>
           {upcomingConcerts.map(e => e.ensembleIds.includes(id)
             ? <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
             // Audience only: name the groups that PLAY, never this one.
@@ -329,7 +329,7 @@ export function PublicEnsemble() {
 
       {upcomingOther.length > 0 && (
         <>
-          <h2 className="pub-section-title">Event schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Event schedule</h2>
           {upcomingOther.map(e => (
             <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
           ))}

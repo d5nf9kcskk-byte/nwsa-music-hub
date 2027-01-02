@@ -39,7 +39,7 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   const live = calls.filter(e => !isCancelled(e));
   const rehearsal = live.find(e => e.type !== 'Concert');
   const ahead = rehearsal ? calls.slice(0, calls.indexOf(rehearsal)).filter(isCancelled) : [];
-  return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)).slice(0, 5) };
+  return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)) };
 }
 
 /** "Call 6:30 PM · Starts 7:30 PM" when there is a call time, so a player never
@@ -413,10 +413,6 @@ export function bookCount(rows: readonly BookRow[], order: string): string {
 
 /** A TACET page's line in the contents: the page the book shows there. */
 export const TACET_ROW = 'Tacet: the orchestra does not play it';
-
-/** A note that only repeats the Cancelled tag beside it adds nothing. */
-export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =>
-  (note ?? '').trim().replace(/[.!]+$/, '').toLowerCase() === tag.toLowerCase();
 
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never

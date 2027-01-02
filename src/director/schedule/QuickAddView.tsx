@@ -5,6 +5,7 @@ import { useLocations } from '../hooks/useLocations';
 import { parseQuickAdd, type QuickAddDraft } from '../quickAdd';
 import { musicEnsembles, formatDate, formatTimeRange, EVENT_TYPE_ICON } from '../utils';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { EventTypeIcon } from './EventTypeIcon';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { GrowTextarea } from '../../shared/GrowTextarea';
@@ -85,7 +86,7 @@ export function QuickAddView({ onClose, onContinue }: Props) {
           {draft && (
             <div className="dir-quickadd-preview">
               <div className="dir-quickadd-row">
-                <span className="dir-quickadd-chip">{EVENT_TYPE_ICON[draft.type]} {draft.type}</span>
+                <span className="dir-quickadd-chip">{__ORG_PERSONNEL__ ? <EventTypeIcon type={draft.type} /> : EVENT_TYPE_ICON[draft.type]} {draft.type}</span>
                 <span className="dir-quickadd-chip">{formatDate(draft.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
                 {(draft.startTime || draft.endTime) && (
                   <span className="dir-quickadd-chip">{formatTimeRange(draft.startTime, draft.endTime)}</span>

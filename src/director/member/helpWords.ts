@@ -45,7 +45,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Bigger words',
     target: '.dir-member-aa',
-    text: 'Tap Aa at the top of the page to make the words bigger. This phone remembers your choice.',
+    text: 'Tap Aa at the top of the page to make the words bigger. This device remembers your choice.',
   },
 ];
 

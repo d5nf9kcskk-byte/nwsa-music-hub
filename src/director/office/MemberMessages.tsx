@@ -46,11 +46,18 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
           {' '}{TAX_ID_WORDS}
         </p>
         <p style={{ ...mutedStyle, marginTop: 8 }}>
-          Sick? Do not write it here, where nobody is emailed unless you tick the box. Tap this, and the office is emailed for you.
+          Sick? Tap “I am sick” and the office is emailed for you.
         </p>
         {/* Opens the sick choice in Requests, the one form that carries it (#sick-notice). */}
         <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }}
-          onClick={() => { const b = document.getElementById('m-req-sick'); b?.click(); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: 'center' }); }}>
+          onClick={() => {
+            const s = document.getElementById('m-req-kind') as HTMLSelectElement | null;
+            if (!s) return;
+            s.value = 'sick';
+            s.dispatchEvent(new Event('change', { bubbles: true }));
+            s.focus({ preventScroll: true });
+            s.scrollIntoView({ block: 'center' });
+          }}>
           I am sick
         </button>
       </section>

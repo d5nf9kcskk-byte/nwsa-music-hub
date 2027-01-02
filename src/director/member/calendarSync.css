@@ -25,6 +25,14 @@
 .cal-sync-tabs button { flex: 1; padding: 6px 4px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-size: calc(var(--cs) * 14 / 16); font-weight: 600; line-height: 1.2; }
 .cal-sync-tabs button[aria-pressed="true"] { border-color: var(--hub2-ink); background: var(--hub2-ink); color: var(--hub2-surface); }
 
+/* The box's arrow is drawn with its own ink, as in the reader's lists. */
+.cal-sync-device { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 600; }
+.cal-sync-pick {
+  flex: 1; padding: 11px 36px 11px 12px; border: 1px solid var(--cs-line); border-radius: 12px; font-size: max(16px, var(--cs));
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 20px) 50% / 6px 6px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 14px) 50% / 6px 6px no-repeat;
+}
+
 .cal-sync-sheet ol { margin: 0 0 14px; padding-left: 22px; }
 .cal-sync-sheet li + li { margin-top: 6px; }
 .cal-sync-sheet .cal-sync-go {
@@ -35,6 +43,7 @@
 /* 16px at least: an iPhone zooms the page on a smaller box. */
 .cal-sync-link textarea { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 10px; overflow-wrap: anywhere; border: 1px solid var(--cs-line); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: max(16px, var(--cs)); }
 .cal-sync-link button, .cal-sync-reset button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-weight: 600; }
+.cal-sync-link button { flex: 1 1 100%; }
 .cal-sync-sheet .cal-sync-quiet { color: var(--hub2-muted); font-size: calc(var(--cs) * 14 / 16); }
 .cal-sync-error { padding: 10px 12px; border: 1px solid currentColor; border-radius: 12px; font-weight: 600; }
 .cal-sync-reset { display: flex; flex-wrap: wrap; gap: 8px; }

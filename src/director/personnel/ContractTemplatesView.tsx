@@ -3,7 +3,7 @@ import { LineBox } from '../../shared/LineBox';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { NotesText } from '../../public/components/NotesText';
-import { FileText, Plus, Trash2 } from 'lucide-react';
+import { FileText, Trash2 } from 'lucide-react';
 import type { Contract, ContractTemplate, PositionCategory } from '../types';
 import { CONTRACT_TOKENS, STARTER_TEMPLATES, resolveContractTokens } from './contractTerms';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -132,7 +132,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">
-            {inEditor ? (current ? 'Edit Template' : 'New Template') : 'Contract Templates'}
+            {inEditor ? (current ? 'Edit template' : 'New template') : 'Contract templates'}
           </span>
           <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
@@ -166,16 +166,13 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               );
             })}
             {attached && <p className="dir-field-hint" role="status">{attached}</p>}
-            <div className="dir-detail-section-title" style={{ marginTop: 18 }}>
-              <Plus size={13} /> New template
-            </div>
-            <div className="dir-tmpl-starters">
-              {STARTER_TEMPLATES.map(s => (
-                <button key={s.name} className="dir-tool-btn" onClick={() => startFrom(s)}>
-                  {s.name}
-                </button>
-              ))}
-              <button className="dir-tool-btn" onClick={() => startFrom(null)}>Blank</button>
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="tmpl-start">New template</label>
+              <Pick id="tmpl-start" className="dir-select" value="" onChange={e => { if (e.target.value) startFrom(STARTER_TEMPLATES.find(s => s.name === e.target.value) ?? null); }}>
+                <option value="">Start from…</option>
+                {STARTER_TEMPLATES.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
+                <option value="blank">Blank</option>
+              </Pick>
             </div>
           </div>
         ) : (
@@ -246,13 +243,13 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
                 confirmDelete ? (
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>
-                      Confirm Delete
+                      Confirm delete
                     </button>
                     <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
                   </div>
                 ) : (
                   <button className="dir-btn dir-btn-danger" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={15} /> Delete Template
+                    <Trash2 size={15} /> Delete template
                   </button>
                 )
               )}

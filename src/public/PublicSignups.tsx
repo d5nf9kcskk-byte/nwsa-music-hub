@@ -19,6 +19,9 @@ import { formKindLabel } from './formKindLabel';
 import type { SignupForm } from '../director/types';
 import './signup.css';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * The public Forms page (#forms, formerly "Sign-ups") — everything currently
  * open. Whatever this device
@@ -72,6 +75,7 @@ export function PublicSignups() {
   const others = open.filter(f => !forMe(f) && f.audienceMode !== 'open' && !getReceipt(f.id));
 
   function who(f: SignupForm): string {
+    if (__ORG_PERSONNEL__ && f.audienceMode === 'open') return ''; // the heading over it says so
     if (f.audienceMode === 'students') return t('su.byInvitation');
     return audienceLabel(
       { mode: f.audienceMode, ensembleIds: f.ensembleIds ?? [], families: f.families ?? [], highSchoolOnly: f.highSchoolOnly },
@@ -140,7 +144,7 @@ function SignupRow({ form, who, today, highlight }: {
         <div className="pub-signup-row-title">{form.title}</div>
         <div className="pub-signup-row-meta">
           <span className="pub-form-kind">{formKindLabel(formKindOf(form))}</span>
-          <span>{who}</span>
+          {__ORG_PERSONNEL__ && !who ? null : <span>{who}</span>}
           {form.deadline && (
             <span className={form.deadline === today ? 'urgent' : undefined}>
               <CalendarClock size={12} />{' '}

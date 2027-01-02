@@ -28,6 +28,7 @@ export default function PlayerPrivacy() {
     <div className="pub-app">
       <main className="pub-content">
         <div className="pub-page">
+          <p style={{ margin: '0 0 8px' }}><Link to="/director">Back to the Hub</Link></p>
           <h1 className="pub-h1">What the Hub keeps about you</h1>
           <div className="pub-card" style={{ lineHeight: 1.55 }}>
             <p style={{ marginTop: 0 }}>

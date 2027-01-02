@@ -233,11 +233,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'New person'} tabIndex={-1} ref={panelRef}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'Add a person'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{person ? 'Edit Person' : 'Add Person'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title">{person ? 'Edit person' : 'Add a person'}</span>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -297,6 +297,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
                 value={form.ensembleIds}
                 onChange={ids => setForm(f => ({ ...f, ensembleIds: ids }))}
                 label="Ensembles and series they play"
+                emptyLabel="None chosen. Tap to pick."
               />
             </div>
           )}
@@ -401,7 +402,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
                 </div>
               ) : (
                 <button className="dir-btn dir-btn-danger" onClick={() => setConfirmDelete(true)}>
-                  Delete Person
+                  Delete person
                 </button>
               )
             ) : hasContracts ? (

@@ -9,7 +9,10 @@ import { todayStr, addDays } from '../utils';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { attendanceToCsv, downloadCsv } from './attendanceCsv';
 
-ChartJS.register(ArcElement, Tooltip, Legend);
+// Build-time literal (vite.config.ts `define`). A personnel build draws no Tracker, yet this line, run as the file
+// loads, kept the whole chart library in it.
+declare const __ORG_PERSONNEL__: boolean;
+if (!__ORG_PERSONNEL__) ChartJS.register(ArcElement, Tooltip, Legend);
 
 type Range = '30' | '90' | 'all';
 

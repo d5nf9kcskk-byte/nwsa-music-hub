@@ -20,6 +20,9 @@ import { cardPieces, CARD_PIECES_SHOWN, upcomingFirst } from '../shared/studentR
 import { concertChartFor, pieceChartsFor } from '../shared/concertRosters';
 import { linkAttrs } from '../shared/richTextParse';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
+declare const __ORG_PERSONNEL__: boolean;
+
 export function PublicPiece() {
   useLang();
   const { id = '' } = useParams();
@@ -218,7 +221,7 @@ export function PublicPiece() {
       {(piece.instrumentation || piece.percussion) && (
         <div className="pub-card pub-piece-section">
           <div className="pub-piece-section-title">Instrumentation</div>
-          {piece.instrumentation && <div className="pub-piece-body" style={{ fontFamily: 'ui-monospace, Menlo, monospace' }}>{piece.instrumentation}</div>}
+          {piece.instrumentation && <div className="pub-piece-body" style={__ORG_PERSONNEL__ ? { fontVariantNumeric: 'tabular-nums' } : { fontFamily: 'ui-monospace, Menlo, monospace' }}>{piece.instrumentation}</div>}
           {piece.percussion && (
             <div className="pub-piece-body" style={{ marginTop: 6 }}>
               <strong>Percussion:</strong> {piece.percussion}

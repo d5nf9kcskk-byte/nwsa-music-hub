@@ -272,7 +272,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={contract ? 'Edit contract' : 'New contract'}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{contract ? 'Edit Contract' : `New Contract, ${displayName(person.name)}`}</span>
+          <span className="dir-drawer-title">{contract ? 'Edit contract' : `New contract, ${displayName(person.name)}`}</span>
           <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
@@ -469,7 +469,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !form.position.trim() || !form.baseRate.trim()}>
-            {saving ? 'Saving…' : contract ? 'Save' : 'Save Draft'}
+            {saving ? 'Saving…' : contract ? 'Save' : 'Save draft'}
           </button>
         </div>
       </div>

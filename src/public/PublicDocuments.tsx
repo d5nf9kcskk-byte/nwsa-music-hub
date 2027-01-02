@@ -11,6 +11,9 @@ import { PubDocCard } from './components/PubDocCard';
 import { EmptyState, SkeletonCards } from './components/PageHeader';
 import { t, useLang } from '../shared/i18n';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * /documents — the public document library. Handbooks, syllabi, forms, and
  * other resources, grouped as "General documents" (school-wide), then one
@@ -61,14 +64,15 @@ export function PublicDocuments() {
 
       {documents.length > 0 && (
         <div className="pub-filter-selects">
-          <FilterMenu
+          {/* One ensemble, nothing to filter by (as on the Calendar). */}
+          {__ORG_PERSONNEL__ && music.length < 2 ? null : <FilterMenu
             prefix="pub"
             allLabel={t('docs.allEnsembles')}
             ariaLabel={t('nav.ensembles')}
             options={music.map(e => ({ value: e.id, label: ensembleDisplayName(e), color: ensembleColor(e) }))}
             selected={filterEnsembleIds}
             onChange={setFilterEnsembleIds}
-          />
+          />}
           <FilterMenu
             prefix="pub"
             allLabel={t('docs.allTypes')}

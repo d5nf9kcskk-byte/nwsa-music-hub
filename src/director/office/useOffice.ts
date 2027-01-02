@@ -56,28 +56,30 @@ function fxStore<T>(initial: T): () => [T, (f: (v: T) => T) => void] {
 const useFxThreads = fxStore<ThreadSummary[]>(fixtures ? (FIXTURE_THREADS as ThreadSummary[]) : []);
 const useFxBroadcasts = fxStore<Broadcast[]>(fixtures ? (FIXTURE_BROADCASTS as Broadcast[]) : []);
 
-/** The office inbox: every thread, newest first. */
+/** The office inbox: every thread, newest first. In each of these hooks `live`
+ *  is null until the first answer, and `loading` is that wait: an empty list
+ *  says "nothing here" only once it has arrived. */
 export function useThreads(enabled = true) {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<ThreadSummary[]>([]);
+  const [live, setLive] = useState<ThreadSummary[] | null>(null);
   const [fx, setFx] = useFxThreads();
   useEffect(() => {
     if (!db || !enabled || gate !== 'open') return;
     return onSnapshot(collection(db, 'threads'),
       snap => setLive(snap.docs.map(d => ({ personnelId: d.id, ...d.data() } as ThreadSummary))), () => setLive([]));
   }, [enabled, gate]);
-  const threads = useMemo(() => [...(fixtures ? fx : live)].sort((a, b) => b.lastAt - a.lastAt), [fx, live]);
+  const threads = useMemo(() => [...(fixtures ? fx : live ?? [])].sort((a, b) => b.lastAt - a.lastAt), [fx, live]);
   const markRead = useCallback((t: ThreadSummary) => {
     if (fixtures) { setFx(list => list.map(x => x.personnelId === t.personnelId ? { ...x, staffReadAt: readStamp(t) } : x)); return; }
     if (db) void updateDoc(doc(db, 'threads', t.personnelId), { staffReadAt: readStamp(t) }).catch(() => {});
   }, [setFx]);
-  return { threads, markRead };
+  return { threads, markRead, loading: !!db && enabled && gate !== 'blocked' && !live };
 }
 
 /** One thread's messages, oldest first, and a way to add one. `side` is who is typing. */
 export function useThread(personnelId: string, side: 'staff' | 'member', enabled = true) {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<ThreadMessage[]>([]);
+  const [live, setLive] = useState<ThreadMessage[] | null>(null);
   const [fx, setFx] = useState<ThreadMessage[]>(fixtures ? (FIXTURE_THREAD_MESSAGES[personnelId] ?? []) : []);
   const ok = enabled && !!personnelId && (side === 'member' || gate === 'open');
   useEffect(() => {
@@ -99,7 +101,7 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
       { ...(side === 'staff' ? { from: 'staff', text: body, at, byEmail: me, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }), ...(email ? { email: true } : {}) }),
     'Message', onLate);
   }
-  return { messages: fixtures ? fx : live, send };
+  return { messages: fixtures ? fx : live ?? [], send, loading: !!db && enabled && !!personnelId && (side === 'member' || gate !== 'blocked') && !live };
 }
 
 /** A player's own thread summary, for the unread mark. */
@@ -121,7 +123,7 @@ export function useMyThread(personnelId: string) {
 /** The Sent list, newest first. A press writes a request; the function does the rest. */
 export function useBroadcasts() {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<Broadcast[]>([]);
+  const [live, setLive] = useState<Broadcast[] | null>(null);
   const [fx, setFx] = useFxBroadcasts();
   useEffect(() => {
     if (!db || gate !== 'open') return;
@@ -168,7 +170,7 @@ export function useBroadcasts() {
     if (!db) return false;
     try { await deleteDoc(doc(db, 'memberMailQueue', id)); return true; } catch { return false; }
   }
-  return { broadcasts: fixtures ? fx : live, send, cancel, waiting };
+  return { broadcasts: fixtures ? fx : live ?? [], send, cancel, waiting, loading: !!db && gate !== 'blocked' && !live };
 }
 
 const DAY_MS = 86_400_000;
@@ -210,14 +212,14 @@ export function useBroadcastTo(id: string | null): BroadcastTo[] {
 
 /** One chat link per section. Staff write; players read (and see their own section's). */
 export function useSectionLinks(canWrite: boolean) {
-  const [live, setLive] = useState<Record<string, string>>({});
+  const [live, setLive] = useState<Record<string, string> | null>(null);
   const [fx, setFx] = useState<Record<string, string>>(fixtures ? Object.fromEntries(FIXTURE_SECTION_LINKS.map(l => [l.section, l.url])) : {});
   useEffect(() => {
     if (!db) return;
     return onSnapshot(collection(db, 'sectionLinks'),
       snap => setLive(Object.fromEntries(snap.docs.map(d => [String(d.get('section')), String(d.get('url'))]))), () => setLive({}));
   }, []);
-  const links = fixtures ? fx : live;
+  const links = fixtures ? fx : live ?? {};
   async function save(section: string, url: string) {
     if (!canWrite) return;
     if (fixtures) { setFx(l => ({ ...l, [section]: url })); return; }
@@ -232,5 +234,5 @@ export function useSectionLinks(canWrite: boolean) {
     const dbRef = db;
     await trackWrite('Chat link removed', () => deleteDoc(doc(dbRef, 'sectionLinks', sectionSlug(section))));
   }
-  return { links, save, clear };
+  return { links, save, clear, loading: !!db && !live };
 }

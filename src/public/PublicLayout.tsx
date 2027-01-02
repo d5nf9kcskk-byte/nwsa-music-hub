@@ -38,11 +38,10 @@ declare const __ORG_PERSONNEL__: boolean;
  *  by the directors/{email} doc, not by whether the link is shown. An adult
  *  orchestra has one staff panel, so one door: no assistant or teacher shells. */
 const STAFF_LOGINS: readonly { to: string; label: string }[] = __ORG_PERSONNEL__ ? [
-  // Players and staff share one sign-in screen; the query only keeps the two
-  // links' React keys apart (#musician-signin).
-  { to: '/director?musician', label: 'nav.musicianLogin' },
-  { to: '/director', label: 'nav.staffLogin' },
-  // Everyone reading these pages is signed in (MembersGate), so a way out
+  // One line: everyone reading these pages is signed in (MembersGate), and
+  // /director opens a player's own page or the office, whichever is theirs.
+  { to: '/director', label: 'nav.musicianLogin' },
+  // And a way out
   // (PersonnelEntry.tsx asks first, then AuthGate's own sign-out).
   { to: '/director?signout', label: 'nav.signOut' },
 ] : [

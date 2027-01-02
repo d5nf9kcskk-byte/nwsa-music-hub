@@ -88,22 +88,29 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import players">
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import a spreadsheet">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">Import players</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title">Import a spreadsheet</span>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <p className="dir-field-hint">
-            A CSV with a heading row. Recognized: Name (or First and Last), Goes by, Instrument, Doubles, Section, Seat
-            (or Part/Seat), Status (“sub”, “archived”), Email, Phone, Emergency contact, Emergency phone, Address, Pay
-            method, Zelle / Venmo / PayPal / Handle, W-9, Position, Fee (or Payment), Services. Any other column is kept as
-            a note on the player’s card; the preview says how each heading was read. A Fee makes a Draft contract for the
-            concert picked below: per service when Services is given, otherwise one flat sum. It calls them to that concert
-            and its rehearsals, not to every service.
-            Never put a Social Security, tax id or bank number in the file: those are refused.
+            A CSV file with a heading row. Never put a Social Security, tax id or bank number in it: those are refused.
           </p>
+          <details className="dir-tmpl-tokens">
+            <summary>Which columns it reads</summary>
+            <p className="dir-field-hint">
+              Name (or First and Last), Goes by, Instrument, Doubles, Section, Seat (or Part/Seat), Status (“sub”,
+              “archived”), Email, Phone, Emergency contact, Emergency phone, Address, Pay method, Zelle / Venmo / PayPal /
+              Handle, W-9, Position, Fee (or Payment), Services. Any other column is kept as a note on the player’s card;
+              the preview says how each heading was read.
+            </p>
+            <p className="dir-field-hint">
+              A Fee makes a Draft contract for the concert picked below: per service when Services is given, otherwise one
+              flat sum. It calls them to that concert and its rehearsals, not to every service.
+            </p>
+          </details>
           {choices.length > 0 && (
             <div className="dir-field">
               <label className="dir-label" htmlFor="pers-import-ens">Add them all to</label>
@@ -121,7 +128,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
             </Pick>
           </div>
           <div className="dir-field">
-            <label className="dir-tool-btn" style={{ display: 'inline-flex' }}>
+            <label className="dir-tool-btn" style={{ display: 'inline-flex', alignSelf: 'flex-start' }}>
               <Upload size={14} /> Choose a CSV file
               <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={e => void readFile(e.target.files?.[0])} />
             </label>
@@ -142,7 +149,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
                     <strong>{p.name}</strong>
                     {' · '}{[
                       p.section || 'no section',
-                      p.seat ? `Seat ${p.seat}` : null,
+                      p.seat ? `Chair ${p.seat}` : null,
                       p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : null,
                       p.email ? (usableEmail(p.email) ? p.email : `${p.email} (not an email address, so no invitation can go out)`) : 'no email',
                       p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : 'no fee',

@@ -231,7 +231,7 @@ export function PublicSignup() {
 
   const closedReason = signupClosedReason(form, today, now);
   const docUrl = form.formUrl ?? '';
-  const who = form.audienceMode === 'students'
+  const who = __ORG_PERSONNEL__ && form.audienceMode === 'open' ? '' : form.audienceMode === 'students'
     ? t('su.byInvitation')
     : audienceLabel(
       { mode: form.audienceMode, ensembleIds: form.ensembleIds ?? [], families: form.families ?? [], highSchoolOnly: form.highSchoolOnly },
@@ -357,7 +357,7 @@ export function PublicSignup() {
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{formKindOf(form ?? {}) === 'signup' ? t('su.done.signedUp') : t('su.done.sent')}</h1>
           <p>
-            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''} — {t('su.done.sentTo')}
+            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
             {needsSignature && ` ${t('su.done.sigWent')}`}
             {signsPdf && ` ${t('su.done.pdfWent')}`}
           </p>
@@ -402,7 +402,7 @@ export function PublicSignup() {
         <div className="pub-signup-kicker"><ClipboardSignature size={14} /> {formKindLabel(formKindOf(form))}</div>
         <h1>{form.title}</h1>
         <div className="pub-signup-meta">
-          <span>{who}</span>
+          {__ORG_PERSONNEL__ && !who ? null : <span>{who}</span>}
           {/* Whose sign-up this is (#signup-appointments). The NAME only —
               staff names are already public here (a conductor's prints on
               every concert program); their sign-in email is not, and lives in

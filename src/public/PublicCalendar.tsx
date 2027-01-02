@@ -242,8 +242,9 @@ export function PublicCalendar() {
           onChange={next => { setTypeFilters(next as TypeKey[]); noteFilter('type'); }}
         />
         {/* Required or optional is a student's question about a concert, so
-            a personnel org has no such menu. */}
-        {!__ORG_PERSONNEL__ && (
+            a personnel org has no such menu. It publishes no calendar feeds either (#members-gate): each person
+            syncs by a private link (#member-calendar), from this row. */}
+        {__ORG_PERSONNEL__ ? <CalendarSync className="pub-subscribe-btn" /> : (
           <FilterMenu
             prefix="pub"
             allLabel={t('cal.allConcerts')}
@@ -288,8 +289,7 @@ export function PublicCalendar() {
         </div>
       )}
 
-      {/* A members-only org publishes no calendar feeds (#members-gate): each person syncs by a private link (#member-calendar). */}
-      {__ORG_PERSONNEL__ ? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" /></div> : (
+      {__ORG_PERSONNEL__ ? null : (
       <div className="pub-subscribe-section">
         <SubscribeButton
           view={viewSpec}

@@ -56,7 +56,16 @@ const intent = slice(shell, 'const intent: DirNavOpts = {', '};', 'the intent ob
 const go = slice(shell, 'function go(t: DirTab', '\n  }', 'go()');
 const key = slice(shell, 'const intentKey =', '\n', 'intentKey');
 
-for (const f of fields) {
+// `create` is the one exception, and the other way round: "open the new form"
+// is said once. In the address, the history or the key, Back and reload would
+// open the form again.
+assert(fields.includes('create') && go.includes('opts?.create') && shell.split('{ create: ').length === 3,
+  'go() must read "create" and hand it to both screens that open a new form (Calendar and Announcements).');
+assert(!/p\.set\('create'/.test(go) && !/\bstate:/.test(go) && !intent.includes('create') && !key.includes('create'),
+  '"create" must never be in the address, in history state or in intentKey: Back and reload would open the form again.');
+const kept = fields.filter(f => f !== 'create');
+
+for (const f of kept) {
   assert(
     go.includes(`opts?.${f}`),
     `go() never writes "${f}" to the URL, so it is dropped the moment it is passed.\n`
@@ -73,4 +82,4 @@ for (const f of fields) {
   );
 }
 
-console.log(`nav-intent self-check OK — ${fields.length} fields survive go() → intent → intentKey`);
+console.log(`nav-intent self-check OK — ${kept.length} fields survive go() → intent → intentKey, and create is said once`);

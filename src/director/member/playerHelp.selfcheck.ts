@@ -54,7 +54,7 @@ check(/Nothing is sent or signed until you tap a button that says so/.test(TOUR_
 check(/setSteps\(TOUR_STEPS\.filter\(s => document\.querySelector\(s\.target\)\)\)/.test(tour), 'a step whose section is not on the page (Player view) is left out, never pointed at nothing');
 check(/position: sticky; bottom: calc\(12px \+ env\(safe-area-inset-bottom\)\)/.test(sheet) && !/position: fixed/.test(sheet),
   'the tour sits at the foot of the screen by sticky, never fixed (the glass would trap a fixed box)');
-check(/\{view && tour\.intro\}/.test(app) && /\{tour\.dock\}/.test(app) && app.indexOf('{tour.dock}') > app.indexOf('<PlayerHelp '),
+check(/\{settled && tour\.intro\}/.test(app) && /\{tour\.dock\}/.test(app) && app.indexOf('{tour.dock}') > app.indexOf('<PlayerHelp '),
   'the greeting leads the page and the tour sits at its end, after Help');
 check(welcomeLine('Ana') === 'Welcome, Ana. This is your own page for your calls, your music and your contract.' && welcomeLine('').startsWith('Welcome. '),
   'the welcome greets by first name when known');

@@ -35,17 +35,17 @@
   /* The pieces, numbered as the concert runs. Tap one: its parts open under it. */
   .dir-member-pieces { counter-reset: m-piece; margin: 12px 0 0; padding: 0; list-style: none; }
   .dir-member-piece { counter-increment: m-piece; border-top: 1px solid var(--dir-border); }
-  .dir-member-piece > details > summary {
+  .dir-member-piece > details > summary, .dir-member-piece-plain {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 52px;
     padding: 8px 0;
     list-style: none;
-    cursor: pointer;
   }
+  .dir-member-piece > details > summary { cursor: pointer; }
   .dir-member-piece > details > summary::-webkit-details-marker { display: none; }
-  .dir-member-piece > details > summary::before {
+  .dir-member-piece > details > summary::before, .dir-member-piece-plain::before {
     content: counter(m-piece);
     flex: none;
     display: grid;
@@ -58,7 +58,7 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
-  .dir-member-piece > details > summary .dir-line-name { font-size: var(--m-16); font-weight: 700; }
+  .dir-member-piece > details > summary .dir-line-name, .dir-member-piece-plain .dir-line-name { font-size: var(--m-16); font-weight: 700; }
   .dir-member-piece > details > summary:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; border-radius: 8px; }
   .dir-member-piece-by { font-size: var(--m-15); color: var(--dir-text-muted); }
   .dir-member-piece-go { flex: none; width: 18px; height: 18px; color: var(--dir-primary); transition: transform .15s; }

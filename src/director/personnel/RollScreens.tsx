@@ -22,14 +22,14 @@ import type { DirNavigate } from '../types-nav';
  */
 
 /** Take Roll: the roll at one service, the players `calledIds` returns. */
-export function TakeRollPage({ initialEventId }: { initialEventId?: string }) {
+export function TakeRollPage({ initialEventId, initialDate }: { initialEventId?: string; initialDate?: string }) {
   const { ensembles } = useEnsembles();
-  const { personnel } = usePersonnel();
-  const { contracts } = useContracts();
+  const { personnel, loading: peopleLoading } = usePersonnel();
+  const { contracts, loading: contractsLoading } = useContracts();
   return (
     <div className="dir-tab-page">
       <div className="dir-page-body">
-        <ServiceRoll personnel={personnel} contracts={contracts} ensembles={ensembles} initialEventId={initialEventId} />
+        <ServiceRoll personnel={personnel} contracts={contracts} ensembles={ensembles} rosterLoading={peopleLoading || contractsLoading} initialEventId={initialEventId} initialDate={initialDate} />
       </div>
     </div>
   );
@@ -39,9 +39,11 @@ const BADGE = { Late: 'late', Absent: 'absent', Excused: 'excused' } as const;
 
 /** Who's Out: every mark on one day's services, or a month of counts. */
 export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: string; onNavigate: DirNavigate }) {
-  const { events } = useEvents();
-  const { personnel } = usePersonnel();
-  const { records } = useServiceAttendance();
+  const { events, loading: eventsLoading } = useEvents();
+  const { personnel, loading: peopleLoading } = usePersonnel();
+  const { records, loading: marksLoading } = useServiceAttendance();
+  /** "No calls", "Nobody marked out" and "Everyone called is expected" are answers, so they wait for all three. */
+  const loading = eventsLoading || peopleLoading || marksLoading;
   // Offered only where the screen is: the Executive Director has no Take Roll (#executive-view).
   const takesRoll = scopedTab(useCurrentDirector(), 'roll') === 'roll';
   const today = todayStr();
@@ -108,16 +110,18 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
             <button className="dir-date-nav-btn" onClick={() => setDate(d => addDays(d, 1))} aria-label="Next day"><ChevronRight size={18} /></button>
           </div>
           <div className="dir-page-body">
-            <div className="dir-att-summary" style={{ borderRadius: 10 }}>
-              {services.length === 0 ? 'No calls on this day.'
-                : totalOut === 0 ? 'Nobody marked out (unmarked means here).'
-                  : <><strong>{totalOut}</strong> marked</>}
-            </div>
-            {services.map(({ e, out }) => (
+            {loading ? <p className="dir-loading" role="status">Loading…</p> : (
+              <div className="dir-att-summary" style={{ borderRadius: 10 }}>
+                {services.length === 0 ? 'No calls on this day.'
+                  : totalOut === 0 ? 'Nobody marked out (unmarked means here).'
+                    : <><strong>{totalOut}</strong> marked</>}
+              </div>
+            )}
+            {!loading && services.map(({ e, out }) => (
               <div key={e.id}>
                 <div className="dir-section-head">
                   <span>{[e.title || e.type, formatTimeRange(e.startTime, e.endTime)].filter(Boolean).join(' · ')}</span>
-                  {takesRoll && <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id })}>
+                  {takesRoll && <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id, date: e.date })}>
                     <ClipboardList size={13} /> Take Roll
                   </button>}
                 </div>

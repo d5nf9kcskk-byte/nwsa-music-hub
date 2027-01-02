@@ -96,6 +96,11 @@
   }
   :root[data-hub2="on"] body .dir-app:not([data-dir-theme="dark"]) :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active svg { color: var(--hub2-sun); }
   :root[data-hub2="on"] body .dir-app[data-dir-theme="dark"] :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active svg { color: #fff; }
+  /* The public menu and the phone's tab bar say where you are the same way (a white patch on a white bar did not). */
+  html:root[data-hub2="on"] body .pub-app :is(.pub-menu-item, .pub-side-item).active { background: var(--hub2-plum); color: #fff; box-shadow: inset 3px 0 0 var(--hub2-sun); }
+  html:root[data-hub2="on"] body .pub-app .pub-tabbar-btn.active { background: var(--hub2-plum); color: #fff; border-radius: 999px; }
+  /* The school's teal wash, on a chip, a note, a date tile, a search hit: AISO's own gold. */
+  html:root[data-hub2="on"] { --pub-accent-soft: color-mix(in srgb, var(--hub2-sun) 16%, var(--hub2-surface)); }
   /* A section's players are a list: a hairline between each name. */
   :root[data-hub2="on"] body .dir-app .pm-rows > .pm-row + .pm-row { border-top: 1px solid var(--dir-border); border-radius: 0; }
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] {
@@ -104,6 +109,12 @@
     /* Links and "+ Add" words: the logo's gold, not the stock dark lilac. */
     --dir-blue-text: var(--hub2-sun);
   }
+  /* --dir-primary in dark is a button's FILL (above). Where the shared sheets also use it for words it read 3.2:1 to
+     3.9:1 on the midnight: a month's name, a date, a link, a search label. Those take the logo's gold (8:1 or more). */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] :is(.dir-cal-month, .dir-roster-group-header, .dir-roster-group-link,
+    .auto-link:not(.off-bubble.mine *), .dir-msg-head svg, .dir-fm-opt.checked, .dir-ann-scheduled, .dir-search-glyph,
+    .dir-search-group-label, .dir-search-item-where, .dir-day-back, .dir-more-row > svg, .dir-attach-name, .dir-loc-pin,
+    .dir-member-contract-go, .dir-member-req-go, .dir-member-piece-go) { color: var(--hub2-sun); }
   /* Dark selection: a chosen tab or filter is the logo's dark gold under
      white words (5.9:1), not the light theme's navy, which would vanish on
      the midnight page. A FILL only, which is why it is set here and not as
@@ -131,6 +142,46 @@
     color: var(--dir-text);
   }
   :root[data-hub2="on"] body .dir-app .share-btn:not(.dir-link-btn) > svg { color: var(--aiso-mark); }
+  /* A drop-down's arrow is drawn as a picture in a fixed slate, 12px: nearly gone in dark, so the box read as a box to
+     type in. The gold of an icon, in each theme, and a size that says "a list". */
+  :root[data-hub2="on"] :is(.dir-app, .pub-app) :is(.dir-select, select.dir-input, .dir-rte-font, .pub-ens-select, .pick:is(.dir-input, .pub-absence-input, .sf-select)):not(.dir-reader-line > *) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A8741C' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 9px center;
+  }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] :is(.dir-select, select.dir-input, .dir-rte-font, .pick.dir-input):not(.dir-reader-line > *),
+  :root[data-hub2="on"][data-pub-theme='dark'] .pub-app :is(.pub-ens-select, .pick:is(.pub-absence-input, .sf-select)) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23E2B257' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
+  /* A list you tick (Doubles, Ensembles, a filter) is the same box as the drop-down beside it: a field's edge and the
+     gold arrow. */
+  :root[data-hub2="on"] .dir-app :is(.dir-group-picker, .dir-fm-btn) { --dir-border: var(--glass-edge); }
+  :root[data-hub2="on"] .dir-app .dir-group-picker-panel { --dir-border: var(--glass-line); }
+  :root[data-hub2="on"] .dir-app .dir-group-picker-summary::after { --dir-text-muted: var(--aiso-mark); }
+  :root[data-hub2="on"] .dir-app .dir-fm-caret { color: var(--aiso-mark); }
+  /* A button that cannot be pressed yet looks it. :where() leaves the reader's own fade to the reader. */
+  :where(.dir-app) .dir-tool-btn:disabled { opacity: .5; cursor: default; }
+  /* An example in an empty box reads as the page's quiet words, not the browser's grey (3.1:1 in dark). */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) ::placeholder { color: var(--dir-text-muted); opacity: 1; }
+  :root[data-hub2="on"] .pub-app .pub-absence-input:not(.pick) { background-color: var(--pub-surface); color: var(--pub-ink); }
+  :root[data-hub2="on"] .pub-app .pub-absence-input::placeholder { color: var(--pub-muted); opacity: 1; }
+  /* "Updated", "Important" and "Cancelled", 10px: 4.46:1 and 3.43:1 before. In dark the pale fills were the brightest
+     thing on the page, so there they are the card's own colour with a tint. */
+  :root[data-hub2="on"] :is(.pub-changed-tag, .dir-today-tag.changed) { color: #92400e; }
+  :root[data-hub2="on"] :is(.pub-cancelled-tag, .dir-today-tag.cancelled) { color: #b91c1c; }
+  :root[data-hub2="on"][data-pub-theme='dark'] :is(.pub-changed-tag, .pub-announce-priority.important),
+  :root[data-hub2="on"][data-pub-theme='dark'] .pub-event-change,
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.changed { background: color-mix(in srgb, var(--hub2-sun) 18%, var(--hub2-surface)); color: var(--hub2-sun); }
+  :root[data-hub2="on"][data-pub-theme='dark'] :is(.pub-cancelled-tag, .pub-announce-priority.urgent),
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.cancelled { background: color-mix(in srgb, #ef4444 20%, var(--hub2-surface)); color: #fca5a5; }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-msg-delete { color: #fca5a5; }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) .dir-today-ens-chip { color: var(--dir-text) !important; border-color: var(--dir-border) !important; }
+  /* A pinned post in dark is the card with its amber stripe, not a brown one. */
+  :root[data-hub2="on"][data-pub-theme='dark'] .pub-announce.pinned { background: var(--pub-surface); }
+  /* A cancelled call: its title struck through and its colour bar faded, and the note that says why at full strength.
+     The whole card was at 55%, so the note was the hardest thing on it to read (2.6:1). The players' card does the same. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-event-card.cancelled { opacity: 1; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-event-card.cancelled .dir-open-title { text-decoration: line-through; color: var(--dir-text-muted); }
+  :root[data-hub2="on"] .pub-ev2.cancelled :is(.pub-ev2-timerow, .pub-eventchip, .pub-event-meta, .pub-event-rep, .pub-event-pieces) { opacity: .8; }
 
   /* Roll marks in the palette (Grant, 2026-12-19: "Make the blue and gold
      consistent throughout the site"). An unmarked button is the card with a
@@ -202,6 +253,8 @@
   :root[data-hub2="on"]:has(.dir-auth) body::after { display: none; }
   #root:has(> .dir-auth) {
     display: grid;
+    /* No wider than the screen: at 320px with Largest text the card ran 24px past it. */
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     padding: 24px 16px;
     min-height: var(--app-h, 100dvh);
@@ -225,6 +278,7 @@
     --dir-border: var(--glass-line);
     --dir-primary: #0E1B33;
     --dir-blue: #0E1B33;
+    --hub2-plum: #0E1B33;
     height: auto;
     width: 100%;
     max-width: 440px;
@@ -236,7 +290,12 @@
     box-shadow: 0 10px 40px rgba(0, 0, 0, .3);
     font-family: var(--hub2-font-body);
   }
-  [data-hub2="on"] .dir-auth-logo { width: 220px; max-width: 70%; margin-bottom: 0; }
+  /* Its height is held before the picture comes, so the card does not jump. The drawing sits left of the file's middle. */
+  [data-hub2="on"] .dir-auth-logo { width: 220px; max-width: 70%; margin-bottom: 0; aspect-ratio: auto 900 / 186; transform: translateX(4.3%); }
+  [data-hub2="on"] .dir-member-auth p { text-wrap: balance; }
+  [data-hub2="on"] .dir-member-auth .dir-btn { white-space: normal; height: auto; min-height: 48px; }
+  /* "Largest" whole in a third of the form at 320px (the three boxes are in playerHelp.css). */
+  [data-hub2="on"] .dir-member-auth .dir-member-textsize button { font-size: min(var(--m-15), 5.4vw); }
   [data-hub2="on"] .dir-auth h1 {
     font-family: var(--hub2-font-title);
     font-weight: 600;
@@ -314,7 +373,7 @@
   }
   .pub-ev-ens-link { display: inline-flex; align-items: center; }
   .pub-app :is(.whats-new-head, .pub-textsize-opt) { min-height: 44px; }
-  .pub-app :is(.clamped-text-toggle, .pub-view-toggle, .pub-season-print, .pub-daysheet-program, .pub-crumb,
+  .pub-app :is(.clamped-text-toggle, .pub-view-toggle, .pub-season-print, .pub-crumb,
     .pub-announce-link, .pub-cal-month-btn, .pub-cal-arrow, .pub-menu-close, .pub-search-close, .whats-new-dismiss) {
     display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
   }
@@ -354,9 +413,11 @@
   :root[data-hub2="on"] .dir-app .dir-assign-form-footer { background: var(--hub2-surface); }
   /* What a page is for (#phone-office): a gap under it on every page, and "Hide tips" at the end of the line. */
   .dir-app .dir-content > .dir-page-hint { display: block; }
+  /* The Calendar's tip ("Choose a day...") has nothing to say over one opened event. */
+  .dir-app .dir-content:has(.dir-event-view) > .dir-page-hint { display: none; }
   /* These two start right under the header or the tip, whichever is above. */
   .dir-app .dir-content > :is(.dir-messages, .dir-signups) { padding-top: 12px; }
-  .dir-tip > .dir-inline-link { margin: -9px 0; padding: 0 6px; min-height: 44px; white-space: nowrap; }
+  .dir-tip > .dir-inline-link { margin: -13px 0; padding: 0 6px 0 0; min-height: 44px; white-space: nowrap; }
 
   /* The Home Screen tip floats over the bottom of the page. It steps aside
      where the reply box sits, and on a phone held sideways. */
@@ -376,7 +437,7 @@
   .dir-app[data-dir-theme="dark"] :focus-visible { outline-color: var(--hub2-ink); }
 
   /* Members' fields and toggles take the page's font, not the system's. */
-  :is(.pub-view-toggle, .pub-fm-btn, .pub-contact-send, .pub-search-input) { font-family: inherit; }
+  :is(.pub-view-toggle, .pub-fm-btn, .pub-contact-send, .pub-search-input, .pub-subscribe-btn, .pub-header-search, .pub-cal-cell) { font-family: inherit; }
 
   /* An installed app keeps dark status-bar text in light mode; over the
      midnight sign-in page the clock and battery could not be read. */
@@ -489,10 +550,13 @@
 /* The public site at every width and text size (#public-fit, 2026-12-20): every
    control measured at 280 to 1600px in Normal, Large and Largest text. Text
    size is zoom on .pub-app, so these are in the page's own px. */
-/* Coming up: the label wraps by words and the date may take two lines, so the
-   row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
-.pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+/* Coming up: the label wraps by words, so the row's arrow stays inside it (it
+   sat 46px past the edge at 390px, Largest). It starts from nothing, so every
+   date keeps its column and the dots and names line up down the list; the time
+   is whole on its own line. */
+.pub-app .pub-upcoming-label { flex: 1 1 0; min-width: min-content; overflow-wrap: break-word; }
 .pub-app .pub-upcoming-date { flex-shrink: 1; }
+.pub-app .pub-upcoming-time { display: block; }
 /* The month grid's seven columns may shrink: at 280px with Largest text the
    Saturday column sat off the screen. */
 .pub-app .pub-cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -504,14 +568,17 @@
 .pub-app .pub-pagehead { flex-wrap: wrap; }
 .dir-event-view .pub-h1,
 .pub-app .pub-h1 { overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
-/* An event's When & where: the date and the time share a row, and at 280px
-   with Largest text the date was squeezed to "Decemb / er". Each keeps its
-   longest word whole, and when two whole words will not fit side by side the
-   time drops under the date. Wide enough, the row is as before. */
+/* An event's day sheet: a row's words start at the left edge and its time ends
+   at the right, in line with Dress and Venue. Each keeps its longest word whole
+   (at 280px with Largest text the date was squeezed to "Decemb / er"), and when
+   a date and its time do not fit side by side the time drops under the date. */
 .dir-event-view .pub-daysheet-row:has(> .pub-daysheet-time),
 .pub-app .pub-daysheet-row:has(> .pub-daysheet-time) { flex-wrap: wrap; }
 .dir-event-view .pub-daysheet-row:has(> .pub-daysheet-time) > *,
-.pub-app .pub-daysheet-row:has(> .pub-daysheet-time) > * { flex: 1 1 0; min-width: auto; overflow-wrap: break-word; }
+.pub-app .pub-daysheet-row:has(> .pub-daysheet-time) > * { flex: 0 1 auto; min-width: min-content; overflow-wrap: break-word; }
+.dir-event-view .pub-daysheet-row > :first-child,
+.pub-app .pub-daysheet-row > :first-child { text-align: left; }
+:root :is(.dir-event-view, .pub-app) .pub-daysheet-program { min-height: 44px; margin-top: 0; padding: 0; justify-content: flex-start; align-items: center; }
 /* Sync to my calendar (#member-calendar) wraps its words rather than running
    past its edge, and its icon is never squeezed to nothing (280px, Largest). */
 .dir-event-view .pub-subscribe-btn,
@@ -563,7 +630,7 @@
 /* Whose phones an announcement's alert goes to (#announce-push,
  * AnnounceAlert.tsx), a row of the form's When block that opens to the list. */
 .dir-when-alert summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 15px; cursor: pointer; }
-.dir-when-alert summary::before { content: '\25B8'; width: 20px; text-align: center; color: var(--dir-text-muted); }
+.dir-when-alert summary::before { content: '\25B8'; width: 20px; margin-right: 4px; font-size: 18px; text-align: center; color: var(--dir-text-muted); }
 .dir-when-alert details[open] > summary::before { content: '\25BE'; }
 .dir-when-alert summary::-webkit-details-marker { display: none; }
 .dir-when-alert .tick-list { max-height: none; }
@@ -587,8 +654,9 @@
   .dir-app:not(.dir-member) .dir-signup-qedit-row > .dir-field-hint { flex: 1 1 100%; }
   /* A tall round button's corners would reach into its words. */
   :root[data-hub2="on"] body .dir-app :is(.dir-header-player, .dir-member-signout) { border-radius: 12px !important; padding-inline: 10px; height: auto; min-height: 44px; }
-  .dir-app:not(.dir-member) .dir-today-quick { display: flex; flex-wrap: wrap; }
-  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 6px; flex: 1 1 118px; }
+  /* Three tiles, one row at every width, each at least as wide as its longest word. */
+  .dir-app:not(.dir-member) .dir-today-quick { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
+  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 6px; }
 
   /* Pills and tags: the words clear the round ends. */
   .dir-app :is(.dir-alert-scope, .dir-event-status, .dir-group-picker-count, .dir-msg-replied, .dir-msg-topic,
@@ -623,3 +691,121 @@
 .dir-event-view-bar .dir-day-back { min-height: 44px; color: var(--pub-accent); }
 .dir-event-view-bar .dir-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; font-size: 15px; }
 @media (min-width: 1024px) { .dir-event-view .pub-event-side { top: 78px; } } /* under that bar */
+
+/* The whole Hub looked at screen by screen, Jan 1, 2027 (#hub-check). AISO only; what belongs to one part is beside it. */
+@media screen {
+  /* Event page. The name, its date, then Share; and the card under the day sheet does not say the name and the
+     program's link a second time. */
+  .pub-hero:has(> .pub-share-inline) { display: flex; flex-direction: column; align-items: flex-start; }
+  .pub-hero > .pub-share-inline { order: 1; }
+  .pub-event-grid :is(.pub-ev2-title, .pub-event-program-link[href*="/program/"]) { display: none; }
+  /* Mustard words on cream (2.3:1 to 2.9:1). The chip's and the badge's colours are inline. */
+  :is(.dir-event-view, .pub-app) .pub-event-program-link { color: var(--pub-accent); }
+  :is(.dir-event-view, .pub-app) .pub-eventchip-type,
+  .pub-app .pub-doc-badge { color: var(--pub-ink) !important; }
+  /* The one line all round, as the office's tip box has it: a 4px see-through edge with the glow starting inside it
+     left a pale crescent down the card. An important or urgent post keeps its stripe. */
+  :root[data-hub2="on"] :is(.dir-event-view, .pub-app) :is(.pub-daysheet, .pub-ens-hero, .pub-piece-hero, .pub-announce, .whats-new, .pub-signup-alert) { border-left: 1px solid var(--glass-line); }
+  /* Icons beside a page title stand on the middle of its capitals, whatever their size. */
+  .pub-app :is(.pub-h1, .pub-hero h1, .pub-section-title) > svg:first-child { vertical-align: middle !important; position: relative; top: -.09em; }
+  /* A pinned post's title stays beside its pin, and its tags go under it when they do not fit. */
+  .pub-app .pub-announce-pin + .pub-announce-title { max-width: calc(100% - 22px); }
+  .pub-app .pub-announce-pin { align-self: flex-start; margin-top: 4px; }
+  /* The one list on its own is as wide as the cards under it. */
+  @media (max-width: 480px) { .pub-app .pub-ens-select { max-width: none; } }
+  /* The whole screen on a phone: as glass it showed the dimmed page through, grey. The office's is paper too. */
+  :root[data-hub2="on"] .pub-app .pub-search-panel { background: var(--hub2-bg); }
+  /* One ensemble needs no colour code, and no "Orchestra announcements" over its own cancelled rehearsals. */
+  .pub-app .pub-season-ens-dot, :is(.pub-alert-group-title, .dir-alert-group-title) { display: none; }
+  .pub-app .pub-allclear > svg { margin-right: 4px; }
+  /* A link of one line is still a finger high. */
+  .pub-app .pub-ghero-next { min-height: 44px; }
+  .pub-app .pub-brand { min-height: 44px; }
+  .pub-app .pub-program-piece { position: relative; }
+  .pub-app .pub-program-piece-title::after { content: ''; position: absolute; inset: 0; }
+  .pub-app .pub-muted + .pub-filter-selects { margin-top: 12px; }
+  /* The calendar's list of types and Sync to my calendar share a line wherever both fit whole. */
+  .pub-app .pub-filter-selects > .pub-subscribe-btn { flex: 1 1 auto; width: auto; }
+  .pub-app .pub-filter-selects:has(> .pub-subscribe-btn) > .pub-fm { flex-basis: 150px; }
+  /* Home's four tiles: four across on a wide screen, not three and one. */
+  @media (min-width: 700px) { .pub-app .pub-quick > * { flex-basis: calc((100% - 30px) / 4); } }
+  .pub-app :is(.pub-alert-banner strong, .pub-signup-meta > span) > svg { margin-right: 3px; }
+  /* No word is smaller than 11px, as on the player page. */
+  :is(.dir-event-view, .pub-app) :is(.pub-eventchip-type, .pub-changed-tag, .pub-cancelled-tag),
+  .dir-app:not(.dir-member) :is(.dir-today-tag, .dir-event-status, .dir-rail-head) { font-size: 11px; }
+
+  /* Office drawers and forms. */
+  /* A lone button in a drawer's column is a button, not a slab (Delete in Edit Event was 85px high). */
+  .dir-app .dir-drawer-body > .dir-btn { flex: none; }
+  .dir-app .dir-drawer-handle { flex-shrink: 0; }
+  /* The typed "\00d7" hangs low in its line: this lifts it to the middle of its circle. */
+  .dir-app .dir-drawer-close:not(:has(svg)) { box-sizing: border-box; padding: 0 0 8px; }
+  .dir-app .dir-page-body > .dir-form-section-label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .dir-app .dir-hub-staff, .dir-app .dir-hub-staff-row:last-child { margin-bottom: 0; }
+  /* An icon and its words: 8px apart, on one middle, whatever each screen nudged by hand. */
+  .dir-app .dir-btn:has(> svg:first-child) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .dir-app .dir-btn > svg:first-child { vertical-align: 0 !important; margin: 0 !important; flex: none; }
+  .dir-app a.dir-tool-btn { text-decoration: none; }
+  .dir-app .dir-piece-search-row { align-items: stretch; }
+  .dir-app .dir-piece-search { padding-block: 0; }
+  .dir-app .dir-piece-search-input { min-height: 44px; }
+  .dir-app .dir-piece-add-btn { height: auto; }
+  /* A form's web address takes its own line before it breaks into four. */
+  .dir-app .dir-signup-share-url { flex: 1 1 260px; }
+  @media (max-width: 359px) { .dir-app .dir-signups .pm-tools .pm-menuwrap > .dir-tool-btn > svg { display: none; } }
+  /* "New ..." stands at one place on every list, and no room is kept for the round + that is gone. */
+  .dir-app .dir-doc-list { padding: 4px 16px 24px; }
+  .dir-app .dir-signups > .dir-section-header { padding: 4px 0 8px; }
+  .dir-app a.dir-doc-source { min-height: 44px; margin-block: -12px; padding-inline: 12px; margin-right: -12px; font-size: 13px; color: var(--dir-blue-text); text-decoration: none; }
+  .dir-app[data-dir-theme="dark"] .dir-signup-state.open { color: #86efac; }
+  .dir-app[data-dir-theme="dark"] .dir-form-kind-chip { color: var(--dir-text); }
+  @media (max-width: 560px) { .dir-app .dir-rte-sep { display: none; } }
+  /* The writing tools' list is a list like the others, and the box under them joins them square, whatever its class. */
+  .dir-app .dir-rte-font { appearance: none; background-repeat: no-repeat; padding: 0 30px 0 10px; border-radius: 8px; }
+  .dir-app .dir-rte > textarea { border-radius: 0 0 8px 8px; }
+  /* Required and Optional in dark: dark red and dark green words on a dark fill were 2.4:1 and 2.9:1. */
+  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).required { color: #fca5a5; }
+  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).optional { color: #86efac; }
+  /* A post's mark stands off its title; the small ways in and out have their icon a little off the words. */
+  .dir-app .dir-open-title:has(+ .dir-today-tag) { margin-right: 4px; }
+  .dir-app :is(.dir-today-title, .dir-open-title) > svg { margin-right: 3px; }
+  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title):has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title) > svg { flex: none; vertical-align: 0 !important; }
+}
+/* The drifting field and the logo's shine stand still while something covers them: the reader, and Player view. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root:has(.dir-part-reader) body::before,
+  #root[style*="hidden"] *, #root[style*="hidden"] *::before, #root[style*="hidden"] *::after { animation-play-state: paused; }
+}
+
+/* Public pages: what is still open after personnelLook.css as it stood at 21:09, Jan 1, 2027. Goes at the END of that file. */
+/* 1 Coming up */
+.pub-app .pub-upcoming { gap: 10px; }
+.pub-app .pub-upcoming-date { width: 84px; flex-shrink: 1; }
+.pub-app .pub-upcoming-time { text-wrap: balance; }
+.pub-app .pub-upcoming-label :is(.pub-changed-tag, .pub-cancelled-tag) { display: inline-block; }
+/* 2 Event page: the card under the day sheet keeps only what the sheet does not say */
+.pub-event-grid :is(.pub-eventchip, .pub-ev2-timerow, .pub-tag-row, .pub-event-bar, .pub-event-change) { display: none; }
+.pub-event-grid .pub-ev2:not(:has(.pub-event-pieces, .pub-event-slot, .pub-event-rep, .pub-event-audience)) { display: none; }
+.pub-event-grid .pub-event-pieces { border-top: 0; margin-top: 0; padding-top: 0; }
+/* 3 Cancelled */
+:root[data-hub2="on"] .pub-ev2.cancelled :is(.pub-ev2-timerow, .pub-eventchip, .pub-event-meta, .pub-event-rep, .pub-event-pieces) { opacity: .85; }
+:is(.dir-event-view, .pub-app) .pub-ev2.cancelled :is(.pub-ev2-start, .pub-ev2-end) { text-decoration: line-through; }
+:is(.dir-event-view, .pub-app) .pub-alert-banner:not(.changed) ~ .pub-event-grid .pub-daysheet-time { text-decoration: line-through; color: var(--pub-muted); }
+:is(.dir-event-view, .pub-app) .pub-event-change { padding-left: 28px; text-indent: -18px; }
+/* 4 Posts line up; the one ensemble's button has the one line all round */
+.pub-app .pub-announce:not(.pub-announce-important, .pub-announce-urgent) { padding-left: 18px; }
+:root[data-hub2="on"] :is(.dir-event-view, .pub-app) .pub-ens-btn { border-left: 1px solid var(--glass-line); }
+/* 5 Small */
+.pub-app .pub-contact-page a:not([class]) { color: var(--pub-accent); font-weight: 600; }
+@media (min-width: 720px) { :root .pub-app .pub-content > .pub-allclear { max-width: 688px; margin-inline: auto; } }
+:root[data-hub2="on"] .pub-app :is(.pub-day-detail, .pub-season-month) > :first-child { padding: 4px 14px 0; }
+.pub-app :is(.pub-quick-btn, .pub-empty, .pub-card.pub-muted, .pub-signup-alert) > svg:first-child { overflow: visible; }
+.pub-app .pub-doc-group-title:first-of-type { margin-top: 20px; }
+.pub-app .pub-card > ul:not([class]) > li + li { margin-top: 8px; }
+.pub-app .pub-menu-header { margin-bottom: 8px; }
+.pub-textsize-menu.pub-display-menu { min-width: 230px; }
+.pub-app .pub-cal-cell { color: var(--pub-ink); }
+.pub-program-piece-dates { margin-left: 3px; }
+:is(.dir-event-view, .pub-app) :is(.pub-section-title, .pub-doc-group-title, .pub-h1, .pub-back-link, .pub-list-datehead) { position: relative; }
+@container pubtabs (max-width: 229.98px) { .pub-app .pub-tabbar-btn { padding-inline: 2px; } }

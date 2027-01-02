@@ -119,15 +119,21 @@ interface Props {
   initialId?: string;
   /** Preselect ensemble filter (from ensemble/class hub). */
   initialEnsembleId?: string;
+  /** Open the new announcement form at once, one time (personnel builds only: Today's "Post announcement"). */
+  create?: boolean;
 }
 
 export function AnnouncementManager({ onClose, asTab, initialId, initialEnsembleId }: Props) {
-  const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement, archiveAnnouncement, restoreAnnouncement } = useAnnouncements();
+  // Kept whole: AISO reads `loading` from it, and one more name in the braces would change the school's build.
+  const store = useAnnouncements();
+  const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement, archiveAnnouncement, restoreAnnouncement } = store;
   const me = useCurrentDirector();
   const isOwner = me?.role === 'owner';
   const { ensembles } = useEnsembles();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
-  const [editing, setEditing] = useState<Announcement | 'new' | null>(null);
+  // `create` is only where the screen starts, as startNew() would leave it, so closing the form never opens it again.
+  // eslint-disable-next-line prefer-rest-params -- not in the braces above: an unused name there would stay in the school's bundle
+  const [editing, setEditing] = useState<Announcement | 'new' | null>(__ORG_PERSONNEL__ && (arguments[0] as Props).create ? 'new' : null);
   // The draft the open form carries on from, if any (#drafts).
   const [draft, setDraft] = useState<Draft<AnnDraft> | null>(null);
   const [, setDraftsRead] = useState(0); // re-read the Drafts list after a delete
@@ -299,7 +305,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
               onDelete={id => { dropDraft('announcement', owner, id); setDraftsRead(n => n + 1); }}
             />
           )}
-          {announcements.length === 0 ? (
+          {__ORG_PERSONNEL__ && store.loading ? <p className="dir-loading" role="status">Loading…</p> : announcements.length === 0 ? (
             <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No announcements yet. Post one to show it to players.' : 'No announcements yet. Post one to show it on the public site.'}</div>
           ) : shown.length === 0 ? (
             <div className="dir-empty-inline">
@@ -313,8 +319,8 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                 <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembles.find(e => e.id === a.ensembleId)) : '#64748b' }} />
                 <div className="dir-ens-info">
                   <div className="dir-ens-name">
-                    {a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
-                    {a.title} <PostMark priority={a.priority} />
+                    {__ORG_PERSONNEL__ ? null : a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
+                    {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}{a.title}</button> : a.title} <PostMark priority={a.priority} />
                   </div>
                   <div className="dir-ens-sub">
                     {a.publishAt && a.publishAt > now && (
@@ -769,16 +775,25 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Urgent shows as a red banner on every page players open. Important gets a gold edge.' : 'Urgent shows as a red banner on every public page. Important gets a gold edge.'}</div>
           </div>
 
-          <div className="dir-field">
-            <label className="dir-label">Pinned</label>
-            <button
-              type="button"
-              className={`dir-toggle ${pinned ? 'on' : ''}`}
-              onClick={() => setPinned(p => !p)}
-            >
-              <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
-            </button>
-          </div>
+          {/* On AISO a tick like every other yes or no here, in the When box's own look. */}
+          {__ORG_PERSONNEL__ ? (
+            <div className="dir-field dir-schedule dir-when">
+              <label className="tick-row">
+                <input type="checkbox" className="tick" checked={pinned} onChange={e => setPinned(e.target.checked)} /> Pin to top
+              </label>
+            </div>
+          ) : (
+            <div className="dir-field">
+              <label className="dir-label">Pinned</label>
+              <button
+                type="button"
+                className={`dir-toggle ${pinned ? 'on' : ''}`}
+                onClick={() => setPinned(p => !p)}
+              >
+                <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
+              </button>
+            </div>
+          )}
 
           <WhenCard summary={`${upWords} ${downWords}${relayWords}`}>
             <SendWhen

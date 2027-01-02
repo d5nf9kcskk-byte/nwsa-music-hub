@@ -7,7 +7,7 @@ import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { createPortal } from 'react-dom';
-import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
@@ -22,6 +22,7 @@ import { CalendarSync } from '../../shared/CalendarSync';
 import { PostMark, PostText } from '../../shared/PostText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
+import { noteAlone } from '../../shared/changeNoteEs';
 import { ShareButton } from '../../shared/ShareButton';
 import { forSections } from '../../shared/postAudience';
 import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
@@ -48,7 +49,7 @@ import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, concertSheet, numbered, type ConcertSheet, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
-  contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
+  contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   rehearsalPieces, setCoachDismissed, signOutQuestion, zoneName,
   feeBreakdown, partDates, pieceState, PIECE_WORDS, PIECE_MARK, playerSections,
 } from './playerPage';
@@ -69,7 +70,7 @@ import { applyPartChange } from '../personnel/partAssignment';
 import { PlayerHelp } from './PlayerHelp';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
 
@@ -253,8 +254,20 @@ function fixtureMember(id: string): MemberView {
     FIXTURE_SERVICE_ATTENDANCE.map(m => ({ id: m.id, data: m as unknown as Record<string, unknown> })));
 }
 
+/** This visit's last answer and the section on screen with its height there, in memory only: coming back from an event's
+ *  page shows the same place at once, while a fresh answer is asked for. A section and not a distance: what is above it
+ *  can be gone by then (the welcome shows once). */
+let last: { uid: string; view: MemberView } | undefined;
+let leftAt: { id: string; top: number } | undefined;
+const noteLeftAt = (id: string, top?: number) => { leftAt = top === undefined ? undefined : { id, top }; };
+
 function useMemberView(preview?: MemberView) {
-  const [view, setView] = useState<MemberView | null>(preview ?? (FIXTURES_ON && !auth ? fixtureView() : null));
+  const [view, setView] = useState<MemberView | null>(() => preview ?? (FIXTURES_ON && !auth ? fixtureView()
+    : last && last.uid === auth?.currentUser?.uid ? last.view : null));
+  useEffect(() => {
+    const uid = auth?.currentUser?.uid;
+    if (!preview) last = view && uid ? { uid, view } : undefined;
+  }, [preview, view]);
   const [error, setError] = useState('');
   /** Archived (#roster-ended): memberHome answers 403 and nothing is served. */
   const [ended, setEnded] = useState(false);
@@ -328,7 +341,7 @@ function useMemberView(preview?: MemberView) {
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
 const firstLast = displayName;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
-const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
+const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' }).replace(/ (\d+)$/, '\u00a0$1');
 // "6:00 PM" never breaks inside at a bigger text size (Coming up wrapped "6:00 / PM" at Largest).
 const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
@@ -345,7 +358,7 @@ function CallMarks({ e }: { e: CalendarEvent }) {
   return (
     <>
       {' '}<span className={`dir-today-tag ${off ? 'cancelled' : 'changed'}`} style={{ verticalAlign: 'middle' }}>{tag}</span>
-      {off && e.changeNote?.trim() && !noteRepeatsTag(e.changeNote, tag) && <span style={line}>{e.changeNote.trim()}</span>}
+      {off && noteAlone(e.changeNote) && <span style={line}>{noteAlone(e.changeNote)}</span>}
     </>
   );
 }
@@ -819,7 +832,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // has really ended, so its own question (unsent changes, offline) can still
   // be answered Cancel with the parts kept.
   async function leave() {
-    if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
     if (leaving.current) return; // one question at a time, however often Sign out is tapped while it is coming
     leaving.current = true;
     try {
@@ -869,6 +881,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   useEffect(() => {
     // Not in the Musician view, and not where the player asked the browser to spare data.
     if (!uid || preview || !listed || !wantedKey || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    // The reader's own file too, so the first part a player taps does not wait for it.
+    if (READS) void import('./PartReader').catch(() => {});
     let on = true;
     void fetchAhead(() => on, setStoring);
     // A run that is cut short says so too, or its count would stay on the page.
@@ -1032,11 +1046,14 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // Home's order (urgent, then pinned). They lead the page, as Announcements.
   // Two, then the rest one tap away. Once the calls are known, so an
   // orchestra's post does not pop in under the first two.
-  const { announcements } = useAnnouncements();
+  const { announcements, loading: postsLoading } = useAnnouncements();
+  // The top of the page is drawn in one go, or a post that answers late pushes down what is being read.
+  const settled = callsReady && !postsLoading;
   const posts = useMemo(() => (callsReady
     ? homeAnnouncementOrder(visibleAnnouncements(announcements, today, playerEnsembleIds(person, contracts, calls), tick))
     : []), [callsReady, announcements, today, person, contracts, calls, tick]);
   const [allPosts, setAllPosts] = useState(false);
+  const [moreCalls, setMoreCalls] = useState(false);
   const zone = zoneName(ORG.timezone);
   // A contract waiting for "I accept" is the last section: the top says so.
   const toSign = contracts.some(c => c.status === 'Sent' && !!c.termsText?.trim());
@@ -1047,6 +1064,16 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     setCoachDismissed(false);
     setCoachHidden(false);
     requestAnimationFrame(() => document.getElementById('m-install')?.scrollIntoView({ block: 'center' }));
+  }
+  // "Show me how" is about the Home Screen icon, whose steps are folded on that card: they open.
+  function showHome() {
+    showCoach();
+    requestAnimationFrame(() => {
+      const steps = document.getElementById('m-home');
+      const fold = steps?.closest('details');
+      if (fold) fold.open = true;
+      steps?.scrollIntoView({ block: 'center' });
+    });
   }
   // The welcome and "Show me around", the first time this device opens the page (#tech-averse); Help brings the tour back.
   const [welcome] = useState(() => { try { return !preview && !localStorage.getItem(WELCOMED_KEY); } catch { return false; } });
@@ -1106,7 +1133,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
         {missing > 0 && !run && homeFirst && (
           <p style={{ ...muted, marginTop: 6 }}>
             On an iPhone or iPad, put the Hub on your Home Screen first and download there: parts stored in a Safari tab do not come along.{' '}
-            {!coachHidden && <button type="button" className="dir-link-btn" onClick={showCoach}>Show me how</button>}
+            {!coachHidden && <button type="button" className="dir-link-btn" onClick={showHome}>Show me how</button>}
           </p>
         )}
       </div>
@@ -1144,22 +1171,28 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     const dates = mine.map(p => ({ ...datesOf(p), at: p.changedAt ?? 0 })).sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.at - a.at);
     const top = dates[0];
     const topOpened = dates.length === 1 ? top.opened : undefined;
+    const desks = desksFor(piece).filter(d => !concertId || d.eventId === concertId);
+    const what = (
+      <span className="dir-line-text">
+        <span className="dir-line-name">{piece.title}</span>
+        {piece.composer && <span className="dir-member-piece-by">{piece.composer}</span>}
+        <span className="dir-line-meta">
+          {state !== 'parts' ? <span className="dir-line-tag">{PIECE_MARK[state]}</span>
+            : <>
+              {top.isNew ? <><span style={pill}>{top.updated}</span>{topOpened && <span style={ownLine}>{topOpened}</span>}</>
+                : (top.updated || topOpened) && <span>{[top.updated, topOpened].filter(Boolean).join(' · ')}</span>}
+              {tick && kept.every(k => k === 'saved') && <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span>}
+            </>}
+        </span>
+      </span>
+    );
+    // Nothing under it but the same words again: a plain row, with no arrow to tap.
+    if (state === 'unposted' && !parts.length && !scores.length && !desks.length) return <li key={piece.id} id={id} className="dir-member-piece"><div className="dir-member-piece-plain">{what}</div></li>;
     return (
       <li key={piece.id} id={id} className="dir-member-piece">
         <details>
           <summary>
-            <span className="dir-line-text">
-              <span className="dir-line-name">{piece.title}</span>
-              {piece.composer && <span className="dir-member-piece-by">{piece.composer}</span>}
-              <span className="dir-line-meta">
-                {state !== 'parts' ? <span className="dir-line-tag">{PIECE_MARK[state]}</span>
-                  : <>
-                    {top.isNew ? <><span style={pill}>{top.updated}</span>{topOpened && <span style={ownLine}>{topOpened}</span>}</>
-                      : (top.updated || topOpened) && <span>{[top.updated, topOpened].filter(Boolean).join(' · ')}</span>}
-                    {tick && kept.every(k => k === 'saved') && <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span>}
-                  </>}
-              </span>
-            </span>
+            {what}
             <ChevronRight className="dir-member-piece-go" aria-hidden />
           </summary>
           <div className="dir-member-piece-body">
@@ -1201,7 +1234,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               ))}
             </ul>}
             {/* A principal chooses who plays each chair of their section here (#principal-assign): this concert's desk in its card. */}
-            <SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)} when={deskWhen} onSave={assignChair} />
+            <SectionChairs piece={piece} desks={desks} when={deskWhen} onSave={assignChair} />
             {/* Nothing under the parts but what a player plays from (Grant, 2026-12-19: "No one needs to know any of that
                 stuff"): no piece notes and no Share here. The notes stay on the piece's public page. */}
           </div>
@@ -1224,7 +1257,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // answers must not hide the menu.
   // `group` is the page's group the section sits in (#player-groups): none for
   // the top (Announcements, the rehearsal, Coming up), then Music, Office,
-  // Contract and pay, This phone.
+  // Contract and pay, This device.
   const sections = [
     // First, as on the page (Grant, 2026-12-19: "An announcement needs everyone's attention immediately").
     { id: 'm-news', label: 'Announcements', Icon: Megaphone, on: posts.length > 0, group: '' },
@@ -1238,7 +1271,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0, group: 'Office' },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true, group: 'Contract and pay' },
     // As its section: never in Musician view (#player-push).
-    { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId, group: 'This phone' },
+    { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId, group: 'This device' },
     { id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true, group: 'Help' },
   ].filter(s => s.on);
   // The menu in the page's groups, each named when it holds more than one entry.
@@ -1250,7 +1283,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const menuReady = !!view || !!error;
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
-  const landed = !!view;
+  const landed = settled;
   useEffect(() => { if (landed && shell.current) liquidArrive(shell.current); }, [landed]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
@@ -1261,18 +1294,34 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // or the last section once the page is at its end (a short one never reaches it).
   function spy() {
     const box = scroller.current;
-    if (!box || pinned.current) return;
+    if (!box) return;
     const line = box.getBoundingClientRect().top + box.clientHeight / 2;
-    let id = sections[0].id;
+    let id = sections[0].id, at: number | undefined;
     for (const s of sections) {
       const top = document.getElementById(s.id)?.getBoundingClientRect().top;
-      if (top !== undefined && top <= line) id = s.id;
+      if (top !== undefined && top <= line) { id = s.id; at = top; }
     }
+    if (!preview) noteLeftAt(id, at);
+    if (pinned.current) return;
     if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) id = sections[sections.length - 1].id;
     setHere(id);
   }
 
-  const aiming = useRef<(() => void) | null>(null); // stops the jump's re-aim (below)
+  const aiming = useRef<(() => void) | null>(null); // stops the re-aim
+  /** Goes there, and again each time the page's height changes, until the player scrolls by hand or 3 s pass. The page can
+   *  still grow above the place meanwhile (the phone steps' pictures load as they pass), which left a chip's first tap on
+   *  an iPhone far short of its section (Dec 2026). */
+  function aim(place: Element, again: () => void, go = again) {
+    go();
+    aiming.current?.();
+    const main = place.closest('main');
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(again);
+    const stop = () => { watch.disconnect(); window.clearTimeout(timer); if (aiming.current === stop) aiming.current = null; };
+    const timer = window.setTimeout(stop, 3000);
+    watch.observe(main);
+    aiming.current = stop;
+  }
   function jump(e: React.MouseEvent, id: string) {
     e.preventDefault(); // no #hash: Back stays Back on a Home Screen app
     goTo(id);
@@ -1285,24 +1334,11 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const target = heading.closest('section') ?? heading;
     const go = () => target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-    go();
-    // The page can still grow above the section while it scrolls there (the
-    // phone steps' pictures load as they pass), which left a chip's first tap
-    // on an iPhone far short of its section (Dec 2026). Aim again each time the
-    // page's height changes, until the player scrolls by hand or 3 s pass.
-    aiming.current?.();
-    const main = target.closest('main');
-    if (main && typeof ResizeObserver !== 'undefined') {
-      const watch = new ResizeObserver(() => { if (pinned.current) go(); });
-      const stop = () => { watch.disconnect(); window.clearTimeout(timer); if (aiming.current === stop) aiming.current = null; };
-      const timer = window.setTimeout(stop, 3000);
-      watch.observe(main);
-      aiming.current = stop;
-    }
+    aim(target, () => { if (pinned.current) go(); }, go);
     heading.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the section
     heading.focus({ preventScroll: true });
   }
-  const byHand = () => { pinned.current = false; aiming.current?.(); };
+  const byHand = () => { pinned.current = false; backTo.current = undefined; aiming.current?.(); };
 
   // A link to a place on this page (#player-links, src/shared/playerLinks.ts):
   // an office post's "/director#m-parts", a piece's row, or the post a phone
@@ -1311,6 +1347,17 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   // seconds while the page fills in; a place this player has none of is dropped.
   const { hash, search } = useLocation();
   const navigate = useNavigate();
+  // Back from an event's page lands where the player left: again once the parts are in, unless they have scrolled.
+  const back = useNavigationType() === 'POP';
+  const backTo = useRef(!preview && back && !hash ? leftAt : undefined);
+  useLayoutEffect(() => {
+    const to = backTo.current, place = to && document.getElementById(to.id);
+    if (settled && place) aim(place, () => {
+      const top = document.getElementById(to.id)?.getBoundingClientRect().top;
+      if (top !== undefined && scroller.current) scroller.current.scrollTop += top - to.top;
+    });
+    if (partsReady) backTo.current = undefined;
+  }, [settled, partsReady]);
   const arrive = useEffectEvent((id: string) => {
     if (!document.getElementById(id)) {
       // An alert's post under "Show N more" (#announce-push): show them all, and the next try finds it.
@@ -1376,14 +1423,17 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {/* The orchestra's name, small, once the page knows who this is. */}
             {name ? <div className="dir-header-sub dir-member-org"><span className="dir-member-org-full">{ORG.brandName}</span><span className="dir-member-org-short">{ORG.orgShortName}</span></div> : null}
             <h1 className="dir-header-title">{name || ORG.appName}</h1>
-            <div className="dir-header-sub">{[person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ') || ORG.orgShortName}</div>
+            <div className="dir-header-sub">{[person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ') || (name ? '' : ORG.orgShortName)}</div>
           </div>
         </div>
         <div className="dir-member-header-acts">
           <TextSizeButton />
-          <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : 'Sign out'} title={preview ? 'Back to the Office' : undefined}>
-            <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
-          </button>
+          {/* Player view has its own way back, on the bar above this page. */}
+          {!preview && (
+            <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label="Sign out">
+              <LogOut size={18} aria-hidden /> <span>Sign out</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -1402,13 +1452,19 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             ))}
             {/* Off this page: the members' calendar, news and documents. */}
             {!preview && (
-              <a href={base} className="dir-member-nav-out">
+              <Link to="/" className="dir-member-nav-out">
                 <CalendarDays size={16} aria-hidden /> Calendar and news
-              </a>
+              </Link>
             )}
           </nav>
 
           <main className="dir-member-main">
+            {/* Until the calls and the posts are known, one placeholder holds the top of the page. */}
+            {!settled && !error && (
+              <div id="m-next" className="dir-member-skel" role="status" aria-label="Loading your details">
+                <div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} /><div style={{ width: '40%' }} />
+              </div>
+            )}
             {/* ── Announcements (#office-posts): the office's posts lead the page (Grant, 2026-12-19: "An
                  announcement needs everyone's attention immediately. It goes at the top, in the section called
                  Announcements."). Urgent first; two, then "Show N more"; nothing at all when there are none. ── */}
@@ -1424,7 +1480,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                           {a.title} <PostMark priority={a.priority} />
                           {forSections(a) && <span style={quietChip}>{forSections(a)}</span>}
                         </div>
-                        {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
                         <PostText text={a.body} className="dir-member-post-body" />
                         {(a.links?.length || files.length) ? (
                           <div className="dir-member-post-links">
@@ -1439,7 +1494,10 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                             ))}
                           </div>
                         ) : null}
-                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
+                        <div className="dir-member-post-foot">
+                          <span>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</span>
+                          {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1452,7 +1510,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               </section>
             )}
 
-            {view && tour.intro}
+            {settled && tour.intro}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
                 <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
@@ -1463,14 +1521,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {/* ── Next rehearsal (Grant, 2026-12-19: "We don't really call it a next call. We just call it a
                  rehearsal."): when and where, and the music to rehearse as plain words. Nothing in it opens a
                  part, a book or the reader: parts open only from My parts. ── */}
-            <section className="dir-member-rehearsal" aria-labelledby="m-next">
+            {(settled || error) && <section className="dir-member-rehearsal" aria-labelledby="m-next">
               <h2 id="m-next"><CalendarClock size={16} aria-hidden /> Next rehearsal</h2>
-              {/* Until the calls are known, the section holds their place. */}
-              {!callsReady && !error && (
-                <div className="dir-member-skel" role="status" aria-label="Loading your details">
-                  <div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} /><div style={{ width: '40%' }} />
-                </div>
-              )}
               {/* A cancelled call before the rehearsal leads it, struck through. */}
               {callsReady && ahead.map(e => (
                 <div key={e.id} className="dir-member-row" role="note">
@@ -1485,14 +1537,16 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               ) : (
                 <>
                   <p className="dir-member-rehearsal-title">{rehearsal.title || rehearsal.type}<CallMarks e={rehearsal} /></p>
-                  {/* The day, then each time whole: a line breaks between them, never inside "7:30 PM". */}
+                  {/* The day, and under it each time whole: a line breaks between them, never inside "7:30 PM". */}
                   <p className="dir-member-rehearsal-when">
-                    {/* "December 19" stays together: at Largest the day wrapped to "19 ·" alone. */}
-                    <span>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
+                    {/* "December 19" stays together: at Largest the day wrapped to "19" alone. */}
+                    <span style={{ display: 'block' }}>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                     {callTimes(rehearsal).split(' · ').filter(Boolean).map((t, i, all) => (
-                      <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                      <Fragment key={t}>{i ? ' · ' : ''}<span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
                     ))}
                   </p>
+                  {/* Excused first: a player who is not coming need not read on. */}
+                  {timeOffBit(rehearsal) && <p className="dir-member-rehearsal-timeoff">{timeOffBit(rehearsal)}</p>}
                   {(rehearsal.location || rehearsal.venueAddress?.trim() || rehearsal.dress) && (
                     <div className="dir-member-rehearsal-facts">
                       {(rehearsal.location || rehearsal.venueAddress?.trim()) && (
@@ -1514,7 +1568,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     </div>
                   )}
                   <div className="dir-member-rehearsal-extra">
-                    <p className="dir-member-rehearsal-timeoff">{timeOffBit(rehearsal)}</p>
                     {rehearsal.notes && <div className="dir-member-rehearsal-notes"><ClampedText lines={2} moreLabel="More" lessLabel="Less"><NotesText text={rehearsal.notes} /></ClampedText></div>}
                     {ORG.dayOfPhone && (
                       <p className="dir-member-rehearsal-call">
@@ -1525,16 +1578,16 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     {/* The rehearsal's own page, in the app (#next-details). */}
                     {!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || 'Rehearsal'} /></p>}
                     {/* With nothing under Coming up, the calendar link stays here (Coming up holds it otherwise). */}
-                    {!preview && after.length === 0 && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <a href={`${base}calendar`}>Full calendar</a></p>}
+                    {!preview && after.length === 0 && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <Link to="/calendar">Full calendar</Link></p>}
                   </div>
                 </>
               )}
-            </section>
+            </section>}
 
             {/* ── To do (#player-todo): what needs the player, one button each ── */}
             <PlayerTodo toSign={toSign} forms={forms}
               personnelId={!preview && view ? personnelId : ''} jump={jump} day={shortDay}
-              formHref={id => `${base.replace(/\/$/, '')}${formPath(id)}`} />
+              formTo={formPath} />
 
             {/* Under the Next rehearsal, so it is the first thing a phone shows. */}
             {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
@@ -1544,17 +1597,22 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               <section className="dir-member-calls" aria-labelledby="m-calls">
                 <h2 id="m-calls"><CalendarDays size={16} aria-hidden /> Coming up</h2>
                 <ul className="dir-member-list" aria-label="After that">
-                  {after.map(e => (
+                  {(moreCalls ? after : after.slice(0, 5)).map(e => (
                     <li key={e.id} className="dir-member-row">
-                      <a className="dir-member-after" href={`${base}event/${e.id}`}>
+                      <Link className="dir-member-after" to={`/event/${e.id}`}>
                         <span className="dir-member-row-title">{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
                         <span style={muted}>{[shortDay(e.date), keepTimes(callTimes(e)), e.location].filter(Boolean).join(' · ')}</span>
-                      </a>
+                      </Link>
                       {timeOffBit(e)}
                     </li>
                   ))}
                 </ul>
-                {!preview && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <a href={`${base}calendar`}>Full calendar</a></p>}
+                {after.length > 5 && (
+                  <button type="button" className="dir-tool-btn" aria-expanded={moreCalls} onClick={() => setMoreCalls(v => !v)}>
+                    {moreCalls ? 'Show fewer' : `Show ${after.length - 5} more`}
+                  </button>
+                )}
+                {!preview && <p className="dir-member-more"><CalendarSync first="calls" className="dir-btn dir-btn-ghost" /> <Link to="/calendar">Full calendar</Link></p>}
               </section>
             )}
 
@@ -1598,10 +1656,10 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                   )}
                 </>
               )}
-              {/* Copies this phone still keeps of parts no coming call lists: folded, to open or to remove. */}
+              {/* Copies this device still keeps of parts no coming call lists: folded, to open or to remove. */}
               {savedOnly.length > 0 && (
                 <details className="dir-member-older">
-                  <summary>Older parts kept on this phone ({savedOnly.length})</summary>
+                  <summary>Older parts kept on this device ({savedOnly.length})</summary>
                   {savedOnly.map(p => {
                     const gone = partsReady && !postedPaths.has(p.path);
                     return (
@@ -1647,7 +1705,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {preview ? (
               <section aria-labelledby="m-office">
                 <h3 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h3>
-                <p style={muted}>Not shown in Player view, so looking here never marks a player's messages as read.</p>
+                <p style={muted}>Messages and section chats are not shown in Player view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
               <MemberMessages personnelId={personnelId} sections={playerSections(person, view, calls.map(e => e.id))} mutedStyle={muted} />
@@ -1669,7 +1727,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                       <div className="dir-member-row-title">{f.title}</div>
                       {f.deadline && <div style={muted}>Answers needed by {shortDay(f.deadline)}</div>}
                     </div>
-                    <a className="dir-btn dir-btn-primary" href={`${base.replace(/\/$/, '')}${formPath(f.id)}`}>Fill it in</a>
+                    <Link className="dir-btn dir-btn-primary" to={formPath(f.id)}>Fill it in</Link>
                   </div>
                 ))}
               </section>
@@ -1703,7 +1761,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                   <div key={c.id} className="dir-member-contract" style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     {tap === 'none' ? <div className="dir-member-contract-head">{heading}</div> : (
                       <button type="button" className="dir-member-contract-head" aria-expanded={tap === 'accept' ? undefined : tap === 'close'} onClick={e => tapContract(c, tap, e.currentTarget)}>
-                        {heading}<ChevronDown className="dir-member-contract-go" size={18} aria-hidden />
+                        {/* The arrow only where a tap folds: a contract to sign is open already, and a tap goes to I accept. */}
+                        {heading}{tap !== 'accept' && <ChevronDown className="dir-member-contract-go" size={18} aria-hidden />}
                       </button>
                     )}
                     {head.sub && <div style={muted}>{head.sub}</div>}
@@ -1719,9 +1778,9 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     ))}
                     {hasCalls && (
                       <details className="dir-member-agreement" open={callsOpen} onToggle={e => setFold(c.id, { calls: e.currentTarget.open })}>
-                        <summary>{[covers.length === 1 ? 'The call on this contract.' : `The ${covers.length} calls on this contract.`, coversNote].filter(Boolean).join(' ')}</summary>
+                        <summary>{[covers.length === 1 ? 'The call on this contract' : `The ${covers.length} calls on this contract`, coversNote].filter(Boolean).join('. ')}</summary>
                         {/* Each call opens its own page (as the Next rehearsal's Details); a cancelled one, and the staff Player view, stay text. */}
-                        <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{preview || isCancelled(e) ? callLine(e) : <Link to={`/event/${e.id}`}>{callLine(e)}</Link>}</li>)}</ul>
+                        <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{preview || isCancelled(e) ? keepTimes(callLine(e)) : <Link to={`/event/${e.id}`}>{keepTimes(callLine(e))}</Link>}</li>)}</ul>
                       </details>
                     )}
                     {terms && (
@@ -1776,12 +1835,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             </section>
             </div>
 
-            {/* ══ This phone: alerts, and the Home Screen steps once hidden. Never in Musician view. ══ */}
+            {/* ══ This device: alerts, and the Home Screen steps once hidden. Never in Musician view. ══ */}
             {!preview && view && personnelId && (
               <div className="dir-member-group">
-                <h2 className="dir-member-group-title" id="g-phone">This phone</h2>
-                {/* ── Alerts on this phone (#player-push): staff must not sign their own phone up as a player. ── */}
-                <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showCoach} />
+                <h2 className="dir-member-group-title" id="g-phone">This device</h2>
+                {/* ── Alerts on this device (#player-push): staff must not sign their own phone up as a player. ── */}
+                <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showHome} />
               </div>
             )}
 

@@ -661,4 +661,44 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/export const FIXTURE_ASSIGNMENTS: Assignment\[\] = __ORG_PERSONNEL__ \? \[\] : \[/.test(fx), 'no school assignments in the personnel fixtures');
 }
 
+// Back closes what is on top and never the page (#back-nav), run against a
+// browser's history: a contract opened from a player's card, then the card.
+{
+  const card = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(/useModalA11y<HTMLDivElement>\(\(\) => \{ [^\n]*\.blur\(\); onClose\(\); \}, props\.active \?\? true, \{ closeOnBack: true \}\)/.test(card), 'Back closes the player card, and saves the box being typed in first');
+  assert(card.includes('if (window.location.pathname !== page) leaveOverlays();'), 'a link in a note leaves the card without taking the new page away');
+  let at = 0;
+  const pops: (() => void)[] = [];
+  (globalThis as { window?: unknown }).window = {
+    history: {
+      get state() { return { idx: at }; },
+      pushState() { at++; },
+      back() { setTimeout(() => { at--; for (const f of pops) f(); }, 0); },
+    },
+    addEventListener: (_: string, f: () => void) => { pops.push(f); },
+  };
+  const { registerOverlayClose } = await import('../../shared/overlayBack.ts');
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
+  // One thing answers Back at a time: the card steps aside while a drawer is over it (`active`), and is back when that closes.
+  let top = 'list';
+  let drop = () => {};
+  const show = (what: string) => {
+    drop();
+    top = what;
+    drop = what === 'list' ? () => {} : registerOverlayClose(() => show(what === 'contract' ? 'card' : 'list'));
+  };
+  const shows = (what: string, entries: number) => top === what && at === entries;
+  show('card');
+  await settle();
+  show('contract');
+  await settle();
+  assert(shows('contract', 1), 'the two share one Back entry');
+  window.history.back();
+  await settle();
+  assert(shows('card', 1), `Back closes the contract and the card is there again (${top}, ${at})`);
+  window.history.back();
+  await settle();
+  assert(shows('list', 0), `Back again closes the card, and Personnel is still the page (${top}, ${at})`);
+}
+
 console.log('concertRoster self-check: all pass');

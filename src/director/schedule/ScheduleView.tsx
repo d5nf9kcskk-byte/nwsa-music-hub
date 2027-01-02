@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, CalendarPlus, CalendarClock, MapPin, Clock, Users, Upload, Sparkles, LayoutList, Grid3x3 } from 'lucide-react';
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, CalendarPlus, CalendarClock, Ellipsis, MapPin, Clock, Users, Upload, Sparkles, LayoutList, Grid3x3 } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useStudents } from '../hooks/useStudents';
@@ -13,10 +13,13 @@ import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
 import { CalendarSync } from '../../shared/CalendarSync';
 import { EventForm } from './EventForm';
 import { EventRoster } from './EventRoster';
+import { EventTypeIcon } from './EventTypeIcon';
+import { noteAlone } from '../../shared/changeNoteEs';
 import { IcsImport } from './IcsImport';
 import { QuickAddView } from './QuickAddView';
 import { FilteredCalendarSubscribe } from '../components/FilteredCalendarSubscribe';
 import { MyCalendarFeedPanel } from '../components/MyCalendarFeedPanel';
+import { MenuAction, PersonnelMenu } from '../personnel/PersonnelMenu';
 import { FilterMenu } from '../../shared/FilterMenu';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { Fold } from '../quiet/Fold';
@@ -46,6 +49,12 @@ import { pieceLinkWrites } from './formGuards';
 // adult orchestra's calendar counts no expected students and has no Who's
 // Out or Move a Student screen to send anyone to (#adult-cleanup).
 declare const __ORG_PERSONNEL__: boolean;
+
+// The More menu's styles, behind the constant so the school's bundle has none.
+if (__ORG_PERSONNEL__) {
+  void import('../personnel/personnel.css');
+  void import('./calendarMore.css');
+}
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -92,9 +101,18 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   assistantMode?: boolean;
   /** When set (assistant), seed the ensemble filter to these ids. */
   allowedEnsembleIds?: string[];
+  /** Open the new event form at once, one time. Personnel builds only. Not
+   *  named in the list above: an unused name would stay in the school's
+   *  bundle, so `editing` reads it from the props itself. */
+  create?: boolean;
 } = {}) {
   const { ensembles } = useEnsembles();
-  const { events, addEvent, updateEvent, deleteEvent } = useEvents();
+  // `loading` is for personnel builds only, and is kept out of the school's
+  // line for the same reason as `create`.
+  /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same one call every render */
+  const live = __ORG_PERSONNEL__ ? useEvents() : null;
+  const { events, addEvent, updateEvent, deleteEvent } = live ?? useEvents();
+  /* eslint-enable react-hooks/rules-of-hooks */
   const { students } = useStudents();
   const { pieces, updatePiece } = useRepertoire();
   const { overrides } = useRosterOverrides();
@@ -131,7 +149,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   // Personnel builds open on List (Grant, 2026-12-19). A link to a date still
   // opens that day on the month view. The school keeps Month.
   const [calView, setCalView] = useState<'month' | 'list'>(initialCalView ?? (__ORG_PERSONNEL__ && !initialDate ? 'list' : 'month'));
-  const [editing, setEditing] = useState<CalendarEvent | null | 'new'>(null);
+  // eslint-disable-next-line prefer-rest-params
+  const [editing, setEditing] = useState<CalendarEvent | null | 'new'>(__ORG_PERSONNEL__ && (arguments[0] as { create?: boolean }).create ? 'new' : null);
   const [quickAddDraft, setQuickAddDraft] = useState<Partial<Omit<CalendarEvent, 'id'>> | undefined>(undefined);
   const [rosterEvent, setRosterEvent] = useState<CalendarEvent | null>(null);
   const [importingIcs, setImportingIcs] = useState(false);
@@ -352,7 +371,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     if (isSchoolWide) {
       return (
         <div key={e.id} className="dir-school-note" onClick={() => (__ORG_PERSONNEL__ ? page!.view(e.id) : setEditing(e))}>
-          <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? '📌' : '🏫'}</span>
+          <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? <EventTypeIcon type={e.type} /> : '🏫'}</span>
           {/* The title is the keyboard's way in: Enter or Space clicks it and
               the click bubbles to the note's own handler. */}
           <span className="dir-school-note-title"><button type="button" className="dir-open-title">{eventLabel(e)}</button></span>
@@ -366,14 +385,14 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
         <div className="dir-event-body">
           <div className="dir-event-tap" onClick={() => (__ORG_PERSONNEL__ ? page!.view(e.id) : setEditing(e))}>
             <div className="dir-event-title">
-              <span className="dir-event-type">{eventIcon(e.type, e.ensembleIds.map(id => ensembleMap[id]))}</span>
+              <span className="dir-event-type">{__ORG_PERSONNEL__ ? <EventTypeIcon type={e.type} /> : eventIcon(e.type, e.ensembleIds.map(id => ensembleMap[id]))}</span>
               {/* The keyboard's way into the event: Enter or Space clicks the
                   title, and the click bubbles to the tap area's handler. */}
               <button type="button" className="dir-open-title">{eventLabel(e)}</button>
               {e.status !== 'Scheduled' && <span className={`dir-event-status ${e.status}`}>{e.status}</span>}
               {e.status === 'Scheduled' && e.changeNote && <span className="dir-today-tag changed">Changed</span>}
             </div>
-            {e.changeNote && <div className="dir-today-change">⚠ {e.changeNote}</div>}
+            {(__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : e.changeNote) && <div className="dir-today-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : e.changeNote}</div>}
             {/* Our slot inside someone else's show — above the meta row,
                 because it changes how to read the time and venue under it. */}
             {e.slot && <div className="dir-event-slot">{e.slot}</div>}
@@ -532,8 +551,9 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
         />
       ) : (
         <div className="dir-cal-toolbar">
+          {/* It names the other view, so it is never drawn as the one chosen. */}
           <button
-            className={`dir-tool-btn${calView === 'list' ? ' active' : ''}`}
+            className="dir-tool-btn"
             onClick={toggleView}
             title={calView === 'month' ? 'Switch to list view' : 'Switch to month view'}
           >
@@ -546,14 +566,10 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               #members-gate), so each would end on a calendar that never
               arrives. Its one calendar is the private link (#member-calendar). */}
           <CalendarSync className="dir-tool-btn" />
-          {!assistantMode && (
-            <button className="dir-tool-btn" onClick={() => setImportingIcs(true)} title="Import ICS calendar">
-              <Upload size={15} /> Import
-            </button>
-          )}
-          <button className="dir-tool-btn" onClick={() => setQuickAdding(true)} title="Describe an event in plain English">
-            <Sparkles size={15} /> Quick Add
-          </button>
+          <PersonnelMenu icon={<Ellipsis size={15} />} label="More">
+            <MenuAction icon={<Sparkles size={17} />} label="Quick Add" small="Describe an event in plain English" onPick={() => setQuickAdding(true)} />
+            {!assistantMode && <MenuAction icon={<Upload size={17} />} label="Import" small="Events from a calendar file" onPick={() => setImportingIcs(true)} />}
+          </PersonnelMenu>
         </div>
       )) : (
         <div className="dir-quiet-top">
@@ -724,7 +740,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             {dayEvents.length === 0
               && (assignByDate[selectedDate] ?? []).length === 0
               && (apptByDate[selectedDate] ?? []).length === 0 ? (
-              <div className="dir-day-empty">No events scheduled. Tap + to add one. {dailyPun('dir-sched').en}</div>
+              __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
+              : <div className="dir-day-empty">No events scheduled. Tap + to add one. {dailyPun('dir-sched').en}</div>
             ) : (
               <>
                 {dayEvents.map(e => eventCard(e))}
@@ -760,7 +777,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
            happened, so a program can still be corrected after the fact. */
         <div className="dir-list-view">
           {upcomingEvents.length === 0 && pastEvents.length === 0 ? (
-            <div className="dir-empty-inline">No upcoming events.</div>
+            __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
+            : <div className="dir-empty-inline">No upcoming events.</div>
           ) : (
             <>
               {upcomingEvents.length === 0 && (
