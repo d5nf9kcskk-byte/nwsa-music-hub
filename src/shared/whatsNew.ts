@@ -106,6 +106,36 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     personnel: __ORG_PERSONNEL__ ? true : undefined,
     bullets: ['In Edit Event, pressing the X on a piece in a rehearsal now takes it off when you save. Some pieces used to come back.'],
   },
+  // Recordings, closer to Newzik's (#reader-takes, #reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-recordings',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: a clearer way to record, and a simpler list',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Play, Repeat and a red Record are in the bottom bar as soon as you open a part. They are there on a score too.',
+      'A large 3, 2, 1 shows over the music before a take. While you record, the foot shows a red clock and Stop.',
+      'After Stop you can hear the take, do it again or save it.',
+      'The list has Edit at the top, to rename and delete, and a tick at the recording that is loaded.',
+      'A YouTube video you just found has the timeline, play and repeat at once.',
+    ],
+  }] : []),
+  // Count in, click along, repeat a passage (#reader-count-in, #reader-passage). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-practice-sound',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Practice with a recording: count-in, clicks and a passage that repeats',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
+      'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
+      'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
+    ],
+  }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-turns',
@@ -734,7 +764,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Open your music, tap the note sign at the bottom, then the microphone, then the red button. It counts 3, 2, 1, then you play. Tap the button again to stop, then Save.',
-      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name, share or delete it.',
+      'What you record waits in the list of recordings for that piece. Play it slower or faster, or change its pitch. Tap the three dots to name or delete it, and the button beside them to share it.',
       'Your recordings stay on this device only, and nobody else can play one unless you share it. Signing out deletes them, after a warning, so share the ones you want to keep.',
       'Please record only your own playing.',
     ],

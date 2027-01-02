@@ -6,7 +6,8 @@ and `docs/reader-addon.md`. This page says what each Phase 5 item does, what
 data it adds, and which items are left out and why. AISO only. The school's
 build and rules do not change.
 
-Everything here is one chunk, loaded only when a player first uses it. The
+The tools here are one chunk, loaded only when a player first uses it. The
+recordings and their bar are another, loaded with every open part. The
 metronome and the tuner have their own buttons over the page, at the lower right, and
 the metronome a switch beside its button (#reader-foot-tools). It follows the
 reader add-on's state (`features.reader`): `off` has no reader and none of
@@ -50,9 +51,24 @@ click when the reader closes or the Hub goes to the background.
 The tempo, beats, sound, volume and the choice above are remembered on the
 device (`localStorage`); the Hub's servers are told nothing.
 
-**Count-in** (1 to 4 bars, off by default) is the clock part only:
-`countIn()` in `member/practice.ts`, for playback and recording to call.
-Nothing calls it yet, so there is no control.
+**Count-in** (#reader-count-in; 1 to 4 bars, off by default, on the same
+card, remembered with the rest). With it on, each Play of a recording or a
+take starts the metronome first: a dot a beat and a row a bar stand over the
+music and fill as it clicks, and the recording starts on the next beat. It is
+the metronome's own click, so its tempo, beats, sound, accent, volume and
+Visible count too. A tap anywhere stops it, and so do Pause, another sound,
+the microphone, a phone call, concert mode and the background. Repeat going round does not count
+again. No count before a YouTube video (an iPad lets one start only in the
+tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
+
+**Metronome during playback** (#reader-metro-along; off by default, same
+card). The click starts with a recording, a take or a video, once it is heard, on the first beat
+of the bar, and stops when it does. After a count-in it runs straight on. Where
+the music goes back to its start (Repeat, the timeline), the bar begins again
+too. It clicks at the metronome's tempo and knows nothing of the recording's. The
+switch in the reader's corner stops it for the rest of that playing. A
+metronome started by hand goes on after the recording, as before. Brought back
+from the background, it clicks again at the next Play.
 
 **What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
 (`bpm`), or both. A tempo with no `go` leaves the click as it is.
@@ -345,8 +361,10 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
 
 - The list shows this piece's recordings, YouTube videos and the player's own
   takes on this device, newest first. A tap on a row plays it and a second tap
-  pauses. The three dots open Rename, Delete (which asks first) and, for a take,
-  Share. + adds MP3, M4A or WAV files, several at once, one after another. A file
+  pauses. The three dots open Rename and Delete (which asks first); Edit at the top
+  opens them under every row at once, and Done shuts them (#reader-list-details). A
+  take has Share on its row, a small picture says what each one is (a file, a take, a
+  video), and the one that is loaded has a green tick. + adds MP3, M4A or WAV files, several at once, one after another. A file
   that is refused is named, and the others go on.
 - "On your other pieces" holds the rest, so a person whose space is full can
   find and delete all of them from any page. A TACET page has only that.
@@ -354,6 +372,13 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
   to drag (on a phone a row of its own), the whole length, play, repeat. The timeline moves the sound once,
   when it is let go. It drives anything with the `Player` shape in
   `takePlayer.ts`, so a YouTube window can use it too.
+- **A passage to repeat** (#reader-passage): the button before the time opens
+  "Speed, pitch and passage" ("Repeat a passage" for a video, whose speed is in
+  its own window). Start here and End here take the place the music is at, and
+  minus and plus move each by a second. Repeat goes on by itself, and while it is on
+  only that passage plays; a gold bar under the timeline shows where it is. Switched off, the
+  recording plays through. Clear, or another recording, ends it. It is not kept:
+  the next time the recording is opened it has none.
 - One sound at a time. It plays on with the list shut, while marking and over
   page turns, and stops when the reader closes or concert mode begins.
 - Rows wait for the Hub and the device both (1.5 seconds at most), so no row

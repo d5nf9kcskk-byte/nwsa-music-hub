@@ -82,6 +82,11 @@ tube.speed(0.6);
 assert.deepEqual(asked(), ['setPlaybackRate [0.5]'], 'the nearest speed YouTube has');
 answer('infoDelivery', { playerState: 2 });
 assert.equal(v.playing, false, 'its own pause button is heard');
+tube.play(); answer('infoDelivery', { playerState: 3 });
+assert.deepEqual([v.playing, v.waits], [true, true], 'asked to play and still loading: the metronome waits for the sound');
+answer('infoDelivery', { playerState: 1 }); assert.equal(v.waits, false);
+answer('infoDelivery', { playerState: 3 }); assert.deepEqual([v.playing, v.waits], [true, false], 'a stall part way is no new start'); asked();
+answer('infoDelivery', { playerState: 2 });
 answer('infoDelivery', { playerState: 1 }); answer('infoDelivery', { playerState: 3 });
 assert.equal(v.playing, true, 'started from its own button, a wait for more of it is no pause');
 answer('infoDelivery', { playerState: 2 }); answer('infoDelivery', { playerState: 3 });
@@ -100,9 +105,9 @@ assert.deepEqual([pauses, v.playing, asked().at(-1)], [1, false, 'pauseVideo []'
 heardBy = x => { v = x; };
 
 // Round again, and at its end.
-tube.repeat(true); tube.play(); asked();
+tube.repeat(true); tube.play(); answer('infoDelivery', { playerState: 1 }); asked();
 answer('infoDelivery', { playerState: 0 });
-assert.deepEqual([asked(), v.at], [['seekTo [0,true]', 'playVideo []'], 0]);
+assert.deepEqual([asked(), v.at, v.playing, v.waits], [['seekTo [0,true]', 'playVideo []'], 0, true, false], 'round again is no stop: a click switched off by hand stays off');
 tube.repeat(false);
 answer('infoDelivery', { playerState: 0 });
 assert.deepEqual([asked(), v.playing, v.at], [[], false, 100]);
@@ -177,7 +182,7 @@ assert.match(windowSrc, /querySelector\(':scope > \.dir-part-reader-foot'\) \?\?
 assert.match(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8'), /onNarrow=\{\(\) => \{ if \(!soundCard\) return; setSoundCard\(''\);/, 'the reader closes its list when the window asks');
 assert.equal(windowSrc.match(/const large = big && [^;,]*&& !away[;,]/g)?.length, 2, 'put away it is never large: drawn and measured alike');
 
-assert.match(windowSrc, /start\(v\.id, null\); play\(\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
+assert.match(windowSrc, /bar\.current\(\{ id: v\.id, title: v\.title \}, to => drive\(v\.id, to\)\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
 assert.ok(!/<form className|MAX_RECORDING_NAME|window\.prompt/.test(windowSrc), 'no name is asked for');
 assert.equal(windowSrc.match(/\{(?:now|adding)\.step === 'added' && <button/g)?.length, 2, 'Undo is offered for what was added now, never for what the piece had before: it would delete it');
 assert.match(windowSrc, /else if \(then\.step === 'wrong'\) missed\(/, 'a video not added is told of though its window or its sheet is gone');

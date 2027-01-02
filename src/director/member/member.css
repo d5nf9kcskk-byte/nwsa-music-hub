@@ -1593,7 +1593,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
   .dir-part-reader-foot:has(> .dir-part-reader-footleft) { gap: 2px; padding-left: 4px; padding-right: 4px; }
   .dir-part-reader-footleft { gap: 0; }
 }
-/* Recordings (#reader-recordings-list): the button, and the player bar's place once they have been used. `--foot-h` (measureFoot):
+/* Recordings (#reader-recordings-list): the button, and the player bar's place, beside it from the start (#reader-bar-start). `--foot-h` (measureFoot):
    the foot's height, for the cards that stand on it. */
 .dir-part-reader-foot-sound { display: flex; flex: 1 1 0; min-width: 0; }
 /* #reader-sound-room. On a phone every button is on one row, and the timeline of a loaded recording has the row above to itself. */
@@ -1624,8 +1624,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 }
 /* The smallest size on the scale, so an hour's times fit at the largest text, the phone's own text size included. */
 @media (max-width: 374px) and (min-height: 501px) { .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time { padding: 0 2px; font-size: var(--m-11); } }
-/* No room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
+/* Seven buttons of 44 px on the narrowest phone, with nothing loaded. */
+@media (max-width: 340px) { .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) { gap: 0; padding-left: 2px; padding-right: 2px; } }
+/* With a timeline there is no room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
 @media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
-  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
-  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft:not(:has(> [title="Setlist"]))::after { display: none; }
+  .dir-part-reader-foot:has(.dir-reader-time) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
+  .dir-part-reader-foot:has(.dir-reader-time) > .dir-part-reader-footleft:not(:has(> [title="Setlist"]))::after { display: none; }
 }

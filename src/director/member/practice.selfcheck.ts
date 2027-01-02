@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/director/member/practice.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountIn, clampPace, clampRef, clampSub, clampTranspose, clampVol, countIn, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, sayPlaying, takeClick } from './practice.ts';
+import { A4_MAX, A4_MIN, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountBars, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, noteHz, noteOf, seeOf, soundOf, tapTempo, toneOf, typedNumber, writtenHz, retime, sayPlaying, takeClick } from './practice.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -96,12 +96,14 @@ check(toneOf('square') === 'square' && toneOf('x') === 'sine', 'the pitch pipe i
 check(flashMs(5) === 140 && flashMs(108) === 140 && flashMs(214) === 140 && flashMs(247) < 122 && flashMs(360) < 84, '140 ms, or half a beat where that is shorter');
 check([5, 60, 120, 247, 360].every(b => flashMs(b) <= 30000 / b), 'so it is never lit more than half the time');
 
-// ── Count-in ──
-check(clampCountIn(undefined) === 0 && clampCountIn(9) === 4 && clampCountIn(-1) === 0, 'count-in is off to start, 4 bars at most');
+// ── Count-in (#reader-count-in; played in reader-sounds.browser-check.mjs --only counts) ──
+check(clampCountBars(undefined) === 1 && clampCountBars(9) === 4 && clampCountBars(0) === 1 && clampCountBars(3) === 3, 'a count-in is 1 to 4 bars');
 {
-  const c = countIn(2, 3, 120);
-  check(c.clicks.length === 6 && c.seconds === 3 && c.clicks.map(x => x.at).join() === '0,0.5,1,1.5,2,2.5' && c.clicks.map(x => (x.first ? 1 : 0)).join('') === '100100', 'two bars of three at 120 are six clicks over three seconds, each bar\'s first marked');
-  check(countIn(0, 4, 120).clicks.length === 0 && countIn(0, 4, 120).seconds === 0 && countIn(undefined, 4, 60).seconds === 0, 'off is no clicks and no wait');
+  const tools = readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'), sounds = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
+  check(/lead: k\?\.lead === true/.test(tools), 'and off until the player turns it on');
+  check(/along: k\?\.along === true/.test(tools) && /beat\.now\?\.music\(v\.playing && !v\.waits,/.test(sounds), 'the click during playback is off until turned on, and follows what the player says, not the button');
+  check(/const wanted = lead && !recording;/.test(tools), 'none during a take: it would be recorded, and lie over Stop');
+  check(/const begun = inTap\(\);\n\s*beat\.now\?\.warm\(\);/.test(sounds), 'its clicks are made ready in the tap, before the sound is fetched, or an iPhone keeps them silent');
 }
 
 // ── A number typed by hand ──
@@ -145,8 +147,8 @@ check(Math.abs(noteHz(69) - 440) < 1e-9 && Math.abs(noteHz(60, 440) - 261.6256) 
   const tools = src('./ReaderTools.tsx'), piano = src('./ReaderPiano.tsx'), card = src('./RecorderCard.tsx');
   check((tools.match(/onBpm\(/g) ?? []).length === 1 && Number(/const FOOT_MS = (\d+);/.exec(tools)?.[1]) >= 100
     && /window\.setTimeout\(\(\) => onBpm\(bpm\), FOOT_MS\); return \(\) => window\.clearTimeout\(id\); \}, \[bpm, onBpm\]/.test(tools), 'the tempo reaches the reader once the slider rests: telling it at every step draws the whole reader');
-  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else hush\(\);/.test(tools)
-    && /if \(document\.hidden\) \{ hush\(\); setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\); hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap');
+  check(/const hush = \(\) => \{[^\n]*audio\.current\?\.close\(\)[^\n]*audio\.current = null; \};/.test(tools) && /\} else if \(along\) rest\(\); else hush\(\);/.test(tools) && /const rest = \(\) => \{ drop\(\); void audio\.current\?\.suspend\(\)/.test(tools)
+    && /if \(document\.hidden\) \{ callOff\(\); hush\(\); going\.current = mine\.current = false; setOn\(false\)/.test(tools) && /removeEventListener\('visibilitychange', hide\);[^\n]* hush\(\); \};/.test(tools), 'Stop, the background and closing each close the metronome\'s sound; the next start makes its own, inside the tap. With the click during playback on, Stop only rests it: the music may go on again without a tap');
   check((piano.match(/setLit\((?!\[\]\))/g) ?? []).length === 2 && /const put = [^\n]*show\(\); \};/.test(piano) && /was\.length === now\.length && was\.every\(\(m, i\) => m === now\[i\]\) \? was : now/.test(piano), 'a finger that moves on one key draws no key');
   check(/setSince\(Math\.floor\(\(going\.current\?\.elapsed\(\) \?\? -1\) \/ 1000\) \* 1000\)/.test(card), 'the recorder\'s clock is drawn once a second, not ten times');
 }

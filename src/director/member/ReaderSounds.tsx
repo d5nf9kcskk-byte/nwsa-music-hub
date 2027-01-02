@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, Mic, Pause, Play, Plus, SlidersHorizontal, Video } from 'lucide-react';
+import { Check, CircleDot, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
@@ -10,10 +10,11 @@ import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
+import { beat } from './practice';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
-import { NO_TITLE, rowsOf, sharedRows, sharedWith, viewKept, type Row, type Titles } from './soundRows';
-import { NO_VIEW, inTap, makePlayer, type Player, type PlayerView } from './takePlayer';
+import { NO_TITLE, backIn, marked, rowsOf, sharedRows, sharedWith, stepped, viewKept, type Passage, type Row, type Titles } from './soundRows';
+import { NO_VIEW, inTap, makePlayer, soundsNow, type Player, type PlayerView } from './takePlayer';
 import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
 import { agreed, keptTitles, titlesOf } from './videoTitles';
 import './readerTools.css';
@@ -40,12 +41,18 @@ export interface VideoWith {
   search: () => void;
   /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
   missed: (say: (what: string) => void) => void;
+  /** Who plays a video just found by the search. `open` opens it at once: this is still the tap. */
+  found?: (play: (v: { id: string; title: string }, open: (tell: (v: PlayerView & { closed?: true }) => void) => Player) => void) => void;
 }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
 /** A video, of one's own or shared: it plays in its own window. */
 const filmOf = (r: Row | null) => { const f = r?.file ?? r?.shared; return f?.kind === 'youtube' ? f : null; };
+/** A video found by search, before it is a row: by its piece too, for another piece may have the same video. */
+const foundKey = (piece: string, video: string) => `y:${piece} ${video}`;
+/** Is this row what `key` says is loaded? A video just found has no row's key: the row that comes of it is known by the video. */
+const isIt = (r: Row, key: string) => r.key === key || foundKey(r.piece, filmOf(r)?.video ?? '') === key;
 /** The videos in an answer, as one word: a new array with the same ones in it is not asked about again. */
 const filmsIn = (rows: readonly Pick<Recording, 'kind' | 'video'>[] | null | undefined) => [...new Set((rows ?? []).flatMap(r => (r.kind === 'youtube' && r.video ? [r.video] : [])))].sort().join();
 /** A card's way out takes this long (readerSounds.css). */
@@ -72,6 +79,14 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const [view, setView] = useState<PlayerView>(NO_VIEW);
+  /** The metronome counts before it plays (#reader-count-in). The buttons say Pause meanwhile, and pressing one calls it off. */
+  const [counting, setCounting] = useState(false);
+  const on = view.playing || counting;
+  /** The part of it that Repeat repeats (#reader-passage); null: all of it. What plays reads `part`. It goes with the recording. */
+  const [passage, setPassage] = useState<Passage | null>(null);
+  const part = useRef<Passage | null>(null), goBack = useRef(0);
+  /** Where it is, to the quarter second: `view` is drawn once a second only. */
+  const place = useRef(0);
   const [note, setNote] = useState('');
   /** What was added while concert mode was on, said once it is over, until the list is shut. */
   const [added, setAdded] = useState('');
@@ -83,12 +98,25 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const loaded = useRef('');
   /** What it is called now: its title may be told while it is still being fetched. */
   const called = useRef('');
+  const videoNow = useRef(video);
+  useEffect(() => { videoNow.current = video; }, [video]);
+  /** The list is there at once and YouTube's window a moment later (#reader-bar-start): a quick tap waits for it. */
+  const tube = async () => { for (let n = 0; !videoNow.current && n < 30; n++) await new Promise(r => window.setTimeout(r, 100)); return videoNow.current; };
+  const showing = useRef(show);
+  useEffect(() => { showing.current = show; }, [show]);
+  // Gone from the list meanwhile (shut it, marks, records): the search stays away.
+  const find = async () => { const v = videoNow.current ?? await tube(); if (onStage.current || showing.current !== 'list') return; if (v) v.search(); else setNote('YouTube could not be opened. Check your internet and try again.'); };
   useEffect(() => { video?.missed(what => setNote(was => [was, what].filter(Boolean).join('\n'))); }, [video]);
 
   const stop = () => {
     turn.current++;
+    beat.now?.music(false);
+    beat.now?.end();
     live.current?.close();
     live.current = null;
+    window.clearTimeout(goBack.current);
+    part.current = null;
+    setPassage(null);
     loaded.current = '';
     setPlayer(null);
     setSound(null);
@@ -110,32 +138,70 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   useEffect(() => onMicTaken(() => { if (live.current) live.current.pause(); else stop(); }), []);
 
   const titled = (name: string) => { called.current = name; try { navigator.mediaSession.metadata = new MediaMetadata({ title: name }); } catch { /* no lock-screen title */ } };
+  /** A recording whose Play has the metronome's count before it, where that is on. A video (`film`) has none: an iPad lets one start only in the tap itself. */
+  const withBeat = (p: Player, film = false): Player => {
+    let due = false;
+    const off = () => { due = false; setCounting(false); };
+    const me: Player = {
+      ...p,
+      play() {
+        if (film) beat.now?.warm(); // it says later that it plays
+        if (film || !beat.now?.begin(() => { off(); p.play(); }, off)) { p.play(); return; }
+        p.ready?.();
+        due = true;
+        setCounting(true);
+        soundsNow(me); // what sounded stops now, and whatever sounds next stops the count
+      },
+      pause() { if (due) beat.now?.end(); else p.pause(); },
+    };
+    return me;
+  };
+  const repeatOnly = (p: Passage | null) => { window.clearTimeout(goBack.current); part.current = p; setPassage(p); live.current?.repeat(!!p); };
   const begin = (p: Player) => { titled(called.current); p.play(); };
-  const pick = async (r: Row) => {
-    if (sound?.key === r.key) { if (player && view.playing) player.pause(); else if (player) begin(player); return; }
+  const pick = async (r: Row, opens?: (tell: (v: PlayerView & { closed?: true }) => void) => Player) => {
+    if (sound && !opens && isIt(r, sound.key)) { if (player && on) player.pause(); else if (player) begin(player); return; }
     stop();
     setNote('');
     setSound(r);
     loaded.current = r.key;
     called.current = r.name;
     const mine = turn.current;
-    const tell = (v: PlayerView) => { if (mine === turn.current) setView(was => viewKept(was, v)); };
+    let at = 0, sent = 0;
+    const tell = (v: PlayerView) => {
+      if (mine !== turn.current) return;
+      // Back to the passage's start, on time: a player speaks only four times a second. `sent`: a video goes on telling its old place for a moment.
+      window.clearTimeout(goBack.current);
+      const wait = performance.now() - sent < (filmOf(r) ? 700 : 0) ? null : backIn(v, part.current);
+      const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); };
+      if (wait === 0) { back(); return; }
+      if (wait !== null) goBack.current = window.setTimeout(back, wait);
+      // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
+      beat.now?.music(v.playing && !v.waits, v.at < at && v.at <= (part.current ?? v).from);
+      at = place.current = v.at;
+      setView(was => viewKept(was, v));
+    };
     try {
       let made: Player | null;
       const film = filmOf(r);
       if (film) {
+        beat.now?.warm();
+        const video = videoNow.current ?? await tube(); // there: still in the tap
+        if (mine !== turn.current) return;
         if (!video || !film.video) throw new Error('no window');
-        made = await video.open(film.video, v => {
+        const hear = (v: PlayerView & { closed?: true }) => {
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
-        });
+        };
+        made = opens ? opens(hear) : await video.open(film.video, hear);
         if (!made) { if (mine === turn.current) stop(); return; }
+        made = withBeat(made, true);
       } else {
         const begun = inTap();
+        beat.now?.warm();
         const blob = r.take ? await takeBlob(r.take) : r.shared ? await fetchShared(r.piece, r.shared) : r.old ? await fetchAudio(owner, r.piece.slice(4), r.old) : await fetchRecording(owner, r.file!);
         if (mine !== turn.current) return;
         if (!blob.size) throw new Error('empty');
-        made = makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun);
+        made = withBeat(makePlayer(blob, (r.take?.offsetMs ?? 0) / 1000, r.take ? r.take.ms / 1000 : Infinity, tell, begun));
       }
       if (mine !== turn.current) { made.close(); return; }
       live.current = made;
@@ -147,6 +213,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       setNote(e instanceof LibraryRefused ? `“${r.name}”: ${e.message}` : `“${r.name}” ${r.take ? 'could not be read on this device.' : 'could not be fetched. It needs the internet the first time on each device.'}`);
     }
   };
+
+  const playFound = useEffectEvent((v: { id: string; title: string }, open: NonNullable<Parameters<typeof pick>[1]>) => {
+    void pick({ key: foundKey(piece, v.id), name: v.title, piece, title, at: 0, file: { id: '', piece, title, kind: 'youtube', name: '', video: v.id, state: 'ready', size: 0, at: 0 } }, open);
+  });
+  useEffect(() => { video?.found?.((v, open) => playFound(v, open)); }, [video]);
 
   // Here and not in the list, so shutting the list does not lose sight of an upload.
   const add = async (files: File[]) => {
@@ -163,31 +234,46 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     if (quiet.length) setAdded(`Added ${quiet.join(', ')} during concert mode.`);
   };
 
+  /** Edit, as Newzik's: what the three dots hold, open under every row. Over once the list is shut. `any`: there is a row to edit. */
+  const [editing, setEditing] = useState(false);
+  const [any, setAny] = useState(false);
   // A card that is shut shrinks away before it goes.
   const [last, setLast] = useState<SoundCard>(show);
-  if (show && show !== last) setLast(show);
+  if (show && show !== last) { setLast(show); setEditing(false); }
   useEffect(() => {
     if (show || !last) return;
-    const id = window.setTimeout(() => { setLast(''); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);
+    const id = window.setTimeout(() => { setLast(''); setEditing(false); setAny(false); if (!onStage.current) { setAdded(''); setNote(''); } }, CLOSE_MS);
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
+  // Its card goes with what was loaded (a video closed by its own X): what is left on it would do nothing.
+  const bare = useEffectEvent(() => { if (show === 'tune' && !sound) onShow(''); });
+  useEffect(() => { bare(); }, [show, sound]);
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
-  const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
-  const tuneBtn = sound && !filmOf(sound) && (
-    <button type="button" aria-expanded={show === 'tune'} aria-label="Speed and pitch" title="Speed and pitch" onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
+  const recordBtn = (cls = '') => onRecord && canAdd && piece && <button type="button" className={`dir-reader-record ${cls}`.trim()} onClick={e => { toReader(e); onRecord(e.currentTarget); }} aria-label="Record" title="Record yourself"><CircleDot size={22} aria-hidden /></button>;
+  /** A finger's press in the bar leaves the keys with the reader, so the card gives them back to it and not to the button: a pedal's Space would press that again, and the bars would stay. */
+  const toReader = (e: MouseEvent<HTMLElement>) => { if (e.detail > 0 && e.currentTarget.closest('.dir-reader-bar')) e.currentTarget.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
+  // A video's speed is set in its own window.
+  const film = !!filmOf(sound), tuneName = film ? 'Repeat a passage' : 'Speed, pitch and passage';
+  const tuneBtn = sound && (
+    <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={e => { toReader(e); onShow(show === 'tune' ? '' : 'tune'); }}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(
     <>
-      <PlayerBar name={sound?.name ?? ''} player={player} view={view} lead={tuneBtn} tail={recordBtn()} />
+      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()} />
       {card && (
-        <Card key={card} name={card === 'list' ? 'Recordings' : 'Speed and pitch'} closing={!show} onClose={() => onShow('')}
-          action={card === 'list' && canAdd && piece ? <span className="dir-reader-head-two">{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></span> : null}>
+        <Card key={card} name={card === 'list' ? 'Recordings' : tuneName} closing={!show} onClose={() => onShow('')}
+          action={card === 'list' && (any || (canAdd && piece)) ? <span className="dir-reader-head-two">
+            {canAdd && piece && <>{recordBtn('dir-reader-pill')}<AddButton busy={!!adding} onFiles={f => { void add(f); }} /></>}
+            {any && <button type="button" className="dir-reader-pill" onClick={() => setEditing(!editing)} aria-label={editing ? 'Done editing' : 'Edit recordings'}>{editing ? 'Done' : 'Edit'}</button>}
+          </span> : null}>
           {card === 'tune'
-            ? <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />
-            : <List {...{ owner, piece, title, canAdd, video }} playing={sound?.key ?? ''} waiting={!!sound && !player} on={view.playing}
-              onPick={r => { void pick(r); }} onGone={r => { if (loaded.current === r.key) stop(); }}
+            ? <PitchCard tune={film ? null : view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'}>
+                <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
+              </PitchCard>
+            : <List {...{ owner, piece, title, canAdd, editing }} onFind={() => { void find(); }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
+              onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}
               onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
               {added && <p role="status">{added}</p>}
@@ -197,6 +283,29 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       )}
     </>,
     bar,
+  );
+}
+
+/** Start and end of the part to repeat (#reader-passage): each is put where the music is now, or moved a second at a time. */
+function PassageRows({ view, passage, ready, onMark, onClear }: { view: PlayerView; passage: Passage | null; ready: boolean; /** No `s`: where the music is now. */ onMark: (end: 'from' | 'to', s?: number) => void; onClear: () => void }) {
+  const row = (end: 'from' | 'to', name: string) => {
+    const s = (passage ?? view)[end], at = clock((s - view.from) * 1000), less = stepped(view, passage, end, -1), more = stepped(view, passage, end, 1);
+    return (
+      <div className="dir-reader-passage" role="group" aria-label={name}>
+        <button type="button" aria-disabled={!ready} onClick={() => { if (ready) onMark(end); }}>{name} here</button>
+        <output aria-live="polite">{at}</output>
+        <button type="button" aria-disabled={!ready || less === s} onClick={() => { if (ready && less !== s) onMark(end, less); }} aria-label={`${name}: a second earlier`}><Minus size={20} aria-hidden /></button>
+        <button type="button" aria-disabled={!ready || more === s} onClick={() => { if (ready && more !== s) onMark(end, more); }} aria-label={`${name}: a second later`}><Plus size={20} aria-hidden /></button>
+      </div>
+    );
+  };
+  return (
+    <>
+      <div className="dir-reader-pitch-head"><b>Repeat a passage</b><button type="button" aria-label="Clear the passage" aria-disabled={!passage} onClick={() => { if (passage) onClear(); }}>Clear</button></div>
+      {row('from', 'Start')}
+      {row('to', 'End')}
+      <p>Play to where it begins and press Start here, then End here where it ends. It repeats while Repeat is on.</p>
+    </>
   );
 }
 
@@ -237,8 +346,12 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
 }
 
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
-function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
-  owner: string; piece: string; title: string; canAdd: boolean; video?: VideoWith;
+function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
+  owner: string; piece: string; title: string; canAdd: boolean; editing: boolean;
+  /** Find on YouTube. */
+  onFind: () => void;
+  /** Is there a row of one's own: then there is an Edit. */
+  onAny: (any: boolean) => void;
   /** The key of what is loaded, whether it is still being fetched, and whether it sounds now. */
   playing: string; waiting: boolean; on: boolean;
   onPick: (r: Row) => void; onGone: (r: Row) => void; onNamed: (key: string, name: string) => void; onNote: (s: string) => void; children: ReactNode;
@@ -289,7 +402,10 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   const settled = sharedOf?.piece === piece && !untitled(sharedOf.rows), looking = settled && sharedOf.look !== look, given = ready && saved !== undefined && settled ? sharedRows(piece, title, sharedOf.rows, titles) : [];
   const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
   // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
-  const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => r.key === playing)?.name : undefined;
+  const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => isIt(r, playing))?.name : undefined;
+  const any = !choosing && here.length + elsewhere.length > 0, // in the chooser a Done in the card's head would share nothing
+     sayAny = useEffectEvent(() => onAny(any));
+  useEffect(() => { sayAny(); }, [any]);
   const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
   useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
@@ -333,7 +449,7 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
   };
 
   const row = (r: Row, far = false) => {
-    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !video, now = r.key === playing, share = r.file?.share;
+    const pending = (r.file ?? r.old)?.state === 'pending', film = !!filmOf(r), noWindow = film && !__ORG_YOUTUBE__, now = isIt(r, playing), share = r.file?.share, Kind = film ? Video : r.take ? Mic : Music, open = (editing || more === r.key) && !r.shared, hand = isTouch() ? 'Share' : 'Save a copy';
     const about = pending ? 'Being added' : now && waiting ? 'Opening' : r.take ? `${clock(r.take.ms - r.take.offsetMs)}, only on this device` : film ? (r.gone ? 'Removed or private on YouTube' : 'YouTube') + (r.name === NO_TITLE ? `. Added ${new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '') : mb((r.file ?? r.shared ?? r.old)?.size ?? 0);
     const who = r.shared ? 'From the orchestra. ' : '', to = share ? `. Shared with ${sharedWith(share)}` : '';
     return (
@@ -342,13 +458,14 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
           <button type="button" className="dir-reader-sounds-go" disabled={pending || noWindow} aria-disabled={(now && waiting) || undefined} aria-current={now || undefined}
             aria-label={`${now && on ? 'Pause' : 'Play'} ${r.name}, ${who}${about}${to}`} onClick={() => onPick(r)}>
             {now && on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
-            <span><b>{r.name}</b><small>{far ? `${r.title}. ` : ''}{who}{about}{to}</small></span>
+            <span><b>{r.name}</b><small><Kind size={14} aria-hidden /> {far ? `${r.title}. ` : ''}{who}{about}{to}</small></span>
+            {now && <Check className="dir-reader-sounds-tick" size={20} strokeWidth={3} aria-hidden />}
           </button>
-          {!r.shared && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
+          {r.take && <button type="button" className="dir-reader-sounds-more" aria-label={`${hand}: ${r.name}`} title={hand} onClick={() => { void act(r, 'share'); }}><Share size={20} aria-hidden /></button>}
+          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
         </div>
-        {more === r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
+        {open && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
           {canAdd && !pending && !r.old && <button type="button" onClick={() => { void act(r, 'rename'); }}>Rename</button>}
-          {r.take && <button type="button" onClick={() => { void act(r, 'share'); }}>{isTouch() ? 'Share' : 'Save a copy'}</button>}
           {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
             ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
             : share && <button type="button" onClick={() => { void setShare(r, null); }}>Stop sharing</button>)}
@@ -376,7 +493,8 @@ function List({ owner, piece, title, canAdd, video, playing, waiting, on, onPick
       {ready && saved && settled && sharedOf.reached && !here.length && !given.length && <p>{!piece ? 'This page has no music on it, so it has no recordings of its own.'
         : canAdd ? `No recordings of this piece yet. Tap + to add MP3, M4A or WAV files you already have, 25 MB each at most. Only you can play them.${mayShare && piece.startsWith('part/') ? ' You can then share one with the orchestra.' : ''}`
           : 'No recordings of this piece. The reader is read-only for this orchestra, so none can be added.'}</p>}
-      {__ORG_YOUTUBE__ && settled && video && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={video.search}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
+      {/* There from the start: a row that came late would move the others from under a finger. */}
+      {__ORG_YOUTUBE__ && settled && canAdd && piece && <div className="dir-reader-tool-row"><button type="button" onClick={onFind}><Video size={20} aria-hidden /> Find on YouTube</button></div>}
       {settled && elsewhere.length > 0 && <details><summary>On your other pieces ({elsewhere.length})</summary><ul>{elsewhere.map(r => row(r, true))}</ul></details>}
       {space > 0 && <p>Your recordings use {mb(space)} of your space.</p>}
     </div>
