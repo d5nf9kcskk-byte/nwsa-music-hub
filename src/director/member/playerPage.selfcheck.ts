@@ -28,6 +28,7 @@ import { pieceRowId, requestOpens, requestRowId, partDates } from './playerPage'
 import { SIDE_ZONE, bookSpans, pageRef, pieceStarts } from './markings';
 import { PDFDocument } from 'pdf-lib';
 import { addFrontPage } from './frontPage';
+import { inTime, PICTURE_WAIT_MS } from './heldPages';
 import { concertSheet, numbered } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
@@ -919,6 +920,25 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
     && /export async function servePages\([\s\S]{0,600}?const a = await partAccess\(db, personnelId, path, clock\);[\s\S]{0,200}?const blocked = rightsRefusal\(a, clock\.today\);/.test(fn),
     'page pictures paint only when sharp (or the phone size when a long score has no full size, #reader-phone-memory) and the page\'s shape, only for a kept part, behind the part\'s own guard');
 }
+// A page never waits long for its picture when the part is already here (#reader-slow-net).
+{
+  const late = new Set<string>();
+  const after = (ms: number, x: string | null) => new Promise<string | null>(r => setTimeout(r, ms, x));
+  check(await inTime(after(5, 'pic'), 'a', late, 60) === 'pic', 'a picture in time is used');
+  check(late.size === 0, 'a picture in time marks nothing late');
+  const slow = after(120, 'pic');
+  check(await inTime(slow, 'a', late, 40) === null, 'a late one is not waited for');
+  check(late.has('a') && !late.has('b'), 'only that copy is late');
+  check(await inTime(Promise.resolve('pic'), 'a', late, 40) === 'pic', 'one already here is used even after a late one');
+  check(!late.has('a'), 'and the copy is no longer late');
+  check(await inTime(after(200, 'pic'), 'a', late, 40) === null, 'a second late one is not waited for either');
+  await slow;
+  check(await inTime(Promise.reject(new Error('no signal')), 'c', late, 40) === null, 'a refusal is no picture, never a throw');
+  check(PICTURE_WAIT_MS === 3000, 'a page waits three seconds for its picture');
+}
+// Off a phone, the score is drawn from the part itself when its pictures are slow (#reader-slow-net).
+check(/PHONE \? asked\.catch\(\(\) => null\) : inTime\(asked, ref\.sha256, latePictures\.current\)/.test(reader) && (reader.match(/await pics\(/g) ?? []).length === 1,
+  'no page waits for its picture without a limit, but on a phone');
 // The page strip and a snippet draw pages too: they never clean up a page the reader holds.
 check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(doc!, n, 480, \(\) => \(gone\(\) \? '' : undefined\)\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
