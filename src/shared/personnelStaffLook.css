@@ -182,6 +182,10 @@
     :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-checkbox-group:has(> :nth-child(7):last-child) { display: grid; grid-template-columns: repeat(7, auto); gap: 4px; }
     :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-checkbox-group:has(> :nth-child(7):last-child) > .dir-checkbox-tag { justify-content: center; padding-inline: 2px; }
   }
+  /* The smallest phones: four days, then three, so large text stays inside its button. */
+  @media (max-width: 340px) {
+    :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-checkbox-group:has(> :nth-child(7):last-child) { grid-template-columns: repeat(4, 1fr); }
+  }
   /* Three things the browser draws its own way: a fold's arrow is the lists' gold, the button in a file box is the
      Hub's, and a button as wide as its form has its words in the middle like the one beside it. */
   :root[data-hub2="on"] .dir-app summary::marker { color: var(--aiso-mark); }
