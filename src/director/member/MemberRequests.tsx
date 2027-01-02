@@ -12,6 +12,7 @@ import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } fro
 import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { keepTimes } from '../utils';
 
 /**
  * A player's requests to the office (#member-requests): ask for sheet music
@@ -240,7 +241,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
       {requests.length === 0 ? (
         <p style={mutedStyle}>{preview ? 'No requests from this player.' : 'You have not asked for anything yet.'}</p>
       ) : requests.map(r => {
-        const title = r.kind === 'other' ? KIND_WORD.other : `${KIND_WORD[r.kind] ?? 'Request'}: ${r.label}`;
+        const title = r.kind === 'other' ? KIND_WORD.other : keepTimes(`${KIND_WORD[r.kind] ?? 'Request'}: ${r.label}`);
         // What the request is about, one tap away while it is still on the player's calls (Grant, 2026-12-19: tapping did nothing).
         const to = requestOpens(r, calls, rows, preview);
         const busy = to?.to === 'part' && rows.find(x => x.piece.id === to.pieceId)?.parts[0]?.path === opening;

@@ -541,6 +541,7 @@ span.pm-fill { cursor: default; }
 .pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
 /* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
 .pm-sheet-addr { display: inline-block; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin-right: 4px; font: inherit; color: var(--dir-text); }
+.pm-sheet-addr + .dir-tool-btn { margin-top: 4px; } /* under the address on a phone, and it touched it */
 .pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }
