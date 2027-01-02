@@ -700,7 +700,7 @@ export function MyLessonsView() {
               <span className="dir-ens-swatch" style={{ background: 'var(--dir-primary, #2563eb)' }} />
               <div className="dir-ens-info">
                 <div className="dir-ens-name">
-                  {s.name}{s.instrument ? ` · ${s.instrument}` : ''}
+                  {s.name}{s.instrument ? `\u00a0· ${s.instrument}` : ''}
                   {pending > 0 && (
                     <span className="dir-status-badge absent" style={{ marginLeft: 8 }}>
                       {pending} to finish
@@ -709,7 +709,7 @@ export function MyLessonsView() {
                 </div>
                 <div className="dir-ens-sub">
                   Grade {s.grade ?? '—'} · {count} lesson{count === 1 ? '' : 's'}
-                  {g ? ` · average ${g.rounded}` : ' · not graded yet'}
+                  {g ? `\u00a0· average ${g.rounded}` : '\u00a0· not graded yet'}
                 </div>
               </div>
             </button>
@@ -1525,7 +1525,7 @@ function StudentAssignEditor({ allStudents, assignedIds, onSave, onClose }: {
             {filtered.map(s => (
               <label key={s.id} className="tick-row">
                 <input type="checkbox" className="tick" checked={ids.includes(s.id)} onChange={() => toggle(s.id)} />
-                <span>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</span>
+                <span>{s.name}{s.instrument ? `\u00a0· ${s.instrument}` : ''}</span>
               </label>
             ))}
             {filtered.length === 0 && <div className="dir-loc-empty">No students match.</div>}

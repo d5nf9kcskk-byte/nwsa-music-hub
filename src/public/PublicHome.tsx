@@ -368,7 +368,7 @@ export function PublicHome() {
               <small>{t('home.nextConcert')}</small>{' '}
               {nextConcert ? <>
                 {label(nextConcert)}
-                <span className="pub-upcoming-time"> · {whenOf(nextConcert, today)}</span>
+                <span className="pub-upcoming-time">{'\u00a0· '}{whenOf(nextConcert, today)}</span>
                 {nextConcert.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
               </> : t(concertsLoading ? 'misc.loading' : known ? 'home.noConcert' : 'home.notLoaded')}
             </span>
