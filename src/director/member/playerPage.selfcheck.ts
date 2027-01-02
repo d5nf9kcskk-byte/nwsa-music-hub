@@ -992,7 +992,7 @@ check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, f
 check(/>Cancel</.test(cropMode) && />Done</.test(cropMode) && ['Apply to all pages', 'Apply to odd pages', 'Apply to even pages', 'Reset this page', 'Reset all pages'].every(w => cropMode.includes(`row('${w}'`))
   && /aria-label="Previous page"/.test(cropMode) && /aria-label="Next page"/.test(cropMode) && /<PageScrubber doc=\{doc\}/.test(cropMode) && /onDone\(\[\.\.\.edits\.values\(\)\], page\)/.test(cropMode),
   'Crop: Cancel and Done, one crop for all, odd or even pages, Reset for a page or for all, page arrows and the page strip; only Done hands anything over');
-check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
+check(/if \(keep && partHere && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(partHere, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/const to = at && scrolls\(\) \? scroller\.press\(by, at, rs\.slow \? SLOW_MS : undefined\) : null;\s*if \(!a \|\| to === null\) \{ turn\(by\); return; \}/.test(reader)
   && /if \(moves\(\)\) glideOn\(\);\s*else \{ scroller\.stop\(\); a\.scrollTop = to; \}/.test(reader) && /const moves = \(\) => !concert && readSettings\(\)\.anim && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;/.test(reader)
@@ -1022,7 +1022,7 @@ check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /s
   && /\{mayLine && halfTurns && here && page < pages && <Row word="Half turn on this page" sw=\{halves\}/.test(reader),
   'the half turn\'s line is the page\'s own or the part\'s, moved only when those kept are in hand, never while marking or in concert mode; a page without one can have it again in Settings');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
-check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Row word="Landscape double page" sw=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
+check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Row word="Landscape double page" sw=\{view\.two\} onClick=\{\(\) => savePrefs\(partHere, \{ two: !view\.two \}\)\} \/>/.test(reader)
   && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, H \/ g\.size\.height\);/.test(reader),
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings, #pen-finger): who writes is pointerRole (markings.selfcheck.ts pins Grant's four rules).
@@ -1262,7 +1262,7 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) \{ if \(was\.touch\) letGo\(was, e\.timeStamp\); else endLine\(was, e\); \}/.test(reader)
-  && /const say = `Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\}\$\{layer \? ` of “\$\{layer\.name\}”` : ''\} on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\? Undo brings them back\$\{onDraft \|\| layer \? ' while you are still writing on this layer' : ''\}\.`;[\s\S]{0,200}?if \(asked !== `\$\{at\}\\n\$\{say\}`\) \{ setQuestion\([^\n]*; return; \}/.test(reader)
+  && /const say = `Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\}\$\{layer \? ` of “\$\{layer\.name\}”` : ''\} on \$\{every \? `every page \$\{order \? 'shown ' : ''\}of \$\{partSaid\}` : 'this page'\}\? Undo brings them back\$\{onDraft \|\| layer \? ' while you are still writing on this layer' : ''\}\.`;[\s\S]{0,200}?if \(asked !== `\$\{at\}\\n\$\{say\}`\) \{ setQuestion\([^\n]*; return; \}/.test(reader)
   && /\/\/ No copy stamp:[^\n]*\n\s*if \(Object\.keys\(patch\)\.length\) send\(ref, sp, patch\);\s*\}\s*choose\(null\);/.test(reader)
   && /all\.findIndex\(q => q\?\.path === r\.path && q\.page === r\.page\) === i\)/.test(reader)
   && /remember\(lists\.flatMap\(\(\[ref, list\]\) => unerase\(ref, list\)\)\);/.test(reader)
@@ -1626,6 +1626,12 @@ check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was,
 check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length && !mine\) return plain;/.test(reader)
   && /catch \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
   'a part with no marks, or set to go without them, and with no crop or order of its own, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
+// Found by a second reader of #reader-rearrange, each once wrong.
+check(/onClick=\{\(\) => \(steps\.at \? onDone\(list\) : onCancel\(\)\)\}>Done/.test(readFileSync(new URL('./RearrangeMode.tsx', import.meta.url), 'utf8')), 'Done with nothing changed saves nothing: an order kept for the copy before this one is not put out by a look');
+check(/b => b\.at !== card\.from && samePage\(b\.at, card\.to\)/.test(readFileSync(new URL('./BookmarksPanel.tsx', import.meta.url), 'utf8')) && /samePage=\{samePage\}/.test(reader), 'on the second copy of a page the card says which bookmark the tick replaces');
+check(/const view =\(partHere \? prefs\.get\(partHere\) : undefined\) \?\? NO_PREFS;/.test(reader) && /const ownPiece = partHere && isLibraryPath\(partHere\)/.test(reader), 'a blank page is shown as its part is, two at once too, and a recording plays on over it');
+check(/const start = fresh && page === \(laidAs\?\.from\.get\(fresh\) \?\? fresh\) \? order\?\.from\.get\(fresh\) : undefined;/.test(reader) && /setPage\(start \?\? followPage\(laidAs, page, order, laidAs \? 0 : startPlace\)\);/.test(reader) && /prefs\.has\(freshOn\) && ordsNow === ords\) setFresh\(0\);/.test(reader), 'a part opened afresh opens on the first page of their order, and an order that comes later moves nobody');
+check(/if \(same\) return on;\s*other \?\?= u;/.test(reader) && /if \(!dead\) boxes\.current\.set\(m, found\);/.test(reader) && /return pasted\(now, off \+ x - nx, off \+ y - ny, 0\);/.test(reader), 'what is held stays on the copy it is on; no page is trimmed by what was measured for another; words pasted on a page on its side stay beside what they stood beside');
 // The copy is as the player has the pages (#reader-rearrange, arrangedPdf.ts): by the POSTED page, the marks laid on first, and never half done without a word.
 check(/const own = \(path\?: string\) => \{ const p = path && prefs\.get\(path\); return p && !p\.asis \? p : undefined; \};/.test(reader)
   && /const laid = __ORG_STANDALONE__ \? null : layOrder\(postedMarks\.parts, posted\.numPages, path => own\(path\)\?\.ord\);/.test(reader) && /const mine = !__ORG_STANDALONE__ && \(!!laid \|\| seen\.some\(s => s\.crop\)\);/.test(reader)
@@ -2098,7 +2104,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print
     // themselves are on the top bar (#reader-file-top; Grant, 2026-12-19), never in More.
     const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));
-    check(/\{!viewOnly && onPart && <Row word="Save and Print with marks" sw=\{!view\.bare\}/.test(more)
+    check(/\{!viewOnly && partHere && <Row word="Save and Print with marks" sw=\{!view\.bare\}/.test(more)
       && /<h3>Your marks<\/h3>/.test(more) && /word=\{news \? `Changes sent/.test(more) && /\{doc && <Row Icon=\{Lock\} word="Performance mode" onClick=\{enterConcert\} \/>\}/.test(more)
       && (more.match(/savePart/g) ?? []).length === 1 && /word="Export to PDF"/.test(more) && !/printOrShare/.test(more),
       'the "…" menu holds Performance mode, Export to PDF (Save with marks), your marks, what was sent and With marks; Print stays on the top bar');

@@ -39,14 +39,17 @@ paths:
   (`follow`), or the nearest one on where that page is out.
 - **A spot on a page that is out is set aside** while Jump or Smart buttons are open, and put back with the save
   (`spotsShown`, `spotsKept`). Dropped there, the next save would lose it.
-- **A blank page belongs to no part**: no mark, no bookmark and no spot. It says so, and Rearrange opens from it all the same.
+- **A blank page takes nothing**: no mark, no bookmark and no spot (`onPart` is undefined there), and says so. Its settings, recording and menu are its part's
+  (`partHere`), or a blank put in to pair two pages would show alone.
+- **Opened afresh, a part shows the first page of their order**, whatever page that is (`fresh`). Once the orders are in hand, one that comes later moves nobody.
+- **Done with nothing changed saves nothing**: the screen shows a replaced part as posted, and a look must not put out the order kept for the old copy.
 - **The page noted for a reload** is the posted page and the place (`OpenPlace.place`), or a part left on the second copy opens on the first.
 - **Save and Print hand over the pages as the player has them** (`arrangedPdf.ts`): cropped and straightened by hand, in their
   order, the marks laid on first. Trim margins is not in it: that is worked out from the screen's own drawing. `prefs.asis`, a row under
   "Save and Print with marks", sends the pages as posted. A copy that could not be made so is the one as posted, says so,
   and is not kept for the next tap. It is a PDF page still, never a picture of one.
 - **Not in the standalone reader** (`__ORG_STANDALONE__`): no row, and its saved copy is as it was.
-- **Left out**: Newzik's Renumber and Uncount, and pages from another part. On the Jump and Smart buttons screens a page on its
+- **Left out**: a page taken out and brought back stands as posted, not turned as it was; Newzik's Renumber and Uncount, and pages from another part. On the Jump and Smart buttons screens a page on its
   side is shown as it was posted.
 
 After a change run the two self-checks and `node scripts/reader-rearrange.browser-check.mjs`. The section print

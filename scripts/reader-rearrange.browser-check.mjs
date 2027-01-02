@@ -159,9 +159,31 @@ async function run(w, h) {
   check(!(await label()).includes('page 1 of ' + many) && (await label()).includes(`of ${many - 1}`), `${at}: a page taken out is gone from the count (${await label()})`);
   check(Object.entries(await kept()).some(([k, d]) => /\/1$/.test(k) && Object.keys(d.strokes ?? {}).length), `${at}: and its mark is kept`);
 
-  // ── All back ──
+  // ── A bookmark on the second copy, a blank page to pair two, and the part opened afresh ──
   await openIt();
-  await tap('Put back as posted'); await tap('Done'); await sleep(900);
+  await tap('Put back as posted'); await pick(1); await tap('Copy'); await tap('Done'); await sleep(900);
+  const addMark = async () => { await bars(); await tap('Bookmarks'); await tap(await ev(`!!(${FIND('New bookmark')})`) ? 'New bookmark' : 'Add a bookmark'); };
+  await ev(`document.querySelector('.dir-part-reader').focus()`);
+  while (!(await label()).includes('page 1 of')) await turn(-1);
+  await addMark(); await tap('Save bookmark'); await key('Escape');
+  await turn(1); await addMark();
+  check(await ev(`document.querySelector('.rd-bm-there')?.textContent ?? ''`).then(t => t.includes('The tick replaces it')), `${at}: on the second copy the card says this page has a bookmark`);
+  await key('Escape'); await key('Escape');
+  await openIt();
+  await tap('Put back as posted'); await pick(1); await tap('Blank page'); await tap('Move'); await tap('To the end'); await tap('Done'); await sleep(900);
+  await ev(`localStorage.removeItem('hub.partReader.open')`);
+  await start(); check(await ev(PAST_FRONT), `${at}: past the concert's own page again`); await sleep(800);
+  check((await label()).includes('page 1 of'), `${at}: opened afresh it shows the first page of their order (${await label()})`);
+
+  // ── A copy with another number of pages: as posted, said, and a look at Rearrange keeps the old order ──
+  await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [{ n: 40 }, { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+  await start(); await ev(PAST_FRONT); await sleep(1200);
+  check((await label()).includes(`of ${many}`) && await ev(`document.body.textContent.includes('replaced by a copy with another number of pages')`), `${at}: an order made for another copy is not used, and the reader says so`);
+  await openIt(); await tap('Done');
+  check((await orders())[0]?.[0].n === 40, `${at}: a look at Rearrange, then Done, keeps the old order`);
+
+  // ── All back ──
+  await openIt(); await pick(1); await tap('Turn'); await tap('Put back as posted'); await tap('Done'); await sleep(900);
   check((await orders()).length === 0 && (await label()).includes(`of ${many}`), `${at}: everything is as posted again`);
 
   // ── Cancel and Escape keep nothing, and never shut the part ──

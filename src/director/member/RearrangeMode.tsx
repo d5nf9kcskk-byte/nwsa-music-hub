@@ -201,7 +201,7 @@ export default function RearrangeMode({ name, count, page, ord, picture, onDone,
       <header className="rearr-top">
         <button type="button" className="rearr-text" onClick={onCancel}>Cancel</button>
         <h2>Rearrange{name && <small>{name}</small>}</h2>
-        <button type="button" className="rearr-text rearr-done" onClick={() => onDone(list)}>Done</button>
+        <button type="button" className="rearr-text rearr-done" onClick={() => (steps.at ? onDone(list) : onCancel())}>Done</button>
       </header>
       <div className="rearr-tools">
         <button type="button" className="rearr-round" aria-label="Undo" title="Undo" disabled={!steps.at} onClick={() => step(-1)}><Undo2 size={22} aria-hidden /></button>
