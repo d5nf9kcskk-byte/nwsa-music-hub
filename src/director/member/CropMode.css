@@ -64,5 +64,8 @@
   /* As wide as the room beside the page. A shallow page has none there, and some over it: the slider keeps its row. */
   .crop-mode:not([data-shallow]) .crop-turn { --left: max(4px, env(safe-area-inset-left) - 22px); position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 54px); left: var(--left); width: clamp(200px, 50vw - var(--ratio) * (50dvh - 60px) - var(--left) - 6px, 360px); padding: 0 0 0 8px; border-radius: 22px; background: rgba(250, 250, 251, 0.94); }
 }
-@media (prefers-reduced-motion: reduce) { .crop-mode * { transition: none !important; } }
+/* Done and Cancel (#reader-crop): the screen fades away over the reader (shrinkBack.ts). */
+.crop-mode[data-open="off"] { opacity: 0; transition: opacity 200ms ease-out; }
+@starting-style { .crop-mode[data-open="off"] { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .crop-mode, .crop-mode * { transition: none !important; } }
 @media print { .crop-mode { display: none; } }
