@@ -422,6 +422,8 @@ for (const [, body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
     fail(`an inline script is not allowed by its hash (${hash}): the CSP was computed before a later change to index.html`);
   }
 }
+// What notices a lost first file (#first-files) stands before the tags of all of them: one that Safari refuses from memory fails at once.
+if (html.indexOf('window.hubAgain') < 0 || html.indexOf('window.hubAgain') > html.search(/<(?:script type="module"|link rel="(?:modulepreload|stylesheet)")/)) fail("the script that answers for the page's first files must stand before their tags");
 if (/__ORG_[A-Z0-9_]+__/.test(html)) fail('an __ORG_*__ placeholder survived into dist/index.html');
 
 console.log('csp self-check OK —', Object.keys(directives).length, 'directives');

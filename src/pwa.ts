@@ -134,7 +134,7 @@ function promptRefresh(onAccept: () => void) {
   toast.style.cssText =
     'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nwsa-bottom-chrome, 12px) + env(safe-area-inset-bottom));' +
     `z-index:var(--z-toast, 400);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 14px;border-radius:12px;` +
-    `background:${c.bg};color:${c.ink};font:600 13.5px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;` +
+    `background:${c.bg};color:${c.ink};font:600 13.5px var(--org-font, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);` +
     'box-shadow:0 8px 24px rgba(0,0,0,0.35);width:max-content;max-width:92vw;';
   const btn = 'border-radius:8px;padding:9px 14px;min-height:40px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;';
   toast.innerHTML =

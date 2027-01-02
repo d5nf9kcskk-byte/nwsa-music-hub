@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { ClipboardList, MapPin, Clock, Music, GraduationCap, CalendarPlus, Users, Megaphone, ChevronRight, ChevronDown, ChevronUp, Plus, MessageSquarePlus, UserCog, Pencil, Inbox, Pin, QrCode } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -33,6 +33,7 @@ import { ORG } from '../../org';
 import { forSections } from '../../shared/postAudience';
 import { backdropClose } from '../../shared/backdropClose';
 import { screen } from '../screen';
+import { lazy } from '../../shared/reloadOnce';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's Today has no student roll, requests, lessons or

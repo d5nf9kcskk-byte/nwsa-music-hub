@@ -10,5 +10,5 @@ import { richTextToPlain } from './richTextParse';
  */
 export function announcementPreview(body: string, max: number): string {
   const flat = richTextToPlain(body).replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  return flat.length > max ? `${flat.slice(0, max + 1).replace(/ \S*$|\S$/, '')}…` : flat; // ends on a whole word
 }

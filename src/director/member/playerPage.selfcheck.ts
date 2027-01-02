@@ -913,7 +913,7 @@ check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(read
   'pdf.js is loaded by the open reader; failing to load it, or to open the part, is caught there, and told apart');
 // A failed import() stays failed for the life of the page, so Try again
 // reloads the app there (and says so); a part pdf.js could not open loads again.
-check(/const retry = \(\) => \{ if \(failed === 'app'\) location\.reload\(\); else \{ setFailed\(null\); setAttempt\(n => n \+ 1\); \} \};/.test(reader)
+check(/const retry = \(\) => \{ if \(failed === 'app'\) loadAgain\(\); else \{ setFailed\(null\); setAttempt\(n => n \+ 1\); \} \};/.test(reader)
   && /\{failed === 'app' \? 'Try again reloads the app, then open the part again\.' : 'Try again\.'\}/.test(reader) && /\}, \[bytes, attempt\]\);/.test(reader),
   'Try again reloads the app when pdf.js did not load, says so, and otherwise loads the part again');
 check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void hand\(savePart\); \}\}>[^]*?\) : !doc/.test(reader)
@@ -2066,7 +2066,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   check(fallback.includes('This part will not open here. Try again reloads the app, then open the part again.')
     && reader.includes("This part will not open here. {failed === 'app' ? 'Try again reloads the app, then open the part again.'"),
     'it says what the reader says when its own code will not load');
-  check(/onClick=\{\(\) => location\.reload\(\)\}>Try again<\/button>/.test(fallback) && /<button data-autofocus onClick=\{onClose\} aria-label="Close the part"/.test(fallback)
+  check(/onClick=\{loadAgain\}>Try again<\/button>/.test(fallback) && /<button data-autofocus onClick=\{onClose\} aria-label="Close the part"/.test(fallback)
     && /useModalA11y<HTMLDivElement>\(onClose, true, \{ closeOnBack: true \}\)/.test(fallback) && /className="dir-part-reader"/.test(fallback),
     'Try again reloads the app; it closes like the reader (X, Escape, Back) and is the reader\'s box (the dissolve melts it)');
   check(!/from '\.\/PartReader'/.test(app), 'nothing on the page imports the reader\'s file directly (only the lazy load, so its failure is caught)');
