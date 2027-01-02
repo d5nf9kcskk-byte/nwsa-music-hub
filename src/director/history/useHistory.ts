@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, FieldPath, limit, onSnapshot, orderBy, query, Timestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { zonedEpoch } from '../../shared/concertCheckin';
-import { HISTORY, tag, tagsOf, type HistoryBy, type HistoryKind, type HistoryRow } from '../../shared/history';
+import { HISTORY, tag, tagsOf, withoutRenewals, type HistoryBy, type HistoryKind, type HistoryRow } from '../../shared/history';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { FIXTURE_HISTORY } from '../hooks/fixtureHistory';
 import { ORG } from '../../org';
@@ -46,7 +46,7 @@ export function useHistory(f: HistoryFilter) {
     const end = to ? zonedEpoch(nextDay(to), '00:00', ORG.timezone) : Infinity;
     const fits = (r: Shown) => { const own = tagsOf(r); return all.every(t => own.includes(t)); };
     if (!db) {
-      if (FIXTURES_ON) void Promise.resolve().then(() => setGot({ key, n, rows: FIXTURE_HISTORY.filter(r => fits(r) && r.at >= start && r.at < end), read: 0 }));
+      if (FIXTURES_ON) void Promise.resolve().then(() => setGot({ key, n, rows: withoutRenewals(FIXTURE_HISTORY.filter(r => fits(r) && r.at >= start && r.at < end)), read: 0 }));
       return;
     }
     const by = all.length ? new FieldPath('t', all[0]) : new FieldPath('at');
@@ -57,7 +57,7 @@ export function useHistory(f: HistoryFilter) {
       orderBy(by, 'desc'), limit(n),
     ), snap => {
       setFailed('');
-      const rows = snap.docs.map(d => ({ ...d.data(), id: d.id, at: (d.get('at') as Timestamp).toMillis() }) as Shown).filter(fits);
+      const rows = withoutRenewals(snap.docs.map(d => ({ ...d.data(), id: d.id, at: (d.get('at') as Timestamp).toMillis() }) as Shown).filter(fits));
       setGot({ key, n, rows, read: snap.size });
       if (rows.length < Math.min(ENOUGH, n) && snap.size === n && n < MOST) setMore({ key, n: Math.min(MOST, n * 2) });
     }, e => { console.error('history: could not be read', e.code); setFailed(key); });

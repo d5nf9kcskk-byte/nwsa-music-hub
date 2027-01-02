@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Firestore } from 'firebase-admin/firestore';
 import { stampWrites } from '../../functions/src/history.ts';
-import { DID_KIND, IGNORED, KEEP_DAYS, RECORDED, SCHOOL, eventLabel, isRecorded, keyOf, partsSaid, rowOf, sentence, tag, tagsOf, whoWords, worthALine, type HistoryRow } from './history.ts';
+import { DID_KIND, IGNORED, KEEP_DAYS, RECORDED, SCHOOL, eventLabel, folded, isRecorded, keyOf, partsSaid, rowOf, sentence, tag, tagsOf, whoWords, withoutRenewals, worthALine, type HistoryRow } from './history.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8');
@@ -81,6 +81,19 @@ assert.deepEqual([...slugs].filter(s => did(s).startsWith('did something')), [],
 
 // recordActivity drops '<screen>.view' there, since ScreenOpened says it: nothing else may end so.
 assert.deepEqual([...slugs].filter(s => s.endsWith('.view') && !['schedule.view', 'roster.view'].includes(s)), [], 'an action ending in .view is never recorded on a personnel build');
+// On a player's own page the name is not kept, and the sentence still says what was done.
+const out = read('src/director/historyOut.ts'), note = /'(\(a player[^']*)'/.exec(out)![1].replace('\\u2019', '\u2019');
+assert.equal(did('share', note), 'saved or sent something from their own page (what it was is not kept)');
+assert.deepEqual([...bare(out).matchAll(/\bsay\('([a-z.-]+)'/g)].map(m => m[1]).filter(s => !/from their own page/.test(did(s, note)) || did(s, note).startsWith('did something')), [], 'a player\'s act with no words of its own (DID_OWN)');
+
+/* ── What the list leaves out, and what it says once ── */
+const alerts = (act: 'create' | 'delete', at: number, email = 'a@example.org') => ({ col: 'pushSubscriptions', act, at, email });
+assert.deepEqual(withoutRenewals([alerts('create', 10_400), { ...alerts('delete', 10_200), col: 'events' }, alerts('delete', 10_000)]).map(r => r.col), ['events'], 'alerts a device renewed by itself are not shown');
+assert.equal(withoutRenewals([alerts('create', 90_000), alerts('delete', 10_000)]).length, 2, 'off, and on again later, is a person');
+assert.equal(withoutRenewals([alerts('delete', 10_400), alerts('create', 10_000)]).length, 2, 'so is on, then off');
+assert.equal(withoutRenewals([alerts('create', 10_400, 'b@example.org'), alerts('delete', 10_000)]).length, 2, 'and two people are two');
+const sent = (at: number, name = 'Sam'): HistoryRow & { at: number } => ({ by: 'person', name, act: 'did', kind: 'out', col: 'activityLog', doc: `activityLog/${at}`, did: 'share', detail: note, at });
+assert.deepEqual(folded([sent(5), sent(4), sent(3, 'Ana'), sent(2), sent(1)]).map(r => [r.name, r.since, r.at, r.times]), [['Sam', 4, 5, 2], ['Ana', undefined, 3, undefined], ['Sam', 1, 2, 2]], 'the same thing over and over is one line');
 
 /* ── What a row keeps, and what it never does ── */
 const zone = 'America/New_York';
