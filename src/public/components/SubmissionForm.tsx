@@ -503,8 +503,8 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
           {/* Watch the chosen file back before sending it. */}
           <video className="vr-playback" src={staged.previewUrl} controls playsInline />
           <div className="sf-staged-meta">
-            {staged.fileName} · {formatFileSize(staged.blob.size)}
-            {staged.durationSeconds > 0 && ` · ${formatClock(staged.durationSeconds)}`}
+            {staged.fileName}{'\u00a0· '}{formatFileSize(staged.blob.size)}
+            {staged.durationSeconds > 0 && `\u00a0· ${formatClock(staged.durationSeconds)}`}
           </div>
           <button className="vr-reset-btn" onClick={clearStaged} disabled={uploading}>
             {staged.sourceFile ? t('vid.chooseAnother') : t('vid.recordAgain')}
