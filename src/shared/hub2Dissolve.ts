@@ -166,6 +166,14 @@ function setPhase(p: Phase | null) {
   else document.documentElement.removeAttribute(PHASE_ATTR);
 }
 
+/** What melts is a picture: it takes no tap, has no id, and holds no typed words (a menu pressed just then asked "Discard changes?" about it). */
+function picture(e: HTMLElement) {
+  for (const x of [e, ...e.querySelectorAll('[id], [data-typed]')]) { x.removeAttribute('id'); x.removeAttribute('data-typed'); }
+  e.classList.add('hub2-ghost');
+  e.setAttribute('aria-hidden', 'true');
+  e.inert = true;
+}
+
 /** Copy the live page, laid exactly over it. It goes BESIDE the live page
  *  (same parent), so every shell rule still styles it, and directly after it,
  *  so querySelector still finds the live one first and a newer copy sits
@@ -173,14 +181,8 @@ function setPhase(p: Phase | null) {
 function copyOf(live: HTMLElement): HTMLElement {
   const r = live.getBoundingClientRect();
   const g = live.cloneNode(true) as HTMLElement;
-  g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   g.querySelectorAll('iframe, video, audio').forEach(e => e.remove());
-  // A picture of a form holds no typed words: a menu pressed while it melts would ask "Discard changes?" again.
-  g.querySelectorAll('[data-typed]').forEach(e => e.removeAttribute('data-typed'));
-  g.removeAttribute('id');
-  g.classList.add('hub2-ghost');
-  g.setAttribute('aria-hidden', 'true');
-  g.inert = true;
+  picture(g);
   g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
   live.after(g);
   g.scrollTop = live.scrollTop;
@@ -370,12 +372,9 @@ function overlayOut(gone: HTMLElement, parent: Node, next: Node | null) {
   gone.getAnimations().forEach(a => a.cancel());
   forming.get(gone)?.remove();
   hiding.delete(gone);
-  gone.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   parent.insertBefore(gone, next && next.parentNode === parent ? next : null);
   const z = getComputedStyle(gone).zIndex;
-  gone.classList.add('hub2-ghost');
-  gone.setAttribute('aria-hidden', 'true');
-  gone.inert = true;
+  picture(gone);
   gone.style.zIndex = z;
   const c = clock();
   gone.animate(melt(0, 1, LAW.up), { duration: c.ms * UP, easing: 'linear', fill: 'both' });

@@ -101,7 +101,9 @@ assert(own.includes("const MARK = 'nwsa.screenReload';") && own.includes('reload
   && /setTimeout\(go, 300\)\);\s*try \{\s*if \(!sessionStorage\.getItem\(key\)\) \{\s*mayLeave\(\(\) => \{ sessionStorage\.setItem\(key, '1'\); window\.location\.reload\(\); \}\);/.test(read('../src/shared/reloadOnce.ts')),
   'a screen whose file is gone after a deploy loads the page again once, under a mark of its own: one mark for both would reload for ever, and so would a mark that could not be kept');
 assert(own.includes('setTimeout(done, 3000);'), 'a style sheet that never answers does not keep a screen waiting');
-assert(read('../src/shared/hub2Dissolve.ts').includes("g.querySelectorAll('[data-typed]').forEach(e => e.removeAttribute('data-typed'));"), 'the melting picture of a page left behind holds no typed words: the menu asked about them again');
+const dis = read('../src/shared/hub2Dissolve.ts');
+assert(dis.includes("for (const x of [e, ...e.querySelectorAll('[id], [data-typed]')]) { x.removeAttribute('id'); x.removeAttribute('data-typed'); }") && dis.includes('  picture(g);') && dis.includes('  picture(gone);'),
+  'the melting picture of a page left behind, and of a drawer that closed, holds no typed words: the menu asked about them again');
 // What both sites share loads on both, and before AISO's own sheet.
 assert(/^import '\.\/shared\/bothSites\.css';$/m.test(read('../src/main.tsx')), 'main.tsx loads bothSites.css on every build');
 
