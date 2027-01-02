@@ -4,8 +4,8 @@
  * Run: npx tsx src/director/member/piano.selfcheck.ts
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { BLACK_H, FAMILIES, INSTRUMENTS, KEY_WIDTHS, RECORDED, hands, keyAt, keyName, keysOf, octMax, readPiano, whiteMidi, whitesFor } from './piano';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { BLACK_H, FAMILIES, GRAND, INSTRUMENTS, KEY_WIDTHS, RECORDED, dropGrand, hands, keyAt, keyName, keysOf, loadGrand, octMax, readPiano, ready, whiteMidi, whitesFor } from './piano';
 
 // Keys: nineteen white from C4 end on G6, as Newzik opens, with black keys where a piano has them.
 assert.equal(whiteMidi(4, 0), 60);
@@ -75,12 +75,99 @@ assert.deepEqual(readPiano({ oct: 2, keyW: 72, touch: 3, sound: 'organ', y: 320.
 assert.deepEqual(FAMILIES, ['Piano', 'Organ', 'Strings', 'Reed']);
 assert.equal(new Set(INSTRUMENTS.map(x => x.id)).size, INSTRUMENTS.length);
 
-// Its own sound: no sound file, nothing fetched, and the recorded slot starts empty.
+// Its sounds are made here, but for the recorded grand: nothing of it is there until it is asked for.
 assert.deepEqual(RECORDED, {});
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 for (const f of ['./piano.ts', './ReaderPiano.tsx', './readerPiano.css']) {
-  assert.ok(!/fetch\(|https?:\/\/|url\(|\.(mp3|m4a|wav|ogg)\b|new Audio\(/.test(src(f)), `${f}: the piano loads nothing`);
+  assert.ok(!/https?:\/\/|url\(|new Audio\(/.test(src(f)), `${f}: the piano loads nothing from anywhere else`);
 }
+assert.equal(src('./piano.ts').match(/fetch\(/g)!.length, 1, 'one place fetches, and only the grand');
+
+// The recorded grand (#reader-piano-grand): the thirty files, their credit, and who gets them.
+const PIANO = new URL('../../../public/piano/', import.meta.url);
+const files = readdirSync(PIANO).sort();
+assert.deepEqual(files, [...GRAND.map(g => `${g[0]}.mp3`), 'CREDIT.txt'].sort(), 'the thirty notes and their credit, no other file');
+assert.equal(GRAND.reduce((n, g) => n + statSync(new URL(`${g[0]}.mp3`, PIANO)).size, 0), 2012677, 'the files as they were published');
+assert.deepEqual(GRAND.map(g => g[1]), Array.from({ length: 30 }, (_, i) => 21 + 3 * i), 'A0 to C8, every minor third');
+const PITCH: Record<string, number> = { C: 0, Ds: 3, Fs: 6, A: 9 };
+for (const [file, midi] of GRAND) assert.equal(12 * (Number(file.slice(-1)) + 1) + PITCH[file.slice(0, -1)], midi, `${file} is note ${midi}`);
+assert.ok(GRAND.every(([, , cents, db]) => Math.abs(cents) < 100 && db > 10 && db < 40), 'tuning within a semitone, and every note turned up');
+const credit = readFileSync(new URL('CREDIT.txt', PIANO), 'utf8');
+assert.match(credit, /Alexander Holm/);
+assert.match(credit, /Creative Commons Attribution 3\.0/);
+assert.match(src('./ReaderPiano.tsx'), /Alexander Holm, CC BY 3\.0/, 'and the credit is on the screen');
+const orgs = new URL('../../../config/orgs/', import.meta.url);
+for (const f of readdirSync(orgs)) {
+  const org = JSON.parse(readFileSync(new URL(f, orgs), 'utf8')) as { assets: string[]; buildOnlyAssets?: string[]; features?: { recordedPiano?: boolean } };
+  assert.equal([...org.assets, ...(org.buildOnlyAssets ?? [])].includes('piano'), f === 'aiso.json', `${f}: only AISO ships the piano files`);
+  assert.equal(!!org.features?.recordedPiano, f === 'aiso.json', `${f}: and only AISO asks for them`);
+}
+const globs = /globPatterns: \[(.*)\]/.exec(readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8'))![1];
+assert.ok(!globs.includes('mp3'), 'never in the precache: every player would download it');
+
+// A note made ready: one channel, the silence before it gone, its end faded, ten seconds at most.
+const rate = 1000, left = new Float32Array(12000), right = new Float32Array(12000);
+left.fill(0.1, 50); right.fill(0.3, 50);
+const made = ready([left, right], rate, 0);
+assert.equal(made.length, 10000);
+assert.ok(Math.abs(made[100] - 0.2) < 1e-6, 'the two channels averaged');
+assert.ok(made[2] > 0.19, 'no more than 2 ms of silence is left');
+assert.equal(made.at(-1), 0, 'faded to nothing');
+assert.ok(made[9800] > 0 && made[9800] < 0.1, 'over the last half second');
+assert.ok(Math.abs(ready([left, right], rate, 20)[100] - 2) < 1e-6, 'turned up by the decibels given');
+
+// Loading: kept on the device, made from the device with no signal, and a failure leaves the sound made here.
+const store = new Map<string, Response>();
+let online = true, fetched = 0, bad = '', portal = false;
+Object.assign(globalThis, {
+  caches: { open: async () => ({ match: async (u: string) => store.get(u)?.clone(), put: async (u: string, r: Response) => { store.set(u, r); }, delete: async (u: string) => store.delete(u) }) },
+  fetch: async (u: string) => { if (!online) throw new Error('offline'); fetched++; const no = u.endsWith(bad || '\0'); return new Response(no && portal ? '<html>' : no ? 'not a sound' : 'sound', { headers: { 'content-type': no && portal ? 'text/html' : 'audio/mpeg' } }); },
+  OfflineAudioContext: class {
+    async decodeAudioData(b: ArrayBuffer) {
+      if (new TextDecoder().decode(b) !== 'sound') throw new Error('not a sound');
+      return { numberOfChannels: 1, sampleRate: rate, getChannelData: () => left };
+    }
+    createBuffer(_: number, n: number) { const d = new Float32Array(n); return { length: n, getChannelData: () => d }; }
+  },
+});
+console.warn = () => {};
+online = false;
+await loadGrand('/');
+assert.equal(RECORDED.grand, undefined, 'no signal and nothing kept: the sound made here');
+online = true; bad = 'C4.mp3'; portal = true;
+await loadGrand('/');
+assert.equal(RECORDED.grand, undefined);
+assert.ok(!store.has('/piano/C4.mp3'), 'a sign-in page in place of a note is not kept');
+assert.equal(store.size, 29, 'and the notes that came are');
+store.clear();
+const shutEarly = loadGrand('/');
+dropGrand();
+await shutEarly;
+assert.ok(store.size === 29 && !store.has('/piano/C4.mp3'), 'nor when the piano is shut before anything is decoded');
+portal = false;
+store.set('/piano/C4.mp3', new Response('not a sound', { headers: { 'content-type': 'audio/mpeg' } }));
+await loadGrand('/');
+assert.equal(RECORDED.grand, undefined);
+assert.ok(!store.has('/piano/C4.mp3'), 'one kept that will not decode is thrown out, so the next opening asks again');
+bad = ''; fetched = 0;
+await loadGrand('/');
+assert.equal(fetched, 1, 'only what is missing is fetched');
+assert.equal(RECORDED.grand!.length, 30);
+assert.equal(RECORDED.grand![0].midi, 21 - 0.24, 'each at the pitch it really has');
+assert.equal(store.size, 30);
+dropGrand();
+assert.equal(RECORDED.grand, undefined);
+online = false; fetched = 0;
+await loadGrand('/');
+assert.equal(RECORDED.grand!.length, 30, 'with no signal, from the device');
+assert.equal(fetched, 0);
+dropGrand();
+store.clear(); online = true;
+const late = loadGrand('/');
+dropGrand();
+await late;
+assert.equal(RECORDED.grand, undefined, 'a piano shut while it loads holds no notes');
+assert.equal(store.size, 30, 'and still keeps the files for the hall');
 const css = src('./readerPiano.css');
 assert.ok(!/@keyframes|animation\s*:/.test(css), 'nothing on the piano runs by itself');
 const moves = css.split('\n').filter(l => /transition\s*:(?! none)/.test(l));
@@ -88,7 +175,8 @@ assert.ok(moves.length && moves.every(l => l.includes('dir-reader-piano-card')),
 assert.match(css, /prefers-reduced-motion: reduce\) \{[^}]*dir-reader-piano-card[^}]*transition: none/, 'and none of it for less motion');
 const screen = src('./ReaderPiano.tsx');
 assert.match(screen, /document\.hidden\) \{ eng\.sleep\(\)/, 'silent in the background');
-assert.match(screen, /size\.disconnect\(\); eng\.close\(\); \}/, 'closing the piano stops every note');
+assert.match(screen, /size\.disconnect\(\); eng\.close\(\); dropGrand\(\); \}/, 'closing the piano stops every note and lets the recording go');
+assert.match(screen, /if \(ORG\.features\.recordedPiano\) void loadGrand\(import\.meta\.env\.BASE_URL\);/, 'fetched when the piano first opens');
 assert.match(screen, /const A4_KEY = 'hub\.partReader\.a4';/);
 assert.match(src('./ReaderTools.tsx') + src('./practice.ts'), /const A4_KEY = 'hub\.partReader\.a4';/, 'the piano and the tuner share one A');
 
