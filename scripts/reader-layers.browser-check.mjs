@@ -197,6 +197,9 @@ const join2 = async () => {
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300); await seat();
   await g.pen(g.on(0.2, 0.25), g.on(0.5, 0.25)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and after Done and Mark again (${await said()})`); if (shots) await g.shot('two-parts');
   await g.tap('Eraser'); await g.pen(g.on(0.3, 0.17), g.on(0.3, 0.23)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and for what the eraser takes there (${await said()})`);
+  // A mark there that is taken with Select and moved.
+  await g.tap('Select'); await g.pen(g.on(0.4, 0.25), g.on(0.4, 0.25)); await sleep(300); check(!(await said()), `${name}: a mark there only picked says nothing (${await said()})`);
+  await g.pen(g.on(0.4, 0.25), g.on(0.45, 0.3)); await sleep(300); check((await said()).startsWith('That page is another part'), `${name}: and for a mark moved there (${await said()})`);
   // Words still being typed as they turn back are kept on the part they left: nothing is said of a page no longer up.
   await g.ev(`localStorage.removeItem('hub.partReader.half')`); await g.ev('location.reload()'); await sleep(1500); await g.start();
   // The first page of a part of theirs, right after a part that is not (the book's own first page has no layers at all).
@@ -392,7 +395,7 @@ const own = async (w, h, shot) => {
 
 // One size alone with --size 834x1194, so two can run side by side.
 if (!arg('--size') || arg('--size') === 'join') await join2();
-if (arg('--size') !== 'join') for (const [w, h] of [[834, 1194], [390, 844], [375, 812], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
+if (arg('--size') !== 'join') for (const [w, h] of [[834, 1194], [440, 956], [390, 844], [375, 812], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
 await new Promise(r => { p.once('exit', r); p.kill(); });

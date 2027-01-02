@@ -2183,6 +2183,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     redo.current = [];
     setCanUndo(true);
     setCanRedo(false);
+    if (back[0]) sayElsewhere(back[0].path); // every change to a mark comes by here
   };
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {
@@ -2850,7 +2851,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // the erase keeps its Undo.
     const back = eraseUndo(g);
     if (back.length && g.touch && now - g.t0 < TAP_MS) for (const w of back) send(w, w.spill, w.patch);
-    else if (back.length) { remember(back); sayElsewhere(g.on.ref.path); }
+    else if (back.length) remember(back);
     gesture.current = null;
   };
   /** What Undo does for an eraser stroke: the marks it took come back, and the pieces of lines it left go. */
@@ -2982,7 +2983,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The layer the pen is on, on a part, by its name. */
   const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === 'mine' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };
   /** The bar names the layer on the part `onPart`. With two pages up, or half of the next, a touch can land on another part, where the
-   *  pen is on another layer: said every time, as it ends, for a mark made there or taken. By the space it went to, not by where
+   *  pen is on another layer: said every time, as it ends, for a mark made there, changed or taken (`remember`). By the space it went to, not by where
    *  the pen is now. */
   const sayElsewhere = (space: string) => {
     const part = marks?.parts.find(p => space === p.path || space.startsWith(`${p.path}#`))?.path;
@@ -3011,7 +3012,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const doc = pageDocId(ref.page, place.spill), was = pages.get(doc);
       store.current.set(ref.path, new Map(pages).set(doc, { ...was, sha256: ref.sha256, strokes: applyPatch(was?.strokes, { [id]: s }) }));
     }
-    sayElsewhere(ref.path);
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256, here);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };
@@ -3088,7 +3088,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       out.push({ id, spill: place.spill, s });
       now += 1;
     }
-    if (out.length) sayElsewhere(ref.path);
     for (const [spill, patch] of fwd) send(ref, spill, patch, ref.sha256);
     if (back.size) remember([...back].map(([spill, patch]) => ({ path: ref.path, page: ref.page, spill, patch })));
     return out;
@@ -3941,7 +3940,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       }
       clearLive();
       if (penTest) { const said = penRate(tally.current); if (said) setPenStat(said); }
-      { const back = eraseUndo(ink); if (back.length) { remember(back); sayElsewhere(ink.on.ref.path); } }
+      { const back = eraseUndo(ink); if (back.length) remember(back); }
       tipDone(); // not as the pen lands: where the note takes room, the page would move under it
       lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
