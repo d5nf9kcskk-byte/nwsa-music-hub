@@ -121,7 +121,10 @@ const stages = async () => {
   await g.done();
 };
 /** Every click put on the audio clock, and every start of a recording, by the page's own clock. */
-const SPY = `(() => { t.clicks = []; t.starts = []; t.firsts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { const due = performance.now() + (at - this.context.currentTime) * 1000; t.clicks.push(due); if (this.frequency.value > 1500) t.firsts.push(due); return go.call(this, at); };
+// `t.deaf`: a clock that never runs. `t.hide(true)`: the page goes out of sight.
+const SPY = `(() => { t.ctxs = 0; const A = AudioContext; window.AudioContext = class extends A { constructor() { super(); t.ctxs++; t.ctx = this; } get state() { return t.deaf ?? super.state; } };
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!t.hid }); t.hide = on => { t.hid = on; document.dispatchEvent(new Event('visibilitychange')); };
+    t.clicks = []; t.starts = []; t.firsts = []; const go = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (at) { const due = performance.now() + (at - this.context.currentTime) * 1000; t.clicks.push(due); if (this.frequency.value > 1500) t.firsts.push(due); return go.call(this, at); };
     const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const at = performance.now(); t.sound = this; queueMicrotask(() => { if (!this.paused && (this.currentSrc || this.src)) t.starts.push(at); }); return play.call(this); }; })()`;
 /** Turns the metronome card's switches, and shuts it again. */
 const setter = g => async o => { await g.ev(`t.setTool('metro')`); await g.until(HAS('Count in')); for (const [name, on] of Object.entries(o)) if (await g.ev(`document.querySelector('[role=switch][aria-label="${name}"]').getAttribute('aria-checked') === 'true'`) !== on) await g.tap(name); await g.ev('t.setTool(null)'); await sleep(250); };
@@ -172,6 +175,15 @@ const counts = async () => {
     await g.tap('Pause');
   }
   await g.ev(`t.setCue({ n: 3, what: 'metro', bpm: 240 })`); await sleep(100);
+  // Called off in its last beat, with the metronome going by hand: the start already on its way must not come.
+  await g.ev(`t.setCue({ n: 4, what: 'metro', go: true })`); await g.tap('Play Largo'); await g.ev(`(t.starts = [], new Promise(r => { const id = setInterval(() => { if (${LIT} === 4) { clearInterval(id); setTimeout(() => { document.querySelector('.dir-reader-count').click(); r(1); }, 120); } }, 5); }))`); await sleep(700);
+  check(await g.ev(`!t.starts.length && !document.querySelector('.dir-reader-count')`), 'called off in its last beat with the metronome going: nothing plays');
+  await g.ev(`t.setCue({ n: 5, what: 'metro', go: false })`);
+  await g.tap('Play Largo'); await g.until(DOTS, 1000); await g.ev(`t.deaf = 'interrupted'; t.ctx.dispatchEvent(new Event('statechange'))`); await sleep(200);
+  check(await g.ev(`!document.querySelector('.dir-reader-count') && !t.starts.length`), 'a phone call calls it off: no sheet left over the page');
+  await g.ev(`delete t.deaf`); await sleep(1200); check(await g.ev('!t.starts.length'), 'and nothing plays by itself after the call');
+  await g.ev(`t.hide(true)`); await g.tap('Play Largo'); await sleep(300);
+  check(await g.ev(`t.starts.length === 1 && !document.querySelector('.dir-reader-count')`), 'with the page out of sight it plays without a count'); await g.ev(`t.hide(false)`); await g.tap('Pause Largo');
   await g.tap('Play Watch the bowings');
   check(await g.until(HAS('Pause Watch')) && await g.ev(`!document.querySelector('.dir-reader-count')`), 'a video starts at once');
   await g.ev('t.setRecording(true)'); await sleep(50); await fresh(); await g.tap('Play Largo');
@@ -211,6 +223,15 @@ const alongs = async () => {
   check(await g.ev('t.clicks.length') > 1, 'a video has it too');
   await g.ev('t.tellVideo({ playing: false })'); await sleep(100); const v = await g.ev('t.clicks.length'); await sleep(500);
   check(await g.ev('t.clicks.length') === v, 'paused by its own button, it stops');
+  const made = await g.ev('t.ctxs'); await g.ev('t.tellVideo({ playing: true, waits: true })'); await sleep(500);
+  check(await g.ev('t.clicks.length') === v, 'started again by its own button, and still loading: no click before the sound');
+  await g.ev('t.tellVideo({ waits: false })'); await sleep(600);
+  check(await g.ev('t.clicks.length') > v && await g.ev('t.running === true') && await g.ev('t.ctxs') === made, 'and then it clicks, on the clock a tap unlocked: an iPad keeps a new one silent');
+  await g.ev(`t.tellVideo({ playing: false }); t.hide(true); t.tellVideo({ playing: true })`); await sleep(100); const unseen = await g.ev('t.clicks.length'); await sleep(500);
+  check(await g.ev('t.clicks.length') === unseen && await g.ev('!t.running'), 'with the page out of sight, no click begins');
+  await g.ev(`t.hide(false); t.tellVideo({ playing: false }); t.deaf = 'suspended'; t.tellVideo({ playing: true })`); await sleep(1400);
+  check(await g.ev('t.running === false'), 'a clock that stays silent: the switch does not say on');
+  await g.ev(`delete t.deaf; t.tellVideo({ playing: false })`);
   await g.ev(`t.setCue({ n: 2, what: 'metro', go: true })`); await sleep(200); await g.tap('Play Largo'); await g.until(HAS('Pause Largo')); await sleep(300); await g.tap('Pause Largo'); await sleep(500);
   check(await g.ev(`${AGO} < 400`), 'one that was going by hand goes on after the recording');
   check(!g.errors.length, `no errors ${g.errors}`);
@@ -251,6 +272,8 @@ const passages = async () => {
   check(await g.ev(`!document.body.innerText.includes('Transposition')`), 'a video has the passage and no pitch');
   await g.ev('t.tellVideo({ at: 50 })'); await here(0); await g.ev('t.tellVideo({ at: 60 })'); await here(1); await sleep(800); await g.ev('t.tellVideo({ at: 60.2 })');
   check(await g.until(`${SECONDS} === 50`, 1000), `and goes round (${await g.ev(`${OUT} + ' ' + ${SECONDS}`)})`);
+  await g.ev('t.tellVideo({ closed: true })'); await sleep(600);
+  check(await g.ev(`!document.querySelector('.dir-reader-passage') && !document.body.innerText.includes('Transposition')`), 'the video closed by its own X: its card goes with it, and leaves no controls that do nothing');
   await g.ev(`t.setShow('list')`); await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   check(await g.ev(`!${HAS('Repeat the')}`), 'another recording starts with none');
   check(!g.errors.length, `no errors ${g.errors}`);
