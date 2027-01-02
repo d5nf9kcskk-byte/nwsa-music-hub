@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { linesOf, otherOf, pageFor, runLines, startRun, turned, withLines, type At, type Followed, type Line, type Run } from './follow';
+import { linesOf, otherOf, pageFor, runLines, startRun, turned, undone, withLines, type At, type Followed, type Line, type Run } from './follow';
 import type { PlayerView } from './takePlayer';
 
 /**
@@ -50,7 +50,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   const late = useRef(false);
   const run = useRef<{ run: Run; path: string; key: string; of: string } | null>(null);
   const [on, setOn] = useState(false);
-  /** The part's whole list before the last change, for Undo: also what had to make room. Another recording's change is never undone with it (`fresh`). */
+  /** The part's whole list before the last change, for Undo: also what had to make room. */
   const [old, setOld] = useState<{ path: string; key: string; of: string; was: readonly Followed[] } | null>(null);
 
   const has = (path: string, k: string, of: string) => linesOf(now.current.w?.of(path) ?? [], k, of);
@@ -153,7 +153,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
     letGo() { held.current = false; },
     /** Another recording, or none. */
     fresh() { finish(); setOld(null); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
-    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, () => [...old.was]); setOld(null); } : undefined,
+    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, list => undone(list, old.was, old.key)); setOld(null); } : undefined,
   };
 }
 export type Follow = ReturnType<typeof useFollow>;

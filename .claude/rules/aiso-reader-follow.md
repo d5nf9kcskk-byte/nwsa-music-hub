@@ -27,7 +27,8 @@ remembers. Next time the pages turn by themselves.
   the office posts later they turn nothing, a note says so as the recording is loaded, and the card offers them (`useOther`)
   or to remember them again. They are never dropped, nor used unasked: page 5 may be other music there. Each copy has an entry of
   its own (`entryOf`), so remembering on the new one puts out nothing of the old; deleting all
-  of a recording's turns deletes every copy's, or the old ones would be offered for ever. Undo brings back the whole list. The note gives way to any other.
+  of a recording's turns deletes every copy's, or the old ones would be offered for ever. Undo brings back that
+  recording and what had to make room (`undone`), never an older list whole: another device may have saved others since. The note gives way to any other.
 - **A take's turns are kept with the take, on this device** (`turns` on its row, `takeStore.ts`), never in `prefs`: a take's key
   holds the moment it was made, and the privacy page says a take stays on the device.
 - **A video's turns are switched off** (`VIDEO_TURNS` in `ReaderSounds.tsx`), and work: the privacy page says the Hub keeps

@@ -2,7 +2,7 @@
  * Page turns that follow a recording (#reader-follow): what is kept, when a page turns, and what remembering changes. Run:
  *   node --experimental-strip-types src/director/member/follow.selfcheck.ts
  */
-import { MAX_FOLLOWED, MAX_LINES, dropLine, lineAt, linesOf, moveLine, otherOf, pageFor, readFollowed, runLines, startRun, turned, withLines, type Line, type Run } from './follow.ts';
+import { MAX_FOLLOWED, MAX_LINES, dropLine, lineAt, linesOf, moveLine, otherOf, pageFor, readFollowed, runLines, startRun, turned, undone, withLines, type Line, type Run } from './follow.ts';
 import { copyAt, layOrder, nthCopy, readOrder } from './pageOrder.ts';
 import { NO_PREFS, readPrefs } from './layers.ts';
 
@@ -31,6 +31,9 @@ same([both, readFollowed(both), linesOf(both, 'r:a', 'A'), linesOf(both, 'r:a', 
 same(withLines([...both, { r: 'b', of: 'A', l: song }], 'r:a', 'B', []), [{ r: 'b', of: 'A', l: song }], 'deleted, they are gone with every copy, or the old ones would be offered for ever');
 const full = withLines(many, 'r:39', 'B', song);
 same([full.length, full[0].r, full.filter(f => f.r === 'r:39').map(f => f.of)], [MAX_FOLLOWED, 'r:10', ['B']], 'a full list lets the old copy of a recording go before the only turns of another');
+const there = { r: 'b', of: 'A', l: L(0, 7) };
+same([undone([there], [...both, { ...there, l: song }], 'r:a'), undone(full, many, 'r:39')], [[there, ...both], many], 'Undo puts back that recording on every copy, and leaves what another device saved for another');
+same(undone(withLines(many, 'r:new', 'A', song), many, 'r:new').map(f => f.r).sort(), many.map(f => f.r).sort(), 'and what had to make room is back');
 const copies = Array.from({ length: 80 }, (_, i) => `${i}`).reduce((l, of) => withLines(l, 'r:a', of, song), readFollowed([]));
 same([copies.length, copies[0].of, readFollowed([...copies, ...many]).length], [MAX_FOLLOWED, '50', MAX_FOLLOWED], 'however many copies come, the list does not grow past its measure');
 same(readFollowed([{ r: 'x', l: song }, { r: 'y', of: '', l: song }, { r: 'z', of: 'q'.repeat(65), l: song }]), [], 'turns that do not say their copy are none');
