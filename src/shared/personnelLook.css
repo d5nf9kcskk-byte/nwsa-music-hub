@@ -731,8 +731,6 @@
   /* The one line all round, as the office's tip box has it: a 4px see-through edge with the glow starting inside it
      left a pale crescent down the card. An important or urgent post keeps its stripe. */
   :root[data-hub2="on"] :is(.dir-event-view, .pub-app) :is(.pub-daysheet, .pub-ens-hero, .pub-piece-hero, .pub-announce, .whats-new, .pub-signup-alert) { border-left: 1px solid var(--glass-line); }
-  /* The one list on its own is as wide as the cards under it. */
-  @media (max-width: 480px) { .pub-app .pub-ens-select { max-width: none; } }
   /* One ensemble needs no colour code, and no "Orchestra announcements" over its own cancelled rehearsals. */
   .pub-app .pub-season-ens-dot, :is(.pub-alert-group-title, .dir-alert-group-title) { display: none; }
   .pub-app .pub-allclear > svg { margin-right: 4px; }

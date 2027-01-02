@@ -175,6 +175,8 @@ function copyOf(live: HTMLElement): HTMLElement {
   const g = live.cloneNode(true) as HTMLElement;
   g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   g.querySelectorAll('iframe, video, audio').forEach(e => e.remove());
+  // A picture of a form holds no typed words: a menu pressed while it melts would ask "Discard changes?" again.
+  g.querySelectorAll('[data-typed]').forEach(e => e.removeAttribute('data-typed'));
   g.removeAttribute('id');
   g.classList.add('hub2-ghost');
   g.setAttribute('aria-hidden', 'true');

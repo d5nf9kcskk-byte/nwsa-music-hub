@@ -13,6 +13,7 @@ if (typeof window !== 'undefined') window.addEventListener('error', e => {
 const styles = () => Promise.all([...missing].map(old => new Promise<void>(done => {
   const again = old.cloneNode() as HTMLLinkElement;
   again.onload = again.onerror = () => done();
+  setTimeout(done, 3000); // a line that never answers: the screen comes without it
   missing.delete(old);
   old.replaceWith(again);
 })));

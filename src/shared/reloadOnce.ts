@@ -12,11 +12,12 @@ export function reloadOnce<T>(key: string, file: Promise<T>): Promise<T> {
       try { sessionStorage.removeItem(key); } catch { /* private mode */ }
       return mod;
     })
-    .catch(err => {
+    .catch(async err => {
+      // A moment later: a form just left, its words given up, is still on the page here, and was asked about a second time.
+      await new Promise(go => setTimeout(go, 300));
       try {
         if (!sessionStorage.getItem(key)) {
-          // A moment later: a form just left, its words given up, is still on the page here, and was asked about a second time.
-          setTimeout(() => mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); }), 300);
+          mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); });
           return new Promise<never>(() => {}); // reloading, or kept on the form: never resolves
         }
       } catch { /* private mode: fall through to the error */ }
