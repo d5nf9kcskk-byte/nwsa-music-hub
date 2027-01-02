@@ -183,7 +183,7 @@ const join2 = async () => {
   const g = await open(834, 1194), said = () => g.ev(`document.querySelector('.dir-part-reader-over')?.innerText ?? ''`), name = 'two parts on the screen';
   await g.ev(`localStorage.setItem('hub.partReader.half', '1')`); await g.start();
   const label = () => g.ev(`document.querySelector('.dir-part-reader-layerbtn').getAttribute('aria-label')`);
-  const seat = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); const ok = await g.ev(`!!(${g.FIND('Section layer: write on it')})`); if (ok) await g.tap('Section layer: write on it'); else await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); return ok; };
+  const seat = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); const ok = await g.ev(`!!(${g.FIND('Section layer: write on it')})`); if (ok) { await g.tap('Section layer: write on it'); await sleep(200); } if (await g.ev(CARD)) await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); return ok; };
   // On until a half turn shows, over a part of theirs to write on, a part that is not.
   let found = false;
   for (let i = 0; i < 30 && !found; i++) {
@@ -199,11 +199,18 @@ const join2 = async () => {
   await g.tap('Eraser'); await g.pen(g.on(0.3, 0.17), g.on(0.3, 0.23)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and for what the eraser takes there (${await said()})`);
   // Words still being typed as they turn back are kept on the part they left: nothing is said of a page no longer up.
   await g.ev(`localStorage.removeItem('hub.partReader.half')`); await g.ev('location.reload()'); await sleep(1500); await g.start();
-  for (let i = 0; i < 12 && !await seat(); i++) { await g.tap('Next page'); await sleep(600); }
-  for (let i = 0; i < 12; i++) { await g.tap('Previous page'); await sleep(600); if (!await seat()) { await g.tap('Next page'); await sleep(600); break; } }
-  check(await seat() && (await label()).startsWith('Section layer'), `${name}: the first page of a part of theirs, on its Section layer`);
-  await g.tap('Text'); await g.pen(g.on(0.3, 0.3), g.on(0.3, 0.3)); await sleep(300); await g.send('Input.insertText', { text: 'solo' }); await g.tap('Previous page'); await sleep(800);
-  check(!(await said()).includes('That page is another part'), `${name}: typed words kept after a turn back say nothing of the page they left (${await said()})`);
+  // The first page of a part of theirs, right after a part that is not (the book's own first page has no layers at all).
+  let not = false, at = false;
+  for (let i = 0; i < 12 && !at; i++) {
+    const has = await g.ev(`(b => !!b && !b.disabled && b.offsetWidth > 0)(document.querySelector('.dir-part-reader-layerbtn'))`) && !(await g.ev(`document.querySelector('.dir-part-reader').innerText`)).includes('1 / 6'), mine = has && await seat();
+    at = mine && not; not = has && !mine;
+    if (!at) { await g.tap('Next page'); await sleep(600); }
+  }
+  check(at && (await label()).startsWith('Section layer'), `${name}: the first page of a part of theirs, on its Section layer`);
+  await g.ev(`${g.FIND('Text: tap')}.click()`); await sleep(200); await g.pen(g.on(0.3, 0.4), g.on(0.3, 0.4)); await sleep(300); await g.send('Input.insertText', { text: 'solo' });
+  const typed = await g.ev(`[...document.querySelectorAll('.dir-part-reader input, .dir-part-reader textarea')].some(b => b.value === 'solo')`);
+  await g.ev(`${g.FIND('Back, previous page')}.click()`); await sleep(900);
+  check(typed && (await said()).startsWith('The pen is back on your own copy'), `${name}: typed words kept after a turn back say nothing of the page they left (${await said()})`);
   await g.done();
 };
 
