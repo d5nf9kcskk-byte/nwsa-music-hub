@@ -2387,7 +2387,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // The Player view's reader opens from <body> (#phone-office): in the view's scrolling box an iPhone crops it.
   check(/const overPage = \(reader: ReactNode\) => preview\s*\? createPortal\([\s\S]{0,240}?, document\.body\)\s*: reader;/.test(app)
     && /\{reading && overPage\(\s*<Suspense fallback=\{null\}>\s*<PartReader key=/.test(app)
-    && /body:has\(> div > \.dir-part-reader\) > :not\(:has\(> \.dir-part-reader\)\) \{ display: none; \}/.test(css),
+    && /body:has\(> div > \.dir-part-reader:not\(\.dir-home-tools\)\) > :not\(:has\(> \.dir-part-reader\)\) \{ display: none; \}/.test(css),
     'the Player view\'s reader is drawn from the page body, whole on an iPhone, and prints alone from there');
   // Nothing that opens from the reader's foot is under the page arrows (Grant's screenshot, 2026-12-30).
   check(/\.dir-part-reader-arrow \{ position: absolute; top: 50%; z-index: 1;/.test(css) && /\.dir-part-reader-tray \{[^}]*z-index: [1-9]/.test(css)
