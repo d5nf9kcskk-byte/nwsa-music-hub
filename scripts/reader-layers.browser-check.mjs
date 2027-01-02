@@ -81,6 +81,8 @@ const INKS = `(() => { const c = document.querySelector('.dir-part-reader-ink'),
   return n; })()`;
 const PAGE = `(() => { const r = document.querySelector('.dir-part-reader-page').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()`;
 /** The pen's layer on the bar: its name, whether all of it is in sight with nothing over it, and its fill. And how far the page's room is from the top of the reader. */
+/** What stands beside the name on the bar: how many, whether each is whole and uncovered, and where they are. */
+const BESIDE = `(() => { const n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-nav > :not(.dir-part-reader-layerbtn)')].filter(e => e.offsetWidth), r = all.map(e => e.getBoundingClientRect()); return [all.length, r.every(b => b.left >= n.left - 1 && b.right <= n.right + 1 && (b.right <= l.left + 1 || b.left >= l.right - 1)), ...[l, ...r].map(b => Math.round(b.left) + '-' + Math.round(b.right)), Math.round(n.right)]; })()`;
 const NAME = `(() => { const b = document.querySelector('.dir-part-reader-layerbtn'), n = b.querySelector('b'), r = n.getBoundingClientRect(), t = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(), m = document.createRange(); m.selectNodeContents(n);
   const q = m.getBoundingClientRect(), seen = [[r.left + 2, r.top + 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y)));
   return { name: n.textContent, whole: seen && q.width > 10 && q.left >= t.left - 1 && q.right <= t.right + 1 && q.top >= t.top - 1 && q.bottom <= t.bottom + 1 && q.width <= b.clientWidth + 1, fill: getComputedStyle(b).backgroundColor, top: document.querySelector('.dir-part-reader-room').getBoundingClientRect().top - document.querySelector('.dir-part-reader').getBoundingClientRect().top }; })()`;
@@ -150,7 +152,7 @@ const layers = async (w, h, shot) => {
   // Beside it the page arrows or the page count, each whole or not there, never a piece of one (Grant: no cut-off words), at the largest text too.
   for (const size of ['', 'largest']) {
     await g.ev(`void (document.documentElement.dataset.mSize = '${size}')`); await sleep(400);
-    const beside = await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-nav > :not(.dir-part-reader-layerbtn)')].filter(e => e.offsetWidth), r = all.map(e => e.getBoundingClientRect()); return [all.length, r.every(b => b.left >= n.left - 1 && b.right <= n.right + 1 && (b.right <= l.left + 1 || b.left >= l.right - 1)), ...[l, ...r].map(b => Math.round(b.left) + '-' + Math.round(b.right)), Math.round(n.right)]; })()`);
+    const beside = await g.ev(BESIDE);
     says = await g.ev(NAME); check(beside[1] && says.whole && beside[0] === (w < 331 ? 0 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole, and so is the name${size && ', at the largest text'} (${beside})`); if (shot && size) await g.shot(`bar-largest-${w}x${h}`);
   }
   await g.ev(`void (document.documentElement.dataset.mSize = '')`); await sleep(300); await g.tap('Undo'); await sleep(300);
@@ -378,7 +380,10 @@ const own = async (w, h, shot) => {
   await g.ev(`(() => { const i = document.querySelector('.dir-layers-page [aria-label="Layer name"]'); i.focus(); i.value = 'Bowings from the concertmaster, Dec 2026'; i.blur(); })()`); await sleep(200); if (shot) await g.shot(`own-long-page-${w}x${h}`);
   const wide = () => g.ev(`[...document.querySelectorAll('.dir-layers-page header, .dir-layers-list li:not(.rd-swipe), .dir-layers-list li.rd-swipe > .dir-layers-name, .dir-part-reader-layerbtn, .dir-part-reader-sheet .dir-part-reader-opts > *')].filter(e => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth)).map(e => e.innerText).join(' | ')`);
   check(!await wide() && await g.ev(`(() => { const [b, t, d] = [...document.querySelector('.dir-layers-page header').children].map(e => e.getBoundingClientRect()); return b.right <= t.left && t.right <= d.left; })()`), `${name}: a long name stays inside its page (${await wide()})`);
-  await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`); if (shot) await g.shot(`own-long-${w}x${h}`);
+  await g.tap('Back to the layers'); await sleep(400); check(!await wide(), `${name}: and its row, and the bar (${await wide()})`);
+  // At the largest text a long word of their own takes room from beside Done, and covers no arrow.
+  await g.ev(`void (document.documentElement.dataset.mSize = 'largest')`); await sleep(400); { const b = await g.ev(BESIDE), on = await g.ev(NAME); check(b[1] && on.whole, `${name}: nor does it cover an arrow at the largest text (${on.name}: ${b})`); if (shot) await g.shot(`own-largest-${w}x${h}`); }
+  await g.ev(`void (document.documentElement.dataset.mSize = '')`); await sleep(300); if (shot) await g.shot(`own-long-${w}x${h}`);
 
   // The page moved none of it, and a turn there and back keeps every layer.
   await shut(); await sleep(900); n = await g.ev(INKS); await g.tap('Next page'); await sleep(500); await g.tap('Previous page'); await sleep(1200); const back = await g.ev(INKS);

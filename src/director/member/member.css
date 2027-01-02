@@ -1114,6 +1114,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-bar { display: flex; flex-wrap: wrap; align-items: center; }
 .dir-part-reader-bar span { display: flex; align-items: center; flex: none; }
 .dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* With Done alone at the other end there is room to spare there: the arrows and a long name take what they need of it. */
+.dir-part-reader-bar > .dir-part-reader-nav:has(~ .dir-part-reader-out > button:only-child) { min-width: min-content; }
 .dir-part-reader-bar > .dir-part-reader-out { flex: 1 0 0; min-width: max-content; justify-content: flex-end; gap: 2px; }
 .dir-part-reader-bar > .dir-part-reader-break { flex: 0 0 100%; }
 .dir-part-reader-bar > .dir-part-reader-strip { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
