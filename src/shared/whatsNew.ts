@@ -97,15 +97,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-02-reader-piano-bars',
-    personnel: true,
-    date: '2027-01-02',
-    title: 'More music above the piano',
-    audience: 'both' as const,
-    expires: '2027-01-16',
-    bullets: ['Opening the piano puts the bars away, so the music fills the screen above the keys. Tap the middle of the page to bring them back.'],
-  }] : []),
-  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
     personnel: true,
     date: '2027-01-02',
@@ -173,6 +164,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-piano-bars',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'More music above the piano',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Opening the piano puts the bars away, so the music fills the screen above the keys. Tap the middle of the page to bring them back.'],
+  }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
     personnel: true,
