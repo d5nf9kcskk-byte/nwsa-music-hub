@@ -515,7 +515,8 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     for (const c of calls) for (const p of concertPieces(pieces, c)) if (!rank.has(p.id)) rank.set(p.id, rank.size);
     return pieces
       .map(p => ({ piece: p, parts: partsOn(p, calls), scores: studyScores(p, calls) }))
-      .filter(x => x.parts.length || x.scores.length || (rank.has(x.piece.id) && !x.piece.tacet))
+      // A TACET score posted on a placeholder is no music of theirs: it never makes a row, here or under Other music.
+      .filter(x => (x.piece.tacet ? x.parts.some(p => p.role !== 'score') : x.parts.length || x.scores.length || rank.has(x.piece.id)))
       .sort((a, b) => (rank.get(a.piece.id) ?? rank.size) - (rank.get(b.piece.id) ?? rank.size));
   }, [calls, pieces, partsOn, studyScores]);
 
@@ -539,15 +540,19 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     .map(c => ({ concert: c, list: concertPieces(pieces, c).filter(p => !p.tacet) }))
     .filter(x => x.list.length), [calls, pieces]);
 
+  /** A concert book's first page (#concert-front), from the same answer as the book itself. */
+  const frontOf = useCallback((c: CalendarEvent) => concertSheet({ org: ORG, concert: c, view, conducts: conducted.has(c.id), program: concertPieces(pieces, c), mineOf: p => playing(partsOn(p, [c])) }), [view, conducted, pieces, partsOn]);
   // Part books (#part-books): per coming concert, my parts in program order, one
-  // PDF, with a TACET page where a piece the orchestra does not play falls.
+  // PDF, with a TACET page for every piece its front sheet calls TACET, so the
+  // two agree: the orchestra's own, and a piece with no part for me.
   // That concert's parts only: a part change there governs its book.
   const books = useMemo(() => calls.filter(e => e.type === 'Concert')
     .map(c => {
       const program = concertPieces(pieces, c);
-      return { concert: c, parts: partBookEntries(program, new Map(program.map(p => [p.id, playing(partsOn(p, [c]))]))) };
+      const { rows } = frontOf(c);
+      return { concert: c, parts: partBookEntries(program.map((p, i) => (rows[i].mark === 'TACET' ? { ...p, tacet: true } : p)), new Map(program.map(p => [p.id, playing(partsOn(p, [c]))]))) };
     })
-    .filter(b => b.parts.length), [calls, pieces, partsOn]);
+    .filter(b => b.parts.length), [calls, pieces, partsOn, frontOf]);
 
   // The Next rehearsal's music, as words (rehearsalPieces): never a door to a part.
   const rehearsalMusic = useMemo(() => (partsReady && rehearsal ? rehearsalPieces(rehearsal, calls, pieces) : null), [partsReady, rehearsal, calls, pieces]);
@@ -1147,8 +1152,6 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
       </div>
     );
   };
-  /** A concert book's first page (#concert-front), from the same answer as the book itself. */
-  const frontOf = (c: CalendarEvent) => concertSheet({ org: ORG, concert: c, view, conducts: conducted.has(c.id), program: concertPieces(pieces, c), mineOf: p => playing(partsOn(p, [c])) });
   /** A concert's whole program for the reader's Setlist (#reader-setlist), so a part opened from it can go to the next
    *  piece's part without closing: each piece's first part of theirs (pieceState's answer when there is none). */
   const setOf = (concertId: string | undefined, at: Where): OnSet | undefined => {

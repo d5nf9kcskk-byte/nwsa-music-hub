@@ -59,7 +59,7 @@ const PartReader = lazy(loadReader);
 
 const NO_PARTS: readonly HubPart[] = [];
 /** One piece and the parts the Hub hands out for it, as the office's library lists them. */
-interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[]; /** Any part of it is hire material: no batch is printed (sectionPrint.ts refuses it too). */ hire?: boolean }
+interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[]; /** The orchestra does not play it (RepertoirePiece.tacet). */ tacet?: boolean; /** Any part of it is hire material: no batch is printed (sectionPrint.ts refuses it too). */ hire?: boolean }
 const NO_SHELF: readonly ShelfPiece[] = [];
 const NO_PROGRAMS: readonly ShelfProgram[] = [];
 /** Concert order or A to Z, remembered on this device. Private browsing may refuse it: then concert order. */
@@ -109,6 +109,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  /** What an upload that lost its connection left unsent, kept so Try again needs no second pick. */
+  const [again, setAgain] = useState<File[]>([]);
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
@@ -138,7 +140,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
   async function add(picked: File[]) {
-    setError('');
+    setError(''); setAgain([]);
     let last = '';
     for (const file of picked) {
       try {
@@ -153,6 +155,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         last = fileId;
       } catch (err) {
         setError(`${file.name}: ${said(err)}`);
+        if (!(err instanceof LibraryRefused)) setAgain(picked.slice(picked.indexOf(file)));
         break;
       }
     }
@@ -323,6 +326,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
+      {error && again.length > 0 && !job && <button type="button" className="dir-tool-btn" onClick={() => void add(again)}>Try again</button>}
       {ready.length > 0 && shown.length === 0 && shelved.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
       {shown.map(f => (
         <div key={f.id} className="dir-member-row">
@@ -392,7 +396,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               <summary>
                 <span className="dir-line-text">
                   <span className="dir-line-title">{n ? `${n}. ` : ''}{p.title}</span>
-                  <span className="dir-line-meta">{[p.composer, `${p.parts.length} ${p.parts.length === 1 ? 'part' : 'parts'}`].filter(Boolean).join(' · ')}</span>
+                  <span className="dir-line-meta">{[p.composer, p.tacet ? 'Tacet' : `${p.parts.length} ${p.parts.length === 1 ? 'part' : 'parts'}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <ChevronRight className="dir-line-go" aria-hidden />
               </summary>
@@ -538,7 +542,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const { pieces } = useRepertoire();
   // The same parts by piece for the shelf: the score, then the parts in score order (as in Newzik).
   const shelf = useMemo(() => pieces.filter(p => p.memberParts?.length)
-    .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
+    .map(p => ({ id: p.id, title: p.title, composer: p.composer, tacet: p.tacet, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
       parts: partsInScoreOrder(p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
   const programs = useShelfPrograms(pieces);

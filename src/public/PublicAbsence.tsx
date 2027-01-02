@@ -1,9 +1,9 @@
 import { LineBox } from '../shared/LineBox';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Search, Check, CalendarX, DoorOpen, CalendarOff, UserCheck } from 'lucide-react';
 import { collection, doc, setDoc } from 'firebase/firestore';
-import { ref as storageRef, uploadString } from 'firebase/storage';
+import { ref as storageRef } from 'firebase/storage';
 import { db } from '../director/firebase';
 import { storage } from '../director/firebaseAuth';
 import { useStudentsPublic } from './hooks/usePublicRoster';
@@ -25,6 +25,8 @@ import './checkin.css';
 import './absence.css';
 import { GrowTextarea } from '../shared/GrowTextarea';
 import { EmailText } from '../shared/EmailText';
+import { orLost } from '../shared/orLost';
+import { putFile } from '../shared/putFile';
 
 /**
  * Rehearsal Absence & Early Dismissal Report (#absence-report). A public,
@@ -88,6 +90,9 @@ export function PublicAbsence() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
+  /** A report is on its way and not finished: it cannot be taken back, so what it says is locked and the button sends the rest of it. */
+  const [held, setHeld] = useState(false);
+  const sent = useRef<{ same: string; photoPath?: string; saved: Promise<void> } | null>(null);
 
   const folded = fold(q.trim());
   const matches = useMemo(() => {
@@ -138,9 +143,8 @@ export function PublicAbsence() {
     if (!db || !valid || !student || !category || state === 'saving') return;
     setState('saving'); setError('');
     try {
-      const ref = doc(collection(db, 'plannedAbsences'));
-      const photoPath = category === 'leaving-early' && photo ? `absenceExcusePhotos/${ref.id}/excuse.jpg` : undefined;
-      await setDoc(ref, {
+      const withPhoto = category === 'leaving-early' && !!photo;
+      const report = {
         studentId: student.id,
         studentName: student.name,
         date,
@@ -152,14 +156,12 @@ export function PublicAbsence() {
           ? 'Leaving early (office note) — see attached photo'
           : reason.trim()
         ).slice(0, 300),
-        submittedAt: Date.now(),
         status: 'pending',
         email: email.trim().slice(0, 254),
         ensembleIds,
         category,
         timeWindow,
         ...(timeWindow === 'specific' ? { startTime, endTime } : {}),
-        ...(photoPath ? { photoPath } : {}),
         ...(category === 'parent-signout' ? {
           parentName: parentName.trim().slice(0, 120),
           parentContact: parentContact.trim().slice(0, 120),
@@ -167,14 +169,28 @@ export function PublicAbsence() {
         } : {}),
         acknowledged,
         ...(notes.trim() ? { notes: notes.trim().slice(0, 500) } : {}),
-      });
+      };
+      // The same report pressed again after its connection was lost is that
+      // report, not a second one: only what is still missing is sent.
+      const same = JSON.stringify([report, withPhoto]);
+      if (sent.current?.same !== same) {
+        const ref = doc(collection(db, 'plannedAbsences'));
+        const photoPath = withPhoto ? `absenceExcusePhotos/${ref.id}/excuse.jpg` : undefined;
+        const saved = setDoc(ref, { ...report, submittedAt: Date.now(), ...(photoPath ? { photoPath } : {}) });
+        const mine = { same, photoPath, saved };
+        sent.current = mine;
+        saved.catch(() => { if (sent.current === mine) sent.current = null; }); // refused: the next press is a new one
+      }
+      const { photoPath, saved } = sent.current;
+      await orLost(saved);
       if (photoPath && photo && storage) {
-        await uploadString(storageRef(storage, photoPath), photo, 'data_url');
+        await putFile(storageRef(storage, photoPath), Uint8Array.from(atob(photo.slice(photo.indexOf(',') + 1)), c => c.charCodeAt(0)), { contentType: 'image/jpeg' });
       }
       setState('done');
     } catch {
       setState('error');
-      setError(t('abs.err.send', { email: ORG.contactEmail }));
+      setHeld(!!sent.current);
+      setError(t(sent.current ? 'abs.err.held' : 'abs.err.send', { email: ORG.contactEmail }));
     }
   }
 
@@ -220,7 +236,7 @@ export function PublicAbsence() {
         <h1>{t('nav.absence')}</h1>
       </header>
 
-      <div className="pub-card" style={{ borderLeft: '3px solid var(--pub-accent, #0d7e8e)' }}>
+      <div className="pub-card" inert={held} style={{ borderLeft: '3px solid var(--pub-accent, #0d7e8e)' }}>
         <p style={{ margin: '0 0 10px', fontWeight: 600 }}>{t('abs.beforeYou')}</p>
         <p className="pub-muted" style={{ margin: '0 0 12px' }}>
           {t('abs.policy')}
@@ -236,7 +252,7 @@ export function PublicAbsence() {
         <div className="pub-signup-step-num">1</div>
         <div className="pub-signup-step-title">{t('abs.step.name')}</div>
       </div>
-      <div className="pub-card">
+      <div className="pub-card" inert={held}>
         {student ? (
           <div className="pub-signup-me">
             <div>
@@ -280,7 +296,7 @@ export function PublicAbsence() {
             <div className="pub-signup-step-num">2</div>
             <div className="pub-signup-step-title">{t('abs.step.details')}</div>
           </div>
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <label className="pub-absence-label" htmlFor="ab-email">{t('abs.email')}</label>
             <LineBox id="ab-email" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
               autoComplete="email" maxLength={254} value={email}
@@ -328,7 +344,7 @@ export function PublicAbsence() {
             <div className="pub-signup-step-num">3</div>
             <div className="pub-signup-step-title">{t('abs.step.what')}</div>
           </div>
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <div className="pub-absence-categories" role="radiogroup" aria-label={t('abs.categoryAria')}>
               {CATEGORY_INFO.map(c => (
                 <button
@@ -386,7 +402,7 @@ export function PublicAbsence() {
             )}
           </div>
 
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <label className="pub-absence-label" htmlFor="ab-notes">
               {t('abs.notes')} <span className="pub-signup-optional">{t('misc.optional')}</span>
             </label>

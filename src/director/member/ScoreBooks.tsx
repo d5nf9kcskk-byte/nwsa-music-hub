@@ -16,7 +16,9 @@ import { buildBook, type Book, type HubPart } from './Setlists';
  * for a coming concert's pieces, in program order (`concertPieces`, the same
  * order a player's part book follows), read as ONE book in the Hub's reader.
  * Built by the setlist's own `buildBook`, so each page is its score's own
- * page and a mark made here is the same mark as on the score alone.
+ * page and a mark made here is the same mark as on the score alone. A piece
+ * the orchestra does not play (`tacet`) with no score posted keeps its place
+ * with the part books' own TACET page, made here, which takes no marks.
  *
  * The office's library only (Library's `shelf`): those levels may read every
  * posted file. Nothing is stored: the book is made again each time it opens.
@@ -36,10 +38,12 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))
     .map(c => ({
       concert: c,
-      scores: concertPieces(pieces, c).flatMap(p => (p.memberParts ?? []).filter(m => m.role === 'score')
-        .map((m): HubPart => ({ path: m.path, label: m.label, piece: p.title, composer: p.composer, sha256: m.sha256 }))),
+      scores: concertPieces(pieces, c).flatMap((p): HubPart[] => {
+        const posted = (p.memberParts ?? []).filter(m => m.role === 'score').map(m => ({ path: m.path, label: m.label, piece: p.title, composer: p.composer, sha256: m.sha256 }));
+        return posted.length || !p.tacet ? posted : [{ path: '', label: 'Tacet', piece: p.title, composer: p.composer }];
+      }),
     }))
-    .filter(b => b.scores.length > 0), [events, pieces, today]);
+    .filter(b => b.scores.some(s => s.path)), [events, pieces, today]);
 
   if (!books.length) return null;
 
@@ -54,8 +58,11 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
     onError('');
     setBuilding(b.concert.id);
     try {
-      const book = await buildBook({
-        owner, uid, key: `scores:${b.concert.id}:${at}`, name, fileName: partFileName(s.piece, s.label), opener, hubParts: [s], fetchHubPart,
+      const key = `scores:${b.concert.id}:${at}`;
+      const book: Book | null = !s.path
+        ? { key, bytes: await (await import('./tacetPage')).tacetPdf(s.piece, s.composer), title: name, fileName: partFileName(s.piece, s.label), opener, marks: { ownerId: owner, parts: [] } }
+        : await buildBook({
+        owner, uid, key, name, fileName: partFileName(s.piece, s.label), opener, hubParts: [s], fetchHubPart,
         items: [{ k: 'part' as const, path: s.path, label: s.label, piece: s.piece }],
       });
       if (book && still && !still()) return undefined;
