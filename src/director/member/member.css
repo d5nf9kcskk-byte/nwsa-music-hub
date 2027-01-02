@@ -914,6 +914,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    title keeps its width. */
 .dir-part-reader-head:not([data-concert]) { flex-wrap: wrap; justify-content: flex-end; }
 .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 10em; }
+/* Concert mode: the lock goes under the title only when the title's longest word needs the room (#no-cut-words). */
+.dir-part-reader-head[data-concert] { flex-wrap: wrap; justify-content: flex-end; }
+.dir-part-reader-head[data-concert] > .dir-part-reader-title { flex: 1 1 0; min-width: min-content; }
 .dir-part-reader-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-height: 48px; }
 .dir-part-reader-acts > .dir-tool-btn { gap: 8px !important; padding: 0 16px !important; }
 .dir-part-reader-acts > .dir-tool-btn > svg { width: 16px; height: 16px; }
