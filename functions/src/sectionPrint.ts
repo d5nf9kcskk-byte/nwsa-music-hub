@@ -84,6 +84,10 @@ function pdfPen(pdf: PDFDocument, page: PDFPage, fonts: Fonts, multiply: boolean
   const pen = {
     lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', strokeStyle: '#000000', fillStyle: '#000000', globalAlpha: 1,
     font: '10px sans-serif', textAlign: 'left', textBaseline: 'alphabetic',
+    save() { ops.push(pushGraphicsState()); },
+    restore() { ops.push(popGraphicsState()); },
+    translate(x: number, y: number) { ops.push(concatTransformationMatrix(1, 0, 0, 1, x, y)); },
+    rotate(a: number) { ops.push(concatTransformationMatrix(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0)); },
     beginPath() { path = []; },
     moveTo(x: number, y: number) { path.push(moveTo(x, y)); at = [x, y]; },
     lineTo(x: number, y: number) { path.push(lineTo(x, y)); at = [x, y]; },

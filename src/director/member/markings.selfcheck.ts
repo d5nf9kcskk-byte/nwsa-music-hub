@@ -1044,5 +1044,23 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'with no image to hand, a picture draws a grey frame where it is (the reader draws the image itself)');
 }
 
+// ── A stamp and words on a page turned on its side (#reader-rearrange) ──
+{
+  const near = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.15);
+  const flat = makeText('Solo\nsul G', 'k', 300, 400, 1, 10) as Stroke, word = { ...flat, r: -90 }, b = markBox(flat), t = markBox(word), w = b.x1 - b.x0, h = b.y1 - b.y0;
+  // Turned left about its point, it runs up the page from there, and its second line is to the right.
+  check(near([t.x0, t.y0, t.x1, t.y1], [294, 400 - w, 294 + h, 400]), 'turned words cover what they are drawn on');
+  check(hitsStroke(word, 300, 400 - w + 2, 0) && !hitsStroke(word, 300 + w - 2, 400, 0) && hitsStroke(flat, 300 + w - 2, 400, 0), 'and are found there, not where they would lie upright');
+  const clef = { ...makeStamp('gclef', 'k', 300, 400, 1, 20), r: 90 } as Stroke, sb = stampBox('gclef', 20)!;
+  check(sb.h > sb.w * 2 && hitsStroke(clef, 300 + sb.h / 2 - 1, 400, 0) && !hitsStroke(clef, 300, 400 + sb.h / 2 - 1, 0), 'so is a stamp');
+  check(isStroke(word) && isStroke(clef) && pasted(word, 1, 1, 9).r === -90 && near(decodePts(moved(word, 0, 0, 1, (t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2, 180).pts), [300, 400]), 'a copy keeps the turn, and words go round by their own middle');
+  const calls: string[] = [], ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.filter(v => typeof v === 'number').map(v => Math.round((v as number) * 100) / 100)})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, word, [300, 400]);
+  check(calls.slice(0, 4).join() === 'save(),translate(300,400),rotate(-1.57),fillText(0,0)' && calls.at(-1) === 'restore()', `turned about its point, and the canvas is put back (${calls.join(' ')})`);
+}
+
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
 process.exit(failures ? 1 : 0);

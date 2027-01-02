@@ -53,18 +53,17 @@ export const asPosted = (count: number): OrderPage[] => Array.from({ length: cou
 
 // ── What is open, in the player's order ──
 /** One page as the reader turns to it: its page in the open document (0: a blank one), its part, and its turn. */
-export interface Run extends PartSpan { first?: number }
 export interface Row { raw: number; path?: string; q: Quarter }
 export interface Order {
   rows: readonly Row[];
   /** The parts, cut where the order breaks them: each run of pages that follow on (`first`: the posted page it begins on). */
-  parts: Run[];
+  parts: PartSpan[];
   /** Where what begins on an open document's page begins now (a piece of a concert book). */
   from: ReadonlyMap<number, number>;
 }
 /** Every open page in its part's own order, or null where nothing is rearranged. A page of no part stays where it is. */
 export function layOrder(parts: readonly PartSpan[], pages: number, ordOf: (path: string) => Ord | undefined): Order | null {
-  const rows: Row[] = [], runs: Run[] = [], from = new Map<number, number>();
+  const rows: Row[] = [], runs: PartSpan[] = [], from = new Map<number, number>();
   let any = false;
   for (let n = 1; n <= pages;) {
     const s = parts.find(p => n >= p.start && n < p.start + p.count);

@@ -23,6 +23,7 @@
 import { alphaOf, liveStrokes, onPaper, stampBox, type Stroke } from './markings.ts';
 import { readSpots, type Spot } from './spots.ts';
 import { readSplits, type Split } from './halfSplit.ts';
+import { readOrder, type Ord } from './pageOrder.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -305,6 +306,8 @@ export interface PartPrefs {
   btn: Spot[];
   /** Where a half-page turn is cut (#reader-half-split, halfSplit.ts), by page; page 0 is every page. */
   hs: Split[];
+  /** The player's own order of the pages (#reader-rearrange, pageOrder.ts); empty is as posted. */
+  ord: Ord;
 }
 /** A page of the part file (its own numbering, not a concert book's), the player's name for it and its colour (#rrggbb; none on an older one). */
 export interface Bookmark { p: number; n: string; c?: string }
@@ -313,7 +316,7 @@ const MAX_BOOKMARK_NAME = 40;
 /** As far as two fingers zoom in. Newzik goes to about 4.3. It costs no more memory than 2 does: the page's canvas is at
  *  MAX_CANVAS_EDGE by then, and the ink never holds more than a screenful (#reader-ink-sharp). */
 export const MAX_ZOOM = 4.5;
-export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [] };
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [], ord: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -338,6 +341,7 @@ export function readPrefs(v: unknown): PartPrefs {
     two: p.two === true,
     btn: readSpots(p.btn),
     hs: readSplits(p.hs),
+    ord: readOrder(p.ord),
     bm: (Array.isArray(p.bm) ? p.bm : []).reduce<Bookmark[]>((l, v) => {
       const b = obj(v);
       return b && Number.isInteger(b.p) && (b.p as number) >= 1 && (b.p as number) <= 999 && typeof b.n === 'string' ? withBookmark(l, b.p as number, b.n, b.c) : l;

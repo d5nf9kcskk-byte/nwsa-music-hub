@@ -93,8 +93,10 @@ export interface Stroke {
   /** A picture only (#reader-pictures): its image's id (IMAGE_ID), under the owner's own path. Its points are the box it
    *  is drawn in, top left then bottom right. */
   i?: string;
-  /** A picture only (#reader-twist): how far it is turned, in degrees clockwise about the middle of its box (keptTurn).
-   *  Absent: upright. With it, `pts` is two corners as drawn (`upright`), which a build before this leaves out or draws upright. */
+  /** A picture (#reader-twist): how far it is turned, in degrees clockwise about the middle of its box (keptTurn).
+   *  Absent: upright. With it, `pts` is two corners as drawn (`upright`), which a build before this leaves out or draws upright.
+   *  A stamp or words put on a page that is turned on its side (#reader-rearrange): the quarter turn about its point that has it
+   *  upright for the eye. A build before this draws it square to the paper, at the same place. */
   r?: number;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
@@ -513,7 +515,7 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   if (s.tool === 'st') {
     const b = stampBox(s.g, s.w), least = s.w / 4;
     if (!b) return false;
-    const dx = Math.abs(x - xy[0]), dy = Math.abs(y - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
+    const [tx, ty] = s.r ? turned(x, y, xy[0], xy[1], -s.r) : [x, y], dx = Math.abs(tx - xy[0]), dy = Math.abs(ty - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
     if (dx > r + hw || dy > r + hh) return false;
     // A chord box (#reader-guitar) is found on its top and bottom edges and outside its sides only, so a finger dot, an x
     // or an o goes inside it, on the outer strings too (the sides ARE strings 6 and 1): a tap there puts one down, and
@@ -764,11 +766,17 @@ const textSpan = (s: string | undefined, w: number): [number, number] => {
   const lines = (s ?? '').split('\n');
   return [Math.max(...lines.map(l => l.length)) * w * 0.55, (lines.length - 1) * w * LINE];
 };
+/** A box turned with the mark it is of, about the mark's point: the upright one round it. */
+export const turnedRound = (b: Box, x: number, y: number, r?: number): Box => {
+  if (!r) return b;
+  const c = [turned(b.x0, b.y0, x, y, r), turned(b.x1, b.y0, x, y, r), turned(b.x1, b.y1, x, y, r), turned(b.x0, b.y1, x, y, r)], xs = c.map(p => p[0]), ys = c.map(p => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+};
 /** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its lines. */
 export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
-  if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
-  if (s.tool === 'tx') { const [across, down] = textSpan(s.s, s.w); return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + across, y1: xy[1] + down + s.w * 0.6 }; }
+  if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return turnedRound({ x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }, xy[0], xy[1], s.r); }
+  if (s.tool === 'tx') { const [across, down] = textSpan(s.s, s.w); return turnedRound({ x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + across, y1: xy[1] + down + s.w * 0.6 }, xy[0], xy[1], s.r); }
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
   if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
@@ -846,7 +854,7 @@ export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, 
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k)), w = clampWidth(s.tool, s.w * k);
   if (deg) {
     // Words are kept by the left end of their first line: it is their middle that goes round.
-    const [hx, hy] = s.tool === 'tx' ? textSpan(s.s, w).map(v => v / 2) : [0, 0];
+    const [hx, hy] = s.tool === 'tx' ? turned(...textSpan(s.s, w).map(v => v / 2) as [number, number], 0, 0, s.r ?? 0) : [0, 0];
     for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + hx, xy[i + 1] + hy, cx, cy, deg); xy[i] = x - hx; xy[i + 1] = y - hy; }
   }
   return { pts: encodePts(xy), w };
@@ -1144,7 +1152,7 @@ export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
 
 // ── Drawing ──
 /** The slice of a canvas context a stroke needs (a real one, or the selfcheck's). */
-type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'closePath' | 'stroke' | 'arc' | 'fill' | 'fillText'
+type Pen = Pick<CanvasRenderingContext2D, 'save' | 'restore' | 'translate' | 'rotate' | 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'closePath' | 'stroke' | 'arc' | 'fill' | 'fillText'
   | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha' | 'font' | 'textAlign' | 'textBaseline'>;
 
 /** The box a stamp is drawn in, in PDF points, centred on its point: its glyph's, or its words' (letters about half as wide as tall). */
@@ -1225,6 +1233,15 @@ export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, '
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out never is: it is `paper`, the colour of the page it covers. */
 export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string, paper = PAPER): void {
   const { tool, w } = m, a = alphaOf(m);
+  // A stamp or words upright on a page that is turned on its side (#reader-rearrange).
+  if (m.r && (tool === 'st' || tool === 'tx')) {
+    ctx.save();
+    ctx.translate(xy[0], xy[1]);
+    ctx.rotate((m.r * Math.PI) / 180);
+    drawStroke(ctx, { ...m, r: undefined }, [0, 0], ink, paper);
+    ctx.restore();
+    return;
+  }
   // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
   if (tool === 'im') {
     const [x0, y0, x1, y1, x2, y2, x3, y3] = corners(upright(xy, m.r), m.r);

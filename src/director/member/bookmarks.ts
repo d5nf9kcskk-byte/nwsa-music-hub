@@ -12,10 +12,10 @@ import { MAX_BOOKMARKS, withBookmark, type Bookmark } from './layers.ts';
 /** A bookmark and where it is now: its part, and the reader's page. */
 export interface Placed extends Bookmark { path: string; at: number }
 
-/** Every open part's bookmarks, in reading order. One whose page is not there (a shorter file posted since) is not listed. */
+/** Every open part's bookmarks, in reading order. One whose page is not there (a shorter file posted since, or taken out by the player) is not listed, and stays kept. */
 export function placedBookmarks(parts: readonly PartSpan[], pages: number, prefs: ReadonlyMap<string, { bm: readonly Bookmark[] }>): Placed[] {
   const at = new Map<string, number>();
-  for (let n = 1; n <= pages; n++) { const r = pageRef(parts, n); if (r) at.set(`${r.path}|${r.page}`, n); }
+  for (let n = 1; n <= pages; n++) { const r = pageRef(parts, n); if (r && !at.has(`${r.path}|${r.page}`)) at.set(`${r.path}|${r.page}`, n); } // a page shown twice (#reader-rearrange): its first place
   return [...prefs].flatMap(([path, p]) => p.bm.map(b => ({ ...b, path, at: at.get(`${path}|${b.p}`) ?? 0 }))).filter(b => b.at).sort((a, b) => a.at - b.at);
 }
 
