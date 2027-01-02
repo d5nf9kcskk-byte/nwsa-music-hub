@@ -43,6 +43,10 @@
 .dir-reader-sounds li[data-now] { background: color-mix(in srgb, var(--rd-accent) 10%, transparent); }
 .dir-reader-sounds li .dir-reader-sounds-more { flex: none; width: 44px; min-height: 44px; display: grid; place-items: center; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .dir-reader-sounds li .dir-reader-tool-row { padding: 0 0 8px; }
+/* Rename and Delete ask in the row itself (#reader-no-popups). */
+.dir-reader-sounds-ask > p { margin: 4px 0 8px; padding: 0 8px; overflow-wrap: anywhere; }
+.dir-reader-sounds-ask > label { display: grid; gap: 4px; margin: 4px 0 8px; padding: 0 8px; font-size: var(--m-13, 13px); color: var(--dir-text-muted); }
+.dir-reader-sounds-ask textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--dir-border); border-radius: 10px; background: var(--dir-bg, #fff); color: var(--dir-text, #111); font: inherit; font-size: max(16px, var(--m-16, 16px)); }
 .dir-reader-sounds summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 .dir-reader-sounds summary::before { content: '▸'; margin-right: 8px; }
 .dir-reader-sounds details[open] > summary::before { content: '▾'; }

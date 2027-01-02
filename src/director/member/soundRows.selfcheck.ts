@@ -105,7 +105,7 @@ const old = { state: 'ready', size: 7, type: 'audio/wav', at: 8 } as const;
   check(/__ORG_STANDALONE__ \|\| away \? undefined : watchRecordings\(/.test(library) && /!known \? 'any recordings'/.test(library), 'the library listens to no recordings while the reader is open, and its question never leaves out ones it does not know of');
   const pick = list.slice(list.indexOf('const pick = async')), begun = pick.indexOf('const begun = inTap();');
   check(begun > 0 && begun < pick.indexOf('await takeBlob(') && pick.includes(', tell, begun));'), 'a sound that must be fetched is begun in the tap, before anything is waited for: Safari refuses it seconds later');
-  check(/what === 'delete'\) \{\s*if \(!window\.confirm\(/.test(list), 'nothing is deleted without a question');
+  check((list.match(/act\(r, [^)]*'delete'/g) ?? []).length === 1 && /void act\(r, 'delete'\)/.test(list) && !/window\.(confirm|prompt)\(/.test(list), 'nothing is deleted without a question, and no browser box asks it');
   check(/prefers-reduced-motion: reduce\) \{\s*\.dir-part-reader-changes-at\[data-tool="sounds"\] > \.dir-part-reader-changes \{ animation: none !important; \}/.test(css) && !/\.animate\(/.test(list + bar), 'reduced motion: the card is there and gone, with no travel');
   check(/recs\.reduce\(\(n, r\) => n \+ r\.size, 0\)/.test(library) && /recs\.filter\(r => r\.piece === `lib\/\$\{f\.id\}`\)\.length \+ \(f\.audio \? 1 : 0\)/.test(library), 'the library\'s used figure counts recordings, and its delete question says they go too');
   const privacy = read('../../public/PlayerPrivacy.tsx');
