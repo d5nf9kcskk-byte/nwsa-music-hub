@@ -615,9 +615,22 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(inPoly(1, 5, [0, 0, 10, 10, 10, 0, 0, 10]) && !inPoly(5, 1, [0, 0, 10, 10, 10, 0, 0, 10]), 'a lasso that crosses itself: even-odd');
   const list: [string, Stroke][] = [['l', line], ['m', mf], ['t', tx!]];
   check(same(lassoed(list, square), ['l']) && same(lassoed(list, [0, 0, 400, 0, 400, 500, 0, 500]), ['l', 'm', 't']), 'a lasso takes the marks inside it');
-  check(same(lassoed(list, [0, 0, 160, 0, 160, 200, 0, 200]), ['l']) && same(lassoed(list, [0, 0, 120, 0, 120, 200, 0, 200]), []),
-    'a line is taken when at least half its points are inside');
-  check(same(lassoed(list, [0, 0, 1, 1]), []), 'a lasso too short to enclose anything takes nothing');
+  // Any part of a mark is all of it (#reader-select-part).
+  const loop = (x: number, y: number, r: number) => [x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r];
+  check(same(lassoed(list, loop(100, 100, 4)), ['l']), 'a loop round one end of a line takes it');
+  const bar = makeStroke('pen', 'k', [0, 500, 400, 500], 1);
+  check(decodePts(bar.pts).length === 4 && same(lassoed([['b', bar]], loop(200, 500, 10)), ['b']), 'a loop round the middle of a two-point line takes it, though no point is inside');
+  check(same(lassoed([['b', bar]], [200, 480, 200, 520]), ['b']) && same(lassoed([['b', bar]], [0, 0, 1, 1]), []), 'a quick slash takes what it crosses');
+  check(same(lassoed([['b', bar]], loop(200, 500 - bar.w / 2 - 5, 4)), []) && same(lassoed([['b', bar]], loop(200, 500 - bar.w / 2 - 3, 4)), ['b']), 'the line\'s width counts, and a near miss takes nothing');
+  const arch = makeStroke('pen', 'k', [100, 600, 200, 500, 300, 600], 1);
+  check(same(lassoed([['a', arch]], loop(188, 537, 3)), ['a']), 'the line is taken where it is drawn, a curve, not along its stored points');
+  const ring = { ...bar, k: 1 as const, pts: encodePts([300, 300, 500, 300, 500, 500, 300, 500, 300, 300]) };
+  check(same(lassoed([['o', ring]], loop(400, 400, 30)), []) && same(lassoed([['o', { ...ring, f: 1 as const }]], loop(400, 400, 30)), ['o']),
+    'a loop in the empty middle of a shape takes nothing; in a filled one it takes it');
+  const mb = markBox(mf);
+  check(same(lassoed([['m', mf]], loop(mb.x1 + 2, 300, 3)), ['m']) && same(lassoed([['m', mf]], loop(mb.x1 + 8, 300, 3)), []), 'a loop over the edge of a stamp takes it');
+  const two = { ...tx!, s: 'div.\nunis.' };
+  check(same(lassoed([['t', two]], loop(55, 400 + two.w * 1.2, 3)), ['t']) && same(lassoed([['t', tx!]], loop(55, 400 + two.w * 1.2, 3)), []), 'a second line of words is part of them');
   const mv = moved(line, 10, -5);
   check(same(decodePts(mv.pts), [110, 95, 160, 125, 210, 95]) && mv.w === line.w, 'a move shifts every point and keeps the width');
   const big = moved(mf, 0, 0, 2, 300, 300);
@@ -952,9 +965,9 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(!rubsOut(pic, 103, 230, 4) && !rubsOut(pic, 200, 257, 4), 'just inside the edge (a fingering by the staff) the eraser takes ink, not the picture');
   const line = makeStroke('pen', 'k', [0, 0, 100, 100], 1);
   check(rubsOut(line, 50, 50, 2) === hitsStroke(line, 50, 50, 2) && rubsOut(line, 90, 10, 2) === hitsStroke(line, 90, 10, 2), 'anything else is rubbed out as before');
-  // A lasso round its middle takes it; one round a corner does not.
-  check(same(lassoed([['p', pic]], [190, 220, 210, 220, 210, 240, 190, 240]), ['p']) && same(lassoed([['p', pic]], [95, 195, 110, 195, 110, 210, 95, 210]), []),
-    'a lasso takes a picture by its middle');
+  // A loop inside it or over a corner takes it; one beside it does not.
+  check(same(lassoed([['p', pic]], [190, 220, 210, 220, 210, 240, 190, 240]), ['p']) && same(lassoed([['p', pic]], [95, 195, 110, 195, 110, 210, 95, 210]), ['p'])
+    && same(lassoed([['p', pic]], [80, 180, 95, 180, 95, 195, 80, 195]), []), 'a lasso takes a picture by any part of it');
   const big = moved(pic, 10, 20, 2, 100, 200);
   check(same(decodePts(big.pts), [120, 240, 520, 360]) && big.w === 1, 'a moved and resized picture keeps its shape, and its width stays 1');
   check(same(decodePts(moved(pic, -150, -230).pts), [0, 0, 200, 60]) && same(decodePts(moved(pic, 0, 0, 3, 300, 260).pts), [0, 80, 600, 260]),
@@ -962,6 +975,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   // Turned (#reader-twist): `r` says how it lies, and its points are two opposite corners as drawn.
   const tilt = { ...pic, pts: encodePts([230, 130, 170, 330]), r: 90 }, near = (x: readonly number[], y: readonly number[]) => x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 0.11), bx = markBox(tilt);
   check(near([bx.x0, bx.y0, bx.x1, bx.y1], [170, 130, 230, 330]) && near(reaches(tilt), [230, 130, 230, 330, 170, 330, 170, 130]), 'a picture on its side covers what it covers on its side');
+  check(same(lassoed([['p', tilt]], [195, 320, 205, 320, 205, 340, 195, 340]), ['p']) && same(lassoed([['p', tilt]], [110, 220, 130, 220, 130, 240, 110, 240]), []), 'a lasso takes a turned picture where it lies');
   check(hitsStroke(tilt, 200, 320, 0) && !hitsStroke(tilt, 120, 230, 2) && rubsOut(tilt, 200, 331, 4) && !rubsOut(tilt, 200, 300, 4), 'a turned picture is found, and rubbed out by its edge, where it lies');
   const spun = moved(pic, 0, 0, 1, 200, 230, 90), back = moved(tilt, 0, 0, 1, 200, 230, -90);
   check(spun.r === 90 && near(decodePts(spun.pts), decodePts(tilt.pts)) && near(decodePts(back.pts), decodePts(pic.pts)) && back.r === null && moved(tilt, 5, 5).r === undefined && moved(tilt, 0, 0, 2, 0, 0).r === undefined, 'turned about its own middle only the angle changes; turned back the field goes; a move or a size leaves it');
