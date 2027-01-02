@@ -629,11 +629,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
           <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
             <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
               aria-label={large ? 'YouTube' : `Move the video, now at the ${CORNER_WORDS[at]}`} aria-disabled={large || undefined}>
-              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span>{(adding.step !== 'busy' && saidOf(adding)) || 'The sound stops when the screen locks'}</span>
+              {!large && <GripHorizontal size={20} aria-hidden="true" />}<span>{(adding.step !== 'busy' && saidOf(adding)) || 'Sound stops when the screen locks'}</span>
             </button>
             {/* In the strip, where it takes no room: the window would be taller, and a phone may have no place for it then. */}
             {adding.step === 'added' && <button type="button" className="dir-reader-tube-word" onClick={undo} aria-label="Undo: take it off this piece">Undo</button>}
             {adding.step === 'wrong' && <button type="button" className="dir-reader-tube-word" onClick={() => { if (adding.refused) window.alert(adding.why); else again(); }}>{adding.refused ? 'Why?' : 'Try again'}</button>}
+            {/* A link, never window.open (#tube-link): YouTube's own button opens a window by script, and in a Home Screen app iPadOS
+                leaves that window blank over the reader once the YouTube app has the video. A link leaves nothing behind. */}
+            {!wrong && adding.step !== 'added' && adding.step !== 'wrong' && <a className="dir-reader-tube-go" href={videoPage(video, view.at)} target="_blank" rel="noopener" onClick={me.pause} aria-label="Open in YouTube" title="Open in YouTube"><Mark /></a>}
             {!room.two && <button type="button" onClick={enlarge} aria-label={big ? 'Smaller' : 'Larger'} title={big ? 'Smaller' : 'Larger'}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>}
             <button type="button" onClick={() => { shut(true); toReader(); }} aria-label="Close the video" title="Close"><X size={22} aria-hidden="true" /></button>
           </div>

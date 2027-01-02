@@ -2535,6 +2535,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/<button className="dir-tool-btn dir-musician-exit" style=\{\{ marginLeft: 'auto' \}\} onClick=\{onExit\}>Back to the Office<\/button>/.test(view)
     && !/\{!view && <button[^>]*>Back to the Office/.test(view),
     'the Player view bar always shows Back to the Office, not only when there is no page to show');
+  check(/\.dir-musician-bar > \.dir-tool-btn\.dir-musician-exit \{[^}]*background: #fff; color: #0f172a;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+    'Back to the Office sets its ground and its words together: the bar is dark in both themes, and --dir-surface is not');
   check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app)
     && /owner: staffOwnerId\(user\.uid\)/.test(view) && /staff=\{staff\}/.test(view),
     'in the Player view a part opens with the office member\'s own marks (staff:<uid>), never the player\'s');
