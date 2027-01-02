@@ -1540,8 +1540,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Their order of a part was made for another copy of it than the one that is open: it shows as posted, and says so. */
   const isOff = (path: string, ord: Ord | undefined) => { const s = postedMarks?.parts.find(p => p.path === path); return !!s && !!ord?.length && !orderFor(ord, countOf(s), s.sha256); };
   const orderOff = posted && onPart && isOff(onPart, prefs.get(onPart)?.ord) ? onPart : '';
-  const saidOff = useRef(new Set<string>());
-  useEffect(() => { if (orderOff && !saidOff.current.has(orderOff)) { saidOff.current.add(orderOff); setInkNote(ORDER_OFF); } else setInkNote(n => (n === ORDER_OFF ? '' : n)); }, [orderOff]);
+  // Each time that part comes up, and after concert mode, which shows no note: said once, it could go by unseen.
+  useEffect(() => { setInkNote(n => (orderOff && !concert ? ORDER_OFF : n === ORDER_OFF ? '' : n)); }, [orderOff, concert]);
   // The setup follows the account (#reader-setup, readerSetup.ts), whichever door opened this reader. What another device
   // changed is put on here while no hand is on the page, and never in concert mode.
   const setup = useRef<ReturnType<typeof keepSetup> | null>(null);
