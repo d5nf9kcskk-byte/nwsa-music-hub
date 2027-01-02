@@ -1158,12 +1158,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The grip never takes the focus from a pointer (no mouse events follow): a button left focused takes a pedal's
     // arrows, and the page would not turn.
     if (grip) e.preventDefault();
-    const el = barRef.current, ink = gesture.current?.kind === 'ink' ? gesture.current : null, touch = e.pointerType === 'touch';
+    // The line being written, if one is: a line whose lift never came is held by nothing, and is over.
+    const g = gesture.current, ink = g?.kind === 'ink' && canvasRef.current?.closest('.dir-part-reader-stage')?.hasPointerCapture(g.id) ? g : null;
+    const el = barRef.current, held = barDrag.current, touch = e.pointerType === 'touch';
     palms.current.delete(e.pointerId);
     // A palm by the Pencil (handTurns' rule: the tools can sit over the page it rests on) neither moves the tools nor presses anything.
-    // By the Pencil is: it writes, it rests on the bar, or it did within PALM_MS. One whose lift never came holds nothing, and counts no more.
-    const held = barDrag.current, stage = ink && !ink.touch ? canvasRef.current?.closest('.dir-part-reader-stage') : null;
-    if (touch && ((ink && stage?.hasPointerCapture(ink.id)) || (held?.pen && held.by.hasPointerCapture(held.id)) || e.timeStamp - lastPen.current < PALM_MS)) { palms.current.add(e.pointerId); return; }
+    // By the Pencil is: it writes, it rests on the bar or carries a pen along it, or it did within PALM_MS.
+    if (touch && ((ink && !ink.touch) || (held?.pen && held.by.hasPointerCapture(held.id)) || e.timeStamp - lastPen.current < PALM_MS)) { palms.current.add(e.pointerId); return; }
     if (e.pointerType === 'pen') { freeGrip(); lastPen.current = e.timeStamp; }
     if (touch) barHands.current.add(e.pointerId);
     // While one finger moves the tools, another moves and presses nothing; one that only rests there gives way to the next. Nor does the
@@ -1199,7 +1200,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     d.trail.add(e);
     if (!d.moved) {
       // A pen held to be moved along the row (penDrag.ts), or a button that went under the pointer and never heard it lift.
-      if (d.by.hasAttribute('data-held') || !e.buttons) { barDrag.current = null; return; }
+      // The Pencil keeps its hold, so that a palm moves nothing meanwhile.
+      if (!e.buttons || (!d.pen && d.by.hasAttribute('data-held'))) barDrag.current = null;
+      if (!barDrag.current || d.by.hasAttribute('data-held')) return;
       // A tap on a button may slip MOVED_PX. Where a row scrolls, sideways is the row's.
       const far = Math.abs(d.y - d.sy);
       if (far < (d.button ? MOVED_PX : BAR_LIFT) || (d.rolls && Math.abs(e.clientX - d.sx) > far)) return;

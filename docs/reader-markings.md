@@ -1133,8 +1133,8 @@ such strip: the page has that room, and the page number is on the bar.
   another on the bar moves and presses nothing. A finger that only rests there
   gives way to the next one. When Done (or concert mode) ends marking in the middle of a drag,
   the place is not kept. A touch while the Pencil writes, or just
-  after it (a palm, by `PALM_MS`), neither moves the bar nor presses a button on
-  it, and a stamp let go on it is not put on the page under it.
+  after it (a palm, by `PALM_MS`), or while it rests on the bar, neither moves the
+  bar nor presses a button on it, and a stamp let go on it is not put on the page under it.
   While it is being moved, another touch on the page does nothing. While it
   slides, a finger that reached for it and missed leaves no mark; the Pencil
   still writes.

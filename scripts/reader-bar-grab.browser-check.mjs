@@ -177,11 +177,16 @@ const size = async (w, h) => {
   // The Pencil rests on a button, and a palm slides over the bar.
   { const d = await mid('Clear page'), g = await mid('Move the marking tools'); await stroke('mousePressed', ...d); await sleep(650); await touch('touchStart', g); for (let i = 1; i <= 5; i++) await touch('touchMove', [g[0], g[1] - i * 12]);
     const at = await top(); await touch('touchEnd'); await stroke('mouseReleased', ...d); await sleep(150); say(near(at, start, 0.1) && await pressed() === await ev(`(${named('Clear page')}).getAttribute('aria-label')`), 'a palm beside a Pencil that rests on a button moves nothing, and the Pencil presses its button'); await sleep(500); }
+  // The Pencil carries a pen along its row and rests, and a palm slides over the bar: the pen stays in its hand.
+  if (w > 700) { const [x, y] = await mid('Red pen'), g = await mid('Move the marking tools'); await stroke('mousePressed', x, y); await sleep(450); for (let i = 1; i <= 6; i++) await stroke('mouseMoved', x + i * 3, y); await sleep(650);
+    await touch('touchStart', g); for (let i = 1; i <= 5; i++) await touch('touchMove', [g[0], g[1] - i * 12]); const at = await top(); await touch('touchEnd'); await stroke('mouseMoved', x + 17, y); await sleep(40);
+    say(near(at, start, 0.1) && await ev(`document.querySelector('.dir-part-reader-pens').hasAttribute('data-moving')`), 'a palm beside a Pencil that carries a pen moves nothing, and the pen stays in its hand'); await stroke('mouseMoved', x, y); await sleep(40); await stroke('mouseReleased', x, y); await sleep(600); await pressed(); await home(); }
   // One pointer drags the bar (a mouse, so that the other's tap is a tap to the browser), and a finger taps a button or lifts from one.
   for (const rests of [false, true]) {
-    const d = await mid('Clear page'), g = await mid('Move the marking tools'); if (rests) await touch('touchStart', d); await mouse('mousePressed', ...g); await mouse('mouseMoved', g[0], g[1] - 20); await mouse('mouseMoved', g[0], g[1] - 40);
-    if (!rests) await touch('touchStart', [d[0], d[1] - 40]); await touch('touchEnd'); await sleep(120); await mouse('mouseReleased', g[0], g[1] - 40); await sleep(120);
-    say(!(await pressed()), `a finger that ${rests ? 'lifts from' : 'taps'} a button while the bar moves presses nothing`); await home(); }
+    const d = await mid('Clear page'), g = await mid('Move the marking tools'); const up = rests && d[1] - g[1] > 20 ? d[1] - g[1] : 40; // the bin comes up under the finger that rests on the row above it
+    if (rests) await touch('touchStart', [d[0], d[1] - up]); await mouse('mousePressed', ...g); await mouse('mouseMoved', g[0], g[1] - 20); await mouse('mouseMoved', g[0], g[1] - up);
+    if (!rests) await touch('touchStart', [d[0], d[1] - 40]); await touch('touchEnd'); await sleep(120); await mouse('mouseReleased', g[0], g[1] - up); await sleep(120);
+    const hit = await pressed(); say(!hit, `a finger that ${rests ? 'rested on the bar lifts from' : 'taps'} a button while the bar moves, and presses nothing (${hit})`); await home(); }
   // Caught in the middle of its slide by a pen, and dragged for longer than it takes to hold a pen.
   if (w > 700) { const order = () => ev(`[...document.querySelectorAll('.dir-part-reader-pens button')].map(b => b.getAttribute('aria-label')).join()`), was = await order();
     await ev(`document.querySelector('.dir-part-reader-tools').addEventListener('transitionrun', e => { const a = e.target.getAnimations()[0]; a.pause(); a.currentTime = 60; }, { once: true })`); await fling(() => mid('Undo'), -far); const [x, y] = await mid('Red pen'), from = await top();
